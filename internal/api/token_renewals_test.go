@@ -578,7 +578,7 @@ func TestStoredRecordIsTheAnswerOnOtherRoutes(t *testing.T) {
 		name, key string
 		c         call
 	}{
-		{"draft creation", "k-stored-draft-0123456789", post(e.human("h-author"), "k-stored-draft-0123456789", `{"note":"a"}`)},
+		{"cluster creation", "k-stored-cluster-0123456789", clusterCall(e.human("h-author"), "k-stored-cluster-0123456789")},
 		{"identity revocation", "k-stored-revoke-0123456789", call{method: "POST", path: prefix + "/identity-revocations", token: e.human("h-recovery"),
 			key: "k-stored-revoke-0123456789", body: `{"identity":"` + e.robotID + `","reason":"stored record"}`}},
 	} {
