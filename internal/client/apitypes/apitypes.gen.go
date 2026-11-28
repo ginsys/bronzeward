@@ -1925,7 +1925,7 @@ type HostnameBody struct {
 	// Name The name used; present for machine-name alone.
 	Name *string `json:"name,omitempty"`
 
-	// NodeName The Kubernetes node name the release gives the machine (API revision 18, persistence-api.md §9.3). Null means not compared (a secret reference or a redacted value is an input, the review is withheld in whole, or nothing sets a hostname); absent means not recorded (a release made before the revision). Never a hostname.
+	// NodeName The Kubernetes node name the release gives the machine (API revision 18, persistence-api.md §9.3). Null means not compared (a secret reference or a redacted value is an input, or nothing sets a hostname); absent means not recorded (a release made before the revision). Never a hostname.
 	NodeName *string            `json:"nodeName,omitempty"`
 	Source   HostnameBodySource `json:"source"`
 }

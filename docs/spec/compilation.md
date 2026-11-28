@@ -1374,8 +1374,8 @@ unmeasured.
    a cloud supplies is not in the configuration and is not compared. An
    explicit hostname that carries a secret reference is not compared either,
    nor one whose compared node name depends on a secret reference (a
-   `registerWithFQDN` value held in one), nor one the review redacts by value or
-   whose review is withheld in whole (§8.3): the cases in which the recorded
+   `registerWithFQDN` value held in one), nor one the review redacts by value
+   (§8.3): the cases in which the recorded
    `nodeName` is `null`. A clash with one is therefore not
    caught: comparing it would make the refusal an equality test on a secret,
    and an author could confirm a guess by renaming a machine and publishing.
@@ -1407,7 +1407,7 @@ unmeasured.
    explicit hostname and the `registerWithFQDN` setting alike; it is not made
    where either `nodeName` is `null` (not compared), which it is where a secret
    reference or a value the review redacts (§8.3, any length) is an input to the
-   name, where the review is withheld in whole and where no hostname is set, or absent (not recorded), which it is on a
+   name and where no hostname is set, or absent (not recorded), which it is on a
    release made before the record existed; for such an applied release with
    source `machine-name` the recorded name is compared as it was, so that release
    keeps the protection it had. Each machine has its own plan, so a release that renames machine node-a
@@ -1436,8 +1436,8 @@ unmeasured.
    second machine the first's old name, publish and apply. Then give the first
    machine its final name, publish and apply. The check is no guarantee. It reads the recorded `nodeName` of each
    machine's applied release (persistence and API §9.3), so it does not cover a
-   hostname that depends on a secret reference or a value the review redacts or
-   withholds (`nodeName` `null`, not compared), a machine whose configuration sets no hostname (`null` as well:
+   hostname that depends on a secret reference or a value the review redacts
+   (`nodeName` `null`, not compared), a machine whose configuration sets no hostname (`null` as well:
    the node chooses its own), a release with an explicit hostname made before the
    record existed (absent, not recorded), or an adopted baseline whose record names a
    hostname the node does not run (execution and recovery §9.3). An apply that
@@ -1794,7 +1794,12 @@ with the stand-in format **(choice §16.22)**.
   covers the rest. Identified embedded documents are written back with their
   tokens. A compilation whose pinned values do not all decode, whose rendering
   still holds a value form of six bytes or more, or one of whose tokens names
-  a reference whose name equals a value form, shows nothing and says so. A
+  a reference whose name equals a value form, shows nothing and says so.
+  Publication refuses such a compilation, `422 validation-failed` with the rule
+  `kubernetes` and the text "the configuration review could not be produced, so
+  the kubelet image cannot be checked", because the release records the
+  Kubernetes version of the kubelet image the redacted configuration shows
+  (§10.2); so no release holds a withheld review. A
   value form that only partly copies a reference name of the same fragment is
   the authored-literal case of §8.4.
 
@@ -2075,7 +2080,7 @@ or encrypted values:
   the redacted review data, the provenance records (§8.2), the hostname record
   (§6.1 item 4: its source, where filled the name used, and the derived node
   name of §6.1 item 6, `null` where a secret reference or a value the review
-  redacts is an input, the review is withheld in whole, or no hostname is set)
+  redacts is an input, or no hostname is set)
   and both
   dependency records with the encryption dependency (§9);
 - per pinned version and encryption dependency: the classification step 3 and

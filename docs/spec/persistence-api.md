@@ -1616,7 +1616,10 @@ more; a shorter copy, or a copy of an integer or boolean, inside an authored
 literal is not detected (compilation §8.3, §8.4), so a path or message may
 quote an authored literal.
 Covered machines naming
-different Kubernetes versions are `422` with rule `kubernetes`, and a hostname
+different Kubernetes versions are `422` with rule `kubernetes`, as is a machine
+whose configuration review is withheld (compilation §8.3), in fixed text that names
+the review, since the version is read from the redacted configuration: no release
+carries a withheld review. A hostname
 filled from a machine's name that another machine of the release holds
 explicitly is `422` with rule `hostname`, naming both machines in words, as is
 a machine whose release gives it a node name that another machine's `Applied`
@@ -1775,8 +1778,7 @@ INSERT INTO release_machine ...;     -- per machine: ciphertext and its digest,
                                      -- hostname record (source, the name used
                                      -- where it was filled, and the derived
                                      -- node name, null where it depends on a
-                                     -- secret, a redacted value or a withheld
-                                     -- review, or nothing
+                                     -- secret or a redacted value, or nothing
                                      -- sets it, and whether it was
                                      -- recorded; §9.3); its
                                      -- assignment revision its assignment
@@ -3490,9 +3492,11 @@ the hostname or the `registerWithFQDN` value that decides whether the first
 label alone is used, is attributed to a secret reference (compilation §8.1) or
 is a scalar the review redacts by value (compilation §8.3, the value means,
 which matches a resolved secret of any length, below the six bytes that step 7
-refuses as a literal), or where the review of that composition is withheld in
-whole (compilation §8.3: a token that names a reference whose name equals a
-value form), so that `nodeName` is non-null only where the review shows every
+refuses as a literal). A composition whose review is withheld in whole
+(compilation §8.3: a token that names a reference whose name equals a value
+form) is never published: the Kubernetes version is read from the redacted
+configuration, so publication refuses it, `422` with rule `kubernetes`. So
+`nodeName` is non-null only where the review shows every
 input to the name as a literal, never derives from a secret and is never more
 than the review shows, and a `null` is never compared: `null` means **not compared**. The member is absent,
 which means **not recorded**, on every release made before the revision, one
@@ -3501,14 +3505,14 @@ above: a
 `node_name_recorded` column, `NOT NULL DEFAULT false`, is set true by every
 release made after it, never by an `UPDATE`, as `unrecorded` is. A reader can
 so tell "not recorded, made before the revision" from "not compared, a secret
-or a redacted value as an input, a review withheld in whole, or nothing set";
+or a redacted value as an input, or nothing set";
 neither is ever compared, and a release with source
 `machine-name` that has no `nodeName` recorded is still compared on its
 recorded `name` by publication (compilation §6.1 item 6). Any role reads it with the record, as it reads
 the redacted review (route table, §9.2): the review shows a literal hostname,
 since the machinery marks no hostname secret (`pkg/machinery` v1.14.5, the
-version this specification pins), except where the path or value means redacts it or the review is withheld in
-whole, and in every such case `nodeName` is `null`, so it follows the review's
+version this specification pins), except where the path or value means redacts it,
+and in that case `nodeName` is `null`, so it follows the review's
 read rule and adds the same literal in derived form, never more. A later
 machinery pin is a re-read of that list. The stored value
 outside that enumeration is `500 internal-error`, as a provenance record is. It
