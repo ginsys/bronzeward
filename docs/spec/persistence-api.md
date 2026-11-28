@@ -2639,6 +2639,12 @@ holds no role included (§10.3). A route marked *EaR* has its
 semantics in execution and recovery; this contract fixes its route, role,
 idempotency and conflict behavior.
 
+A route may also name one permission (§10.3.1) in its Roles cell, as "role, and
+the *inventory* permission for a service". A human holding one of the route's
+roles needs no permission; a service needs one of the roles and the permission.
+No route below names one yet: the routes that do come with the changes that
+build the inventory and key items of §10.3.1.
+
 | Route | Result | Roles |
 | --- | --- | --- |
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
@@ -3860,7 +3866,10 @@ with it. It:
 
 - creates a service identity with roles drawn only from `viewer`, `author` and
   `publisher`, refusing `approver` and `recovery-admin`; a check constraint
-  refuses them too (design §13.7 item 2). It refuses a name that a
+  refuses them too (design §13.7 item 2). It names at least one role, and may
+  name permissions beside them (§10.3.1): `inventory`, `first-key` and
+  `key-replacement`, none by default, each given once; a check constraint
+  refuses any other name, and a permission never stands in for a role. It refuses a name that a
   `deniedSubjects` entry lists, as the name's unique index refuses it while
   the listed identity's row exists: a restore can remove that row and free
   the name (§10.4);
@@ -3868,8 +3877,11 @@ with it. It:
   **(choice §17.18)**, used by §10.5;
 - sets a mandatory expiry, default 30 days, at most 90 **(choice §17.17)**;
 - rotates by issuing a new token and revoking the unrevoked one, expired or
-  not, in the same transaction, so one token is valid at a time. The
-  reissue after a restore (§12.3) is such a rotation. Every tool transaction
+  not, in the same transaction, so one token is valid at a time. The tool
+  keeps the roles, and the permissions, that it is not given, reading them from
+  the latest token of the identity; given a permission list it replaces the
+  permissions, and `none` clears them. The reissue after a restore (§12.3) is
+  such a rotation, and so is the renewal of §10.3.1, which gives neither. Every tool transaction
   that issues or revokes an identity's token first takes the installation
   state `FOR SHARE` (T5c takes it `FOR UPDATE`), so recovery-mode entry (T9) cannot change
   the epoch between the token's or act's epoch and the commit (rule 5's
@@ -3904,6 +3916,15 @@ recorded under the first qualifying role in the route's listed order
 **(choice §17.20)**; one person holding several roles still performs each act
 under a single named role (design §13.7 item 2).
 
+A route may name one permission beside its roles (§9.2, §10.3.1). The check
+finds the first qualifying role as above, and then, for a service, the permission:
+a service that holds a role of the route and lacks the permission is refused `403
+forbidden`, naming the route's roles and the permission, and a service that holds
+the permission and no role of the route is refused for its roles, as before. A
+permission never changes the role an act is recorded under and never stands in
+for one. A human needs the role only: permissions are a service token's, and a
+human holds none. A human-only route refuses a service whatever it holds.
+
 Human-only routes refuse automation even where a role would allow it:
 approval, recovery and identity revocation because automation never holds
 those roles (design §13.7 item 2); and ingestion (with its marks, takeover and
@@ -3933,8 +3954,10 @@ still refuses it. Without it a client could not tell "signed in, no roles"
 from a wrong credential. It discloses only what concerns the caller: its own
 credential and principal, never another's, and the epoch, which the role
 check's `403` already carries (§9.1); it gives no role a capability. Only a
-human can hold no role: an automation token names at least one
-(`internal/migrate/migrations/0001_schema.sql:102-103`). The read records no
+human can hold no role: an automation token names at least one, which the
+`roles` check constraint of `automation_token` in
+`internal/migrate/migrations/0001_schema.sql` requires (`cardinality(roles) > 0`).
+Its permissions are not read here: this read shows roles only. The read records no
 act, so no role is recorded for it. Only the role check is skipped: `401`,
 `403 identity-revoked`, a recovery start's refusal before its entry (§12.2)
 and the read's epoch recheck of a service token (§10.2) still apply.
@@ -3947,7 +3970,9 @@ values) and has no route.
 Owner decisions of 26 and 27 November 2026 on
 [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209),
 with their rationale and the options not chosen in design §13.9 and choices
-§17.52 to §17.55. **Nothing here is built.** The route table of §9.2 and the
+§17.52 to §17.55. **Only the permissions bullet below is built** (the mechanism:
+the token column, the tool and the route check; no route names a permission yet).
+Every other item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
@@ -3955,12 +3980,16 @@ alone: the five roles and their rows (design §13.7), automation never holding
 recovery and identity revocation, and the server-side tool as the only way to
 issue a token to an identity or revoke one.
 
-- **Permissions, separate from roles (choice §17.52).** A service identity may
+- **Permissions, separate from roles (choice §17.52). Built.** A service identity may
   hold permissions beside its roles, none by default. A permission names one kind
   of action. No role grants one, and holding `author` grants none. Grants stay
-  installation-wide. The token's role check constraint admits three roles today,
-  so holding permissions needs a schema change. The permission names are not
-  decided.
+  installation-wide. There are three: `inventory`, `first-key` and
+  `key-replacement`. They are a list on the token row, beside `roles`, which a
+  check constraint limits to those names; the roles constraint is unchanged, so
+  a token still names at least one role and a permission alone grants nothing.
+  The token tool grants, replaces, clears and lists them (§10.2). A route names
+  at most one, and the check of §10.3 admits a service only with it beside a
+  role of the route. A renewal copies them with the roles (below).
 - **Inventory.** An identity holding the inventory permission may create
   clusters and machines, replace a machine's Talos endpoint and name, and
   discover a cluster's members from a key: the routes of §9.2 marked human only
@@ -4000,7 +4029,7 @@ issue a token to an identity or revoke one.
   Phase 2 contract (design §18.3) starts from these decisions.
 - **Not decided.** A rule's fields, expiry, revocation and effect on a restore,
   and what an approval by rule records beyond the rule and its author; which machine-specific parts of a composed configuration may
-  differ from approved content; the permission names; whether a renewed token's
+  differ from approved content; whether a renewed token's
   lifetime is bounded beyond §10.2's limits; whether automation reads whether a
   cluster's key is held (`GET /clusters/{id}/talos-access`); per-cluster limits;
   admission by allowed IP ranges; whether a standing rule may approve the
@@ -4023,8 +4052,9 @@ is served today under the roles and *human only* marks of §9.2. **Decided, not
 built** means §10.3.1 and design §13.9 decide it and §9.2 still reads
 otherwise. **Not decided** means no owner decision exists, and this section
 makes none. "Automation" is a service identity with a Bronzeward-issued token
-(§10.2). The permission names are not decided, so a right is named by what it
-covers. The server's refusal is the authority, whatever a client shows. The
+(§10.2). The permissions are `inventory`, `first-key` and `key-replacement`
+(§10.3.1); a row says "the inventory permission" or "the first-key right" for
+them. The server's refusal is the authority, whatever a client shows. The
 status and "Person?" cells of each row say what an automation can do today.
 
 **Run 1: bring an existing cluster under management and keep it current.**
@@ -4090,9 +4120,11 @@ owed in [ginsys/bronzeward#242](https://github.com/ginsys/bronzeward/issues/242)
 **Where this section changes.** The human-only list lives in three places:
 `internal/api/routes.go` (`human()`), the routes of §9.2 and the "Human" column
 of [client contracts §3.2](client-contracts.md#32-writes). The change that
-builds an item above (the inventory permission, the first-key and replacement
-rights, standing-rule approval with approved content, the worker restriction,
-token renewal) changes all three and this section in one change.
+builds an item above that opens a route (the inventory routes, the first-key
+and replacement rights, standing-rule approval with approved content, the worker
+restriction, token renewal) changes all three and this section in one change.
+The permission mechanism built first changes none of the three: no route names
+a permission yet, so no route's human-only mark moved.
 
 ### 10.4 Revocation
 
@@ -5956,8 +5988,12 @@ design and evidence do not settle the question. Each is marked in place as
     reversible by the owner).
 52. **Automation holds separate permissions for the actions opened to it, none
     by default, with the same kind of token** (§10.3.1; design §13.9;
-    ginsys/bronzeward#1209). Owner decision, 2026-11-26 23:40 CET. Inventory
-    is the first: automation holding it may do all of it, discovery included
+    ginsys/bronzeward#1209). Owner decision, 2026-11-26 23:40 CET. The names are
+    `inventory`, `first-key` and `key-replacement`, a list on the token row
+    beside its roles (ginsys/bronzeward#1223, the mechanism; the alternative of
+    a join table or of permission names inside `roles` was not taken, because
+    a rotation and a renewal then copy one row, and no role may grant one).
+    Inventory is the first: automation holding it may do all of it, discovery included
     (owner decision, 2026-11-26 23:44 CET). Alternatives: the `author` role
     covers the opened actions, which would give every draft-editing token
     inventory, keys and imports at once; each permission limited to named
