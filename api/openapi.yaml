@@ -5,7 +5,7 @@ info:
   description: 'The HTTP API of persistence and API §9, under /api/v1. Every operation carries the route table''s facts as
     extension fields: x-bronzeward-roles, the roles that may call it, in the table''s order, empty for GET /identity, which
     any authenticated credential may call; x-bronzeward-human-only, refused
-    to automation principals; x-bronzeward-if-match, requires If-Match; x-bronzeward-normal-start-only, refused on a recovery
+    to automation principals; x-bronzeward-service-only, refused to humans; x-bronzeward-if-match, requires If-Match; x-bronzeward-normal-start-only, refused on a recovery
     start; x-bronzeward-recovery-start-only, served only by a process started with the recovery-start flag, any other answering
     409 conflict. internal/api/openapi_test.go fails when they, an operation''s path parameters, its Idempotency-Key and If-Match
     parameters or its request body differ from routes(), in either direction, and the API tests validate every answer''s status,
@@ -1203,6 +1203,33 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RevocationBody'}
+        default: {$ref: '#/components/responses/Problem'}
+  /identity/token-renewals:
+    post:
+      operationId: postIdentityTokenRenewals
+      tags: [identity]
+      description: An automation replaces its own token (persistence and API §10.3.1, choice §17.54). The request has no body.
+        The new token holds the caller's roles and permissions and lives as long as the one it replaces, at most 90 days;
+        the replaced token is revoked in the same transaction, so one token is valid. The token is in this answer and nowhere
+        else, once. A repeat of the request, with the new token, answers 409 conflict "renewed; shown once". A token that
+        authentication refuses, or that an operator replaced or revoked since the request authenticated, cannot renew.
+      x-bronzeward-roles: [viewer, author, publisher]
+      x-bronzeward-service-only: true
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenRenewalBody'}
         default: {$ref: '#/components/responses/Problem'}
   /import-base-revisions/{id}:
     get:
@@ -4486,6 +4513,25 @@ components:
         at: {type: string, format: date-time}
         deniedSubjectsListed: {type: boolean}
         note: {type: string}
+      additionalProperties: false
+    TokenRenewalBody:
+      description: The new token, shown once. replaces is the token this one replaced; act is the service identity's own act.
+      type: object
+      required: [identity, tokenId, token, roles, permissions, expiresAt, replaces, act, epoch]
+      properties:
+        identity: {type: string}
+        tokenId: {type: string}
+        token: {type: string, description: 'bwt_<token id>.<secret>: the only time the secret is served.'}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/Role'}
+        permissions:
+          type: array
+          items: {type: string, enum: [inventory, first-key, key-replacement]}
+        expiresAt: {type: string, format: date-time}
+        replaces: {type: string}
+        act: {type: string}
+        epoch: {type: string}
       additionalProperties: false
     RevocationInput:
       description: Names the identity by identity, or by iss and sub, not both; iss is the configured issuer.

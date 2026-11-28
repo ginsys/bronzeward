@@ -273,9 +273,19 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 		location: sql.NullString{String: res.location, Valid: res.location != ""},
 		etag:     sql.NullString{String: res.etag, Valid: res.etag != ""}, body: body,
 		afterCommit: res.afterCommit}
+	// A repeat of the request answers the record's status and body. They are the answer's own unless
+	// the route states a different pair: an answer that carries a secret shown once (§15 item 10).
+	kept := *rec
+	if res.stored != nil {
+		stored, err := json.Marshal(res.stored.body)
+		if err != nil {
+			return nil, false, err
+		}
+		kept.status, kept.body = res.stored.status, stored
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO idempotency_record (principal, key, fingerprint, fingerprint_key, request_id, epoch, status, location, etag, body, operation_id, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())`,
-		q.principal.ID, q.key, rec.fingerprint, rec.fpKey, q.id, q.epoch, rec.status, rec.location, rec.etag, rec.body,
+		q.principal.ID, q.key, kept.fingerprint, kept.fpKey, q.id, q.epoch, kept.status, kept.location, kept.etag, kept.body,
 		sql.NullString{String: res.operation, Valid: res.operation != ""}); err != nil {
 		return nil, false, err
 	}

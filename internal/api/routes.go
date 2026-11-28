@@ -60,6 +60,10 @@ type result struct {
 	body           any
 	subjects       []string // the act's subject identifiers
 	operation      string   // a 202's operation, recorded with the idempotency record (§7.1)
+	// stored, when set, is the status and body the idempotency record keeps and a repeat answers,
+	// in place of status and body: for an answer that carries a secret, which no record may hold
+	// (§15 item 10). Only the committing request answers with status and body.
+	stored *storedResult
 	// atActOrder runs once the act-order lock, the transaction's last (§5 rule 5), is held, before
 	// body is encoded: the writes whose recorded time must follow every lock wait (rule 4). It may
 	// complete body, and writes only rows whose references the effect already holds locked.
@@ -174,6 +178,7 @@ func routes() []*route {
 		operationTakeover().on(human(m(post, "/operations/{id}/takeovers", recovery))),
 		operationResolution().on(human(m(post, "/operations/{id}/resolutions", recovery))),
 		identityRevocations(),
+		tokenRenewals(),
 	)
 	return rs
 }
