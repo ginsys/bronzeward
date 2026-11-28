@@ -29,7 +29,7 @@ Plan pln_…  proposed                                         expires <local ti
   Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                               policy one-approver, committed operation none
 Evidence
-  Validation  passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run     not available: no dry run is available for this operation
   Diff        Diff withheld: the change cannot be shown (rel_… (plans, published <local time>) -> rel_… (plans, published <local time>))
 It is not approved and nothing runs until an approver approves: bronzewardctl approve 'pln_…'
@@ -54,7 +54,7 @@ Plan pln_…  proposed                                         expires <local ti
   Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                               policy one-approver, committed operation none
 Evidence
-  Validation  passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run     not available: no dry run is available for this operation
   Diff        Diff withheld: the change cannot be shown (rel_… (plans, published <local time>) -> rel_… (plans, published <local time>))
 Self-approval  predicted: you did not create this plan or publish this release, and authored no fragment, profile or assignment revision in it.
@@ -98,7 +98,7 @@ Plan pln_…  proposed                                         expires <local ti
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                         policy one-approver, committed operation none
 Evidence
-  Validation               passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation               passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff
@@ -118,7 +118,7 @@ Plan pln_…  proposed                                         expires <local ti
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                         policy one-approver, committed operation none
 Evidence
-  Validation               passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation               passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff

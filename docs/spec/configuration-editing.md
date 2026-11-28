@@ -71,13 +71,14 @@ Three accepted rules bound this specification and stay as they are:
 **The Talos configuration schema, for the Talos version of the cluster being edited.**
 
 - Talos publishes a JSON Schema of its configuration. In the pinned module
-  `github.com/siderolabs/talos/pkg/machinery` at v1.14.5 it is the file `config/schemas/config.schema.json`.
+  `github.com/siderolabs/talos/pkg/machinery` at v1.14.7 it is the file `config/schemas/config.schema.json`.
   Read from the module archive on 28 November 2026: 483,234 bytes, JSON Schema draft 2020-12, 167 type
   definitions, 89 document kinds in its top-level choice, 896 descriptions and 205 lists of allowed values.
   The module generates it from its own types (a `go:generate` line in `config/config.go`) and ships it in
   the module archive. Only one of the module's tests embeds it, so the compiler does not carry it as a
   run-time asset: the web build copies the file out of the pinned module. The same file is in the upstream
-  repository at the tag v1.14.5, and the two have the same SHA-256 digest.
+  repository at the tag v1.14.7, and the two have the same SHA-256 digest. That digest is also the one at
+  v1.14.5, where the counts above were read, so they hold at v1.14.7.
 - **Which version.** The version in use is the cluster's contract, for example `v1.14`. The cluster record
   holds it and the compiler pins it to the running minor of the nodes
   ([compilation §10.2](compilation.md#102-pinning-and-refusals)). The list of supported contracts holds

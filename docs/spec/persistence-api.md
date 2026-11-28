@@ -3516,7 +3516,7 @@ neither is ever compared, and a release with source
 `machine-name` that has no `nodeName` recorded is still compared on its
 recorded `name` by publication (compilation §6.1 item 6). Any role reads it with the record, as it reads
 the redacted review (route table, §9.2): the review shows a literal hostname,
-since the machinery marks no hostname secret (`pkg/machinery` v1.14.5, the
+since the machinery marks no hostname secret (`pkg/machinery` v1.14.7, the
 version this specification pins), except where the path or value means redacts it,
 and in that case `nodeName` is `null`, so it follows the review's
 read rule and adds the same literal in derived form, never more. A later

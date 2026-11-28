@@ -78,7 +78,7 @@ Plan pln_…  proposed                                         expires <local ti
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 4
   Approval                           none                                         policy one-approver, committed operation none
 Evidence
-  Validation               passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation               passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff
@@ -97,7 +97,7 @@ Plan pln_…  proposed                                         expires <local ti
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 4
   Approval                           none                                         policy one-approver, committed operation none
 Evidence
-  Validation               passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation               passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff
@@ -117,7 +117,7 @@ Plan pln_…  committed  expires <local time> <local time>
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 3, timeline revision 4
   Approval                           apr_…               policy one-approver, committed operation op_… (Adopt of mch_… to import worker, published <local time>)
 Evidence
-  Validation               passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.37.1, container)
+  Validation               passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff

@@ -1,4 +1,4 @@
-# Every gRPC method of the Talos API services in the pinned modules (talos machinery v1.14.5, cosi
+# Every gRPC method of the Talos API services in the pinned modules (talos machinery v1.14.7, cosi
 # runtime v1.16.3), as apid logs it, and its class: mutating when it changes a node, its
 # workloads or its etcd member, issues a credential (HealthCheck mints an admin certificate on the
 # node for its own checks), or the read-only guard denies it (a packet capture); read otherwise. scenarios/s1 counts the
