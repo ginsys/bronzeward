@@ -433,7 +433,7 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 		// A route that names a permission admits a service only with it, beside a qualifying role
 		// (§10.3); a human needs the role only. No route names one yet, so no case turns on it here.
 		hasPermission := rt.permission == "" || !id.service || slices.Contains(id.permissions, rt.permission)
-		return hasRole && hasPermission && !(rt.humanOnly && id.service)
+		return hasRole && hasPermission && !(rt.humanOnly && id.service) && !(rt.serviceOnly && !id.service)
 	}
 	before := authorityState(t, a.db)
 	denied, allowed := 0, 0
@@ -448,6 +448,9 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 			}
 			if rt.humanOnly && id.service && doc["humanOnly"] != true {
 				t.Errorf("%s %s as service: humanOnly %v", rt.method, rt.pattern, doc["humanOnly"])
+			}
+			if rt.serviceOnly && !id.service && doc["serviceOnly"] != true {
+				t.Errorf("%s %s as %s: serviceOnly %v", rt.method, rt.pattern, id.name, doc["serviceOnly"])
 			}
 			denied++
 		}
