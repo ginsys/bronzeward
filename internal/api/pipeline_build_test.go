@@ -215,8 +215,13 @@ func (b *buildEnv) importBase(machine, text string) string {
 // fragment stores text ingested as a revision of the named fragment and makes it the draft's entry.
 func (b *buildEnv) fragment(name, layer, text string) string {
 	b.t.Helper()
+	return b.fragmentOf(name, layer, b.ingested(text))
+}
+
+// fragmentOf is fragment for a source already built, one ingestion would not produce.
+func (b *buildEnv) fragmentOf(name, layer string, src sanitizedSource) string {
+	b.t.Helper()
 	frv := id.New(id.FragmentRevision)
-	src := b.ingested(text)
 	b.store(`INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, now())`, "fragment_reference", src, frv, b.cluster, name, layer, src.document, b.seed, src.embedded)
 	b.entry("fragment", name, frv)
@@ -501,6 +506,49 @@ func TestBuildReleaseRefuses(t *testing.T) {
 			b.noSecretIn(fmt.Sprint(ref.extra) + ref.detail)
 		})
 	}
+}
+
+// A configuration whose review cannot be produced (a token naming a reference whose name equals a
+// value form, compilation.md §8.3) fails the publication 422 with rule kubernetes and text that
+// names the review, not the image: no release carries a withheld review. Ingestion mints each name
+// at random, so the fragment is built by hand, a reference named "abcde" holding "abcde". The
+// control holds a longer value under the same name and builds.
+func TestBuildReleaseRefusesWithheldReview(t *testing.T) {
+	const review = "the configuration review could not be produced, so the kubelet image cannot be checked"
+	withheld := func(b *buildEnv, secret string) {
+		b.t.Helper()
+		v, err := provider.NewValue(provider.KindString, secret)
+		if err != nil {
+			b.t.Fatal(err)
+		}
+		gen := "gen/" + b.cluster + "/" + id.New(id.Ingestion) + "/" + provider.NewValueID()
+		b.held.values[gen] = v
+		b.fragmentOf("network", "site", sanitizedSource{
+			document: "machine:\n  registries:\n    config:\n      reg.example.test:\n        auth:\n          password: !bwref abcde\n",
+			embedded: []byte("[]"),
+			refs:     map[string]ingest.Reference{"abcde": {Kind: provider.KindString, Version: 1}},
+			gens:     map[string]string{"abcde": gen},
+		})
+	}
+	t.Run("a reference named as its value", func(t *testing.T) {
+		b := newBuildEnv(t)
+		withheld(b, "abcde")
+		_, ref := b.build()
+		if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.code != "validation-failed" {
+			t.Fatalf("buildRelease: %v; want 422 validation-failed", ref)
+		}
+		if ref.extra["rule"] != "kubernetes" || ref.extra["message"] != review || ref.extra["machine"] != b.machine {
+			t.Fatalf("refusal %v; want rule kubernetes, machine %s and the review text", ref.extra, b.machine)
+		}
+		b.noSecretIn(fmt.Sprint(ref.extra) + ref.detail)
+	})
+	t.Run("a longer value under the same name (control)", func(t *testing.T) {
+		b := newBuildEnv(t)
+		withheld(b, "abcde-long-value")
+		if _, ref := b.build(); ref != nil {
+			t.Fatalf("buildRelease refused: %v %v", ref, ref.extra)
+		}
+	})
 }
 
 // Machines that agree are compiled into one release, each artifact encrypted under the same key

@@ -197,3 +197,49 @@ func TestKubernetesVersionRefuses(t *testing.T) {
 		t.Error("an empty compilation gave a version")
 	}
 }
+
+// A configuration whose review cannot be produced (a token naming a reference whose name equals a
+// value form, compilation.md §8.3) is refused for that cause, in fixed text that names no path and no
+// value; a refusal for the image itself keeps its own text. The control is the same fragment with a
+// value that is not its reference's name, which redacts and gives the default version.
+func TestKubernetesVersionWithheldReview(t *testing.T) {
+	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
+	withheld := func(name, secret string) Source {
+		return source(t, "machine:\n  nodeLabels:\n    s: !bwref "+name+"\n", strRef(name),
+			map[string]provider.Value{name: value(t, provider.KindString, secret)})
+	}
+	placed := source(t, "apiVersion: v1alpha1\nkind: KubeletConfig\nimage: !bwref app/image\n",
+		refs(map[string]ingest.Reference{"app/image": ref(provider.KindString)}),
+		map[string]provider.Value{"app/image": value(t, provider.KindString, "ghcr.io/siderolabs/kubelet:v1.36.2")})
+
+	const review = "the configuration review could not be produced, so the kubelet image cannot be checked"
+	for name, c := range map[string]struct {
+		frag Source
+		want string // "" for no refusal
+	}{
+		"a five-byte reference whose name is its value":     {withheld("abcde", "abcde"), review},
+		"a reference whose value is not its name (control)": {withheld("abcde", "abcde-long-value"), ""},
+		"an image placed by a reference keeps its own text": {placed, "the kubelet image holds a value"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c0 := compiled(t, Input{Base: base, Fragments: []Source{c.frag}, Mode: ModeMetal})
+			got, err := c0.KubernetesVersion("v1.14")
+			if c.want == "" {
+				if err != nil || got != "v1.37.1" {
+					t.Fatalf("got %q, %v; want the default version", got, err)
+				}
+				return
+			}
+			var e *Error
+			if !errors.As(err, &e) || e.Rule != RuleKubernetes {
+				t.Fatalf("got %q, %v; want a %s refusal", got, err, RuleKubernetes)
+			}
+			if e.Message != c.want {
+				t.Errorf("refusal text %q, want %q", e.Message, c.want)
+			}
+			if len(e.Paths) != 0 || e.Input != "" || strings.Contains(err.Error(), "abcde") {
+				t.Errorf("the refusal carries input-shaped text: %+v", e)
+			}
+		})
+	}
+}
