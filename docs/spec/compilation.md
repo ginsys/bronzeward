@@ -1232,7 +1232,7 @@ a domain ([persistence and API §3.5](persistence-api.md)). Until
 this section the compiler wrote no hostname, and the name and the hostname were
 independent.
 
-**What Talos does** (read from the pinned machinery, v1.14.5,
+**What Talos does** (read from the pinned machinery, v1.14.7,
 `pkg/machinery/config/types/network/hostname.go`, and the Talos 1.14 page
 "Hostname"). A `HostnameConfig` document has two fields, `auto` (`stable` or
 `off`) and `hostname` (lines 69 and 80). `hostname` "has the highest priority
