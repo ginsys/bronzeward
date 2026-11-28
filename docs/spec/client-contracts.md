@@ -138,7 +138,8 @@ The facts every later section relies on, read from the code and the contracts.
 Every route of `internal/api/routes.go:100-173` with the client action that uses it. No route
 answers `501` today: each sets a read or an effect (`internal/api/api.go:366-374`). "Human"
 means the route refuses automation with `403 forbidden` and `humanOnly: true`
-(`internal/api/api.go:382-383`). "Keyed" means the body carries unextracted input, fingerprinted
+(`internal/api/api.go:382-383`); "service only" is the reverse, a route that refuses a human with
+`403 forbidden` and `serviceOnly: true`. "Keyed" means the body carries unextracted input, fingerprinted
 with the provider's digest key instead of SHA-256 (`internal/api/routes.go:20-23`). In the
 "Start mode" column, "normal" means a process started for recovery refuses the route even after
 its entry (`internal/api/api.go:350-353`), and "recovery" means a normal start refuses it
@@ -215,6 +216,7 @@ no role included (`internal/api/api.go:339`).
 | `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | recovery-admin | yes | | 201 | | |
 | `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | recovery-admin | yes | | 201 | | |
 | `identity revoke` | `POST /identity-revocations` | recovery-admin | yes | | 201 | | |
+| none: an automation's script calls the route; `bronzewardctl` has no renewal command | `POST /identity/token-renewals` | viewer, author, publisher | service only | | 201 | | |
 
 Sources: `internal/api/routes.go:100-173`; the success status each handler returns (for example
 `internal/api/inventory.go:172`, `internal/api/drafts.go:303`, `internal/api/ingestions.go:436`,
@@ -223,6 +225,14 @@ Sources: `internal/api/routes.go:100-173`; the success status each handler retur
 cancellation of only its own plan is checked in the handler
 (`internal/api/cancellations.go:61-67`). The ingestion start's `If-Match` is the target draft's
 ETag (`internal/api/ingestions.go:153-154`).
+
+`POST /identity/token-renewals` is an automation's own call and has no client action: it takes no
+body, replaces the caller's token and answers `201` with the new token, the one time the secret is
+served ([persistence and API §10.3.1](persistence-api.md#1031-automation-permissions-and-standing-rules-decided-not-built)).
+Only the answer to the request that committed holds the secret. A repeat under the same key, made with
+the new token, answers `409 conflict` "renewed; shown once"; a request made with the replaced token
+is `401`. So an automation that loses the reply cannot read the token again and waits for the
+operator, who runs the server-side tool ([persistence and API §10.2](persistence-api.md#102-automation-bronzeward-issued-tokens)).
 
 `cluster first-key` sends one first key, a talosconfig, a control plane configuration or a secrets
 bundle ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)). Its flags

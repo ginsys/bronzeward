@@ -1384,6 +1384,7 @@ The transactions this contract defines or constrains:
 | T5a | Approval | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR UPDATE`, its scope not pre-restore unaccounted; approver's principal, and that of the approval it replaces, `FOR SHARE` in id order, the approver not revoked; plan state `FOR UPDATE`, unexpired, and `proposed`, or `approved` by an approval from an earlier epoch | approval (unique per plan and epoch, with the self-approval mark), plan state `approved`, machine timeline entry, idempotency record, act |
 | T5b | Approval revocation | key lock; installation state `FOR SHARE`; machine row `FOR UPDATE`; the revoking human's principal `FOR SHARE`, not revoked; approval `FOR UPDATE`, which waits for a commitment or attempt holding it `FOR SHARE` (§1.2 item 3), not already revoked; plan state `FOR UPDATE` | revocation row, for any approval, after the commitment too (execution and recovery §2); plan state `revoked` only when the plan is `approved` by the named approval and, at the time read after the act-order lock (rule 4), reads neither `expired` nor `revoked` (§8.1); a plan that then reads `expired`, or `revoked` by its approver's identity, is written as it reads (§8.1), and an earlier-epoch approval that a current one replaced, or a plan already terminal, keeps its state; machine timeline entry, idempotency record, act |
 | T5c | Identity revocation | key lock; installation state `FOR UPDATE`, which waits for every request holding it `FOR SHARE`, an inventory among them, and holds off new ones, so no machine is inserted that the next lock misses; every machine row `FOR UPDATE`, in id order, as T9 (rule 5); principal `FOR UPDATE`, which waits likewise | revocation row, principal `revoked`, a service identity's token revoked; an identity revocation entry (T7) on the timeline of each machine with a plan that identity approved whose plan or operation is not terminal, read under those machine locks, naming the identity and those plans (execution and recovery §4.1); idempotency record, act |
+| T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and of the current epoch, else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
@@ -2631,6 +2632,7 @@ API revisions:
 | 17 | the name form of `409 stale-input` from the `ingest` draft transaction, with `expected` and `actual` as machine names, each a string or `null`, and `formOnly` true for a machine whose import removed the fill's own `HostnameConfig` while its name is unchanged (§4.2, choice §17.45, compilation §2.3 step 2a, §6.1 item 5) |
 | 18 | `nodeName` on the `hostname` member of each machine of a release and its review, the `hostnameHeldBy` member of `GET /machines/{id}/position` and the publication comparison reading `nodeName`, together (§9.3, compilation §6.1 item 6, execution and recovery choice §10.39) |
 | 19 | `scope` on a fragment, a profile and a draft's fragment and profile entries (the `scope` query on their `DELETE`), the adoption entry and detachment routes of a draft, `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (each item's `via`), `GET /drafts/{id}/impact`, and `scope`, `previous` and `adoptionRevision` on a release's `sources`, the last two `null` for a cluster source and for a fragment a library profile revision pins (§3.1.1, §9.2, choice §17.28) |
+| 20 | `POST /identity/token-renewals`, an automation renewing its own token, and the `serviceOnly` member of a `403 forbidden` for a human on it (§10.3.1, choice §17.54) |
 
 ### 9.2 Resources and routes
 
@@ -2689,6 +2691,7 @@ build the inventory and key items of §10.3.1.
 | `POST /recovery/accountings` (the post-restore accounting decision, covering one or more scopes) | 201 | `recovery-admin`, human only (EaR) |
 | `POST /operations/{id}/attempts/{attempt}/accountings`, `/operations/{id}/takeovers`, `/operations/{id}/resolutions` | 201 | `recovery-admin`, human only (EaR) |
 | `POST /identity-revocations` | 201 | `recovery-admin`, human only (§10.4) |
+| `POST /identity/token-renewals` (an automation renews its own token, §10.3.1; API revision 20; no body): the new token, shown once, with the caller's roles and permissions and the lifetime of the token it replaces, at most 90 days; the replaced token is revoked in the same transaction. `401 unauthenticated` where the caller's token is no longer the identity's valid token when the transaction reads it, `403 identity-revoked` for a revoked or denied identity. The idempotency record keeps a `409 conflict` "renewed; shown once", which a repeat of the request answers, and never the token | 201 | `viewer`, `author`, `publisher`, service only: a human is refused `403 forbidden` naming `serviceOnly` (§10.3, §10.3.1) |
 
 A list takes only its own filters, each at most once; any other parameter is
 `400 invalid-request`. Filters combine, and each page holds only matching
@@ -3863,8 +3866,8 @@ comparison is constant-time.
 The server-side command-line tool, run by the operator with database access,
 is the only way to issue, rotate or list tokens, and to revoke one without
 revoking its identity; no API route does any of that (design §13.7 item 2).
-The one decided exception, not built, is an automation renewing its own token
-through the API (§10.3.1).
+The one exception, built, is an automation renewing its own token through the
+API (§10.3.1, T5d, `POST /identity/token-renewals`).
 An identity revocation through the API (§10.4) revokes the identity's token
 with it. It:
 
@@ -3885,7 +3888,9 @@ with it. It:
   keeps the roles, and the permissions, that it is not given, reading them from
   the latest token of the identity; given a permission list it replaces the
   permissions, and `none` clears them. The reissue after a restore (§12.3) is
-  such a rotation, and so is the renewal of §10.3.1, which gives neither. Every tool transaction
+  such a rotation. The renewal of §10.3.1 is the same replacement run by the API for the caller's own
+  identity (T5d): it gives neither, and it reads them, and the lifetime, from the caller's own token
+  under the principal lock, not from the latest token. Every tool transaction
   that issues or revokes an identity's token first takes the installation
   state `FOR SHARE` (T5c takes it `FOR UPDATE`), so recovery-mode entry (T9) cannot change
   the epoch between the token's or act's epoch and the commit (rule 5's
@@ -3927,7 +3932,9 @@ forbidden`, naming the route's roles and the permission, and a service that hold
 the permission and no role of the route is refused for its roles, as before. A
 permission never changes the role an act is recorded under and never stands in
 for one. A human needs the role only: permissions are a service token's, and a
-human holds none. A human-only route refuses a service whatever it holds.
+human holds none. A human-only route refuses a service whatever it holds, and a
+service-only route, the token renewal, refuses a human whatever it holds: `403
+forbidden`, naming the route's roles and `serviceOnly`.
 
 Human-only routes refuse automation even where a role would allow it:
 approval, recovery and identity revocation because automation never holds
@@ -3974,8 +3981,8 @@ values) and has no route.
 Owner decisions of 26 and 27 November 2026 on
 [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209),
 with their rationale and the options not chosen in design §13.9 and choices
-§17.52 to §17.55. **Only the permissions bullet below is built** (the mechanism:
-the token column, the tool and the route check; no route names a permission yet).
+§17.52 to §17.55. **Only the permissions bullet and the tokens bullet below are built** (the permission
+mechanism: the token column, the tool and the route check; no route names a permission yet).
 Every other item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
@@ -4007,11 +4014,20 @@ issue a token to an identity or revoke one.
   send of one request, or a concurrent duplicate, stores no second version and
   replaces nothing, and a test of its own shows it (§3.4 states the residual
   that any write stores a version, choice §17.51).
-- **Tokens (choice §17.54).** An automation may renew its own token through the
+- **Tokens (choice §17.54). Built** as `POST /identity/token-renewals` (§9.2, T5d), no body,
+  for `viewer`, `author` and `publisher`, service only. An automation may renew its own token through the
   API. A renewal is the rotation of §10.2 for the caller's own identity: one
-  valid token at a time, the same roles and permissions and never more. A token
+  valid token at a time, the same roles and permissions and never more. The new token lives as long as
+  the one it replaces (its expiry minus its issue time, never more than the 90 days of §10.2), so a
+  token an operator set to 7 days renews to 7 days, and a renewal chain has no cap on its total age
+  (owner choices taken by the lead, 28 November 2026, reversible by the owner). A token
   that authentication refuses (revoked, or from an earlier epoch, §12.3) cannot
-  renew. Issuing a token to another identity and revoking one stay with the tool.
+  renew, and neither can one the operator replaced or revoked after the request authenticated: the
+  transaction reads the caller's own token under the principal lock and refuses `401` where it is no
+  longer the identity's valid token. The old token is refused from the commit on, with no overlap. The
+  new token is shown in the answer once; the idempotency record keeps a `409` "renewed; shown once"
+  and an automation that loses the reply waits for the operator, who runs the tool. Issuing a token
+  to another identity and revoking one stay with the tool.
 - **Standing approval rules (choice §17.55).** A person with the `approver`
   role writes a rule in advance, and Bronzeward approves a plan that fits it. A rule may require
   approved content (profile or template revisions), and where it does, anything
@@ -4033,8 +4049,7 @@ issue a token to an identity or revoke one.
   Phase 2 contract (design §18.3) starts from these decisions.
 - **Not decided.** A rule's fields, expiry, revocation and effect on a restore,
   and what an approval by rule records beyond the rule and its author; which machine-specific parts of a composed configuration may
-  differ from approved content; whether a renewed token's
-  lifetime is bounded beyond §10.2's limits; whether automation reads whether a
+  differ from approved content; whether automation reads whether a
   cluster's key is held (`GET /clusters/{id}/talos-access`); per-cluster limits;
   admission by allowed IP ranges; whether a standing rule may approve the
   adoption plan of a drifted machine (an adoption plan is one kind of plan, so
@@ -4044,8 +4059,7 @@ issue a token to an identity or revoke one.
   counts as approved content for a rule; whether a rule that requires approved
   content applies to an adoption, whose content is an import base and not a
   profile revision; whether a rule may also approve the first configuration of
-  a machine that comes from maintenance mode; the route that renews a token
-  and its name; who may revoke a rule. The run-by-run reading is §10.3.2.
+  a machine that comes from maintenance mode; who may revoke a rule. The run-by-run reading is §10.3.2.
 
 ### 10.3.2 An automated run, step by step
 
@@ -4084,7 +4098,7 @@ status and "Person?" cells of each row say what an automation can do today.
 | 16 | Accept a drifted configuration: import it as a drift adoption, `POST /ingestions` into a draft | A person with `author` | The role | **Yes** | Built, and stays (drift keeps today's path because imports stay with people) |
 | 17 | Publish and ask for the adoption, as steps 8 and 9 | `publisher` | The role | No | Built |
 | 18 | Approve the drift adoption plan | Today an `approver` | Today the approver | Today yes | **Not decided** whether a standing rule may approve a drift adoption plan |
-| 19 | Renew the automation's own token. No route today: the operator runs the server-side tool (§10.2) | Decided: the caller's own token, same roles and permissions, never more; a token that authentication refuses cannot renew | Holding a valid token | Today yes (the operator). Decided: no | Decided, not built. The route and its name are not decided. Token item: §10.2 and design §13.7 item 2 are changed from "decided, not built" to the route as built. Whether a renewed token's lifetime is bounded beyond 30 days by default and 90 at most is not decided |
+| 19 | Renew the automation's own token: `POST /identity/token-renewals` (no body) | The caller's own token, same roles and permissions, never more; a token that authentication refuses, or that an operator replaced or revoked since, cannot renew | Holding a valid token | No (the operator runs the tool only where the reply was lost) | Built (API revision 20). The new token lives as long as the one it replaces, at most 90 days; no overlap with the old token and no cap on a chain's total age (owner choices taken 28 November 2026) |
 | 20 | Issue a token to another identity, revoke a token, enter or leave recovery mode, release a scope, account for or resolve an operation, record an identity revocation | The server-side tool, or `recovery-admin` | The role | **Yes** | Built. People only; nothing changes (owner decisions, 27 November 2026, 09:25 and 09:32 CET) |
 
 **Run 2: roll a routine change to the workers of an onboarded cluster.**
@@ -4126,9 +4140,10 @@ owed in [ginsys/bronzeward#242](https://github.com/ginsys/bronzeward/issues/242)
 of [client contracts §3.2](client-contracts.md#32-writes). The change that
 builds an item above that opens a route (the inventory routes, the first-key
 and replacement rights, standing-rule approval with approved content, the worker
-restriction, token renewal) changes all three and this section in one change.
-The permission mechanism built first changes none of the three: no route names
-a permission yet, so no route's human-only mark moved.
+restriction) changes all three and this section in one change. The permission
+mechanism built first changes none of the three: no route names a permission yet,
+so no route's human-only mark moved. The token renewal, built since, added its one
+route to §9.2 and to the client contracts, a service-only mark, and step 19 above.
 
 ### 10.4 Revocation
 
@@ -4786,8 +4801,8 @@ create none.
     every issuance of a fence or claim, the first included, also requires the
     issuing process's own epoch to be current (§5.1).
 12. **No automation principal holds `approver` or `recovery-admin`**, and no
-    route issues tokens or grants roles. Decided, not built: a route lets an
-    automation renew its own token with the same rights (§10.3.1).
+    route issues tokens or grants roles, except that a route lets an
+    automation renew its own token with the same rights (§10.3.1, built).
 13. **The server runs only on the schema it was built for.**
 14. **One approval per plan and epoch, and at most one operation per plan**,
     the operation created by the dispatch commitment.
@@ -6014,7 +6029,18 @@ design and evidence do not settle the question. Each is marked in place as
     and never more** (§10.2, §10.3.1). Owner decision, 2026-11-27 09:25 CET,
     "B". The alternative is the previous rule, the server-side tool only, under
     which unattended automation needs a person to run the tool each time its
-    token expires. The owner's record gives no other option.
+    token expires. The owner's record gives no other option. Built as
+    `POST /identity/token-renewals` (API revision 20; lead's decisions,
+    2026-11-28, reversible by the owner, ginsys/bronzeward#1224). Alternatives
+    not taken: a route under `/tokens/…`, which reads as the issue and revoke
+    collection the owner kept out of the API; a fixed 30-day lifetime, which
+    would lengthen a token an operator set to 7 days, so the new token lives as
+    long as the one it replaces, at most 90 days; an overlap of the old token,
+    which would break one valid token at a time, at the price that a lost reply
+    strands the automation until the operator runs the tool; a cap on a renewal
+    chain's total age, which outliving one token, the stated effect, makes
+    pointless. The service-only mark is the reverse of the human-only one. The
+    idempotency record keeps a 409 and never the token (§15 item 10).
 55. **Standing approval rules, with approved content, may approve adoption and
     a no-reboot apply to a worker** (§10.3.1; design §12.3, §13.9). Owner
     decisions, 2026-11-26 23:34 and 23:36 CET (one rule type that may also
