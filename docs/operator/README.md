@@ -164,6 +164,13 @@ bin/bronzeward token revoke -config bronzeward.yaml -identity <idn_...> -operato
 `issue` and `rotate` print the token once, on stdout. Roles are `viewer`, `author` and
 `publisher`. A token lives 30 days unless `-expires` says otherwise, at most 2160h.
 
+A token may also hold permissions, which no role grants and none of which a token has unless
+you give it: `inventory`, `first-key` and `key-replacement`. Add `-permissions inventory,first-key`
+to `issue` or `rotate`; every token still needs a role. `rotate` keeps the roles and permissions
+it is not given, and `-permissions none` clears them. `list` shows them in its `PERMISSIONS`
+column, a dash for none. No route asks for a permission yet, so granting one changes nothing
+a token can do today.
+
 ## Start the fixture
 
 ```sh
