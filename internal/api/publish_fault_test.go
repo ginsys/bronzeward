@@ -18,9 +18,14 @@ import (
 // claim: it ends failed at once (persistence-api.md §6.1, §6.2, failure table), where an error of
 // the database, the clock, the context or a provider leaves the job to its lease.
 
-// faultTimers lapse a lease in 150 ms, so the worker claims a stuck job again within a few
-// hundred milliseconds.
-var faultTimers = config.Ingestion{Heartbeat: 20 * time.Millisecond, Lease: 150 * time.Millisecond}
+// faultTimers never lapse a lease in a test's time. A case that asserts one claim needs no lapse:
+// a lease that lapsed on a loaded runner fences out the first run's heartbeat or failure write,
+// and the worker then claims the job again at the next generation.
+var faultTimers = config.Ingestion{Heartbeat: 20 * time.Millisecond, Lease: time.Minute}
+
+// lapseTimers lapse a lease in 150 ms, so the worker claims a stuck job again within a few
+// hundred milliseconds. Only the case that needs a lapse uses them.
+var lapseTimers = config.Ingestion{Heartbeat: 20 * time.Millisecond, Lease: 150 * time.Millisecond}
 
 const faultDetail = "the release could not be built from stored data; no release or Desired change was committed"
 
@@ -51,22 +56,22 @@ func (b *buildEnv) opState(op string) (string, int64, []string) {
 	return state, gen, types
 }
 
-// runFaulted queues a publish job of the draft's revision 1 and lets a worker with short timers
-// and options o run until reached reports true (at most 20 s: a case that never reaches it fails
-// on its own assertions), then four leases more, which is longer than a stuck job needs to be
-// claimed again. It stops the worker and returns the operation. A run's length depends on the
-// node, so no case waits for a fixed time.
-func (b *buildEnv) runFaulted(o options, reached func(op string) bool) string {
+// runFaulted queues a publish job of the draft's revision 1 and lets a worker with timers and
+// options o run until reached reports true (at most 20 s: a case that never reaches it fails on
+// its own assertions), then settle more, which a case that needs a stuck job claimed again sets
+// longer than the lapse. It stops the worker and returns the operation. A run's length depends on
+// the node, so no case waits for a fixed time.
+func (b *buildEnv) runFaulted(timers config.Ingestion, settle time.Duration, o options, reached func(op string) bool) string {
 	b.t.Helper()
 	mustExec(b.t, b.db, `DELETE FROM operation WHERE id = $1`, b.job.op)
 	life, stop := context.WithCancel(b.t.Context())
-	a := b.workerWith("run-1/1/a", life, faultTimers, o)
+	a := b.workerWith("run-1/1/a", life, timers, o)
 	op := b.queuePublish(1)
 	a.startPublisher()
 	for deadline := time.Now().Add(20 * time.Second); !reached(op) && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)
 	}
-	time.Sleep(4 * faultTimers.Lease)
+	time.Sleep(settle)
 	stopping(a, stop)
 	return op
 }
@@ -116,7 +121,7 @@ func TestPublishBuildFaultStoredSource(t *testing.T) {
 		(SELECT min(id) FROM principal))`,
 		"import_base_reference", sanitizedSource{embedded: []byte("[]")}, ibr, b.machine, "key: [unclosed\n", []byte("[]"), make([]byte, 32))
 	mustExec(t, b.db, `UPDATE draft_entry SET import_base_revision = $2 WHERE draft = $1 AND machine = $3`, b.draft, ibr, b.machine)
-	op := b.runFaulted(options{}, b.finished)
+	op := b.runFaulted(faultTimers, 0, options{}, b.finished)
 	b.wantBuildFault(op, "not a well-formed sanitized source")
 }
 
@@ -128,7 +133,7 @@ func TestPublishBuildFaultSeamSites(t *testing.T) {
 		t.Run(site, func(t *testing.T) {
 			b := newBuildEnv(t)
 			cause := "synthetic fault at " + site
-			op := b.runFaulted(options{fault: func(s string) error {
+			op := b.runFaulted(faultTimers, 0, options{fault: func(s string) error {
 				if s == site {
 					return errors.New(cause)
 				}
@@ -146,7 +151,7 @@ func TestPublishBuildFaultDatabaseControl(t *testing.T) {
 	// The commit hook also runs for the heartbeat's own transaction, so the flag is atomic.
 	var atCommit atomic.Bool
 	var resets atomic.Int32
-	op := b.runFaulted(options{
+	op := b.runFaulted(lapseTimers, 4*lapseTimers.Lease, options{
 		stopAt: func(step string) bool {
 			atCommit.Store(step == "publish-commit")
 			return false
