@@ -82,7 +82,8 @@ func SupportedContracts() ([]string, error) {
 // does not check, and unless the image is the one the redacted configuration shows: an image a
 // reference placed, or a copy of a value, is not recorded. The refusal names the check in fixed
 // text, never the image, and carries no path: a path is text a value could equal (§8.3), and
-// the configuration has one kubelet image.
+// the configuration has one kubelet image. A configuration whose review is withheld (Redacted
+// refuses, §8.3) is refused for that cause, so no release carries a withheld review.
 func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	refuse := func(msg string) error { return &Error{Rule: RuleKubernetes, Message: msg} }
 	if c.m.s == nil {
@@ -95,7 +96,7 @@ func (c Compiled) KubernetesVersion(clusterContract string) (string, error) {
 	composed := cfg.K8sKubeletConfig().Image()
 	redacted, err := c.Redacted()
 	if err != nil {
-		return "", refuse("the kubelet image cannot be shown")
+		return "", refuse("the configuration review could not be produced, so the kubelet image cannot be checked")
 	}
 	image, err := shownImage(redacted)
 	if err != nil {
