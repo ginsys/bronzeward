@@ -414,17 +414,25 @@ func (a *API) handle(rt *route) http.HandlerFunc {
 }
 
 // authorize is §10.3's check before any transaction. It records the act's role: the first
-// qualifying one in the route's listed order (choice §17.20).
+// qualifying one in the route's listed order (choice §17.20). A route that names a permission
+// admits a service only if it also holds that permission (§10.3.1): the permission is checked
+// after the role, so it never changes which role the act is recorded under, and it never stands
+// in for one.
 func authorize(q *request) *refusal {
 	rt := q.route
 	if rt.humanOnly && q.principal.Kind != auth.Human {
 		return refuse(http.StatusForbidden, "forbidden", "this route is for humans only").with("roles", rt.roles).with("humanOnly", true)
 	}
 	for _, want := range rt.roles {
-		if slices.Contains(q.principal.Roles, want) {
-			q.role = want
-			return nil
+		if !slices.Contains(q.principal.Roles, want) {
+			continue
 		}
+		if rt.permission != "" && q.principal.Kind == auth.Service && !slices.Contains(q.principal.Permissions, rt.permission) {
+			return refuse(http.StatusForbidden, "forbidden", "this credential lacks the permission this route needs").
+				with("roles", rt.roles).with("permission", rt.permission)
+		}
+		q.role = want
+		return nil
 	}
 	return refuse(http.StatusForbidden, "forbidden", "no role of this credential qualifies").with("roles", rt.roles)
 }

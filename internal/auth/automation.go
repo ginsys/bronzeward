@@ -26,16 +26,16 @@ func (v *Verifier) automation(ctx context.Context, raw string) (Principal, error
 	}
 	sum := sha256.Sum256(secret)
 	var (
-		owner, name, roles, epoch                            string
+		owner, name, roles, permissions, epoch               string
 		stored                                               []byte
 		expires, checked                                     time.Time
 		expired, tokenRevoked, earlierEpoch, identityRevoked bool
 	)
 	local := time.Now() // before the database's now() is read: see Principal.CheckedLocal
-	err = v.db.QueryRowContext(ctx, `SELECT t.owner, t.secret_sha256, array_to_string(t.roles, ','), t.expires_at, now(),
+	err = v.db.QueryRowContext(ctx, `SELECT t.owner, t.secret_sha256, array_to_string(t.roles, ','), array_to_string(t.permissions, ','), t.expires_at, now(),
 			t.expires_at <= now(), t.revoked_at IS NOT NULL, t.epoch, t.epoch <> i.epoch, p.revoked, coalesce(p.name, '')
 		FROM automation_token t JOIN principal p ON p.id = t.owner CROSS JOIN installation_state i
-		WHERE t.id = $1`, tok).Scan(&owner, &stored, &roles, &expires, &checked, &expired, &tokenRevoked, &epoch, &earlierEpoch, &identityRevoked, &name)
+		WHERE t.id = $1`, tok).Scan(&owner, &stored, &roles, &permissions, &expires, &checked, &expired, &tokenRevoked, &epoch, &earlierEpoch, &identityRevoked, &name)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return Principal{}, fmt.Errorf("%w: unknown token %s", ErrUnauthenticated, tok)
@@ -56,7 +56,8 @@ func (v *Verifier) automation(ctx context.Context, raw string) (Principal, error
 	for _, r := range ParseRoles(roles) {
 		has[r] = true
 	}
-	return Principal{Kind: Service, ID: owner, TokenID: tok, Epoch: epoch, Roles: ordered(has), Expiry: expires, Checked: checked, CheckedLocal: local}, nil
+	return Principal{Kind: Service, ID: owner, TokenID: tok, Epoch: epoch, Roles: ordered(has), Permissions: ParsePermissions(permissions),
+		Expiry: expires, Checked: checked, CheckedLocal: local}, nil
 }
 
 // parseToken splits bwt_<tok id>.<secret>, refusing anything the tool could not have printed.

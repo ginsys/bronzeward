@@ -24,7 +24,7 @@ func storeFor(db *sql.DB) *Store { return NewStore(db, testAuth(testIssuerURL)) 
 
 func issued(t *testing.T, s *Store, name string) Issued {
 	t.Helper()
-	is, err := s.Issue(t.Context(), name, []Role{Author, Publisher}, DefaultExpiry, "h-all", "h-operator")
+	is, err := s.Issue(t.Context(), name, []Role{Author, Publisher}, nil, DefaultExpiry, "h-all", "h-operator")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestIssueRefuses(t *testing.T) {
 		{"taken name", "ci", "h-all", []Role{Author}, DefaultExpiry},
 		{"denied responsible", "i", "h-denied", []Role{Author}, DefaultExpiry},
 	} {
-		if _, err := s.Issue(t.Context(), c.identity, c.roles, c.expiry, c.responsible, "h-operator"); err == nil {
+		if _, err := s.Issue(t.Context(), c.identity, c.roles, nil, c.expiry, c.responsible, "h-operator"); err == nil {
 			t.Errorf("%s: issued", c.name)
 		}
 	}
@@ -104,7 +104,7 @@ func TestIssueRefuses(t *testing.T) {
 	if n := count(t, db, "SELECT count(*) FROM principal WHERE sub = 'h-denied'"); n != 0 {
 		t.Fatal("a denied subject got a row")
 	}
-	if _, err := s.Issue(t.Context(), "max", []Role{Viewer}, MaxExpiry, "h-all", "h-operator"); err != nil {
+	if _, err := s.Issue(t.Context(), "max", []Role{Viewer}, nil, MaxExpiry, "h-all", "h-operator"); err != nil {
 		t.Fatalf("90 days exactly: %v", err)
 	}
 }
@@ -113,7 +113,7 @@ func TestRotateReplacesAndKeepsRoles(t *testing.T) {
 	db := migrated(t)
 	s := storeFor(db)
 	first := issued(t, s, "ci")
-	second, err := s.Rotate(t.Context(), first.Identity, nil, DefaultExpiry, "h-operator")
+	second, err := s.Rotate(t.Context(), first.Identity, nil, nil, DefaultExpiry, "h-operator")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,12 +128,130 @@ func TestRotateReplacesAndKeepsRoles(t *testing.T) {
 		subjects != first.Identity+","+second.TokenID+","+first.TokenID {
 		t.Fatalf("rotate act subjects %q, %v", subjects, err)
 	}
-	third, err := s.Rotate(t.Context(), first.Identity, []Role{Viewer}, time.Hour, "h-operator")
+	third, err := s.Rotate(t.Context(), first.Identity, []Role{Viewer}, nil, time.Hour, "h-operator")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT array_to_string(roles, ',') FROM automation_token WHERE id = $1`, third.TokenID).Scan(&roles); err != nil || roles != "viewer" {
 		t.Fatalf("rotate with roles: %q, %v", roles, err)
+	}
+}
+
+func storedPermissions(t *testing.T, db *sql.DB, token string) string {
+	t.Helper()
+	var p string
+	if err := db.QueryRow(`SELECT array_to_string(permissions, ',') FROM automation_token WHERE id = $1`, token).Scan(&p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// §10.3.1: a token holds permissions beside its roles, none by default. Issue stores them, list
+// shows them, and a rotation keeps them (nil), replaces them or clears them (an empty set) as it
+// does with roles. A renewal of the caller's own token is the rotation that keeps both.
+func TestPermissionsIssueListAndRotate(t *testing.T) {
+	db := migrated(t)
+	s := storeFor(db)
+	plain := issued(t, s, "plain")
+	if p := storedPermissions(t, db, plain.TokenID); p != "" {
+		t.Fatalf("a token issued with no permissions holds %q", p)
+	}
+	first, err := s.Issue(t.Context(), "onboarder", []Role{Author}, []Permission{Inventory, FirstKey}, DefaultExpiry, "h-all", "h-operator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := storedPermissions(t, db, first.TokenID); p != "inventory,first-key" {
+		t.Fatalf("issued with %q", p)
+	}
+	rotate := func(what string, roles []Role, permissions []Permission, wantRoles, wantPermissions string) Issued {
+		t.Helper()
+		is, err := s.Rotate(t.Context(), first.Identity, roles, permissions, DefaultExpiry, "h-operator")
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		var r string
+		if err := db.QueryRow(`SELECT array_to_string(roles, ',') FROM automation_token WHERE id = $1 AND revoked_at IS NULL`, is.TokenID).Scan(&r); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if p := storedPermissions(t, db, is.TokenID); r != wantRoles || p != wantPermissions {
+			t.Fatalf("%s: roles %q permissions %q; want %q and %q", what, r, p, wantRoles, wantPermissions)
+		}
+		return is
+	}
+	rotate("nil keeps both", nil, nil, "author", "inventory,first-key")
+	rotate("new roles keep the permissions", []Role{Author, Publisher}, nil, "author,publisher", "inventory,first-key")
+	rotate("new permissions keep the roles", nil, []Permission{KeyReplacement}, "author,publisher", "key-replacement")
+	rotate("an empty set clears them", nil, []Permission{}, "author,publisher", "")
+	rotate("and a later nil keeps the empty set", nil, nil, "author,publisher", "")
+	last := rotate("both at once", []Role{Viewer}, []Permission{Inventory}, "viewer", "inventory")
+
+	ls, err := s.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string][]Permission{}
+	for _, l := range ls {
+		if l.TokenRevoked == nil {
+			listed[l.Name] = l.Permissions
+		}
+	}
+	if len(listed["onboarder"]) != 1 || listed["onboarder"][0] != Inventory || len(listed["plain"]) != 0 {
+		t.Fatalf("list: %v (the unrevoked token of onboarder is %s)", listed, last.TokenID)
+	}
+}
+
+// §10.3.1 and §10.2: a permission is one of the three names, given once, and no permission stands
+// in for a role; a refused grant issues nothing and revokes nothing.
+func TestPermissionsRefused(t *testing.T) {
+	db := migrated(t)
+	s := storeFor(db)
+	is := issued(t, s, "ci")
+	before := count(t, db, "SELECT count(*) FROM automation_token")
+	for _, c := range []struct {
+		name        string
+		permissions []Permission
+	}{
+		{"unknown", []Permission{"root"}},
+		{"a role", []Permission{Permission(Author)}},
+		{"empty name", []Permission{""}},
+		{"repeated", []Permission{Inventory, Inventory}},
+		{"one unknown among known", []Permission{Inventory, "root"}},
+	} {
+		if _, err := s.Issue(t.Context(), "new-"+c.name, []Role{Author}, c.permissions, DefaultExpiry, "h-all", "h-operator"); err == nil {
+			t.Errorf("issue with %s permission succeeded", c.name)
+		}
+		if _, err := s.Rotate(t.Context(), is.Identity, nil, c.permissions, DefaultExpiry, "h-operator"); err == nil {
+			t.Errorf("rotate with %s permission succeeded", c.name)
+		}
+	}
+	if _, err := s.Issue(t.Context(), "no-role", nil, []Permission{Inventory}, DefaultExpiry, "h-all", "h-operator"); err == nil {
+		t.Error("a permission with no role was issued")
+	}
+	if n := count(t, db, "SELECT count(*) FROM automation_token"); n != before || unrevoked(t, db, is.Identity) != 1 {
+		t.Fatalf("%d tokens, was %d; the refusals issued or revoked", n, before)
+	}
+}
+
+func TestParsePermissions(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want []Permission
+	}{
+		{"", nil},
+		{"inventory", []Permission{Inventory}},
+		{"inventory, first-key", []Permission{Inventory, FirstKey}},
+		{"none", []Permission{}},
+	} {
+		got := ParsePermissions(c.in)
+		if len(got) != len(c.want) || (got == nil) != (c.want == nil) {
+			t.Errorf("ParsePermissions(%q) = %#v; want %#v", c.in, got, c.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("ParsePermissions(%q) = %#v; want %#v", c.in, got, c.want)
+			}
+		}
 	}
 }
 
@@ -151,11 +269,11 @@ func TestCommitUnknownIsResolvedByReading(t *testing.T) {
 		}
 		return lost
 	}
-	second, err := s.Rotate(t.Context(), first.Identity, nil, DefaultExpiry, "h-operator")
+	second, err := s.Rotate(t.Context(), first.Identity, nil, nil, DefaultExpiry, "h-operator")
 	if err != nil || !tokenShape.MatchString(second.Token) {
 		t.Fatalf("committed rotation, reply lost: %q, %v", second.Token, err)
 	}
-	if is, err := s.Issue(t.Context(), "deploy", []Role{Author}, DefaultExpiry, "h-all", "h-operator"); err != nil || !tokenShape.MatchString(is.Token) {
+	if is, err := s.Issue(t.Context(), "deploy", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator"); err != nil || !tokenShape.MatchString(is.Token) {
 		t.Fatalf("committed issue, reply lost: %q, %v", is.Token, err)
 	}
 	s.o.commit = func(tx *sql.Tx) error {
@@ -164,10 +282,10 @@ func TestCommitUnknownIsResolvedByReading(t *testing.T) {
 		}
 		return lost
 	}
-	if _, err := s.Rotate(t.Context(), first.Identity, nil, DefaultExpiry, "h-operator"); !errors.Is(err, lost) {
+	if _, err := s.Rotate(t.Context(), first.Identity, nil, nil, DefaultExpiry, "h-operator"); !errors.Is(err, lost) {
 		t.Fatalf("rotation that did not commit: %v; want the commit error", err)
 	}
-	if _, err := s.Issue(t.Context(), "other", []Role{Author}, DefaultExpiry, "h-all", "h-operator"); !errors.Is(err, lost) {
+	if _, err := s.Issue(t.Context(), "other", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator"); !errors.Is(err, lost) {
 		t.Fatalf("issue that did not commit: %v; want the commit error", err)
 	}
 	if n := count(t, db, "SELECT count(*) FROM automation_token WHERE id = $1 AND revoked_at IS NULL", second.TokenID); n != 1 {
@@ -223,7 +341,7 @@ func TestRevokeKeepsTheIdentity(t *testing.T) {
 	if count(t, db, "SELECT count(*) FROM act WHERE action = 'token.revoke'") != 1 {
 		t.Fatal("a revoke that revoked nothing recorded an act")
 	}
-	if _, err := s.Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); err != nil {
+	if _, err := s.Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); err != nil {
 		t.Fatalf("rotate after revoke: %v", err)
 	}
 }
@@ -236,17 +354,17 @@ func TestReissueAfterRestoreRefusedForDeniedIdentity(t *testing.T) {
 	newEpoch(t, db)
 	cfg := testAuth(testIssuerURL)
 	cfg.DeniedSubjects = []config.DeniedSubject{{Identity: is.Identity, Name: "ci"}}
-	if _, err := NewStore(db, cfg).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := NewStore(db, cfg).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Fatalf("reissue to a denied identity: %v", err)
 	}
 	// #391: an entry listing its name under another identifier refuses it too, the name read
 	// under the lock.
 	cfg.DeniedSubjects = []config.DeniedSubject{{Identity: id.New(id.Principal), Name: "ci"}}
-	if _, err := NewStore(db, cfg).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := NewStore(db, cfg).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Fatalf("reissue to an identity whose name is denied: %v", err)
 	}
 	// The control: without the list entry the same reissue proceeds.
-	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); err != nil {
+	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); err != nil {
 		t.Fatalf("control: %v", err)
 	}
 }
@@ -267,7 +385,7 @@ func TestRotateRefusesARevokedIdentity(t *testing.T) {
 	if err := revokeIdentity(t, db, is.Identity); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Fatalf("rotate a revoked identity: %v", err)
 	}
 }
@@ -285,10 +403,10 @@ func TestToolRefusesARevokedHuman(t *testing.T) {
 	if err := revokeIdentity(t, db, h); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Issue(t.Context(), "x", []Role{Author}, DefaultExpiry, "h-gone", "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := s.Issue(t.Context(), "x", []Role{Author}, nil, DefaultExpiry, "h-gone", "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Errorf("issue with a revoked responsible human: %v", err)
 	}
-	if _, err := s.Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-gone"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := s.Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-gone"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Errorf("rotate by a revoked operator: %v", err)
 	}
 	if _, err := s.Revoke(t.Context(), is.Identity, "h-gone"); !errors.Is(err, ErrIdentityRevoked) {
@@ -355,7 +473,7 @@ func TestIssueAfterRestoreRefusedForDeniedServiceName(t *testing.T) {
 	db := migrated(t)
 	cfg := testAuth(testIssuerURL)
 	cfg.DeniedSubjects = []config.DeniedSubject{{Identity: id.New(id.Principal), Name: "ci"}}
-	if _, err := NewStore(db, cfg).Issue(t.Context(), "ci", []Role{Author}, DefaultExpiry, "h-all", "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := NewStore(db, cfg).Issue(t.Context(), "ci", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Fatalf("issue under a denied name: %v; want ErrIdentityRevoked", err)
 	}
 	if n := count(t, db, "SELECT count(*) FROM principal"); n != 0 {
@@ -365,7 +483,7 @@ func TestIssueAfterRestoreRefusedForDeniedServiceName(t *testing.T) {
 		t.Fatalf("%d tokens after the refusal", n)
 	}
 	// The control: without the entry the same issue proceeds.
-	if _, err := storeFor(db).Issue(t.Context(), "ci", []Role{Author}, DefaultExpiry, "h-all", "h-operator"); err != nil {
+	if _, err := storeFor(db).Issue(t.Context(), "ci", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator"); err != nil {
 		t.Fatalf("control: %v", err)
 	}
 }
@@ -389,10 +507,10 @@ func TestDeniedServiceNameWithoutRestore(t *testing.T) {
 	cfg := testAuth(testIssuerURL)
 	cfg.DeniedSubjects = []config.DeniedSubject{{Identity: is.Identity, Name: "ci"}}
 	s := NewStore(db, cfg)
-	if _, err := s.Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := s.Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Errorf("rotate: %v; want ErrIdentityRevoked", err)
 	}
-	if _, err := s.Issue(t.Context(), "ci", []Role{Author}, DefaultExpiry, "h-all", "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
+	if _, err := s.Issue(t.Context(), "ci", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator"); !errors.Is(err, ErrIdentityRevoked) {
 		t.Errorf("issue under its name: %v; want ErrIdentityRevoked", err)
 	}
 	if _, err := automationVerifier(db, cfg).Authenticate(t.Context(), "Bearer "+is.Token); !errors.Is(err, ErrIdentityRevoked) {

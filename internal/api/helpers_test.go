@@ -110,7 +110,7 @@ func newEnvWith(t *testing.T, d deps, o options) *env {
 	srv.Start()
 	t.Cleanup(srv.Close)
 	e.cfg = testAuth(e.iss.URL)
-	tok, err := auth.NewStore(e.db, e.cfg).Issue(t.Context(), "ci", []auth.Role{auth.Author, auth.Publisher}, auth.DefaultExpiry, "h-all", "h-all")
+	tok, err := auth.NewStore(e.db, e.cfg).Issue(t.Context(), "ci", []auth.Role{auth.Author, auth.Publisher}, nil, auth.DefaultExpiry, "h-all", "h-all")
 	if err != nil {
 		t.Fatal(err)
 	}

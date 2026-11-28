@@ -374,11 +374,22 @@ func TestAuthorityQueryAndNoBody(t *testing.T) {
 	}
 }
 
-// who is a credential and the roles the server reads from it.
+// who is a credential, the roles the server reads from it and, for a service, its permissions.
 type who struct {
 	name, token string
 	service     bool
 	roles       []auth.Role
+	permissions []auth.Permission
+}
+
+// issueService issues a service identity with roles and permissions and returns its token.
+func (a *authEnv) issueService(t *testing.T, name string, roles []auth.Role, permissions []auth.Permission) string {
+	t.Helper()
+	is, err := auth.NewStore(a.db, a.cfg).Issue(t.Context(), name, roles, permissions, auth.DefaultExpiry, "h-all", "h-all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is.Token
 }
 
 func (a *authEnv) identities(t *testing.T) []who {
@@ -388,14 +399,19 @@ func (a *authEnv) identities(t *testing.T) []who {
 	if err != nil {
 		t.Fatal(err)
 	}
+	all := []auth.Permission{auth.Inventory, auth.FirstKey, auth.KeyReplacement}
 	return []who{
-		{"viewer", a.human("h-viewer"), false, []auth.Role{auth.Viewer}},
-		{"author", a.human("h-author"), false, []auth.Role{auth.Author}},
-		{"publisher", a.human("h-publisher"), false, []auth.Role{auth.Publisher}},
-		{"approver", a.human("h-approver"), false, []auth.Role{auth.Approver}},
-		{"recovery-admin", a.human("h-recovery"), false, []auth.Role{auth.RecoveryAdmin}},
-		{"service", a.robot, true, []auth.Role{auth.Author, auth.Publisher}},
-		{"no role", none, false, nil},
+		{"viewer", a.human("h-viewer"), false, []auth.Role{auth.Viewer}, nil},
+		{"author", a.human("h-author"), false, []auth.Role{auth.Author}, nil},
+		{"publisher", a.human("h-publisher"), false, []auth.Role{auth.Publisher}, nil},
+		{"approver", a.human("h-approver"), false, []auth.Role{auth.Approver}, nil},
+		{"recovery-admin", a.human("h-recovery"), false, []auth.Role{auth.RecoveryAdmin}, nil},
+		{"service", a.robot, true, []auth.Role{auth.Author, auth.Publisher}, nil},
+		{"service with every permission", a.issueService(t, "ci-permitted", []auth.Role{auth.Author, auth.Publisher}, all), true,
+			[]auth.Role{auth.Author, auth.Publisher}, all},
+		{"viewer service with every permission", a.issueService(t, "ci-viewer-permitted", []auth.Role{auth.Viewer}, all), true,
+			[]auth.Role{auth.Viewer}, all},
+		{"no role", none, false, nil, nil},
 	}
 }
 
@@ -413,7 +429,11 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 		}
 	}
 	admitted := func(rt *route, id who) bool {
-		return slices.ContainsFunc(rt.roles, func(r auth.Role) bool { return slices.Contains(id.roles, r) }) && !(rt.humanOnly && id.service)
+		hasRole := slices.ContainsFunc(rt.roles, func(r auth.Role) bool { return slices.Contains(id.roles, r) })
+		// A route that names a permission admits a service only with it, beside a qualifying role
+		// (§10.3); a human needs the role only. No route names one yet, so no case turns on it here.
+		hasPermission := rt.permission == "" || !id.service || slices.Contains(id.permissions, rt.permission)
+		return hasRole && hasPermission && !(rt.humanOnly && id.service)
 	}
 	before := authorityState(t, a.db)
 	denied, allowed := 0, 0

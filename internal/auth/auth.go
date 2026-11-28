@@ -56,6 +56,33 @@ func ParseRoles(s string) []Role {
 	return rs
 }
 
+// Permission is a right of a service identity that no role grants (persistence-api.md §10.3.1,
+// design §13.9): a token holds permissions beside its roles, none by default. A route that names
+// one admits a service only when it holds the permission and a role the route lists.
+type Permission string
+
+const (
+	Inventory      Permission = "inventory"       // record clusters and machines, replace an endpoint or name, discover
+	FirstKey       Permission = "first-key"       // supply the first key of a cluster that has none
+	KeyReplacement Permission = "key-replacement" // replace a cluster's key
+)
+
+// ParsePermissions splits a comma-separated permission list without validating it. "" is nil, no
+// list at all, so a rotation keeps what the token holds; "none" is the empty set, so it clears them.
+func ParsePermissions(s string) []Permission {
+	switch s {
+	case "":
+		return nil
+	case "none":
+		return []Permission{}
+	}
+	var ps []Permission
+	for _, p := range strings.Split(s, ",") {
+		ps = append(ps, Permission(strings.TrimSpace(p)))
+	}
+	return ps
+}
+
 func ordered(has map[Role]bool) []Role {
 	var rs []Role
 	for _, r := range allRoles {
@@ -81,6 +108,8 @@ type Principal struct {
 	// CheckedLocal is this process's clock just before Checked was read. The time left runs from it,
 	// so the time the verification and routing took counts against the token, not after its exp.
 	CheckedLocal time.Time
+	// Permissions are a service token's, in the order stored; a human holds none (§10.3.1).
+	Permissions []Permission
 }
 
 var (
