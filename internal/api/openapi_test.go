@@ -21,6 +21,7 @@ const descriptionPath = "../../api/openapi.yaml"
 const (
 	xRoles           = "x-bronzeward-roles"
 	xHumanOnly       = "x-bronzeward-human-only"
+	xServiceOnly     = "x-bronzeward-service-only"
 	xIfMatch         = "x-bronzeward-if-match"
 	xNormalStartOnly = "x-bronzeward-normal-start-only"
 	// xRecoveryStartOnly marks the route a process started without the recovery-start flag
@@ -36,19 +37,19 @@ var operationMethods = []string{"get", "put", "post", "delete", "patch", "head",
 // sorted, and requiredQuery those a request must carry; key, ifMatchHeader, expectedEpoch and body are a required Idempotency-Key, a required
 // If-Match, an optional Bronzeward-Expected-Epoch and a request body.
 type routeFacts struct {
-	roles                                                  []string
-	humanOnly, ifMatch, normalStartOnly, recoveryStartOnly bool
-	pathParams, query, requiredQuery                       []string
-	key, ifMatchHeader, expectedEpoch, body                bool
+	roles                                                               []string
+	humanOnly, serviceOnly, ifMatch, normalStartOnly, recoveryStartOnly bool
+	pathParams, query, requiredQuery                                    []string
+	key, ifMatchHeader, expectedEpoch, body                             bool
 }
 
 func (f routeFacts) String() string {
-	return fmt.Sprintf("roles %v, humanOnly %t, ifMatch %t, normalStartOnly %t, recoveryStartOnly %t, path parameters %v, query %v, required query %v, Idempotency-Key %t, If-Match header %t, Bronzeward-Expected-Epoch %t, body %t",
-		f.roles, f.humanOnly, f.ifMatch, f.normalStartOnly, f.recoveryStartOnly, f.pathParams, f.query, f.requiredQuery, f.key, f.ifMatchHeader, f.expectedEpoch, f.body)
+	return fmt.Sprintf("roles %v, humanOnly %t, serviceOnly %t, ifMatch %t, normalStartOnly %t, recoveryStartOnly %t, path parameters %v, query %v, required query %v, Idempotency-Key %t, If-Match header %t, Bronzeward-Expected-Epoch %t, body %t",
+		f.roles, f.humanOnly, f.serviceOnly, f.ifMatch, f.normalStartOnly, f.recoveryStartOnly, f.pathParams, f.query, f.requiredQuery, f.key, f.ifMatchHeader, f.expectedEpoch, f.body)
 }
 
 func (f routeFacts) equal(g routeFacts) bool {
-	return slices.Equal(f.roles, g.roles) && f.humanOnly == g.humanOnly && f.ifMatch == g.ifMatch &&
+	return slices.Equal(f.roles, g.roles) && f.humanOnly == g.humanOnly && f.serviceOnly == g.serviceOnly && f.ifMatch == g.ifMatch &&
 		f.normalStartOnly == g.normalStartOnly && f.recoveryStartOnly == g.recoveryStartOnly && slices.Equal(f.pathParams, g.pathParams) &&
 		slices.Equal(f.query, g.query) && slices.Equal(f.requiredQuery, g.requiredQuery) && f.key == g.key && f.ifMatchHeader == g.ifMatchHeader &&
 		f.expectedEpoch == g.expectedEpoch && f.body == g.body
@@ -65,7 +66,7 @@ func tableFacts(t *testing.T) map[string]routeFacts {
 		if _, dup := out[k]; dup {
 			t.Fatalf("the route table serves %s twice", k)
 		}
-		f := routeFacts{humanOnly: rt.humanOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
+		f := routeFacts{humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
 			recoveryStartOnly: rt.pattern == entryPattern, key: rt.mutating(), ifMatchHeader: rt.ifMatch, expectedEpoch: rt.mutating(),
 			query: slices.Sorted(slices.Values(rt.query)), requiredQuery: slices.Sorted(slices.Values(rt.requiredQuery))}
 		for _, r := range rt.roles {
@@ -166,7 +167,7 @@ func describedFacts(doc map[string]any) (map[string]routeFacts, []string) {
 				}
 				f.roles = append(f.roles, s)
 			}
-			for name, dst := range map[string]*bool{xHumanOnly: &f.humanOnly, xIfMatch: &f.ifMatch, xNormalStartOnly: &f.normalStartOnly,
+			for name, dst := range map[string]*bool{xHumanOnly: &f.humanOnly, xServiceOnly: &f.serviceOnly, xIfMatch: &f.ifMatch, xNormalStartOnly: &f.normalStartOnly,
 				xRecoveryStartOnly: &f.recoveryStartOnly} {
 				switch v := op[name].(type) {
 				case nil:
@@ -267,7 +268,7 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 		t.Fatalf("the description differs already: %v", d)
 	}
 	keys := slices.Sorted(maps.Keys(table))
-	var roles, humanOnly, ifMatch, normalStartOnly, recoveryStartOnly string
+	var roles, humanOnly, serviceOnly, ifMatch, normalStartOnly, recoveryStartOnly string
 	for _, k := range keys {
 		f := table[k]
 		if len(f.roles) > 1 && roles == "" {
@@ -275,6 +276,9 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 		}
 		if f.humanOnly && humanOnly == "" {
 			humanOnly = k
+		}
+		if f.serviceOnly && serviceOnly == "" {
+			serviceOnly = k
 		}
 		if f.ifMatch && ifMatch == "" {
 			ifMatch = k
@@ -286,7 +290,7 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 			recoveryStartOnly = k
 		}
 	}
-	if roles == "" || humanOnly == "" || ifMatch == "" || normalStartOnly == "" || recoveryStartOnly == "" {
+	if roles == "" || humanOnly == "" || serviceOnly == "" || ifMatch == "" || normalStartOnly == "" || recoveryStartOnly == "" {
 		t.Fatal("the table has no route for one of the controls")
 	}
 	var params, body, read, filtered, unpaged string
@@ -335,6 +339,8 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 		{"a role dropped", edit(roles, func(f *routeFacts) { f.roles = f.roles[1:] }), roles + ":"},
 		{"roles reordered", edit(roles, func(f *routeFacts) { slices.Reverse(f.roles) }), roles + ":"},
 		{"humanOnly cleared", edit(humanOnly, func(f *routeFacts) { f.humanOnly = false }), humanOnly + ":"},
+		{"serviceOnly cleared", edit(serviceOnly, func(f *routeFacts) { f.serviceOnly = false }), serviceOnly + ":"},
+		{"serviceOnly set elsewhere", edit(read, func(f *routeFacts) { f.serviceOnly = true }), read + ":"},
 		{"ifMatch cleared", edit(ifMatch, func(f *routeFacts) { f.ifMatch = false }), ifMatch + ":"},
 		{"normalStartOnly cleared", edit(normalStartOnly, func(f *routeFacts) { f.normalStartOnly = false }), normalStartOnly + ":"},
 		{"recoveryStartOnly cleared", edit(recoveryStartOnly, func(f *routeFacts) { f.recoveryStartOnly = false }), recoveryStartOnly + ":"},

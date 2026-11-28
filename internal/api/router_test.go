@@ -64,6 +64,7 @@ var specRoutes = []string{
 	"POST /operations/{id}/attempts/{attempt}/accountings recovery-admin human",
 	"POST /operations/{id}/takeovers recovery-admin human", "POST /operations/{id}/resolutions recovery-admin human",
 	"POST /identity-revocations recovery-admin human",
+	"POST /identity/token-renewals viewer,author,publisher service",
 }
 
 func describe(rt *route) string {
@@ -80,6 +81,9 @@ func describe(rt *route) string {
 	}
 	if rt.humanOnly {
 		s += " human"
+	}
+	if rt.serviceOnly {
+		s += " service"
 	}
 	if rt.ifMatch {
 		s += " if-match"

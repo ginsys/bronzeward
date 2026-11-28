@@ -13,6 +13,7 @@ type route struct {
 	method, pattern string      // pattern is under prefix, in net/http's syntax
 	roles           []auth.Role // the qualifying roles, in the route's listed order (§10.3, choice §17.20)
 	humanOnly       bool        // automation is refused whatever its roles (§10.3)
+	serviceOnly     bool        // a human is refused whatever its roles: the caller's own service identity acts (§10.3.1)
 	ifMatch         bool        // If-Match is required
 	exclusive       bool        // the transaction takes the installation state FOR UPDATE (§5)
 	normalStartOnly bool        // a recovery start refuses it after its entry too (ruling X3, §12.2)
