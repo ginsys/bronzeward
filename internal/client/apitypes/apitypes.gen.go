@@ -986,6 +986,27 @@ func (e TalosAccessBodyReason) Valid() bool {
 	}
 }
 
+// Defines values for TokenRenewalBodyPermissions.
+const (
+	TokenRenewalBodyPermissionsFirstKey       TokenRenewalBodyPermissions = "first-key"
+	TokenRenewalBodyPermissionsInventory      TokenRenewalBodyPermissions = "inventory"
+	TokenRenewalBodyPermissionsKeyReplacement TokenRenewalBodyPermissions = "key-replacement"
+)
+
+// Valid indicates whether the value is a known member of the TokenRenewalBodyPermissions enum.
+func (e TokenRenewalBodyPermissions) Valid() bool {
+	switch e {
+	case TokenRenewalBodyPermissionsFirstKey:
+		return true
+	case TokenRenewalBodyPermissionsInventory:
+		return true
+	case TokenRenewalBodyPermissionsKeyReplacement:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetDependenciesParamsClass.
 const (
 	GetDependenciesParamsClassBlocked  GetDependenciesParamsClass = "blocked"
@@ -2958,6 +2979,24 @@ type TimelineEntry struct {
 	Revision int         `json:"revision"`
 }
 
+// TokenRenewalBody The new token, shown once. replaces is the token this one replaced; act is the service identity's own act.
+type TokenRenewalBody struct {
+	Act         string                        `json:"act"`
+	Epoch       string                        `json:"epoch"`
+	ExpiresAt   time.Time                     `json:"expiresAt"`
+	Identity    string                        `json:"identity"`
+	Permissions []TokenRenewalBodyPermissions `json:"permissions"`
+	Replaces    string                        `json:"replaces"`
+	Roles       []Role                        `json:"roles"`
+
+	// Token bwt_<token id>.<secret>: the only time the secret is served.
+	Token   string `json:"token"`
+	TokenId string `json:"tokenId"`
+}
+
+// TokenRenewalBodyPermissions defines model for TokenRenewalBody.Permissions.
+type TokenRenewalBodyPermissions string
+
 // UnreadValue defines model for UnreadValue.
 type UnreadValue struct {
 	// Cause Why the value was not read. machine-config-undecodable means the node answered with a machine configuration that this server cannot decode, for example a document kind newer than its Talos machinery. Retrying does not help: update the machinery module of the server, or fix the configuration on the node.
@@ -3288,6 +3327,15 @@ type GetFragmentsIdRevisionsParams struct {
 
 // PostIdentityRevocationsParams defines parameters for PostIdentityRevocations.
 type PostIdentityRevocationsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PostIdentityTokenRenewalsParams defines parameters for PostIdentityTokenRenewals.
+type PostIdentityTokenRenewalsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 

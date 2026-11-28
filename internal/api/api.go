@@ -85,6 +85,7 @@ type API struct {
 	db     *sql.DB
 	authn  Authenticator
 	denied auth.Denied
+	tokens *auth.Store // the one place that issues a token: a renewal runs in the request's transaction (§10.3.1)
 	issuer string
 	// lifetime is the longest a human's token may live (auth.oidc.maxTokenLifetime), which the
 	// verifier enforces and GET /server serves.
@@ -265,7 +266,7 @@ func newAPI(db *sql.DB, a Authenticator, cfg config.Auth, d deps, o options) *AP
 	if d.preEntry == nil {
 		d.preEntry = new(atomic.Bool)
 	}
-	api := &API{db: db, authn: a, denied: auth.NewDenied(cfg.DeniedSubjects), issuer: cfg.OIDC.Issuer, lifetime: cfg.OIDC.MaxTokenLifetime,
+	api := &API{db: db, authn: a, denied: auth.NewDenied(cfg.DeniedSubjects), tokens: auth.NewStore(db, cfg), issuer: cfg.OIDC.Issuer, lifetime: cfg.OIDC.MaxTokenLifetime,
 		mux: http.NewServeMux(), d: d, o: o}
 	for _, rt := range append(routes(), o.extra...) {
 		api.mux.Handle(rt.method+" "+prefix+rt.pattern, api.handle(rt))
@@ -423,6 +424,9 @@ func authorize(q *request) *refusal {
 	rt := q.route
 	if rt.humanOnly && q.principal.Kind != auth.Human {
 		return refuse(http.StatusForbidden, "forbidden", "this route is for humans only").with("roles", rt.roles).with("humanOnly", true)
+	}
+	if rt.serviceOnly && q.principal.Kind != auth.Service {
+		return refuse(http.StatusForbidden, "forbidden", "this route is for service identities only").with("roles", rt.roles).with("serviceOnly", true)
 	}
 	for _, want := range rt.roles {
 		if !slices.Contains(q.principal.Roles, want) {
