@@ -21,6 +21,9 @@ type route struct {
 	action          string      // the act's action (§10.5)
 	// scoped marks a mutating route that takes the scope query (§9.2), which query lists.
 	scoped bool
+	// permission is the one permission a service needs beside a role of the route; a human needs
+	// the role only (§10.3.1). No route names one yet.
+	permission auth.Permission
 	// keyed names the body member that carries unextracted input: the request is fingerprinted
 	// with the digest key (§7.1), its input implements keyedInput, and that member is left out
 	// of the canonical body the rest of the fingerprint covers. Empty for SHA-256.

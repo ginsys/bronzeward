@@ -70,6 +70,53 @@ func TestAuthenticationConstraints(t *testing.T) {
 	}
 }
 
+const insertTokenWith = `INSERT INTO automation_token (id, owner, secret_sha256, roles, permissions, epoch, issued_at, expires_at)
+	SELECT $1, $2, sha256('x'), $3::text[], $4::text[], epoch, now(), now() + interval '1 day' FROM installation_state`
+
+// §10.2, §10.3.1: a token holds permissions beside its roles. The schema admits exactly the three
+// names, refuses one it does not know, and never lets a permission stand in for a role.
+func TestTokenPermissionConstraints(t *testing.T) {
+	db, _ := migrated(t)
+	if _, _, err := Install(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	human, service := id.New(id.Principal), id.New(id.Principal)
+	mustExec(t, db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', 'alice', now())`, human)
+	mustExec(t, db, `INSERT INTO principal (id, kind, name, responsible, created_at) VALUES ($1, 'service', 'ci', $2, now())`, service, human)
+	for _, c := range []struct {
+		name, roles, permissions string
+	}{
+		{"unknown permission", "{author}", "{root}"},
+		{"a role named as a permission", "{author}", "{author}"},
+		{"a permission named as a role", "{inventory}", "{}"},
+		{"one known and one unknown", "{author}", "{inventory,root}"},
+		{"permissions with no role", "{}", "{inventory}"},
+		{"a null permission element", "{author}", "{NULL}"},
+	} {
+		if _, err := db.Exec(insertTokenWith, id.New(id.Token), service, c.roles, c.permissions); sqlState(err) != "23514" {
+			t.Errorf("%s: %v; want SQLSTATE 23514", c.name, err)
+		}
+	}
+	if _, err := db.Exec(insertTokenWith, id.New(id.Token), service, "{author}", nil); sqlState(err) != "23502" {
+		t.Errorf("a null permissions column: %v; want SQLSTATE 23502", err)
+	}
+	// The control: the three names are accepted, in any order the column keeps.
+	first := id.New(id.Token)
+	mustExec(t, db, insertTokenWith, first, service, "{author}", "{inventory,first-key,key-replacement}")
+	var got string
+	if err := db.QueryRow(`SELECT array_to_string(permissions, ',') FROM automation_token WHERE id = $1`, first).Scan(&got); err != nil || got != "inventory,first-key,key-replacement" {
+		t.Fatalf("stored permissions %q, %v", got, err)
+	}
+	// A token inserted without the column holds none.
+	mustExec(t, db, `UPDATE automation_token SET revoked_at = now() WHERE id = $1`, first)
+	second := id.New(id.Token)
+	mustExec(t, db, insertToken, second, service, "{author}", "1 day")
+	var n int
+	if err := db.QueryRow(`SELECT cardinality(permissions) FROM automation_token WHERE id = $1`, second).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("default permissions: %d, %v; want none", n, err)
+	}
+}
+
 // §10.2: one unrevoked token per identity, expired or not; 90 days is the maximum, inclusive.
 func TestOneUnrevokedToken(t *testing.T) {
 	db, _ := migrated(t)

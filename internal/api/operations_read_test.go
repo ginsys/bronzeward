@@ -345,7 +345,7 @@ func TestEventStreamEndsAtTokenExpiry(t *testing.T) {
 	srv := httptest.NewServer(ce.a)
 	t.Cleanup(srv.Close)
 
-	short, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, 2*time.Second, "h-all", "h-all")
+	short, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, nil, 2*time.Second, "h-all", "h-all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +391,7 @@ func TestEventStreamEndsAtTokenExpiry(t *testing.T) {
 	}
 
 	// Resumption with the id of the last event shows nothing new; with another epoch's id it resets.
-	fresh, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch2", []auth.Role{auth.Viewer}, time.Hour, "h-all", "h-all")
+	fresh, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch2", []auth.Role{auth.Viewer}, nil, time.Hour, "h-all", "h-all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +451,7 @@ func TestEventStreamKeepAlive(t *testing.T) {
 	}
 	srv := httptest.NewServer(ce.a)
 	t.Cleanup(srv.Close)
-	tok, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, time.Hour, "h-all", "h-all")
+	tok, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, nil, time.Hour, "h-all", "h-all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +637,7 @@ func TestEventStreamFirstReadEndsAtTokenExpiry(t *testing.T) {
 	}
 	srv := httptest.NewServer(ce.a)
 	t.Cleanup(srv.Close)
-	short, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, 1*time.Second, "h-all", "h-all")
+	short, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, nil, 1*time.Second, "h-all", "h-all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -803,7 +803,7 @@ func TestEventStreamWritesNothingAfterTokenExpiry(t *testing.T) {
 	slow := observer(t, ce.env, &fakeExecutor{}, options{beforeRead: func() { time.Sleep(1500 * time.Millisecond) }})
 	srv := httptest.NewServer(slow)
 	t.Cleanup(srv.Close)
-	short, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, 1*time.Second, "h-all", "h-all")
+	short, err := auth.NewStore(ce.db, ce.cfg).Issue(t.Context(), "watch", []auth.Role{auth.Viewer}, nil, 1*time.Second, "h-all", "h-all")
 	if err != nil {
 		t.Fatal(err)
 	}

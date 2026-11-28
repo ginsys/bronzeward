@@ -28,6 +28,41 @@ func TestAutomationToken(t *testing.T) {
 	}
 }
 
+// §10.3.1: the verifier reads the token's permissions into the principal, in the order stored, and
+// a token without any gives none; roles are read as before.
+func TestAutomationTokenPermissions(t *testing.T) {
+	db := migrated(t)
+	s := storeFor(db)
+	plain := issued(t, s, "plain")
+	with, err := s.Issue(t.Context(), "onboarder", []Role{Author}, []Permission{FirstKey, Inventory}, DefaultExpiry, "h-all", "h-operator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := automationVerifier(db, testAuth(testIssuerURL))
+	p, err := v.Authenticate(t.Context(), "Bearer "+with.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.Roles, []Role{Author}) || !slices.Equal(p.Permissions, []Permission{FirstKey, Inventory}) {
+		t.Fatalf("roles %v permissions %v", p.Roles, p.Permissions)
+	}
+	p, err = v.Authenticate(t.Context(), "Bearer "+plain.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Permissions) != 0 {
+		t.Fatalf("a token with none holds %v", p.Permissions)
+	}
+	// A rotation that keeps them is read the same way by the next request (the renewal case).
+	kept, err := s.Rotate(t.Context(), with.Identity, nil, nil, DefaultExpiry, "h-operator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err = v.Authenticate(t.Context(), "Bearer "+kept.Token); err != nil || !slices.Equal(p.Permissions, []Permission{FirstKey, Inventory}) {
+		t.Fatalf("after a rotation that keeps them: %v, %v", p.Permissions, err)
+	}
+}
+
 func randomSecret() string {
 	var b [32]byte
 	rand.Read(b[:])
@@ -45,7 +80,7 @@ func TestAutomationDefects(t *testing.T) {
 	db := migrated(t)
 	s := storeFor(db)
 	first := issued(t, s, "ci")
-	current, err := s.Rotate(t.Context(), first.Identity, nil, DefaultExpiry, "h-operator")
+	current, err := s.Rotate(t.Context(), first.Identity, nil, nil, DefaultExpiry, "h-operator")
 	if err != nil {
 		t.Fatal(err)
 	}

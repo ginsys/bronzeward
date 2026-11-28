@@ -19,16 +19,17 @@ import (
 	"github.com/ginsys/bronzeward/internal/migrate"
 )
 
-const tokenUsage = `usage: bronzeward token issue  -config <file> -name <name> -roles <role,...> -responsible <sub> -operator <sub> [-expires 720h]
-       bronzeward token rotate -config <file> -identity <idn> -operator <sub> [-roles <role,...>] [-expires 720h]
+const tokenUsage = `usage: bronzeward token issue  -config <file> -name <name> -roles <role,...> [-permissions <permission,...>] -responsible <sub> -operator <sub> [-expires 720h]
+       bronzeward token rotate -config <file> -identity <idn> -operator <sub> [-roles <role,...>] [-permissions <permission,...>|none] [-expires 720h]
        bronzeward token revoke -config <file> -identity <idn> -operator <sub>
        bronzeward token list   -config <file>
-roles: viewer, author, publisher. -responsible and -operator are subjects of the configured OIDC issuer.`
+roles: viewer, author, publisher. permissions: inventory, first-key, key-replacement; a token holds none unless given, and every token needs a role.
+rotate keeps the roles and permissions it is not given; -permissions none clears them. -responsible and -operator are subjects of the configured OIDC issuer.`
 
 // Flags each command accepts, and those it requires.
 var tokenFlags = map[string]struct{ allowed, required []string }{
-	"issue":  {[]string{"config", "name", "roles", "responsible", "operator", "expires"}, []string{"config", "name", "roles", "responsible", "operator"}},
-	"rotate": {[]string{"config", "identity", "roles", "operator", "expires"}, []string{"config", "identity", "operator"}},
+	"issue":  {[]string{"config", "name", "roles", "permissions", "responsible", "operator", "expires"}, []string{"config", "name", "roles", "responsible", "operator"}},
+	"rotate": {[]string{"config", "identity", "roles", "permissions", "operator", "expires"}, []string{"config", "identity", "operator"}},
 	"revoke": {[]string{"config", "identity", "operator"}, []string{"config", "identity", "operator"}},
 	"list":   {[]string{"config"}, []string{"config"}},
 }
@@ -51,6 +52,7 @@ func runToken(args []string, stdout, stderr io.Writer) error {
 	name := fs.String("name", "", "the new service identity's name")
 	identity := fs.String("identity", "", "the service identity, an idn identifier")
 	roles := fs.String("roles", "", "comma-separated roles: viewer, author, publisher")
+	permissions := fs.String("permissions", "", "comma-separated permissions: inventory, first-key, key-replacement; rotate takes none to clear them")
 	responsible := fs.String("responsible", "", "the responsible human's subject")
 	operator := fs.String("operator", "", "the operator's subject, recorded in the act")
 	expires := fs.Duration("expires", auth.DefaultExpiry, "token lifetime, at most 2160h")
@@ -107,9 +109,9 @@ func runToken(args []string, stdout, stderr io.Writer) error {
 	}
 	switch cmd {
 	case "issue":
-		return printIssued(store.Issue(ctx, *name, auth.ParseRoles(*roles), *expires, *responsible, *operator))
+		return printIssued(store.Issue(ctx, *name, auth.ParseRoles(*roles), auth.ParsePermissions(*permissions), *expires, *responsible, *operator))
 	case "rotate":
-		return printIssued(store.Rotate(ctx, *identity, auth.ParseRoles(*roles), *expires, *operator))
+		return printIssued(store.Rotate(ctx, *identity, auth.ParseRoles(*roles), auth.ParsePermissions(*permissions), *expires, *operator))
 	case "revoke":
 		revoked, err := store.Revoke(ctx, *identity, *operator)
 		if err != nil {
@@ -127,14 +129,22 @@ func runToken(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "IDENTITY\tNAME\tRESPONSIBLE\tTOKEN\tROLES\tEXPIRES\tSTATE")
+		fmt.Fprintln(w, "IDENTITY\tNAME\tRESPONSIBLE\tTOKEN\tROLES\tPERMISSIONS\tEXPIRES\tSTATE")
 		for _, l := range ls {
 			rs := make([]string, len(l.Roles))
 			for i, r := range l.Roles {
 				rs[i] = string(r)
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", l.Identity, l.Name, l.Responsible, l.TokenID,
-				strings.Join(rs, ","), l.Expires.UTC().Format(time.RFC3339), tokenState(l))
+			ps := make([]string, len(l.Permissions))
+			for i, p := range l.Permissions {
+				ps[i] = string(p)
+			}
+			held := strings.Join(ps, ",")
+			if held == "" {
+				held = "-" // a blank cell would shift the columns after it
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", l.Identity, l.Name, l.Responsible, l.TokenID,
+				strings.Join(rs, ","), held, l.Expires.UTC().Format(time.RFC3339), tokenState(l))
 		}
 		return w.Flush()
 	}

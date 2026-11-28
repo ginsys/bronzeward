@@ -109,8 +109,9 @@ func NewStore(db *sql.DB, a config.Auth) *Store {
 }
 
 // Issue creates the service identity name, with the human responsible for it, and its first
-// token. operator is recorded in the act.
-func (s *Store) Issue(ctx context.Context, name string, roles []Role, expiry time.Duration, responsible, operator string) (Issued, error) {
+// token, holding roles and permissions (none if permissions is empty). operator is recorded in
+// the act.
+func (s *Store) Issue(ctx context.Context, name string, roles []Role, permissions []Permission, expiry time.Duration, responsible, operator string) (Issued, error) {
 	if name == "" {
 		return Issued{}, errors.New("token: a service identity needs a name")
 	}
@@ -120,6 +121,9 @@ func (s *Store) Issue(ctx context.Context, name string, roles []Role, expiry tim
 		return Issued{}, fmt.Errorf("token: %w: the name %s is in deniedSubjects", ErrIdentityRevoked, name)
 	}
 	if err := checkGrant(roles, expiry); err != nil {
+		return Issued{}, err
+	}
+	if err := checkPermissions(permissions); err != nil {
 		return Issued{}, err
 	}
 	resp, err := EnsureHuman(ctx, s.db, s.denied, s.issuer, responsible)
@@ -142,7 +146,7 @@ func (s *Store) Issue(ctx context.Context, name string, roles []Role, expiry tim
 			VALUES ($1, 'service', $2, $3, now())`, identity, name, resp); err != nil {
 			return Issued{}, err
 		}
-		return s.issue(ctx, tx, identity, roles, expiry, op, "token.issue")
+		return s.issue(ctx, tx, identity, roles, permissions, expiry, op, "token.issue")
 	})
 	if err != nil {
 		return Issued{}, fmt.Errorf("token: issue: %w", err)
@@ -152,8 +156,10 @@ func (s *Store) Issue(ctx context.Context, name string, roles []Role, expiry tim
 
 // Rotate issues identity a new token and revokes its unrevoked one, expired or not, in one
 // transaction; it is also the reissue after a restore (§12.3). roles nil keeps the latest
-// token's. It refuses a revoked identity and one that deniedSubjects lists.
-func (s *Store) Rotate(ctx context.Context, identity string, roles []Role, expiry time.Duration, operator string) (Issued, error) {
+// token's, and so does permissions nil; an empty permissions clears them. A renewal of a caller's
+// own token (§10.3.1) is this rotation with both nil. It refuses a revoked identity and one that
+// deniedSubjects lists.
+func (s *Store) Rotate(ctx context.Context, identity string, roles []Role, permissions []Permission, expiry time.Duration, operator string) (Issued, error) {
 	if err := id.MustHave(identity, id.Principal); err != nil {
 		return Issued{}, fmt.Errorf("token: %w", err)
 	}
@@ -164,6 +170,9 @@ func (s *Store) Rotate(ctx context.Context, identity string, roles []Role, expir
 	check := checkExpiry(expiry)
 	if roles != nil {
 		check = checkGrant(roles, expiry)
+	}
+	if check == nil {
+		check = checkPermissions(permissions)
 	}
 	if check != nil {
 		return Issued{}, check
@@ -186,17 +195,22 @@ func (s *Store) Rotate(ctx context.Context, identity string, roles []Role, expir
 		case s.denied.Service(identity, name):
 			return Issued{}, fmt.Errorf("%w: %s's name %s is in deniedSubjects", ErrIdentityRevoked, identity, name)
 		}
-		grant := roles
-		if grant == nil {
-			var r string
+		grant, held := roles, permissions
+		if grant == nil || held == nil {
+			var r, p string
 			// The last issued token's grant: seq, not issued_at, orders tokens by replacement.
-			if err := tx.QueryRowContext(ctx, `SELECT array_to_string(roles, ',') FROM automation_token
-				WHERE owner = $1 ORDER BY seq DESC LIMIT 1`, identity).Scan(&r); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT array_to_string(roles, ','), array_to_string(permissions, ',')
+				FROM automation_token WHERE owner = $1 ORDER BY seq DESC LIMIT 1`, identity).Scan(&r, &p); err != nil {
 				return Issued{}, err
 			}
-			grant = ParseRoles(r)
+			if grant == nil {
+				grant = ParseRoles(r)
+			}
+			if held == nil {
+				held = ParsePermissions(p)
+			}
 		}
-		return s.issue(ctx, tx, identity, grant, expiry, op, "token.rotate")
+		return s.issue(ctx, tx, identity, grant, held, expiry, op, "token.rotate")
 	})
 	if err != nil {
 		return Issued{}, fmt.Errorf("token: rotate: %w", err)
@@ -295,7 +309,7 @@ func (s *Store) lockService(ctx context.Context, tx *sql.Tx, identity string) (r
 
 // issue revokes identity's unrevoked token and inserts a new one in the current epoch. The caller
 // holds the principal lock, or created the row in tx; the partial unique index backs both.
-func (s *Store) issue(ctx context.Context, tx *sql.Tx, identity string, roles []Role, expiry time.Duration, operator, action string) (Issued, error) {
+func (s *Store) issue(ctx context.Context, tx *sql.Tx, identity string, roles []Role, permissions []Permission, expiry time.Duration, operator, action string) (Issued, error) {
 	old, err := revokeTokens(ctx, tx, identity)
 	if err != nil {
 		return Issued{}, err
@@ -308,10 +322,10 @@ func (s *Store) issue(ctx context.Context, tx *sql.Tx, identity string, roles []
 	sum := sha256.Sum256(secret[:])
 	tok := id.New(id.Token)
 	var expires time.Time
-	if err := tx.QueryRowContext(ctx, `INSERT INTO automation_token (id, owner, secret_sha256, roles, epoch, issued_at, expires_at)
-		SELECT $1, $2, $3, string_to_array($4, ','), epoch, now(), now() + $5::bigint * interval '1 microsecond'
+	if err := tx.QueryRowContext(ctx, `INSERT INTO automation_token (id, owner, secret_sha256, roles, permissions, epoch, issued_at, expires_at)
+		SELECT $1, $2, $3, string_to_array($4, ','), string_to_array($5, ','), epoch, now(), now() + $6::bigint * interval '1 microsecond'
 		FROM installation_state RETURNING expires_at`,
-		tok, identity, sum[:], joinRoles(roles), expiry.Microseconds()).Scan(&expires); err != nil {
+		tok, identity, sum[:], joinRoles(roles), joinPermissions(permissions), expiry.Microseconds()).Scan(&expires); err != nil {
 		return Issued{}, err
 	}
 	act, err := recordToolAct(ctx, tx, operator, action, append([]string{identity, tok}, old...))
@@ -390,6 +404,24 @@ func checkGrant(roles []Role, expiry time.Duration) error {
 	return checkExpiry(expiry)
 }
 
+// checkPermissions refuses a name that is not one of the three permissions, and a repeat. None
+// (nil or empty) is valid: a permission never stands in for a role, which checkGrant requires.
+func checkPermissions(permissions []Permission) error {
+	seen := map[Permission]bool{}
+	for _, p := range permissions {
+		switch p {
+		case Inventory, FirstKey, KeyReplacement:
+		default:
+			return fmt.Errorf("token: unknown permission %q", p)
+		}
+		if seen[p] {
+			return fmt.Errorf("token: permission %s given twice", p)
+		}
+		seen[p] = true
+	}
+	return nil
+}
+
 func checkExpiry(d time.Duration) error {
 	if d <= 0 || d > MaxExpiry {
 		return fmt.Errorf("token: expiry %s is outside (0, %s]", d, MaxExpiry)
@@ -405,6 +437,14 @@ func joinRoles(rs []Role) string {
 	return strings.Join(s, ",")
 }
 
+func joinPermissions(ps []Permission) string {
+	s := make([]string, len(ps))
+	for i, p := range ps {
+		s[i] = string(p)
+	}
+	return strings.Join(s, ",")
+}
+
 // Listed is one token of a service identity, for `bronzeward token list`. It holds no secret
 // and no digest.
 type Listed struct {
@@ -412,6 +452,7 @@ type Listed struct {
 	IdentityRevoked, CurrentEpoch, Expired bool
 	IdentityDenied                         bool // deniedSubjects lists it (§10.4)
 	Roles                                  []Role
+	Permissions                            []Permission
 	Issued, Expires                        time.Time
 	TokenRevoked                           *time.Time
 }
@@ -419,7 +460,7 @@ type Listed struct {
 // List returns every token of every service identity, in issuance order per identity.
 func (s *Store) List(ctx context.Context) ([]Listed, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.name, r.sub, p.revoked, t.id, array_to_string(t.roles, ','),
-			t.issued_at, t.expires_at, t.epoch = i.epoch, t.expires_at <= now(), t.revoked_at
+			array_to_string(t.permissions, ','), t.issued_at, t.expires_at, t.epoch = i.epoch, t.expires_at <= now(), t.revoked_at
 		FROM principal p
 		JOIN principal r ON r.id = p.responsible
 		JOIN automation_token t ON t.owner = p.id
@@ -433,13 +474,14 @@ func (s *Store) List(ctx context.Context) ([]Listed, error) {
 	var out []Listed
 	for rows.Next() {
 		var l Listed
-		var roles string
+		var roles, permissions string
 		var revokedAt sql.NullTime
-		if err := rows.Scan(&l.Identity, &l.Name, &l.Responsible, &l.IdentityRevoked, &l.TokenID, &roles,
+		if err := rows.Scan(&l.Identity, &l.Name, &l.Responsible, &l.IdentityRevoked, &l.TokenID, &roles, &permissions,
 			&l.Issued, &l.Expires, &l.CurrentEpoch, &l.Expired, &revokedAt); err != nil {
 			return nil, err
 		}
 		l.Roles = ParseRoles(roles)
+		l.Permissions = ParsePermissions(permissions)
 		l.IdentityDenied = s.denied.Service(l.Identity, l.Name)
 		if revokedAt.Valid {
 			l.TokenRevoked = &revokedAt.Time

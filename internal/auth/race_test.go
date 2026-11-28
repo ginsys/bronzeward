@@ -17,7 +17,7 @@ func rotateHeld(t *testing.T, s *Store, identity string) (release chan struct{},
 	release, done = make(chan struct{}), make(chan error, 1)
 	s.o.afterRevokeOld = func() { close(held); <-release }
 	go func() {
-		_, err := s.Rotate(t.Context(), identity, nil, DefaultExpiry, "h-operator")
+		_, err := s.Rotate(t.Context(), identity, nil, nil, DefaultExpiry, "h-operator")
 		done <- err
 	}()
 	select {
@@ -52,11 +52,11 @@ func TestToolTransactionsHoldTheEpoch(t *testing.T) {
 	ctx := context.Background()
 	for name, run := range map[string]func(*Store, string) error{
 		"issue": func(s *Store, _ string) error {
-			_, err := s.Issue(ctx, "other", []Role{Author}, DefaultExpiry, "h-all", "h-operator")
+			_, err := s.Issue(ctx, "other", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator")
 			return err
 		},
 		"rotate": func(s *Store, identity string) error {
-			_, err := s.Rotate(ctx, identity, nil, DefaultExpiry, "h-operator")
+			_, err := s.Rotate(ctx, identity, nil, nil, DefaultExpiry, "h-operator")
 			return err
 		},
 		"revoke": func(s *Store, identity string) error {
@@ -102,15 +102,15 @@ func TestToolRechecksHumansUnderTheLock(t *testing.T) {
 		run     func(*Store, string) error
 	}{
 		"issue, operator": {"h-operator", func(s *Store, _ string) error {
-			_, err := s.Issue(ctx, "other-op", []Role{Author}, DefaultExpiry, "h-all", "h-operator")
+			_, err := s.Issue(ctx, "other-op", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator")
 			return err
 		}},
 		"issue, responsible": {"h-all", func(s *Store, _ string) error {
-			_, err := s.Issue(ctx, "other-resp", []Role{Author}, DefaultExpiry, "h-all", "h-operator")
+			_, err := s.Issue(ctx, "other-resp", []Role{Author}, nil, DefaultExpiry, "h-all", "h-operator")
 			return err
 		}},
 		"rotate": {"h-operator", func(s *Store, identity string) error {
-			_, err := s.Rotate(ctx, identity, nil, DefaultExpiry, "h-operator")
+			_, err := s.Rotate(ctx, identity, nil, nil, DefaultExpiry, "h-operator")
 			return err
 		}},
 		"revoke": {"h-operator", func(s *Store, identity string) error {
@@ -133,7 +133,7 @@ func TestToolRechecksHumansUnderTheLock(t *testing.T) {
 func rotate(t *testing.T, s *Store, identity string) chan error {
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.Rotate(t.Context(), identity, nil, DefaultExpiry, "h-operator")
+		_, err := s.Rotate(t.Context(), identity, nil, nil, DefaultExpiry, "h-operator")
 		done <- err
 	}()
 	return done
@@ -149,11 +149,11 @@ func TestRotationInheritsTheLastIssuedGrant(t *testing.T) {
 	a := storeFor(db)
 	a.o.beforeLock = func() { close(started); <-release }
 	go func() {
-		_, err := a.Rotate(t.Context(), is.Identity, []Role{Viewer}, DefaultExpiry, "h-operator")
+		_, err := a.Rotate(t.Context(), is.Identity, []Role{Viewer}, nil, DefaultExpiry, "h-operator")
 		first <- err
 	}()
 	<-started
-	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, []Role{Publisher}, DefaultExpiry, "h-operator"); err != nil {
+	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, []Role{Publisher}, nil, DefaultExpiry, "h-operator"); err != nil {
 		t.Fatal(err)
 	}
 	close(release)
@@ -164,7 +164,7 @@ func TestRotationInheritsTheLastIssuedGrant(t *testing.T) {
 		AND issued_at < (SELECT max(issued_at) FROM automation_token WHERE owner = $1)`, is.Identity); n != 1 {
 		t.Fatal("the race did not happen: the current token is not the earlier-stamped one")
 	}
-	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); err != nil {
+	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); err != nil {
 		t.Fatal(err)
 	}
 	var roles string
@@ -328,7 +328,7 @@ func TestRevocationBegunBeforeRotation(t *testing.T) {
 	if _, err := tx.Exec(`SELECT 1`); err != nil { // fixes tx's now()
 		t.Fatal(err)
 	}
-	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); err != nil {
+	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := RevokeIdentity(t.Context(), tx, is.Identity); err != nil {
@@ -356,7 +356,7 @@ func TestRevocationBegunBeforeRotationCheckControl(t *testing.T) {
 	if _, err := tx.Exec(`SELECT 1`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, DefaultExpiry, "h-operator"); err != nil {
+	if _, err := storeFor(db).Rotate(t.Context(), is.Identity, nil, nil, DefaultExpiry, "h-operator"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := RevokeIdentity(t.Context(), tx, is.Identity); sqlState(err) != "23514" {

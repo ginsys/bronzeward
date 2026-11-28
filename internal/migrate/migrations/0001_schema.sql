@@ -91,7 +91,8 @@ CREATE TABLE installation_state (
 
 -- Only SHA-256 of the secret is stored (§10.2). Automation never holds approver or
 -- recovery-admin (design §13.7 item 2). Expiry is at most 90 days: 2160 hours, not '90 days',
--- so a DST change cannot make the bound differ from the tool's.
+-- so a DST change cannot make the bound differ from the tool's. permissions are the separate
+-- rights of §10.3.1: none by default, never a role, and a token still names at least one role.
 CREATE TABLE automation_token (
   id            text PRIMARY KEY CHECK (id ~ '^tok_[a-z2-7]{26}$'),
   -- Issuance order. Tokens are inserted under the principal lock, so seq follows the order in
@@ -103,6 +104,8 @@ CREATE TABLE automation_token (
   secret_sha256 bytea NOT NULL CHECK (length(secret_sha256) = 32),
   roles         text[] NOT NULL CHECK (cardinality(roles) > 0
                   AND roles <@ ARRAY['viewer', 'author', 'publisher']::text[]),
+  permissions   text[] NOT NULL DEFAULT '{}'
+                  CHECK (permissions <@ ARRAY['inventory', 'first-key', 'key-replacement']::text[]),
   epoch         text NOT NULL REFERENCES recovery_epoch (epoch),
   issued_at     timestamptz NOT NULL,
   expires_at    timestamptz NOT NULL CHECK (expires_at > issued_at
