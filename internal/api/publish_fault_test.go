@@ -111,7 +111,8 @@ func (b *buildEnv) wantBuildFault(op, cause string) {
 }
 
 // A stored source that ingestion's well-formedness checks no longer accept ends the job failed on
-// its first claim, with no seam: the stored text is emptied in the database.
+// its first claim, with no seam: the machine's import base is replaced in the database by one
+// whose stored text is no YAML stream.
 func TestPublishBuildFaultStoredSource(t *testing.T) {
 	b := newBuildEnv(t)
 	// A revision is immutable, so the machine's import base is replaced by one stored with text that is no YAML stream.
