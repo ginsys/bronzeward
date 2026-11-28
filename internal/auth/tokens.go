@@ -27,11 +27,14 @@ const (
 
 // Issued is a new token. Token is shown once and never stored.
 type Issued struct {
-	Identity string
-	TokenID  string
-	Token    string
-	Expires  time.Time
-	act      string // the act recording the issue
+	Identity    string
+	TokenID     string
+	Token       string
+	Expires     time.Time
+	Replaced    []string // the tokens it revoked: at most the identity's one unrevoked token
+	Roles       []Role
+	Permissions []Permission
+	act         string // the act recording the issue
 }
 
 // Store is the token tool's database side: the only way to issue, rotate, list or revoke
@@ -307,9 +310,77 @@ func (s *Store) lockService(ctx context.Context, tx *sql.Tx, identity string) (r
 	return revoked, name, nil
 }
 
-// issue revokes identity's unrevoked token and inserts a new one in the current epoch. The caller
-// holds the principal lock, or created the row in tx; the partial unique index backs both.
+// Renew replaces the token the caller authenticated with by a new one (§10.3.1), in tx, which is
+// the transaction of an API request: it holds the installation state FOR SHARE and the request's
+// key lock, and the request writes the act, which is the service identity's own and not an
+// operator's. It locks the identity's principal row FOR UPDATE, as every issuing transaction does,
+// refuses a revoked identity and one that deniedSubjects lists, by identifier or by name, and then
+// reads the caller's own token row under that lock. A token that is no longer the identity's valid
+// one (revoked, replaced by the tool, expired or from an earlier epoch since the request
+// authenticated) is refused, so a renewal never replaces a token an operator issued after it. The new
+// token holds that row's roles and permissions and its lifetime, never more of either.
+func (s *Store) Renew(ctx context.Context, tx *sql.Tx, p Principal) (Issued, error) {
+	if p.Kind != Service || id.MustHave(p.ID, id.Principal) != nil || id.MustHave(p.TokenID, id.Token) != nil {
+		return Issued{}, fmt.Errorf("%w: only a service identity's own token renews", ErrUnauthenticated)
+	}
+	// Its name is checked under the lock, once the row is read.
+	if s.denied.Service(p.ID, "") {
+		return Issued{}, fmt.Errorf("token: %w: %s is in deniedSubjects", ErrIdentityRevoked, p.ID)
+	}
+	revoked, name, err := s.lockService(ctx, tx, p.ID)
+	switch {
+	case err != nil:
+		return Issued{}, err
+	case revoked:
+		return Issued{}, fmt.Errorf("token: %w: %s", ErrIdentityRevoked, p.ID)
+	case s.denied.Service(p.ID, name):
+		return Issued{}, fmt.Errorf("token: %w: %s's name %s is in deniedSubjects", ErrIdentityRevoked, p.ID, name)
+	}
+	var roles, permissions string
+	var valid bool
+	var lifetime int64 // microseconds
+	err = tx.QueryRowContext(ctx, `SELECT array_to_string(t.roles, ','), array_to_string(t.permissions, ','),
+			t.revoked_at IS NULL AND t.expires_at > now() AND t.epoch = i.epoch,
+			floor(extract(epoch FROM t.expires_at - t.issued_at) * 1000000)::bigint
+		FROM automation_token t CROSS JOIN installation_state i WHERE t.id = $1 AND t.owner = $2`, p.TokenID, p.ID).
+		Scan(&roles, &permissions, &valid, &lifetime)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return Issued{}, fmt.Errorf("%w: token %s is not %s's", ErrUnauthenticated, p.TokenID, p.ID)
+	case err != nil:
+		return Issued{}, err
+	case !valid:
+		return Issued{}, fmt.Errorf("%w: token %s is no longer %s's valid token", ErrUnauthenticated, p.TokenID, p.ID)
+	}
+	expiry := time.Duration(lifetime) * time.Microsecond
+	if err := checkExpiry(expiry); err != nil {
+		return Issued{}, err
+	}
+	out, err := s.insertToken(ctx, tx, p.ID, ParseRoles(roles), ParsePermissions(permissions), expiry)
+	if err != nil {
+		return Issued{}, fmt.Errorf("token: renew: %w", err)
+	}
+	return out, nil
+}
+
+// issue revokes identity's unrevoked token and inserts a new one in the current epoch, and writes
+// the tool's act. The caller holds the principal lock, or created the row in tx; the partial unique
+// index backs both.
 func (s *Store) issue(ctx context.Context, tx *sql.Tx, identity string, roles []Role, permissions []Permission, expiry time.Duration, operator, action string) (Issued, error) {
+	out, err := s.insertToken(ctx, tx, identity, roles, permissions, expiry)
+	if err != nil {
+		return Issued{}, err
+	}
+	out.act, err = recordToolAct(ctx, tx, operator, action, append([]string{identity, out.TokenID}, out.Replaced...))
+	if err != nil {
+		return Issued{}, err
+	}
+	return out, nil
+}
+
+// insertToken revokes identity's unrevoked token, which Replaced lists, and inserts a new one in the
+// current epoch. It writes no act: the tool's act is issue's, and an API request writes its own.
+func (s *Store) insertToken(ctx context.Context, tx *sql.Tx, identity string, roles []Role, permissions []Permission, expiry time.Duration) (Issued, error) {
 	old, err := revokeTokens(ctx, tx, identity)
 	if err != nil {
 		return Issued{}, err
@@ -328,11 +399,7 @@ func (s *Store) issue(ctx context.Context, tx *sql.Tx, identity string, roles []
 		tok, identity, sum[:], joinRoles(roles), joinPermissions(permissions), expiry.Microseconds()).Scan(&expires); err != nil {
 		return Issued{}, err
 	}
-	act, err := recordToolAct(ctx, tx, operator, action, append([]string{identity, tok}, old...))
-	if err != nil {
-		return Issued{}, err
-	}
-	return Issued{Identity: identity, TokenID: tok, Expires: expires, act: act,
+	return Issued{Identity: identity, TokenID: tok, Expires: expires, Replaced: old, Roles: roles, Permissions: permissions,
 		Token: tokenPrefix + tok + "." + base64.RawURLEncoding.EncodeToString(secret[:])}, nil
 }
 
