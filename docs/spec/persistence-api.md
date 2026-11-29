@@ -1192,8 +1192,8 @@ revision 10 (§9.1), which adds `name` on a machine and on `POST /machines`, the
   personal names in it. A principal's `display` is different: it is the identity provider's claim,
   refreshed by each admitted mutating request of the subject and kept apart from every record (§10, choice
   §17.40).
-- **Roles.** `author`, human only (§10.3). The inventory routes and the endpoint route admit a
-  service holding the inventory permission (§10.3.1); this one does not.
+- **Roles.** `author`, and the inventory permission for a service (§10.3.1; API revision 21, human
+  only before it), as inventory and the endpoint route.
 
 ## 4. Revisions and optimistic concurrency
 
