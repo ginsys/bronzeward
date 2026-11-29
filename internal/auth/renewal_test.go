@@ -143,3 +143,53 @@ func TestRenewRefuses(t *testing.T) {
 		})
 	}
 }
+
+// A token that expires while its renewal waits for the principal lock does not renew: the check
+// reads the clock after the wait, not the transaction's start. The renewal starts before the
+// expiry, waits behind a holder of the lock until after it, and is then refused with no write.
+func TestRenewRefusesATokenThatExpiredDuringTheLockWait(t *testing.T) {
+	db := migrated(t)
+	s := storeFor(db)
+	old := issued(t, s, "expiring")
+	mustExec(t, db, `UPDATE automation_token SET issued_at = now() - interval '1 hour', expires_at = now() + interval '3 seconds' WHERE id = $1`, old.TokenID)
+	holder, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	if _, err := holder.ExecContext(t.Context(), `SELECT 1 FROM principal WHERE id = $1 FOR UPDATE`, old.Identity); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := renew(t, s, db, callerOf(old))
+		done <- err
+	}()
+	// The renewal is waiting for the lock before the token expires, so it started before it did.
+	waiting := false
+	for range 40 {
+		if count(t, db, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
+			waiting = true
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !waiting {
+		t.Fatal("the renewal never waited for the principal lock: the case did not run")
+	}
+	time.Sleep(3500 * time.Millisecond)
+	if err := holder.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("got %v; want ErrUnauthenticated", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the renewal never finished")
+	}
+	if n := count(t, db, "SELECT count(*) FROM automation_token WHERE owner = $1", old.Identity); n != 1 || unrevoked(t, db, old.Identity) != 1 {
+		t.Errorf("%d tokens, %d unrevoked: the refused renewal wrote", n, unrevoked(t, db, old.Identity))
+	}
+}
