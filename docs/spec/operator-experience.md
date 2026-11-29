@@ -1830,9 +1830,11 @@ fallback, on the owner's answer "A. Yes, amend it" and his hands-on test words "
 no forms" and "not parsed forms"; see choice C3 and [configuration editing](configuration-editing.md).
 **Built so far** ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), first pull
 request): where the draft's cluster has a Talos schema, the fragment editor shows the settings a fragment sets as
-controls for the single kinds (text, whole number, yes or no, choice), and the text editor is one press away. Lists,
-maps and the rest of a document stay text until the later pull requests of that issue; the wireframe of the editor
-waits for build item 7.
+controls for the single kinds (text, whole number, yes or no, choice), and the text editor is one press away. **Built
+since** (the same issue, second pull request): a list shows as rows with *Move up*, *Move down* and *Remove*, a map as
+rows of key and value with *Remove*, and a mark typed in the marks box follows its row when a row moves or goes. Adding a
+row or a key, and the rest of a document the form cannot show, stay text until the later pull requests of that issue; the
+wireframe of the editor waits for build item 7.
 
 ## 7. Role journeys
 

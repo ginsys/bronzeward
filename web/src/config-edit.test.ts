@@ -103,12 +103,17 @@ describe("encoding a value in the spelling of the node it replaces", () => {
 });
 
 describe("the tree of an editable view", () => {
-  test("a field the fragment sets is a control with its range, and a list is an Other settings row of raw lines", async () => {
+  test("a field the fragment sets is a control with its range, and a list is rows with the places they start at", async () => {
     const docs = await docsOf(TEMPLATE);
     expect(sources(docs).sort()).toEqual(['"v1"', '"registry.example.test/etcd:v1"', "8760h", "controlplane", "cp-1", "false", "off", "true"].sort());
-    const raw = others(docs).map((o) => o.lines);
-    expect(raw).toContain("  certSANs:\n    - cp1.example.test");
-    expect(raw.some((l) => l.includes("advertisedSubnets: []"))).toBe(true);
+    // Item 4 (ginsys/bronzeward#1271): a list is no longer an Other settings row. Its rows are fields, and it says where they start.
+    expect(others(docs).map((o) => o.lines).filter((l) => l.includes("certSANs") || l.includes("advertisedSubnets"))).toEqual([]);
+    const owner = docs[0]!.fields.find((f) => f.name === "machine")!.node as Extract<Node, { kind: "object" }>;
+    const sans = owner.fields.find((f) => f.name === "certSANs")!.node as Extract<Node, { kind: "list" }>;
+    expect(sans.rows.map((r) => (r.kind === "text" ? r.text : "?"))).toEqual(["cp1.example.test"]);
+    expect(sans.edit).toEqual({ address: { doc: 0, path: ["machine", "certSANs"] }, starts: [TEMPLATE.indexOf("cp1.example.test")] });
+    const etcd = (docs[0]!.fields.find((f) => f.name === "cluster")!.node as Extract<Node, { kind: "object" }>).fields.find((f) => f.name === "etcd")!.node as Extract<Node, { kind: "object" }>;
+    expect(etcd.fields.find((f) => f.name === "advertisedSubnets")!.node).toMatchObject({ kind: "list", rows: [], edit: { starts: [] } });
     expect(JSON.stringify(docs)).not.toContain("COMMENTED");
     // A reference is its name, read-only, with no edit.
     const machine = docs[0]!.fields.find((f) => f.name === "machine")!.node as Extract<Node, { kind: "object" }>;

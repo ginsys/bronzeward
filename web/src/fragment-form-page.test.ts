@@ -6,7 +6,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
+import { forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED, NO_SETTINGS, ROW_NOT_CHANGED } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -162,13 +162,15 @@ describe("the fragment editor as a form", () => {
     expect(control("type").value).toBe("controlplane");
   });
 
-  test("a reference shows as its name and has no control; a list and a one-value setting are shown, not controls", async () => {
+  test("a reference shows as its name and has no control; a setting the schema does not describe is Other settings, and a one-value setting is shown, not a control", async () => {
     await mount();
     await ready();
     expect(box.textContent).toContain("Reference reg/machine-token");
     expect([...box.querySelectorAll("label")].some((l) => l.textContent === "token")).toBe(false);
     expect(box.textContent).toContain("Other settings");
-    expect(box.querySelector("pre")!.textContent).toContain("certSANs:");
+    // The second document's `enabled` is not in the schema's description of its kind: it stays raw. The list is rows now (item 4).
+    expect(box.querySelector("pre")!.textContent).toContain("enabled: true");
+    expect(control("certSANs 1").value).toBe("cp1.example.test");
     expect([...box.querySelectorAll("label")].some((l) => l.textContent === "version" || l.textContent === "kind")).toBe(false);
   });
 
@@ -249,6 +251,153 @@ describe("the fragment editor as a form", () => {
     await type(control("type"), "controlplane");
     await act(async () => void button("Save")!.click());
     expect(sentDocument()).toBe("machine:\n  type: controlplane\n");
+  });
+
+  // ---- Lists and maps (ginsys/bronzeward#1271, build item 4): rows with moves and removes, and marks that follow their rows ----
+  const LIST = ["machine:", "  certSANs:", "    - a.example.test # tail a", "    - b.example.test", "    - c.example.test", "  type: worker", ""].join("\n");
+  const rowButton = (what: string, name: string, row: number, of: number) => box.querySelector(`button[aria-label="${what} ${name} row ${row} of ${of}"]`) as HTMLButtonElement;
+  const marksArea = () => [...box.querySelectorAll("textarea")].find((t) => t.closest("label")?.textContent?.startsWith("Marks")) as HTMLTextAreaElement;
+  const sentMarks = () => (submit.mock.calls.at(-1)![0] as { spec: { body: { marks: string[] | null } } }).spec.body.marks;
+  const press = (b: Element | null | undefined) => act(async () => void (b as HTMLButtonElement).click());
+  const withList = async (document = LIST) => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", document);
+    await mount();
+    await ready();
+  };
+
+  test("a list is rows of controls, each with Move up, Move down and Remove naming its row, the ends without the move off the list", async () => {
+    await withList();
+    expect(control("certSANs 1").value).toBe("a.example.test");
+    expect(control("certSANs 3").value).toBe("c.example.test");
+    expect(rowButton("Move up", "certSANs", 1, 3).disabled).toBe(true);
+    expect(rowButton("Move down", "certSANs", 3, 3).disabled).toBe(true);
+    for (const w of ["Move up", "Move down", "Remove"]) expect(rowButton(w, "certSANs", 2, 3).disabled, w).toBe(false);
+    // A value is never in an id, a label of a button or a placeholder.
+    for (const b of box.querySelectorAll('[data-testid="config-fields"] button')) expect(b.getAttribute("aria-label")).not.toMatch(/example/);
+  });
+
+  test("a move writes only the two rows, and the reverse move returns the stored text", async () => {
+    await withList();
+    await press(rowButton("Move down", "certSANs", 1, 3));
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(LIST.replace("    - a.example.test # tail a\n    - b.example.test\n", "    - b.example.test\n    - a.example.test # tail a\n"));
+  });
+
+  test("a move and its reverse return the stored text", async () => {
+    await withList();
+    await press(rowButton("Move down", "certSANs", 1, 3));
+    await press(rowButton("Move up", "certSANs", 2, 3));
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(LIST);
+  });
+
+  test("after a move the focus stays on the moved row's own button, and on the other one where the row reached an end", async () => {
+    await withList();
+    await press(rowButton("Move down", "certSANs", 1, 3));
+    expect(document.activeElement).toBe(rowButton("Move down", "certSANs", 2, 3));
+    await press(rowButton("Move down", "certSANs", 2, 3));
+    expect(document.activeElement).toBe(rowButton("Move up", "certSANs", 3, 3));
+    await press(rowButton("Move up", "certSANs", 3, 3));
+    await press(rowButton("Move up", "certSANs", 2, 3));
+    expect(document.activeElement).toBe(rowButton("Move down", "certSANs", 1, 3));
+  });
+
+  test("a remove writes the text without that row, and an edit of a row's own value still changes only that value", async () => {
+    await withList();
+    await press(rowButton("Remove", "certSANs", 2, 3));
+    await type(control("certSANs 2"), "z.example.test");
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(LIST.replace("    - b.example.test\n", "").replace("c.example.test", "z.example.test"));
+  });
+
+  test("a refused row change writes nothing and says so", async () => {
+    await withList("machine:\n  certSANs: [a.example.test, # gone\n    b.example.test]\n");
+    await press(rowButton("Remove", "certSANs", 1, 2));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ROW_NOT_CHANGED);
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe("machine:\n  certSANs: [a.example.test, # gone\n    b.example.test]\n");
+  });
+
+  test("a map is rows of key and value with Remove, and a list of objects shows each row's own settings", async () => {
+    const MAP = ["apiVersion: v1alpha1", "kind: KubeAPIServerConfig", "env:", "  K1: v1", "  K2: v2", ""].join("\n");
+    await withList(MAP);
+    expect(control("K2").value).toBe("v2");
+    await press(box.querySelector('button[aria-label="Remove env K1"]'));
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(MAP.replace("  K1: v1\n", ""));
+  });
+
+  test("a list of objects moves its rows whole", async () => {
+    const MIRRORS = ["apiVersion: v1alpha1", "kind: RegistryMirrorConfig", "endpoints:", "  - url: https://m1.example.test", "    overridePath: true", "  - url: https://m2.example.test", ""].join("\n");
+    await withList(MIRRORS);
+    expect([...box.querySelectorAll('[role="group"][aria-label^="endpoints row"]')].map((g) => g.getAttribute("aria-label"))).toEqual(["endpoints row 1 of 2", "endpoints row 2 of 2"]);
+    await press(rowButton("Move up", "endpoints", 2, 2));
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(["apiVersion: v1alpha1", "kind: RegistryMirrorConfig", "endpoints:", "  - url: https://m2.example.test", "  - url: https://m1.example.test", "    overridePath: true", ""].join("\n"));
+  });
+
+  test("a mark set on a row still names that row after a move, and after a row above it is removed", async () => {
+    await withList();
+    await type(marksArea(), "doc[0]/machine/certSANs/2\ndoc[0]/machine/type");
+    await press(rowButton("Remove", "certSANs", 1, 3));
+    expect(marksArea().value).toBe("doc[0]/machine/certSANs/1\ndoc[0]/machine/type");
+    await press(rowButton("Move up", "certSANs", 2, 2));
+    expect(marksArea().value).toBe("doc[0]/machine/certSANs/0\ndoc[0]/machine/type");
+    expect(box.querySelector('[data-testid="marks-unconfirmed"]')).toBeNull();
+    await act(async () => void button("Save")!.click());
+    expect(sentMarks()).toEqual(["doc[0]/machine/certSANs/0", "doc[0]/machine/type"]);
+    expect(sentDocument()).toBe(LIST.replace("    - a.example.test # tail a\n    - b.example.test\n    - c.example.test\n", "    - c.example.test\n    - b.example.test\n"));
+  });
+
+  test("a mark on a removed row blocks Save until it is removed, and only a Remove mark is offered for it", async () => {
+    await withList();
+    await type(marksArea(), "doc[0]/machine/certSANs/1/x\ndoc[0]/machine/certSANs/2");
+    await press(rowButton("Remove", "certSANs", 2, 3));
+    expect(marksArea().value).toBe("doc[0]/machine/certSANs/1");
+    const wait = box.querySelector('[data-testid="marks-unconfirmed"]')!;
+    expect(wait.textContent).toContain("doc[0]/machine/certSANs/1/x");
+    expect(wait.textContent).toContain("Its row was removed.");
+    expect([...wait.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Remove mark"]);
+    const sends = submit.mock.calls.length;
+    await act(async () => void button("Save")!.click());
+    expect(submit.mock.calls.length).toBe(sends);
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(MARKS_UNCONFIRMED);
+    await press([...wait.querySelectorAll("button")].find((b) => b.textContent === "Remove mark"));
+    expect(box.querySelector('[data-testid="marks-unconfirmed"]')).toBeNull();
+    await act(async () => void button("Save")!.click());
+    expect(sentMarks()).toEqual(["doc[0]/machine/certSANs/1"]);
+  });
+
+  test("a mark the page cannot address with certainty waits, and Keep mark sends it as typed", async () => {
+    await withList();
+    await type(marksArea(), "doc[0]/machine/certSANs/01");
+    await press(rowButton("Move down", "certSANs", 1, 3));
+    expect(marksArea().value).toBe("");
+    const wait = box.querySelector('[data-testid="marks-unconfirmed"]')!;
+    expect(wait.textContent).toContain("The page cannot tell which row it names now.");
+    await press([...wait.querySelectorAll("button")].find((b) => b.textContent === "Keep mark"));
+    expect(marksArea().value).toBe("doc[0]/machine/certSANs/01\n");
+    await act(async () => void button("Save")!.click());
+    expect(sentMarks()).toEqual(["doc[0]/machine/certSANs/01"]);
+  });
+
+  test("Revert to base drops the marks that wait with the marks", async () => {
+    answers["/fragments/frg_c"] = { id: "frg_c", revision: "frv_b", headRevision: 1 };
+    answers["/fragment-revisions/frv_b"] = revision("frv_b", "machine:\n  type: controlplane\n");
+    await withList();
+    await type(marksArea(), "doc[0]/machine/certSANs/1");
+    await press(rowButton("Remove", "certSANs", 2, 3));
+    expect(box.querySelector('[data-testid="marks-unconfirmed"]')).not.toBeNull();
+    await act(async () => void button("Revert to base")!.click());
+    await until(() => control("type")?.value === "controlplane");
+    expect(box.querySelector('[data-testid="marks-unconfirmed"]')).toBeNull();
+  });
+
+  test("the row buttons are off while the draft is not open", async () => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", LIST);
+    await mount(draftOf("discarded"));
+    await ready();
+    for (const b of box.querySelectorAll('[data-testid="config-fields"] button')) expect((b as HTMLButtonElement).disabled).toBe(true);
   });
 
   test("Revert to base puts the base text in the fields, and the Save request keeps its shape", async () => {

@@ -7,8 +7,10 @@
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
-import { type Change, ConfigFields } from "./config-fields.tsx";
-import { applyEdit } from "./config-edit.ts";
+import { type Change, ConfigFields, type RowsChange } from "./config-fields.tsx";
+import { applyEdit, applyRowChange } from "./config-edit.ts";
+import { followMarks, type Unconfirmed } from "./mark-follow.ts";
+import { withMark } from "./marks.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { NO_ETAG } from "./handover.ts";
@@ -428,13 +430,16 @@ export function DiscardDraft({ draft, written, seeChange }: { draft: Draft; writ
   );
 }
 
-// What the editor holds: the text, the layer, the marks and the declarations.
+// What the editor holds: the text, the layer, the marks and the declarations. `unconfirmed` are marks a form edit took out of the
+// marks because they no longer name the row they were set on (mark-follow.ts); Save is refused while any is held, and they are
+// not part of what is saved (`same` leaves them out), so a text the editor replaces drops them with the marks.
 export interface Held {
   layer: string;
   document: string;
   marks: string;
   declared: Declared;
   embedded: Embedded[];
+  unconfirmed?: readonly Unconfirmed[];
 }
 export const EMPTY: Held = { layer: "role", document: "", marks: "", declared: {}, embedded: [] };
 const fromRevision = (r: Revision): Held => ({ layer: r.layer, document: r.document, marks: "", declared: { ...r.declarations.references }, embedded: [...r.declarations.embedded] });
@@ -848,6 +853,8 @@ export function WriteResult({ w, done, conflict, goTo, marks = "" }: { w: Write 
 export const FORM_SECRET_NOTE = "This form cannot tell which fields hold a secret. A secret typed into a field is not recognised unless you mark it; put a secret in as a reference in the text editor.";
 export const NO_SETTINGS = "This fragment holds no settings to show as fields yet, so there is no form. Edit the text.";
 export const NOT_WRITTEN = "Not changed: that value cannot be written in this field. Edit the text.";
+export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
+export const MARKS_UNCONFIRMED = "Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
 
 // The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
 // `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
@@ -909,6 +916,18 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (next === undefined) return setNote(NOT_WRITTEN);
     hold({ ...held, document: next });
   };
+  // A row move or remove changes the text and the marks in one held state, so no mark outlives the row it names: each mark under a
+  // moved or later row is rewritten to follow its row, and one that cannot is held back until the person decides (mark-follow.ts).
+  const rowsEdited: RowsChange = (change) => {
+    const next = applyRowChange(held.document, change);
+    if (next === undefined) return setNote(ROW_NOT_CHANGED);
+    const f = followMarks(held.marks, change);
+    const waiting = [...(held.unconfirmed ?? [])];
+    for (const u of f.unconfirmed) if (!waiting.some((w) => w.line === u.line)) waiting.push(u);
+    hold({ ...held, document: next, marks: f.marks, unconfirmed: waiting });
+  };
+  const unconfirmed = held.unconfirmed ?? [];
+  const decide = (u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
   useEffect(() => {
     if (go === undefined || text.current === null) return;
     text.current.focus();
@@ -999,6 +1018,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const save = () => {
     const m = ifMatch();
     if (name === "") return setNote("Not sent: name the fragment first.");
+    if (unconfirmed.length > 0) return setNote(MARKS_UNCONFIRMED);
     const refusal = sendRefusal(waits, conflict, shown);
     if (refusal !== undefined) return setNote(refusal);
     if (entry === undefined && (shared ? inUseShared(draft, name, "fragment") : inUse(draft, name))) return setNote(`Not sent: this draft already holds ${shared ? "shared " : ""}fragment ${name}. Open it from Entries to change it.`);
@@ -1102,7 +1122,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {form ? (
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
-          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} disabled={!editable} />
+          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} disabled={!editable} />
         </>
       ) : (
         <>
@@ -1111,6 +1131,20 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         </>
       )}
       <p><label>Marks, one path per line <textarea ref={marks} value={held.marks} onChange={(e) => hold({ ...held, marks: e.target.value })} readOnly={!editable} rows={3} cols={80} {...NO_ASSIST} /></label></p>
+      {unconfirmed.length > 0 && (
+        <div role="group" aria-label="Marks to confirm" data-testid="marks-unconfirmed">
+          <p>A form edit took these marks out of the marks above, because the page cannot tell that they still name the row they were set on. Save waits until each is decided.</p>
+          <ul>
+            {unconfirmed.map((u) => (
+              <li key={u.line}>
+                <code>{u.line}</code> {u.why === "removed" ? "Its row was removed." : "The page cannot tell which row it names now."}{" "}
+                {u.why === "unclear" && <button type="button" disabled={!editable} onClick={() => decide(u, true)}>Keep mark</button>}{" "}
+                <button type="button" disabled={!editable} onClick={() => decide(u, false)}>Remove mark</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <h4>References in this document</h4>
       {refs.length === 0 ? <p>None.</p> : (
         <Scroll label="References in this document">

@@ -1,0 +1,55 @@
+// Marks follow their nodes (docs/spec/configuration-editing.md §4 item 10; ginsys/bronzeward#1271, build item 4). A mark is
+// `doc[<n>]` and an RFC 6901 pointer, read against the text as sent (compilation §2.2), so a form edit that moves or removes a row of
+// a list or a map changes what the mark of a row below it, or in it, names. After such an edit each mark is rewritten to the row it
+// was set on, or taken out of the marks until the person confirms it. The page never sends a mark that now names another node.
+//
+// Only a mark that can be affected is touched: a mark on another list, another map, another document, the collection itself or a
+// text that names no document stays as typed. Nothing here reads a document or a value; the marks are protected input, so a path
+// is never put in a message, an id or a title.
+
+import type { RowChange } from "./config-edit.ts";
+
+/** A mark held back, as typed: its row was removed, or the page cannot say which row it now names. */
+export type Unconfirmed = { readonly line: string; readonly why: "removed" | "unclear" };
+
+const INDEX = /^(0|[1-9]\d*)$/;
+const escape = (t: string): string => t.replace(/~/g, "~0").replace(/\//g, "~1");
+// `doc[n]`, then an optional pointer, then an optional embedded-document tail (`|yaml/...`), which is never read.
+const MARK = /^doc\[(\d+)\](\/[^|]*)?(\|[\s\S]*)?$/;
+
+type Followed = { readonly line: string } | { readonly wait: Unconfirmed["why"] };
+
+function follow(line: string, c: RowChange): Followed {
+  const m = MARK.exec(line);
+  if (m === null || m[2] === undefined || m[1] !== String(Number(m[1])) || Number(m[1]) !== c.doc) return { line };
+  const tokens = m[2].slice(1).split("/");
+  const p = c.path.length;
+  if (tokens.length <= p || !c.path.every((t, i) => tokens[i] === escape(t))) return { line };
+  const t = tokens[p]!;
+  if (c.kind === "removeKey") return t === escape(c.key) ? { wait: "removed" } : { line };
+  if (!INDEX.test(t)) return { wait: "unclear" };
+  const i = Number(t);
+  let to = i;
+  if (c.kind === "move") to = i === c.from ? c.to : i === c.to ? c.from : i;
+  else if (i === c.index) return { wait: "removed" };
+  else if (i > c.index) to = i - 1;
+  if (to === i) return { line };
+  tokens[p] = String(to);
+  return { line: `doc[${m[1]}]/${tokens.join("/")}${m[3] ?? ""}` };
+}
+
+/**
+ * The typed `marks` once `change` is made to the rows of the text they address: each mark under a moved or later row at its row's
+ * new place, every other line as typed and in its place, and the marks that wait (a removed row's, or one the page cannot address with
+ * certainty) out of the text, once each, as typed.
+ */
+export function followMarks(marks: string, change: RowChange): { marks: string; unconfirmed: Unconfirmed[] } {
+  const unconfirmed: Unconfirmed[] = [];
+  const out: string[] = [];
+  for (const line of marks.split("\n")) {
+    const f = follow(line, change);
+    if ("line" in f) out.push(f.line);
+    else if (!unconfirmed.some((u) => u.line === line)) unconfirmed.push({ line, why: f.wait });
+  }
+  return { marks: out.join("\n"), unconfirmed };
+}

@@ -71,8 +71,14 @@ Steps:
    as fields: a labelled control for each setting the fragment already sets (a text box, a
    whole-number box, a checkbox or a list of allowed values), with Talos's description under it. Press
    **Edit as text** to edit the text itself and **Edit as fields** to come back; what you typed stays
-   either way. A list, a map, a setting the schema does not describe and a reference show as they are
-   stored under **Other settings**, or as the reference name, and are edited as text. The form cannot
+   either way. A list shows as rows, each with **Move up**, **Move down** and **Remove**, and a map as
+   rows of key and value with **Remove**; a row that holds a setting is a control like the others. The
+   form does not add a row or a key yet: add one in the text editor. A setting the schema does not
+   describe, a list or a map with a row the form cannot show, and a reference show as they are stored
+   under **Other settings**, or as the reference name, and are edited as text. A mark you typed follows
+   its row when you move or remove rows. A mark whose row you removed leaves the marks and waits under
+   them with **Remove mark**, and one the page cannot place waits with **Keep mark** as well; **Save**
+   sends nothing until each is decided. The form cannot
    tell which fields hold a secret: put a secret in as a reference, in the text editor. Where
    there is no schema, or the text does not parse, the text shows with one sentence that says why.
    Press **Save** (needs `author`). **Revert to base**
