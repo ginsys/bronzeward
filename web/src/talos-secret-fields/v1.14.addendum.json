@@ -27,6 +27,11 @@
       "reason": "A registry user name is a credential half that Talos does not mark secret (compilation.md section 2.4)."
     },
     {
+      "kind": "k8s.KubeEtcdEncryptionConfigV1Alpha1",
+      "path": "/config",
+      "reason": "Talos redacts every key named secret at any depth inside this free-form object, which the generator cannot fill, so the whole object counts as secret."
+    },
+    {
       "kind": "k8s.KubeNodeConfigV1Alpha1",
       "path": "/annotations/*",
       "reason": "An annotation value is free text that Talos does not mark secret (compilation.md section 2.4)."
