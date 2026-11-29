@@ -122,7 +122,9 @@ Three accepted rules bound this specification and stay as they are:
      path the schema lacks.
   3. **A pre-save list of the other text values, and the person's own marking** (built, item 5b). Directly
      above *Save*, in the form and in the text editor, the page lists every string value of the held text that
-     is not empty, not a reference and that no mark takes in, not only the values changed in this edit. A value
+     is not empty, not a reference and that no mark takes in whole, not only the values changed in this edit. A string that
+     only marks for a document embedded in it take in is listed too, and said to be marked in part: its other parts are
+     stored as written; it offers no button, and the marks box is the route. A value
      with a local tag is not listed either: the server refuses such a tag, so no save stores it. A row is the
      value's path, never the value, with *Mark as secret*; a listed secret field that still holds a plain value
      is flagged. The `apiVersion`, `kind` and `version` that name a document are left out, because a mark on one
@@ -192,6 +194,22 @@ Three accepted rules bound this specification and stay as they are:
    write. The form sends no new request and adds no field to the body. Whether the parser's recorded
    positions are enough for every field kind was measured in build item 3, not assumed here: for the single
    field kinds it is ([section 10](#10-build-items), item 3).
+   **Adds, as built (item 4b).** Under a document, an object, a list or a map the form can add one thing at a time: a setting
+   the schema describes and the text does not hold (picked by name, with its description), a row at the end of a list, or a
+   key and its value in a map. An object, map or list that is absent is only the way to a value: the person picks down to
+   one value or reference, and one press writes the whole new lines, so no empty or placeholder node reaches the text. The
+   lines go after the last row of a block collection, at its column and with its line ends, or behind the last item of a
+   flow one. An empty `[]` or `{}` that ends its key's line is opened into block lines; any other is filled where it
+   stands. Whether the new value is secret is decided from its whole new path, a typed map key included, before any value
+   box shows (item 7): a listed path takes the name of a secret only, with its declaration in the same write, and nothing
+   below it is offered. A key is written as a string, quoted where YAML would read it as a number, a yes or no or a null.
+   Not added in the form: a null value or anything under one, a value the schema gives a choice of types, an object with
+   no described settings, anything in a map that holds a merge key or a `$patch` directive or in a flow collection with a
+   comment, `version`, `apiVersion`, `kind` or another one-value setting, an empty text value, a key that is empty, begins
+   or ends with a space, holds a line break, another control character or `|`, or is `<<`, `$patch` or already there, and
+   a new document. An add is also refused where a typed mark or a declaration of an embedded document already names the
+   new node or something under it, because the new text would take that name. A list takes its row at the end, so an add
+   renumbers no row.
 4. **What the form cannot show** stays in the text and shows as an *Other settings* row with the raw lines:
    a key that is not in the schema, a choice the form cannot resolve, a `$patch` directive, an anchor or
    alias, a tag other than the reference tag, a comment, an embedded document, a value of another type than
@@ -411,7 +429,7 @@ declarations unchanged. The project lead files the issues after this document me
    [ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), its first pull request. The fields
    show by default where the draft's cluster has a schema, and *Edit as text* switches to the one held text; typing in
    the text area keeps it there. A control exists only for a setting the fragment already sets, inside an object that
-   is present in the text: the form adds no key, removes no key and creates no object (clearing a text field writes
+   is present in the text: as first built the form added no key and created no object (item 4b adds them), and it removes no setting (clearing a text field writes
    an empty string, `''` or `""` by the node's spelling class). Every other setting the form cannot hold stays an *Other settings* row (lists and maps too, until item 4). A setting the schema
    allows one value for (`version`, `apiVersion`, `kind`) shows and is not a control. An edit replaces the text of
    one scalar at the range the parser recorded, in the spelling class the node has: plain (single quotes where the
@@ -428,8 +446,11 @@ declarations unchanged. The project lead files the issues after this document me
    The form uses no list of secret fields yet and says so above the fields (the list is built as item 5a; item 5b
    makes the form read it).
 4. **Lists, maps and nested objects**, with row moves. Leaves everything in item 3 unchanged. *Built in two parts*
-   ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), second pull request): **built: move,
-   remove, edit existing rows, marks follow; adding and creating objects: after item 5.**
+   ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271)): **first, move, remove, edit existing
+   rows and marks follow (4a, built); then, after item 5, adding rows, keys and absent settings (4b, built; section 4
+   item 3 says what it writes and what it leaves to the text).** An add followed by *Remove* of the added row or key
+   returns the original bytes. An added setting has no such undo: the form removes no setting, and a new list or map
+   whose only row is removed stays as `[]` or `{}`. *Revert to base* or the text editor is the way back.
    - A list or a map is rows where every row of it is a row the form can show (a scalar control, a reference or an
      object of such settings); one row it cannot show keeps the whole list or map an *Other settings* row, so no row is
      dropped or reordered. A list shows *Move up*, *Move down* and *Remove* on each row, the first row without the
@@ -448,9 +469,9 @@ declarations unchanged. The project lead files the issues after this document me
      names its holder by the same `doc[n]` path as a mark, and this item re-addresses marks only. A move or remove that
      would leave such a declaration naming another place (the row it names, a row it swaps with, or a row after a removed
      one) is refused with one sentence, and the text editor, where the declaration is edited, is the route.
-   - **Adding waited for item 5b.** The schema marks no secret field, so an add control for a text row would offer an
-     empty box where a secret could go. This item therefore adds no row, no key and no object; a person adds one in
-     the text editor.
+   - **Adding waited for item 5b.** The schema marks no secret field, so an add control for a text row would have
+     offered an empty box where a secret could go. 4b therefore asks the secret list about every new path before it shows
+     a box.
 5. **The reference control for secret fields**, in two pull requests.
    - **5a (built): the list the form reads.** The generator, the generated list, the hand-kept addendum, the
      drift test and the typed reader `web/src/talos-secret-fields.ts` (section 3: decided 28 November 2026, 15:15
@@ -460,8 +481,8 @@ declarations unchanged. The project lead files the issues after this document me
      field the list names (kind, version, encoding, with the declaration written in the same save), *Mark as
      secret* on any field so that a person marks a field the list misses, and a list of the other text values
      before Save for the person to mark. It reads the reader of 5a. For a contract with no list it shows the text
-     editor and its sentence (section 4 item 7). It lifts the wait of item 4b (adding rows, keys and objects),
-     which stays open. Section 3 part 3 and section 4 items 7 and 9 say what was built.
+     editor and its sentence (section 4 item 7). It lifted the wait of item 4b (adding rows, keys and objects),
+     since built. Section 3 part 3 and section 4 items 7 and 9 say what was built.
 6. **Go to the problem** from a refusal into a field. Leaves the text positions unchanged.
 7. **Bring the rest of operator experience in line** with what items 1 to 6 built: the wireframe of the
    fragment editor and any other text that still shows a plain text box as the only editor. Choice C3 and
