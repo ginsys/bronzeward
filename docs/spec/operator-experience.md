@@ -1828,26 +1828,25 @@ where there is one.
 | Recovery console | [W10](operator-experience-wireframes.md#w10-recovery-console) | `GET /recovery`, recovery routes |
 | States | [W11](operator-experience-wireframes.md#w11-empty-withheld-error-and-offline-states) | all |
 
-The fragment editor edits native YAML ([§12](#12-alternatives-and-recommendations), C3), with
-structured controls only for the layer, declarations, a profile's ordered list and an
-assignment's selections. **Amended on 28 November 2026:** the fragment editor and the display of an
+The fragment editor shows the settings a fragment sets as fields, built from the Talos schema of the
+draft's cluster, with the text editor as the fallback; the stored document stays native Talos YAML
+([§12](#12-alternatives-and-recommendations), C3). Where the schema or the list of secret fields is
+missing, or the text does not parse or holds no settings, it shows the text with one sentence that says
+why. The fields edit single values (text, whole number, yes or no, choice), move and remove list rows,
+remove map keys, and add a list row, a map key or a setting the fragment does not set; a mark follows
+its row. A field the console lists as secret has no value box and takes the name of a secret the cluster
+already holds, with its declaration; a single field or row offers *Mark as secret*; and a list above
+*Save* names the unmarked text values by path. After a refused *Save* that names a reference or a place,
+*Go to field* moves to it. What the fields cannot show is under *Other settings* or stays text
+([configuration editing §4](configuration-editing.md#4-the-editing-model)). The list of secret fields
+does not find every secret. The layer, declarations, embedded documents, a profile's ordered list and an
+assignment's selections have structured controls of their own. An imported configuration shows as
+read-only parsed fields, with *Show raw text*
+([configuration editing §5](configuration-editing.md#5-showing-an-imported-configuration-as-fields)).
+**Amended on 28 November 2026:** the fragment editor and the display of an
 imported configuration get schema-driven forms and a parsed display, with the text box kept as a
 fallback, on the owner's answer "A. Yes, amend it" and his hands-on test words "just a text box fo json,
 no forms" and "not parsed forms"; see choice C3 and [configuration editing](configuration-editing.md).
-**Built so far** ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), first pull
-request): where the draft's cluster has a Talos schema, the fragment editor shows the settings a fragment sets as
-controls for the single kinds (text, whole number, yes or no, choice), and the text editor is one press away. **Built
-since** (the same issue, second pull request): a list shows as rows with *Move up*, *Move down* and *Remove*, a map as
-rows of key and value with *Remove*, and a mark typed in the marks box follows its row when a row moves or goes. The
-rest of a document the form cannot show stays text, and the wireframe of the editor waits for build item 7. **Built since**
-(the same issue, build item 4b): the form adds a row at the end of a list, a key and value to a map, and a setting the
-fragment does not set, one press writing the whole new lines; a new field the console lists as secret takes a reference
-only ([configuration editing §4](configuration-editing.md#4-the-editing-model), item 3, says what stays text).
-**Built since** (the same issue, build item 5): a field the console lists
-as secret has no value box and takes the name of a secret the cluster already holds, with its declaration; a single
-field offers *Mark as secret*; and a list above *Save* names the unmarked text values by path
-([configuration editing §4](configuration-editing.md#4-the-editing-model), items 7 and 9). The list of secret fields
-does not find every secret.
 
 ## 7. Role journeys
 
@@ -2163,9 +2162,9 @@ intended; whether the approval screen shows enough to approve; whether the recov
 wording makes the accounting judgment clear without overstating its safety.
 
 **Accessibility, web (proposed target WCAG 2.2 AA):** keyboard operation of every action
-including the YAML editor and approval (2.1.1, 2.1.2); visible focus not hidden by the header or
-banners (2.4.7, 2.4.11); logical focus order through the plan evidence (2.4.3); status and
-operation progress announced without moving focus (4.1.3); errors identified in text at the
+including the fragment editor (its fields and its text editor) and approval (2.1.1, 2.1.2);
+visible focus not hidden by the header or banners (2.4.7, 2.4.11); logical focus order through the
+plan evidence (2.4.3); status and operation progress announced without moving focus (4.1.3); errors identified in text at the
 field (3.3.1); contrast of text and redaction badges (1.4.3, 1.4.11); reflow at 320 CSS pixels
 without losing the diff (1.4.10); target size (2.5.8); colour never the only signal of
 drift, freeze or failure (1.4.1). The dark theme's measured pairs and the 3 px focus ring are in

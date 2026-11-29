@@ -504,4 +504,5 @@ declarations unchanged. The project lead files the issues after this document me
    says what was built.
 7. **Bring the rest of operator experience in line** with what items 1 to 6 built: the wireframe of the
    fragment editor and any other text that still shows a plain text box as the only editor. Choice C3 and
-   the sentence of its section 6 were amended with this document.
+   the sentence of its section 6 were amended with this document. *Built*: the W4 wireframe and its prose,
+   section 6 of operator experience and the accessibility target of its section 13.
