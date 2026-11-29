@@ -335,7 +335,7 @@ group claims for humans; automation holds only `viewer`, `author` and `publisher
 | viewer | read every ordinary resource, including acts and timelines; never secrets, and not the protected import review, which is human-author-only (`internal/api/routes.go:99`) | no |
 | author | record clusters and machines and replace Talos endpoints and names (an automation token also needs the `inventory` permission, API revision 21); supply a cluster's first key and replace it (an automation token also needs `first-key` or `key-replacement`, API revision 22); import and review; edit and discard drafts; freeze | every ingestion route |
 | publisher | publish, create plans, cancel plans it created, freeze | no |
-| approver | approve plans, revoke approvals, cancel plans, freeze, unfreeze | approval |
+| approver | approve plans, revoke approvals, write and revoke standing approval rules ([§5.10](#510-standing-approval-rules)), cancel plans, freeze, unfreeze | approval, rule writing and rule revocation |
 | recovery-admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation, revoke approvals, cancel plans, freeze | every recovery route; approval revocation, plan cancellation and freeze are not human-only |
 
 Sources: `internal/api/routes.go:98-135`. The token administration for automation stays a
@@ -386,6 +386,7 @@ bronzewardctl
   plan create | list | show | cancel
   approve <plan>                      shows the plan evidence and asks Approve it? [y/N]
   approval show | revoke
+  rule list | show | create | revoke  standing approval rules (§5.10); create and revoke ask y/N
 
   operation list | show | watch       watch follows events and resumes after a disconnect
   act list                            the audit record
@@ -1726,6 +1727,193 @@ does the same for a scope (`web/src/states.tsx:123-129`) and for the process
 (`web/src/recovery.tsx:28-43`, `web/src/recovery.tsx:64`), and says that a server started normally
 takes no entry (`web/src/recovery.tsx:111`, `web/src/recovery.tsx:133`).
 
+### 5.10 Standing approval rules
+
+**Proposed** ([#1318](https://github.com/ginsys/bronzeward/issues/1318); no command or page writes, lists
+or revokes a rule yet). A standing approval rule approves a fitting plan as the plan is made, with no
+person looking at it. What a rule holds, which plans it fits, how it ends and what its routes refuse
+are [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules); this section says
+how an approver writes, lists, reads and revokes one. The console pages are drawn in
+[W12](operator-experience-wireframes.md#w12-standing-approval-rules).
+
+#### Where a person meets rules
+
+- A cluster's page links **Standing approval rules**, which opens that cluster's list
+  (`/clusters/{id}/rules`). The form is `/clusters/{id}/rules/new` and a rule's page `/rules/{id}`.
+- A plan page or machine entry that says "approved by rule …, written by …"
+  ([client contracts §3.2](client-contracts.md#32-writes)) links the rule named there to its page.
+- `bronzewardctl rule list`, `show`, `create` and `revoke` do the same four acts.
+
+Not taken: a top-level **Rules** entry in the navigation. A rule belongs to one cluster.
+
+Clusters, machines, people and approved content are shown by name: a cluster's name, a machine's
+hostname (its Talos endpoint where it has no name), a person's name from `GET /principals`, and a
+profile or fragment revision by its name and when it was saved, as the draft page names one
+([§5.4](#54-editing-fragments-profiles-and-assignments)). The console never asks a person to type an
+identifier; an identifier is secondary detail. A rule has no name, so the command takes its identifier,
+as [§4](#4-command-tree) does for every resource but a machine, and `rule list` prints it.
+
+#### Roles
+
+Any role reads rules. Writing and revoking one take `approver` and a person. The console shows
+**Write a rule** and **Revoke rule** to a person without `approver` disabled, with "needs approver".
+The command says before it sends anything that an automation token cannot write or revoke a rule. The
+server's refusal stays authoritative.
+
+#### Writing a rule
+
+The form and the command take the same choices, in this order. Nothing is chosen at first except the
+release and the expiry.
+
+1. **Cluster**: the one whose page the form was opened from; `--cluster`.
+2. **Plan kind**: "Adopt a machine" (`adopt`) or "Apply without a reboot" (`apply-config`).
+3. **Machines**: **Every worker**, or a ticked list of the cluster's machines whose role reads
+   `worker`, by hostname. The page says that this role is that of the machine's newest import, that
+   the server judges the role from the release when a plan is made, and that no rule fits a control
+   plane machine's plan. The command takes `--all-workers`, or `--machine` and refuses a machine that
+   does not read `worker`, with the role it reads, before it sends anything.
+4. **Release**: the source of the content offered, not part of the rule. The cluster's newest release,
+   by publication time, is preselected (`GET /releases` has no cluster filter, so the client reads
+   every page and keeps the cluster's); each is shown as when it was published, by whom and the title
+   of the draft it came from. `--release` is optional and defaults to the newest, and the command
+   names the release it used, and when it was published, before its question. Not taken for the
+   command: requiring `--release`, which makes a person copy an identifier for the usual case.
+5. **Content**: the profile and fragment revisions that release composes for the chosen machines
+   (for **Every worker**, for each of its machines that reads `worker`), each with its own tick, its
+   name, whether it is the cluster's own or shared, when it was saved and by whom, and the chosen
+   machines that compose it. A profile's pinned fragment revisions are listed under it with their own
+   ticks, because listing a profile does not list the fragments it pins. **Tick all that `<host>`
+   composes** and **Tick all listed** tick in one press. Under the list the page says for each chosen
+   machine whether this release composes only ticked revisions for it, or which are not ticked, or
+   that the release does not cover it. These lines judge this release's content only, not the other
+   conditions of a fit, and never keep the press off: a rule is also written for later releases. The
+   press is off with its reason while no revision or more than 256 are ticked. Not taken: everything
+   ticked at first, which approves content nobody chose.
+6. **Expiry**: 1 to 30 days, 7 by default, shown with the date and time it ends. `--expires-in` takes a
+   duration as `plan create` does, `168h` by default and at most `720h`. Not taken: 30 days as the
+   default.
+7. **Reason**: required.
+8. **Confirmation**: one sentence group above one button, **Write rule**, or before one question, built
+   from the choices:
+
+   > This records a standing approval rule written by you. Until 7 Dec 2026 00:12 UTC, a plan to apply
+   > without a reboot made for worker-1 or worker-2 of lab-a, by anyone who can make one, is approved as
+   > it is made, with no person looking at it, when its release composes at least one profile or fragment
+   > revision for that machine, every one it composes is among the 3 chosen here, and it keeps the
+   > machine's applied import. The controller then sends it when its gates allow. The imported
+   > configuration and the hostname filled from the machine's name are not part of the list, and a release
+   > that drops some of the chosen revisions, or reorders the machine's own fragments, still fits. No
+   > rule approves a plan that already exists, a revert, a reboot, a control plane machine's plan, or the
+   > plans of the apply page, "Adopt these machines" and `bronzewardctl apply`. The rule ends when it
+   > expires, when an approver revokes it, or when the server sees that you no longer hold `approver` or
+   > your access is revoked; after a recovery it approves nothing.
+
+   For **Every worker** it says "any worker of lab-a, one added later included". For an adoption it
+   says that an adoption plan is approved "when every profile and fragment revision its release composes
+   for that machine is among those chosen here, a machine for which it composes none included", that the
+   adoption changes nothing on the machine, and that no rule approves the adoption of a drifted machine;
+   it says nothing of the applied import.
+
+Nothing is typed back.
+
+**How a client reads what a release composes.** No route serves it, so both clients read it as
+`bronzewardctl apply` reads a machine's profiles. The release's assignment sources give each machine's
+assignment revision, which names its profiles and its fragments by layer. Each name resolves to the
+release's source of that kind and name (a source carries no name, so the client reads its revision for
+it) that records a head revision (the cluster's own) or an adoption counter (an adopted shared entry), never to a shared fragment that is there only because a shared
+profile pins it. A profile revision lists the fragment revisions it pins, and each revision read gives
+the name and when it was saved. Where one of these reads fails, the client says which, offers no
+content for that machine, and the page keeps the press off. Not taken: a new read that serves the
+composition, which changes the API.
+
+**The command.**
+
+```text
+bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)
+    (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)
+    [--release <release>] [--expires-in <d>] --reason <text>
+```
+
+`--composed-by` takes everything the release composes for those machines, profile pins included; `all`
+means every machine of the release that reads `worker` (a machine named `all` is given by its ID).
+`--profile` and `--fragment` take a name, resolved to the revision the release composes under it for
+the chosen machines, or a revision's identifier. `--profile` does not add the profile's pins. A name
+that stands for two revisions there is refused with both, when each was saved and its identifier. Where
+every revision is given by identifier, no release is read, no machine's coverage is shown and
+`--release` is a usage error.
+
+```text
+$ bronzewardctl rule create --cluster lab-a --operation apply-config --machine worker-1,worker-2 \
+    --composed-by worker-1,worker-2 --reason "NTP and labels, this week"     # ops-ben; roles: approver
+Content from release rel_h7rt…2bd, the newest of lab-a, published 2026-11-29 14:02 UTC by Ben Okafor:
+  profile   worker-base  saved 2026-11-20 09:12 UTC  prv_3k8d…m2wa
+  fragment  ntp          saved 2026-11-29 13:50 UTC  frv_9a4f…k7qe  pinned by worker-base
+  fragment  labels       saved 2026-11-28 08:01 UTC  frv_c2nn…4xrb
+worker-1: this release composes only listed revisions.
+worker-2: this release composes only listed revisions.
+This records a standing approval rule written by you. [the confirmation of step 8]
+Answering y writes it. Write it? [y/N]: y
+Written: rul_7pqa…m4te, ends 2026-12-07 00:12 UTC. Read it with: bronzewardctl rule show rul_7pqa…m4te
+```
+
+The summary and the question go to standard error, and standard output holds the rule (`-o json` and
+`yaml` print the resource). Only `y` or `yes` sends; Enter, `n` and the end of input send nothing,
+there is no `--yes`, and `--no-input` refuses. The write carries an idempotency key and the expected
+epoch ([client contracts §8](client-contracts.md#8-request-handling)). When its outcome is unknown, the
+block names `rule list --cluster <cluster>` as the read, and its repeat gives every revision and machine
+by identifier and the expiry as sent, with no `--release` and no `--composed-by`, so that a repeat
+resolves nothing. The console repeats the request it holds.
+
+#### Listing and reading rules
+
+The cluster's list reads every page of `GET /approval-rules` for the cluster, in the server's order,
+and filters by state (all by default). Each row shows the state, the plan kind, the machines ("every
+worker" or hostnames), the content by name, the author, when it expires and how it ended. The page says
+what a rule does, that the apply page and "Adopt these machines" never use one, and links back to the
+cluster.
+
+| State | Shown as | End shown |
+| --- | --- | --- |
+| `active` | Active | none |
+| `expired` | Expired | when it expired |
+| `revoked`, a revocation recorded | Revoked | who revoked it, when and why |
+| `revoked`, `author-role-lost` | Revoked | "its author no longer holds approver", when |
+| `revoked`, no end recorded | Revoked | "its author's access was revoked or is denied" |
+| `earlier-epoch` | Earlier epoch | "written before the recovery; write a new rule" |
+
+The rule's page shows every field as a labelled value: state, cluster, plan kind, machines, expiry,
+reason, author and role, when written, epoch, the content as a table (kind, name, cluster's own or
+shared, saved when and by whom), the end, and the identifiers as secondary detail. A name a read does
+not give is shown by its identifier, with the failure said. It never shows a record as raw text.
+
+`bronzewardctl rule list [--cluster <cluster>] [--state active|expired|revoked|earlier-epoch]` prints
+the same columns, one page unless `--all`, and the rule's identifier last; without `--cluster` it adds
+the cluster's name. `rule show <rule>` prints the rule's page as labelled lines.
+
+#### Revoking a rule
+
+A rule's page offers **Revoke rule** while no end is recorded, whatever its state: a required reason,
+the sentence "This records the rule's end, by you. The rule approves no further plan, a plan it
+approved that is not yet committed can no longer run, and a committed operation goes on.", and one
+press. With an end recorded it shows the end and offers nothing.
+
+`bronzewardctl rule revoke <rule> --reason <text>` shows the rule and the same sentence and asks
+`Revoke it? [y/N]`, on the terms of `rule create`'s question. Not taken: sending at once, as
+`approval revoke` does, since the command takes an identifier alone and the question shows what it
+names. An unknown outcome names `rule show <rule>` as its read.
+
+#### Refusals
+
+| Answer | Said to the person |
+| --- | --- |
+| `403 forbidden` | needs `approver`, or a person (`humanOnly`) |
+| `409 recovery-mode-active` on a write | "This server was started for recovery: no rule can be written until it is restarted normally." The console keeps **Write rule** off and **Revoke rule** on, since a revocation is served |
+| `422 validation-failed` | "Not written", with the member or foreign identifier the answer names, and its name where the client knows it |
+| `404 not-found` | no such cluster, or no such rule |
+| `409 conflict` on a revocation | "This rule already has an end. Nothing changed."; the rule is read again |
+
+Other refusals are those of every write ([§8](#8-states-every-view-must-handle)).
+
 ## 6. Web interface
 
 **Proposed** navigation ([§12](#12-alternatives-and-recommendations), C2): a persistent header
@@ -1756,6 +1944,8 @@ who does not hold `author` sees no sign and the page sends no request for it. It
 because `GET /plans` has no cluster filter (G20). A cluster's releases stay
 off it: the release list is filtered in the browser (G9 of the
 [client contracts](client-contracts.md#4-api-gap-audit)) and nothing yet needs them there.
+**Proposed** ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): the page also links
+**Standing approval rules** ([§5.10](#510-standing-approval-rules)); the link reads nothing.
 
 **Connect a cluster** is `cluster onboard` ([§5.2](#52-inventory)) as a page, reached from the
 **Connect a cluster** button of the Machines and Clusters pages for an `author`. The operator chooses
@@ -1884,7 +2074,8 @@ the plan leaves its hands. Automation may publish and plan (`internal/api/routes
 **Approver.** Open a proposed plan; read target machine, route, operation, mode, release,
 assignment revision, baseline, drift record, deadlines, expiry, epoch, evidence, self-approval
 reasons and `unseenOverwrite`; approve by one press under the plan on its page in the console, or by answering `y` in the command ([§5.6](#56-plan-and-approval)); watch the operation; revoke an
-approval or cancel a plan; unfreeze. Human only for approval. Sees: that revoking after the
+approval or cancel a plan; unfreeze; write and revoke standing approval rules (Proposed,
+[§5.10](#510-standing-approval-rules)). Human only for approval and rules. Sees: that revoking after the
 controller committed does not stop an attempt already recorded
 ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy)).
 
@@ -2063,6 +2254,9 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), approver, recovery-admin | no | no |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | no | no |
+| `rule list` / `show` (Proposed, [§5.10](#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23) | any | no | no |
+| `rule create` (Proposed) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) | approver | yes | no |
+| `rule revoke` (Proposed) | `POST /approval-rules/{id}/revocations` | approver | yes | no |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | no | no |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | no | no |
 | `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | author, then publisher, then approver | ingestion and approval | as parts |
@@ -2128,7 +2322,7 @@ general secret browser (milestone exclusion).
 | C4 | Protected review in the CLI | terminal pager in process; temporary file in `$EDITOR`; web-only review | Terminal pager in process; non-terminal output refused with no override; no JSON, YAML, save or export form; marks by prompt or stdin, never a client-read file. An editor leaves swap and backup files the client cannot control ([compilation §3.6](compilation.md#36-operator-review)); web-only would make the CLI unable to finish an import. It limits client-controlled persistence only and does not prevent terminal or host capture ([§9](#9-secret-handling-in-the-clients)) | accepted as [client contracts §11.3](client-contracts.md#113-cli-review) qualifies it; no standard-output export form in any case |
 | C5 | Concurrency and retries | last-seen ETag; re-read then write; journal of requests | Last-seen ETag per draft, stop on 412; repeat an ambiguous write with its key only on request, for the exact request held in memory, the same principal and the same epoch ([§8](#8-states-every-view-must-handle)), an epoch the write's own transaction checks against the one the client last saw (G13, closed by #293); no body journal: re-reading before writing is a silent overwrite, and a journal would store documents and marks | accepted, within the limits of §8; any persistence across restarts is #253's |
 | C6 | Names of plans, releases and operations | a stored name set at creation (API revision, a field on three bodies); a title derived from fields the body already carries; the identifier only | A derived title: it needs no API change and no new place for an operator to type a name, and an operation has no author who could name it. The cost is up to four extra reads for an operation, which both clients bound to one read per object (client contracts A8). A stored name stays open for a plan or a release if the derived title proves too weak | accepted for the specification; the implementation issues carry it; usability unmeasured |
-| C7 | The cluster page | the page that exists (cluster fields, its machines with counts, its open drafts); add plans and releases; add Talos credential state | The page that exists, and no more: the plan list has no cluster filter (G20), releases are filtered in the browser (G9 of the client contracts), and credential state is [#856](https://github.com/ginsys/bronzeward/issues/856)'s. A page that read every machine's plans to show a count would cost one read per machine on every visit | accepted; usability unmeasured |
+| C7 | The cluster page | the page that exists (cluster fields, its machines with counts, its open drafts); add plans and releases; add Talos credential state | The page that exists, and no more: the plan list has no cluster filter (G20), releases are filtered in the browser (G9 of the client contracts), and credential state is [#856](https://github.com/ginsys/bronzeward/issues/856)'s. A page that read every machine's plans to show a count would cost one read per machine on every visit. Proposed addition ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): a link to the cluster's standing approval rules, with no read; not taken, a list of its active rules on the page ([§5.10](#510-standing-approval-rules)) | accepted; usability unmeasured; the rules link proposed |
 | C8 | The fragment revision view | none (reads only through the draft editor and the composition views); a read-only page with display rules; a page for authors only | A read-only page with display rules that the web view alone applies (§9 item 9): text node in a `pre`, a notice that the server cannot promise the text holds no unmarked value, no copy or download, memory only. The access rule stays every role, the limit recorded (§9 item 9); an authors-only read would break the release source rows, the draft editor and the composition views for the other roles | accepted; the access rule is the owner's, 2026-11-20 ([ginsys/bronzeward#974](https://github.com/ginsys/bronzeward/issues/974)); the notice is built on the fragment revision view and on the profile pages ([ginsys/bronzeward#988](https://github.com/ginsys/bronzeward/issues/988)) |
 | C9 | A machine's name (G8) | an optional stored name in the API; labels kept by each client; a name composed from the cluster name, endpoint and node ID; the hostname read from the rendered configuration | A stored name: one fact that every operator and both clients share and that a restore keeps. Labels per client split it between devices; the composed name repeats what the tables already show beside the identifier and is no name an operator chose; the hostname has no value before a first publish and costs a read for each machine. The grammar (dot-separated labels of lowercase letters, digits and hyphen, widened from one label on 2026-11-21) keeps it a valid hostname, and a client still treats the received name as remote text (client contracts A9); it is unique within a cluster; an `author` sets it at inventory and replaces it (client contracts A9, [persistence and API §3.5](persistence-api.md#35-a-machines-name), choice §17.43) | decided by the owner, Serge, typed 2026-11-20 11:33 CET: "A. Stored name in the API"; the name and the Talos hostname were independent, and filling the hostname from the name was left to ginsys/bronzeward#976, which compilation §6.1 has since decided: the name is the hostname where the configuration sets none |
 | C10 | How a change to a shared fragment reaches a cluster (ginsys/bronzeward#1095) | a cluster picking it up at its next publication with no draft of its own naming it; one publication covering several clusters; each cluster adopting the revision in a draft of its own | Each cluster adopts in a draft of its own (owner decision, 2026-11-25 13:44 CET): the change is read in that cluster's plan before anything is applied, and one apply stays one cluster. The other two apply a change nobody in a cluster read, or widen one confirmation across clusters ([persistence and API choice §17.28](persistence-api.md#17-choices-for-owner-review)) | decided |

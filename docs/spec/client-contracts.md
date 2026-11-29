@@ -178,7 +178,7 @@ no role included (`internal/api/api.go:339`).
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| none: no client command or page yet | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` |
+| `rule list` / `show`; the cluster's rule list and the rule page (**Proposed**, [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -217,8 +217,8 @@ no role included (`internal/api/api.go:339`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), approver, recovery-admin | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
-| none: no client command or page yet | `POST /approval-rules` | approver | yes | | 201 | | normal |
-| none: no client command or page yet | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
+| `rule create`; the **Write a rule** page (**Proposed**) | `POST /approval-rules` | approver | yes | | 201 | | normal |
+| `rule revoke`; **Revoke rule** on the rule page (**Proposed**) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
 | `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | | 201 | | recovery |
@@ -250,6 +250,28 @@ rule. The CLI sends it only to a server of revision 24 or later
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
 approval's `approver` is `null`, and a client takes that and an absent `rule` alike.
+
+**Writing, reading and revoking rules** (**Proposed**,
+[#1318](https://github.com/ginsys/bronzeward/issues/1318); the commands and pages are
+[journeys §5.10](operator-experience.md#510-standing-approval-rules)):
+
+1. The rule routes need API revision 23. The command's `rule` verbs refuse a server below it, with both
+   revisions named, before any request of their own; the minimum of the client as a whole does not rise
+   ([§7](#7-compatibility-and-versioning) item 3). The web client's minimum is already higher. On a
+   server of revision 23, where no rule approves a plan yet, `rule create` says so before its question,
+   and `rule list` and `show` say so under their output.
+2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
+   (the revision reads, the machine and cluster reads, `GET /principals`) and shows the identifier,
+   with the failure, where a read gives none. It never infers a name.
+3. The content a client offers from a release is read as
+   [journeys §5.10](operator-experience.md#510-standing-approval-rules) states. A client offers no
+   revision it could not read, and sends exactly the identifiers the person chose.
+4. `POST /approval-rules` and a revocation are writes of [§8](#8-request-handling): an idempotency key,
+   the expected epoch, and after an unknown outcome an exact repeat. A repeat of `rule create` sends the
+   same revisions, machines and expiry duration and resolves nothing again, as `profile set` does
+   ([§8.4](#84-idempotency-and-ambiguous-responses) item 4).
+5. A state or an end cause a client does not know is shown as received ([§7](#7-compatibility-and-versioning)
+   item 2), never as `active`. **Revoke** is offered by `end` being `null`, not by the state.
 
 `POST /identity/token-renewals` is an automation's own call and has no client action: it takes no
 body, replaces the caller's token and answers `201` with the new token, the one time the secret is
@@ -707,7 +729,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    clause covers request fields and routes: the CLI also reads response members added at revisions 13 to 18 (a
    machine's `role` and `formOnly`, a release's `hostname`), which a server below them omits, and it
    shows nothing for an absent member (`cmd/bronzewardctl/hostname_lines.go:33-35`,
-   `cmd/bronzewardctl/reads.go:281`, `cmd/bronzewardctl/reads.go:342`).)
+   `cmd/bronzewardctl/reads.go:281`, `cmd/bronzewardctl/reads.go:342`).) **Proposed:** the CLI's
+   `rule` commands are a second per-command gate, on revision 23 ([§3.2](#32-writes), "Writing, reading
+   and revoking rules").
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
