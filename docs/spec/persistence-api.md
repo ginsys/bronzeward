@@ -1080,7 +1080,11 @@ there.
   been stored without its act, that it is not used until a supply is recorded,
   and that the author reads `GET /clusters/{id}/talos-access` and supplies
   again; that retry stores the next version and answers `replaced: true`, and
-  its act makes it the one in use (§6.3). **For a service that retry is a
+  its act makes it the one in use (§6.3). **Every problem that says so carries
+  `keyMayBeStored: true`** (API revision 22), whatever its status and code, and
+  a client reads that member before the code: a recovery entry that commits
+  during the request refuses a service token `401 unauthenticated` after the
+  write, a code otherwise answered before anything is stored. **For a service that retry is a
   replacement:** the key is stored, so a holder of `first-key` alone is refused
   `403` until a person or a holder of `key-replacement` supplies the key (the
   lead's choice on [ginsys/bronzeward#1223](https://github.com/ginsys/bronzeward/issues/1223),
@@ -1108,7 +1112,9 @@ there.
   version `0` the route reads the latest key once more: a key that reads was
   stored by another supply, and the answer is the `409` of a lost race;
   anything else, a failed read included, is `503 dependency-unavailable` with
-  nothing stored.
+  nothing stored. That is the answer to a person and to a service holding
+  `first-key`; a service holding `key-replacement` alone is refused `403` for
+  `first-key` before any write, since there is no readable key to replace.
   **"No key" is what the provider reads.** A path whose metadata was removed,
   or a provider restored to a snapshot from before the first supply, reads as a
   path that never held a key, whatever acts the database holds, so a
@@ -2713,7 +2719,7 @@ API revisions:
 | 19 | `scope` on a fragment, a profile and a draft's fragment and profile entries (the `scope` query on their `DELETE`), the adoption entry and detachment routes of a draft, `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (each item's `via`), `GET /drafts/{id}/impact`, and `scope`, `previous` and `adoptionRevision` on a release's `sources`, the last two `null` for a cluster source and for a fragment a library profile revision pins (§3.1.1, §9.2, choice §17.28) |
 | 20 | `POST /identity/token-renewals`, an automation renewing its own token, and the `serviceOnly` member of a `403 forbidden` for a human on it (§10.3.1, choice §17.54) |
 | 21 | `POST /discoveries`, `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints` and `POST /machines/{id}/names` admit a service holding the `inventory` permission beside `author`, and are no longer human only; a service without the permission is refused `403 forbidden` with the `permission` member (§9.2, §10.3, §10.3.1). No request or response changes |
-| 22 | `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` admit a service holding `author` and the `first-key` or the `key-replacement` permission, and are no longer human only; a service with neither is refused `403 forbidden` with the new `permissions` member, and a supply by one that lacks the permission the stored key calls for `403 forbidden` with `permission`. A supply over a deleted or destroyed latest key version answers `503 dependency-unavailable`, where it answered `409 conflict` (§3.4, §9.2, §10.3) |
+| 22 | `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` admit a service holding `author` and the `first-key` or the `key-replacement` permission, and are no longer human only; a service with neither is refused `403 forbidden` with the new `permissions` member, and a supply by one that lacks the permission the stored key calls for `403 forbidden` with `permission`. A supply over a deleted or destroyed latest key version answers `503 dependency-unavailable`, where it answered `409 conflict` (a service holding `key-replacement` alone is refused `403` there). A problem that says the key may have been stored without its act carries `keyMayBeStored: true` (§3.4, §9.2, §10.3) |
 
 ### 9.2 Resources and routes
 
@@ -2745,7 +2751,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, those the credential maps to in design §13.7's order, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
-| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (§3.4) | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
+| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `author`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
@@ -4681,7 +4687,8 @@ process's own (§5.1) and ends the pre-entry gate, as the entry would have.
    §7.8), and a new import mints new names.
 
 A first key is not an orphan in the same sense (§3.4): the key is written
-first, so a failed commit leaves a stored version with no act. The author
+first, so a failed commit leaves a stored version with no act. The author (a
+person, or a service that holds `key-replacement` for the second supply, §3.4)
 supplies a first key, the provider stores version 2 over version 1, and the
 transaction fails. The request answers a problem that says the key may have been
 stored without its act and is not used until a supply is recorded: signing reads

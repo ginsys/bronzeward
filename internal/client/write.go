@@ -532,10 +532,14 @@ var preStoreCodes = map[string]bool{
 	"talos-access-unavailable": true, // the node did not answer or accept the key, decided in prepare before the write
 }
 
-// preStoreRefusal reports whether p is an answer of the route that stored nothing. A conflict is one
-// only without a `request` member: with one it names an earlier request's record, found by the
-// lookup that may follow the store.
+// preStoreRefusal reports whether p is an answer of the route that stored nothing. An answer with
+// `keyMayBeStored` is not one, whatever its code. A conflict is one only without a `request`
+// member: with one it names an earlier request's record, found by the lookup that may follow the
+// store.
 func preStoreRefusal(p *Problem) bool {
+	if p.Doc["keyMayBeStored"] == true {
+		return false
+	}
 	if p.Code() == "conflict" {
 		return p.Status < 500 && p.Doc["request"] == nil
 	}

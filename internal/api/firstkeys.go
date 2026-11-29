@@ -201,7 +201,7 @@ func prepareFirstKey(ctx context.Context, a *API, q *request) error {
 // keyRightRefusal is the 403 of a service that may not make this supply: `first-key` stores the key
 // of a cluster with none, `key-replacement` replaces one. A human needs the route's role only.
 func keyRightRefusal(q *request, replaced bool) error {
-	need, detail := auth.FirstKey, "no CA key is stored for the cluster, so this credential needs the permission to supply a first key; nothing was stored"
+	need, detail := auth.FirstKey, "no readable CA key is stored for the cluster, so this credential needs the permission to supply a first key; nothing was stored"
 	if replaced {
 		need, detail = auth.KeyReplacement, "a CA key is already stored for the cluster, so this credential needs the permission to replace one; nothing was stored"
 	}
@@ -256,16 +256,23 @@ func writeRefusal(err error) error {
 	case errors.Is(err, provider.ErrExists):
 		return refuse(http.StatusConflict, "conflict", "the cluster's CA key changed while this first key was supplied; nothing was stored")
 	case errors.Is(err, provider.ErrUnavailable), errors.Is(err, provider.ErrDenied), errors.Is(err, provider.ErrProtocol), errors.Is(err, provider.ErrStatus):
-		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the provider did not confirm the write; "+keyWithoutAct)
+		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the provider did not confirm the write; "+keyWithoutAct).
+			with(keyMayBeStored, true)
 	}
 	return err
 }
 
-const keyWithoutAct = "the CA key may have been stored without its act; it is not used until a supply is recorded; read GET /clusters/{id}/talos-access and supply again"
+const keyWithoutAct = "the CA key may have been stored without its act; it is not used until a supply is recorded; read GET /clusters/{id}/talos-access and supply again (where it was stored, an automation needs the key-replacement permission for that)"
+
+// keyMayBeStored is the member of every problem that says keyWithoutAct. A client reads it before
+// the code, since the code may be one that is otherwise answered before anything is stored: a
+// recovery entry that commits during the request refuses a service token 401 (§3.4).
+const keyMayBeStored = "keyMayBeStored"
 
 // keyStoredWithoutAct is the problem for a first key whose transaction failed after prepare stored
-// the key. It keeps ref's status, code and members; ref's own detail stays only where the request
-// itself was refused (an epoch mismatch), and otherwise gives way to the true account.
+// the key. It keeps ref's status, code and members, and adds keyMayBeStored; ref's own detail stays
+// only where the request itself was refused (an epoch mismatch), and otherwise gives way to the
+// true account.
 func keyStoredWithoutAct(ref *refusal, refused bool) *refusal {
 	r := *ref
 	switch {
@@ -274,7 +281,7 @@ func keyStoredWithoutAct(ref *refusal, refused bool) *refusal {
 	default:
 		r.detail = keyWithoutAct
 	}
-	return &r
+	return r.with(keyMayBeStored, true)
 }
 
 // caFingerprint is the SHA-256 of the DER of the CA certificate's first PEM block, in lower-case hex.

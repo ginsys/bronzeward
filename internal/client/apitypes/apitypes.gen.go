@@ -2493,6 +2493,9 @@ type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance string  `json:"instance"`
 
+	// KeyMayBeStored True on a problem of the first-key supply that follows or may follow the provider write: the key may be stored without its act, whatever the status and code say (persistence and API §3.4, API revision 22).
+	KeyMayBeStored *bool `json:"keyMayBeStored,omitempty"`
+
 	// Permission On a `forbidden` problem, the one permission the credential lacks (persistence and API §10.3).
 	Permission *string `json:"permission,omitempty"`
 
@@ -3821,6 +3824,14 @@ func (a *Problem) UnmarshalJSON(b []byte) error {
 		delete(object, "instance")
 	}
 
+	if raw, found := object["keyMayBeStored"]; found {
+		err = json.Unmarshal(raw, &a.KeyMayBeStored)
+		if err != nil {
+			return fmt.Errorf("error reading 'keyMayBeStored': %w", err)
+		}
+		delete(object, "keyMayBeStored")
+	}
+
 	if raw, found := object["permission"]; found {
 		err = json.Unmarshal(raw, &a.Permission)
 		if err != nil {
@@ -3890,6 +3901,13 @@ func (a Problem) MarshalJSON() ([]byte, error) {
 	object["instance"], err = json.Marshal(a.Instance)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'instance': %w", err)
+	}
+
+	if a.KeyMayBeStored != nil {
+		object["keyMayBeStored"], err = json.Marshal(a.KeyMayBeStored)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'keyMayBeStored': %w", err)
+		}
 	}
 
 	if a.Permission != nil {
