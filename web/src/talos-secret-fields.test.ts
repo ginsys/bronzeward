@@ -28,7 +28,6 @@ describe("the secret-field list of v1.14, as built", () => {
       expect(f.secretAt("v1alpha1.Config", split(`machine/network/interfaces/${i}/wireguard/privateKey`))).toBe("talos");
     }
     expect(f.secretAt("network.WireguardConfigV1Alpha1", ["peers", "presharedKey"])).toBeNull();
-    expect(f.secretAt("network.WireguardConfigV1Alpha1", ["peers", "0", "presharedKey", "x"])).toBeNull();
     expect(f.secretAt("network.WireguardConfigV1Alpha1", ["peers", "0", "publicKey"])).toBeNull();
   });
 
@@ -40,6 +39,20 @@ describe("the secret-field list of v1.14, as built", () => {
     }
     expect(f.secretAt("k8s.KubeNodeConfigV1Alpha1", ["annotations"])).toBeNull();
     expect(f.secretAt("k8s.KubeNodeConfigV1Alpha1", ["labels", "a"])).toBeNull();
+  });
+
+  test("every path below a listed path is secret, and no path above or beside it", async () => {
+    const f = await list("v1.14");
+    // Talos redacts every key named secret inside this free-form object, so the addendum names the whole object.
+    const etcd = "k8s.KubeEtcdEncryptionConfigV1Alpha1";
+    expect(f.secretAt(etcd, ["config"])).toBe("gap");
+    expect(f.secretAt(etcd, ["config", "resources", "0", "providers"])).toBe("gap");
+    expect(f.secretAt(etcd, split("config/resources/0/providers/0/aescbc/keys/0/secret"))).toBe("gap");
+    expect(f.secretAt(etcd, [])).toBeNull();
+    expect(f.secretAt(etcd, ["configuration", "x"])).toBeNull();
+    // below a path the machinery lists, too: a match that is too wide only shows a reference control
+    expect(f.secretAt("network.WireguardConfigV1Alpha1", ["peers", "0", "presharedKey", "x"])).toBe("talos");
+    expect(f.secretAt("network.WireguardConfigV1Alpha1", ["peers", "0"])).toBeNull();
   });
 
   test("a path not in either list is null, and null claims no more than that", async () => {
