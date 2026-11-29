@@ -1137,7 +1137,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       // A path counts rows and documents, so in a changed text it can name another one: nothing moves. A reference is a name.
       const at = path !== undefined ? pathAt(path) : spot && pathOfOffset(held.document, spot.start);
       if (path !== undefined && at !== undefined && sent !== undefined && held.document !== sent.text.document) return setNote(TEXT_CHANGED);
-      const place = at && parsed?.state === "fields" ? parsed.place?.(at.doc, at.tokens) : undefined;
+      // A path that names no node of the text has no place, though an Other settings row or a hidden field stands above it.
+      const place = at !== undefined && spot !== undefined && parsed?.state === "fields" ? parsed.place?.(at.doc, at.tokens) : undefined;
       if (place !== undefined && focusPlace(places.current, place)) return setNote();
       setAsText(true);
       return setGo(selection(spot));
