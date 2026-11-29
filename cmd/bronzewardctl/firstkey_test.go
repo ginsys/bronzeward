@@ -131,6 +131,11 @@ func TestFirstKeySendsOneContextOnce(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Cluster "+fkCluster+": first key (talosconfig) stored as CA key version 1.") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
+	// The context signs in with an automation token, which the route admits with a key right: the
+	// client does not say the server will refuse it.
+	if strings.Contains(errOut, "for a person signed in") {
+		t.Errorf("the client warns that a first key needs a person: %q", errOut)
+	}
 	code, out, errOut = runCtl(t, fkArgs(file)...)
 	if code != 0 || !strings.Contains(out, "version 2, replacing the earlier key.") {
 		t.Fatalf("a rerun: exit %d, stdout %q, stderr %q", code, out, errOut)

@@ -135,13 +135,13 @@ func TestInventoryRoutesRefuseWithoutTheInventoryPermission(t *testing.T) {
 
 // What the inventory permission does not open: every route that is human only after this change
 // still refuses an `author` service holding `inventory`, naming humanOnly, and moves nothing. The
-// routes listed are the ones the owner left to people (design §13.9): the first key, the read of
-// whether a cluster holds a key, import with its review, approval, recovery, identity revocation.
+// routes listed are the ones the owner left to people (design §13.9): import with its review,
+// approval, recovery, identity revocation. The first key and the read of whether a cluster holds
+// one take a key right, which `inventory` is not (firstkey_rights_test.go).
 func TestInventoryPermissionOpensNothingElse(t *testing.T) {
 	e := newInventoryEnv(t)
 	svc := e.service(t, "ci-inventory-only", []auth.Role{auth.Author}, auth.Inventory)
 	mustStayHuman := []string{
-		"POST /clusters/{id}/first-keys", "GET /clusters/{id}/talos-access",
 		"POST /ingestions", "GET /ingestions/{id}/review", "POST /ingestions/{id}/marks", "POST /ingestions/{id}/continuations",
 		"POST /ingestions/{id}/takeovers", "POST /ingestions/{id}/abandonments",
 		"GET /import-base-revisions/{id}", "GET /import-base-revisions/{id}/document",
@@ -180,19 +180,23 @@ func TestInventoryPermissionOpensNothingElse(t *testing.T) {
 	wantSameState(t, e.db, before, "the refused requests")
 }
 
-// ginsys/bronzeward#1223 part B opens the inventory routes and part C the key routes. The set of
-// routes that name a permission is stated whole, so a route gated by accident, or one that loses
-// its permission, fails here. Part C changes this set on purpose when it names the key rights.
-func TestPermissionRoutesAreTheInventoryFive(t *testing.T) {
+// ginsys/bronzeward#1223 part B opened the inventory routes and part C the key routes. Which route
+// names which permissions is stated whole, so a route gated by accident, one that loses a
+// permission and one that gains another fail here.
+func TestPermissionRoutesAndTheirPermissions(t *testing.T) {
+	want := []string{
+		"POST /clusters/{id}/first-keys first-key,key-replacement",
+		"GET /clusters/{id}/talos-access first-key,key-replacement",
+	}
+	for _, name := range inventoryRoutes {
+		want = append(want, name+" "+string(auth.Inventory))
+	}
 	var got []string
 	for _, rt := range routes() {
-		if rt.permission == "" {
+		if len(rt.permissions) == 0 {
 			continue
 		}
-		got = append(got, rt.method+" "+rt.pattern)
-		if rt.permission != auth.Inventory {
-			t.Errorf("%s %s names permission %q, want %q", rt.method, rt.pattern, rt.permission, auth.Inventory)
-		}
+		got = append(got, rt.method+" "+rt.pattern+" "+permissionList(rt))
 		if rt.humanOnly || rt.serviceOnly {
 			t.Errorf("%s %s names a permission and is marked for one kind of caller", rt.method, rt.pattern)
 		}
@@ -201,7 +205,6 @@ func TestPermissionRoutesAreTheInventoryFive(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := slices.Clone(inventoryRoutes)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("routes naming a permission:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))

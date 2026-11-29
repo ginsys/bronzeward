@@ -467,7 +467,7 @@ func TestFirstKeyRuleRefusals(t *testing.T) {
 	}
 }
 
-// §9.2, §10.3, §3.4: author, human only. A body outside the route's members, a missing or malformed
+// §9.2, §10.3, §3.4: author; automation only with a key right, which the fixture's lacks. A body outside the route's members, a missing or malformed
 // endpoint, an unknown kind and an empty document are 400 and write nothing; an unknown cluster is 404.
 func TestFirstKeyInputRefusals(t *testing.T) {
 	f := newFirstKeyEnv(t, true)

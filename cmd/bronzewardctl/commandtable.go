@@ -30,6 +30,10 @@ type cmdEntry struct {
 // `inventory` permission beside the role (persistence-api.md §10.3.1); a person needs the role only.
 const inventoryRoles = "author (an automation token also needs the inventory permission)"
 
+// firstKeyRoles is the roles line of the first-key write: an automation token needs the key right
+// for what the supply does (persistence-api.md §3.4); a person needs the role only.
+const firstKeyRoles = "author (an automation token also needs the first-key permission for a cluster with no key, or the key-replacement permission to replace one)"
+
 // cmdTable lists the groups and leaves in the order of operator-experience.md §4, each group's leaves
 // in the order its dispatcher names its verbs.
 var cmdTable = []cmdEntry{
@@ -73,7 +77,7 @@ var cmdTable = []cmdEntry{
 		synopsis: "cluster discover --talosconfig <file> [--talos-context <name>] [--endpoint <host|ip[:port]>]",
 		notes: "reads the Talos nodes with your talosconfig and prints the commands that record the cluster; it writes nothing.\n" +
 			endpointsNote},
-	{path: "cluster first-key", line: "supply or replace a cluster's first key", roles: "author", person: true,
+	{path: "cluster first-key", line: "supply or replace a cluster's first key", roles: firstKeyRoles,
 		synopsis: "cluster first-key --cluster <cluster> --kind talosconfig|machine-config|secrets-bundle --file <file>\n" +
 			"                  --endpoint <ip[:port]> [--talos-context <name>]",
 		notes: "one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3)."},

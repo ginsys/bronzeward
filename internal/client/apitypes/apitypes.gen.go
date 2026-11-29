@@ -2490,8 +2490,14 @@ type PrincipalBodyKind string
 
 // Problem RFC 9457. Extension members depend on the problem type.
 type Problem struct {
-	Detail               *string                `json:"detail,omitempty"`
-	Instance             string                 `json:"instance"`
+	Detail   *string `json:"detail,omitempty"`
+	Instance string  `json:"instance"`
+
+	// Permission On a `forbidden` problem, the one permission the credential lacks (persistence and API §10.3).
+	Permission *string `json:"permission,omitempty"`
+
+	// Permissions On a `forbidden` problem of a route that any one of several permissions opens, those permissions; the credential holds none of them (persistence and API §10.3, API revision 22).
+	Permissions          *[]string              `json:"permissions,omitempty"`
 	Status               int                    `json:"status"`
 	Title                string                 `json:"title"`
 	Type                 ProblemType            `json:"type"`
@@ -3815,6 +3821,22 @@ func (a *Problem) UnmarshalJSON(b []byte) error {
 		delete(object, "instance")
 	}
 
+	if raw, found := object["permission"]; found {
+		err = json.Unmarshal(raw, &a.Permission)
+		if err != nil {
+			return fmt.Errorf("error reading 'permission': %w", err)
+		}
+		delete(object, "permission")
+	}
+
+	if raw, found := object["permissions"]; found {
+		err = json.Unmarshal(raw, &a.Permissions)
+		if err != nil {
+			return fmt.Errorf("error reading 'permissions': %w", err)
+		}
+		delete(object, "permissions")
+	}
+
 	if raw, found := object["status"]; found {
 		err = json.Unmarshal(raw, &a.Status)
 		if err != nil {
@@ -3868,6 +3890,20 @@ func (a Problem) MarshalJSON() ([]byte, error) {
 	object["instance"], err = json.Marshal(a.Instance)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'instance': %w", err)
+	}
+
+	if a.Permission != nil {
+		object["permission"], err = json.Marshal(a.Permission)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'permission': %w", err)
+		}
+	}
+
+	if a.Permissions != nil {
+		object["permissions"], err = json.Marshal(a.Permissions)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'permissions': %w", err)
+		}
 	}
 
 	object["status"], err = json.Marshal(a.Status)

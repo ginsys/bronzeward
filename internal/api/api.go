@@ -416,10 +416,9 @@ func (a *API) handle(rt *route) http.HandlerFunc {
 }
 
 // authorize is §10.3's check before any transaction. It records the act's role: the first
-// qualifying one in the route's listed order (choice §17.20). A route that names a permission
-// admits a service only if it also holds that permission (§10.3.1): the permission is checked
-// after the role, so it never changes which role the act is recorded under, and it never stands
-// in for one.
+// qualifying one in the route's listed order (choice §17.20). A route that names permissions
+// admits a service only if it also holds one of them (§10.3.1): they are checked after the role,
+// so they never change which role the act is recorded under, and none stands in for one.
 func authorize(q *request) *refusal {
 	rt := q.route
 	if rt.humanOnly && q.principal.Kind != auth.Human {
@@ -432,14 +431,25 @@ func authorize(q *request) *refusal {
 		if !slices.Contains(q.principal.Roles, want) {
 			continue
 		}
-		if rt.permission != "" && q.principal.Kind == auth.Service && !slices.Contains(q.principal.Permissions, rt.permission) {
-			return refuse(http.StatusForbidden, "forbidden", "this credential lacks the permission this route needs").
-				with("roles", rt.roles).with("permission", rt.permission)
+		if len(rt.permissions) > 0 && q.principal.Kind == auth.Service &&
+			!slices.ContainsFunc(rt.permissions, func(p auth.Permission) bool { return slices.Contains(q.principal.Permissions, p) }) {
+			return lacksPermission(rt, "this credential lacks the permission this route needs", rt.permissions...)
 		}
 		q.role = want
 		return nil
 	}
 	return refuse(http.StatusForbidden, "forbidden", "no role of this credential qualifies").with("roles", rt.roles)
+}
+
+// lacksPermission is the 403 of a service that holds a role of the route and not the permission it
+// needs. One missing permission is the member `permission`; where any one of several would do,
+// they are the member `permissions` (§9.4).
+func lacksPermission(rt *route, detail string, missing ...auth.Permission) *refusal {
+	r := refuse(http.StatusForbidden, "forbidden", detail).with("roles", rt.roles)
+	if len(missing) == 1 {
+		return r.with("permission", missing[0])
+	}
+	return r.with("permissions", missing)
 }
 
 var keyShape = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)

@@ -6,7 +6,7 @@ info:
     extension fields: x-bronzeward-roles, the roles that may call it, in the table''s order, empty for GET /identity, which
     any authenticated credential may call; x-bronzeward-human-only, refused
     to automation principals; x-bronzeward-service-only, refused to humans; x-bronzeward-permission, the permission a service
-    needs beside a role of the route (a human needs the role only); x-bronzeward-if-match, requires If-Match; x-bronzeward-normal-start-only, refused on a recovery
+    needs beside a role of the route (a human needs the role only), or the list of permissions of which it needs any one; x-bronzeward-if-match, requires If-Match; x-bronzeward-normal-start-only, refused on a recovery
     start; x-bronzeward-recovery-start-only, served only by a process started with the recovery-start flag, any other answering
     409 conflict. internal/api/openapi_test.go fails when they, an operation''s path parameters, its Idempotency-Key and If-Match
     parameters or its request body differ from routes(), in either direction, and the API tests validate every answer''s status,
@@ -288,8 +288,15 @@ paths:
     post:
       operationId: postClustersIdFirstKeys
       tags: [clusters]
+      description: >-
+        Supplies or replaces the cluster's Talos CA key (persistence and API §3.4). A service needs
+        `author` and, since API revision 22, the permission for what the supply does: `first-key`
+        where no key is stored, `key-replacement` where one is. A service with neither is refused by
+        the route (`403 forbidden` with `permissions`); one with the other right is refused once the
+        stored key has been read (`403 forbidden` with `permission`), with nothing stored. A person
+        needs `author` only.
       x-bronzeward-roles: [author]
-      x-bronzeward-human-only: true
+      x-bronzeward-permission: [first-key, key-replacement]
       parameters:
       - name: id
         in: path
@@ -320,12 +327,13 @@ paths:
       operationId: getClustersIdTalosAccess
       tags: [clusters]
       x-bronzeward-roles: [author]
-      x-bronzeward-human-only: true
+      x-bronzeward-permission: [first-key, key-replacement]
       description: >-
         Whether a version of the cluster's Talos CA key is stored, read from the metadata of its path
-        under the access-presence identity and never from the key. It records no act. `503
-        talos-access-unavailable` means the secret store gave no usable answer, so the key may or may not
-        be held; it is never `present: false`.
+        under the access-presence identity and never from the key. It records no act. A person with
+        `author` reads it, and since API revision 22 a service with `author` and either key
+        permission. `503 talos-access-unavailable` means the secret store gave no usable answer, so
+        the key may or may not be held; it is never `present: false`.
       parameters:
       - name: id
         in: path
@@ -2797,6 +2805,15 @@ components:
         status: {type: integer}
         instance: {type: string}
         detail: {type: string}
+        permission:
+          type: string
+          description: On a `forbidden` problem, the one permission the credential lacks (persistence and API §10.3).
+        permissions:
+          type: array
+          items: {type: string}
+          description: >-
+            On a `forbidden` problem of a route that any one of several permissions opens, those
+            permissions; the credential holds none of them (persistence and API §10.3, API revision 22).
       additionalProperties: true
       description: RFC 9457. Extension members depend on the problem type.
     Role:

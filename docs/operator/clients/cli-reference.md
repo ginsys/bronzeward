@@ -324,7 +324,7 @@ supply or replace a cluster's first key.
 
 one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3).
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: author (an automation token also needs the first-key permission for a cluster with no key, or the key-replacement permission to replace one).
 
 Flags: --cluster, --endpoint, --expect-epoch, --expect-principal, --file, --idempotency-key, --kind, --talos-context
 

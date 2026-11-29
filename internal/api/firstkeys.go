@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -179,12 +181,46 @@ func prepareFirstKey(ctx context.Context, a *API, q *request) error {
 	default:
 		cas, replaced = prev.Version().Version, true
 	}
+	// A service needs the right for what this supply would do, and the read just made says which
+	// (§3.4). The write is against that read, so a key stored since is not replaced under the
+	// first-key right.
+	if ref := keyRightRefusal(q, replaced); ref != nil {
+		return ref
+	}
 	v, err := a.d.sg.WriteCAKey(ctx, cluster, ca, cas)
-	if err != nil {
+	switch {
+	case errors.Is(err, provider.ErrExists) && !replaced:
+		return a.refusedFirstWrite(ctx, cluster, err)
+	case err != nil:
 		return writeRefusal(err)
 	}
 	q.stored = &storedKey{version: v, replaced: replaced, fingerprint: fp}
 	return nil
+}
+
+// keyRightRefusal is the 403 of a service that may not make this supply: `first-key` stores the key
+// of a cluster with none, `key-replacement` replaces one. A human needs the route's role only.
+func keyRightRefusal(q *request, replaced bool) error {
+	need, detail := auth.FirstKey, "no CA key is stored for the cluster, so this credential needs the permission to supply a first key; nothing was stored"
+	if replaced {
+		need, detail = auth.KeyReplacement, "a CA key is already stored for the cluster, so this credential needs the permission to replace one; nothing was stored"
+	}
+	if q.principal.Kind != auth.Service || slices.Contains(q.principal.Permissions, need) {
+		return nil
+	}
+	return lacksPermission(q.route, detail, need)
+}
+
+// refusedFirstWrite settles a refused check-and-set write at version 0, made because no key was
+// read. A key that now reads was stored by another supply, so this one lost a race (409). Otherwise
+// the path has versions and its latest is deleted or destroyed, or the provider did not say: 503.
+// Either way this request stored nothing.
+func (a *API) refusedFirstWrite(ctx context.Context, cluster string, refused error) error {
+	if _, err := a.d.sg.ReadCAKey(ctx, cluster); err == nil {
+		return writeRefusal(refused)
+	}
+	return refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+		"the provider holds versions of the cluster's CA key path and gave no readable latest one (a deleted or destroyed latest version reads so); nothing was stored")
 }
 
 // firstKeyRefusal is the answer to a failed extraction or try: the signer's own rules are 422, and a

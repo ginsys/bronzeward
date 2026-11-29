@@ -63,6 +63,14 @@ func TestForbiddenNamesTheMissingPermission(t *testing.T) {
 	if n := strings.Count(got, "This credential lacks the permission inventory this route needs."); n != 1 || !strings.Contains(got, "Needs one of the roles [author].") {
 		t.Errorf("refusal %q: want the roles line and the permission line once", got)
 	}
+	// A route that takes any one of several permissions names them all.
+	either := doc(map[string]any{"permissions": []any{"first-key", "key-replacement"}}).Error()
+	if n := strings.Count(either, "This credential lacks the permissions this route needs: any one of first-key, key-replacement."); n != 1 {
+		t.Errorf("refusal %q: want the either-permission line once", either)
+	}
+	if got := doc(map[string]any{"permissions": []any{"a\nb"}}).Error(); !strings.Contains(got, `any one of a\x0ab.`) {
+		t.Errorf("a permission name with a control character is not printed safely: %q", got)
+	}
 	if got := doc(nil).Error(); strings.Contains(got, "permission") {
 		t.Errorf("a refusal that names no permission says %q", got)
 	}

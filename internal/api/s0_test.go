@@ -45,21 +45,22 @@ func TestS0DeniedWalk(t *testing.T) {
 		{"automation", robot, "POST", "/recovery/exits"},
 	}
 	// The fixture's automation holds author and no permission: it is refused on every human-only route
-	// and on the five inventory routes, which name a permission it lacks (ginsys/bronzeward#1223 part B).
+	// and on the seven routes that name a permission it lacks: the five inventory routes, the
+	// first-key supply and the talos-access read (ginsys/bronzeward#1223 parts B and C).
 	humanOnly, permissioned := 0, 0
 	for _, rt := range routes() {
-		if rt.humanOnly || rt.permission != "" {
+		if rt.humanOnly || len(rt.permissions) > 0 {
 			walk = append(walk, step{"automation", robot, rt.method, rt.pattern})
 		}
 		if rt.humanOnly {
 			humanOnly++
 		}
-		if rt.permission != "" {
+		if len(rt.permissions) > 0 {
 			permissioned++
 		}
 	}
-	if humanOnly != 20 || permissioned != 5 {
-		t.Fatalf("%d human-only routes and %d naming a permission; §9.2 marks 20 and 5", humanOnly, permissioned)
+	if humanOnly != 18 || permissioned != 7 {
+		t.Fatalf("%d human-only routes and %d naming a permission; §9.2 marks 18 and 7", humanOnly, permissioned)
 	}
 	for _, s := range walk {
 		rec := e.do(e.api, call{method: s.method, path: path(s.pattern), token: s.token, key: "k0123456789abcdef", ifMatch: `"1-x"`, body: `{}`})
