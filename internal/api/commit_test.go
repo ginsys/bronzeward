@@ -638,6 +638,8 @@ func TestCommitmentNoEvidence(t *testing.T) {
 			t.Parallel()
 			ce := newCommitEnv(t, "")
 			c.setup(t, ce)
+			// A passing use-time check of this plan by this controller, so the evidence's own terms alone decide.
+			ce.checked(t, ce.pid, ce.a.d.owner.ID)
 			_, err := ce.a.commitPlan(context.Background(), ce.pid)
 			ce.wantNoEvidence(t, err)
 			ce.evidence(t, ce.pid, nil)
