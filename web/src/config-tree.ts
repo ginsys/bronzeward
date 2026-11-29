@@ -12,7 +12,7 @@
 // No secret list exists here: a value nobody marked is shown as text like any other (the notice above the view says so).
 
 import { isAlias, isMap, isScalar, isSeq, Parser, parseAllDocuments, type Document, type Scalar } from "yaml";
-import { encodeScalar, styleOf, type Edit, type EditKind, type Value } from "./config-edit.ts";
+import { encodeScalar, styleOf, type Address, type Edit, type EditKind, type Value } from "./config-edit.ts";
 import { legacyDef, noFormReasons, placeDocument, type FormSchema, type NoFormReason } from "./talos-schema.ts";
 
 /**
@@ -23,8 +23,14 @@ export type Node =
   | { readonly kind: "text"; readonly text: string; readonly edit?: Edit }
   | { readonly kind: "ref"; readonly name: string }
   | { readonly kind: "object"; readonly fields: readonly Field[] }
-  | { readonly kind: "list"; readonly rows: readonly Node[] }
-  | { readonly kind: "map"; readonly rows: readonly { readonly key: string; readonly node: Node }[] };
+  | { readonly kind: "list"; readonly rows: readonly Node[]; readonly edit?: RowsEdit }
+  | { readonly kind: "map"; readonly rows: readonly { readonly key: string; readonly node: Node }[]; readonly edit?: RowsEdit };
+
+/**
+ * Where the rows of a list or a map of an editable view sit: its address (document and path) and the offset where each row starts in
+ * the text the view read, which `applyRowChange` checks before it changes anything (ginsys/bronzeward#1271, build item 4).
+ */
+export type RowsEdit = { readonly address: Address; readonly starts: readonly number[] };
 
 /** A labelled item: the key, the schema's description of it as help text, and what it holds. */
 export type Field = { readonly name: string; readonly help: string | undefined; readonly node: Node };
@@ -50,8 +56,10 @@ const REF = "!bwref";
 
 // `comments` are the start and end offsets of every comment of the text, in order: the raw rows leave them out.
 // `edits`: the view is the one the form edits (ginsys/bronzeward#1271). A single field is then a field only where an edit can
-// replace it in place (see `config-edit.ts`), and a list or a map is not a field: both stay Other settings rows of raw lines.
-type Ctx = { readonly text: string; readonly defs: Sch; readonly comments: readonly (readonly [number, number])[]; readonly edits: boolean };
+// replace it in place (see `config-edit.ts`); a list or a map is a field when every row of it is one, and carries where its rows
+// sit (`doc` is the document's place in the stream, as marks count it). One row the form cannot show keeps the whole list or map
+// an Other settings row of raw lines, so no row is dropped or reordered.
+type Ctx = { readonly text: string; readonly defs: Sch; readonly comments: readonly (readonly [number, number])[]; readonly edits: boolean; readonly doc: number };
 
 // Where the comments of the text are, from the parser's own tokens, so a `#` inside a quoted value, a plain value or a block
 // scalar is never taken for one.
@@ -158,7 +166,7 @@ function scalar(ctx: Ctx, s: Sch, node: unknown): Node | null {
 
 // The node a schema places at a YAML node, or null where the view cannot show it as a field. A list or map shows
 // whole or not at all, so that no row is dropped and none is reordered.
-function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number): Node | null {
+function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly string[]): Node | null {
   const s = resolve(sch, ctx.defs);
   if (depth > MAX_DEPTH || s === undefined || node === null || node === undefined) return null;
   if (isScalar(node) && tagOf(node) === REF && anchorOf(node) === undefined) {
@@ -169,7 +177,7 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number): Node | null
     const branches = s[alt];
     if (Array.isArray(branches)) {
       for (const b of branches) {
-        const got = walk(ctx, b, node, depth + 1);
+        const got = walk(ctx, b, node, depth + 1, at);
         if (got !== null) return got;
       }
       return null;
@@ -177,32 +185,38 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number): Node | null
   }
   switch (s["type"]) {
     case "array": {
-      if (ctx.edits || !isSeq(node)) return null;
+      if (!isSeq(node)) return null;
       const rows: Node[] = [];
-      for (const item of node.items) {
-        const got = walk(ctx, s["items"], item, depth + 1);
-        if (got === null) return null;
+      const starts: number[] = [];
+      for (const [i, item] of node.items.entries()) {
+        const got = walk(ctx, s["items"], item, depth + 1, [...at, String(i)]);
+        const from = spanOf(item);
+        if (got === null || (ctx.edits && from === undefined)) return null;
         rows.push(got);
+        starts.push(from?.[0] ?? -1);
       }
-      return { kind: "list", rows };
+      return { kind: "list", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }) };
     }
     case "object": {
       if (!isMap(node)) return null;
       if (hasProperties(s)) {
-        const fields = fieldsOf(ctx, s, node, "", null, depth + 1);
+        const fields = fieldsOf(ctx, s, node, "", null, depth + 1, at);
         return fields === null ? null : { kind: "object", fields };
       }
       const values = isObj(s["additionalProperties"]) ? s["additionalProperties"] : isObj(s["patternProperties"]) ? Object.values(s["patternProperties"])[0] : undefined;
-      if (values === undefined || ctx.edits) return null;
+      if (values === undefined) return null;
       const rows: { key: string; node: Node }[] = [];
+      const starts: number[] = [];
       for (const pair of node.items) {
         const key = keyOf(pair.key);
         // A `$patch` directive is never a row of the map it sits in.
-        const got = key === undefined || key === "$patch" ? null : walk(ctx, values, pair.value, depth + 1);
-        if (key === undefined || got === null) return null;
+        const got = key === undefined || key === "$patch" ? null : walk(ctx, values, pair.value, depth + 1, [...at, key]);
+        const from = spanOf(pair.key);
+        if (key === undefined || got === null || (ctx.edits && from === undefined)) return null;
         rows.push({ key, node: got });
+        starts.push(from?.[0] ?? -1);
       }
-      return { kind: "map", rows };
+      return { kind: "map", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }) };
     }
     default:
       return scalar(ctx, s, node);
@@ -218,7 +232,7 @@ const helpOf = (prop: unknown, resolved: Sch | undefined): string | undefined =>
 //
 // A flow map (`{a: 1, b: 2}`) has its pairs on shared lines, so raw rows of single pairs would show their neighbours
 // twice: one pair it cannot show makes the whole flow map one raw row of its parent, and what it had added to `sink` is taken back.
-function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, path: string, sink: Other[] | null, depth: number): Field[] | null {
+function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, path: string, sink: Other[] | null, depth: number, at: readonly string[]): Field[] | null {
   const props = isObj(s["properties"]) ? s["properties"] : {};
   const fields: Field[] = [];
   const kept = sink?.length ?? 0;
@@ -230,10 +244,10 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
     if (prop !== undefined) {
       const nests = sink !== null && depth < MAX_DEPTH && resolved?.["type"] === "object" && hasProperties(resolved) && isMap(pair.value) && !marked(pair.value);
       if (nests) {
-        const inner = fieldsOf(ctx, resolved, pair.value, `${path}${key}/`, sink, depth + 1);
+        const inner = fieldsOf(ctx, resolved, pair.value, `${path}${key}/`, sink, depth + 1, [...at, key!]);
         got = inner === null ? null : { kind: "object", fields: inner };
       } else {
-        got = walk(ctx, prop, pair.value, depth + 1);
+        got = walk(ctx, prop, pair.value, depth + 1, [...at, key!]);
       }
     }
     if (key !== undefined && got !== null) {
@@ -291,7 +305,7 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
   const def = placed.form && Object.hasOwn(ctx.defs, placed.def) ? ctx.defs[placed.def] : undefined;
   if (!placed.form || !isObj(def)) return whole();
   const other: Other[] = [];
-  const fields = fieldsOf(ctx, def, c, "", other, 1);
+  const fields = fieldsOf(ctx, def, c, "", other, 1, []);
   if (fields === null) return whole();
   const legacy = placed.def === legacyDef && !Object.hasOwn(h, "apiVersion") && !Object.hasOwn(h, "kind");
   return { heading: legacy ? `Document ${n}: v1alpha1 configuration` : `Document ${n}: ${String(h.kind)}`, fields, other };
@@ -307,10 +321,10 @@ export function buildConfigView(text: string, schema: FormSchema, options: { rea
     const e = d.errors[0];
     if (e !== undefined) return { ok: false, code: e.code, line: e.linePos?.[0].line };
   }
-  const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text), edits: options.edits === true };
+  const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text), edits: options.edits === true, doc: 0 };
   const docs: DocView[] = [];
   parsed.forEach((d, i) => {
-    const v = docView(ctx, schema, d, i + 1);
+    const v = docView({ ...ctx, doc: i }, schema, d, i + 1);
     if (v !== undefined) docs.push(v);
   });
   return { ok: true, docs };

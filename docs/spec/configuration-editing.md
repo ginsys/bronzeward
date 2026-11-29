@@ -176,9 +176,15 @@ Three accepted rules bound this specification and stay as they are:
 10. **Marks follow their nodes.** A mark is a position, `doc[n]` and a path, read against the text as sent
     ([compilation §2.2](compilation.md#22-addressing)). A form edit that moves, inserts or removes a row, or a
     document, changes positions. So before Save the page re-addresses each typed or chosen mark to the node
-    it was set on. A mark whose node was removed, or that the page cannot re-address with certainty, is shown as
-    needing the person's confirmation, and Save is refused until it is confirmed or removed. The page never
-    sends a mark that now points at another node, because the intended secret would then stay unmarked.
+    it was set on. A mark whose node was removed, or that the page cannot re-address with certainty, leaves the
+    marks and is shown as needing the person's confirmation, and Save is refused until each is confirmed or
+    removed. **The two cases are not offered the same choice.** A mark on a removed node offers *Remove mark* only:
+    the path would now name the row that moved into its place, or nothing, so keeping it could mark another
+    node. *Keep mark* is offered only for a mark the page cannot place with certainty (a path under an edited
+    list whose index is not a plain number, such as `01` or `-`), where the person's own typing is the evidence.
+    The page never sends a mark that now points at another node, because the intended secret would then stay
+    unmarked. A mark that no edit of the form can move (another list, another document, the list itself, or text
+    that names no document) is left as typed.
 
 **Profiles and assignments do not change.** They hold no Talos document: a profile pins fragment revisions
 and an assignment selects names and layers. The pin list is already a list of named rows with keyboard moves,
@@ -334,7 +340,7 @@ declarations unchanged. The project lead files the issues after this document me
    show by default where the draft's cluster has a schema, and *Edit as text* switches to the one held text; typing in
    the text area keeps it there. A control exists only for a setting the fragment already sets, inside an object that
    is present in the text: the form adds no key, removes no key and creates no object (clearing a text field writes
-   an empty string, `''` or `""` by the node's spelling class). A list, a map and every other setting the form cannot hold stay *Other settings* rows. A setting the schema
+   an empty string, `''` or `""` by the node's spelling class). Every other setting the form cannot hold stays an *Other settings* row (lists and maps too, until item 4). A setting the schema
    allows one value for (`version`, `apiVersion`, `kind`) shows and is not a control. An edit replaces the text of
    one scalar at the range the parser recorded, in the spelling class the node has: plain (single quotes where the
    value needs quotes) or double quoted (always). A scalar is a control only where that is the spelling the edit
@@ -348,7 +354,26 @@ declarations unchanged. The project lead files the issues after this document me
    `certSANs`, `features`, `logging` and `seccompProfiles`, and `cluster` with `token`, `etcd`,
    `externalCloudProvider` and `adminKubeconfig`), so the rest of a legacy document shows under *Other settings*.
    The form knows no list of secret fields and says so above the fields (item 5 closes that).
-4. **Lists, maps and nested objects**, with row moves. Leaves everything in item 3 unchanged.
+4. **Lists, maps and nested objects**, with row moves. Leaves everything in item 3 unchanged. *Built in two parts*
+   ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), second pull request): **built: move,
+   remove, edit existing rows, marks follow; adding and creating objects: after item 5.**
+   - A list or a map is rows where every row of it is a row the form can show (a scalar control, a reference or an
+     object of such settings); one row it cannot show keeps the whole list or map an *Other settings* row, so no row is
+     dropped or reordered. A list shows *Move up*, *Move down* and *Remove* on each row, the first row without the
+     first and the last without the second; a map shows *Remove* on each row, and a key is not renamed (that is a
+     remove and a new key in the text).
+   - A move swaps the whole lines of two neighbouring rows, each with its own indentation and its own trailing comment;
+     a remove deletes the whole lines of the row. Comment lines between rows stay where they are. The only row of a
+     block list or map leaves `[]` or `{}` on its key's line, never a null. A flow list or map takes one separator with
+     the item. Both are splices at the places the parser recorded, never a print of the tree, and both are written only
+     where the new text parses to the old documents with that one change made to the parsed tree. A move and its reverse
+     return the original bytes.
+   - **Marks follow their rows** (section 4 item 10) in the same edit: each typed mark under a moved or later row is
+     rewritten to its row's new place and the marks and the text change together; the rule for a mark that cannot
+     follow is in item 10.
+   - **Adding waits for item 5.** The schema marks no secret field, so an add control for a text row would offer an
+     empty box where a secret could go. This item therefore adds no row, no key and no object; a person adds one in
+     the text editor.
 5. **The reference control for secret fields**, with the declaration written in the same save, and
    *Mark as secret* on a field. Its plan first decides how the form learns which fields are secret, with
    the cost of each option stated (section 3, correction of 28 November 2026).

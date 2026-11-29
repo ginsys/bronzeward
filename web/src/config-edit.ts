@@ -13,7 +13,7 @@
 // before, whatever its spelling was. The one cost: a single quoted scalar whose value needed no quotes is not a control (the plain
 // class would write it plain), and shows as an Other settings row.
 
-import { isAlias, isMap, isScalar, isSeq, parseAllDocuments, parseDocument, visit } from "yaml";
+import { isAlias, isMap, isNode, isPair, isScalar, isSeq, parseAllDocuments, parseDocument, visit, type YAMLMap, type YAMLSeq } from "yaml";
 
 /** What a form value is: a string, a whole number or a yes or no. */
 export type Value = string | number | boolean;
@@ -99,6 +99,147 @@ function expectedAfter(text: string, at: number, value: Value): string | undefin
     if (hit) break;
   }
   return hit ? docs.map((d) => shape(d.contents)).join("\n") : undefined;
+}
+
+// ---- Rows of lists and maps (ginsys/bronzeward#1271, build item 4) ----
+//
+// A row change is a splice of the lines of the rows it touches, never a print of the tree. A move swaps the whole lines of two
+// neighbouring rows (each with its own indentation and its trailing comment), so a move and its reverse return the original bytes.
+// A remove deletes the whole lines of the row, its own trailing comment with them; the comment lines between rows stay. The
+// only row of a block collection leaves an empty `[]` or `{}` on the key's line, never a null. The same check as for a single field
+// follows: the new text must parse to the old documents with that one change made to the parsed tree, or nothing is written.
+
+/** Where a list or a map sits: its document of the stream (counted as marks count it) and the keys and indices from its root. */
+export type Address = { readonly doc: number; readonly path: readonly string[] };
+
+/**
+ * One change of the rows of a list or a map. `at` is the offset where the row it names starts in the text the view read (the start
+ * of a list item's value, or of a map pair's key), so a change made against another text is refused.
+ */
+export type RowChange =
+  | (Address & { readonly kind: "move"; readonly from: number; readonly to: number; readonly at: number })
+  | (Address & { readonly kind: "remove"; readonly index: number; readonly at: number })
+  | (Address & { readonly kind: "removeKey"; readonly key: string; readonly at: number });
+
+type Rows = YAMLSeq | YAMLMap;
+type Located = { readonly rows: Rows; readonly keyEnd: number | undefined };
+
+const INDEX = /^(0|[1-9]\d*)$/;
+
+// The list or map at `path` of a document, and where the key that holds it ends (none for a list inside a list).
+function locate(contents: unknown, path: readonly string[]): Located | undefined {
+  let n: unknown = contents;
+  let keyEnd: number | undefined;
+  for (const t of path) {
+    if (isMap(n)) {
+      const pair = n.items.find((p) => isScalar(p.key) && p.key.value === t);
+      if (pair === undefined) return undefined;
+      keyEnd = isScalar(pair.key) ? pair.key.range?.[1] : undefined;
+      n = pair.value;
+    } else if (isSeq(n) && INDEX.test(t)) {
+      n = n.items[Number(t)];
+      keyEnd = undefined;
+    } else return undefined;
+  }
+  return isSeq(n) || isMap(n) ? { rows: n, keyEnd } : undefined;
+}
+
+// Where a row starts and ends in the text: a list item's value, or a map pair's key to the end of its value.
+function span(row: unknown): readonly [number, number] | undefined {
+  if (isPair(row)) {
+    const k = isScalar(row.key) ? row.key.range : undefined;
+    const v = isNode(row.value) ? row.value.range : undefined;
+    return k && v ? [k[0], v[1]] : undefined;
+  }
+  const r = isNode(row) ? row.range : undefined;
+  return r ? [r[0], r[1]] : undefined;
+}
+
+type Lines = { readonly start: number; readonly end: number };
+
+// The whole lines of a block row: from the start of its first line, which holds only its dash (a list) or its indentation (a map),
+// to the end of its last line, before the line break, where only a comment may follow the value.
+function lines(text: string, [s, e]: readonly [number, number], list: boolean): Lines | undefined {
+  const start = text.lastIndexOf("\n", s - 1) + 1;
+  if (!(list ? /^[ \t]*-[ \t]*$/ : /^[ \t]*$/).test(text.slice(start, s))) return undefined;
+  let t = e;
+  while (t > s && (text.charAt(t - 1) === "\n" || text.charAt(t - 1) === "\r")) t--;
+  const nl = text.indexOf("\n", t);
+  let end = nl < 0 ? text.length : nl;
+  if (end > t && text.charAt(end - 1) === "\r") end--;
+  return /^[ \t]*(#.*)?$/.test(text.slice(t, end)) ? { start, end } : undefined;
+}
+
+type Splice = readonly [number, number, string];
+
+function spliceOf(text: string, c: RowChange, at: Located): Splice | undefined {
+  const { rows } = at;
+  const items: readonly unknown[] = rows.items;
+  const list = isSeq(rows);
+  const spans = items.map(span);
+  const index = c.kind === "removeKey" ? items.findIndex((p) => isPair(p) && isScalar(p.key) && p.key.value === c.key) : c.kind === "remove" ? c.index : c.from;
+  const mine = spans[index];
+  if (mine === undefined || mine[0] !== c.at) return undefined;
+  if (c.kind === "move") {
+    const lo = Math.min(c.from, c.to);
+    const a = spans[lo];
+    const b = spans[lo + 1];
+    if (!list || Math.abs(c.from - c.to) !== 1 || a === undefined || b === undefined) return undefined;
+    const [x, y] = rows.flow === true ? [{ start: a[0], end: a[1] }, { start: b[0], end: b[1] }] : [lines(text, a, true), lines(text, b, true)];
+    if (x === undefined || y === undefined) return undefined;
+    return [x.start, y.end, text.slice(y.start, y.end) + text.slice(x.end, y.start) + text.slice(x.start, x.end)];
+  }
+  if (index < 0 || index >= items.length) return undefined;
+  if (rows.flow === true) {
+    const n = items.length;
+    const [from, to] = n === 1 ? mine : index < n - 1 ? [mine[0], spans[index + 1]![0]] : [spans[index - 1]![1], mine[1]];
+    return /#/.test(text.slice(from, to)) ? undefined : [from, to, ""];
+  }
+  const row = lines(text, mine, list);
+  if (row === undefined) return undefined;
+  if (items.length === 1) {
+    // The only row: the key's line keeps the key and says the collection is empty.
+    if (at.keyEnd === undefined) return undefined;
+    const m = /^[ \t]*:[ \t]*\r?\n$/.exec(text.slice(at.keyEnd, row.start));
+    return m === null ? undefined : [at.keyEnd + m[0].indexOf(":") + 1, row.end, list ? " []" : " {}"];
+  }
+  if (row.end < text.length) return [row.start, text.charAt(row.end) === "\r" ? row.end + 2 : row.end + 1, ""];
+  // The last row of a text with no final line break takes the line break before it.
+  if (row.start === 0) return undefined;
+  return [text.charAt(row.start - 2) === "\r" ? row.start - 2 : row.start - 1, row.end, ""];
+}
+
+// What the documents of `text` are once `c` is made to the parsed tree: the new text must read as this.
+function expectedRows(text: string, c: RowChange): string | undefined {
+  const docs = parseAllDocuments(text);
+  const at = locate(docs[c.doc]?.contents, c.path);
+  if (at === undefined) return undefined;
+  const items = at.rows.items as unknown[];
+  if (c.kind === "move") [items[c.from], items[c.to]] = [items[c.to], items[c.from]];
+  else items.splice(c.kind === "remove" ? c.index : items.findIndex((p) => isPair(p) && isScalar(p.key) && p.key.value === c.key), 1);
+  return docs.map((d) => shape(d.contents)).join("\n");
+}
+
+/**
+ * `text` with the change made to its rows, or undefined where nothing should be written: the text is not the one the view read, the
+ * rows are not laid out in lines the splice can take whole, or the result would not be the same documents with that one change. A
+ * failure of the check is a refusal, never an exception.
+ */
+export function applyRowChange(text: string, c: RowChange): string | undefined {
+  try {
+    const docs = parseAllDocuments(text);
+    if (!docs.every((d) => d.errors.length === 0)) return undefined;
+    const at = locate(docs[c.doc]?.contents, c.path);
+    if (at === undefined) return undefined;
+    const cut = spliceOf(text, c, at);
+    if (cut === undefined) return undefined;
+    const next = text.slice(0, cut[0]) + cut[2] + text.slice(cut[1]);
+    const now = parseAllDocuments(next);
+    if (!now.every((d) => d.errors.length === 0)) return undefined;
+    return expectedRows(text, c) === now.map((d) => shape(d.contents)).join("\n") ? next : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
