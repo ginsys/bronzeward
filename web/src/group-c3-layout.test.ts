@@ -307,7 +307,7 @@ describe("the imported configuration page", () => {
     expect(box.querySelector(".page-head small button")!.className).toBe("outline");
     expect(titles()).toEqual(["Details", "Protected document"]);
     expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Machine", "Author", "Imported", "Document size", "References", "Embedded documents"]);
-    expect(text(panel("Details").querySelector(":scope > p"))).toContain("The digests and reference names are not shown.");
+    expect(text(panel("Details").querySelector(":scope > p"))).toContain("No digest is shown. The configuration is read on request and shows the names of the references it holds.");
   });
   test("the Protected document panel takes focus, and its one filled button is Show imported configuration before it is pressed and Close after, never both", async () => {
     serve();

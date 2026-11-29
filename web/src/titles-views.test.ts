@@ -630,6 +630,13 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     // A dependency is named as its page is headed, and an object that is not safe text leaves the shortened identifier.
     expect(box.querySelector('a[title="dep_k2pq3rstuvwxyz234567abcdef"]')?.textContent).toBe("Dependency registry.test/app, version 3");
     expect(box.querySelector('a[title="dep_k2pq3rstuvwxyz234567abcdeg"]')?.textContent).toBe("Dependency dep_k2pq…cdeg");
+    // A long provider path stands once in its row (ginsys/bronzeward#1302): the Dependency cell names it, and the version
+    // has a column of its own, so it is still shown where the object is not safe text.
+    const table = box.querySelector('[aria-label="Dependencies"] table')!;
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["Dependency", "Provider", "Version", "Class", "Observed from"]);
+    const [first, second] = [...table.querySelectorAll("tbody tr")];
+    expect(first!.textContent!.split("registry.test/app")).toHaveLength(2);
+    expect(second!.children[2]!.textContent).toBe("3");
     answers["/ingestions"] = ok({ items: [{ id: ING, machine: MCH, draft: DRF, operation: OP, state: "released", kind: "import", mode: "durable", review: null, ownerGeneration: 1, leaseUntil: at, expiresAt: at, createdAt: at }], next: null });
     await mount(h(Imports, { query: "", go: () => {} }), { ...reads, view: "i" });
     await settled();
@@ -1020,7 +1027,7 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifi
     await mount(h(Sources, { query: "", go: () => {} }));
     await settled();
     const row = box.querySelector('[aria-label="Dependencies"] tbody tr')!;
-    expect([...row.children].slice(1, 4).map((c) => c.textContent)).toEqual(["(name not shown)", "(name not shown), version 3", "(not shown)"]);
+    expect([...row.children].slice(1, 4).map((c) => c.textContent)).toEqual(["(name not shown)", "3", "(not shown)"]);
     expect(box.querySelector('[aria-label="Dependencies"]')!.textContent).not.toContain("bad");
     answers[`/dependencies/${T}`] = ok({ ...dependency, ...bad });
     answers[`/dependencies/${T}/releases`] = ok({ items: [], next: null });
