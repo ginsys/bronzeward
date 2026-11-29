@@ -4427,16 +4427,19 @@ transaction that locks the plan's state and commits, as an identity revocation i
 A rule written in an earlier epoch approves nothing until an `approver` writes it
 again, as a new rule.
 
-**A lost role.** A human's roles are known only from the token a
-request presents (§10.4, choice §17.23), so a role removed at the identity
-provider is not seen by itself. A rule ends when the server sees the loss: any
-request of its author that authenticates with a token that gives no `approver`,
-a read or a refused request included. The server records the end of each active
-rule of that author, reason `author-role-lost`, in a transaction of its own,
-naming no revoking person and writing no act. **Residual:** an author who sends no further request
-is not seen, and the rule stays active until it expires, at most 30 days after
-its writing, or an `approver` revokes it. Choice §17.23 stands for a person's
-approvals.
+**A lost role** (owner decision, 29 November 2026, 15:46 CET). A human's roles
+are known only from the token a request presents (§10.4, choice §17.23), so a
+role removed at the identity provider is not seen by itself. A rule ends when the
+server sees the loss: any request of its author that authenticates with a token
+that gives no `approver`, a read or a refused request included. The server
+records the end of each active rule of that author, reason `author-role-lost`, in
+a transaction of its own, naming no revoking person and writing no act. An
+identity revocation, or a listing in `deniedSubjects`, ends the author's rules as
+the table above states. **The gap:** until the server sees the loss, the rule
+keeps approving. An author who sends no further request is not seen, and the rule
+stays active until it expires, at most 30 days after its writing, or an
+`approver` revokes it. To end a rule at once, revoke the rule or its author's
+identity. Choice §17.23 stands for a person's approvals.
 
 **Locks and checks.** Rule rows come after principals and before approvals in
 the lock order (§5 rule 5). T4 reads the candidate rules, takes their authors'
@@ -6427,13 +6430,17 @@ design and evidence do not settle the question. Each is marked in place as
     - matching at plan creation (alternatives: a route of its own, a controller
       loop, or a check at commitment with no approval record);
     - the approval in the one approval table with no act (alternatives: a
-      separate table, an act under the author, a server principal);
-    - a lost role, which the server cannot see by itself (§10.4), stops a rule
-      at the author's next request that authenticates without `approver`, with
-      the residual §10.3.3 states (alternatives: a rule approves only while its
-      author presented the role within a set time, which stops unattended runs
-      and needs a figure the proposals lack; or only an identity revocation and
-      a revocation by hand stop a rule, which drops part of the proposals).
+      separate table, an act under the author, a server principal).
+
+    **A lost role** is the owner's decision of 29 November 2026, 15:46 CET ("A"
+    on ginsys/bronzeward#1225). The proposals say a rule stops at once when its
+    author loses `approver`; the server cannot see a role removed at the identity
+    provider (§10.4). So a rule stops when the server sees the loss, the
+    identity revoked or denied or the author's next request without the role, and
+    until then keeps approving, at most to its expiry or a revocation (§10.3.3).
+    Alternatives not chosen: a rule approves only while its author showed the
+    role in the last 24 hours, which stalls a rule when its author is away; or
+    only an identity revocation or a revocation by hand stops a rule.
 
 ## 18. Traceability
 
