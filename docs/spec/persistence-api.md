@@ -4396,15 +4396,24 @@ any approval revocation.
 **Ending a rule, and what the end reaches.** An end reaches an uncommitted plan:
 one approved by the rule in the current epoch, with no operation, whose stored
 state is `approved`. A plan stored `committed`, `revoked`, `cancelled` or
-`expired` keeps its state and reason. Each end has a time: that of a recorded end
-or of the identity revocation, and `expiresAt` for an expiry; a listing with no
-revocation recorded counts as before the plan's expiry, as a revocation with no
-recorded time does (§8.1). The plan reads `revoked` with the reason of the
-earliest end that is before its own expiry, and `expired` where none is. That is
-evaluated whenever the plan is read or locked and written by the next
+`expired` keeps its state and reason. The time of a recorded end is read on the
+server clock after its transaction's last lock wait (§5 rule 4): a revocation's
+after the act-order lock, a lost role's after its rule locks. An expiry's time is
+`expiresAt`. The plan reads the first of these that holds:
+
+1. `revoked`, `identity-revoked`: the author's identity revocation is recorded
+   before the plan's expiry, or the author is listed in `deniedSubjects` with no
+   revocation recorded, which counts as before it, as a revocation with no
+   recorded time does (§8.1);
+2. `revoked`, with the reason of the earlier of the rule's recorded end and its
+   expiry, where that time is before the plan's expiry; where the two are equal,
+   the recorded end's;
+3. otherwise as it reads today: `expired` past its own expiry, else `approved`.
+
+That is evaluated whenever the plan is read or locked and written by the next
 transaction that locks the plan's state and commits, as an identity revocation is
-(§8.1); a revocation of the approval (T5b) writes a plan that already reads so
-with that reason.
+(§8.1); a revocation of the approval (T5b) writes a plan that already reads
+`revoked` or `expired` so with that reason.
 
 | What ends it | The rule | Uncommitted plans | Committed operations |
 | --- | --- | --- | --- |
