@@ -96,12 +96,49 @@ Three accepted rules bound this specification and stay as they are:
   for each document kind, and the compiler finds the secret leaves of one document by encoding it with and
   without redaction (`internal/compile/render.go`, `schemaLeaves`; `compilation.md` section 2.4 names
   what that identification does not promise). So the schema asset carries
-  no secret list. How the form learns which fields are secret is decided when the editing build is
-  planned ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271)): (a) a generator
-  on the pinned module that fills every document kind with sentinel values and compares the two
-  encodings, or (b) a hand-kept table with a test that fails when it drifts from such a comparison.
-  Either is a secret-identification decision, because a field the form misses gets a value box. The
-  parsed display of [section 5](#5-showing-an-imported-configuration-as-fields) needs no list: a secret in
+  no secret flag. **How the form learns which fields are secret: decided, built as item 5a.** Serge's
+  decision of 28 November 2026, 15:15 CET, typed in the comms session (decision `BW-1271-secret-field-list-2`):
+  "Option A, plus a short hand-kept addendum of the known gaps + allow a user to mark certain fields
+  himself". Three parts:
+  1. **A generated list** (built, item 5a). A Go generator on the same machinery pin as the compiler fills
+     every document kind of the contract's schema with sentinel values, encodes the document with and
+     without `RedactSecrets`, and keeps the leaves that differ. It reads the leaves through the compiler's own
+     function (`schemaLeaves`), so form and compiler share one source. The result is a committed file per
+     contract with a schema asset, `web/src/talos-secret-fields/<contract>.json`, made by
+     `mise run web-secret-fields`. It is keyed by the schema definition name that placing a document returns
+     (`network.WireguardConfigV1Alpha1`, `v1alpha1.Config`). A path is relative to the document; `*` stands for
+     one list row or one map key (`/peers/*/presharedKey`), because the form's address of a field holds names,
+     list indexes and map keys as plain tokens. A map key that is literally `*` also matches: a match that is
+     too wide only shows a reference control where a value box could have been, which is the safe direction.
+  2. **A hand-kept addendum** (built, item 5a): `<contract>.addendum.json`, a short table of fields Talos does
+     not mark, each row with the kind, the path and the reason. Its rows are the classes of
+     [compilation §2.4](compilation.md#24-what-identification-does-not-promise) that the schema describes:
+     a file's content, an inline manifest, a registry user name and an annotation. A field the schema does not
+     describe is never a form field (it shows under *Other settings*), so it needs no row. A test fails when a
+     row names a kind or a path the schema lacks.
+  3. **A pre-save list of the other text values, and the person's own marking** (the second pull request of
+     item 5, not yet briefed).
+
+  **What the files promise.** Each kind of the generated file has a status. `complete` means every field of
+  the typed document that has a YAML name was set, and nothing more: it never means that every secret was
+  found. `partial` lists the fields the fill could not set. `unfilled` is a kind that could not be loaded, with
+  the reason. For the pinned minor (v1.14, machinery v1.14.7) of the 89 kinds in the schema: 73 are complete, 15
+  are partial and 1 is unfilled; 14 kinds hold secret fields (37 paths). Every partial kind misses only fields of
+  free-form interface type, such as a Kubernetes resource list or an audit policy body, which the typed
+  redaction does not reach either. The unfilled kind is `network.KubespanEndpointsConfigV1Alpha1`: the schema
+  lists it and the module does not register it, so it cannot load. The generator was tried on the
+  machinery's own documents, not on real configurations, and nothing measures how many fields it marks that
+  hold no secret. The generated paths of the legacy document include some the module's schema does not
+  describe (for example `/cluster/secret`); the form never meets those, because the schema cannot place them.
+  **No option promises that every secret is found:** a secret that Talos does not mark, the addendum does not
+  name and nobody marks is stored as a plain value, exactly as in today's text box. A test in
+  `internal/compile/secretgen` fails when the committed file differs from a fresh generation, when a contract
+  with a schema asset has no list (it is named, never skipped), and when an addendum row does not resolve in
+  the schema. A contract older than the pinned minor cannot be regenerated, because the module holds the schema
+  of its own minor only: its file stays as generated and is checked for existence and contract only.
+  **A contract with no list**, or a list file that cannot be read when the page loads it: the editing form shows
+  the text editor and its sentence for that contract, never a value box.
+  The parsed display of [section 5](#5-showing-an-imported-configuration-as-fields) needs no list: a secret in
   stored text is already a `!bwref` reference and shows as its name.
 - **When the version is not known** (no contract, a contract not on the list, a missing asset, a
   document the schema cannot place): the page shows the text editor and one sentence that says why there
@@ -159,8 +196,10 @@ Three accepted rules bound this specification and stay as they are:
    - A document that the parser reads with an error keeps the text editor and nothing is written.
    Fixtures hold synthetic values only
    ([client contracts §11.5](client-contracts.md#115-test-artifacts)).
-7. **Secrets.** A field the form knows to be secret shows no value box (how it knows is open, see the
-   correction of 28 November 2026 in [section 3](#3-where-the-structure-comes-from)). It shows a reference control: the person
+7. **Secrets.** A field the form knows to be secret shows no value box. It knows from the generated list and
+   the hand-kept addendum of [section 3](#3-where-the-structure-comes-from) (built as item 5a, read by
+   `web/src/talos-secret-fields.ts`), and from nothing else. When a contract has no list, or its file cannot be
+   read, the form shows the text editor and its sentence for that contract, never a value box. It shows a reference control: the person
    types the reference name and declares it (kind, version, encoding), as the references table does
    today. The page writes the tag `!bwref <name>` and the declaration together, in one save. The
    name grammar is the one of [compilation §5.1](compilation.md#51-syntax). A field the form does not
@@ -353,7 +392,8 @@ declarations unchanged. The project lead files the issues after this document me
    schema describes few legacy settings (`version`, `debug`, `machine` with `type`, `token`, `ca`, `acceptedCAs`,
    `certSANs`, `features`, `logging` and `seccompProfiles`, and `cluster` with `token`, `etcd`,
    `externalCloudProvider` and `adminKubeconfig`), so the rest of a legacy document shows under *Other settings*.
-   The form knows no list of secret fields and says so above the fields (item 5 closes that).
+   The form uses no list of secret fields yet and says so above the fields (the list is built as item 5a; item 5b
+   makes the form read it).
 4. **Lists, maps and nested objects**, with row moves. Leaves everything in item 3 unchanged. *Built in two parts*
    ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), second pull request): **built: move,
    remove, edit existing rows, marks follow; adding and creating objects: after item 5.**
@@ -375,12 +415,19 @@ declarations unchanged. The project lead files the issues after this document me
      names its holder by the same `doc[n]` path as a mark, and this item re-addresses marks only. A move or remove that
      would leave such a declaration naming another place (the row it names, a row it swaps with, or a row after a removed
      one) is refused with one sentence, and the text editor, where the declaration is edited, is the route.
-   - **Adding waits for item 5.** The schema marks no secret field, so an add control for a text row would offer an
+   - **Adding waits for item 5b.** The schema marks no secret field, so an add control for a text row would offer an
      empty box where a secret could go. This item therefore adds no row, no key and no object; a person adds one in
      the text editor.
-5. **The reference control for secret fields**, with the declaration written in the same save, and
-   *Mark as secret* on a field. Its plan first decides how the form learns which fields are secret, with
-   the cost of each option stated (section 3, correction of 28 November 2026).
+5. **The reference control for secret fields**, in two pull requests.
+   - **5a (built): the list the form reads.** The generator, the generated list, the hand-kept addendum, the
+     drift test and the typed reader `web/src/talos-secret-fields.ts` (section 3: decided 28 November 2026, 15:15
+     CET). It builds no control, no marks button and no page change: the form still shows the "no promise of
+     detection" sentence.
+   - **5b (open, the second pull request of item 5, not yet briefed): the control.** The reference control for a
+     field the list names (kind, version, encoding, with the declaration written in the same save), *Mark as
+     secret* on any field so that a person marks a field the list misses, and a list of the other text values
+     before Save for the person to mark. It reads the reader of 5a. For a contract with no list it shows the text
+     editor and its sentence (section 4 item 7). It lifts the wait of item 4b (adding rows, keys and objects).
 6. **Go to the problem** from a refusal into a field. Leaves the text positions unchanged.
 7. **Bring the rest of operator experience in line** with what items 1 to 6 built: the wireframe of the
    fragment editor and any other text that still shows a plain text box as the only editor. Choice C3 and
