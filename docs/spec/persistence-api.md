@@ -628,9 +628,11 @@ the old base but committing after the record is refused `409 stale-input`
 An import base also records the machine's role **(choice §17.49)**: ingestion
 reads `machine.type` from the document and stores `controlplane` or `worker`
 beside it, or nothing where the document names neither (§3.2's document is
-plaintext; no secret is read). A machine's `role` is the latest import base's
-value, and null for a machine with no import base or one imported before the
-value was stored. Nothing backfills it, and a later import fills it.
+plaintext; no secret is read). A machine's `role` is the value of the newest
+import base revision written for the machine, published or not (an import into a
+draft that is later discarded sets it), and null for a machine with no import
+base or one whose newest was imported before the value was stored. Nothing
+backfills it, and a later import fills it.
 
 ### 3.3 Talos access
 
@@ -6052,7 +6054,8 @@ design and evidence do not settle the question. Each is marked in place as
     stores nothing. The import base's document carries `machine.type`, so
     ingestion reads it once, stores it beside the document as a nullable
     `machine_role` of `controlplane` or `worker`, and a machine's read serves
-    its latest import base's value. A document that names no type, a type
+    the value of the newest import base revision written for the machine,
+    published or not. A document that names no type, a type
     other than those two, text that does not parse, or documents that name
     different types give null, and an import is never refused for it: the role
     is a label, and no machine is unusable for lacking one. Rows that exist when
