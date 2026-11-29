@@ -820,7 +820,7 @@ identity-revoked`: `internal/client/credentials.go:524-538`, `internal/client/pr
 `web/src/auth.ts:377-381`. `409`:
 `internal/client/write.go:430-432`, `internal/client/write.go:442-457`,
 `internal/client/client.go:363-368`, `cmd/bronzewardctl/fragments.go:78`;
-`web/src/request.ts:60-64`, `web/src/write.ts:472-494`, `web/src/drafts.tsx:885`. `412
+`web/src/request.ts:60-64`, `web/src/write.ts:472-494`, `web/src/drafts.tsx:909`. `412
 precondition-failed`: `internal/client/write.go:480-484`, `internal/client/write.go:577-587`;
 `web/src/publish.tsx:185-186`, `web/src/problems.tsx:38`. `412 epoch-mismatch`, set aside and never
 repeated: `internal/client/write.go:458-460`; `web/src/write.ts:498`. `422`: `internal/client/problem.go:70-86`,
@@ -2798,7 +2798,7 @@ Sources follow each item.
 2. Document and marks fields set `autocomplete="off"`, `spellcheck="false"`, `autocorrect="off"` and
    `autocapitalize="off"`, so browser spelling services do not receive their text (assumption S5).
    (Built: `web/src/forms.tsx:93`, used by `web/src/imports.tsx:723`, `:737`,
-   `web/src/drafts.tsx:1160-1161`, `:1202`, `:1205`, `web/src/marks.tsx:107` and `web/src/claim.tsx:286`.)
+   `web/src/drafts.tsx:1186-1187`, `:1228`, `:1231`, `web/src/marks.tsx:107` and `web/src/claim.tsx:286`.)
 3. No draft of a document or of marks is kept between page loads. (Built: no `localStorage`,
    `indexedDB` or `caches.` in `web/src` outside tests; `sessionStorage` holds only the sign-in
    state, `web/src/app.tsx:192`, `:214-215`.)
