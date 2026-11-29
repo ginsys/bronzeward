@@ -403,11 +403,15 @@ func abandonIngestion(ctx context.Context, a *API, tx *sql.Tx, q *request) (resu
 	if id.MustHave(claim, id.Ingestion) != nil {
 		return result{}, notFound
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM staging_claim WHERE id = $1 FOR UPDATE`, claim); err != nil {
+		return result{}, err
+	}
 	var live bool
 	// The state as read (compilation §3.5): a claim a read treats as abandoned has ended, and the
-	// sweep writes it.
+	// sweep writes it. A second statement reads it, after any wait for the row: the locking
+	// statement would judge the deadlines as they stood before the wait.
 	switch err := tx.QueryRowContext(ctx, `SELECT `+staging.EffectiveStateSQL+` IN ('held', 'paused', 'resumed') FROM staging_claim
-		WHERE id = $1 FOR UPDATE`, claim).Scan(&live); {
+		WHERE id = $1`, claim).Scan(&live); {
 	case errors.Is(err, sql.ErrNoRows):
 		return result{}, notFound
 	case err != nil:

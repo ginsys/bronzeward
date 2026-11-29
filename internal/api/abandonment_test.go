@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -104,6 +105,41 @@ func TestAbandonmentRoute(t *testing.T) {
 		t.Fatalf("%d abandonment acts", n)
 	}
 	wantProblem(t, ie.do(ie.api, abandonCall(author, "k-abandon-none-0123", id.New(id.Ingestion))), http.StatusNotFound, "not-found")
+}
+
+// PA §9.2, compilation §3.5: an abandonment that waits for the claim's row until the claim has
+// lapsed judges it once it holds the row: 409, and the claim is left for the sweep.
+func TestAbandonmentRefusesALapseInTheLockWait(t *testing.T) {
+	ie := newIngestEnv(t, options{})
+	author := ie.human("h-author")
+	op, j := ie.startJob(t, nil)
+	mustExec(t, ie.db, `UPDATE staging_claim SET lease_until = clock_timestamp() + interval '3 seconds' WHERE id = $1`, j.claim.ID)
+	holder, err := ie.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	mustExec(t, holder, `SELECT 1 FROM staging_claim WHERE id = $1 FOR UPDATE`, j.claim.ID)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- ie.do(ie.api, abandonCall(author, "k-abandon-wait-01234", j.claim.ID)) }()
+	for deadline := time.Now().Add(10 * time.Second); lockWaits(t, ie.db) == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the abandonment never waited for a lock")
+		}
+	}
+	// A statement that started after the lapse would exercise no wait across it.
+	if n := count(t, ie.db, `SELECT count(*) FROM pg_stat_activity a, staging_claim c WHERE a.datname = current_database()
+		AND a.wait_event_type = 'Lock' AND c.id = $1 AND a.query_start < c.lease_until`, j.claim.ID); n != 1 {
+		t.Fatalf("%d statements waiting from before the lapse", n)
+	}
+	mustExec(t, ie.db, `SELECT pg_sleep_until(lease_until + interval '100 milliseconds') FROM staging_claim WHERE id = $1`, j.claim.ID)
+	if err := holder.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, <-done, http.StatusConflict, "conflict")
+	if st, _, _ := claimRow(t, ie.db, j.claim.ID); st != "held" || readOp(t, ie.db, op).state != "running" {
+		t.Fatalf("claim %s, operation %s", st, readOp(t, ie.db, op).state)
+	}
 }
 
 // An abandonment while the runner works stops it at T1: the release is fenced on a live claim,
