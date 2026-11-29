@@ -272,9 +272,9 @@ func TestOnboardFirstKey(t *testing.T) {
 	}
 }
 
-// TestOnboardRerunReplacesTheFirstKey: a rerun with the default flags supplies the first key again, the
-// route answers that it replaced one, and the command says so; the draft and the imports of the first
-// run stand and nothing is created twice.
+// TestOnboardRerunReplacesTheFirstKey: a rerun with the default flags supplies the first key again; after
+// a run that stored a key, the route answers that it replaced one, and the command says so; the draft and
+// the imports of the first run stand and nothing is created twice.
 func TestOnboardRerunReplacesTheFirstKey(t *testing.T) {
 	e := newOnboard(t)
 	if code, out, errOut := e.run(); code != 0 {
