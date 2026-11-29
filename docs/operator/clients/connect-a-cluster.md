@@ -64,12 +64,13 @@ A context with no endpoint gives a usage error, "the talosconfig names no endpoi
    endpoint, so it was not tried."
 6. When one gives the cluster, the second screen ("Step 2 of 2") shows the Talos version, the contract
    and the members, repeats the name you gave, and asks for the cluster's Kubernetes endpoint. The
-   button **Connect this cluster** records the cluster, supplies its first key and imports each machine
-   into one draft.
+   button **Connect this cluster** records the cluster and each member that answered and reported a
+   platform, supplies the first key and imports each of those machines into one draft.
 7. When the cluster is already recorded, the second screen says so instead, with a link to the
-   recorded cluster. The name you gave and the Kubernetes endpoint are not used: the cluster keeps what
-   is recorded. **Connect this cluster** supplies the cluster's first key again, replacing any key
-   stored before, records each member that answered and is not recorded yet, and imports each machine
+   recorded cluster. The name you gave is not used: the cluster keeps its recorded name and Kubernetes
+   endpoint. The endpoint field changes nothing, but the press still needs a valid one there.
+   **Connect this cluster** supplies the cluster's first key again, replacing any key stored before,
+   records each member not yet recorded that answered and reported a platform, and imports each machine
    into one draft; an import already in that open draft is not made again. This is how you finish a run
    that a failure stopped. The page learns this from the cluster list. Until that list is read, or when
    it cannot be read, the screen reads as for a new cluster, and the result lines say `existing` for
