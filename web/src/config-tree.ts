@@ -73,11 +73,11 @@ export type Offer =
 export type Setting = { readonly name: string; readonly help: string | undefined; readonly offer: Offer };
 
 /**
- * An object, map or list of the text that takes one more setting, key or row: its address, the text the view read (`applyAdd`
- * writes into no other), how many rows it has, the keys it holds in the text (also the ones shown raw or not at all), and what it
- * takes.
+ * An object, map or list of the text that takes one more setting, key or row: its address, whether a text is the one the view read
+ * (`applyAdd` writes into no other; a test, so that the tree holds no copy of the text), how many rows it has, the keys it holds in
+ * the text (also the ones shown raw or not at all), and what it takes.
  */
-export type AddTarget = { readonly address: Address; readonly read: string; readonly size: number; readonly keys: readonly string[]; readonly offer: Extract<Offer, { kind: "object" | "map" | "list" }> };
+export type AddTarget = { readonly address: Address; readonly reads: (text: string) => boolean; readonly size: number; readonly keys: readonly string[]; readonly offer: Extract<Offer, { kind: "object" | "map" | "list" }> };
 
 /** A labelled item: the key, the schema's description of it as help text, and what it holds. */
 export type Field = { readonly name: string; readonly help: string | undefined; readonly node: Node };
@@ -390,7 +390,7 @@ function targetOf(ctx: Ctx, node: unknown, at: readonly string[], offer: (keys: 
   const keys = isMap(node) ? node.items.map((p) => keyText(p.key)) : [];
   if (keys.some((k) => RESERVED_KEYS.includes(k))) return undefined;
   const what = offer(keys);
-  return what === undefined ? undefined : { address: { doc: ctx.doc, path: at }, read: ctx.text, size: items.length, keys, offer: what };
+  return what === undefined ? undefined : { address: { doc: ctx.doc, path: at }, reads: (text) => text === ctx.text, size: items.length, keys, offer: what };
 }
 
 const objectTarget = (ctx: Ctx, s: Sch, node: unknown, at: readonly string[], depth: number): AddTarget | undefined =>

@@ -960,7 +960,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     // A document of a kind with no list takes nothing, and a listed path no value.
     if (view?.covered?.(made) !== true || ("reference" in leaf ? shared || declaration === undefined : view.listed?.(made) !== false)) return refused(NOT_ADDED);
     if (namesAdded([...markLines(held.marks), ...held.embedded.map((e) => e.path)], markPath(doc, [...at, under[0]!]))) return refused(ADD_ALREADY_NAMED);
-    const next = applyAdd(held.document, { doc, path: at, read: target.read, add: entry });
+    const next = applyAdd(held.document, { doc, path: at, reads: target.reads, add: entry });
     if (next === undefined) return refused(NOT_ADDED);
     setNote();
     hold({ ...held, document: next, ...("reference" in leaf && { declared: { ...held.declared, [leaf.reference]: declaration! } }) });
