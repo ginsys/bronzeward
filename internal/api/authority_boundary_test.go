@@ -338,6 +338,9 @@ func TestAuthorityQueryAndNoBody(t *testing.T) {
 	for _, rt := range writeRoutes() {
 		t.Run(rt.method+" "+rt.pattern, func(t *testing.T) {
 			tok := a.qualifying(rt)
+			if rt.serviceOnly { // a service identity of its own: the control renews it
+				tok = a.issueService(t, "walker", rt.roles, nil)
+			}
 			before := authorityState(t, a.db)
 			queries := []string{"?owner=pr_x", "?scope=cluster&owner=pr_x", "?epoch=ep_x", "?principal=pr_x"}
 			if rt.scoped {

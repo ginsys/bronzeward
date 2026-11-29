@@ -104,7 +104,8 @@ func TestAnswerHeadersOnEveryAnswer(t *testing.T) {
 	}
 	// The route table, with no token and with the role tokens that together hold every role: e.do
 	// checks each answer's headers, and each route is answered past its role check at least once.
-	tokens := []string{e.human("h-all"), e.human("h-recovery")}
+	// A service-only route refuses every human, so the automation token joins them.
+	tokens := []string{e.human("h-all"), e.human("h-recovery"), e.robot}
 	for i, rt := range routes() {
 		c := call{method: rt.method, path: path(rt.pattern), key: fmt.Sprintf("k-walk-%012d", i), ifMatch: `"1-x"`}
 		if rt.method != http.MethodGet { // a read takes no body, and e.do checks the request against the description

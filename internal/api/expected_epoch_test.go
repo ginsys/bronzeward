@@ -237,6 +237,7 @@ func TestExpectedEpochEveryMutation(t *testing.T) {
 		w := *rt
 		w.pattern = "/walk" + rt.pattern
 		w.roles = []auth.Role{auth.Author}
+		w.serviceOnly = false // the walk's one token is a human's; the route's own refusal of a human is tested with it
 		w.keyed, w.prepare, w.effect = "", nil, effect
 		w.input = func() input { return &testInput{} }
 		walk = append(walk, &w)
