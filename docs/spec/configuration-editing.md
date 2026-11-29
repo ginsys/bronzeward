@@ -120,8 +120,15 @@ Three accepted rules bound this specification and stay as they are:
      free-form `config`, so the row names the whole `/config`. A field the schema does not describe is never a
      form field (it shows under *Other settings*), so it needs no row. A test fails when a row names a kind or a
      path the schema lacks.
-  3. **A pre-save list of the other text values, and the person's own marking** (the second pull request of
-     item 5, not yet briefed).
+  3. **A pre-save list of the other text values, and the person's own marking** (built, item 5b). Directly
+     above *Save*, in the form and in the text editor, the page lists every string value of the held text that
+     is not a reference and that no mark takes in, not only the values changed in this edit. A row is the
+     value's path, never the value, with *Mark as secret*; a listed secret field that still holds a plain value
+     is flagged. The `apiVersion`, `kind` and `version` that name a document are left out, because a mark on one
+     refuses the input. Every such value is listed, with no cap. The list takes no press of its own: *Save* is
+     the one press, under a sentence that says what it stores. A number or a yes-or-no value is never listed,
+     and a value under a key that holds a line break or `|` is counted, not listed. A text that does not parse
+     says that its values cannot be listed.
 
   **What the files promise.** Each kind of the generated file has a status. `complete` means every field of
   the typed document that has a YAML name was set, and nothing more: it never means that every secret was
@@ -206,13 +213,25 @@ Three accepted rules bound this specification and stay as they are:
    - A document that the parser reads with an error keeps the text editor and nothing is written.
    Fixtures hold synthetic values only
    ([client contracts §11.5](client-contracts.md#115-test-artifacts)).
-7. **Secrets.** A field the form knows to be secret shows no value box. It knows from the generated list and
+7. **Secrets** (built, item 5b). A field the form knows to be secret shows no value box. It knows from the generated list and
    the hand-kept addendum of [section 3](#3-where-the-structure-comes-from) (built as item 5a, read by
    `web/src/talos-secret-fields.ts`), and from nothing else. When a contract has no list, or its file cannot be
    read, the form shows the text editor and its sentence for that contract, never a value box. It shows a reference control: the person
    types the reference name and declares it (kind, version, encoding), as the references table does
    today. The page writes the tag `!bwref <name>` and the declaration together, in one save. The
-   name grammar is the one of [compilation §5.1](compilation.md#51-syntax). A field the form does not
+   name grammar is the one of [compilation §5.1](compilation.md#51-syntax).
+   **As built.** The reference name must be one the draft's cluster already holds with that kind and version: the
+   server refuses any other (`unknown-reference`), and the form has no way to enter a new secret value, which a
+   person writes in the text editor and marks. One button writes the reference and its declaration to the held
+   text, and drops the declaration of the name the field held before where nothing else uses it; *Save* sends
+   both. The control writes where the field's value is a scalar on one line with no anchor and no other tag; any
+   other field is edited as text. A listed field that stores a plain value says so and does not show it. A
+   shared fragment holds no secret, so it gets neither the control nor *Mark as secret*. An *Other settings* row
+   that is, or holds, a listed or marked value prints no line. A document of a kind whose list is `partial` says
+   that the list does not cover every field; a kind that is `unfilled`, or that the list does not know, shows no
+   field and no line, only that there is no list for it. The fields show only once the schema and the list are
+   both loaded. The text editor, the conflict view, an imported configuration and a document the schema cannot
+   place still show stored text as it is. A field the form does not
    know to be secret, but typed with a secret, still goes through marks and extraction as today, and the form
    says that an unmarked value outside what it knows carries no promise of detection
    ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)). Every example, placeholder and
@@ -220,8 +239,11 @@ Three accepted rules bound this specification and stay as they are:
 8. **Go to the problem.** A refusal that names a reference, a mark position or a path moves focus to the
    matching field, or to the *Other settings* row, or to the text when the field has no form. It uses the
    same positions as today.
-9. **Marks.** A form field offers *Mark as secret*, which adds the field's path to the marks list. The marks
-   box stays as the typed route.
+9. **Marks** (built, item 5b). A form field offers *Mark as secret*, which adds the field's path to the marks list. The marks
+   box stays as the typed route. **As built:** each single field and row offers it; a reference, a one-value
+   setting, a list (the server refuses a mark on a sequence), a whole map and an object do not, and the marks
+   box is the route for a map. A field a mark takes in, typed or chosen, shows no value box and no value; the
+   line removed from the marks box brings it back.
 10. **Marks follow their nodes.** A mark is a position, `doc[n]` and a path, read against the text as sent
     ([compilation §2.2](compilation.md#22-addressing)). A form edit that moves, inserts or removes a row, or a
     document, changes positions. So before Save the page re-addresses each typed or chosen mark to the node
@@ -425,7 +447,7 @@ declarations unchanged. The project lead files the issues after this document me
      names its holder by the same `doc[n]` path as a mark, and this item re-addresses marks only. A move or remove that
      would leave such a declaration naming another place (the row it names, a row it swaps with, or a row after a removed
      one) is refused with one sentence, and the text editor, where the declaration is edited, is the route.
-   - **Adding waits for item 5b.** The schema marks no secret field, so an add control for a text row would offer an
+   - **Adding waited for item 5b.** The schema marks no secret field, so an add control for a text row would offer an
      empty box where a secret could go. This item therefore adds no row, no key and no object; a person adds one in
      the text editor.
 5. **The reference control for secret fields**, in two pull requests.
@@ -433,11 +455,12 @@ declarations unchanged. The project lead files the issues after this document me
      drift test and the typed reader `web/src/talos-secret-fields.ts` (section 3: decided 28 November 2026, 15:15
      CET). It builds no control, no marks button and no page change: the form still shows the "no promise of
      detection" sentence.
-   - **5b (open, the second pull request of item 5, not yet briefed): the control.** The reference control for a
+   - **5b (built): the control.** The reference control for a
      field the list names (kind, version, encoding, with the declaration written in the same save), *Mark as
      secret* on any field so that a person marks a field the list misses, and a list of the other text values
      before Save for the person to mark. It reads the reader of 5a. For a contract with no list it shows the text
-     editor and its sentence (section 4 item 7). It lifts the wait of item 4b (adding rows, keys and objects).
+     editor and its sentence (section 4 item 7). It lifts the wait of item 4b (adding rows, keys and objects),
+     which stays open. Section 3 part 3 and section 4 items 7 and 9 say what was built.
 6. **Go to the problem** from a refusal into a field. Leaves the text positions unchanged.
 7. **Bring the rest of operator experience in line** with what items 1 to 6 built: the wireframe of the
    fragment editor and any other text that still shows a plain text box as the only editor. Choice C3 and

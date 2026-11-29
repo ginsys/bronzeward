@@ -80,9 +80,16 @@ Steps:
    them with **Remove mark**, and one the page cannot place waits with **Keep mark** as well; **Save**
    sends nothing until each is decided. A row that holds a declared embedded document, or sits above
    one, is not moved or removed in the form: its declaration names it by position, so edit the text and
-   the declaration. The form cannot
-   tell which fields hold a secret: put a secret in as a reference, in the text editor. Where
-   there is no schema, or the text does not parse, the text shows with one sentence that says why.
+   the declaration. A field the console lists as secret has no value box. To put a reference there, type
+   the **Reference name** of a secret this cluster already holds, choose its **Kind**, **Version** and
+   **Encoding**, and press **Use this reference**; **Save** sends the reference and its declaration
+   together. The form takes no new secret value: write it in the text editor and mark it. **Mark as
+   secret** beside a field adds its path to the marks, and the field then shows no value. Above **Save**,
+   **Text values not marked as secret** names by path each text value you have not marked, with the same
+   button; numbers and yes or no values are not in it. The list of secret fields does not find every
+   secret: mark any other value that is one. A shared fragment holds no secret, so it offers neither
+   button. Where there is no schema or no list of secret fields, or the text does not parse, the text
+   shows with one sentence that says why.
    Press **Save** (needs `author`). **Revert to base**
    restores the base text of the entry, and **Remove** records a proposed removal of the entry in
    the draft. The entry stays in the draft, and publishing the draft clears the entry's current

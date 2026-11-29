@@ -1834,7 +1834,11 @@ controls for the single kinds (text, whole number, yes or no, choice), and the t
 since** (the same issue, second pull request): a list shows as rows with *Move up*, *Move down* and *Remove*, a map as
 rows of key and value with *Remove*, and a mark typed in the marks box follows its row when a row moves or goes. Adding a
 row or a key, and the rest of a document the form cannot show, stay text until the later pull requests of that issue; the
-wireframe of the editor waits for build item 7.
+wireframe of the editor waits for build item 7. **Built since** (the same issue, build item 5): a field the console lists
+as secret has no value box and takes the name of a secret the cluster already holds, with its declaration; a single
+field offers *Mark as secret*; and a list above *Save* names the unmarked text values by path
+([configuration editing §4](configuration-editing.md#4-the-editing-model), items 7 and 9). The list of secret fields
+does not find every secret.
 
 ## 7. Role journeys
 
