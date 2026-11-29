@@ -1421,6 +1421,51 @@ CREATE TABLE approval_revocation (
 );
 CALL make_immutable('approval_revocation');
 
+-- A standing approval rule (persistence-api.md §10.3.3), written by a human in the approver role.
+-- It approves no plan: matching one against it is not built. The API checks its content and its
+-- machines, which holds for the rule's life: a revision is immutable, no machine is deleted and a
+-- machine's cluster is fixed. It names every worker or its machines, never both. It expires at most
+-- 30 days after its writing: 720 hours, as a token's bound is hours. The act is written after the
+-- effect in the same transaction, so its reference is checked at commit.
+CREATE TABLE approval_rule (
+  id          text PRIMARY KEY CHECK (id ~ '^rul_[a-z2-7]{26}$'),
+  cluster     text NOT NULL REFERENCES cluster (id),
+  operation   text NOT NULL CHECK (operation IN ('adopt', 'apply-config')),
+  content     text[] NOT NULL CHECK (cardinality(content) BETWEEN 1 AND 256 AND array_position(content, NULL) IS NULL),
+  all_workers boolean NOT NULL,
+  machines    text[] CHECK (cardinality(machines) BETWEEN 1 AND 256 AND array_position(machines, NULL) IS NULL),
+  expires_at  timestamptz NOT NULL CHECK (expires_at > at AND expires_at <= at + interval '720 hours'),
+  reason      text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  author      text NOT NULL,
+  author_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
+  role        text NOT NULL CHECK (role = 'approver'),
+  epoch       text NOT NULL REFERENCES recovery_epoch (epoch),
+  act         text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  at          timestamptz NOT NULL,
+  FOREIGN KEY (author, author_kind) REFERENCES principal (id, kind),
+  CHECK (all_workers = (machines IS NULL))
+);
+CREATE INDEX approval_rule_author ON approval_rule (author);
+CALL make_immutable('approval_rule');
+
+-- A rule's one recorded end (§10.3.3): an approver's revocation, with its reason and act, or its
+-- author's lost role, which names no revoking person and writes no act.
+CREATE TABLE approval_rule_end (
+  rule            text PRIMARY KEY REFERENCES approval_rule (id),
+  cause           text NOT NULL CHECK (cause IN ('revocation', 'author-role-lost')),
+  revoked_by      text,
+  revoked_by_kind text GENERATED ALWAYS AS (CASE WHEN revoked_by IS NOT NULL THEN 'human' END) STORED,
+  role            text CHECK (role = 'approver'),
+  reason          text CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  act             text UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
+  at              timestamptz NOT NULL,
+  FOREIGN KEY (revoked_by, revoked_by_kind) REFERENCES principal (id, kind),
+  CHECK ((cause = 'revocation') = (revoked_by IS NOT NULL) AND (cause = 'revocation') = (role IS NOT NULL)
+    AND (cause = 'revocation') = (reason IS NOT NULL) AND (cause = 'revocation') = (act IS NOT NULL))
+);
+CALL make_immutable('approval_rule_end');
+
 -- A plan's cancellation (T11): by its creator as publisher, or by a human approver or recovery
 -- admin, with its reason. It is one plan-cancellation entry on the machine's timeline.
 CREATE TABLE plan_cancellation (

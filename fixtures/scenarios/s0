@@ -313,6 +313,8 @@ h-recovery POST /plans/{id}/approvals
 automation POST /approvals/{id}/revocations
 h-author POST /approvals/{id}/revocations
 h-publisher POST /approvals/{id}/revocations
+h-recovery POST /approval-rules
+h-publisher POST /approval-rules/{id}/revocations
 h-approver POST /identity-revocations
 h-viewer POST /machines/{id}/freezes
 h-author POST /machines/{id}/unfreezes
@@ -334,6 +336,8 @@ automation POST /machines/{id}/talos-endpoints permission
 automation POST /clusters/{id}/first-keys key-permission
 automation GET /clusters/{id}/talos-access key-permission
 automation POST /plans/{id}/approvals human-only
+automation POST /approval-rules human-only
+automation POST /approval-rules/{id}/revocations human-only
 automation POST /recovery/entries human-only
 automation POST /recovery/exits human-only
 automation POST /recovery/scopes/{machine}/marks human-only
@@ -344,8 +348,8 @@ automation POST /operations/{id}/takeovers human-only
 automation POST /operations/{id}/resolutions human-only
 automation POST /identity-revocations human-only
 EOF
-  check 'S0 step 4' "the walk has 39 rows (18 by role, 5 by permission, 16 human-only)" \
-    test "$rows" -eq 39 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 16
+  check 'S0 step 4' "the walk has 43 rows (20 by role, 5 by permission, 18 human-only)" \
+    test "$rows" -eq 43 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 18
   local acts after
   acts=$(pg psql -U bronzeward -d bronzeward -Atc "select count(*) from act where via = 'api'") || die "cannot count acts"
   after=$(count_principals) || die "cannot count principals"

@@ -1,0 +1,388 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/id"
+)
+
+// Standing approval rules (persistence-api.md §10.3.3): the rule, its routes and its one recorded
+// end. No rule approves a plan: matching a plan against one is not built.
+
+const (
+	maxRuleItems   = 256            // the content, and the named machines
+	maxRuleSeconds = 30 * 24 * 3600 // a rule's longest life
+)
+
+func ruleWriting() effectRoute {
+	return effectRoute{action: "approval-rule.write", input: func() input { return &ruleInput{} }, effect: writeRule}
+}
+
+func ruleRevocation() effectRoute {
+	return effectRoute{action: "approval-rule.revoke", input: func() input { return &reasonInput{} }, effect: revokeRule}
+}
+
+// ruleInput is the body of POST /approval-rules. AllWorkers and Machines are the two selectors, of
+// which a body holds exactly one.
+type ruleInput struct {
+	Cluster          string   `json:"cluster"`
+	Operation        string   `json:"operation"`
+	Content          []string `json:"content"`
+	AllWorkers       *bool    `json:"allWorkers"`
+	Machines         []string `json:"machines"`
+	ExpiresInSeconds *int     `json:"expiresInSeconds"`
+	Reason           string   `json:"reason"`
+}
+
+// check refuses what the body alone shows to be wrong, each 422 validation-failed (§10.3.3).
+func (in *ruleInput) check(*API) error {
+	invalid := func(detail string) error {
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail)
+	}
+	switch {
+	case id.MustHave(in.Cluster, id.Cluster) != nil:
+		return invalid("cluster must name a cluster")
+	case in.Operation != "adopt" && in.Operation != "apply-config":
+		return invalid("operation must be adopt or apply-config")
+	case !ruleList(in.Content, id.FragmentRevision, id.ProfileRevision):
+		return invalid(fmt.Sprintf("content must name 1 to %d fragment and profile revisions, each once", maxRuleItems))
+	case (in.AllWorkers == nil) == (in.Machines == nil):
+		return invalid("exactly one of allWorkers and machines is required")
+	case in.AllWorkers != nil && !*in.AllWorkers:
+		return invalid("allWorkers, when given, must be true")
+	case in.Machines != nil && !ruleList(in.Machines, id.Machine):
+		return invalid(fmt.Sprintf("machines must name 1 to %d machines, each once", maxRuleItems))
+	case in.ExpiresInSeconds == nil || *in.ExpiresInSeconds < 1 || *in.ExpiresInSeconds > maxRuleSeconds:
+		return invalid(fmt.Sprintf("expiresInSeconds must be 1 to %d", maxRuleSeconds))
+	case strings.TrimSpace(in.Reason) == "" || len(in.Reason) > maxReason:
+		return invalid(fmt.Sprintf("reason must be 1 to %d bytes and not blank", maxReason))
+	}
+	return nil
+}
+
+// ruleList reports whether l holds 1 to maxRuleItems identifiers, each once and of one of kinds.
+func ruleList(l []string, kinds ...id.Prefix) bool {
+	if len(l) == 0 || len(l) > maxRuleItems || len(slices.Compact(slices.Sorted(slices.Values(l)))) != len(l) {
+		return false
+	}
+	return !slices.ContainsFunc(l, func(v string) bool {
+		p, err := id.Parse(v)
+		return err != nil || !slices.Contains(kinds, p)
+	})
+}
+
+// ruleBody is a rule as it is written and read. Machines is null for a rule that names every
+// worker, and End null for a rule with no recorded end.
+type ruleBody struct {
+	ID         string       `json:"id"`
+	Cluster    string       `json:"cluster"`
+	Operation  string       `json:"operation"`
+	Content    []string     `json:"content"`
+	AllWorkers bool         `json:"allWorkers"`
+	Machines   []string     `json:"machines"`
+	ExpiresAt  time.Time    `json:"expiresAt"`
+	Reason     string       `json:"reason"`
+	Author     string       `json:"author"`
+	Role       string       `json:"role"`
+	Epoch      string       `json:"epoch"`
+	At         time.Time    `json:"at"`
+	Act        string       `json:"act"`
+	State      string       `json:"state"`
+	End        *ruleEndBody `json:"end"`
+}
+
+// ruleEndBody is a rule's recorded end. A lost role names no person, role, reason or act.
+type ruleEndBody struct {
+	Cause     string    `json:"cause"`
+	At        time.Time `json:"at"`
+	RevokedBy *string   `json:"revokedBy"`
+	Role      *string   `json:"role"`
+	Reason    *string   `json:"reason"`
+	Act       *string   `json:"act"`
+}
+
+// ruleRevocationBody answers a revocation.
+type ruleRevocationBody struct {
+	Rule      string    `json:"rule"`
+	RevokedBy string    `json:"revokedBy"`
+	Role      string    `json:"role"`
+	Reason    string    `json:"reason"`
+	Act       string    `json:"act"`
+	Epoch     string    `json:"epoch"`
+	At        time.Time `json:"at"`
+}
+
+// holdPrincipal locks the acting human's principal FOR SHARE and refuses a revoked one (§5 rule 2).
+func holdPrincipal(ctx context.Context, tx *sql.Tx, principal string) error {
+	var revoked bool
+	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, principal).Scan(&revoked); err != nil {
+		return err
+	}
+	if revoked {
+		return refuse(http.StatusForbidden, "identity-revoked", "")
+	}
+	return nil
+}
+
+// writeRule records a rule: the author's principal FOR SHARE, so that the lost role, which locks
+// it FOR UPDATE, either waits for this rule and ends it or precedes it (§10.3.3 "Locks and
+// checks"). The cluster, its revisions and its machines are read without a lock: none is deleted,
+// a revision is immutable and a machine's cluster is fixed.
+func writeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+	in := q.input.(*ruleInput)
+	if err := clusterExists(ctx, tx, in.Cluster); err != nil {
+		return result{}, err
+	}
+	if err := holdPrincipal(ctx, tx, q.principal.ID); err != nil {
+		return result{}, err
+	}
+	content := strings.Join(in.Content, ",") // identifiers, which hold no comma
+	var machines sql.NullString
+	if in.Machines != nil {
+		machines = sql.NullString{String: strings.Join(in.Machines, ","), Valid: true}
+	}
+	for _, c := range []struct {
+		list   sql.NullString
+		detail string
+		absent string
+	}{
+		{sql.NullString{String: content, Valid: true}, "content names a revision that is not of the cluster or the library: ",
+			`SELECT FROM fragment_revision r WHERE r.id = x AND r.owner IN ($2, 'library')
+				UNION ALL SELECT FROM profile_revision r WHERE r.id = x AND r.owner IN ($2, 'library')`},
+		{machines, "machines names a machine that is not of the cluster: ", `SELECT FROM machine m WHERE m.id = x AND m.cluster = $2`},
+	} {
+		var foreign string
+		err := tx.QueryRowContext(ctx, `SELECT x FROM unnest(string_to_array($1::text, ',')) x WHERE NOT EXISTS (`+c.absent+`) LIMIT 1`,
+			c.list, in.Cluster).Scan(&foreign)
+		switch {
+		case err == nil:
+			return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", c.detail+foreign)
+		case !errors.Is(err, sql.ErrNoRows):
+			return result{}, err
+		}
+	}
+	b := &ruleBody{ID: id.New(id.ApprovalRule), Cluster: in.Cluster, Operation: in.Operation, Content: in.Content,
+		AllWorkers: in.Machines == nil, Machines: in.Machines, Reason: in.Reason, Author: q.principal.ID, Role: string(q.role),
+		Epoch: q.epoch, Act: q.actID, State: "active"}
+	// PA §5 rule 4: the writing time, and so the expiry, follow every lock wait, the act-order
+	// lock's included. The rows referenced are held or are rows nothing locks FOR UPDATE.
+	write := func(ctx context.Context, tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO approval_rule (id, cluster, operation, content, all_workers, machines,
+				expires_at, reason, author, role, epoch, act, at)
+			SELECT $1, $2, $3, string_to_array($4, ','), $5, string_to_array($6::text, ','), c.t + make_interval(secs => $7),
+				$8, $9, $10, $11, $12, c.t FROM (SELECT clock_timestamp() AS t) c
+			RETURNING at, expires_at`,
+			b.ID, b.Cluster, b.Operation, content, b.AllWorkers, machines, *in.ExpiresInSeconds, b.Reason, b.Author, b.Role,
+			b.Epoch, b.Act).Scan(&b.At, &b.ExpiresAt)
+		b.At, b.ExpiresAt = b.At.UTC(), b.ExpiresAt.UTC()
+		return err
+	}
+	return result{status: http.StatusCreated, location: prefix + "/approval-rules/" + b.ID, body: b, subjects: []string{b.ID},
+		atActOrder: write}, nil
+}
+
+// revokeRule records a rule's revocation, for an active, expired or earlier-epoch rule alike: the
+// revoking human's principal FOR SHARE, then the rule FOR UPDATE. Its end is read by a statement
+// of its own, so that one committed during the wait for the rule is seen.
+func revokeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+	rule := q.r.PathValue("id")
+	missing := refuse(http.StatusNotFound, "not-found", "no such approval rule")
+	if id.MustHave(rule, id.ApprovalRule) != nil {
+		return result{}, missing
+	}
+	if err := holdPrincipal(ctx, tx, q.principal.ID); err != nil {
+		return result{}, err
+	}
+	var held int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM approval_rule WHERE id = $1 FOR UPDATE`, rule).Scan(&held)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return result{}, missing
+	case err != nil:
+		return result{}, err
+	}
+	var ended bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM approval_rule_end WHERE rule = $1)`, rule).Scan(&ended); err != nil {
+		return result{}, err
+	}
+	if ended {
+		return result{}, refuse(http.StatusConflict, "conflict", "the approval rule has already ended; an end is permanent")
+	}
+	b := &ruleRevocationBody{Rule: rule, RevokedBy: q.principal.ID, Role: string(q.role),
+		Reason: q.input.(*reasonInput).Reason, Act: q.actID, Epoch: q.epoch}
+	write := func(ctx context.Context, tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO approval_rule_end (rule, cause, revoked_by, role, reason, act, epoch, at)
+			VALUES ($1, 'revocation', $2, $3, $4, $5, $6, clock_timestamp()) RETURNING at`,
+			b.Rule, b.RevokedBy, b.Role, b.Reason, b.Act, b.Epoch).Scan(&b.At)
+		b.At = b.At.UTC()
+		return err
+	}
+	return result{status: http.StatusCreated, body: b, subjects: []string{rule}, atActOrder: write}, nil
+}
+
+// ruleStates are the states a rule reads as, the values of the list's state filter.
+var ruleStates = []string{"revoked", "earlier-epoch", "expired", "active"}
+
+// ruleStateSQL is the state of rule r, its author's principal p and its end e, the first that holds
+// (§10.3.3), where the SQL term denied is the listed humans as a JSON array. The clock is read when
+// the rule is.
+func ruleStateSQL(denied string) string {
+	return `CASE WHEN e.rule IS NOT NULL OR p.revoked OR EXISTS (SELECT FROM jsonb_to_recordset(` + denied + `::jsonb)
+				AS d(iss text, sub text) WHERE d.iss = p.iss AND d.sub = p.sub) THEN 'revoked'
+			WHEN r.epoch <> (SELECT epoch FROM installation_state) THEN 'earlier-epoch'
+			WHEN r.expires_at <= c.t THEN 'expired' ELSE 'active' END`
+}
+
+func selectRule(denied string) string {
+	return `SELECT r.id, r.cluster, r.operation, array_to_string(r.content, ','), r.all_workers, array_to_string(r.machines, ','),
+			r.expires_at, r.reason, r.author, r.role, r.epoch, r.at, r.act, ` + ruleStateSQL(denied) + `,
+			e.cause, e.at, e.revoked_by, e.role, e.reason, e.act
+		FROM approval_rule r JOIN principal p ON p.id = r.author LEFT JOIN approval_rule_end e ON e.rule = r.id
+			CROSS JOIN (SELECT clock_timestamp() AS t) c`
+}
+
+func scanRule(r interface{ Scan(...any) error }) (*ruleBody, error) {
+	b := &ruleBody{}
+	var content string
+	var machines, cause sql.NullString
+	var ended sql.NullTime
+	var end ruleEndBody
+	if err := r.Scan(&b.ID, &b.Cluster, &b.Operation, &content, &b.AllWorkers, &machines, &b.ExpiresAt, &b.Reason, &b.Author,
+		&b.Role, &b.Epoch, &b.At, &b.Act, &b.State, &cause, &ended, &end.RevokedBy, &end.Role, &end.Reason, &end.Act); err != nil {
+		return nil, err
+	}
+	b.At, b.ExpiresAt, b.Content = b.At.UTC(), b.ExpiresAt.UTC(), strings.Split(content, ",")
+	if machines.Valid {
+		b.Machines = strings.Split(machines.String, ",")
+	}
+	if cause.Valid {
+		end.Cause, end.At = cause.String, ended.Time.UTC()
+		b.End = &end
+	}
+	return b, nil
+}
+
+// deniedHumans is deniedSubjects' humans as the JSON array ruleStateSQL takes.
+func (a *API) deniedHumans() (string, error) {
+	type human struct {
+		Iss string `json:"iss"`
+		Sub string `json:"sub"`
+	}
+	list := []human{} // an array when empty too: the query reads one
+	for _, h := range a.denied.Humans() {
+		list = append(list, human{h[0], h[1]})
+	}
+	b, err := json.Marshal(list)
+	return string(b), err
+}
+
+// listRules takes the filters cluster and state (§10.3.3).
+func listRules(a *API, w http.ResponseWriter, q *request) {
+	readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
+		limit, after, ref := page(q, id.ApprovalRule)
+		if ref != nil {
+			return "", nil, ref
+		}
+		v := q.r.URL.Query()
+		cluster, state := v.Get("cluster"), v.Get("state")
+		if (state != "" && !slices.Contains(ruleStates, state)) || (cluster != "" && id.MustHave(cluster, id.Cluster) != nil) {
+			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "cluster and state each name a value of their kind")
+		}
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return "", nil, err
+		}
+		out, err := pageRows(ctx, tx, q, limit, after, selectRule("$3")+` WHERE r.id > $1 AND ($4 = '' OR r.cluster = $4)
+				AND ($5 = '' OR `+ruleStateSQL("$3")+` = $5) ORDER BY r.id LIMIT $2`,
+			func(r *sql.Rows) (*ruleBody, string, error) {
+				b, err := scanRule(r)
+				if err != nil {
+					return nil, "", err
+				}
+				return b, b.ID, nil
+			}, denied, cluster, state)
+		return "", out, err
+	})
+}
+
+func getRule(a *API, w http.ResponseWriter, q *request) {
+	item(id.ApprovalRule, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return "", nil, err
+		}
+		b, err := scanRule(tx.QueryRowContext(ctx, selectRule("$2")+` WHERE r.id = $1`, v, denied))
+		return "", b, err
+	})(a, w, q)
+}
+
+// activeRules selects the rules of author $1 that are active and could take an end: of the current
+// epoch, unexpired, with none recorded.
+const activeRules = `SELECT FROM approval_rule r WHERE r.author = $1 AND r.epoch = (SELECT epoch FROM installation_state)
+	AND r.expires_at > clock_timestamp() AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`
+
+// lostRole ends the active rules of a human whose token gives no approver (§10.3.3 "A lost role"),
+// before the request is routed or role-checked, so that a read and a refused request count too. It
+// first looks without a lock: with no active rule committed there is nothing to end, and the
+// request takes no lock. A rule that commits after that look stands until the author's next such
+// request. A failure refuses the request: the server has seen the loss and could not record it.
+// Before a recovery start's entry nothing is recorded (§12.2).
+func (a *API) lostRole(ctx context.Context, q *request) *refusal {
+	p := q.principal
+	if p.Kind != auth.Human || p.ID == "" || slices.Contains(p.Roles, auth.Approver) || a.d.preEntry.Load() {
+		return nil
+	}
+	var active bool
+	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (`+activeRules+`)`, p.ID).Scan(&active)
+	if err == nil && active {
+		err = a.inTx(ctx, func(tx *sql.Tx) error { return a.endLostRole(ctx, tx, p.ID) })
+	}
+	if err != nil {
+		a.o.logf("%s: the lost approver role of %s: %v", q.id, p.ID, err)
+		return refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+			"the database could not end the approval rules of an author who no longer holds approver; nothing of the request was done")
+	}
+	return nil
+}
+
+// endLostRole records those ends in a transaction of its own: the installation state FOR SHARE, so
+// the epoch stands; the author's principal FOR UPDATE, which waits for a rule being written under
+// it; then the author's rules FOR UPDATE, which waits for a revocation. The ends are inserted by a
+// statement of their own, which sees what committed during those waits and reads the clock after
+// them. No act is written and no person named.
+func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author string) error {
+	var epoch string
+	if err := tx.QueryRowContext(ctx, `SELECT epoch FROM installation_state FOR SHARE`).Scan(&epoch); err != nil {
+		return err
+	}
+	if a.o.beforeLostRole != nil {
+		if err := a.o.beforeLostRole(); err != nil {
+			return err
+		}
+	}
+	var revoked bool
+	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR UPDATE`, author).Scan(&revoked); err != nil {
+		return err
+	}
+	if revoked { // its rules read revoked already
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM approval_rule WHERE author = $1 AND epoch = $2 ORDER BY id FOR UPDATE`,
+		author, epoch); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO approval_rule_end (rule, cause, epoch, at)
+		SELECT r.id, 'author-role-lost', r.epoch, c.t FROM approval_rule r CROSS JOIN (SELECT clock_timestamp() AS t) c
+		WHERE r.author = $1 AND r.epoch = $2 AND r.expires_at > c.t
+			AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`, author, epoch)
+	return err
+}
