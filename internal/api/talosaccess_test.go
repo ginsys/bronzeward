@@ -311,9 +311,10 @@ func TestTalosAccessUnknownCluster(t *testing.T) {
 	wantHeld(t, f.get(f.author, f.cluster), 1, taCreated) // the control: a real cluster is read
 }
 
-// §3.3 Presence: the read is for an author who is a human. A viewer and a service token that holds
-// the author role are 403, each with its control, and the provider is not asked for either. The read
-// takes no query and records no act.
+// §3.3 Presence: the read is for an author: a human, or a service that also holds a key right
+// (TestTalosAccessKeyRights). A viewer and a service token that holds the author role and no key
+// right are 403, each with its control, and the provider is not asked for either. The read takes
+// no query and records no act.
 func TestTalosAccessRefusals(t *testing.T) {
 	f := newTalosAccessEnv(t, true)
 	f.stub.set(taMeta(1, 0, map[string]any{"1": taVersion(taCreated, "", false)}))

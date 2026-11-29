@@ -22,9 +22,11 @@ type route struct {
 	action          string      // the act's action (§10.5)
 	// scoped marks a mutating route that takes the scope query (§9.2), which query lists.
 	scoped bool
-	// permission is the one permission a service needs beside a role of the route; a human needs
-	// the role only (§10.3.1). The five inventory routes name `inventory`.
-	permission auth.Permission
+	// permissions are those of which a service needs one beside a role of the route; a human needs
+	// the role only (§10.3.1). The five inventory routes name `inventory`; the first-key supply and
+	// the talos-access read name the two key rights, and the supply asks for one of them again once
+	// it knows whether a key is stored (§3.4).
+	permissions []auth.Permission
 	// keyed names the body member that carries unextracted input: the request is fingerprinted
 	// with the digest key (§7.1), its input implements keyedInput, and that member is left out
 	// of the canonical body the rest of the fingerprint covers. Empty for SHA-256.
@@ -84,7 +86,12 @@ func routes() []*route {
 	}
 	human := func(rt *route) *route { rt.humanOnly = true; return rt }
 	// inventory admits a service only with the inventory permission beside a role of the route (§10.3.1).
-	inventory := func(rt *route) *route { rt.permission = auth.Inventory; return rt }
+	inventory := func(rt *route) *route { rt.permissions = []auth.Permission{auth.Inventory}; return rt }
+	// keyRight admits a service with either key right beside a role of the route (§10.3.1).
+	keyRight := func(rt *route) *route {
+		rt.permissions = []auth.Permission{auth.FirstKey, auth.KeyReplacement}
+		return rt
+	}
 	ifm := func(rt *route) *route { rt.ifMatch = true; return rt }
 	readOnlyPost := func(rt *route, in func() input) *route { rt.readOnly, rt.input = true, in; return rt }
 	exclusive := func(rt *route) *route { rt.exclusive = true; return rt }
@@ -135,7 +142,7 @@ func routes() []*route {
 		batch("/principals", getPrincipals, "id"), read(g("/server"), getServer),
 		ingestionStart().on(ifm(human(m(post, "/ingestions", author)))),
 		read(human(m(http.MethodGet, "/ingestions/{id}/review", author)), getIngestionReview),
-		read(human(m(http.MethodGet, "/clusters/{id}/talos-access", author)), getTalosAccess),
+		read(keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", author)), getTalosAccess),
 		read(human(m(http.MethodGet, "/import-base-revisions/{id}", author)), getImportBase),
 		read(human(m(http.MethodGet, "/import-base-revisions/{id}/document", author)), getImportBaseDocument),
 		ingestionMark().on(human(m(post, "/ingestions/{id}/marks", author))),
@@ -146,7 +153,7 @@ func routes() []*route {
 		machineInventory().on(inventory(m(post, "/machines", author))),
 		endpointReplacement().on(inventory(m(post, "/machines/{id}/talos-endpoints", author))),
 		nameReplacement().on(inventory(m(post, "/machines/{id}/names", author))),
-		firstKeySupply().on(human(m(post, "/clusters/{id}/first-keys", author))),
+		firstKeySupply().on(keyRight(m(post, "/clusters/{id}/first-keys", author))),
 		read(inventory(readOnlyPost(m(post, "/discoveries", author), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(m(post, "/drafts", author)),
 	)

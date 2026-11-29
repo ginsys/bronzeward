@@ -17,8 +17,8 @@ import (
 )
 
 // specRoutes transcribes PA §9.2: method, path, qualifying roles in listed order ("credential"
-// where no role is needed), then "permission:<name>" for the permission a service needs beside a
-// role, "human" for human only, "service" for service only and "if-match" where If-Match is
+// where no role is needed), then "permission:<name>[,<name>]" for the permissions of which a
+// service needs one beside a role, "human" for human only, "service" for service only and "if-match" where If-Match is
 // required. A difference from routes() is a transcription error in one of the two.
 var specRoutes = []string{
 	"GET /clusters any", "GET /clusters/{id} any", "GET /machines any", "GET /machines/{id} any",
@@ -36,7 +36,7 @@ var specRoutes = []string{
 	"GET /dependencies/{id}/alerts any", "GET /dependency-alerts any", "GET /identity credential", "GET /principals any",
 	"GET /server any",
 	"POST /ingestions author human if-match", "GET /ingestions/{id}/review author human",
-	"GET /clusters/{id}/talos-access author human",
+	"GET /clusters/{id}/talos-access author permission:first-key,key-replacement",
 	"GET /import-base-revisions/{id} author human", "GET /import-base-revisions/{id}/document author human",
 	"POST /ingestions/{id}/marks author human", "POST /ingestions/{id}/continuations author human",
 	"POST /ingestions/{id}/takeovers author human",
@@ -44,7 +44,7 @@ var specRoutes = []string{
 	"POST /clusters author permission:inventory", "POST /machines author permission:inventory",
 	"POST /machines/{id}/talos-endpoints author permission:inventory",
 	"POST /machines/{id}/names author permission:inventory",
-	"POST /clusters/{id}/first-keys author human",
+	"POST /clusters/{id}/first-keys author permission:first-key,key-replacement",
 	"POST /discoveries author permission:inventory",
 	"POST /drafts author",
 	"PUT /drafts/{id}/fragments/{name} author if-match", "DELETE /drafts/{id}/fragments/{name} author if-match",
@@ -69,6 +69,15 @@ var specRoutes = []string{
 	"POST /identity/token-renewals viewer,author,publisher service",
 }
 
+// permissionList is the route's permissions, comma-separated in the route's order; "" for none.
+func permissionList(rt *route) string {
+	names := make([]string, len(rt.permissions))
+	for i, p := range rt.permissions {
+		names[i] = string(p)
+	}
+	return strings.Join(names, ",")
+}
+
 func describe(rt *route) string {
 	roles := make([]string, len(rt.roles))
 	for i, r := range rt.roles {
@@ -81,8 +90,8 @@ func describe(rt *route) string {
 	case slices.Equal(rt.roles, anyRole):
 		s = rt.method + " " + rt.pattern + " any"
 	}
-	if rt.permission != "" {
-		s += " permission:" + string(rt.permission)
+	if len(rt.permissions) > 0 {
+		s += " permission:" + permissionList(rt)
 	}
 	if rt.humanOnly {
 		s += " human"

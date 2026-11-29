@@ -20,8 +20,9 @@ import (
 // maxFirstKey is the most a first key's file may hold: the document limit of the route.
 const maxFirstKey = 512 << 10
 
-// clusterFirstKey supplies or replaces a cluster's first key: one POST /clusters/{id}/first-keys, a
-// human author act (operator-experience.md §5.2). The file is read once, with a limit, cut to one
+// clusterFirstKey supplies or replaces a cluster's first key: one POST /clusters/{id}/first-keys, an
+// author's act, which an automation token makes with a key right (persistence-api.md §10.3.1;
+// operator-experience.md §5.2). The file is read once, with a limit, cut to one
 // context where it is a talosconfig, sent once and never printed, logged or copied. The server tries
 // the key at --endpoint before it stores anything, and answers with a rule it refused by.
 func (e *env) clusterFirstKey(args []string) error {
@@ -69,7 +70,7 @@ func (e *env) clusterFirstKey(args []string) error {
 func firstKeyWrite(cluster string, in apitypes.FirstKeyInput, rp *client.Repeat) *client.Write {
 	body, _ := json.Marshal(in)
 	return &client.Write{Method: http.MethodPost, Path: "/clusters/" + url.PathEscape(cluster) + "/first-keys", Body: body,
-		HumanOnly: true, Repeat: rp, Once: true, Check: "act list"}
+		Repeat: rp, Once: true, Check: "act list"}
 }
 
 // firstKeyDocument is the text to send: the file name's content, or for a talosconfig its one context.

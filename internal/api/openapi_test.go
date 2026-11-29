@@ -69,7 +69,7 @@ func tableFacts(t *testing.T) map[string]routeFacts {
 		if _, dup := out[k]; dup {
 			t.Fatalf("the route table serves %s twice", k)
 		}
-		f := routeFacts{permission: string(rt.permission), humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
+		f := routeFacts{permission: permissionList(rt), humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
 			recoveryStartOnly: rt.pattern == entryPattern, key: rt.mutating(), ifMatchHeader: rt.ifMatch, expectedEpoch: rt.mutating(),
 			query: slices.Sorted(slices.Values(rt.query)), requiredQuery: slices.Sorted(slices.Values(rt.requiredQuery))}
 		for _, r := range rt.roles {
@@ -174,8 +174,20 @@ func describedFacts(doc map[string]any) (map[string]routeFacts, []string) {
 			case nil:
 			case string:
 				f.permission = v
+			case []any:
+				// A list is the permissions of which a service needs any one: two or more names.
+				names := make([]string, 0, len(v))
+				for _, n := range v {
+					if s, ok := n.(string); ok {
+						names = append(names, s)
+					}
+				}
+				if len(names) != len(v) || len(v) < 2 {
+					bad = append(bad, fmt.Sprintf("%s: %s is %v, not a list of two or more names", k, xPermission, v))
+				}
+				f.permission = strings.Join(names, ",")
 			default:
-				bad = append(bad, fmt.Sprintf("%s: %s is %v, not a string", k, xPermission, v))
+				bad = append(bad, fmt.Sprintf("%s: %s is %v, not a name or a list of names", k, xPermission, v))
 			}
 			for name, dst := range map[string]*bool{xHumanOnly: &f.humanOnly, xServiceOnly: &f.serviceOnly, xIfMatch: &f.ifMatch, xNormalStartOnly: &f.normalStartOnly,
 				xRecoveryStartOnly: &f.recoveryStartOnly} {

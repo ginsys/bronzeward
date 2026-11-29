@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/auth"
@@ -13,10 +14,11 @@ import (
 // permission. A permission never stands in for a role.
 
 func TestAuthorizePermission(t *testing.T) {
-	newRoute := func(humanOnly bool, permission auth.Permission) *route {
+	newRoute := func(humanOnly bool, permissions ...auth.Permission) *route {
 		return &route{method: http.MethodPost, pattern: "/x", roles: []auth.Role{auth.Author, auth.Publisher},
-			humanOnly: humanOnly, permission: permission}
+			humanOnly: humanOnly, permissions: slices.DeleteFunc(permissions, func(p auth.Permission) bool { return p == "" })}
 	}
+	either := func() *route { return newRoute(false, auth.FirstKey, auth.KeyReplacement) }
 	human := func(roles ...auth.Role) auth.Principal { return auth.Principal{Kind: auth.Human, Roles: roles} }
 	service := func(roles []auth.Role, permissions ...auth.Permission) auth.Principal {
 		return auth.Principal{Kind: auth.Service, Roles: roles, Permissions: permissions}
@@ -42,6 +44,10 @@ func TestAuthorizePermission(t *testing.T) {
 			auth.Principal{Kind: auth.Human, Roles: []auth.Role{auth.Viewer}, Permissions: []auth.Permission{auth.Inventory}}, ""},
 		{"a human-only route refuses a service with the role and the permission", newRoute(true, auth.Inventory), service([]auth.Role{auth.Author}, auth.Inventory), ""},
 		{"a human-only route admits a human", newRoute(true, auth.Inventory), human(auth.Author), auth.Author},
+		{"the first of two permissions", either(), service([]auth.Role{auth.Author}, auth.FirstKey), auth.Author},
+		{"the second of two permissions", either(), service([]auth.Role{auth.Author}, auth.KeyReplacement), auth.Author},
+		{"neither of two permissions", either(), service([]auth.Role{auth.Author}, auth.Inventory), ""},
+		{"both of two permissions and no role", either(), service([]auth.Role{auth.Viewer}, auth.FirstKey, auth.KeyReplacement), ""},
 	} {
 		q := &request{route: c.rt, principal: c.p}
 		ref := authorize(q)
@@ -59,6 +65,11 @@ func TestAuthorizePermission(t *testing.T) {
 	if ref == nil || ref.extra["permission"] != auth.Inventory || fmt.Sprint(ref.extra["roles"]) != fmt.Sprint(q.route.roles) {
 		t.Fatalf("refusal members %v", ref)
 	}
+	// Where any one of two would do, the refusal names both, in `permissions`.
+	q = &request{route: either(), principal: service([]auth.Role{auth.Author})}
+	if ref = authorize(q); ref == nil || ref.extra["permission"] != nil || fmt.Sprint(ref.extra["permissions"]) != "[first-key key-replacement]" {
+		t.Fatalf("refusal members for either of two %v", ref)
+	}
 	// A refusal for a missing role does not say the permission was the trouble.
 	q = &request{route: newRoute(false, auth.Inventory), principal: service([]auth.Role{auth.Viewer}, auth.Inventory)}
 	if ref = authorize(q); ref == nil || ref.extra["permission"] != nil {
@@ -72,7 +83,7 @@ func TestAuthorizePermission(t *testing.T) {
 func TestPermissionRouteOverHTTP(t *testing.T) {
 	rt := testRoute(nil)
 	rt.roles = []auth.Role{auth.Author}
-	rt.permission = auth.Inventory
+	rt.permissions = []auth.Permission{auth.Inventory}
 	e := newEnv(t, options{extra: []*route{rt}})
 	store := auth.NewStore(e.db, e.cfg)
 	token := func(name string, roles []auth.Role, permissions []auth.Permission) string {
@@ -119,6 +130,6 @@ func TestPermissionRouteOverHTTP(t *testing.T) {
 	}
 }
 
-// Part A built the mechanism and opened no route, and a guard here said so. Part B names the
-// permission on the five inventory routes: TestPermissionRoutesAreTheInventoryFive
-// (inventory_permission_test.go) states the set that now names one.
+// Part A built the mechanism and opened no route, and a guard here said so. Parts B and C name
+// permissions on routes: TestPermissionRoutesAndTheirPermissions (inventory_permission_test.go)
+// states which route names which.

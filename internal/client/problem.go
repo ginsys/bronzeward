@@ -61,6 +61,14 @@ func (p *Problem) Error() string {
 		if perm, ok := p.Doc["permission"].(string); ok {
 			s += "\nThis credential lacks the permission " + printable(perm) + " this route needs."
 		}
+		// A route that any one of several permissions opens names them in `permissions`.
+		if perms, ok := p.Doc["permissions"].([]any); ok && len(perms) > 0 {
+			names := make([]string, len(perms))
+			for i, perm := range perms {
+				names[i] = printable(fmt.Sprint(perm))
+			}
+			s += "\nThis credential lacks the permissions this route needs: any one of " + strings.Join(names, ", ") + "."
+		}
 		if p.Subject != "" {
 			s += " You are signed in as " + printable(p.Subject) + "."
 		}
