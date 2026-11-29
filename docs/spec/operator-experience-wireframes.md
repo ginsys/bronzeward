@@ -121,7 +121,8 @@ then **Machines**: the count of machines and, per state badge above, how many ca
 can carry several), with one row per machine (machine, endpoint, node, state), or "No machines
 recorded in this cluster."; then **Open drafts**: one row per open draft of the cluster (draft,
 title, revision), or "No open draft in this cluster." No wireframe draws it; the states of
-[W11](#w11-empty-withheld-error-and-offline-states) apply to each of its two reads.
+[W11](#w11-empty-withheld-error-and-offline-states) apply to each of its two reads. **Proposed:** it
+also links **Standing approval rules** ([W12](#w12-standing-approval-rules)).
 
 ## W3. Machine detail
 
@@ -579,7 +580,9 @@ Records the machine's current configuration as applied" and the `pendingConverge
 revert shows "(•) Overwrites the drifted configuration, which no reviewer has seen"; approved
 shows the approval with its recorded self-approval reasons,
 [Revoke approval] and "Revoking after the controller commits does not stop an attempt already
-recorded"; expired, cancelled and revoked are terminal badges with their reason.
+recorded"; expired, cancelled and revoked are terminal badges with their reason. **Proposed:** where a
+standing rule approved the plan, the word "rule" in "approved by rule …, written by …" links to the
+rule's page ([W12](#w12-standing-approval-rules)).
 
 ## W8. Operation timeline
 
@@ -752,3 +755,89 @@ Not accepted: Not accepted by this installation. Sign in again. [Sign in again] 
 
 Every state text is announced as a status message without moving focus, and every badge has
 its text in the accessible name ([§13](operator-experience.md#13-usability-and-accessibility-acceptance)).
+
+## W12. Standing approval rules
+
+**Proposed** ([journeys §5.10](operator-experience.md#510-standing-approval-rules); no page exists
+yet). Desktop width. Shown signed in as ops-ben (approver); identifiers are secondary.
+
+The list, `/clusters/{id}/rules`:
+
+```text
+Standing approval rules · cluster lab-a                                      [Write a rule]  (approver, human)
+A rule approves a fitting plan as it is made, with no person looking at it. The apply page and "Adopt these
+machines" never use one.  ← lab-a                                                        State: all ▾
++---------------------+----------------------+--------------------+-----------------------------+----------------+----------------+----------------------------+
+| State               | Plan kind            | Machines           | Approved content            | Author         | Expires        | End                        |
++---------------------+----------------------+--------------------+-----------------------------+----------------+----------------+----------------------------+
+| (•) Active          | Apply without reboot | worker-1, worker-2 | worker-base, ntp, labels  ▸ | Ben Okafor     | 7 Dec 00:12    | —                          |
+| (•) Revoked         | Adopt a machine      | every worker       | worker-base, ntp          ▸ | Ben Okafor     | 12 Dec 09:00   | by Anna Example, 29 Nov    |
+| (•) Expired         | Apply without reboot | worker-1           | labels                    ▸ | Anna Example   | 20 Nov 17:30   | expired 20 Nov             |
+| (•) Earlier epoch   | Apply without reboot | every worker       | ntp                       ▸ | Anna Example   | 2 Dec 11:00    | before recovery: write new |
++---------------------+----------------------+--------------------+-----------------------------+----------------+----------------+----------------------------+
+Showing 4 of 4. Empty: "No standing approval rule for this cluster. Every plan waits for a person." [Write a rule]
+```
+
+▸ opens the rule's page. A person without `approver` sees `[Write a rule]~ needs approver`; on a
+recovery-start server, `[Write a rule]~` with the reason of
+[§5.10](operator-experience.md#refusals).
+
+The form, `/clusters/{id}/rules/new`:
+
+```text
+Write a standing approval rule · cluster lab-a                                                  ← Rules
+Choose what may be approved without you. Nothing is chosen at first except the release and the expiry.
++-- 1. Plan kind ---------------------------------------------------------------------------------------+
+|  ( ) Adopt a machine      (•) Apply without a reboot                                                  |
++-- 2. Machines ----------------------------------------------------------------------------------------+
+|  ( ) Every worker, one added later included       (•) These workers:                                  |
+|      [x] worker-1     [x] worker-2     [ ] worker-3                                                   |
+|  The role shown is that of each machine's newest import. The server judges it from the release when   |
+|  a plan is made. No rule fits a control plane machine's plan.                                         |
++-- 3. Content, from release ---------------------------------------------------------------------------+
+|  Release  [ published 29 Nov 14:02 by Ben Okafor, from draft "ntp servers" ▾ ]   (newest)            |
+|  Tick   Kind       Name           Scope    Saved                      Composed for                   |
+|  [x]    profile    worker-base    shared   20 Nov 09:12 Anna Example  worker-1, worker-2             |
+|  [x]      fragment ntp            shared   29 Nov 13:50 Ben Okafor    worker-1, worker-2  (pinned)   |
+|  [ ]    fragment   labels         cluster  28 Nov 08:01 Ben Okafor    worker-2                        |
+|  [Tick all that worker-1 composes] [Tick all that worker-2 composes] [Tick all listed]                |
+|  worker-1: this release composes only ticked revisions.                                               |
+|  worker-2: not ticked: labels (saved 28 Nov 08:01).                                                   |
++-- 4. Expiry and reason -------------------------------------------------------------------------------+
+|  Ends after [ 7 ] days (1 to 30): 7 Dec 2026 00:12 UTC                                                |
+|  Reason     [ NTP and labels, this week                                                             ] |
++-- 5. What this records -------------------------------------------------------------------------------+
+|  This records a standing approval rule written by you. Until 7 Dec 2026 00:12 UTC, a plan to apply   |
+|  without a reboot made for worker-1 or worker-2 of lab-a … (the whole text of journeys §5.10 step 8) |
+|                                                                        [Write rule]  (approver, human)|
++-------------------------------------------------------------------------------------------------------+
+```
+
+`[Write rule]~` while a choice is missing, with the reason ("tick at least one revision", "choose a
+machine", "write a reason").
+
+A rule's page, `/rules/{id}`:
+
+```text
+Standing approval rule · cluster lab-a   (•) Active — approves fitting plans until 7 Dec 00:12      ← Rules
++---------------------------------------------------------------------------------------------------+
+| Plan kind   Apply without a reboot              Machines   worker-1, worker-2                     |
+| Author      Ben Okafor (approver)               Written    30 Nov 2026 00:12 UTC                  |
+| Expires     7 Dec 2026 00:12 UTC                Reason     NTP and labels, this week              |
+| End         none                                Epoch      ep_r2l…                                |
++-- Approved content -------------------------------------------------------------------------------+
+| Kind       Name           Scope     Saved                                                         |
+| profile    worker-base    shared    20 Nov 09:12 by Anna Example                                  |
+| fragment   ntp            shared    29 Nov 13:50 by Ben Okafor                                    |
+| fragment   labels         cluster   28 Nov 08:01 by Ben Okafor                                    |
+| ▸ Identifiers                                                                                     |
++-- Revoke -----------------------------------------------------------------------------------------+
+| Reason  [                                                                                       ] |
+| This records the rule's end, by you. The rule approves no further plan, a plan it approved that   |
+| is not yet committed can no longer run, and a committed operation goes on.                        |
+|                                                               [Revoke rule]  (approver, human)    |
++---------------------------------------------------------------------------------------------------+
+```
+
+With an end recorded, **End** reads who, when and why, or "its author no longer holds approver", and
+the Revoke panel is absent.
