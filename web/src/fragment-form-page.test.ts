@@ -999,7 +999,7 @@ describe("the fragment editor as a form", () => {
     "  nodeLabels:",
     "    example.test/first: !bwref reg/twice",
     "    example.test/second: !bwref reg/twice",
-    "    example.test/cfg: '{\"k\": \"v\"}'",
+    '    example.test/cfg: "{\\"k\\": \\"v\\"}"',
     "  zzz:",
     "    inner: !bwref reg/in-other",
     "---",
@@ -1161,14 +1161,17 @@ describe("the fragment editor as a form", () => {
     expect(focused().contains(control("type"))).toBe(true);
   });
 
-  test("Go to field adds no path or reference name to an attribute or an id", async () => {
+  test("Go to field adds only its focus attributes to the fields, no path or name, and takes them away when the focus leaves", async () => {
     await refuse({ rule: "unknown-reference", reference: "reg/in-other" });
+    const attributes = () => [...form()!.querySelectorAll("*")].flatMap((el) => el.getAttributeNames().map((a) => `${el.tagName} ${a}=${el.getAttribute(a)}`));
+    const before = attributes();
     await goToField();
     expect(focused()).toBe(otherRow("machine/zzz"));
-    // The form's markup only: the references table below it has always named its controls by reference.
-    for (const el of [form()!, ...form()!.querySelectorAll("*")]) {
-      for (const a of el.getAttributeNames()) expect(el.getAttribute(a), `${el.tagName} ${a}`).not.toMatch(/doc\[|machine\/|reg\//);
-    }
+    const after = attributes();
+    expect(after.length).toBe(before.length + 2);
+    expect(after.filter((a) => !before.includes(a))).toEqual(["LI data-place=", "LI tabindex=-1"]);
+    await act(async () => void control("type").focus());
+    expect(attributes()).toEqual(before);
   });
 
   test("in the text view Go to field selects the place in the text, also after a change", async () => {
