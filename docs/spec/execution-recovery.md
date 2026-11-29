@@ -879,8 +879,10 @@ to that operation as a possible late landing (§6.1).
 **Content limits.** The timeline holds no plaintext configuration and no secret
 value; response text follows §3.5, and diffs are the compilation contract's
 redacted review data. The PoC deletes no timeline entry: application-controlled
-deletion of database records needs the reference graph of design §7.4, which
-the PoC does not build (design §7.8 item 1, derived). A restore erases every
+deletion of such a record needs the reference graph of design §7.4, which the
+PoC does not build (design §7.8 item 1, derived). The one row the PoC does
+delete, a library entry of an open draft, is the exception persistence and API
+§3 names. A restore erases every
 entry after its snapshot; §7 records the restore itself on a recovery timeline
 that the restored database cannot contain.
 

@@ -1682,9 +1682,10 @@ publication reaches those later reads.
 
 After the snapshot and before reading pinned values or compiling, the worker
 obtains one fresh `publication` observation per covered machine, in machine-id
-order. It uses the **executor** identity's normal latest Talos access read and
-read-only node client (§3.3). The compiler identity makes no access read and
-dials no node; its one read on the access path is the CA key at render (§3.3). This also applies to the first import -> publish -> adoption sequence;
+order. It uses the **executor** identity's normal Talos access, a certificate
+the signer signs from the key version the cluster's latest first-key act names,
+and the read-only node client (§3.3). The compiler identity makes no access
+read and dials no node; its one read on the access path is the CA key at render (§3.3). This also applies to the first import -> publish -> adoption sequence;
 no Applied baseline or prior observation is required.
 
 The start names the publish operation, its owner generation, controller, epoch
