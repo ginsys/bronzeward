@@ -903,6 +903,59 @@ const checkedAccess = `jsonb_build_object('access', jsonb_build_object('path', o
 	'version', o.access_version, 'created', o.access_created, 'serial', o.access_serial,
 	'notAfter', o.access_not_after))`
 
+// noUseTimeCheck is comparison 3's cause for a plan its controller recorded no use-time check for.
+const noUseTimeCheck = "no use-time check is recorded for this plan"
+
+// ER §3.2 comparison 3: a plan this controller recorded no use-time check for does not pass. At the
+// commitment that is no evidence: nothing is committed and no refusal entry is recorded, and the
+// controller's own check then commits it.
+func TestCommitmentRefusesNoUseTimeCheck(t *testing.T) {
+	t.Parallel()
+	for name, other := range map[string]bool{"none recorded": false, "only another controller's check": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ce := newCommitEnv(t, "")
+			ce.approveIt(t)
+			ce.evidence(t, ce.pid, func(s *evSeed) { s.unchecked = true })
+			if other {
+				ce.checked(t, ce.pid, "another")
+			}
+			_, err := ce.a.commitPlan(context.Background(), ce.pid)
+			ce.wantNoEvidence(t, err)
+			if !strings.Contains(err.Error(), noUseTimeCheck) {
+				t.Fatalf("got %v, want the cause %q", err, noUseTimeCheck)
+			}
+			ce.checked(t, ce.pid, ce.a.d.owner.ID)
+			if _, err := ce.a.commitPlan(context.Background(), ce.pid); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// ER §3.3 comparison 3: an attempt of a plan its controller recorded no use-time check for is
+// refused and sends nothing. The commitment needs a check, so the case removes it afterwards.
+func TestAttemptRefusesNoUseTimeCheck(t *testing.T) {
+	t.Parallel()
+	ae := &attemptEnv{commitEnv: newCommitEnv(t, "")}
+	ae.approveIt(t)
+	ae.obs = ae.evidence(t, ae.pid, func(s *evSeed) { s.unchecked = true })
+	ae.checked(t, ae.pid, ae.a.d.owner.ID)
+	r, err := ae.a.commitPlan(context.Background(), ae.pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ae.op = r.Operation
+	mustExec(t, ae.db, `ALTER TABLE machine_event DISABLE TRIGGER immutable_rows`)
+	mustExec(t, ae.db, `DELETE FROM machine_event WHERE kind = 'use-time-check'`)
+	mustExec(t, ae.db, `ALTER TABLE machine_event ENABLE TRIGGER immutable_rows`)
+	if n := count(t, ae.db, `SELECT count(*) FROM machine_event WHERE kind = 'use-time-check'`); n != 0 {
+		t.Fatalf("%d use-time checks remain", n)
+	}
+	_, err = ae.a.recordAttempt(context.Background(), ae.op, 1)
+	ae.wantAttemptRefused(t, err, "3", noUseTimeCheck, ae.obs, "committed", settled{"unresolved", "3", noUseTimeCheck})
+}
+
 // ER §3.3: an attempt whose use-time check is older than the plan's validity window at its time is
 // refused by comparison 3 and sends nothing.
 func TestAttemptRefusesAnExpiredUseTimeCheck(t *testing.T) {
@@ -1156,7 +1209,8 @@ func TestExecutorReclassifiesExpiredRetryEvidence(t *testing.T) {
 	a.startExecutor()
 	defer stopping(a, stop)
 	until(t, a, idle, "a retry held back by a sealed provider", func() bool {
-		return xe.entries(t, "use-time-check") > 0 && count(t, xe.db, `SELECT count(*) FROM operation_classification
+		// The seeded commitment's check, and one the loop recorded.
+		return xe.entries(t, "use-time-check") > 1 && count(t, xe.db, `SELECT count(*) FROM operation_classification
 			WHERE outcome = 'safe-to-retry'`) > 0
 	})
 	time.Sleep(2200 * time.Millisecond)
@@ -1191,7 +1245,8 @@ func TestExecutorRetryTakesNewEvidence(t *testing.T) {
 	a.startExecutor()
 	defer stopping(a, stop)
 	until(t, a, idle, "a retry held back by a sealed provider", func() bool {
-		return xe.entries(t, "use-time-check") > 0 && count(t, xe.db, `SELECT count(*) FROM operation_classification
+		// The seeded commitment's check, and one the loop recorded.
+		return xe.entries(t, "use-time-check") > 1 && count(t, xe.db, `SELECT count(*) FROM operation_classification
 			WHERE outcome = 'safe-to-retry'`) > 0
 	})
 	// The key is replaced while the provider is still sealed, and a pass ends before it unseals: a

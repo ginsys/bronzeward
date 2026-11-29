@@ -397,6 +397,7 @@ func (ae *attemptEnv) classified(t *testing.T) (*API, int64) {
 	if r.Outcome != "safe-to-retry" {
 		t.Fatalf("settled %+v", r)
 	}
+	ae.checked(t, ae.pid, next.d.owner.ID) // the check the new owner's retry records
 	return next, r.Revision
 }
 
