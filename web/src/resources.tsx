@@ -185,7 +185,7 @@ function DependencyName({ d }: { d: Pick<S["DependencyBody"], "id" | "object" | 
   return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`} id={d.id}>{dependencyName(d)}</Ref>;
 }
 const DEPENDENCIES: readonly Col<S["DependencyBody"]>[] = [
-  ["Dependency", (d) => <DependencyName d={d} />], ["Provider", (d) => safeName(d.provider)], ["Object", (d) => `${safeName(d.object)}, version ${d.version}`],
+  ["Dependency", (d) => <DependencyName d={d} />], ["Provider", (d) => safeName(d.provider)], ["Version", (d) => d.version],
   ["Class", klass], ["Observed from", (d) => when(d.observedFrom)],
 ];
 // An alert is a sentence: its dependency named once, as the dependency's own page is headed ("This dependency" on that
@@ -391,7 +391,7 @@ export const ImportBaseRows = ({ r }: { r: S["ImportBaseSummary"] }) => (
       ["Machine", <MachineById id={r.machine} />], ["Author", <Who id={r.author} />], ["Imported", when(r.createdAt)],
       ["Document size", `${r.documentBytes} bytes`], ["References", r.references], ["Embedded documents", r.embedded],
     ]} />
-    <p>The digests and reference names are not shown. The text is read on request. Any author may read an import read from a machine; an import of a file only the author who imported it and reviewed it may read.</p>
+    <p>No digest is shown. The configuration is read on request and shows the names of the references it holds. Any author may read an import read from a machine; an import of a file only the author who imported it and reviewed it may read.</p>
   </Panel>
 );
 

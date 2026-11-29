@@ -5,15 +5,18 @@
 // page's copy ends with the first key's write (onboard.ts).
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { components } from "./api/v1";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { useReads, Ref, Scroll, useSettled } from "./list.tsx";
+import { useList, useReads, Ref, Scroll, useSettled } from "./list.tsx";
 import { type Discovery, type Env, endpointNote, isAddress, type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence } from "./onboard.ts";
 import { RequestRef } from "./problems.tsx";
 import { Action, KEPT_PAGE, useGate, type Variant } from "./shell.tsx";
-import { MachineById, Named } from "./titles.tsx";
+import { ClusterLink, MachineById, Named } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
 import { useUnsaved, useWrites } from "./forms.tsx";
 import { CONNECT_A_CLUSTER, CONNECT_NOTE, CONNECT_STEP_ONE, CONNECT_STEP_TWO, CONNECT_THIS_CLUSTER } from "./words.ts";
+
+type Cluster = components["schemas"]["ClusterBody"];
 
 // The most a first key may be (the API's bound), so a larger file is refused before it is read.
 const MAX_FILE = 512 * 1024;
@@ -29,28 +32,42 @@ export const MemberRow = ({ m }: { m: Discovery["members"][number] }) => (
   <tr><td>{safeWord(m.hostname)}</td><td>{safeWord(m.role)}</td><td>{m.address}</td><td>{safeWord(m.platform)}</td><td>{m.answered ? "yes" : "no"}</td></tr>
 );
 
+// A Talos cluster ID as the server records it, in the standard base64 alphabet. A node of an older Talos reports the
+// URL-safe one, and a discovery answers it as reported (internal/clusterid).
+const recordedSpelling = (id: string) => id.replaceAll("-", "+").replaceAll("_", "/");
+
 // The second screen: what the read found, the Kubernetes endpoint, and the one press that records the cluster.
-export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; onSubmit: (e: FormEvent<HTMLFormElement>) => void }) => (
-  <Panel title={CONNECT_STEP_TWO}>
-    <p data-testid="onboard-found">
-      Talos {p.found.version}, contract {p.found.contract}, {p.found.members.length} {p.found.members.length === 1 ? "member" : "members"}, read at {p.found.endpoint}.
-      {!isAddress(p.endpoint) && ` The server resolved ${p.endpoint} to that address.`}
-      {!p.found.complete && " The read ended at its deadline: a member listed as not answering may be reachable."}
-    </p>
-    <Scroll label="Members">
-      <thead><tr><th>Hostname</th><th>Role</th><th>Address</th><th>Platform</th><th>Answered</th></tr></thead>
-      <tbody>
-        {p.found.members.map((m) => <MemberRow key={m.nodeId} m={m} />)}
-      </tbody>
-    </Scroll>
-    <form onSubmit={onSubmit} aria-label="Record the cluster">
-      <p>The cluster will be named <strong data-testid="onboard-name">{p.name}</strong> in Bronzeward.</p>
-      <p><label>Kubernetes endpoint: <input name="kube" required defaultValue={p.kube} autoComplete="off" /></label> https://host or https://host:port, the cluster's own where its control-plane members agree on one, else the first control-plane member's address</p>
-      <p>Pressing the button records the cluster and each member that answered, supplies the cluster's first key, and imports each machine into one draft.</p>
-      <p><Action label={CONNECT_THIS_CLUSTER} needs={["author"]} submit busy={busy} /></p>
-    </form>
-  </Panel>
-);
+export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; onSubmit: (e: FormEvent<HTMLFormElement>) => void }) => {
+  // Whether the cluster is recorded already (ginsys/bronzeward#1302). The list only changes the words: until it
+  // answers, or where it fails, the screen is the one for a new cluster, and the press's own lines say what it found.
+  const [clusters] = useList<Cluster>("/clusters", "", true);
+  const recorded = clusters.kind === "ok" ? clusters.data.items.find((c) => c.talosClusterId === recordedSpelling(p.found.clusterId)) : undefined;
+  return (
+    <Panel title={CONNECT_STEP_TWO}>
+      <p data-testid="onboard-found">
+        Talos {p.found.version}, contract {p.found.contract}, {p.found.members.length} {p.found.members.length === 1 ? "member" : "members"}, read at {p.found.endpoint}.
+        {!isAddress(p.endpoint) && ` The server resolved ${p.endpoint} to that address.`}
+        {!p.found.complete && " The read ended at its deadline: a member listed as not answering may be reachable."}
+      </p>
+      <Scroll label="Members">
+        <thead><tr><th>Hostname</th><th>Role</th><th>Address</th><th>Platform</th><th>Answered</th></tr></thead>
+        <tbody>
+          {p.found.members.map((m) => <MemberRow key={m.nodeId} m={m} />)}
+        </tbody>
+      </Scroll>
+      <form onSubmit={onSubmit} aria-label="Record the cluster">
+        {recorded === undefined
+          ? <p>The cluster will be named <strong data-testid="onboard-name">{p.name}</strong> in Bronzeward.</p>
+          : <p role="status" data-testid="onboard-recorded">This cluster is already recorded in Bronzeward: <ClusterLink id={recorded.id} />. The name <strong>{p.name}</strong> is not used, and neither is the Kubernetes endpoint below: the cluster keeps what is recorded.</p>}
+        <p><label>Kubernetes endpoint: <input name="kube" required defaultValue={p.kube} autoComplete="off" /></label> https://host or https://host:port, the cluster's own where its control-plane members agree on one, else the first control-plane member's address</p>
+        <p>{recorded === undefined
+          ? "Pressing the button records the cluster and each member that answered, supplies the cluster's first key, and imports each machine into one draft."
+          : "Pressing the button supplies the cluster's first key again, replacing any key stored before, records each member that answered and is not recorded yet, and imports each machine into one draft; an import already in that open draft is not made again."}</p>
+        <p><Action label={CONNECT_THIS_CLUSTER} needs={["author"]} submit busy={busy} /></p>
+      </form>
+    </Panel>
+  );
+};
 
 export function OnboardCluster() {
   const writes = useWrites()!;
