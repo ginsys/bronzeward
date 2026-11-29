@@ -804,11 +804,11 @@ Choose what may be approved without you. Nothing is chosen at first except the r
 |  worker-1: this release composes only ticked revisions.                                               |
 |  worker-2: not ticked: labels (saved 28 Nov 08:01).                                                   |
 +-- 4. Expiry and reason -------------------------------------------------------------------------------+
-|  Ends after [ 7 ] days (1 to 30): 7 Dec 2026 00:12 UTC                                                |
+|  Ends [ 7 ] days (1 to 30) after it is recorded: about 7 Dec 2026 00:12 UTC                           |
 |  Reason     [ NTP and labels, this week                                                             ] |
 +-- 5. What this records -------------------------------------------------------------------------------+
-|  This records a standing approval rule written by you. Until 7 Dec 2026 00:12 UTC, a plan to apply   |
-|  without a reboot made for worker-1 or worker-2 of lab-a … (the whole text of journeys §5.10 step 8) |
+|  This records a standing approval rule written by you. For 7 days from when it is recorded (until    |
+|  about 7 Dec 2026 00:12 UTC), a plan … (the whole text of journeys §5.10 step 8)                     |
 |                                                                        [Write rule]  (approver, human)|
 +-------------------------------------------------------------------------------------------------------+
 ```
@@ -833,8 +833,9 @@ Standing approval rule · cluster lab-a   (•) Active — approves fitting plan
 | ▸ Identifiers                                                                                     |
 +-- Revoke -----------------------------------------------------------------------------------------+
 | Reason  [                                                                                       ] |
-| This records the rule's end, by you. The rule approves no further plan, a plan it approved that   |
-| is not yet committed can no longer run, and a committed operation goes on.                        |
+| This records the rule's end, by you. The rule approves no further plan. A plan it approved since |
+| the last recovery and not yet committed can no longer run. A committed operation is not stopped,  |
+| and a plan a person approved after a recovery is not affected.                                    |
 |                                                               [Revoke rule]  (approver, human)    |
 +---------------------------------------------------------------------------------------------------+
 ```

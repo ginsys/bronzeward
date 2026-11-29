@@ -1789,16 +1789,17 @@ release and the expiry.
    conditions of a fit, and never keep the press off: a rule is also written for later releases. The
    press is off with its reason while no revision or more than 256 are ticked. Not taken: everything
    ticked at first, which approves content nobody chose.
-6. **Expiry**: 1 to 30 days, 7 by default, shown with the date and time it ends. `--expires-in` takes a
-   duration as `plan create` does, `168h` by default and at most `720h`. Not taken: 30 days as the
-   default.
+6. **Expiry**: 1 to 30 days, 7 by default. The request sends a duration, and the server counts it from
+   the time it records the rule, so before the write the end is shown as that duration with an
+   estimated date, and after it as the `expiresAt` the answer gives. `--expires-in` takes a duration as
+   `plan create` does, `168h` by default and at most `720h`. Not taken: 30 days as the default.
 7. **Reason**: required.
 8. **Confirmation**: one sentence group above one button, **Write rule**, or before one question, built
    from the choices:
 
-   > This records a standing approval rule written by you. Until 7 Dec 2026 00:12 UTC, a plan to apply
-   > without a reboot made for worker-1 or worker-2 of lab-a, by anyone who can make one, is approved as
-   > it is made, with no person looking at it, when its release composes at least one profile or fragment
+   > This records a standing approval rule written by you. For 7 days from when it is recorded (until
+   > about 7 Dec 2026 00:12 UTC), a plan to apply without a reboot made for worker-1 or worker-2 of
+   > lab-a, by anyone who can make one, is approved as it is made, with no person looking at it, when its release composes at least one profile or fragment
    > revision for that machine, every one it composes is among the 3 chosen here, and it keeps the
    > machine's applied import. The controller then sends it when its gates allow. The imported
    > configuration and the hostname filled from the machine's name are not part of the list, and a release
@@ -1836,11 +1837,12 @@ bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--
 
 `--composed-by` takes everything the release composes for those machines, profile pins included; `all`
 means every machine of the release that reads `worker` (a machine named `all` is given by its ID).
-`--profile` and `--fragment` take a name, resolved to the revision the release composes under it for
-the chosen machines, or a revision's identifier. `--profile` does not add the profile's pins. A name
-that stands for two revisions there is refused with both, when each was saved and its identifier. Where
-every revision is given by identifier, no release is read, no machine's coverage is shown and
-`--release` is a usage error.
+`--profile` and `--fragment` take a name, the usual form, resolved to the revision the release
+composes under it for the chosen machines. `--profile` does not add the profile's pins. A name that
+stands for two revisions there is refused with both, when each was saved and its identifier. Either
+flag also takes a revision's identifier, for exactly two uses: to choose between the two revisions of
+such a name, and to repeat a write exactly. Where every revision is given by identifier, no release is
+read, no machine's coverage is shown and `--release` is a usage error.
 
 ```text
 $ bronzewardctl rule create --cluster lab-a --operation apply-config --machine worker-1,worker-2 \
@@ -1893,9 +1895,10 @@ the cluster's name. `rule show <rule>` prints the rule's page as labelled lines.
 #### Revoking a rule
 
 A rule's page offers **Revoke rule** while no end is recorded, whatever its state: a required reason,
-the sentence "This records the rule's end, by you. The rule approves no further plan, a plan it
-approved that is not yet committed can no longer run, and a committed operation goes on.", and one
-press. With an end recorded it shows the end and offers nothing.
+the sentence "This records the rule's end, by you. The rule approves no further plan. A plan it
+approved since the last recovery and not yet committed can no longer run. A committed operation is not
+stopped, and a plan a person approved after a recovery is not affected.", and one press. With an end
+recorded it shows the end and offers nothing.
 
 `bronzewardctl rule revoke <rule> --reason <text>` shows the rule and the same sentence and asks
 `Revoke it? [y/N]`, on the terms of `rule create`'s question. Not taken: sending at once, as
