@@ -1774,10 +1774,14 @@ describe("a plain !bwref value that goes on to the next line", () => {
     // limit sits about 4 times above the highest linear ratio and 3 to 5 times below a quadratic one.
     //
     // Three things keep the ratio steady on a noisy runner. The small draft is read first, three times,
-    // and its best time counts, which also warms the code. A slow reading of the full draft is read
-    // again, up to three times in all, and its best time counts. A full draft that takes less than
-    // `floorMs` (100 ms) passes without a ratio, because the timer cannot tell a ratio at that speed
-    // from noise, and a quadratic scan does not read these drafts that fast: it takes seconds on each.
+    // and its best time counts, which also warms the code. A ratio at or over the limit is then checked
+    // again, because on a loaded machine a short reading can run undisturbed while the long one of the
+    // full draft is interrupted over and over. Up to three pairs are read: `GROWTH_GAP` reads of the small
+    // draft timed as one (as long as one read of the full draft, for a linear scan), and beside it a
+    // reading of the full draft (the first pair takes the one already read). The check fails only when
+    // every pair is at or over the limit. A full draft that takes less than `floorMs` (100 ms) passes
+    // without a ratio, because the timer cannot tell a ratio at that speed from noise, and a quadratic
+    // scan does not read these drafts that fast: it takes seconds on each.
     //
     // KNOWN LIMIT: a scan that is slower by a constant factor, 10 times for example, is not found. Its
     // time differs by only 1.1 times from that of a runner that is 9 times slower, which is less than
@@ -1801,18 +1805,27 @@ describe("a plain !bwref value that goes on to the next line", () => {
       };
       const small = build(Math.max(1, Math.round(size / GROWTH_GAP)));
       const big = build(size);
+      // The time of one read of the small draft, taken from `GROWTH_GAP` reads under one start and stop.
+      const batched = () => {
+        const start = now();
+        for (let i = 0; i < GROWTH_GAP; i++) scan(small);
+        return (now() - start) / GROWTH_GAP;
+      };
       let smallMs = Infinity;
       for (let i = 0; i < 3; i++) smallMs = Math.min(smallMs, timed(small).ms);
       const first = timed(big);
-      let bigMs = first.ms;
-      const ratio = (ms: number) => ms / big.length / (smallMs / small.length);
-      for (let again = 1; again < 3 && bigMs >= floorMs && ratio(bigMs) >= GROWTH_LIMIT; again++) {
-        bigMs = Math.min(bigMs, timed(big).ms);
+      type Pair = { bigMs: number; smallMs: number };
+      const ratio = (pair: Pair) => pair.bigMs / big.length / (pair.smallMs / small.length);
+      const passes = (pair: Pair) => pair.bigMs < floorMs || ratio(pair) < GROWTH_LIMIT;
+      let read: Pair = { bigMs: first.ms, smallMs };
+      for (let i = 0; i < 3 && !passes(read); i++) {
+        const next = { smallMs: batched(), bigMs: i === 0 ? first.ms : timed(big).ms };
+        if (i === 0 || passes(next) || ratio(next) < ratio(read)) read = next;
       }
-      if (bigMs >= floorMs) {
+      if (read.bigMs >= floorMs) {
         expect(
-          ratio(bigMs),
-          `${bigMs.toFixed(1)} ms for ${big.length} characters against ${smallMs.toFixed(1)} ms for ${small.length}`,
+          ratio(read),
+          `${read.bigMs.toFixed(1)} ms for ${big.length} characters against ${read.smallMs.toFixed(1)} ms for ${small.length}`,
         ).toBeLessThan(GROWTH_LIMIT);
       }
       return first.found;
@@ -1855,6 +1868,27 @@ describe("a plain !bwref value that goes on to the next line", () => {
       const slow = standIn((length) => 10 * length);
       expect(() => growth(linear.scan, 20000, (n) => "x".repeat(n), 0, linear.now)).not.toThrow();
       expect(() => growth(slow.scan, 20000, (n) => "x".repeat(n), 0, slow.now)).not.toThrow();
+    });
+    // A stand-in on a shared machine: after every 1,000 ticks of its own work the others run for 15,000.
+    // A reading shorter than 1,000 ticks can miss every such wait, and a long one cannot.
+    const shared = (work: (length: number) => number) => {
+      let done = 0;
+      return {
+        now: () => done + Math.floor(done / 1000) * 15000,
+        scan: (text: string) => {
+          done += work(text.length);
+        },
+      };
+    };
+    test("the check passes a linear stand-in on a shared machine", () => {
+      const linear = shared((length) => length);
+      expect(() => growth(linear.scan, 20000, (n) => "x".repeat(n), 0, linear.now)).not.toThrow();
+    });
+    test("the check fails a quadratic stand-in on a shared machine", () => {
+      const quadratic = shared((length) => length * length);
+      expect(() => growth(quadratic.scan, 20000, (n) => "x".repeat(n), 0, quadratic.now)).toThrow(
+        /ms for 20000 characters/,
+      );
     });
 
     // A draft of 30,000 entries with a tag alone on its line: the scan back from the tag stops at the key
