@@ -188,30 +188,93 @@ beside it.
 
 ```text
 Drafts and releases › Draft drf_8kdq…z6pa "worker labels"   open, revision 6   cluster cl_9fd… (lab-a)
-+------------------------------+------------------------------------------------------------+
-| Entries                      | Fragment worker-labels   layer: role ▾                      |
-|  import base  mch_b3c… ibr_… |  changed: base frv_1ab… (unsaved)                            |
-|  fragment worker-labels  *   | +--------------------------------------------------------+ |
-|  fragment cluster-base       | | machine:                                               | |
-|  profile  workers            | |   registries: …                                        | |
-|  assignment mch_b3c…         | |       password: !bwref registry/example-pass  [ref]    | |
-| [Add fragment] [Add profile] | | ---                                                    | |
-|                              | | apiVersion: v1alpha1                                   | |
-|                              | | kind: KubeNodeConfig                                   | |
-|                              | | labels:                                                | |
-|                              | |   team: storage                                        | |
-|                              | +--------------------------------------------------------+ |
-|                              | References in this document                                |
-|                              |  registry/example-pass   string   version 1   declared     |
-|                              | [Save]  [Revert to base]                                   |
-+------------------------------+------------------------------------------------------------+
-| Not rendered yet. A machine's configuration exists only after publication (gap G5).       |
-| [Publish] (publisher)        [Discard draft] (author)                                     |
-+-------------------------------------------------------------------------------------------+
++------------------------------+----------------------------------------------------------------------------+
+| Entries                      | Fragment worker-labels                                                     |
+|  import base  mch_b3c… ibr_… | Layer: role ▾   changed: base frv_1ab… (unsaved)                           |
+|  fragment worker-labels  *   | [Edit as text]                                                             |
+|  fragment cluster-base       | Fields the console lists as secret take a reference. The list does not     |
+|  profile  workers            | find every secret: mark any other value that is one.                       |
+|  assignment mch_b3c…         |                                                                            |
+| [Add fragment] [Add profile] | Document 1: v1alpha1 configuration                                         |
+|                              |  The list does not cover every field of this kind of document.             |
+|                              |  machine                                                                   |
+|                              |   type      [worker ▾]  [Mark as secret]                                   |
+|                              |   token     Reference cluster/example-token                                |
+|                              |             Reference for token                                            |
+|                              |               Name a secret this cluster already holds. A new              |
+|                              |               secret value is not entered here: write it in the text       |
+|                              |               editor and mark it.                                          |
+|                              |               Reference name [cluster/example-token]                       |
+|                              |               Kind [string ▾]  Version [1]  Encoding [none ▾]              |
+|                              |               [Use this reference]                                         |
+|                              |   certSANs  [node-a.example.com] [Mark as secret]                          |
+|                              |               [Move up]~ [Move down] [Remove]                              |
+|                              |             [192.0.2.10] [Mark as secret]                                  |
+|                              |               [Move up] [Move down]~ [Remove]                              |
+|                              |             ▸ Add a row to certSANs                                        |
+|                              |   ▸ Add a setting to machine                                               |
+|                              |  ▸ Add a setting to document 1                                             |
+|                              |  Other settings (edited as text)                                           |
+|                              |   machine/sysctls                                                          |
+|                              |       sysctls:                                                             |
+|                              |         vm.max_map_count: "262144"                                         |
+|                              |   machine/registries                                                       |
+|                              |       Not shown: it holds a secret or a marked value. Edit it as text.     |
+|                              |                                                                            |
+|                              | Document 2: KubeNodeConfig                                                 |
+|                              |  apiVersion  v1alpha1                                                      |
+|                              |  kind        KubeNodeConfig                                                |
+|                              |  labels      team  [storage] [Mark as secret] [Remove]                     |
+|                              |              ▸ Add a key to labels                                         |
+|                              |  ▸ Add a setting to document 2                                             |
+|                              |                                                                            |
+|                              | Marks, one path per line  [                              ]                 |
+|                              | References in this document                                                |
+|                              |  Reference               Kind      Version  Encoding  State                |
+|                              |  cluster/example-token   string ▾  [1]      none ▾    declared [Undeclare] |
+|                              |  registry/example-pass   string ▾  [1]      none ▾    declared [Undeclare] |
+|                              | Embedded documents   None.   [Add embedded document]                       |
+|                              | Text values not marked as secret                                           |
+|                              |  Save stores these 5 text values as written unless you mark them.          |
+|                              |  Numbers and yes or no values are not listed. The page's list of           |
+|                              |  secret fields does not find every secret.                                 |
+|                              |   doc[0]/machine/type                       [Mark as secret]               |
+|                              |   doc[0]/machine/certSANs/0                 [Mark as secret]               |
+|                              |   doc[0]/machine/certSANs/1                 [Mark as secret]               |
+|                              |   doc[0]/machine/sysctls/vm.max_map_count   [Mark as secret]               |
+|                              |   doc[1]/labels/team                        [Mark as secret]               |
+|                              | [Save]  [Revert to base]  [Remove]                      (author)           |
+|                              | After a refused Save that names a reference or a path:                     |
+|                              |   the refusal   [Go to field]                                              |
++------------------------------+----------------------------------------------------------------------------+
+| Not rendered yet. A machine's configuration exists only after publication (gap G5).                       |
+| [Publish] (publisher)        [Discard draft] (author)                                                     |
++-----------------------------------------------------------------------------------------------------------+
 ```
 
 The wireframe shows what the draft page holds. Where each part sits (Publish this draft in the page header, Add fragment in the
 Entries panel, Discard draft alone in the last panel) is drawn by the [console layout design](../design/console-layout.md).
+
+Fragment entry: the layer, and the document as fields or as text. The drawing shows the fields. Where the draft's
+cluster has a Talos schema and a list of secret fields, and the text parses and holds settings, the entry opens as
+fields; otherwise it shows the text with one sentence that says why. [Edit as text] and [Edit as fields] switch
+between two views of one held text, so an unsaved edit survives the switch. Each document shows the settings its
+text sets, in groups, each with the schema's description. A single field is a control. A list is rows with
+[Move up], [Move down] and [Remove], and the focus stays on a moved row. A map is rows of key and value with
+[Remove], and a key is not renamed. An add control under a document, object, list or map adds one setting, row or
+key. A field the console lists as secret shows no value box and no value: it takes the name of a secret the cluster
+already holds, with its kind, version and encoding. [Mark as secret] on a single field or row adds its path to the
+marks, and a marked field shows no value either. A shared fragment offers neither the reference control nor
+[Mark as secret]. What the fields cannot show is under Other settings or stays in the text, and an Other settings row
+that holds a listed or marked value prints no line. The marks, the references, the embedded documents and the list
+of unmarked text values above [Save] show in both views. A mark follows its row through a move or a removal in the
+fields; a mark whose row was removed, or that the page cannot place, waits under the marks, and [Save] sends nothing
+until each is decided. After a refused [Save] that names a reference or a place in the text, [Go to field] moves, in
+the fields, to the field or the Other settings row, and opens the text with the place selected where the fields have
+none; in the text it selects the place.
+[Configuration editing §4](configuration-editing.md#4-the-editing-model) says what the fields write, what stays text
+and when a changed text moves nothing. Where the text below speaks of the editor's text, it is that one held text in
+either view. A conflict shows Their text beside Your text, as text.
 
 Profile entry: an ordered list of fragment revisions with [Move up], [Move down] and [Remove from
 list] buttons per row, operable by keyboard. After a move, the focus stays on the moved row. The

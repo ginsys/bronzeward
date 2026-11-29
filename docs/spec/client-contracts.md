@@ -2779,23 +2779,23 @@ Sources follow each item.
    offer the action to any `author` and show the server's refusal in words, as the table of §8.2 says it.
    Beside the opened text the page says that a value found there that should be hidden cannot be
    marked on this import, links the page where the machine is imported again (where Marks is
-   filled in), and says the copy read stays stored as it is. (Built: `web/src/claim.tsx:141-142`,
-   `:207-208` through `web/src/request.ts:390`; the read-only element, `web/src/claim.tsx:257`; the
-   discard, `web/src/claim.tsx:116-122`, `:172`, `:222`; the action for any `author` and the refusal in
-   words, `web/src/claim.tsx:190`, `:195`, `:235`, `:240`; the note and the link, `web/src/claim.tsx:258-259`,
+   filled in), and says the copy read stays stored as it is. (Built: `web/src/claim.tsx:147-148`,
+   `:213-214` through `web/src/request.ts:390`; the read-only element, `web/src/claim.tsx:286`; the
+   discard, `web/src/claim.tsx:123-129`, `:178`, `:233`; the action for any `author` and the refusal in
+   words, `web/src/claim.tsx:196`, `:201`, `:246`, `:262`; the note and the link, `web/src/claim.tsx:288-289`,
    shown on the import base view and not on the review view, where the marks panel stands. The parsed fields:
    `web/src/config-tree.ts` builds them from the held text and the schema of the cluster's contract,
    `web/src/config-fields.tsx` draws them as text only with no value in an attribute, and
    `web/src/parsed-document.ts` holds them only while the text is held, so Close, `pagehide` and sign-out drop both.)
 2. Document and marks fields set `autocomplete="off"`, `spellcheck="false"`, `autocorrect="off"` and
    `autocapitalize="off"`, so browser spelling services do not receive their text (assumption S5).
-   (Built: `web/src/forms.tsx:93`, used by `web/src/imports.tsx:719`, `:733`,
-   `web/src/drafts.tsx:935-936`, `:967-968`, `web/src/marks.tsx:103` and `web/src/claim.tsx:257`.)
+   (Built: `web/src/forms.tsx:93`, used by `web/src/imports.tsx:723`, `:737`,
+   `web/src/drafts.tsx:1160-1161`, `:1202`, `:1205`, `web/src/marks.tsx:107` and `web/src/claim.tsx:286`.)
 3. No draft of a document or of marks is kept between page loads. (Built: no `localStorage`,
    `indexedDB` or `caches.` in `web/src` outside tests; `sessionStorage` holds only the sign-in
-   state, `web/src/app.tsx:192`, `:213-214`.)
+   state, `web/src/app.tsx:192`, `:214-215`.)
 4. Browser extensions can read the page; the interface cannot prevent this and says so in its
-   documentation. (Built: the page says so, `web/src/claim.tsx:256`. **Proposed:** the documentation
+   documentation. (Built: the page says so, `web/src/claim.tsx:284`. **Proposed:** the documentation
    sentence: a search for `extension` in `docs/operator` finds none.)
 
 ### 11.5 Test artifacts
