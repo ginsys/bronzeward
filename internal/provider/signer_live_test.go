@@ -110,7 +110,20 @@ func TestLiveReadCAKeyVersion(t *testing.T) {
 	if k, err := signer.ReadCAKeyVersion(ctx, cl, 2); err != nil || k.Version().Version != 2 {
 		t.Fatalf("version 2 after version 1 was destroyed: %+v, %v", k.Version(), err)
 	}
-	t.Logf("version 1 read beside version 2; version 3, a deleted and a destroyed version 1 are ErrAbsent")
+
+	// A soft-deleted latest version (§3.4, a first-key supply over it): the latest read is absent,
+	// as for a path with no version, and the write at version 0 that follows is refused as a
+	// check-and-set refusal because the path has versions.
+	if status, body, err := b.Do(b.Admin(), http.MethodPost, "/v1/secret/delete/"+p, map[string]any{"versions": []int{2}}); err != nil || status/100 != 2 {
+		t.Fatalf("control: the soft delete of the latest version: status %d, %v: %s", status, err, body)
+	}
+	if _, err := signer.ReadCAKey(ctx, cl); !errors.Is(err, ErrAbsent) {
+		t.Fatalf("a soft-deleted latest version: %v, want ErrAbsent", err)
+	}
+	if _, err := signer.WriteCAKey(ctx, cl, first, 0); !errors.Is(err, ErrExists) {
+		t.Fatalf("a write at version 0 over a soft-deleted latest version: %v, want ErrExists", err)
+	}
+	t.Logf("version 1 read beside version 2; version 3, a deleted and a destroyed version 1 are ErrAbsent; over a deleted latest version the read is ErrAbsent and a version-0 write ErrExists")
 }
 
 func TestLiveSignerIdentity(t *testing.T) {
