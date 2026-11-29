@@ -48,6 +48,29 @@ func TestRuleOfForbiddenAndConflict(t *testing.T) {
 	}
 }
 
+// TestForbiddenNamesTheMissingPermission checks that a 403 for a credential that holds a role of the
+// route and lacks its permission says which permission, once, beside the roles; a refusal that names
+// none says nothing of a permission (persistence-api.md §10.3, ginsys/bronzeward#1223).
+func TestForbiddenNamesTheMissingPermission(t *testing.T) {
+	doc := func(extra map[string]any) *Problem {
+		d := map[string]any{"type": problemPrefix + "forbidden", "title": "BWSYNTH", "instance": "req_BWSYNTH", "roles": []any{"author"}}
+		for k, v := range extra {
+			d[k] = v
+		}
+		return &Problem{Status: 403, Doc: d}
+	}
+	got := doc(map[string]any{"permission": "inventory"}).Error()
+	if n := strings.Count(got, "This credential lacks the permission inventory this route needs."); n != 1 || !strings.Contains(got, "Needs one of the roles [author].") {
+		t.Errorf("refusal %q: want the roles line and the permission line once", got)
+	}
+	if got := doc(nil).Error(); strings.Contains(got, "permission") {
+		t.Errorf("a refusal that names no permission says %q", got)
+	}
+	if got := doc(map[string]any{"permission": "a\nb"}).Error(); !strings.Contains(got, `permission a\x0ab this route needs`) {
+		t.Errorf("a permission with a control character is not printed safely: %q", got)
+	}
+}
+
 // TestValidationRefusal checks that a validation refusal names the rule and the place in the body
 // the server gives, and nothing for a member it does not give.
 func TestValidationRefusal(t *testing.T) {

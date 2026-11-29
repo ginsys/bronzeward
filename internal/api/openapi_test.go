@@ -19,9 +19,11 @@ const descriptionPath = "../../api/openapi.yaml"
 // The extension fields an operation carries for the route table's facts that OpenAPI has no
 // field for.
 const (
-	xRoles           = "x-bronzeward-roles"
-	xHumanOnly       = "x-bronzeward-human-only"
-	xServiceOnly     = "x-bronzeward-service-only"
+	xRoles       = "x-bronzeward-roles"
+	xHumanOnly   = "x-bronzeward-human-only"
+	xServiceOnly = "x-bronzeward-service-only"
+	// xPermission names the permission a service needs beside a role of the route (§10.3.1).
+	xPermission      = "x-bronzeward-permission"
 	xIfMatch         = "x-bronzeward-if-match"
 	xNormalStartOnly = "x-bronzeward-normal-start-only"
 	// xRecoveryStartOnly marks the route a process started without the recovery-start flag
@@ -38,18 +40,19 @@ var operationMethods = []string{"get", "put", "post", "delete", "patch", "head",
 // If-Match, an optional Bronzeward-Expected-Epoch and a request body.
 type routeFacts struct {
 	roles                                                               []string
+	permission                                                          string // empty for a route that names none
 	humanOnly, serviceOnly, ifMatch, normalStartOnly, recoveryStartOnly bool
 	pathParams, query, requiredQuery                                    []string
 	key, ifMatchHeader, expectedEpoch, body                             bool
 }
 
 func (f routeFacts) String() string {
-	return fmt.Sprintf("roles %v, humanOnly %t, serviceOnly %t, ifMatch %t, normalStartOnly %t, recoveryStartOnly %t, path parameters %v, query %v, required query %v, Idempotency-Key %t, If-Match header %t, Bronzeward-Expected-Epoch %t, body %t",
-		f.roles, f.humanOnly, f.serviceOnly, f.ifMatch, f.normalStartOnly, f.recoveryStartOnly, f.pathParams, f.query, f.requiredQuery, f.key, f.ifMatchHeader, f.expectedEpoch, f.body)
+	return fmt.Sprintf("roles %v, permission %q, humanOnly %t, serviceOnly %t, ifMatch %t, normalStartOnly %t, recoveryStartOnly %t, path parameters %v, query %v, required query %v, Idempotency-Key %t, If-Match header %t, Bronzeward-Expected-Epoch %t, body %t",
+		f.roles, f.permission, f.humanOnly, f.serviceOnly, f.ifMatch, f.normalStartOnly, f.recoveryStartOnly, f.pathParams, f.query, f.requiredQuery, f.key, f.ifMatchHeader, f.expectedEpoch, f.body)
 }
 
 func (f routeFacts) equal(g routeFacts) bool {
-	return slices.Equal(f.roles, g.roles) && f.humanOnly == g.humanOnly && f.serviceOnly == g.serviceOnly && f.ifMatch == g.ifMatch &&
+	return slices.Equal(f.roles, g.roles) && f.permission == g.permission && f.humanOnly == g.humanOnly && f.serviceOnly == g.serviceOnly && f.ifMatch == g.ifMatch &&
 		f.normalStartOnly == g.normalStartOnly && f.recoveryStartOnly == g.recoveryStartOnly && slices.Equal(f.pathParams, g.pathParams) &&
 		slices.Equal(f.query, g.query) && slices.Equal(f.requiredQuery, g.requiredQuery) && f.key == g.key && f.ifMatchHeader == g.ifMatchHeader &&
 		f.expectedEpoch == g.expectedEpoch && f.body == g.body
@@ -66,7 +69,7 @@ func tableFacts(t *testing.T) map[string]routeFacts {
 		if _, dup := out[k]; dup {
 			t.Fatalf("the route table serves %s twice", k)
 		}
-		f := routeFacts{humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
+		f := routeFacts{permission: string(rt.permission), humanOnly: rt.humanOnly, serviceOnly: rt.serviceOnly, ifMatch: rt.ifMatch, normalStartOnly: rt.normalStartOnly,
 			recoveryStartOnly: rt.pattern == entryPattern, key: rt.mutating(), ifMatchHeader: rt.ifMatch, expectedEpoch: rt.mutating(),
 			query: slices.Sorted(slices.Values(rt.query)), requiredQuery: slices.Sorted(slices.Values(rt.requiredQuery))}
 		for _, r := range rt.roles {
@@ -166,6 +169,13 @@ func describedFacts(doc map[string]any) (map[string]routeFacts, []string) {
 					bad = append(bad, fmt.Sprintf("%s: role %v is not a string", k, r))
 				}
 				f.roles = append(f.roles, s)
+			}
+			switch v := op[xPermission].(type) {
+			case nil:
+			case string:
+				f.permission = v
+			default:
+				bad = append(bad, fmt.Sprintf("%s: %s is %v, not a string", k, xPermission, v))
 			}
 			for name, dst := range map[string]*bool{xHumanOnly: &f.humanOnly, xServiceOnly: &f.serviceOnly, xIfMatch: &f.ifMatch, xNormalStartOnly: &f.normalStartOnly,
 				xRecoveryStartOnly: &f.recoveryStartOnly} {
@@ -268,11 +278,14 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 		t.Fatalf("the description differs already: %v", d)
 	}
 	keys := slices.Sorted(maps.Keys(table))
-	var roles, humanOnly, serviceOnly, ifMatch, normalStartOnly, recoveryStartOnly string
+	var roles, permission, humanOnly, serviceOnly, ifMatch, normalStartOnly, recoveryStartOnly string
 	for _, k := range keys {
 		f := table[k]
 		if len(f.roles) > 1 && roles == "" {
 			roles = k
+		}
+		if f.permission != "" && permission == "" {
+			permission = k
 		}
 		if f.humanOnly && humanOnly == "" {
 			humanOnly = k
@@ -290,7 +303,7 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 			recoveryStartOnly = k
 		}
 	}
-	if roles == "" || humanOnly == "" || serviceOnly == "" || ifMatch == "" || normalStartOnly == "" || recoveryStartOnly == "" {
+	if roles == "" || permission == "" || humanOnly == "" || serviceOnly == "" || ifMatch == "" || normalStartOnly == "" || recoveryStartOnly == "" {
 		t.Fatal("the table has no route for one of the controls")
 	}
 	var params, body, read, filtered, unpaged string
@@ -338,6 +351,9 @@ func TestRouteTableDiffReportsEachDifference(t *testing.T) {
 		{"an operation the table does not serve", added, "described but not served: GET /not-served"},
 		{"a role dropped", edit(roles, func(f *routeFacts) { f.roles = f.roles[1:] }), roles + ":"},
 		{"roles reordered", edit(roles, func(f *routeFacts) { slices.Reverse(f.roles) }), roles + ":"},
+		{"permission cleared", edit(permission, func(f *routeFacts) { f.permission = "" }), permission + ":"},
+		{"permission changed", edit(permission, func(f *routeFacts) { f.permission = "first-key" }), permission + ":"},
+		{"permission set elsewhere", edit(read, func(f *routeFacts) { f.permission = "inventory" }), read + ":"},
 		{"humanOnly cleared", edit(humanOnly, func(f *routeFacts) { f.humanOnly = false }), humanOnly + ":"},
 		{"serviceOnly cleared", edit(serviceOnly, func(f *routeFacts) { f.serviceOnly = false }), serviceOnly + ":"},
 		{"serviceOnly set elsewhere", edit(read, func(f *routeFacts) { f.serviceOnly = true }), read + ":"},
