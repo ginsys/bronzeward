@@ -72,13 +72,6 @@ describe("the approval's other lines", () => {
     expect(overwrites(plan({ operation: "adopt", driftRecord: 4 }))).toBeUndefined();
   });
 
-  test("an approval by a standing rule names the rule and its author (client contracts §3.2)", () => {
-    const out = renderToStaticMarkup(h(ApprovedByRule, { rule: { id: `rul_${"r".repeat(26)}`, author: `idn_${"a".repeat(26)}` } }));
-    expect(out).toContain("Approved by rule ");
-    expect(out).toContain("written by ");
-    expect(out).toContain(`rul_${"r".repeat(26)}`);
-  });
-
   test("an adopt approval says nothing is sent; an apply-config approval says the plan is checked again", () => {
     expect(afterApproval(plan({ operation: "adopt" }))).toContain("without sending anything");
     expect(afterApproval(plan())).toContain("re-checks the plan at use time");
@@ -127,6 +120,13 @@ describe("the answers of the approval and the revocation (ginsys/bronzeward#358,
   const page = (n: ReactNode) => renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["approver"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
   const at = (markup: string, testid: string) => [...markup.matchAll(new RegExp(`<div[^>]*data-testid="${testid}"[^>]*>`, "g"))];
   const noop = () => {};
+
+  test("an approval by a standing rule names the rule and its author (client contracts §3.2)", () => {
+    const out = page(h(ApprovedByRule, { rule: { id: `rul_${"r".repeat(26)}`, author: `idn_${"a".repeat(26)}` } }));
+    expect(out).toContain("Approved by rule ");
+    expect(out).toContain("written by ");
+    expect(out).toContain(`rul_${"r".repeat(26)}`);
+  });
 
   test("in every plan state the approval's answer is one focusable wrapper, after the form where there is one, so the reread that replaces the form leaves it mounted", () => {
     for (const state of ["proposed", "approved", "committed", "revoked", "expired", "cancelled"]) {

@@ -242,7 +242,7 @@ describe("the shell", () => {
     // keepsPage keeps a page only for a server the client accepts: one at 23 is refused, one at 24 is not.
     expect(keepsPage(true, served(23), loading)).toBe(false);
     expect(keepsPage(true, served(24), loading)).toBe(true);
-    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 12 or later.");
+    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 24 or later.");
   });
 
   test("ginsys/bronzeward#517 H10: a page holding unsaved text stays shown while a new epoch's server and identity are read", () => {
