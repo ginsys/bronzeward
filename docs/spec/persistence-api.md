@@ -210,8 +210,11 @@ A record is **immutable** (insert-only) or **mutable** (updated in place under a
 revision, a fence or a row lock, §4). No record of either kind is deleted in the PoC: design
 §7.8 item 1 derives that no release, artifact, source revision or dependency
 record is deleted without a reference graph, and this contract extends that to
-every table **(choice §17.9)**. The only in-place clearing is compilation's: a
-claim's payload is set to `NULL` on release or abandonment.
+every table **(choice §17.9)**, with one exception: an adoption removal or
+detachment deletes the library entry of an open draft that introduced an
+adoption the cluster has no row for (§3.1.1, "One slot per name"). The only
+in-place clearing is compilation's: a claim's payload is set to `NULL` on
+release or abandonment.
 
 Immutable tables carry a trigger that refuses `UPDATE` and `DELETE`, with a test
 that the trigger fires **(choice §17.3)**. A source or import base revision's
@@ -381,10 +384,10 @@ its own adoption is what makes that safe.
 library entries (an edit or a removal), the adoption entries, the adoption
 removals and the detachments. The one written second replaces the first, as a
 repeated entry of one kind already does, records its own bases and meets its own
-refusals; a refused entry replaces nothing. No route drops an entry; a later entry
-replaces it. A replaced library edit leaves its immutable revision unpublished, as
-every replaced edit does. The later entry is validated against the published
-state and the copy only, by the table below, which is the one place that gives
+refusals; a refused entry replaces nothing. A later entry replaces the earlier
+one; one case, below, drops it instead. A replaced library edit leaves its
+immutable revision unpublished, as every replaced edit does. The later entry
+is validated against the published state and the copy only, by the table below, which is the one place that gives
 each entry's outcome. The states it reads: the cluster's adoption row as
 published (it holds a revision, or none: never adopted, removed, or only
 introduced by an entry of this draft); the library head as published (it holds
@@ -398,7 +401,14 @@ with no head row, which a library edit introduces. A later adoption removal or
 detachment then drops the entry that introduced the adoption (no removal is
 staged, a detachment stages the copy alone, and a dropped library edit is not
 published), and a later library removal of a name the draft introduced is
-accepted and publishes nothing. After a detachment that dropped such an entry, a
+accepted and publishes nothing. This drop deletes the entry's row, the one
+exception of §3. It happens only in an open draft, since a published or
+discarded draft refuses it, and every revision stays. The acts and idempotency
+records of the requests that wrote and dropped the entry stay too. The drop's
+act names its action (`draft.adoption.remove` or `draft.adoption.detach`) and
+the draft, a detachment's also the copy's revision, and its stored answer names
+the kind and name with a null revision for the adoption; neither names the
+revision the dropped entry held. After a detachment that dropped such an entry, a
 later adoption removal or detachment finds no row (`404`, nothing replaced).
 Over a removed adoption, a row with no revision, a staged re-adoption introduces
 none: a later adoption removal is `404` and the re-adoption stays, until another
@@ -715,8 +725,9 @@ They are held apart **(choice §17.29)**.
   persisted (design §7.1). `internal/talos/discover` stays a read-only package with its
   own dial and source guard, and the reader of the machine configuration and the
   apply path stay out of the CLI (client contracts, "Excluded").
-- **Who uses it.** The signer identity alone reads the CA key to sign, its latest
-  version, at use (the compiler's read, to render the key, is the next bullet). The ingestion identity, for a `source: machine` ingestion,
+- **Who uses it.** The signer identity alone reads the CA key to sign, at use:
+  the version the cluster's latest first-key act names, never "latest" (§3.4)
+  (the compiler's read, to render the key, is the next bullet). The ingestion identity, for a `source: machine` ingestion,
   and the executor identity, for its observations and dispatch (execution and
   recovery §3.1 item 2), each ask the signer for a certificate and record the
   access's identity, never a value: the CA key's path, version and
@@ -732,9 +743,10 @@ They are held apart **(choice §17.29)**.
   the key between them cannot change the credential the request carries, and a
   credential Talos refuses fails the observation before anything is committed.
   A retry gathers new evidence (execution and recovery §3.3), which obtains a
-  new certificate from the then-latest key version, and the retry's attempt
-  uses it: each certificate binds one evidence observation and the attempt made
-  on it, so a key replacement before a retry is picked up by that retry. An
+  new certificate from the key version the latest first-key act names by then,
+  and the retry's attempt uses it: each certificate binds one evidence
+  observation and the attempt made on it, so a key replacement recorded before
+  a retry is picked up by that retry. An
   attempt made again after its attempt transaction failed obtains a certificate
   again too, with a new serial, so comparison 3 (the evidence's certificate
   serial must be the attempt's) always refuses it and the operation is observed
@@ -813,20 +825,27 @@ They are held apart **(choice §17.29)**.
   a first key may arrive as (§3.4) is read once, for its own client certificate
   and CA certificate, and dials only the request's `endpoint`: its own endpoints
   are ignored. It is never a credential Bronzeward keeps.
-- **What is kept.** The CA key is in the memory of four kinds of process, each
-  while it uses it and none longer: the signer, while it signs and while it
-  makes the match check of an ingestion; the compiler, while it renders a
-  control plane configuration (§3.3); and the ingestion and the executor, in
-  the answer of an `os:admin` machine configuration read, which carries
-  `machine.ca.key` (above). It is stored in three places the application does
-  not hold in clear: the signer's path in the provider, the
+- **What is kept.** The code holds the CA key in memory in these places, in
+  each while it uses it and none longer: the signer, while it signs and while
+  it makes the match check of an ingestion; the compiler, while it renders a
+  control plane configuration (§3.3); the ingestion and the executor, in the answer of an
+  `os:admin` machine configuration read, which carries `machine.ca.key`
+  (above); a first-key supply, which holds the key it extracts from the
+  supplied document and reads the cluster's previous key whole, the latest
+  version, with the signer identity, to learn the version its check-and-set
+  write names (§3.4); and a discovery (§9.2), which extracts the key from the
+  supplied document and drops it with the request. It is stored in three places
+  the application does not hold in clear: the signer's path in the provider, the
   encrypted baseline of an imported configuration (compilation §2.3 step 8) and
   the rendered configuration and its encrypted artifact (compilation §11). The
   signed certificate and key live only in the memory of the process
   that obtained them, for the use they were signed for: an ingestion; one observation outside a
   dispatch's evidence-and-attempt pair (`drift`, `restoration`, `recovery`
   or `completion`, which may follow the last attempt); or an evidence
-  observation and the attempt made on it. It is discarded when that use ends
+  observation and the attempt made on it. A first-key supply's try at its
+  endpoint and a discovery's read of a cluster use certificates signed in the
+  same request from the supplied document's key, held in memory alone. A
+  certificate is discarded when that use ends
   or is abandoned, and no Talos connection outlives the certificate: it is
   closed at or before `NotAfter`; a retry obtains a certificate afresh (above).
   Neither the key nor the certificate is stored in the database, logged,
@@ -894,7 +913,9 @@ They are held apart **(choice §17.29)**.
   not used for it, because it can read the key; the ingestion, executor,
   compiler, metadata and orphan-report identities are not used either. The path
   is built from the cluster's id and no request names it (above). It answers
-  from the latest version alone, the one the signer's read at use would get. A
+  from the latest version alone, which is not always the one a signing reads:
+  signing reads the version the latest first-key act names (§3.4), and the two
+  differ where a later version has no act, which this answer does not report. A
   cluster that does not exist is `404 not-found`. For one that does:
   - `{"present": true, "version": <n>, "createdTime": "<t>"}`: the latest
     version is neither destroyed nor soft-deleted. `version` is the
@@ -911,9 +932,13 @@ They are held apart **(choice §17.29)**.
     the same second or with no readable `Date` the read cannot decide
     (below).
   - `{"present": false, "reason": "latest-version-deleted"}`: the latest
-    version is `destroyed` or soft-deleted. The signer's read at use would
-    fail, so `present: true` would mislead. The signer has no delete (§3.4), so
-    this arises only from an action in the provider outside Bronzeward.
+    version is `destroyed` or soft-deleted. Where the latest first-key act
+    names that version, the signer's read at use would fail, so
+    `present: true` would mislead. Where it names an earlier one (a later
+    version stored with no act, §3.4), signing still reads that earlier
+    version, and this answer does not say whether it can. The signer has no
+    delete (§3.4), so a deletion arises only from an action in the provider
+    outside Bronzeward.
   - `{"present": false, "reason": "never-written-or-removed"}`: the provider
     answers 404 with an empty `errors` list, as its KV engine does for a path
     that holds nothing. It answers a path no first key was ever stored at and a
@@ -1542,7 +1567,7 @@ Design: [§7.4](../design/Talos_Configuration_and_Machine_Management_Design.md#7
 
 | Design §7.4 step | Where | Provider writes | Database writes |
 | --- | --- | --- | --- |
-| 1. Snapshot, select or create generations, pin | compilation §6 steps 1–2, in a read-only transaction | none: generations already exist from ingestion (compilation §2.3 step 6) | none |
+| 1. Snapshot, select generations, pin | compilation §6 steps 1–2, in a read-only transaction | none: generations already exist from ingestion (compilation §2.3 step 6) | none |
 | 2. Observe nodes, check dependencies, resolve, compose, validate | §6.1.1; compilation §6 steps 3–8, outside the publication transaction | none | immutable observation starts/results |
 | 3. Redact, encrypt, record dependencies | compilation §8, §9, §11 | none: Transit encryption keeps no state; the compiler cannot create a key (KL §7 item 1; row 037) | none |
 | 4. Atomic commit, rejecting stale input | T3, §6.2 | none | the whole release, or nothing |
@@ -2364,16 +2389,20 @@ state; a revocation, cancellation or expiry after it is recorded against the
 plan and reaches the operation through execution and recovery's §3.3.
 
 T5b, T5c and a cancellation do not change the operation themselves. A
-`committed` operation always has an owner holding a lease (§5.1), and the
-owner's next attempt transaction fails comparison 1. That transaction rolls
-back, and a separate T6 transaction, under the machine row and operation locks,
-records the operation `unresolved` with its timeline entry (execution and
-recovery §4, `committed` → `unresolved`). With no attempt ever committed and
-none possible, the same transaction records it `cancelled` (`unresolved` →
-`cancelled`), which releases its scope. An owner that stops before that loses
-its lease: the takeover (T8) records the operation `unresolved`, and the new
-owner performs the same classification. The scope is therefore released
-without operator action.
+`committed` operation always has an owner (§5.1), and the owner's next attempt
+transaction fails comparison 1. That transaction rolls back, and a separate T6
+transaction, under the machine row and operation locks, records the operation
+`unresolved` with its timeline entry (execution and recovery §4, `committed` →
+`unresolved`). With no attempt ever committed and none possible, the same
+transaction records it `cancelled` (`unresolved` → `cancelled`), which
+releases its scope. The owner holds no lease on the operation, and no timer
+takes it over. An owner that stops before that keeps the operation until a
+takeover (T8): a controller takes over when it starts, and `recovery-admin` may
+request a takeover (execution and recovery §3.4; recovery-mode entry takes over
+too, its §7.2). The takeover records the operation `unresolved`, and a new owner
+that runs an executor performs the same classification. So after an owner stops,
+releasing the scope needs an act: a controller restart or a `recovery-admin`
+request.
 
 ### 8.2 Job states
 
@@ -3681,7 +3710,7 @@ counter, not the ETag token, so the token is not named.
 | 403 | `identity-revoked` | the principal was revoked (§10.4) |
 | 404 | `not-found` | no such resource or route |
 | 409 | `stale-input` | a publication input moved, or a name the draft introduces was introduced first (§4.2); also T3 refusing missing, misbound or superseded publication evidence, including changed endpoints and higher-basis unread or contradicting observations (§6.1.1) |
-| 409 | `conflict` | the resource is in a state that refuses the act (a published draft, whose release the body names; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2)) |
+| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2)) |
 | 409 | `machine-identity-mismatch` | the error of a failed `ingest` operation: its `source: machine` read reached a node whose identity key is not the machine record's or whose Talos cluster ID is not its cluster record's, whose identity read failed, or whose SMBIOS UUID is absent for a machine recorded by one or present for a machine recorded by node ID (§3.3); its claim is abandoned and nothing read is kept. The body names the machine and, when the node's identity differed, a `cause` member with the field: `smbios-uuid`, `node-id` or `cluster-id`, a closed set of field names and never a value. A failed identity read has no `cause` member |
 | 409 | `ingestion-abandoned` | the error of a failed `ingest` operation whose staging claim was abandoned: by an operator's abandonment, by the sweep at the claim's absolute expiry or, under transient staging, at its lease lapse, by an ingestion start of the same draft revision once the claim is due, by a takeover with nothing to decrypt, or by recovery-mode entry (§8.2); the generations it created are orphans (§6.4) |
 | 409 | `recovery-mode-entered` | the error of a failed `publish` operation that was `queued` or `running` when recovery-mode entry committed (§8.2, §12.2); nothing it compiled was published |
@@ -4098,7 +4127,7 @@ status and "Person?" cells of each row say what an automation can do today.
 | 16 | Accept a drifted configuration: import it as a drift adoption, `POST /ingestions` into a draft | A person with `author` | The role | **Yes** | Built, and stays (drift keeps today's path because imports stay with people) |
 | 17 | Publish and ask for the adoption, as steps 8 and 9 | `publisher` | The role | No | Built |
 | 18 | Approve the drift adoption plan | Today an `approver` | Today the approver | Today yes | **Not decided** whether a standing rule may approve a drift adoption plan |
-| 19 | Renew the automation's own token: `POST /identity/token-renewals` (no body) | The caller's own token, same roles and permissions, never more; a token that authentication refuses, or that an operator replaced or revoked since, cannot renew | Holding a valid token | No (the operator runs the tool only where the reply was lost) | Built (API revision 20). The new token lives as long as the one it replaces, at most 90 days; no overlap with the old token and no cap on a chain's total age (owner choices taken 28 November 2026) |
+| 19 | Renew the automation's own token: `POST /identity/token-renewals` (no body) | The caller's own token, same roles and permissions, never more; a token that authentication refuses, or that an operator replaced or revoked since, cannot renew | Holding a valid token | No (the operator runs the tool only where the reply was lost) | Built (API revision 20). The new token lives as long as the one it replaces, at most 90 days; no overlap with the old token and no cap on a chain's total age (the lead's choices, 28 November 2026, reversible by the owner) |
 | 20 | Issue a token to another identity, revoke a token, enter or leave recovery mode, release a scope, account for or resolve an operation, record an identity revocation | The server-side tool, or `recovery-admin` | The role | **Yes** | Built. People only; nothing changes (owner decisions, 27 November 2026, 09:25 and 09:32 CET) |
 
 **Run 2: roll a routine change to the workers of an onboarded cluster.**
@@ -4372,7 +4401,7 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   current one.
 - After a restore, the operator starts the service with a server-side
   **recovery-start flag**. The flag is process state, not database state. Under
-  it the process runs no executor and no job worker, runs no dependency monitor
+  it the process runs no executor and no publish worker, runs no dependency monitor
   pass or watchdog until entry has committed
   ([dependency monitor §6.1](dependency-monitor.md#61-passes)), attempts no commitment or
   attempt transaction, and until entry has committed serves the liveness probe
@@ -4384,7 +4413,9 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   backup is valid in the restored epoch until entry mints the new one (§12.3).
   After entry, still under the flag and with the epoch its entry minted as its
   own (§5.1), it serves what execution and recovery's recovery start serves (observation, the recovery routes and the
-  installation-wide acts of its §7.5). Plan creation, approval and unfreezing
+  installation-wide acts of its §7.5). An ingestion among them runs: it has no
+  job claim (§5.1), its run starts only when this process commits the request
+  that asks for it, and entry has abandoned every earlier claim. Plan creation, approval and unfreezing
   are refused `409 recovery-mode-active` until the service is restarted
   without the flag. The dispatch gates therefore stay closed
   before entry, whatever the restored database says.
@@ -4774,7 +4805,8 @@ create none.
 1. **No reissued external identifier.** No identifier that leaves the database
    comes from a database sequence.
 2. **Immutable is insert-only.** Immutable tables refuse `UPDATE` and
-   `DELETE`; no table is deleted from in the PoC.
+   `DELETE`; no table is deleted from in the PoC, but for the one library
+   entry of an open draft that an adoption removal or detachment drops (§3).
 3. **Every write is conditional.** A mutable record changes only by a
    compare-and-set on its revision, by a fenced `UPDATE` whose predicate
    includes owner, generation and epoch, or under a row lock that the same
@@ -5323,7 +5355,13 @@ design and evidence do not settle the question. Each is marked in place as
    committed effect, and kept; a record replayed only in its own epoch; no
    deletion of any record** (§3, §7). Alternatives: keys optional; refusals
    recorded and replayed; records expiring after a window; replay across
-   epochs, whose response then describes a fenced act.
+   epochs, whose response then describes a fenced act. Amended (the lead's
+   choice, 29 November 2026, reversible by the owner): an adoption removal or
+   detachment deletes the library entry of an open draft that introduced an
+   adoption the cluster has no row for (§3, §3.1.1). Design §7.8 item 1 does
+   not name draft entries; the extension to every table is this contract's.
+   Alternative: mark the entry as dropped, which changes the schema and makes
+   each reader of draft entries skip marked rows.
 10. **The release's natural key is the draft revision, compared by a digest
     without ciphertext** (§6.2). Alternative: DB's release name plus content
     digest over everything.

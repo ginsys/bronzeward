@@ -301,7 +301,8 @@ instance (the operation does not exist yet; §2):
    under the executor identity: decryption of the bound artifact under the
    bound key identity and version, and the operation credentials for the
    target: a certificate the signer signs from its cluster's Talos CA key, at
-   its latest version, once before item 1's observation, with a lifetime that
+   the version the cluster's latest first-key act names, once before item 1's
+   observation, with a lifetime that
    covers that observation, this check and the attempt, which use it as the
    attempt made on that evidence does (a retry's new evidence obtains a new
    one, §3.3), whose CA key path, version and `created_time` and whose serial
@@ -1374,10 +1375,12 @@ and any other act served would be taken on that token's authority (see
 `persistence-api.md`). Once entry has committed, it serves observation, the
 checks of §7.3, the recovery API, the acts §7.5 always allows (approval and
 identity revocation, plan cancellation, freeze) and the installation-wide acts
-of §7.5 (drafts, ingestion, compilation and publication). It runs no job
-worker, so a request whose work runs as a job, such as publishing the release
-that clears a `blocked` scope (§7.4), is accepted but completes only after the
-normal restart below, which entry allows before any scope is released. For a
+of §7.5 (drafts, ingestion, compilation and publication). It runs no publish
+worker, so a publication request, such as for the release that clears a
+`blocked` scope (§7.4), is accepted but completes only after the normal restart
+below, which entry allows before any scope is released. An ingestion has no job
+claim (`persistence-api.md` §5.1), and its run starts with the request that
+asks for it, so one asked for after entry runs under the recovery start. For a
 restore of any of the three backup families, the operator
 stops, or establishes as stopped, every controller instance before the restore
 of any family begins, records the time (§7.3 step 1), and keeps every instance
@@ -1420,7 +1423,7 @@ Once entry has committed, the operator may restart the controller normally, as
 persistence also allows: recovery mode and the scope gates are then database
 facts, comparison 6 still refuses every scope not released in the current
 epoch, and recovery mode stays in effect until §7.6. The restart is what runs
-the job worker that publishes the release clearing a `blocked` scope (§7.4),
+the publish worker that publishes the release clearing a `blocked` scope (§7.4),
 which the recovery start does not run (see `persistence-api.md`).
 
 ### 7.3 Procedure
@@ -1545,7 +1548,13 @@ release a plan would target, not the dependencies of regenerating it
 for good leaves `blocked` through a new release: ingestion, compilation and
 publication stay allowed during recovery mode (§7.5), and a regenerated
 release needs the source secret versions it pins, or new ones ingested (design
-§14.4; KL §5.3). Every plan still repeats the check at use time (§3.1).
+§14.4; KL §5.3). That exit needs every machine the release covers to be
+observed: a release covers every machine of the cluster with an import base,
+and publication takes a fresh observation of each (persistence and API §6.1.1,
+choice §17.33). So one covered machine that cannot be observed blocks the new
+release another scope needs to leave `blocked`. The publication completes only
+after the normal restart (§7.2). Every plan still repeats the check at use time
+(§3.1).
 
 Only `ready` scopes may be released. A drifted `ready` scope may be released
 and then handled under §6; release does not resolve drift. A freeze is

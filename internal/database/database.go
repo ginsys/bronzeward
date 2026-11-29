@@ -1,5 +1,6 @@
 // Package database opens Bronzeward's PostgreSQL database through pgx's database/sql driver
-// (persistence-api.md: read committed, the default, is the only isolation level used).
+// (persistence-api.md §5: read committed is the default; a read that must show one state takes a
+// REPEATABLE READ snapshot).
 package database
 
 import (

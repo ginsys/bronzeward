@@ -394,7 +394,7 @@ Investigate a local age-backed encrypted store for home installations and SOPS/a
 
 The database and provider do not share a transaction. Use an application publication protocol:
 
-1. Snapshot source and assignment revisions; select or create immutable secret generations and pin every required version.
+1. Snapshot source and assignment revisions; select the immutable secret generations that ingestion created and pin every required version. Publication creates none.
 2. Obtain fresh read-only executor observations of every covered machine, verifying its identity and running Talos minor against the target contract; an offline or unreadable covered machine blocks publication. Check dependencies and resolve required values under the compiler identity; compose and validate each actual configuration using upstream semantics.
 3. Derive protected provenance/redacted review data and encrypt every full artifact. Record provider/key/version dependencies as applicable.
 4. Atomically commit release metadata, source references, dependency records and ciphertext in the application database, rejecting stale input revisions or conflicts.

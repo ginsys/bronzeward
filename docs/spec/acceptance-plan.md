@@ -767,9 +767,9 @@ queued, the pre-entry plan waiting, `503 epoch-superseded`, the second draft's E
 3. **Entry.** `h-recovery` records entry through the API, naming both restored backups, `database`
    and `provider`, with their ages; a new epoch is minted. Entry fails every queued `publish` job
    (PA §12.2). Through B, `h-author` opens a draft with a worker change and `h-publisher` publishes
-   it; B's recovery start runs no job worker, so the new-epoch `publish` job stays queued.
+   it; B's recovery start runs no publish worker, so the new-epoch `publish` job stays queued.
    `h-author` opens a second draft through B and keeps its ETag.
-4. Unpause A: it tries the attempt it was paused before, and its executor and job worker each find
+4. Unpause A: it tries the attempt it was paused before, and its executor and publish worker each find
    the epoch superseded, log it and stop until restarted, so A claims no `publish` job and commits
    no plan; the pre-entry plan waits. Through A, `h-recovery` requests a takeover of the restored
    operation and `h-author` starts an ingestion into the second draft with its ETag; both answer
@@ -793,8 +793,8 @@ queued, the pre-entry plan waiting, `503 epoch-superseded`, the second draft's E
 9. Unpause the control plane and establish that its Talos API answers, keeping its recovery scope
    `blocked` and unreleased. Publication requires fresh observations of every covered node
    (PA §6.1.1); restored node access does not mark or release the scope. **Restart** B without
-   the flag: the recovery start runs no executor and no job worker, and entry has committed.
-   B's job worker runs the `publish` job queued in step 3, whose worker change T3 admits only
+   the flag: the recovery start runs no executor and no publish worker, and entry has committed.
+   B's publish worker runs the `publish` job queued in step 3, whose worker change T3 admits only
    because the worker scope is released (PA §12.2); it changes the worker's assignment and
    `Desired`. Through B, `h-publisher` and `h-approver` plan and approve, from that release, a
    worker change in the new epoch: a revert binding the drift record the held request's landing
