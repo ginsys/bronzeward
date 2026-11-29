@@ -2493,7 +2493,7 @@ type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
 	Instance string  `json:"instance"`
 
-	// KeyMayBeStored True on a problem of the first-key supply that follows or may follow the provider write: the key may be stored without its act, whatever the status and code say (persistence and API §3.4, API revision 22).
+	// KeyMayBeStored True on a first-key supply problem that says the key may be stored without its act, whatever the status and code say: the provider did not confirm the write, or the request's transaction failed after it. Two kinds of problem can follow a write that stored the key and not carry it: the `500` of an unknown commit outcome, and a refusal given when another request committed the same idempotency key first, such as `422 idempotency-key-reused`. `bronzewardctl` reads both as unknown outcomes (persistence and API §3.4, API revision 22).
 	KeyMayBeStored *bool `json:"keyMayBeStored,omitempty"`
 
 	// Permission On a `forbidden` problem, the one permission the credential lacks (persistence and API §10.3).

@@ -1075,11 +1075,12 @@ there.
   version is inert until a supply is recorded:** signing reads the exact
   version the cluster's latest `FirstKeyAct` names (a KV v2 read of that
   `version`), never "latest", and where that version is soft-deleted or
-  destroyed the read refuses and never falls back to another. The failed
-  request does not say nothing was stored: its problem says the key may have
-  been stored without its act, that it is not used until a supply is recorded,
-  and that the author reads `GET /clusters/{id}/talos-access` and supplies
-  again; that retry stores the next version and answers `replaced: true`, and
+  destroyed the read refuses and never falls back to another. Where the
+  transaction failed, the request does not say nothing was stored: its problem
+  says the key may have been stored without its act, that it is not used until
+  a supply is recorded, and that the author reads
+  `GET /clusters/{id}/talos-access` and supplies again; that retry stores the
+  next version and answers `replaced: true`, and
   its act makes it the one in use (§6.3). **Every problem that says so carries
   `keyMayBeStored: true`** (API revision 22), whatever its status and code, and
   a client reads that member before the code: a recovery entry that commits
@@ -1092,7 +1093,14 @@ there.
   with no recorded act as no key, would let a `first-key` token overwrite a
   stored key. A latest version newer than the
   latest act's `key_version` marks such a key; the presence read does not yet
-  report it. Two requests with the same `Idempotency-Key` that both pass the
+  report it. Two kinds of problem can follow a write that stored the key,
+  without the member and without saying that the key may be stored: the `500`
+  of an unknown commit outcome, which says to retry with the same
+  `Idempotency-Key`, and a refusal given when another request committed the
+  record of that key first, such as `422 idempotency-key-reused` (below).
+  `bronzewardctl` reads both as unknown outcomes
+  ([client contracts §3.2](client-contracts.md#32-writes)). Two requests with
+  the same `Idempotency-Key` that both pass the
   key's lookup before either commits have two outcomes, because the lookup
   comes before the provider write and the comparison that settles the second
   request comes after it. If both read the same provider version, one write

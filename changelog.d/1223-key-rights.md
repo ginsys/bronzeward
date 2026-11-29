@@ -7,5 +7,5 @@ Added
   permission is refused with `permission`, and nothing is stored. A person with `author` is
   unchanged; import, approval and recovery stay people's. A supply over a deleted latest key
   version now answers `503` instead of `409` (`403` for a token with `key-replacement` alone). A
-  refusal after the key may have been stored carries `keyMayBeStored: true`, and `bronzewardctl`
-  reports it as an unknown outcome. API revision 22. Refs ginsys/bronzeward#1223.
+  problem that says the key may have been stored without its act carries `keyMayBeStored: true`,
+  and `bronzewardctl` reports it as an unknown outcome. API revision 22. Refs ginsys/bronzeward#1223.
