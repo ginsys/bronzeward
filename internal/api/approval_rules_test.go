@@ -502,6 +502,45 @@ func TestApprovalRuleLostRoleWaitsForARuleBeingWritten(t *testing.T) {
 	}
 }
 
+// A transaction of the author writes its act after the act-order lock, and the act's reference to
+// the author's principal must not wait on the lost role (§5 rule 5): the lost role may be waiting
+// for a rule held by a revocation that itself waits for the act-order lock.
+func TestApprovalRuleLostRoleLetsTheAuthorsActIn(t *testing.T) {
+	t.Parallel()
+	r := newRuleEnv(t)
+	rule := r.rule("h-all", nil)
+	holder, err := r.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	mustExec(t, holder, `SELECT 1 FROM approval_rule WHERE id = $1 FOR UPDATE`, rule.ID) // as a revocation holds it
+	token, lost := r.human("h-all"), r.roleless(options{})
+	read := make(chan *httptest.ResponseRecorder, 1)
+	go func() { read <- r.do(lost, call{method: "GET", path: prefix + "/acts", token: token}) }()
+	waitForLockWaits(t, r.db, 1)
+	created := make(chan *httptest.ResponseRecorder, 1)
+	go func() { created <- r.do(r.api, clusterCall(token, "k-cluster-lost-0123456")) }()
+	select {
+	case rec := <-created:
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("the author's act: %d %s", rec.Code, rec.Body)
+		}
+	case <-time.After(10 * time.Second):
+		_ = holder.Rollback()
+		t.Fatal("the author's act waited on the lost role")
+	}
+	if err := holder.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if rec := <-read; rec.Code != http.StatusOK {
+		t.Fatalf("the read: %d %s", rec.Code, rec.Body)
+	}
+	if r.ends(rule.ID, "author-role-lost") != 1 {
+		t.Fatal("the rule has no lost-role end")
+	}
+}
+
 // The author with no committed rule: the read that finds nothing takes no lock, so a rule being
 // written then stands until the author's next request without the role.
 func TestApprovalRuleWrittenAfterTheLostRoleRead(t *testing.T) {

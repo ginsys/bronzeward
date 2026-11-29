@@ -62,6 +62,7 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	base("an expiry at the writing", "23514", "expires_at", at)
 	base("an expiry past 30 days", "23514", "expires_at", at.Add(720*time.Hour+time.Second))
 	base("a blank reason", "23514", "reason", "  ")
+	base("a reason of tabs and line breaks", "23514", "reason", "\t\r\n")
 	base("a long reason", "23514", "reason", strings.Repeat("a", 1025))
 	base("another role", "23514", "role", "author")
 	base("a service author", "23503", "author", service)
@@ -87,6 +88,7 @@ func TestApprovalRuleConstraints(t *testing.T) {
 		end("a lost role with "+column, "23514", lost.with(column, revocation.vals[column]))
 	}
 	end("a blank revocation reason", "23514", revocation.with("reason", " "))
+	end("a revocation reason of tabs and line breaks", "23514", revocation.with("reason", "\t\r\n"))
 	end("a revocation by another role", "23514", revocation.with("role", "recovery-admin"))
 	end("a revocation by a service", "23503", revocation.with("revoked_by", service))
 	end("an end of no rule", "23503", lost.with("rule", id.New("rul")))

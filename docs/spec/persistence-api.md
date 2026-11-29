@@ -1479,7 +1479,7 @@ The transactions this contract defines or constrains:
 | T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and of the current epoch, else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
 | T5e | Approval rule writing (§10.3.3) | key lock; installation state `FOR SHARE` (§12.2); the cluster and every named revision and machine, read without a lock (none is deleted, a revision is immutable and a machine's cluster is fixed); the author's principal `FOR SHARE`, not revoked | the rule, timed after the act-order lock (rule 4), idempotency record, act |
 | T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
-| T5g | A lost approver role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
+| T5g | A lost approver role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
@@ -4474,7 +4474,9 @@ role-checks the request. It first reads, without a lock, whether that author has
 an active rule of the current epoch with no recorded end; with none it does
 nothing more, and a rule that commits after that read stands until the author's
 next request without the role. Where the end cannot be recorded, the request
-answers `503 dependency-unavailable` and does nothing (choice §17.56). A process
+answers `503 dependency-unavailable` and does nothing (choice §17.56). The
+recording holds nothing that an act of the same author waits for (below, "Locks
+and checks"). A process
 in a recovery start records nothing before its entry commits (§12.2).
 **The gap:** until the server sees the loss, the rule keeps approving. An author who sends no further request is not seen, and the rule
 stays active until it expires, at most 30 days after its writing, or an
@@ -4488,9 +4490,15 @@ rows `FOR SHARE` in id order, and chooses under those locks. A revocation locks
 the rule row `FOR UPDATE`, so it precedes a matching or a commitment or waits for
 it. The recording of a lost role, which the unlocked read above precedes, takes
 the installation state `FOR SHARE`, then locks the author's principal row `FOR
-UPDATE`, and only then reads the author's rules and locks them `FOR UPDATE`
-(T5g). Writing a rule holds that principal row `FOR SHARE`, so once the
-recording runs, a rule being written either commits first, and is read and
+NO KEY UPDATE`, and only then reads the author's rules and locks them `FOR
+UPDATE` (T5g). That principal lock conflicts with the `FOR SHARE` of a rule
+being written and of an approval's or an attempt's read, with a second lost
+role's lock and with an identity revocation's `FOR UPDATE`, but not with the
+`FOR KEY SHARE` that an act's reference to its author takes after the act-order
+lock: a `FOR UPDATE` there would let such an act wait on a lost role that waits
+for a rule held by a revocation waiting for the act-order lock, a cycle and a
+wait after that lock (rule 5; choice §17.56). Writing a rule holds that
+principal row `FOR SHARE`, so once the recording runs, a rule being written either commits first, and is read and
 ended, or waits and is written afterwards. A rule that the unlocked read did not
 see, because it had not committed, is such a later rule too. A later rule exists
 only on a request whose own token gives `approver`, and stands until a request
@@ -6514,7 +6522,11 @@ design and evidence do not settle the question. Each is marked in place as
       (alternative: serve it and leave the rule active);
     - a recovery start refuses writing a rule, as an approval, and serves a
       revocation (alternative: both served);
-    - a revision or machine named twice is `422` (alternative: kept once).
+    - a revision or machine named twice is `422` (alternative: kept once);
+    - the lost role locks the author's principal `FOR NO KEY UPDATE`, where
+      this section first said `FOR UPDATE`, which deadlocks with the author's
+      own act and a revocation (alternative: every act-writing transaction takes
+      the principal `FOR KEY SHARE` before the act-order lock).
 
 ## 18. Traceability
 
