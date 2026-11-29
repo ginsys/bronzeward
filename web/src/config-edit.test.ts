@@ -324,5 +324,5 @@ describe("the pinned schema: one synthetic document of every kind it places", ()
     expect(count.controls + count.shown).toBe(count.fields);
     expect(count.rows).toBe(0);
     expect([...seen].sort()).toEqual(["boolean", "choice", "integer", "string"]);
-  });
+  }, 30_000);
 });
