@@ -111,6 +111,48 @@ func TestImportWithoutARemovalIgnoresARename(t *testing.T) {
 	}
 }
 
+// Persistence-api §5 rule 5: the draft transaction locks the machine row before the draft, so while
+// it waits for a held machine row the draft is free to lock. Released, the import succeeds.
+func TestImportLocksTheMachineBeforeTheDraft(t *testing.T) {
+	ie := newIngestEnv(t, options{})
+	ie.nameMachine(t, "node-a")
+	op, j := ie.startJob(t, map[string]any{"document": "machine:\n  token: " + runToken + "\n---\n" + hostnameDoc})
+	holder, err := ie.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }() // a no-op once rolled back
+	held := make(chan int, 1)
+	run := ie.build(options{beforeT1: func() {
+		var pid int
+		if err := holder.QueryRow(`SELECT pg_backend_pid() FROM machine WHERE id = $1 FOR UPDATE`, ie.machine).Scan(&pid); err != nil {
+			t.Error(err)
+		}
+		held <- pid
+	}})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run.runIngest(t.Context(), j)
+	}()
+	select {
+	case pid := <-held:
+		waitBlockedBy(t, ie.db, pid)
+	case <-done:
+		t.Fatalf("the run ended before its draft transaction: %+v", readOp(t, ie.db, op))
+	}
+	if _, err := ie.db.Exec(`SELECT 1 FROM draft WHERE id = $1 FOR UPDATE NOWAIT`, ie.draft); err != nil {
+		t.Errorf("the draft is locked while the import waits for the machine row: %v", err)
+	}
+	if err := holder.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if r := readOp(t, ie.db, op); r.state != "succeeded" {
+		t.Fatalf("operation %+v", r)
+	}
+}
+
 // Step 2a shortens the stored document and nothing else: the baseline stays the exact input, so the
 // configuration digest the adoption comparison reads (execution-recovery §6.3) is the same whether or not
 // the machine has a name that removes the document.

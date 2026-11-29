@@ -368,7 +368,8 @@ func (a *API) failure(j job, step string, err error) *refusal {
 // errRefused rolls back a transaction whose outcome is a refusal.
 var errRefused = errors.New("refused")
 
-// commitImport is T1: the claim released, then the draft FOR UPDATE at the revision T11 bound,
+// commitImport is T1: the claim released, then, when step 2a removed a filled hostname, the machine
+// row FOR SHARE, then the draft FOR UPDATE at the revision T11 bound (persistence-api §5 rule 5),
 // the import base revision with its references, the draft entry, the draft's next revision and
 // token, and the operation succeeded with its terminal event (T7), in one transaction. A draft
 // that moved or closed is the refusal returned; a claim no longer this owner's, or a failed
@@ -378,6 +379,14 @@ func (a *API) commitImport(ctx context.Context, j job, imp imported) (*refusal, 
 	err := a.inTx(ctx, func(tx *sql.Tx) error {
 		if err := staging.Release(ctx, tx, a.d.owner, j.claim); err != nil {
 			return err
+		}
+		// Rule 5 orders machine rows before the draft. The name is read here, its row held to the commit,
+		// and compared below with the one step 2a removed the hostname for.
+		var now sql.NullString
+		if imp.filled.Name != "" {
+			if err := tx.QueryRowContext(ctx, `SELECT name FROM machine WHERE id = $1 FOR SHARE`, j.claim.Machine).Scan(&now); err != nil {
+				return err
+			}
 		}
 		var rev int
 		var state string
@@ -419,20 +428,14 @@ func (a *API) commitImport(ctx context.Context, j job, imp imported) (*refusal, 
 		role := ingest.MachineRole(docs)
 		// Step 2a compared the name read at the request. A rename since then makes the removal wrong, so
 		// the claim is abandoned and the import is started again (persistence-api §4.2).
-		if imp.filled.Name != "" {
-			var now sql.NullString
-			if err := tx.QueryRowContext(ctx, `SELECT name FROM machine WHERE id = $1 FOR SHARE`, j.claim.Machine).Scan(&now); err != nil {
-				return err
+		if imp.filled.Name != "" && now.String != imp.filled.Name {
+			actual := any(nil)
+			if now.Valid {
+				actual = now.String
 			}
-			if now.String != imp.filled.Name {
-				actual := any(nil)
-				if now.Valid {
-					actual = now.String
-				}
-				ref = refuse(http.StatusConflict, "stale-input", "Import refused: the machine's name changed while the import ran; the claim is abandoned.").
-					with("conflicts", []map[string]any{{"machine": j.claim.Machine, "expected": imp.filled.Name, "actual": actual}})
-				return errRefused
-			}
+			ref = refuse(http.StatusConflict, "stale-input", "Import refused: the machine's name changed while the import ran; the claim is abandoned.").
+				with("conflicts", []map[string]any{{"machine": j.claim.Machine, "expected": imp.filled.Name, "actual": actual}})
+			return errRefused
 		}
 		filledName := sql.NullString{String: imp.filled.Name, Valid: imp.filled.Name != ""}
 		filledEqual := sql.NullBool{Bool: imp.filled.Equal, Valid: imp.filled.Name != ""}
