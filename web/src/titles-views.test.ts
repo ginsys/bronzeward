@@ -633,7 +633,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     // A long provider path stands once in its row (ginsys/bronzeward#1302): the Dependency cell names it, and the version
     // has a column of its own, so it is still shown where the object is not safe text.
     const table = box.querySelector('[aria-label="Dependencies"] table')!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["Dependency", "Provider", "Version", "Class", "Observed from"]);
+    expect([...table.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(["Dependency", "Provider", "Version", "Class", "Observed from"]);
     const [first, second] = [...table.querySelectorAll("tbody tr")];
     expect(first!.textContent!.split("registry.test/app")).toHaveLength(2);
     expect(second!.children[2]!.textContent).toBe("3");
