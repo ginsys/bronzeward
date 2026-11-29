@@ -336,6 +336,9 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
     const shows = () => $('section[aria-label="Protected document"]');
     expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
     await browser.url(`${FIXTURE_PAGE}/import-base-revisions/${baseId}`);
+    // A fresh load holds no token, so the page then goes to the provider and back by itself, after browser.url has returned.
+    // A script in flight across that fails (ginsys/bronzeward#1121). The button is on the signed-in page only, which is the last one.
+    await shows().$("button=Show imported configuration").waitForExist({ timeout: 20_000, timeoutMsg: "the page did not sign in again on the imported configuration" });
     await narrow(async () => {
       await shows().$("button=Show imported configuration").click();
       await $('[data-testid="config-fields"]').waitForExist({ timeout: 20_000 });
