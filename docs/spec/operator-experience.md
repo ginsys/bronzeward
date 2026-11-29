@@ -1777,7 +1777,11 @@ to 4 minutes 7 seconds when it stalls. The command's own bound for one endpoint 
 the lookup, the dial and the first reads (`startTimeout` in `internal/talos/discover`), then 10 seconds
 for each address of each member (`memberTimeout`). The page cuts the file to that one context in memory, reads the cluster's members
 through `POST /discoveries`, and shows the Talos version, the contract and the members, with a
-name and a Kubernetes endpoint (the cluster's own where its control-plane members agree on one, else the first control-plane member's address) to confirm. It refuses an
+name and a Kubernetes endpoint (the cluster's own where its control-plane members agree on one, else the first control-plane member's address) to confirm. Where the cluster list
+(`GET /clusters`, every page) holds the discovered Talos cluster ID, the screen says before the button that
+the cluster is already recorded, links to it, says that neither the typed name nor the Kubernetes endpoint is
+used, and that the press supplies the first key again, replacing any key stored before; until the list is
+read, or where it cannot be read, it says nothing of this, and the press's own lines tell. It refuses an
 unsupported contract and a cluster where no control-plane member answered before anything is
 recorded. Then it runs, in order, the cluster, the first key (to the first control-plane member that
 answered), each machine (by SMBIOS UUID where the node reports one, else by node ID, with the
@@ -1809,7 +1813,7 @@ where there is one.
 | Sign-in and context | [W1](operator-experience-wireframes.md#w1-sign-in-and-context) | (#253) |
 | Machines | [W2](operator-experience-wireframes.md#w2-machines) | `GET /machines`, `GET /clusters` |
 | Clusters and a cluster's page | none (see the note under W2) | `GET /clusters[/{id}]`, `GET /machines?cluster=`, `GET /drafts` |
-| Connect a cluster | none (a form and a list of steps) | `POST /discoveries`, `POST /clusters`, `POST /clusters/{id}/first-keys`, `POST /machines`, `POST /drafts`, `POST /ingestions`, `GET /assignments`, `PUT /drafts/{id}/assignments/{machine}` |
+| Connect a cluster | none (a form and a list of steps) | `POST /discoveries`, `GET /clusters`, `POST /clusters`, `POST /clusters/{id}/first-keys`, `POST /machines`, `POST /drafts`, `POST /ingestions`, `GET /assignments`, `PUT /drafts/{id}/assignments/{machine}` |
 | Machine detail | [W3](operator-experience-wireframes.md#w3-machine-detail) | `GET /machines/{id}`, `/observations`, `/timeline`, `/position` (G18) |
 | Draft editor | [W4](operator-experience-wireframes.md#w4-draft-editor) | `GET /drafts/{id}`, draft `PUT`/`DELETE`, discard |
 | Protected review | [W5](operator-experience-wireframes.md#w5-protected-import-review) | `GET /ingestions/{id}/review`, marks, continuations |

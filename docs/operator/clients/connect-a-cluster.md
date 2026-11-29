@@ -66,6 +66,14 @@ A context with no endpoint gives a usage error, "the talosconfig names no endpoi
    and the members, repeats the name you gave, and asks for the cluster's Kubernetes endpoint. The
    button **Connect this cluster** records the cluster, supplies its first key and imports each machine
    into one draft.
+7. When the cluster is already recorded, the second screen says so instead, with a link to the
+   recorded cluster. The name you gave and the Kubernetes endpoint are not used: the cluster keeps what
+   is recorded. **Connect this cluster** supplies the cluster's first key again, replacing any key
+   stored before, records each member that answered and is not recorded yet, and imports each machine
+   into one draft; an import already in that open draft is not made again. This is how you finish a run
+   that a failure stopped. The page learns this from the cluster list. Until that list is read, or when
+   it cannot be read, the screen reads as for a new cluster, and the result lines say `existing` for
+   the cluster.
 
 **When the list moves on, and when it stops.** An endpoint that does not answer, or whose node is no
 control plane, moves on to the next. An answer that every endpoint would give the same way stops the
