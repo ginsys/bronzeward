@@ -139,7 +139,11 @@ Every route of `internal/api/routes.go:100-173` with the client action that uses
 answers `501` today: each sets a read or an effect (`internal/api/api.go:366-374`). "Human"
 means the route refuses automation with `403 forbidden` and `humanOnly: true`
 (`internal/api/api.go:382-383`); "service only" is the reverse, a route that refuses a human with
-`403 forbidden` and `serviceOnly: true`. "Keyed" means the body carries unextracted input, fingerprinted
+`403 forbidden` and `serviceOnly: true`. A route that names a permission (the five inventory
+routes, API revision 21) is written "author, and `inventory` for a service" in the Roles column and
+is not human only: it refuses a service that holds a role of the route and lacks the permission with
+`403 forbidden`, naming the route's `roles` and the missing `permission`, and admits a person with
+the role as before (`authorize` in `internal/api/api.go`). "Keyed" means the body carries unextracted input, fingerprinted
 with the provider's digest key instead of SHA-256 (`internal/api/routes.go:20-23`). In the
 "Start mode" column, "normal" means a process started for recovery refuses the route even after
 its entry (`internal/api/api.go:350-353`), and "recovery" means a normal start refuses it
@@ -178,7 +182,7 @@ no role included (`internal/api/api.go:339`).
 | draft impact | `GET /drafts/{id}/impact` | no | no | what an open draft changes and reaches, before publication; `409 conflict` for a draft that is not open (API revision 19) |
 | principal names | `GET /principals?id=…` | no, one batch | no | what identifiers name, for display; takes no pagination (A7) |
 | Talos access held | `GET /clusters/{id}/talos-access` | no | no | `author`, human; `Cache-Control: no-store`; whether the cluster's CA key is held, never the key (API revision 12) |
-| find a cluster from a first key | `POST /discoveries` | no | no | `author`, human; the one `POST` that only reads: it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
+| find a cluster from a first key | `POST /discoveries` | no | no | `author`, and `inventory` for a service (API revision 21; human only before it); the one `POST` that only reads: it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | `whoami`, roles in the web header | `GET /identity` | no | no | the caller's kind, issuer and subject or service, principal, roles, expiry and epoch; takes no query (`internal/api/identity.go:22-59`). The web header shows the roles and says who is signed in by name from the provider's userinfo, not from this answer ([§9.3](#93-browser-sign-in) item 6), and shows no epoch |
 | version check, server settings, start mode | `GET /server` | no | no | the answering process's version, API revision, features, start mode and read-only settings ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)); refused before a recovery start's entry |
 
@@ -186,10 +190,10 @@ no role included (`internal/api/api.go:339`).
 
 | Client action | Route | Roles | Human | `If-Match` | Success | Keyed | Start mode |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `cluster add` | `POST /clusters` | author | yes | | 201 | | |
-| `machine add` | `POST /machines` | author | yes | | 201 | | |
-| `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | author | yes | | 201 | | |
-| `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | author | yes | | 201 | | |
+| `cluster add` | `POST /clusters` | author, and `inventory` for a service | no | | 201 | | |
+| `machine add` | `POST /machines` | author, and `inventory` for a service | no | | 201 | | |
+| `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | author, and `inventory` for a service | no | | 201 | | |
+| `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | author, and `inventory` for a service | no | | 201 | | |
 | `cluster first-key` | `POST /clusters/{id}/first-keys` | author | yes | | 200 | `document` | |
 | `import start` | `POST /ingestions` | author | yes | draft's | 202 | `document` | |
 | `import mark` | `POST /ingestions/{id}/marks` | author | yes | | 202 | `marks` | |
@@ -2164,6 +2168,7 @@ and the expired-token text, are the CLI's
 | An ID token, or no `jti` | `401` (`internal/auth/auth.go:177-180`) | if the token carries `nonce` or `at_hash`, or lacks `jti`: "The identity provider sent an ID token, or an access token without `jti`; the client or the provider's configuration is at fault" ([§9.1](#91-identity-provider-requirements) item 1) |
 | Groups claim malformed | `401` (`internal/auth/auth.go:217-227`) | "Not accepted by `<context>`: sign in again"; nothing more can be read safely |
 | No role for the action | `403 forbidden` with the route's roles | "Needs `<roles>`; you are signed in as `<sub>`" |
+| An automation token with a role of the route and without its permission (the inventory routes, API revision 21) | `403 forbidden` with the route's roles and a `permission` member | the CLI adds "This credential lacks the permission `<permission>` this route needs."; the web console shows the roles line only |
 | A principal whose only qualifying role is publisher cancels a plan it did not create | `403 forbidden` with a `plan` member and the route's roles, `publisher` included (`internal/api/cancellations.go:64-72`) | "`<detail>`; you are signed in as `<sub>`", not the roles ([§8.2](#82-errors)) |
 | Human-only route with an automation token | `403 forbidden`, `humanOnly: true` | "This needs a person signed in, not an automation token" |
 | Group removed at the provider | takes effect when the current token expires ([persistence and API §10.1](persistence-api.md#101-humans-oidc)) | nothing to detect before; after renewal the next refusal names the roles |

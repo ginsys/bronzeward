@@ -232,7 +232,7 @@ run() {
     'migration 1 (.*edited after it was applied' 'migrations \[1\] were applied with another name or checksum'
   check 'S0 negative control' 'restored: A starts again' "$bin/inject" start A
   check 'S0 negative control, PA §10.3' 'restored: automation on a human-only route is 403 forbidden, humanOnly' \
-    answers_with '.humanOnly == true' 403 forbidden POST /api/v1/clusters "$robot" '{}' s0-ctl-cluster-key00
+    answers_with '.humanOnly == true' 403 forbidden POST /api/v1/identity-revocations "$robot" '{}' s0-ctl-revoke-key000
 }
 pass() { run; }
 
@@ -258,7 +258,7 @@ walk() {
   check 'S0 step 4' 'bw migrate' "$bin/bw" migrate
   check 'S0 step 4' 'inject start A' "$bin/inject" start A
   "$bin/seed" >/dev/null || die "bin/seed failed"
-  local robot h who method pattern kind tok code principals rows=0 human_rows=0
+  local robot h who method pattern kind tok code principals rows=0 human_rows=0 permission_rows=0
   robot=$(cat -- "$STATE/automation-token")
   redact_automation_token "$robot"
   declare -A t
@@ -272,7 +272,8 @@ walk() {
   # examples/bronzeward.yaml maps them, and the automation token bin/seed issues.
   declare -A held=([h-author]=author [h-publisher]=publisher [h-approver]=approver [h-recovery]=recovery-admin
     [h-viewer]=viewer [h-all]='author,publisher,approver' [automation]='author,publisher')
-  # The rows design §13.7 says role alone denies, then automation on every human-only route (19).
+  # The rows design §13.7 says role alone denies, then automation without the inventory permission on
+  # the inventory routes (3), then automation on every human-only route (16).
   # Each row keeps the roles held, and the qualifying roles and human-only flag the refusal names.
   printf 'who\troles\tmethod\tpath\tstatus\tproblem\tqualifying\thuman-only\n' >"$EV/walk.tsv"
   # A human-only row must be refused by the human-only rule, not merely for a role automation
@@ -283,6 +284,12 @@ walk() {
       human_rows=$((human_rows + 1))
       check 'S0 step 4' "$who $method $pattern: 403 forbidden, humanOnly" \
         answers_with '.humanOnly == true' 403 forbidden "$method" "$(fill "$pattern")" "${t[$who]}" '{}' s0-walk-key-000000
+    elif [ "$kind" = permission ]; then
+      # The seed token holds author and no permission: refused for the permission, which the refusal names,
+      # and not as a human-only route (ginsys/bronzeward#1223 part B).
+      permission_rows=$((permission_rows + 1))
+      check 'S0 step 4' "$who $method $pattern: 403 forbidden, the inventory permission" \
+        answers_with '.permission == "inventory" and (has("humanOnly") | not)' 403 forbidden "$method" "$(fill "$pattern")" "${t[$who]}" '{}' s0-walk-key-000000
     else
       check 'S0 step 4' "$who $method $pattern: 403 forbidden" \
         answers 403 forbidden "$method" "$(fill "$pattern")" "${t[$who]}" '{}' s0-walk-key-000000
@@ -315,9 +322,9 @@ automation POST /ingestions/{id}/continuations human-only
 automation POST /ingestions/{id}/takeovers human-only
 automation POST /ingestions/{id}/abandonments human-only
 automation GET /ingestions/{id}/review human-only
-automation POST /clusters human-only
-automation POST /machines human-only
-automation POST /machines/{id}/talos-endpoints human-only
+automation POST /clusters permission
+automation POST /machines permission
+automation POST /machines/{id}/talos-endpoints permission
 automation POST /plans/{id}/approvals human-only
 automation POST /recovery/entries human-only
 automation POST /recovery/exits human-only
@@ -329,7 +336,8 @@ automation POST /operations/{id}/takeovers human-only
 automation POST /operations/{id}/resolutions human-only
 automation POST /identity-revocations human-only
 EOF
-  check 'S0 step 4' "the walk has 37 rows (18 by role, 19 human-only)" test "$rows" -eq 37 -a "$human_rows" -eq 19
+  check 'S0 step 4' "the walk has 37 rows (18 by role, 3 by permission, 16 human-only)" \
+    test "$rows" -eq 37 -a "$permission_rows" -eq 3 -a "$human_rows" -eq 16
   local acts after
   acts=$(pg psql -U bronzeward -d bronzeward -Atc "select count(*) from act where via = 'api'") || die "cannot count acts"
   after=$(count_principals) || die "cannot count principals"

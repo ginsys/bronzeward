@@ -234,7 +234,7 @@ func (e *env) clusterAdd(args []string) error {
 // clusterWrite is the write that records a cluster, which cluster add and cluster onboard send.
 func clusterWrite(in apitypes.ClusterInput, rp *client.Repeat) *client.Write {
 	body, _ := json.Marshal(in)
-	return &client.Write{Method: http.MethodPost, Path: "/clusters", Body: body, HumanOnly: true, Repeat: rp,
+	return &client.Write{Method: http.MethodPost, Path: "/clusters", Body: body, Repeat: rp,
 		Check: "cluster list",
 		Read: func(c *client.Client) (string, error) {
 			// The server records the standard spelling of the ID, whichever alphabet the operator typed.
@@ -310,7 +310,7 @@ func (e *env) machineAdd(args []string) error {
 func machineWrite(in apitypes.MachineInput, nodeID, uuid string, rp *client.Repeat) *client.Write {
 	body, _ := json.Marshal(in)
 	path := "/machines?" + url.Values{"cluster": {in.Cluster}}.Encode()
-	return &client.Write{Method: http.MethodPost, Path: "/machines", Body: body, HumanOnly: true, Repeat: rp,
+	return &client.Write{Method: http.MethodPost, Path: "/machines", Body: body, Repeat: rp,
 		Check: "machine list --cluster " + client.ShellWord(in.Cluster),
 		Read: func(c *client.Client) (string, error) {
 			return find(c, path, "machine with this identity", func(m apitypes.MachineBody) string {
@@ -355,7 +355,7 @@ func (e *env) machineRename(args []string) error {
 	return e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
 		m := url.PathEscape(id)
 		label = givenLabel(pos[0], id)
-		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/names", Body: body, HumanOnly: true,
+		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/names", Body: body,
 			Repeat: rp, Check: "machine timeline " + client.ShellWord(id),
 			Read: func(c *client.Client) (string, error) {
 				r, err := c.Get("/machines/" + m)
@@ -399,7 +399,7 @@ func (e *env) machineSetEndpoint(args []string) error {
 	return e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
 		m := url.PathEscape(id)
 		label = givenLabel(pos[0], id)
-		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/talos-endpoints", Body: body, HumanOnly: true,
+		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/talos-endpoints", Body: body,
 			Repeat: rp, Check: "machine timeline " + client.ShellWord(id),
 			Read: func(c *client.Client) (string, error) {
 				r, err := c.Get("/machines/" + m)

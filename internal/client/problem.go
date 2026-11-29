@@ -56,6 +56,11 @@ func (p *Problem) Error() string {
 		if roles, ok := p.Doc["roles"].([]any); ok && p.Doc["plan"] == nil {
 			s += "\nNeeds one of the roles " + printable(fmt.Sprint(roles)) + "."
 		}
+		// A credential with the route's role and without its permission: the member names the permission
+		// (persistence-api.md §10.3), which the roles line cannot say.
+		if perm, ok := p.Doc["permission"].(string); ok {
+			s += "\nThis credential lacks the permission " + printable(perm) + " this route needs."
+		}
 		if p.Subject != "" {
 			s += " You are signed in as " + printable(p.Subject) + "."
 		}

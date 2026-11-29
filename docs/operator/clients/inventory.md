@@ -4,8 +4,8 @@
 configuration compares with what was applied, and to record one machine that is missing.
 
 **You need** at least one role to read: `viewer`, `author`, `publisher`, `approver` or
-`recovery-admin`. A credential with none is refused. Recording a machine needs the `author` role and
-a person signed in, not an automation token.
+`recovery-admin`. A credential with none is refused. Recording a machine needs the `author` role; an
+automation token needs the `inventory` permission as well.
 
 A cluster the installation does not know yet comes first: [connect it](connect-a-cluster.md).
 
@@ -119,7 +119,9 @@ change the node.
 
 - A person without `author` is refused with the roles the route needs: "Needs one of the roles
   [author]." The command line adds "You are signed in as `<name>`."
-- An automation token is refused: "This needs a person signed in, not an automation token."
+- An automation token that holds `author` and lacks the `inventory` permission is refused: "This
+  credential lacks the permission inventory this route needs." An operator grants it with the
+  server-side token command (`-permissions inventory`).
 - A name another machine holds is refused as `name-in-use`; the line names the machine that holds it.
 
 This page has no screenshot of its own. The Machines list as a viewer sees it, with two machines

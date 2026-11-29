@@ -26,6 +26,10 @@ type cmdEntry struct {
 	not      string // flags the leaf registers and refuses, by name, space separated: help leaves them out
 }
 
+// inventoryRoles is the roles line of the four inventory writes: an automation token needs the
+// `inventory` permission beside the role (persistence-api.md §10.3.1); a person needs the role only.
+const inventoryRoles = "author (an automation token also needs the inventory permission)"
+
 // cmdTable lists the groups and leaves in the order of operator-experience.md §4, each group's leaves
 // in the order its dispatcher names its verbs.
 var cmdTable = []cmdEntry{
@@ -62,7 +66,7 @@ var cmdTable = []cmdEntry{
 	{path: "cluster list", line: "list the clusters", synopsis: "cluster list", roles: "any"},
 	{path: "cluster show", line: "show one cluster", synopsis: "cluster show <cluster>", roles: "any"},
 	{path: "cluster add", line: "record a cluster", synopsis: "cluster add --name <name> --endpoint <https url> --contract <v1.x> --talos-cluster-id <id>",
-		roles: "author", person: true,
+		roles: inventoryRoles,
 		notes: "--endpoint is the cluster's endpoint, an https URL. --talos-cluster-id is the Talos cluster ID the nodes report, not\n" +
 			"Bronzeward's cluster ID (cl_...), which this command prints."},
 	{path: "cluster discover", line: "read a cluster, print the commands that record it", roles: "any",
@@ -92,7 +96,7 @@ var cmdTable = []cmdEntry{
 		notes: machineByNameNote + "\nwith --follow: the newest entries, then each new one as the server records it, read every 5s; Ctrl-C stops it with\n" +
 			"exit 130; -o json prints one entry per line, -o yaml one document per entry."},
 	{path: "machine observations", line: "what Bronzeward last read from a machine", synopsis: "machine observations <machine> [--cluster <cluster>]", roles: "any", notes: machineByNameNote},
-	{path: "machine add", line: "record a machine in a cluster", roles: "author", person: true,
+	{path: "machine add", line: "record a machine in a cluster", roles: inventoryRoles,
 		synopsis: "machine add --cluster <cluster> (--talos-node-id <id> | --smbios-uuid <uuid>) [--serial <s>]\n" +
 			"            --platform metal|container|cloud --talos-endpoint <ip>[:<port>] [--name <name>]",
 		notes: "--cluster is Bronzeward's cluster ID (cl_...), not the Talos cluster ID.\n" +
@@ -103,9 +107,9 @@ var cmdTable = []cmdEntry{
 			"machine it reads.\n" +
 			"A write repeats with --idempotency-key, --expect-epoch and --expect-principal exactly as printed when its outcome was unknown."},
 	{path: "machine set-endpoint", line: "change a machine's Talos endpoint", synopsis: "machine set-endpoint <machine> --talos-endpoint <ip>[:<port>] [--cluster <cluster>]",
-		roles: "author", person: true,
+		roles: inventoryRoles,
 		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed."},
-	{path: "machine rename", line: "name a machine", synopsis: "machine rename <machine> --name <name> [--cluster <cluster>]", roles: "author", person: true,
+	{path: "machine rename", line: "name a machine", synopsis: "machine rename <machine> --name <name> [--cluster <cluster>]", roles: inventoryRoles,
 		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed."},
 	{path: "machine freeze", line: "stop new commitments and attempts on a machine", synopsis: "machine freeze <machine> --reason <text> [--cluster <cluster>]",
 		roles: "author, publisher, approver or recovery-admin",

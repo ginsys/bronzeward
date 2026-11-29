@@ -23,7 +23,7 @@ type route struct {
 	// scoped marks a mutating route that takes the scope query (§9.2), which query lists.
 	scoped bool
 	// permission is the one permission a service needs beside a role of the route; a human needs
-	// the role only (§10.3.1). No route names one yet.
+	// the role only (§10.3.1). The five inventory routes name `inventory`.
 	permission auth.Permission
 	// keyed names the body member that carries unextracted input: the request is fingerprinted
 	// with the digest key (§7.1), its input implements keyedInput, and that member is left out
@@ -83,6 +83,8 @@ func routes() []*route {
 		return &route{method: method, pattern: p, roles: roles}
 	}
 	human := func(rt *route) *route { rt.humanOnly = true; return rt }
+	// inventory admits a service only with the inventory permission beside a role of the route (§10.3.1).
+	inventory := func(rt *route) *route { rt.permission = auth.Inventory; return rt }
 	ifm := func(rt *route) *route { rt.ifMatch = true; return rt }
 	readOnlyPost := func(rt *route, in func() input) *route { rt.readOnly, rt.input = true, in; return rt }
 	exclusive := func(rt *route) *route { rt.exclusive = true; return rt }
@@ -140,12 +142,12 @@ func routes() []*route {
 		ingestionContinuation().on(human(m(post, "/ingestions/{id}/continuations", author))),
 		ingestionTakeover().on(human(m(post, "/ingestions/{id}/takeovers", author))),
 		ingestionAbandonment().on(human(m(post, "/ingestions/{id}/abandonments", author))),
-		clusterCreation().on(human(m(post, "/clusters", author))),
-		machineInventory().on(human(m(post, "/machines", author))),
-		endpointReplacement().on(human(m(post, "/machines/{id}/talos-endpoints", author))),
-		nameReplacement().on(human(m(post, "/machines/{id}/names", author))),
+		clusterCreation().on(inventory(m(post, "/clusters", author))),
+		machineInventory().on(inventory(m(post, "/machines", author))),
+		endpointReplacement().on(inventory(m(post, "/machines/{id}/talos-endpoints", author))),
+		nameReplacement().on(inventory(m(post, "/machines/{id}/names", author))),
 		firstKeySupply().on(human(m(post, "/clusters/{id}/first-keys", author))),
-		read(human(readOnlyPost(m(post, "/discoveries", author), func() input { return &discoveryInput{} })), postDiscovery),
+		read(inventory(readOnlyPost(m(post, "/discoveries", author), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(m(post, "/drafts", author)),
 	)
 	rs = append(rs,

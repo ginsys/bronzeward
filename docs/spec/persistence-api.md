@@ -1192,7 +1192,8 @@ revision 10 (§9.1), which adds `name` on a machine and on `POST /machines`, the
   personal names in it. A principal's `display` is different: it is the identity provider's claim,
   refreshed by each admitted mutating request of the subject and kept apart from every record (§10, choice
   §17.40).
-- **Roles.** `author`, human only (§10.3), as inventory and the endpoint route.
+- **Roles.** `author`, human only (§10.3). The inventory routes and the endpoint route admit a
+  service holding the inventory permission (§10.3.1); this one does not.
 
 ## 4. Revisions and optimistic concurrency
 
@@ -2633,6 +2634,7 @@ API revisions:
 | 18 | `nodeName` on the `hostname` member of each machine of a release and its review, the `hostnameHeldBy` member of `GET /machines/{id}/position` and the publication comparison reading `nodeName`, together (§9.3, compilation §6.1 item 6, execution and recovery choice §10.39) |
 | 19 | `scope` on a fragment, a profile and a draft's fragment and profile entries (the `scope` query on their `DELETE`), the adoption entry and detachment routes of a draft, `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (each item's `via`), `GET /drafts/{id}/impact`, and `scope`, `previous` and `adoptionRevision` on a release's `sources`, the last two `null` for a cluster source and for a fragment a library profile revision pins (§3.1.1, §9.2, choice §17.28) |
 | 20 | `POST /identity/token-renewals`, an automation renewing its own token, and the `serviceOnly` member of a `403 forbidden` for a human on it (§10.3.1, choice §17.54) |
+| 21 | `POST /discoveries`, `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints` and `POST /machines/{id}/names` admit a service holding the `inventory` permission beside `author`, and are no longer human only; a service without the permission is refused `403 forbidden` with the `permission` member (§9.2, §10.3, §10.3.1). No request or response changes |
 
 ### 9.2 Resources and routes
 
@@ -2646,8 +2648,9 @@ idempotency and conflict behavior.
 A route may also name one permission (§10.3.1) in its Roles cell, as "role, and
 the *inventory* permission for a service". A human holding one of the route's
 roles needs no permission; a service needs one of the roles and the permission.
-No route below names one yet: the routes that do come with the changes that
-build the inventory and key items of §10.3.1.
+The five inventory routes name the *inventory* permission (API revision 21); the
+key routes name none yet, and come with the change that builds the key item of
+§10.3.1.
 
 | Route | Result | Roles |
 | --- | --- | --- |
@@ -2670,10 +2673,10 @@ build the inventory and key items of §10.3.1.
 | `GET /import-base-revisions/{id}/document` (the sanitized document of an import base revision, §3.2; no query, no ETag; API revision 7): `id`; `machine`; `document`, the stored text. Nothing else: no declarations, digest, baseline or generation path. Where the claim recorded the source `machine` (an import read from a node, a drift adoption included), any `author` reads it, with or without a review and whoever started or continued it: the author role may read a node's configuration. Where the source is `document` (a file a person provided), the caller must be the revision's `author` and must have continued the import after an operator review, so a second `author`, an import made without review and one continued by another author read nothing; a claim with no recorded source reads nothing for anyone (the check fails closed). The document can still hold a value no one has marked. The read records no act and the server stores and logs nothing of the answer **(choice §17.41)** | 200, `Cache-Control: no-store`, also on every refusal; `403 forbidden` with `rule: not-the-importer` for another author of a file import or of a claim with no recorded source, whatever the review state; `409 conflict` with `rule: import-not-reviewed` for the importer when the record does not show a file import they continued themselves; `404 not-found` | `author`, human only (§10.3) |
 | `POST /ingestions/{id}/marks`, `/continuations`, `/takeovers` (a further mark on a paused ingestion and its continuation into the draft transaction, compilation §3.6; compilation's explicit operator recovery request, §3.4 there) | 202, the ingestion's `ingest` operation; a mark's also the owner generation it took (§9.3) | `author`, human only (§10.3) |
 | `POST /ingestions/{id}/abandonments` (an operator's abandonment, compilation §3.2, a paused ingestion's included), which fails the ingestion's `ingest` operation (§8.2) | 200 | `author`, human only (§10.3) |
-| `POST /clusters`, `POST /machines` (inventory for an existing cluster; a machine with its Talos endpoint, §3.3, and its `platform`, §3, and an optional `name`, §3.5) | 201 | `author`, human only (§10.3) |
-| `POST /machines/{id}/talos-endpoints` (replace a machine's Talos endpoint, §3.3) | 201 | `author`, human only (§10.3) |
-| `POST /machines/{id}/names` (replace a machine's name, §3.5; API revision 10) | 201 | `author`, human only (§10.3) |
-| `POST /discoveries` (find a cluster's identity and members from a first key, as `bronzewardctl cluster discover` does from a talosconfig; API revision 11). The body is a first key's (§3.4): `kind`, `document`, `endpoint`, where `endpoint` is an IP literal or a DNS name with an optional port: the server resolves a name once, under the call's deadline, and the key read, the signing and the first reads of the cluster (identity, version and member list) all go to that address, the walk then dialling each member at an address the member list gives; the node's certificate is checked against the name for those first connections, and a typed address against itself (§3.3, **choice §17.46**); the document is never stored, logged or returned, and there is no Talos context member, because a talosconfig is read at its current context. The server extracts the CA key, signs an `os:reader` certificate valid for the deadline below plus the two seconds of the signer's rounding slack (never above `talos.maxCertLifetime` less two seconds: a deployment whose maximum is shorter answers `503 dependency-unavailable`), reads the cluster with it, and drops the key, the certificate and the document with the request. It reads and writes no provider path, so it works with no signer identity configured. **It records no act, no idempotency record and no first-key row, and has no replay**: it is the one `POST` that only reads, so it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query (a query is `400 invalid-request`), because a stored act or record would keep what the route promises not to and would replay a stale member list. The server's request log line (request identifier, method, path, principal, outcome, member count) is the only trace of a call and holds no key, document, endpoint or member address. **Bounds:** the whole call has a deadline of 60 s from the start of its handler, so reading the request body and, for a talosconfig, reading its endpoint for the key are inside it, and a cluster that lists more than 128 members is refused before any member is dialled; the server already dials the endpoints an author supplies (§3.4, ingestion), and whether it should restrict the addresses it dials is open at [ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009) | 200, `Cache-Control: no-store`, `clusterId`, `version`, `contract`, `supported`, `endpoint` (the address dialled), `kubernetesEndpoint` (the cluster's own control-plane endpoint: `https://` and the first entry of each control-plane member's `KubePrismEndpoints` resource, when at least one control-plane member answered, every one that answered has a value and all the values are equal; a member's value is an entry whose host is an IP literal with no zone that is not the unspecified address, or a DNS name of letters, digits and hyphens with no trailing dot and a last label that is not all digits (a subset of the host grammar `POST /clusters` takes for its `endpoint`, which also takes such a label), not `localhost`, with a port from 1 to 65535, and anything else is no value, a read that fails leaving the member answered; in every other case a proposal from the first control-plane member, at the address that answered or the first one listed, for the operator to replace; empty when the cluster lists no control-plane member), `members` (`nodeId`, `hostname`, `address`, `role`, `smbiosUuid`, `platform`, `answered`, the last three empty or false for a member that did not answer) and `complete`. At the deadline the members read so far are answered and the rest listed `answered: false`, with `complete: false`, so a client does not read an unread member as down; only a cluster identity that was not read fails the call. `422 validation-failed` with the signer's `rule` for an unusable document, no CA key in it, or a talosconfig whose role cannot read the machine configuration (§3.4), and with `rule: too-many-members` and `limit: 128`; `503 talos-access-unavailable` for an endpoint that did not resolve (a name with no address a node can have), did not answer, did not accept the key or, for a name, did not hold the name among its certificate names, or gave no cluster identity (a refused key or name is not told apart from an unreachable endpoint) | `author`, human only (§10.3) |
+| `POST /clusters`, `POST /machines` (inventory for an existing cluster; a machine with its Talos endpoint, §3.3, and its `platform`, §3, and an optional `name`, §3.5) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
+| `POST /machines/{id}/talos-endpoints` (replace a machine's Talos endpoint, §3.3) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
+| `POST /machines/{id}/names` (replace a machine's name, §3.5; API revision 10) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
+| `POST /discoveries` (find a cluster's identity and members from a first key, as `bronzewardctl cluster discover` does from a talosconfig; API revision 11). The body is a first key's (§3.4): `kind`, `document`, `endpoint`, where `endpoint` is an IP literal or a DNS name with an optional port: the server resolves a name once, under the call's deadline, and the key read, the signing and the first reads of the cluster (identity, version and member list) all go to that address, the walk then dialling each member at an address the member list gives; the node's certificate is checked against the name for those first connections, and a typed address against itself (§3.3, **choice §17.46**); the document is never stored, logged or returned, and there is no Talos context member, because a talosconfig is read at its current context. The server extracts the CA key, signs an `os:reader` certificate valid for the deadline below plus the two seconds of the signer's rounding slack (never above `talos.maxCertLifetime` less two seconds: a deployment whose maximum is shorter answers `503 dependency-unavailable`), reads the cluster with it, and drops the key, the certificate and the document with the request. It reads and writes no provider path, so it works with no signer identity configured. **It records no act, no idempotency record and no first-key row, and has no replay**: it is the one `POST` that only reads, so it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query (a query is `400 invalid-request`), because a stored act or record would keep what the route promises not to and would replay a stale member list. The server's request log line (request identifier, method, path, principal, outcome, member count) is the only trace of a call and holds no key, document, endpoint or member address. **Bounds:** the whole call has a deadline of 60 s from the start of its handler, so reading the request body and, for a talosconfig, reading its endpoint for the key are inside it, and a cluster that lists more than 128 members is refused before any member is dialled; the server already dials the endpoints an author supplies (§3.4, ingestion), a service holding the inventory permission included (API revision 21), and the owner decided on 25 November 2026 that the addresses it dials stay unrestricted until a second author or a hosted setup exists ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) | 200, `Cache-Control: no-store`, `clusterId`, `version`, `contract`, `supported`, `endpoint` (the address dialled), `kubernetesEndpoint` (the cluster's own control-plane endpoint: `https://` and the first entry of each control-plane member's `KubePrismEndpoints` resource, when at least one control-plane member answered, every one that answered has a value and all the values are equal; a member's value is an entry whose host is an IP literal with no zone that is not the unspecified address, or a DNS name of letters, digits and hyphens with no trailing dot and a last label that is not all digits (a subset of the host grammar `POST /clusters` takes for its `endpoint`, which also takes such a label), not `localhost`, with a port from 1 to 65535, and anything else is no value, a read that fails leaving the member answered; in every other case a proposal from the first control-plane member, at the address that answered or the first one listed, for the operator to replace; empty when the cluster lists no control-plane member), `members` (`nodeId`, `hostname`, `address`, `role`, `smbiosUuid`, `platform`, `answered`, the last three empty or false for a member that did not answer) and `complete`. At the deadline the members read so far are answered and the rest listed `answered: false`, with `complete: false`, so a client does not read an unread member as down; only a cluster identity that was not read fails the call. `422 validation-failed` with the signer's `rule` for an unusable document, no CA key in it, or a talosconfig whose role cannot read the machine configuration (§3.4), and with `rule: too-many-members` and `limit: 128`; `503 talos-access-unavailable` for an endpoint that did not resolve (a name with no address a node can have), did not answer, did not accept the key or, for a name, did not hold the name among its certificate names, or gave no cluster identity (a refused key or name is not told apart from an unreachable endpoint) | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
 | `POST /drafts` | 201, ETag | `author` |
 | `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and nothing else (the entry's `base` is recorded by the server, §3.1.1); `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
@@ -3939,9 +3942,12 @@ forbidden`, naming the route's roles and `serviceOnly`.
 Human-only routes refuse automation even where a role would allow it:
 approval, recovery and identity revocation because automation never holds
 those roles (design §13.7 item 2); and ingestion (with its marks, takeover and
-abandonment) and inventory creation, which require `author` held by a human
-**(choice §17.22)**, and the replacement of a machine's Talos endpoint, which
-corrects inventory and follows the same rule (§3.3). Design §13.7 left "which role performs the privileged
+abandonment), which require `author` held by a human **(choice §17.22)**, and the
+first key and the read of whether a cluster holds one (§3.3, §3.4). Inventory creation, the
+replacement of a machine's Talos endpoint and name, and discovery were human only
+until API revision 21: they now name the inventory permission, which admits a
+service that also holds `author` (§10.3.1), and a human with `author` as before.
+Design §13.7 left "which role performs the privileged
 ingestion that feeds an adoption" to the owner, who decided it on #20, and
 names no role for inventory records. An adoption plan is a plan: a `publisher` creates it, as
 every plan (design §13.7 item 2; owner decision 2a on #14), and an `approver`
@@ -3981,9 +3987,9 @@ values) and has no route.
 Owner decisions of 26 and 27 November 2026 on
 [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209),
 with their rationale and the options not chosen in design §13.9 and choices
-§17.52 to §17.55. **Only the permissions bullet and the tokens bullet below are built** (the permission
-mechanism: the token column, the tool and the route check; no route names a permission yet).
-Every other item is decided and not built. The route table of §9.2 and the
+§17.52 to §17.55. **Only the permissions, inventory and tokens bullets below are built** (the permission
+mechanism: the token column, the tool and the route check; the five inventory routes name the inventory
+permission, API revision 21; the token renewal). Every other item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
@@ -4001,12 +4007,17 @@ issue a token to an identity or revoke one.
   The token tool grants, replaces, clears and lists them (§10.2). A route names
   at most one, and the check of §10.3 admits a service only with it beside a
   role of the route. A renewal copies them with the roles (below).
-- **Inventory.** An identity holding the inventory permission may create
-  clusters and machines, replace a machine's Talos endpoint and name, and
-  discover a cluster's members from a key: the routes of §9.2 marked human only
-  for those acts. The restriction of the addresses the server dials
-  ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009))
-  is looked at again when this is built.
+- **Inventory. Built (API revision 21).** A service holding the inventory permission and
+  `author` may create clusters and machines, replace a machine's Talos endpoint and name,
+  and discover a cluster's members from a key: `POST /clusters`, `POST /machines`,
+  `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names` and `POST /discoveries`
+  name the permission beside `author` and are no longer human only. A human with `author`
+  needs no permission. The handlers did not branch on the caller's kind, so their checks
+  stay as they were. The restriction of the addresses the server dials
+  ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) was looked at again
+  when this was built: the owner's decision of 25 November 2026 stands (no restriction until a
+  second author or a hosted setup exists), so any inventory token can start a dial, as a signed-in
+  author can.
 - **Cluster key (choice §17.53).** Two rights: one supplies a first key and
   works only for a cluster that has no key; one replaces a key and is meant for
   a rotation job. How the one route tells the two cases is the build item's.
@@ -4066,7 +4077,7 @@ issue a token to an identity or revoke one.
 The decisions of §10.3.1 as three runs in order. A row is one step: the route
 from §9.2 (a step with no route says so), the identity and right it needs, what
 authorizes it, whether a person acts, and its status. **Built** means the route
-is served today under the roles and *human only* marks of §9.2. **Decided, not
+is served today under the roles, permissions and *human only* marks of §9.2. **Decided, not
 built** means §10.3.1 and design §13.9 decide it and §9.2 still reads
 otherwise. **Not decided** means no owner decision exists, and this section
 makes none. "Automation" is a service identity with a Bronzeward-issued token
@@ -4079,9 +4090,9 @@ status and "Person?" cells of each row say what an automation can do today.
 
 | # | Step and route | Identity and right | Authorized by | Person? | Status; what changes |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Discover the members from a first key: `POST /discoveries` (reads only, stores nothing, records no act) | Automation with the inventory permission | The permission | No | Decided, not built. Today human only (`author`). Inventory item: the row stops being human only for that permission; the address limit of [ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009) is looked at again |
-| 2 | Record the cluster: `POST /clusters` | Automation with the inventory permission | The permission | No | Decided, not built. Today human only (`author`). Same row change |
-| 3 | Record each machine with its Talos endpoint, platform and optional name: `POST /machines`; corrections by `POST /machines/{id}/talos-endpoints` and `/names` | Automation with the inventory permission | The permission | No | Decided, not built. Today human only (`author`). The checks stay: a machine's hardware identity is fixed in its record, the node must match the record and its cluster, duplicate identities are refused (design §13.9) |
+| 1 | Discover the members from a first key: `POST /discoveries` (reads only, stores nothing, records no act) | Automation with the inventory permission | The permission | No | Built (API revision 21). The route named `author` and human only before; it names the permission and no longer refuses automation. The address limit of [ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009) stays unrestricted by the owner's decision of 25 November 2026 |
+| 2 | Record the cluster: `POST /clusters` | Automation with the inventory permission | The permission | No | Built (API revision 21). Same row change |
+| 3 | Record each machine with its Talos endpoint, platform and optional name: `POST /machines`; corrections by `POST /machines/{id}/talos-endpoints` and `/names` | Automation with the inventory permission | The permission | No | Built (API revision 21). Same row change. The checks stay: a machine's hardware identity is fixed in its record, the node must match the record and its cluster, duplicate identities are refused (design §13.9) |
 | 4 | Supply the first key: `POST /clusters/{id}/first-keys` | Automation with the first-key right, never the replacement right | The right; it works only for a cluster that has no key, also under a retry or a duplicate send | No | Decided, not built. Today human only (`author`). Key item: a test of its own for retry and duplicate (§10.3.1); the one route tells first key and replacement apart |
 | 5 | Open a draft: `POST /drafts` | `author` | The role | No | Built |
 | 6 | Import each machine's configuration into that draft: `POST /ingestions` with `If-Match` the draft's ETag; the optional review pause is `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks` and `/continuations` | A person with `author`, signed in through the identity provider | The role; a person starts it | **Yes, each machine** | Built, and stays as now (owner decision, 27 November 2026, 08:41 CET). Automation does not ingest. Importing an already configured machine is the exception; adoption from maintenance mode (run 3) is the normal route |
@@ -4138,12 +4149,15 @@ owed in [ginsys/bronzeward#242](https://github.com/ginsys/bronzeward/issues/242)
 **Where this section changes.** The human-only list lives in three places:
 `internal/api/routes.go` (`human()`), the routes of §9.2 and the "Human" column
 of [client contracts §3.2](client-contracts.md#32-writes). The change that
-builds an item above that opens a route (the inventory routes, the first-key
-and replacement rights, standing-rule approval with approved content, the worker
-restriction) changes all three and this section in one change. The permission
-mechanism built first changes none of the three: no route names a permission yet,
-so no route's human-only mark moved. The token renewal, built since, added its one
-route to §9.2 and to the client contracts, a service-only mark, and step 19 above.
+builds an item above that opens a route (the first-key and replacement rights,
+standing-rule approval with approved content, the worker restriction) changes all
+three and this section in one change. The permission mechanism built first changed
+none of the three: no route named a permission then, so no route's human-only mark
+moved. The token renewal, built since, added its one route to §9.2 and to the client
+contracts, a service-only mark, and step 19 above. The inventory routes, built after
+it (API revision 21), lost their human-only mark in all three and in the operator
+documents, and named the inventory permission in `routes()` and the OpenAPI file's
+`x-bronzeward-permission`.
 
 ### 10.4 Revocation
 
@@ -5777,8 +5791,9 @@ design and evidence do not settle the question. Each is marked in place as
     and compilation §6.1 have since decided: the independence stated here
     holds no longer for a machine whose hostname the configuration leaves
     unset. Design choices, owned by the specification and open to review: the
-    route follows the endpoint replacement (§3.3), so a rename is an `author`,
-    human-only write that leaves a timeline entry and an act and is accepted in
+    route follows the endpoint replacement (§3.3), so a rename is an `author`
+    write (human only until API revision 21, then open to a service with the
+    inventory permission) that leaves a timeline entry and an act and is accepted in
     recovery mode; the grammar is lowercase only and a name with uppercase is
     refused, never folded, so there is one spelling for one name; the route
     cannot clear a name, which leaves clients two states, at the cost that a
@@ -6013,7 +6028,8 @@ design and evidence do not settle the question. Each is marked in place as
     a join table or of permission names inside `roles` was not taken, because
     a rotation and a renewal then copy one row, and no role may grant one).
     Inventory is the first: automation holding it may do all of it, discovery included
-    (owner decision, 2026-11-26 23:44 CET). Alternatives: the `author` role
+    (owner decision, 2026-11-26 23:44 CET); built as API revision 21 on the five
+    inventory routes (ginsys/bronzeward#1223, part B). Alternatives: the `author` role
     covers the opened actions, which would give every draft-editing token
     inventory, keys and imports at once; each permission limited to named
     clusters, which contradicts the installation-wide grants of design §13.7
