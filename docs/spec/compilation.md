@@ -431,9 +431,10 @@ item 4).
 
 The web console's form reads the same detector as a committed list, generated per
 contract from the machinery with the function this section describes, plus a
-short hand-kept table of the gaps named above
+short hand-kept table of the list's known gaps: the classes named above, and a
+redaction that reaches inside a free-form object, which the generator cannot fill
 ([configuration editing §3](configuration-editing.md#3-where-the-structure-comes-from)).
-That list is as complete as the detector and no more: a status of `complete` in
+The generated list is never more complete than the detector: a status of `complete` in
 it means every field of the typed document was set, never that every secret was
 found.
 

@@ -108,14 +108,18 @@ Three accepted rules bound this specification and stay as they are:
      `mise run web-secret-fields`. It is keyed by the schema definition name that placing a document returns
      (`network.WireguardConfigV1Alpha1`, `v1alpha1.Config`). A path is relative to the document; `*` stands for
      one list row or one map key (`/peers/*/presharedKey`), because the form's address of a field holds names,
-     list indexes and map keys as plain tokens. A map key that is literally `*` also matches: a match that is
-     too wide only shows a reference control where a value box could have been, which is the safe direction.
-  2. **A hand-kept addendum** (built, item 5a): `<contract>.addendum.json`, a short table of fields Talos does
-     not mark, each row with the kind, the path and the reason. Its rows are the classes of
-     [compilation §2.4](compilation.md#24-what-identification-does-not-promise) that the schema describes:
-     a file's content, an inline manifest, a registry user name and an annotation. A field the schema does not
-     describe is never a form field (it shows under *Other settings*), so it needs no row. A test fails when a
-     row names a kind or a path the schema lacks.
+     list indexes and map keys as plain tokens. A listed path covers itself and **every path below it**. A map
+     key that is literally `*` also matches. A match that is too wide only shows a reference control where a value
+     box could have been, which is the safe direction.
+  2. **A hand-kept addendum** (built, item 5a): `<contract>.addendum.json`, a short table of the known gaps of
+     the generated list, each row with the kind, the path and the reason. Most rows are the classes Talos does
+     not mark ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)), where the schema
+     describes them: a file's content, an inline manifest, a registry user name and an annotation. One row is a
+     secret Talos does mark and the generator cannot reach: the etcd encryption document
+     (`k8s.KubeEtcdEncryptionConfigV1Alpha1`) redacts every key named `secret`, at any depth, inside its
+     free-form `config`, so the row names the whole `/config`. A field the schema does not describe is never a
+     form field (it shows under *Other settings*), so it needs no row. A test fails when a row names a kind or a
+     path the schema lacks.
   3. **A pre-save list of the other text values, and the person's own marking** (the second pull request of
      item 5, not yet briefed).
 
@@ -124,8 +128,14 @@ Three accepted rules bound this specification and stay as they are:
   found. `partial` lists the fields the fill could not set. `unfilled` is a kind that could not be loaded, with
   the reason. For the pinned minor (v1.14, machinery v1.14.7) of the 89 kinds in the schema: 73 are complete, 15
   are partial and 1 is unfilled; 14 kinds hold secret fields (37 paths). Every partial kind misses only fields of
-  free-form interface type, such as a Kubernetes resource list or an audit policy body, which the typed
-  redaction does not reach either. The unfilled kind is `network.KubespanEndpointsConfigV1Alpha1`: the schema
+  free-form interface type, such as a Kubernetes resource list or an audit policy body. **A document's own
+  redaction can reach inside such a field**, and the generated list does not show it. So a test finds every kind
+  that redacts and has a field the generator did not set, and fails unless a table in the test records what a
+  person read in that kind's redaction and the addendum names each path it reaches. In machinery v1.14.7 two
+  kinds are on that table: the legacy document, whose redaction touches typed fields only, and the etcd
+  encryption document above. The table does not notice a changed redaction in a kind already on it, and a
+  redaction that acts only on some values is seen only if the generator's sentinel meets its condition.
+  The unfilled kind is `network.KubespanEndpointsConfigV1Alpha1`: the schema
   lists it and the module does not register it, so it cannot load. The generator was tried on the
   machinery's own documents, not on real configurations, and nothing measures how many fields it marks that
   hold no secret. The generated paths of the legacy document include some the module's schema does not
