@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/classify"
+	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // ginsys/bronzeward#1223 part C: persistence-api.md §3.3, §3.4, §10.3. The first-key route and the
@@ -273,6 +275,45 @@ func TestFirstKeyRightAfterLostAct(t *testing.T) {
 	}
 }
 
+// §3.4: a recovery entry that commits after the provider write makes the transaction refuse a
+// service token 401, a code otherwise answered before anything is stored. The problem says the key
+// may be stored and marks it, so a client does not read it as nothing stored.
+func TestFirstKeyEpochChangeAfterStore(t *testing.T) {
+	e := newKeyRightsEnv(t)
+	tok := e.service(auth.FirstKey)
+	var once sync.Once
+	e.kv.before = func(method, _ string) {
+		if method != http.MethodPost {
+			return
+		}
+		once.Do(func() {
+			ep := id.New(id.Epoch)
+			if _, err := e.db.Exec("INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now())", ep); err != nil {
+				t.Error(err)
+			}
+			if _, err := e.db.Exec("UPDATE installation_state SET epoch = $1", ep); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	doc := wantProblem(t, e.do(e.api, e.supply(tok)), http.StatusUnauthorized, "unauthenticated")
+	if detail, _ := doc["detail"].(string); doc["keyMayBeStored"] != true || !strings.Contains(detail, "may have been stored without its act") ||
+		!strings.Contains(detail, "key-replacement") {
+		t.Errorf("the problem is %v", doc)
+	}
+	if ver, _ := e.kv.latest(e.path); ver != 1 {
+		t.Fatalf("version %d; the provider write precedes the refusal", ver)
+	}
+	if acts, rows := firstKeyRows(t, e.firstKeyEnv); acts != 0 || rows != 0 {
+		t.Fatalf("%d acts, %d rows", acts, rows)
+	}
+	// The control: the same token's next request is refused before anything is read, with no mark.
+	doc = wantProblem(t, e.do(e.api, e.supply(tok)), http.StatusUnauthorized, "unauthenticated")
+	if doc["keyMayBeStored"] != nil || e.kv.writes != 1 {
+		t.Errorf("a refusal before the store: %v, %d writes", doc, e.kv.writes)
+	}
+}
+
 // §3.4: a latest version deleted in the provider reads as no key, and the check-and-set write at
 // version 0 is refused because the path has versions. That is 503 with nothing stored, not the 409
 // of a lost race (TestFirstKeyRaceIsConflict is that case). `key-replacement` alone reads no key
@@ -285,7 +326,7 @@ func TestFirstKeyOverDeletedVersion(t *testing.T) {
 		rec := e.do(e.api, e.supply(tok))
 		e.holdsNoKey(t, rec)
 		doc := wantProblem(t, rec, http.StatusServiceUnavailable, "dependency-unavailable")
-		if detail, _ := doc["detail"].(string); !strings.Contains(detail, "nothing was stored") || strings.Contains(detail, "may have been stored") {
+		if detail, _ := doc["detail"].(string); doc["keyMayBeStored"] != nil || !strings.Contains(detail, "nothing was stored") || strings.Contains(detail, "may have been stored") {
 			t.Errorf("%s: the detail is %q", who, detail)
 		}
 	}
