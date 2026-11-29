@@ -9,17 +9,25 @@
 import { useEffect, useMemo, useState } from "react";
 import type { components } from "./api/v1";
 import { buildConfigView, noFieldsWords, noParseWords, type DocView, type NoFieldsReason } from "./config-tree.ts";
+import { markLines } from "./marks.tsx";
 import { schemaFor, type FormSchema, type NoForm } from "./talos-schema.ts";
+import { secretFieldsFor, type SecretFields } from "./talos-secret-fields.ts";
 import { useBody } from "./titles.tsx";
 
 type S = components["schemas"];
 const enc = encodeURIComponent;
 
-/** Reading the fields; the text shown with one sentence that says why there are no fields; or the fields. */
+/**
+ * Reading the fields; the text shown with one sentence that says why there are no fields; or the fields, with `listed` (the
+ * form's) saying whether the secret list names the node a mark path addresses.
+ */
 export type Parsed =
   | { readonly state: "reading" }
   | { readonly state: "none"; readonly sentence: string }
-  | { readonly state: "fields"; readonly docs: readonly DocView[] };
+  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean };
+
+/** The sentence of the editor where the contract has a schema and no secret list: no field shows, so no value box does. */
+export const NO_SECRET_LIST = "The list of secret fields for this cluster's contract could not be loaded, so there are no fields. The text is shown.";
 
 /**
  * The contract of the machine's cluster, as the cluster records it: undefined while a read is pending, null where the
@@ -43,7 +51,9 @@ export function useClusterContract(cluster: string | null | undefined): string |
   return c === undefined || c === null ? c : c.contract;
 }
 
-type Found = FormSchema | NoForm | { readonly form: false; readonly reason: NoFieldsReason };
+type Schema = FormSchema | NoForm | { readonly form: false; readonly reason: NoFieldsReason };
+// What was loaded, and for which contract and view: an answer for another one is never used. `secrets` is the form's only.
+type Found = { readonly contract: string | null; readonly edits: boolean; readonly schema: Schema; readonly secrets?: SecretFields | null };
 
 /** The parsed view of `text` for the cluster of `machine`; undefined while there is no text. */
 export function useParsedDocument(text: string | undefined, machine: string | null | undefined): Parsed | undefined {
@@ -52,26 +62,31 @@ export function useParsedDocument(text: string | undefined, machine: string | nu
 
 /**
  * The parsed view of `text` read with the schema of `contract` (`useContract`'s or `useClusterContract`'s answer). `edits` builds the
- * view the form edits: each single field that can be replaced in place carries its edit, and a list or a map stays raw.
+ * view the form edits: each single field that can be replaced in place carries its edit. That view waits for the secret list of
+ * the contract too, and without one there is no field at all; `marks` is the marks text typed beside it.
  */
-export function useParsed(text: string | undefined, contract: string | null | undefined, edits: boolean): Parsed | undefined {
+export function useParsed(text: string | undefined, contract: string | null | undefined, edits: boolean, marks = ""): Parsed | undefined {
   const open = text !== undefined;
   const [found, setFound] = useState<Found>();
   useEffect(() => {
     setFound(undefined);
     if (!open || contract === undefined) return;
-    if (contract === null) return setFound({ form: false, reason: "contract-unread" });
+    if (contract === null) return setFound({ contract, edits, schema: { form: false, reason: "contract-unread" } });
     let live = true;
-    void schemaFor(contract).then((r) => live && setFound(r));
+    void Promise.all([schemaFor(contract), edits ? secretFieldsFor(contract) : undefined]).then(
+      ([schema, list]) => live && setFound({ contract, edits, schema, ...(list !== undefined && { secrets: list.list ? list : null }) }),
+    );
     return () => {
       live = false;
     };
-  }, [open, contract]);
+  }, [open, contract, edits]);
   return useMemo((): Parsed | undefined => {
     if (text === undefined) return undefined;
-    if (found === undefined) return { state: "reading" };
-    if (!found.form) return { state: "none", sentence: noFieldsWords(found.reason) };
-    const v = buildConfigView(text, found, { edits });
-    return v.ok ? { state: "fields", docs: v.docs } : { state: "none", sentence: noParseWords(v) };
-  }, [text, found, edits]);
+    if (found === undefined || found.contract !== contract || found.edits !== edits) return { state: "reading" };
+    const { schema, secrets } = found;
+    if (!schema.form) return { state: "none", sentence: noFieldsWords(schema.reason) };
+    if (edits && (secrets === undefined || secrets === null)) return { state: "none", sentence: NO_SECRET_LIST };
+    const v = buildConfigView(text, schema, edits ? { edits: { secrets: secrets!, marks: markLines(marks) } } : {});
+    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed }) } : { state: "none", sentence: noParseWords(v) };
+  }, [text, contract, found, edits, marks]);
 }

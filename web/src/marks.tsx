@@ -41,12 +41,15 @@ const token = (s: string) => s.replace(/~/g, "~0").replace(/\//g, "~1");
 // The string values of a review's documents as compilation §2.2 paths: doc[<n>], then a JSON Pointer.
 // A value already extracted (a tagged scalar), an alias and a key holding "|" (it cannot be addressed)
 // are left out. The `yaml` package only reads the text: nothing is re-encoded, stored or sent.
-export function candidates(text: string): { paths: string[]; more: number; unaddressable: number } {
+// `limit` is how many are listed: the review's by default, and no limit for the form's list before Save.
+// `piped` counts the keys left out because they hold "|".
+export function candidates(text: string, limit = MAX_CANDIDATES): { paths: string[]; more: number; unaddressable: number; piped: number } {
   const paths: string[] = [];
   let more = 0;
   let unaddressable = 0;
+  let piped = 0;
   // A path with a line break cannot be one line of the typed list: choosing it would mark another node.
-  const add = (p: string) => (LINE_BREAK.test(p) ? unaddressable++ : paths.length < MAX_CANDIDATES ? paths.push(p) : more++);
+  const add = (p: string) => (LINE_BREAK.test(p) ? unaddressable++ : paths.length < limit ? paths.push(p) : more++);
   const walk = (node: unknown, at: string): void => {
     if (isAlias(node)) return;
     if (isScalar(node)) {
@@ -58,12 +61,13 @@ export function candidates(text: string): { paths: string[]; more: number; unadd
         const k = p.key;
         if (!isScalar(k)) continue;
         const key = k.source ?? String(k.value);
-        if (!key.includes("|")) walk(p.value, `${at}/${token(key)}`);
+        if (key.includes("|")) piped++;
+        else walk(p.value, `${at}/${token(key)}`);
       }
     }
   };
   parseAllDocuments(text).forEach((d, i) => walk(d.contents, `doc[${i}]`));
-  return { paths, more, unaddressable };
+  return { paths, more, unaddressable, piped };
 }
 
 // The typed marks with one more path on its own line, once.

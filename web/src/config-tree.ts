@@ -9,22 +9,47 @@
 // key, in document order. Comments are never read for a field and are cut from the raw rows, so they never show. A value stored as `!bwref <name>` is the name
 // only. The tree holds the stored values, so the page keeps it only as long as it keeps the text (claim.tsx).
 //
-// No secret list exists here: a value nobody marked is shown as text like any other (the notice above the view says so).
+// The read-only view uses no secret list: a value nobody marked is shown as text like any other (the notice above the view says
+// so). The view the form edits (`edits`) cannot be built without the list of the contract (talos-secret-fields.ts) and the
+// typed marks (§4 items 7 and 9): a node the list names, or a mark takes in, is a `secret` node that carries no value to show,
+// an Other settings row that is or holds one has no lines, and a document of a kind with no list shows no field at all.
 
 import { isAlias, isMap, isScalar, isSeq, Parser, parseAllDocuments, type Document, type Scalar } from "yaml";
-import { encodeScalar, styleOf, type Address, type Edit, type EditKind, type Value } from "./config-edit.ts";
+import { encodeScalar, styleOf, type Address, type Edit, type EditKind, type ReferenceAt, type Value } from "./config-edit.ts";
+import { covers, markPath } from "./mark-follow.ts";
 import { legacyDef, noFormReasons, placeDocument, type FormSchema, type NoFormReason } from "./talos-schema.ts";
+import type { SecretFields } from "./talos-secret-fields.ts";
 
 /**
  * What a field holds: text, a reference name, an object, a list of rows or a map of key and value rows. A text node of an editable
  * view (`edits`, below) also carries `edit`, which says where it sits in the stored text and how it is spelled.
  */
 export type Node =
-  | { readonly kind: "text"; readonly text: string; readonly edit?: Edit }
+  | { readonly kind: "text"; readonly text: string; readonly edit?: Edit; readonly mark?: string }
   | { readonly kind: "ref"; readonly name: string }
+  | SecretNode
   | { readonly kind: "object"; readonly fields: readonly Field[] }
   | { readonly kind: "list"; readonly rows: readonly Node[]; readonly edit?: RowsEdit }
   | { readonly kind: "map"; readonly rows: readonly { readonly key: string; readonly node: Node }[]; readonly edit?: RowsEdit };
+
+/**
+ * A node of the editable view whose value the form never shows: the contract's list names it, or a mark takes it in. `mark` is
+ * the path that marks it. `reference` is the name where it already stores one. `at` is where the form can write a reference in
+ * its place: a scalar written on one line, with no anchor and no other tag.
+ */
+export type SecretNode = {
+  readonly kind: "secret";
+  readonly listed: boolean;
+  readonly marked: boolean;
+  readonly mark: string;
+  readonly holds: "reference" | "plain" | "other";
+  readonly type: "string" | "integer" | "boolean";
+  readonly reference?: string;
+  readonly at?: ReferenceAt;
+};
+
+/** What the editable view is built with: the secret list of the contract, and the typed mark lines. */
+export type Editable = { readonly secrets: SecretFields; readonly marks?: readonly string[] };
 
 /**
  * Where the rows of a list or a map of an editable view sit: its address (document and path) and the offset where each row starts in
@@ -35,15 +60,25 @@ export type RowsEdit = { readonly address: Address; readonly starts: readonly nu
 /** A labelled item: the key, the schema's description of it as help text, and what it holds. */
 export type Field = { readonly name: string; readonly help: string | undefined; readonly node: Node };
 
-/** What the view cannot show as a field: where it is (`machine/network`, or `document`) and its raw lines. */
-export type Other = { readonly path: string; readonly lines: string };
+/**
+ * What the view cannot show as a field: where it is (`machine/network`, or `document`) and its raw lines. `hidden`: the editable
+ * view prints no line of it, because it is or holds a secret or a marked value.
+ */
+export type Other = { readonly path: string; readonly lines: string; readonly hidden?: true };
 
-/** One document of the stream: its heading, its fields in document order and its Other settings in document order. */
-export type DocView = { readonly heading: string; readonly fields: readonly Field[]; readonly other: readonly Other[] };
+/**
+ * One document of the stream: its heading, its fields in document order and its Other settings in document order. `list` is set
+ * in the editable view only: `partial` where the secret list does not cover every field of the kind, `none` where there is no
+ * list for the kind, and then the document has no field and no row.
+ */
+export type DocView = { readonly heading: string; readonly fields: readonly Field[]; readonly other: readonly Other[]; readonly list?: "partial" | "none" };
 
-/** The parsed view, or the first parse error: its code and line only, since the error's own message quotes the text. */
+/**
+ * The parsed view, or the first parse error: its code and line only, since the error's own message quotes the text. `listed`
+ * (the editable view's) says whether the list names the node a mark path addresses.
+ */
 export type ConfigView =
-  | { readonly ok: true; readonly docs: readonly DocView[] }
+  | { readonly ok: true; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean }
   | { readonly ok: false; readonly code: string; readonly line: number | undefined };
 
 type Sch = { readonly [k: string]: unknown };
@@ -59,7 +94,8 @@ const REF = "!bwref";
 // replace it in place (see `config-edit.ts`); a list or a map is a field when every row of it is one, and carries where its rows
 // sit (`doc` is the document's place in the stream, as marks count it). One row the form cannot show keeps the whole list or map
 // an Other settings row of raw lines, so no row is dropped or reordered.
-type Ctx = { readonly text: string; readonly defs: Sch; readonly comments: readonly (readonly [number, number])[]; readonly edits: boolean; readonly doc: number };
+// `def` is the kind of the document being read, once it is placed.
+type Ctx = { readonly text: string; readonly defs: Sch; readonly comments: readonly (readonly [number, number])[]; readonly edits: Editable | undefined; readonly doc: number; readonly def?: string };
 
 // Where the comments of the text are, from the parser's own tokens, so a `#` inside a quoted value, a plain value or a block
 // scalar is never taken for one.
@@ -147,7 +183,38 @@ function editOf(ctx: Ctx, s: Sch, node: Scalar): Edit | undefined {
   return { range: r, source, kind, style, ...(choices !== undefined && { choices }) };
 }
 
-function scalar(ctx: Ctx, s: Sch, node: unknown): Node | null {
+const listedAt = (ctx: Ctx, at: readonly string[]): boolean => ctx.edits !== undefined && ctx.def !== undefined && at.length > 0 && ctx.edits.secrets.secretAt(ctx.def, at) !== null;
+const markedAt = (ctx: Ctx, at: readonly string[]): boolean => ctx.edits !== undefined && covers(ctx.edits.marks ?? [], markPath(ctx.doc, at));
+const secretAt = (ctx: Ctx, at: readonly string[]): boolean => listedAt(ctx, at) || markedAt(ctx, at);
+
+// Whether the raw lines of a node would print a secret or a marked value: the node or any node under it is one. An alias is not
+// followed, since its lines print its name only.
+function holdsSecret(ctx: Ctx, at: readonly string[], node: unknown): boolean {
+  if (ctx.edits === undefined) return false;
+  if (secretAt(ctx, at)) return true;
+  if (isMap(node)) return node.items.some((p) => holdsSecret(ctx, [...at, isScalar(p.key) ? (p.key.source ?? String(p.key.value)) : "?"], p.value));
+  if (isSeq(node)) return node.items.some((n, i) => holdsSecret(ctx, [...at, String(i)], n));
+  return false;
+}
+
+const isReference = (n: unknown): n is Scalar<string> => isScalar(n) && tagOf(n) === REF && typeof n.value === "string" && n.value !== "";
+
+function secretNode(ctx: Ctx, s: Sch, node: unknown, at: readonly string[]): SecretNode {
+  const reference = isReference(node) ? node.value : undefined;
+  const type = s["type"] === "integer" || s["type"] === "boolean" ? s["type"] : "string";
+  const r = isScalar(node) ? spanOf(node) : undefined;
+  const source = r === undefined ? "" : ctx.text.slice(r[0], r[1]);
+  // A reference is rewritten where only its name is spelled; a plain value where it carries no tag.
+  const writable = r !== undefined && source !== "" && !source.includes("\n") && !isBlockScalar(node) && (reference === undefined ? tagOf(node) === undefined : source === reference);
+  const holds = reference !== undefined ? "reference" : isScalar(node) && node.value !== null && node.value !== "" ? "plain" : "other";
+  return {
+    kind: "secret", listed: listedAt(ctx, at), marked: markedAt(ctx, at), mark: markPath(ctx.doc, at), holds, type,
+    ...(reference !== undefined && { reference }),
+    ...(writable && { at: { range: r, source, tagged: reference !== undefined } }),
+  };
+}
+
+function scalar(ctx: Ctx, s: Sch, node: unknown, at: readonly string[]): Node | null {
   if (!isScalar(node)) return null;
   const v = node.value;
   const type = s["type"];
@@ -161,7 +228,7 @@ function scalar(ctx: Ctx, s: Sch, node: unknown): Node | null {
   // A setting the schema allows one value for (`version`, `apiVersion`, `kind`) names what the document is: shown, never changed.
   if (Array.isArray(s["enum"]) && s["enum"].length <= 1) return { kind: "text", text: String(v) };
   const edit = editOf(ctx, s, node);
-  return edit === undefined ? null : { kind: "text", text: String(v), edit };
+  return edit === undefined ? null : { kind: "text", text: String(v), edit, mark: markPath(ctx.doc, at) };
 }
 
 // The node a schema places at a YAML node, or null where the view cannot show it as a field. A list or map shows
@@ -169,6 +236,8 @@ function scalar(ctx: Ctx, s: Sch, node: unknown): Node | null {
 function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly string[]): Node | null {
   const s = resolve(sch, ctx.defs);
   if (depth > MAX_DEPTH || s === undefined || node === null || node === undefined) return null;
+  // Before anything reads the value. A reference a mark alone takes in stays a reference: it shows its name, as ever.
+  if (listedAt(ctx, at) || (markedAt(ctx, at) && !isReference(node))) return marked(node) ? null : secretNode(ctx, s, node, at);
   if (isScalar(node) && tagOf(node) === REF && anchorOf(node) === undefined) {
     return typeof node.value === "string" && node.value !== "" ? { kind: "ref", name: node.value } : null;
   }
@@ -219,7 +288,7 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly
       return { kind: "map", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }) };
     }
     default:
-      return scalar(ctx, s, node);
+      return scalar(ctx, s, node, at);
   }
 }
 
@@ -242,7 +311,7 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
     const resolved = resolve(prop, ctx.defs);
     let got: Node | null = null;
     if (prop !== undefined) {
-      const nests = sink !== null && depth < MAX_DEPTH && resolved?.["type"] === "object" && hasProperties(resolved) && isMap(pair.value) && !marked(pair.value);
+      const nests = sink !== null && depth < MAX_DEPTH && resolved?.["type"] === "object" && hasProperties(resolved) && isMap(pair.value) && !marked(pair.value) && !secretAt(ctx, [...at, key!]);
       if (nests) {
         const inner = fieldsOf(ctx, resolved, pair.value, `${path}${key}/`, sink, depth + 1, [...at, key!]);
         got = inner === null ? null : { kind: "object", fields: inner };
@@ -261,7 +330,11 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
     }
     const from = spanOf(pair.key);
     const to = spanOf(pair.value) ?? from;
-    if (from !== undefined && to !== undefined) sink.push({ path: `${path}${key ?? "?"}`, lines: linesOf(ctx, from[0], to[1], isBlockScalar(pair.value)) });
+    if (from === undefined || to === undefined) continue;
+    // A key that is not a plain string names no path: the whole map is asked then.
+    // A merge key puts the keys under it into this map, where no path of the list places them: it is never printed.
+    const hidden = key === undefined ? holdsSecret(ctx, at, node) : (ctx.edits !== undefined && key === "<<") || holdsSecret(ctx, [...at, key], pair.value);
+    sink.push(hidden ? { path: `${path}${key ?? "?"}`, lines: "", hidden: true } : { path: `${path}${key ?? "?"}`, lines: linesOf(ctx, from[0], to[1], isBlockScalar(pair.value)) });
   }
   return fields;
 }
@@ -281,7 +354,7 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
   if (c === null) return undefined;
   // The document as raw lines. They start at the first line before the content that is not blank, a comment or the bare `---`
   // marker, because an anchor or a tag of the document's own map sits before the range of the map itself.
-  const whole = (): DocView => {
+  const whole = (at: Ctx = ctx): DocView => {
     const r = spanOf(c);
     const doc = spanOf(d);
     if (r === undefined) return { heading: `Document ${n}`, fields: [], other: [] };
@@ -297,37 +370,57 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
         at += line.length + 1;
       }
     }
-    return { heading: `Document ${n}`, fields: [], other: [{ path: "document", lines: linesOf(ctx, start, r[1]) }] };
+    const row: Other = holdsSecret(at, [], c) ? { path: "document", lines: "", hidden: true } : { path: "document", lines: linesOf(ctx, start, r[1]) };
+    return { heading: `Document ${n}`, fields: [], other: [row] };
   };
-  if (!isMap(c) || marked(c)) return whole();
+  if (!isMap(c)) return whole();
   const h = head(c);
   const placed = placeDocument(s, h);
+  // A root with an anchor or a tag shows raw, and is still of its kind: its row is asked with that kind.
+  if (marked(c)) return whole(placed.form ? { ...ctx, def: placed.def } : ctx);
   const def = placed.form && Object.hasOwn(ctx.defs, placed.def) ? ctx.defs[placed.def] : undefined;
   if (!placed.form || !isObj(def)) return whole();
-  const other: Other[] = [];
-  const fields = fieldsOf(ctx, def, c, "", other, 1, []);
-  if (fields === null) return whole();
   const legacy = placed.def === legacyDef && !Object.hasOwn(h, "apiVersion") && !Object.hasOwn(h, "kind");
-  return { heading: legacy ? `Document ${n}: v1alpha1 configuration` : `Document ${n}: ${String(h.kind)}`, fields, other };
+  const heading = legacy ? `Document ${n}: v1alpha1 configuration` : `Document ${n}: ${String(h.kind)}`;
+  const coverage = ctx.edits?.secrets.coverage(placed.def);
+  // No list for the kind: no field and no line of it, so that no value box can hold a secret nobody could name.
+  if (coverage === "unfilled" || coverage === "unknown") return { heading, fields: [], other: [], list: "none" };
+  const here: Ctx = { ...ctx, def: placed.def };
+  const other: Other[] = [];
+  const fields = fieldsOf(here, def, c, "", other, 1, []);
+  if (fields === null) return whole(here);
+  return { heading, fields, other, ...(coverage === "partial" && { list: "partial" as const }) };
 }
 
 /**
  * The text as fields, or its first parse error. `schema` is the schema of the cluster's contract (`schemaFor`). A
  * stream is a list of documents, each placed by its own `apiVersion` and `kind`.
  */
-export function buildConfigView(text: string, schema: FormSchema, options: { readonly edits?: boolean } = {}): ConfigView {
+export function buildConfigView(text: string, schema: FormSchema, options: { readonly edits?: Editable } = {}): ConfigView {
   const parsed = parseAllDocuments(text);
   for (const d of parsed) {
     const e = d.errors[0];
     if (e !== undefined) return { ok: false, code: e.code, line: e.linePos?.[0].line };
   }
-  const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text), edits: options.edits === true, doc: 0 };
+  const edits = options.edits;
+  const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text), edits, doc: 0 };
   const docs: DocView[] = [];
   parsed.forEach((d, i) => {
     const v = docView({ ...ctx, doc: i }, schema, d, i + 1);
     if (v !== undefined) docs.push(v);
   });
-  return { ok: true, docs };
+  if (edits === undefined) return { ok: true, docs };
+  // The kind of each document by its place in the stream, for the paths of the list before Save.
+  const kinds = parsed.map((d) => {
+    const placed = isMap(d.contents) ? placeDocument(schema, head(d.contents)) : undefined;
+    return placed?.form === true ? placed.def : undefined;
+  });
+  const listed = (mark: string): boolean => {
+    const m = /^doc\[(\d+)\]((?:\/[^|]*)?)$/.exec(mark);
+    const def = m === null ? undefined : kinds[Number(m[1])];
+    return def !== undefined && m![2] !== "" && edits.secrets.secretAt(def, m![2]!.slice(1).split("/").map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"))) !== null;
+  };
+  return { ok: true, docs, listed };
 }
 
 /** Why the view shows no fields: a reason of the schema reader, or that the cluster's contract could not be read. */

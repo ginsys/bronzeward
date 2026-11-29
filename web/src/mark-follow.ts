@@ -17,6 +17,16 @@ const escape = (t: string): string => t.replace(/~/g, "~0").replace(/\//g, "~1")
 // `doc[n]`, then an optional pointer, then an optional embedded-document tail (`|yaml/...`), which is never read.
 const MARK = /^doc\[(\d+)\](\/[^|]*)?(\|[\s\S]*)?$/;
 
+/** The mark that names the node at `at` (keys and indices from the root) of document `doc` of the stream. */
+export const markPath = (doc: number, at: readonly string[]): string => `doc[${doc}]${at.map((t) => `/${escape(t)}`).join("")}`;
+
+/**
+ * Whether one of the mark lines takes in the node at `path`: the mark of the node itself, of a node above it, or of a document
+ * embedded in it. The form shows no value of such a node (configuration editing §4 item 9).
+ */
+export const covers = (lines: readonly string[], path: string): boolean =>
+  lines.some((l) => l === path || path.startsWith(`${l}/`) || l.startsWith(`${path}|`));
+
 type Followed = { readonly line: string } | { readonly wait: Unconfirmed["why"] };
 
 function follow(line: string, c: RowChange): Followed {

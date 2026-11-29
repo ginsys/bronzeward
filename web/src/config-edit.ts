@@ -245,6 +245,49 @@ export function applyRowChange(text: string, c: RowChange): string | undefined {
   }
 }
 
+// ---- A reference in place of a secret field's text (ginsys/bronzeward#1271, build item 5b) ----
+
+/**
+ * Where a reference can be written: the scalar's `range` and the text it held. `tagged`: it is a reference already, so the range
+ * is its name alone and the tag stands before it.
+ */
+export type ReferenceAt = { readonly range: readonly [number, number]; readonly source: string; readonly tagged: boolean };
+
+// The name grammar of compilation §5.1.
+const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\/[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+export const validReference = (name: string): boolean => NAME.test(name);
+
+/**
+ * `text` with `!bwref <name>` at `at`, or undefined where nothing should be written: the name is outside the grammar, the text is
+ * not the one the view read, or the result would not be the same documents with that one node now a reference.
+ */
+export function applyReference(text: string, at: ReferenceAt, name: string): string | undefined {
+  try {
+    const [a, b] = at.range;
+    if (!validReference(name) || text.slice(a, b) !== at.source) return undefined;
+    const next = text.slice(0, a) + (at.tagged ? name : `!bwref ${name}`) + text.slice(b);
+    const docs = parseAllDocuments(text);
+    let hit = false;
+    for (const d of docs) {
+      visit(d, {
+        Scalar(_key, node) {
+          if (node.range?.[0] !== a) return undefined;
+          node.value = name;
+          node.tag = "!bwref";
+          hit = true;
+          return visit.BREAK;
+        },
+      });
+      if (hit) break;
+    }
+    const now = parseAllDocuments(next);
+    if (!hit || !now.every((d) => d.errors.length === 0)) return undefined;
+    return docs.map((d) => shape(d.contents)).join("\n") === now.map((d) => shape(d.contents)).join("\n") ? next : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * `text` with the node of `edit` holding `value`, or undefined where nothing should be written: the text is no longer what the edit
  * read, the value cannot be written in the node's spelling, or the result would not be the same documents with that one value

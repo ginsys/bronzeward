@@ -11,10 +11,14 @@
 // control (a text or whole-number input, a checkbox, a select) in place of its text. A control writes nothing itself: it hands the
 // edit and the new value to `change`, and the page replaces the text of that node (config-edit.ts). Every control has NO_ASSIST and
 // no placeholder, and its id comes from the position in the tree, never from the value.
+//
+// A `secret` node (build item 5b) shows no value and no value box: its reference name where it holds one, a reference control
+// where the page can write one, and *Mark as secret*. No mark path goes into an attribute or an id, since a path can spell a key.
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
-import type { Edit, RowChange, Value } from "./config-edit.ts";
-import type { DocView, Field, Node, RowsEdit } from "./config-tree.ts";
+import { validReference, type Edit, type ReferenceAt, type RowChange, type Value } from "./config-edit.ts";
+import type { DocView, Field, Node, RowsEdit, SecretNode } from "./config-tree.ts";
+import { type Declaration, EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
 
 const OBJECT_LEVELS = ["h5", "h6"] as const;
@@ -23,7 +27,94 @@ const OBJECT_LEVELS = ["h5", "h6"] as const;
 export type Change = (edit: Edit, value: Value) => void;
 /** What a row button reports: the move or the remove of one row of a list or a map (ginsys/bronzeward#1271, build item 4). True where it was written. */
 export type RowsChange = (change: RowChange) => boolean;
-const Editing = createContext<{ readonly change: Change; readonly rows: RowsChange | undefined; readonly disabled: boolean } | undefined>(undefined);
+/**
+ * What the form does with secrets: add a path to the marks, and write a reference with its declaration. `shared`: the entry is a
+ * shared fragment, which holds no secret, so neither is offered. `declared` is the declaration a name has now.
+ */
+export type Secrets = {
+  readonly mark: (path: string) => void;
+  readonly refer: (node: { readonly mark: string; readonly at: ReferenceAt }, name: string, declaration: Declaration) => void;
+  readonly declared: (name: string) => Declaration | undefined;
+  readonly shared: boolean;
+};
+const Editing = createContext<{ readonly change: Change; readonly rows: RowsChange | undefined; readonly secrets: Secrets | undefined; readonly disabled: boolean } | undefined>(undefined);
+
+export const SHARED_NO_SECRET = "A shared fragment holds no secret: take this value out in the text editor, or keep the fragment at cluster scope.";
+export const NEW_VALUE_NOTE = "Name a secret this cluster already holds. A new secret value is not entered here: write it in the text editor and mark it.";
+export const BAD_REFERENCE_NAME = "Not changed: a reference name is lowercase letters, digits and hyphens, in parts joined by /, and each part begins and ends with a letter or a digit.";
+export const PARTIAL_LIST = "The list does not cover every field of this kind of document.";
+export const NO_KIND_LIST = "There is no secret list for this kind of document, so it shows no field. Edit it as text.";
+export const OTHER_HIDDEN = "Not shown: it holds a secret or a marked value. Edit it as text.";
+
+function MarkButton({ path, describedBy }: { path: string; describedBy?: string | undefined }) {
+  const ed = useContext(Editing)!;
+  if (ed.secrets === undefined || ed.secrets.shared) return null;
+  return <button type="button" className="outline mark-secret" aria-describedby={describedBy} disabled={ed.disabled} onClick={() => ed.secrets!.mark(path)}>Mark as secret</button>;
+}
+
+// The reference control: a name and its declaration, written together by one button, so no half-typed name reaches the text.
+function ReferenceControl({ node, at, name }: { node: SecretNode; at: ReferenceAt; name: string }) {
+  const ed = useContext(Editing)!;
+  const id = useId();
+  const current = node.reference === undefined ? undefined : ed.secrets!.declared(node.reference);
+  const [typed, setTyped] = useState(node.reference ?? "");
+  const [declaration, declare] = useState<Declaration>(current ?? { kind: node.type, version: 1 });
+  const [bad, setBad] = useState(false);
+  // Another text under the same control (a row moved, the base put back), or a declaration changed in the table, starts it again
+  // from what is held now, so that its button never puts an older declaration back.
+  useEffect(() => {
+    setTyped(node.reference ?? "");
+    declare(current ?? { kind: node.type, version: 1 });
+    setBad(false);
+  }, [node.mark, node.reference, at.range[0], current?.kind, current?.version, current?.encoding]);
+  // A name that is declared already brings its declaration, so that using it here does not change it elsewhere.
+  const rename = (value: string) => {
+    setTyped(value);
+    const d = ed.secrets!.declared(value);
+    if (d !== undefined) declare(d);
+  };
+  const use = () => {
+    if (!validReference(typed)) return setBad(true);
+    setBad(false);
+    ed.secrets!.refer({ mark: node.mark, at }, typed, declaration);
+  };
+  const parts = { value: declaration, set: declare, disabled: ed.disabled };
+  return (
+    <fieldset className="reference">
+      <legend>Reference for {name}</legend>
+      <p className="help" id={`${id}-note`}>{NEW_VALUE_NOTE}</p>
+      <p><label htmlFor={`${id}-name`}>Reference name</label> <input id={`${id}-name`} type="text" {...NO_ASSIST} value={typed} disabled={ed.disabled} aria-invalid={bad || undefined} aria-describedby={`${id}-note`} onChange={(e) => rename(e.target.value)} /></p>
+      <p>
+        <label htmlFor={`${id}-kind`}>Kind</label> <KindSelect id={`${id}-kind`} {...parts} />{" "}
+        <label htmlFor={`${id}-version`}>Version</label> <VersionInput id={`${id}-version`} {...parts} />{" "}
+        <label htmlFor={`${id}-encoding`}>Encoding</label> <EncodingSelect id={`${id}-encoding`} {...parts} />
+      </p>
+      <button type="button" disabled={ed.disabled} onClick={use}>Use this reference</button>
+      {bad && <p role="status">{BAD_REFERENCE_NAME}</p>}
+    </fieldset>
+  );
+}
+
+function Secret({ node, name }: { node: SecretNode; name: string }) {
+  const ed = useContext(Editing);
+  const secrets = ed?.secrets;
+  const words =
+    node.reference !== undefined ? <>Reference <code>{node.reference}</code></>
+    : node.marked ? "Marked as secret. Its value is not shown here."
+    : node.holds === "plain" ? "This field holds a secret. Its value is stored as text and is not shown here."
+    : "This field holds a secret. What it stores is not shown here.";
+  return (
+    <div data-testid="secret-field">
+      <span className="value">{words}</span>
+      {secrets !== undefined && node.listed && !node.marked && node.holds !== "reference" && <> <MarkButton path={node.mark} /></>}
+      {secrets !== undefined && node.listed && (secrets.shared
+        ? <p className="help">{SHARED_NO_SECRET}</p>
+        : node.at !== undefined && !(node.marked && node.reference === undefined)
+          ? <ReferenceControl node={node} at={node.at} name={name} />
+          : node.at === undefined && <p className="help">To put a reference in its place, edit it as text.</p>)}
+    </div>
+  );
+}
 
 const WHOLE = /^-?\d+$/;
 
@@ -75,6 +166,8 @@ function Value({ node, name }: { node: Node; name: string }): ReactNode {
   switch (node.kind) {
     case "text":
       return <span className="value">{node.text}</span>;
+    case "secret":
+      return <Secret node={node} name={name} />;
     case "ref":
       return <>Reference <code>{node.name}</code></>;
     case "object":
@@ -97,7 +190,7 @@ function RowValue({ id, label, node }: { id: string; label: string; node: Node }
   if (node.kind === "text" && node.edit !== undefined) {
     return (
       <>
-        <label htmlFor={id}>{label}</label> <Control id={id} node={node} describedBy={undefined} />
+        <label id={`${id}-l`} htmlFor={id}>{label}</label> <Control id={id} node={node} describedBy={undefined} /> <MarkButton path={node.mark!} describedBy={`${id}-l`} />
       </>
     );
   }
@@ -166,9 +259,9 @@ function MapRows({ name, node, edit }: { name: string; node: Extract<Node, { kin
       <dl className="rows" ref={box} tabIndex={-1} aria-label={name}>
         {node.rows.map((r, i) => (
           <div key={i} role="group" aria-label={`${name} ${r.key}`}>
-            <dt>{r.node.kind === "text" && r.node.edit !== undefined ? <label htmlFor={`${id}-${i}-c`}>{r.key}</label> : r.key}</dt>
+            <dt>{r.node.kind === "text" && r.node.edit !== undefined ? <label id={`${id}-${i}-l`} htmlFor={`${id}-${i}-c`}>{r.key}</label> : r.key}</dt>
             <dd>
-              {r.node.kind === "text" && r.node.edit !== undefined ? <Control id={`${id}-${i}-c`} node={r.node} describedBy={undefined} /> : <Value node={r.node} name={`${name} ${r.key}`} />}{" "}
+              {r.node.kind === "text" && r.node.edit !== undefined ? <><Control id={`${id}-${i}-c`} node={r.node} describedBy={undefined} /> <MarkButton path={r.node.mark!} describedBy={`${id}-${i}-l`} /></> : <Value node={r.node} name={`${name} ${r.key}`} />}{" "}
               <button type="button" aria-label={`Remove ${name} ${r.key}`} disabled={ed.disabled}
                 onClick={() => {
                   if (ed.rows!({ kind: "removeKey", ...edit.address, key: r.key, at: edit.starts[i]! })) aim.current = true;
@@ -195,8 +288,8 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
           const control = `${help}-c`;
           return (
             <div key={i}>
-              <dt><label htmlFor={control}>{f.name}</label></dt>
-              <dd><Control id={control} node={f.node} describedBy={describedBy} /></dd>
+              <dt><label id={`${help}-l`} htmlFor={control}>{f.name}</label></dt>
+              <dd><Control id={control} node={f.node} describedBy={describedBy} /> <MarkButton path={f.node.mark!} describedBy={`${help}-l`} /></dd>
               {f.help !== undefined && <dd id={help} className="help">{f.help}</dd>}
             </div>
           );
@@ -246,7 +339,7 @@ function Group({ fields, depth }: { fields: readonly Field[]; depth: number }) {
  * The documents of a parsed view, one section each, then each one's Other settings with their raw lines. With `change` the fields
  * that carry an edit are controls (`disabled` while the page takes no edit), and an Other settings row says it is edited as text.
  */
-export function ConfigFields({ docs, label, ref, change, rows, disabled = false }: { docs: readonly DocView[]; label: string; ref?: Ref<HTMLDivElement>; change?: Change; rows?: RowsChange; disabled?: boolean }) {
+export function ConfigFields({ docs, label, ref, change, rows, secrets, disabled = false }: { docs: readonly DocView[]; label: string; ref?: Ref<HTMLDivElement>; change?: Change; rows?: RowsChange; secrets?: Secrets; disabled?: boolean }) {
   const id = useId();
   const tree = (
     <>
@@ -254,13 +347,14 @@ export function ConfigFields({ docs, label, ref, change, rows, disabled = false 
       {docs.map((d, i) => (
         <section key={i} aria-labelledby={`${id}-d${i}`}>
           <h4 id={`${id}-d${i}`}>{d.heading}</h4>
+          {d.list !== undefined && <p className="help">{d.list === "partial" ? PARTIAL_LIST : NO_KIND_LIST}</p>}
           <Group fields={d.fields} depth={0} />
           {d.other.length > 0 && (
             <section aria-labelledby={`${id}-o${i}`}>
               <h5 id={`${id}-o${i}`}>Other settings</h5>
               {change !== undefined && <p className="help">These are shown as they are stored and are edited as text.</p>}
               <ul className="other">
-                {d.other.map((o, j) => <li key={j}><code>{o.path}</code><pre>{o.lines}</pre></li>)}
+                {d.other.map((o, j) => <li key={j}><code>{o.path}</code>{o.hidden === true ? <p className="help">{OTHER_HIDDEN}</p> : <pre>{o.lines}</pre>}</li>)}
               </ul>
             </section>
           )}
@@ -271,7 +365,7 @@ export function ConfigFields({ docs, label, ref, change, rows, disabled = false 
   // `ref` is where focus lands when the fields appear in place of a button that took it away (tabIndex -1: reachable by a move, not by Tab).
   return (
     <div ref={ref} tabIndex={-1} className="config-fields" data-testid="config-fields" role="group" aria-label={label}>
-      {change === undefined ? tree : <Editing value={{ change, rows, disabled }}>{tree}</Editing>}
+      {change === undefined ? tree : <Editing value={{ change, rows, secrets, disabled }}>{tree}</Editing>}
     </div>
   );
 }

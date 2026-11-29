@@ -7,10 +7,12 @@
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
-import { type Change, ConfigFields, type RowsChange } from "./config-fields.tsx";
-import { applyEdit, applyRowChange } from "./config-edit.ts";
+import { type Change, ConfigFields, type RowsChange, type Secrets } from "./config-fields.tsx";
+import { applyEdit, applyReference, applyRowChange } from "./config-edit.ts";
+import { EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
 import { followMarks, positionChanges, type Unconfirmed } from "./mark-follow.ts";
 import { withMark } from "./marks.tsx";
+import { Unmarked } from "./unmarked.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { NO_ETAG } from "./handover.ts";
@@ -44,7 +46,7 @@ type Declared = S["FragmentDeclarations"]["references"];
 type Embedded = S["Embedded"];
 
 export { LAYERS };
-export const KINDS = ["string", "integer", "boolean", "mapping"] as const;
+export { KINDS } from "./declaration.tsx";
 export const NOT_RENDERED = "Not rendered yet. A machine's configuration exists only in a release, once this draft is published.";
 // The publication page of a draft (publish.tsx).
 export const publishPath = (draft: string) => `/publications/new?${new URLSearchParams({ draft })}`;
@@ -849,8 +851,9 @@ export function WriteResult({ w, done, conflict, goTo, marks = "" }: { w: Write 
 }
 
 // The sentences of the fragment editor's form (docs/spec/configuration-editing.md §4 items 3 and 7, ginsys/bronzeward#1271).
-// The form knows no list of secret fields, so it says so once, above the fields.
-export const FORM_SECRET_NOTE = "This form cannot tell which fields hold a secret. A secret typed into a field is not recognised unless you mark it; put a secret in as a reference in the text editor.";
+// The form's list of secret fields does not find every secret, so it says so once, above the fields.
+export const FORM_SECRET_NOTE = "Fields the console lists as secret take a reference. The list does not find every secret: mark any other value that is one.";
+export const REFERENCE_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at this field. Edit the text and its declaration.";
 export const NO_SETTINGS = "This fragment holds no settings to show as fields yet, so there is no form. Edit the text.";
 export const NOT_WRITTEN = "Not changed: that value cannot be written in this field. Edit the text.";
 export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
@@ -906,7 +909,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const editable = open && !waits;
   // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
   // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
-  const parsed = useParsed(held.document, useClusterContract(draft.cluster), true);
+  const parsed = useParsed(held.document, useClusterContract(draft.cluster), true, held.marks);
   const docs = parsed?.state === "fields" ? parsed.docs : [];
   const hasForm = docs.length > 0;
   const form = hasForm && !asText;
@@ -937,6 +940,24 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     setNote();
     hold({ ...held, document: next, marks: f.marks, unconfirmed: waiting });
     return true;
+  };
+  const mark = (at: string) => hold({ ...held, marks: withMark(held.marks, at) });
+  // A reference and its declaration are one change of the held state, so one Save sends both. The name the field held before
+  // loses its declaration once the text uses it no more, because the server refuses a declaration nothing uses.
+  const secrets: Secrets = {
+    mark,
+    shared,
+    declared: (ref) => declaredOf(held.declared, ref),
+    refer: (node, ref, declaration) => {
+      if (held.embedded.some((e) => e.path === node.mark)) return setNote(REFERENCE_HOLDS_EMBEDDED);
+      const next = applyReference(held.document, node.at, ref);
+      if (next === undefined) return setNote(NOT_WRITTEN);
+      const declared = { ...held.declared, [ref]: declaration };
+      const was = node.at.tagged ? node.at.source : undefined;
+      if (was !== undefined && was !== ref && !references(next, held.embedded).includes(was)) delete declared[was];
+      setNote();
+      hold({ ...held, document: next, declared });
+    },
   };
   const unconfirmed = held.unconfirmed ?? [];
   const decide = (u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
@@ -1134,7 +1155,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {form ? (
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
-          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} disabled={!editable} />
+          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} disabled={!editable} />
         </>
       ) : (
         <>
@@ -1165,6 +1186,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         </Scroll>
       )}
       <EmbeddedList embedded={held.embedded} set={(embedded) => hold({ ...held, embedded })} open={editable} />
+      {open && held.document !== "" && <Unmarked document={held.document} marks={held.marks} listed={parsed?.state === "fields" ? parsed.listed : undefined} shared={shared} mark={mark} disabled={!editable} />}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
       {open && (
         <p>
@@ -1184,27 +1206,16 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
 }
 
 function ReferenceRow({ name, declared, used, set, open }: { name: string; declared: Declared[string] | undefined; used: boolean; set: (r: Declared[string] | undefined) => void; open: boolean }) {
-  const kind = declared?.kind ?? "string";
+  const value = declared ?? { kind: "string" as const, version: 1 };
   return (
     <tr>
       <th scope="row">{name}</th>
-      <td>
-        <select aria-label={`Kind of ${name}`} value={kind} disabled={!open} onChange={(e) => set({ kind: e.target.value as Declared[string]["kind"], version: declared?.version ?? 1 })}>
-          {KINDS.map((k) => <option key={k}>{k}</option>)}
-        </select>
-      </td>
-      <td><input aria-label={`Version of ${name}`} type="number" min={1} value={declared?.version ?? 1} disabled={!open} onChange={(e) => set({ ...(declared ?? { kind }), version: Number(e.target.value) })} /></td>
-      <td>
-        <select aria-label={`Encoding of ${name}`} value={declared?.encoding ?? ""} disabled={!open || kind !== "string"} onChange={(e) => {
-          const { encoding: _, ...rest } = declared ?? { kind, version: 1 };
-          set(e.target.value === "base64" ? { ...rest, encoding: "base64" } : rest);
-        }}>
-          <option value="">none</option><option value="base64">base64</option>
-        </select>
-      </td>
+      <td><KindSelect label={`Kind of ${name}`} value={value} set={set} disabled={!open} /></td>
+      <td><VersionInput label={`Version of ${name}`} value={value} set={set} disabled={!open} /></td>
+      <td><EncodingSelect label={`Encoding of ${name}`} value={value} set={set} disabled={!open} /></td>
       <td>
         {declared === undefined ? "carried, not declared" : used ? "declared" : "declared, not in the document"}{" "}
-        {open && (declared === undefined ? <button type="button" onClick={() => set({ kind, version: 1 })}>Declare</button> : <button type="button" onClick={() => set(undefined)}>Undeclare</button>)}
+        {open && (declared === undefined ? <button type="button" onClick={() => set(value)}>Declare</button> : <button type="button" onClick={() => set(undefined)}>Undeclare</button>)}
       </td>
     </tr>
   );
