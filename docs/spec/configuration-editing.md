@@ -335,10 +335,12 @@ declarations unchanged. The project lead files the issues after this document me
    is present in the text: the form adds no key, removes no key and creates no object (clearing a text field writes
    `""`). A list, a map and every other setting the form cannot hold stay *Other settings* rows. A setting the schema
    allows one value for (`version`, `apiVersion`, `kind`) shows and is not a control. An edit replaces the text of
-   one scalar at the range the parser recorded, in the spelling the node has (plain, single or double quoted), and
-   a scalar is a control only where that is the spelling the edit would write for its value: `0x10`, `True`, an
-   escape, a tag, an anchor, a block scalar, a scalar that runs over lines and a number past 2^53 are rows, so an
-   edit and its undo return the original bytes for every control. *Measured:* the parser's positions are enough for
+   one scalar at the range the parser recorded, in the spelling class the node has: plain (single quotes where the
+   value needs quotes) or double quoted (always). A scalar is a control only where that is the spelling the edit
+   would write for its value: `0x10`, `True`, an escape, a tag, an anchor, a block scalar, a scalar that runs over
+   lines, a number past 2^53 and a single quoted value that needed no quotes are rows, so an edit and its undo
+   return the original bytes for every control. A new spelling must also parse to the same documents with that one
+   value changed (a flow map or a `%YAML 1.1` directive can read it otherwise), or nothing is written. *Measured:* the parser's positions are enough for
    the four single kinds. A synthetic document of each of the 89 kinds the pinned schema places holds 531 single
    fields; 348 are controls and 183 are the one-value settings above, and none falls back. The pinned `v1alpha1`
    schema describes few legacy settings (`version`, `debug`, `machine` with `type`, `token`, `ca`, `acceptedCAs`,

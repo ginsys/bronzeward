@@ -63,7 +63,7 @@ const TEMPLATE = [
   '    nodeAddressSortAlgorithm: "v1"',
   "cluster:",
   "  etcd:",
-  "    image: 'registry.example.test/etcd:v1'",
+  '    image: "registry.example.test/etcd:v1"',
   "    advertisedSubnets: []",
   "  adminKubeconfig:",
   "    certLifetime: 8760h",
@@ -80,11 +80,11 @@ describe("encoding a value in the spelling of the node it replaces", () => {
     expect(encodeScalar("cp-2", "string", "plain")).toBe("cp-2");
     expect(encodeScalar("https://x.example.test:6443/a", "string", "plain")).toBe("https://x.example.test:6443/a");
     expect(encodeScalar("cp-2", "string", "double")).toBe('"cp-2"');
-    expect(encodeScalar("cp-2", "string", "single")).toBe("'cp-2'");
-    expect(encodeScalar("it's", "string", "single")).toBe("'it''s'");
-    // Read back as another type, or as something that is not the text: quoted.
-    for (const v of ["", " a", "a ", "true", "null", "~", "12", "1.5", "a #b", "- a", "*a", "&a", "!a", "@a", "{a", "[a"]) {
-      expect(encodeScalar(v, "string", "plain"), JSON.stringify(v)).toBe(JSON.stringify(v));
+    // Read back as another type, as something that is not the text, or holding a flow indicator: single quoted by the plain class,
+    // double quoted by the double class.
+    for (const v of ["", " a", "a ", "true", "null", "~", "12", "1.5", "a #b", "- a", "*a", "&a", "!a", "@a", "{a", "[a", "a,b", "it's, a"]) {
+      expect(encodeScalar(v, "string", "plain"), JSON.stringify(v)).toBe(`'${v.replace(/'/g, "''")}'`);
+      expect(encodeScalar(v, "string", "double"), JSON.stringify(v)).toBe(JSON.stringify(v));
     }
   });
 
@@ -105,7 +105,7 @@ describe("encoding a value in the spelling of the node it replaces", () => {
 describe("the tree of an editable view", () => {
   test("a field the fragment sets is a control with its range, and a list is an Other settings row of raw lines", async () => {
     const docs = await docsOf(TEMPLATE);
-    expect(sources(docs).sort()).toEqual(['"v1"', "'registry.example.test/etcd:v1'", "8760h", "controlplane", "cp-1", "false", "off", "true"].sort());
+    expect(sources(docs).sort()).toEqual(['"v1"', '"registry.example.test/etcd:v1"', "8760h", "controlplane", "cp-1", "false", "off", "true"].sort());
     const raw = others(docs).map((o) => o.lines);
     expect(raw).toContain("  certSANs:\n    - cp1.example.test");
     expect(raw.some((l) => l.includes("advertisedSubnets: []"))).toBe(true);
@@ -134,14 +134,18 @@ describe("the tree of an editable view", () => {
       return { leaves: allLeaves(docs), raw: others(docs).map((o) => o.lines) };
     };
     // Each is a valid string setting, spelled so that an edit and its undo would not return the bytes.
-    for (const [name, spelled] of Object.entries({ "multi-line plain": "abc\n    def", "block scalar": "|\n    abc", "tag": "!!str abc", "anchor": "&t abc", "escape": '"ab\\u0063"', "extra quotes": "'abc' " })) {
+    for (const [name, spelled] of Object.entries({ "multi-line plain": "abc\n    def", "block scalar": "|\n    abc", "tag": "!!str abc", "anchor": "&t abc", "escape": '"ab\\u0063"', "extra quotes": '"abc" ' })) {
       const r = await token(spelled);
-      // `'abc' ` with a trailing space is canonical: the space is outside the range.
+      // `"abc" ` with a trailing space is canonical: the space is outside the range.
       expect(r.leaves.length, name).toBe(name === "extra quotes" ? 1 : 0);
       if (name !== "extra quotes") expect(r.raw.join("\n"), name).toContain("token:");
     }
     // Spelled as the editor writes it: a control.
-    expect((await token("'a''b'")).leaves.map((l) => l.text)).toEqual(["a'b"]);
+    expect((await token("'a b: c'")).leaves.map((l) => l.text)).toEqual(["a b: c"]);
+    // A single quoted value that needed no quotes is a row: the plain class would write it plain.
+    const needless = await token("'abc'");
+    expect(needless.leaves).toEqual([]);
+    expect(needless.raw.join("\n")).toContain("token: 'abc'");
     const bool = await docsOf("machine:\n  features:\n    diskQuotaSupport: True\n");
     expect(allLeaves(bool)).toEqual([]);
     expect(others(bool).some((o) => o.lines.includes("diskQuotaSupport: True"))).toBe(true);
@@ -164,7 +168,7 @@ describe("a form edit replaces the text of one node and nothing else (spec §4 i
     expect([...seen].sort()).toEqual(["boolean", "choice", "string"]);
     const find = (src: string) => allLeaves(docs).find((l) => l.edit.source === src)!;
     expect(applyEdit(TEMPLATE, find('"v1"').edit, "v2")).toBe(TEMPLATE.replace('"v1"', '"v2"'));
-    expect(applyEdit(TEMPLATE, find("'registry.example.test/etcd:v1'").edit, "r/e:2")).toBe(TEMPLATE.replace("'registry.example.test/etcd:v1'", "'r/e:2'"));
+    expect(applyEdit(TEMPLATE, find('"registry.example.test/etcd:v1"').edit, "r/e:2")).toBe(TEMPLATE.replace('"registry.example.test/etcd:v1"', '"r/e:2"'));
     expect(applyEdit(TEMPLATE, find("controlplane").edit, "worker")).toBe(TEMPLATE.replace("controlplane", "worker"));
   });
 
@@ -177,6 +181,34 @@ describe("a form edit replaces the text of one node and nothing else (spec §4 i
         expect(applyEdit(changed, back!.edit, held(l.edit, l.text)), l.edit.source).toBe(text);
       }
     }
+  });
+
+  test("a value that forces quotes, and the edit back, return the bytes the node had, whatever its spelling was", async () => {
+    // Each original spelling of the one value `abc`, and of a value that needs its quotes.
+    for (const original of ["abc", '"abc"', "'true'", '"true"', '"a: b"', "'a: b'"]) {
+      const text = `machine:\n  token: ${original} # tail\n`;
+      const [l] = allLeaves(await docsOf(text));
+      expect(l, original).toBeDefined();
+      for (const detour of ["true", "null", "12", "a: b", "it's", " padded", "a #b", "x,y", "[z]", "yes", ""]) {
+        const away = applyEdit(text, l!.edit, detour);
+        expect(away, `${original} to ${JSON.stringify(detour)}`).toBeDefined();
+        const [now] = allLeaves(await docsOf(away!));
+        expect(now!.text).toBe(detour);
+        expect(applyEdit(away!, now!.edit, l!.text), `${original} to ${JSON.stringify(detour)} and back`).toBe(text);
+      }
+    }
+  });
+
+  test("a spelling that the place it sits in would read as other than the value is not written", async () => {
+    // In a flow map a comma ends the value: it is quoted, and the map keeps its one key.
+    const flow = "machine: {token: abc}\n";
+    const [f] = allLeaves(await docsOf(flow));
+    expect(applyEdit(flow, f!.edit, "abc, injected")).toBe("machine: {token: 'abc, injected'}\n");
+    // Under `%YAML 1.1` the plain word `yes` is a boolean: nothing is written.
+    const old = "%YAML 1.1\n---\nmachine:\n  token: abc\n";
+    const [o] = allLeaves(await docsOf(old));
+    expect(applyEdit(old, o!.edit, "yes")).toBeUndefined();
+    expect(applyEdit(old, o!.edit, "abd")).toBe(old.replace("abc", "abd"));
   });
 
   test("an edit refuses where the text is no longer what the edit read, and where the value cannot be written", async () => {
