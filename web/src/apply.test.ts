@@ -119,6 +119,14 @@ describe("Show apply", () => {
     expect([...made.keys()]).toEqual([w.made[A]]);
     expect(made.get(w.made[A]!)).toBe(A);
   });
+  // The page shows each plan before it asks: none may be approved by a standing rule as it is made.
+  test("each plan it creates skips standing approval rules", async () => {
+    const w = world({ [A]: pos("needs-plan") });
+    const bodies: unknown[] = [];
+    const send = w.io.send;
+    await showApply(REL, [A], { ...w.io, send: async (spec) => (bodies.push(spec.body), send(spec)) });
+    expect(bodies).toEqual([{ releaseId: REL, machine: A, operation: "apply-config", mode: "no-reboot", skipStandingRules: true }]);
+  });
   test("a plan is in the caller's map the moment it is made, so a machine no longer chosen can have it cancelled", async () => {
     const w = world({ [A]: pos("needs-plan"), [B]: pos("needs-plan") });
     const held = new Map<string, string>();

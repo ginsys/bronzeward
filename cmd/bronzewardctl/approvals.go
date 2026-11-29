@@ -250,12 +250,16 @@ func (e *env) approvalCmd(args []string) error {
 		if current = r.Header.Get("Bronzeward-Epoch"); current == "" {
 			current = c.Context.LastEpoch
 		}
-		e.preload(c, a.Approver.Principal)
+		e.preload(c, approvalPrincipal(a))
 		e.titleRefs(c, "plan", a.Plan)
 		return nil
 	}, func(w *tabwriter.Writer, a *apitypes.ApprovalBody) {
 		tf(w, "Approval %s of plan %s, epoch %s\n", a.Id, e.ref("plan", a.Plan), a.Epoch)
-		tf(w, "  Approver\t%s (%s)\n", e.who(a.Approver.Principal), a.Approver.Role)
+		label := "Approver"
+		if a.Rule != nil {
+			label = "Approved by"
+		}
+		tf(w, "  %s\t%s\n", label, e.approvedBy(a))
 		tf(w, "  Self-approval\trecorded reasons: %s\n", orList(a.SelfApproval.Reasons))
 		if a.UnseenOverwrite {
 			fmt.Fprintln(w, "  Overwrites\tthe drifted configuration, which no reviewer had seen: the approver approved overwriting it")
@@ -267,6 +271,30 @@ func (e *env) approvalCmd(args []string) error {
 		}
 		fmt.Fprintln(w, "Whether it was revoked, and the plan's state: bronzewardctl plan show "+client.ShellWord(a.Plan))
 	})
+}
+
+// approvalPrincipal is the principal approval a rests on, which preload reads: its approver, or its
+// rule's author; "" where it names neither.
+func approvalPrincipal(a *apitypes.ApprovalBody) string {
+	switch {
+	case a.Rule != nil:
+		return a.Rule.Author
+	case a.Approver != nil:
+		return a.Approver.Principal
+	}
+	return ""
+}
+
+// approvedBy says who approval a rests on: a person in a role, or a standing rule and its author
+// (client contracts §3.2). The text is remote text, which the caller's tf or sf escapes.
+func (e *env) approvedBy(a *apitypes.ApprovalBody) string {
+	switch {
+	case a.Rule != nil:
+		return fmt.Sprintf("rule %s, written by %s", a.Rule.Id, e.who(a.Rule.Author))
+	case a.Approver != nil:
+		return fmt.Sprintf("%s (%s)", e.who(a.Approver.Principal), a.Approver.Role)
+	}
+	return "nobody the answer names"
 }
 
 // approvalRevoke records an approval's revocation (T22; POST /approvals/{id}/revocations, approver or

@@ -45,7 +45,10 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
 
 - **Losing a role does not withdraw approvals.** An approval stays valid after its approver leaves
   the `approver` group. Revoke the approval (`POST /approvals/{id}/revocations`) or the identity
-  (`POST /identity-revocations`) when someone loses the role.
+  (`POST /identity-revocations`) when someone loses the role. A standing approval rule is the
+  exception: it ends, with the plans it approved that are not committed, when a request of its author
+  shows the role gone; until then it keeps approving, so revoke the rule to end it at once
+  ([persistence and API](../spec/persistence-api.md#1033-standing-approval-rules)).
 - **Identity revocation is permanent.** A revoked subject is refused for good, including on
   retries. A mistaken revocation is corrected only by giving that person a new subject at the
   identity provider.

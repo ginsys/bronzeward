@@ -1302,23 +1302,31 @@ CREATE FUNCTION self_approval_reasons(r text[]) RETURNS boolean LANGUAGE sql IMM
     AND cardinality(r) = (SELECT count(DISTINCT x) FROM unnest(r) x)
 $$;
 
--- An approval (T5a): one per plan and epoch, by a human in the approver role, with every
--- self-approval reason that held (§8.1). It is one approval entry on the plan's machine's timeline.
--- The act is written after the effect in the same transaction, so its reference is checked at
--- commit.
+-- An approval: one per plan and epoch, with every self-approval reason that held (§8.1). It is
+-- either a person's (T5a), by a human in the approver role under an act, or a standing rule's (T4,
+-- §10.3.3), naming the rule and its author, of the rule's epoch, with no approver, role or act.
+-- `authority` is the principal whose standing the approval depends on, either one. It is one
+-- approval entry on the plan's machine's timeline. The act is written after the effect in the same
+-- transaction, so its reference is checked at commit.
 CREATE TABLE approval (
   id            text PRIMARY KEY CHECK (id ~ '^apr_[a-z2-7]{26}$'),
   plan          text NOT NULL,
   machine       text NOT NULL,
-  approver      text NOT NULL,
+  approver      text,
   approver_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role          text NOT NULL CHECK (role = 'approver'),
+  role          text CHECK (role = 'approver'),
+  rule          text,
+  rule_author   text,
+  authority     text NOT NULL GENERATED ALWAYS AS (coalesce(approver, rule_author)) STORED,
   epoch         text NOT NULL REFERENCES recovery_epoch (epoch),
   self_approval text[] NOT NULL CONSTRAINT approval_self_approval CHECK (self_approval_reasons(self_approval)),
-  act           text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  act           text UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   at            timestamptz NOT NULL,
   revision      bigint NOT NULL,
   entry_kind    text NOT NULL GENERATED ALWAYS AS ('approval') STORED,
+  CONSTRAINT approval_by_person_or_rule CHECK (
+    (approver IS NOT NULL) = (role IS NOT NULL) AND (approver IS NOT NULL) = (act IS NOT NULL)
+    AND (rule IS NOT NULL) = (rule_author IS NOT NULL) AND (approver IS NULL) = (rule IS NOT NULL)),
   UNIQUE (plan, epoch),
   UNIQUE (id, plan),
   UNIQUE (id, plan, epoch),
@@ -1345,7 +1353,8 @@ CREATE TABLE plan_state (
   CONSTRAINT plan_state_operation CHECK ((state = 'committed') = (operation IS NOT NULL)),
   CHECK ((state IN ('approved', 'committed', 'revoked')) = (approval IS NOT NULL)),
   CONSTRAINT plan_state_reason CHECK (CASE state
-           WHEN 'revoked' THEN reason IS NOT NULL AND reason IN ('approval-revoked', 'identity-revoked')
+           WHEN 'revoked' THEN reason IS NOT NULL AND reason IN ('approval-revoked', 'identity-revoked',
+             'rule-revoked', 'rule-expired', 'author-role-lost')
            WHEN 'cancelled' THEN reason IS NOT NULL AND reason = 'cancelled'
            WHEN 'expired' THEN reason IS NOT NULL AND reason = 'expired'
            ELSE reason IS NULL
@@ -1432,11 +1441,11 @@ CREATE DOMAIN approval_rule_reason AS text
     AND octet_length(VALUE) <= 1024);
 
 -- A standing approval rule (persistence-api.md §10.3.3), written by a human in the approver role.
--- It approves no plan: matching one against it is not built. The API checks its content and its
--- machines, which holds for the rule's life: a revision is immutable, no machine is deleted and a
--- machine's cluster is fixed. It names every worker or its machines, never both. It expires at most
--- 30 days after its writing: 720 hours, as a token's bound is hours. The act is written after the
--- effect in the same transaction, so its reference is checked at commit.
+-- Plan creation approves a plan that fits it. The API checks its content and its machines, which
+-- holds for the rule's life: a revision is immutable, no machine is deleted and a machine's cluster
+-- is fixed. It names every worker or its machines, never both. It expires at most 30 days after its
+-- writing: 720 hours, as a token's bound is hours. The act is written after the effect in the same
+-- transaction, so its reference is checked at commit.
 CREATE TABLE approval_rule (
   id          text PRIMARY KEY CHECK (id ~ '^rul_[a-z2-7]{26}$'),
   cluster     text NOT NULL REFERENCES cluster (id),
@@ -1453,10 +1462,14 @@ CREATE TABLE approval_rule (
   act         text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   at          timestamptz NOT NULL,
   FOREIGN KEY (author, author_kind) REFERENCES principal (id, kind),
-  CHECK (all_workers = (machines IS NULL))
+  CHECK (all_workers = (machines IS NULL)),
+  UNIQUE (id, author, epoch)
 );
 CREATE INDEX approval_rule_author ON approval_rule (author);
 CALL make_immutable('approval_rule');
+-- An approval by rule names that rule's author and epoch.
+ALTER TABLE approval ADD CONSTRAINT approval_rule_binding FOREIGN KEY (rule, rule_author, epoch)
+  REFERENCES approval_rule (id, author, epoch);
 
 -- A rule's one recorded end (§10.3.3): an approver's revocation, with its reason and act, or its
 -- author's lost role, which names no revoking person and writes no act.

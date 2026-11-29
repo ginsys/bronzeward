@@ -16,7 +16,7 @@ import (
 )
 
 // Standing approval rules (persistence-api.md §10.3.3): the rule, its routes and its one recorded
-// end. No rule approves a plan: matching a plan against one is not built.
+// end. matching.go approves a plan under one; reading.go says what its end reaches.
 
 const (
 	maxRuleItems   = 256            // the content, and the named machines
@@ -236,18 +236,19 @@ var ruleStates = []string{"revoked", "earlier-epoch", "expired", "active"}
 // (§10.3.3), where the SQL term denied is the listed humans as a JSON array. The clock is read when
 // the rule is.
 func ruleStateSQL(denied string) string {
-	return `CASE WHEN e.rule IS NOT NULL OR p.revoked OR EXISTS (SELECT FROM jsonb_to_recordset(` + denied + `::jsonb)
-				AS d(iss text, sub text) WHERE d.iss = p.iss AND d.sub = p.sub) THEN 'revoked'
+	return `CASE WHEN e.rule IS NOT NULL OR p.revoked OR ` + listedSQL("p", denied) + ` THEN 'revoked'
 			WHEN r.epoch <> (SELECT epoch FROM installation_state) THEN 'earlier-epoch'
 			WHEN r.expires_at <= c.t THEN 'expired' ELSE 'active' END`
 }
+
+// ruleFrom defines the aliases ruleStateSQL uses beside the clock reading c.
+const ruleFrom = `FROM approval_rule r JOIN principal p ON p.id = r.author LEFT JOIN approval_rule_end e ON e.rule = r.id`
 
 func selectRule(denied string) string {
 	return `SELECT r.id, r.cluster, r.operation, array_to_string(r.content, ','), r.all_workers, array_to_string(r.machines, ','),
 			r.expires_at, r.reason, r.author, r.role, r.epoch, r.at, r.act, ` + ruleStateSQL(denied) + `,
 			e.cause, e.at, e.revoked_by, e.role, e.reason, e.act
-		FROM approval_rule r JOIN principal p ON p.id = r.author LEFT JOIN approval_rule_end e ON e.rule = r.id
-			CROSS JOIN (SELECT clock_timestamp() AS t) c`
+		` + ruleFrom + ` CROSS JOIN (SELECT clock_timestamp() AS t) c`
 }
 
 func scanRule(r interface{ Scan(...any) error }) (*ruleBody, error) {

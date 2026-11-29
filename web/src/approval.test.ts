@@ -1,7 +1,7 @@
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { afterApproval, ApproveControl, findRevocation, overwrites, predict, recordedReasons, RevokeControl, REVOKE_LIMIT, type Source, UNPREDICTED } from "./approval.tsx";
+import { afterApproval, ApprovedByRule, ApproveControl, findRevocation, overwrites, predict, recordedReasons, RevokeControl, REVOKE_LIMIT, type Source, UNPREDICTED } from "./approval.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Load, type Reads, ReadsProvider } from "./list.tsx";
 import type { ReadResult } from "./request.ts";
@@ -70,6 +70,13 @@ describe("the approval's other lines", () => {
     expect(overwrites(plan({ driftRecord: 4 }))).toContain("drift record 4");
     expect(overwrites(plan())).toBeUndefined();
     expect(overwrites(plan({ operation: "adopt", driftRecord: 4 }))).toBeUndefined();
+  });
+
+  test("an approval by a standing rule names the rule and its author (client contracts §3.2)", () => {
+    const out = renderToStaticMarkup(h(ApprovedByRule, { rule: { id: `rul_${"r".repeat(26)}`, author: `idn_${"a".repeat(26)}` } }));
+    expect(out).toContain("Approved by rule ");
+    expect(out).toContain("written by ");
+    expect(out).toContain(`rul_${"r".repeat(26)}`);
   });
 
   test("an adopt approval says nothing is sent; an apply-config approval says the plan is checked again", () => {

@@ -150,15 +150,16 @@ func revokeIdentity(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 }
 
 // identityEntries appends an identity revocation entry (T7) to the timeline of each machine with
-// a plan the revoked identity approved whose plan or operation is not terminal at the revocation's
-// time: a plan approved by that identity's approval and not past its expiry, or committed under it
+// a plan the revoked identity approved, itself or by a rule it wrote, whose plan or operation is
+// not terminal at the revocation's time: a plan approved by such an approval and not past its
+// expiry, or committed under it
 // with an operation not yet terminal (§5 T5c, §8.1; execution-recovery.md §4.1). The entry names
 // those plans. The caller holds every machine row, so the plans are read under those locks.
 func identityEntries(ctx context.Context, tx *sql.Tx, b *revocationBody) error {
 	rows, err := tx.QueryContext(ctx, `SELECT p.machine, jsonb_agg(p.id ORDER BY p.id)
 		FROM plan_state s JOIN approval a ON a.id = s.approval JOIN plan p ON p.id = s.plan
 		LEFT JOIN operation o ON o.id = s.operation
-		WHERE a.approver = $1 AND ((s.state = 'approved' AND p.expires_at > $2)
+		WHERE a.authority = $1 AND ((s.state = 'approved' AND p.expires_at > $2)
 			OR (s.state = 'committed' AND o.state IN ('committed', 'sending', 'verifying', 'unresolved')))
 		GROUP BY p.machine ORDER BY p.machine`, b.Identity, b.At)
 	if err != nil {

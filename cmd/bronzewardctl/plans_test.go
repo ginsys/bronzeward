@@ -28,6 +28,7 @@ type planFake struct {
 	desired, assignment, open string
 	drift                     string // the plan's drift record, "" for none
 	noApplied                 bool   // the machine has no Applied configuration
+	ruled                     bool   // the approval was written under a standing rule
 	held                      string // another machine's Applied release holds this plan's node name: "" none, "-" the review records no node name, else the name
 	expiresIn                 time.Duration
 	now                       time.Time // the expiry's clock when set, so two renders are equal
@@ -158,8 +159,12 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/clusters/cl_BWSYNTH":
 		fmt.Fprint(w, `{"id":"cl_BWSYNTH","name":"lab-a"}`)
 	case "/approvals/apr_BWSYNTH":
-		fmt.Fprintf(w, `{"id":"apr_BWSYNTH","plan":"pln_BWSYNTH","epoch":%q,"approver":{"principal":"h-approver","role":"approver"},`+
-			`"selfApproval":{"marked":false,"reasons":[]},"unseenOverwrite":false}`, f.approvalEpoch)
+		by := `"approver":{"principal":"h-approver","role":"approver"},"rule":null`
+		if f.ruled {
+			by = `"approver":null,"rule":{"id":"rul_BWSYNTH","author":"h-approver"}`
+		}
+		fmt.Fprintf(w, `{"id":"apr_BWSYNTH","plan":"pln_BWSYNTH","epoch":%q,%s,`+
+			`"selfApproval":{"marked":false,"reasons":[]},"unseenOverwrite":false}`, f.approvalEpoch, by)
 	case "/assignments":
 		fmt.Fprintf(w, `{"items":[{"id":"asg_BWSYNTH-b","machine":"mch_b","revision":"asr_BWSYNTH-9"},{"id":"asg_BWSYNTH","machine":"mch_a","revision":%q}]}`, f.assignment)
 	// approve's prediction reads: the release, its draft and its source revisions' authors. The
@@ -226,6 +231,23 @@ func runCtl(t *testing.T, args ...string) (int, string, string) {
 	return code, o.String(), e.String()
 }
 
+// An approval by a standing rule answers a null approver: approval show and the timeline name the rule and its
+// author (client contracts §3.2).
+func TestApprovalByRuleShown(t *testing.T) {
+	f := planServer(t)
+	f.ruled, f.approvalEpoch = true, "ep_BWSYNTH-2"
+	code, out, errOut := runCtl(t, "approval", "show", "apr_BWSYNTH")
+	if code != 0 || !strings.Contains(out, "Approved by") || !strings.Contains(out, "rule rul_BWSYNTH, written by h-approver") {
+		t.Errorf("approval show: exit %d\n%s%s", code, out, errOut)
+	}
+	entry := map[string]any{"approval": "apr_BWSYNTH", "plan": "pln_BWSYNTH", "rule": "rul_BWSYNTH", "author": "h-approver",
+		"selfApproval": map[string]any{"marked": false, "reasons": []any{}}, "unseenOverwrite": false}
+	const want = "approval apr_BWSYNTH, plan pln_BWSYNTH, approved by rule rul_BWSYNTH, written by h-approver, no self-approval reason"
+	if got := (&env{}).timelineText("approval", entry); got != want {
+		t.Errorf("timeline: %q, want %q", got, want)
+	}
+}
+
 // TestPlanView checks T20's display through plan show: every evidence kind in its own words, never
 // "unchanged" from release IDs, and each state's line with what can be done next.
 func TestPlanView(t *testing.T) {
@@ -262,7 +284,7 @@ func TestPlanView(t *testing.T) {
 		{"committed", func(f *planFake) { f.op, f.evidence, f.state = "apply-config", diffEvidence, "committed" },
 			[]string{"Committed: operation op_BWSYNTH-apply. Follow it with: bronzewardctl operation watch 'op_BWSYNTH-apply'"}},
 		{"expired", func(f *planFake) { f.state = "expired" }, []string{"Expired: it can no longer be approved or committed. " + again, "ago by this client's clock)"}},
-		{"revoked", func(f *planFake) { f.state = "revoked" }, []string{"Revoked: its approval or its approver's identity was revoked, so it cannot be committed. " + again}},
+		{"revoked", func(f *planFake) { f.state = "revoked" }, []string{"Revoked: its approval, the approving identity or the rule that approved it ended, so it cannot be committed. " + again}},
 		{"cancelled", func(f *planFake) { f.state = "cancelled" }, []string{"Cancelled: it cannot be committed. " + again}},
 		{"approved in an earlier epoch", func(f *planFake) { f.state, f.approval, f.approvalEpoch = "approved", "apr_BWSYNTH", "ep_BWSYNTH-1" }, []string{
 			"Approved by h-approver (approver) in epoch ep_BWSYNTH-1. This approval is from before the last recovery entry and authorizes nothing; " +
@@ -292,6 +314,10 @@ func TestPlanView(t *testing.T) {
 				"Whether it is stale is not fully predicted: the machine cannot be read: ", "BWSYNTH no machine"}},
 		{"less than a minute left", func(f *planFake) { f.state, f.fail, f.expiresIn = "proposed", nil, 20*time.Second }, []string{
 			"proposed               expires ", "(in 0s by this client's clock)"}},
+		{"approved by a standing rule", func(f *planFake) {
+			f.state, f.approval, f.approvalEpoch, f.ruled, f.expiresIn = "approved", "apr_BWSYNTH", "ep_BWSYNTH-2", true, 0
+			f.desired, f.assignment = "rel_BWSYNTH", "asr_BWSYNTH-1"
+		}, []string{"Approved by rule rul_BWSYNTH, written by h-approver as apr_BWSYNTH. Not committed"}},
 	} {
 		f.set(c.set)
 		code, out, errOut := runCtl(t, show...)

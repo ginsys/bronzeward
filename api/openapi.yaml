@@ -54,8 +54,7 @@ paths:
     get:
       operationId: getApprovalRules
       tags: [approval-rules]
-      description: The standing approval rules, each with its state (persistence and API §10.3.3, API revision 23). No rule
-        approves a plan yet.
+      description: The standing approval rules, each with its state (persistence and API §10.3.3, API revision 23).
       x-bronzeward-roles: [viewer, author, publisher, approver, recovery-admin]
       parameters:
       - {$ref: '#/components/parameters/Limit'}
@@ -91,7 +90,8 @@ paths:
     post:
       operationId: postApprovalRules
       tags: [approval-rules]
-      description: Writes a standing approval rule (persistence and API §10.3.3, API revision 23). It approves no plan yet.
+      description: Writes a standing approval rule (persistence and API §10.3.3, API revision 23). Since API revision 24 plan
+        creation approves a plan that fits it.
       x-bronzeward-roles: [approver]
       x-bronzeward-human-only: true
       x-bronzeward-normal-start-only: true
@@ -3146,11 +3146,20 @@ components:
       additionalProperties: false
     ApprovalBody:
       type: object
-      required: [id, plan, approver, epoch, selfApproval, unseenOverwrite]
+      required: [id, plan, approver, rule, epoch, selfApproval, unseenOverwrite]
       properties:
         id: {type: string}
         plan: {type: string}
-        approver: {$ref: '#/components/schemas/ApprovalBy'}
+        approver:
+          description: Who approved; null for an approval by a standing rule (API revision 24).
+          oneOf:
+          - {$ref: '#/components/schemas/ApprovalBy'}
+          - {type: 'null'}
+        rule:
+          description: The standing rule that approved, and its author; null for a person's approval (API revision 24).
+          oneOf:
+          - {$ref: '#/components/schemas/ApprovalByRule'}
+          - {type: 'null'}
         epoch: {type: string}
         selfApproval: {$ref: '#/components/schemas/SelfApproval'}
         unseenOverwrite: {type: boolean}
@@ -3161,6 +3170,13 @@ components:
       properties:
         principal: {type: string}
         role: {type: string}
+      additionalProperties: false
+    ApprovalByRule:
+      type: object
+      required: [id, author]
+      properties:
+        id: {type: string}
+        author: {type: string}
       additionalProperties: false
     ApprovalInput: {type: object, additionalProperties: false}
     ApprovalRevocationBody:
@@ -4327,6 +4343,10 @@ components:
         transportDeadlineSeconds: {type: [integer, 'null'], minimum: 1, maximum: 604800}
         verificationDeadlineSeconds: {type: [integer, 'null'], minimum: 1, maximum: 604800}
         maxAttempts: {type: [integer, 'null'], minimum: 1, maximum: 10}
+        skipStandingRules:
+          type: [boolean, 'null']
+          description: true creates the plan proposed whatever standing approval rule fits it, for a client that shows a
+            plan before it asks the person (API revision 24; persistence and API §10.3.3).
       additionalProperties: false
     PlanValidation:
       type: object

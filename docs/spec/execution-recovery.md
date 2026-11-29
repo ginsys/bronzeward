@@ -208,7 +208,7 @@ operation's states (§4) carry the outcome **(choice §10.3)**.
 | State | Meaning | Leaves by |
 | --- | --- | --- |
 | `proposed` | The immutable plan exists but is not authorized. | an approval, to `approved`; a cancellation, to `cancelled`; its expiry, to `expired` |
-| `approved` | An approval matches the complete binding. | the §3.2 transaction, to `committed`; revocation of the approval or of the approving identity, to `revoked`; a cancellation, to `cancelled`; its expiry, to `expired` |
+| `approved` | An approval matches the complete binding. | the §3.2 transaction, to `committed`; revocation of the approval or of the approving identity, or for an approval by rule the rule's end ([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)), to `revoked`; a cancellation, to `cancelled`; its expiry, to `expired` |
 | `committed` | Terminal for the plan. Its operation exists and holds the outcome. | none |
 | `revoked`, `cancelled`, `expired` | Terminal. No operation was created and nothing was sent (DS row 002, where the prototype reports the outcome as `cancelled`). | none |
 
@@ -220,7 +220,12 @@ plan and reach its operation through §3.3.
 
 **Approval.** One approval by an identity holding `approver` authorizes a plan;
 automation never holds `approver`, and `recovery-admin` carries no approval
-(design §13.7 items 2 and 3). The approval names the plan. A plan is
+(design §13.7 items 2 and 3). Or a standing rule such an identity wrote
+approves the plan at its creation
+([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules),
+API revision 24): the approval names the rule and its author in place of an
+approver and a role, and in what follows the author is the approving identity.
+The approval names the plan. A plan is
 immutable, so the plan it names is the whole binding and no revision number
 enters it ([persistence and API §4.1](persistence-api.md#41-etags)); across a
 restore, the epoch (§7.1) is what keeps an earlier approval from authorizing
@@ -354,7 +359,14 @@ machine rows (see comparison 6a below), never before the others.
    principal record and the installation state that holds the current epoch
    are each read so that a concurrent revocation or recovery-mode entry waits
    for this transaction or precedes it (on PostgreSQL, `FOR SHARE`; DS row 003
-   for the approval);
+   for the approval). In a commitment and an adoption record of a plan a
+   standing rule approved, the rule is read `FOR SHARE` too, it has neither
+   been revoked, expired nor ended by its author's lost role, its author is not
+   listed in `deniedSubjects`, and the plan's machine is a worker, else the
+   cause is `not-a-worker`
+   ([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)).
+   An attempt transaction reads the author's principal record and the approval
+   only: the rule's own end does not reach a committed operation;
 2. the artifact, assignment, operation, mode, route and parameter bindings are
    unchanged, with the machine's assignment head read `FOR SHARE`, and the
    machine's baseline revision equals the bound one, so a plan made before an
@@ -564,8 +576,11 @@ stays `unresolved` until the gate reopens and it is classified under §5, or
 An identity revocation has the same effect. Design §13.7 item 4 makes it
 invalidate every approval the identity gave that no attempt has used; this
 contract also makes comparison 1 refuse every later attempt transaction of an
-operation that identity approved, retries included, as an approval revocation
-does **(choice §10.6)**. An attempt already recorded is sent anyway; if its
+operation that identity approved, itself or by a rule it wrote, retries
+included, as an approval revocation does **(choice §10.6)**. A standing rule's
+revocation, expiry or its author's lost role does not
+([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)).
+An attempt already recorded is sent anyway; if its
 outcome is then unknown, the operation is `unresolved` and ends only through
 accounting (§5.2) and a completion observation, as `completed` or `failed`
 (§5). Identity revocation was not measured (design §13.7, evidence and its
@@ -821,7 +836,7 @@ Required entries:
 | Entry | Content |
 | --- | --- |
 | Plan | the binding of §2, the plan-time evidence reference, creator and role |
-| Approval | the plan, approver, role, epoch, self-approval mark (§2) |
+| Approval | the plan, approver, role, epoch, self-approval mark (§2); for an approval by rule, the rule and its author in place of the approver and role |
 | Revocation, identity revocation, cancellation | what it names, who, role |
 | Observation started | purpose, the plan or operation it is taken for, if any, and the Talos endpoint it dials: that plan's route when taken for a plan or its operation, the machine's current endpoint otherwise ([persistence and API §3.3](persistence-api.md#33-talos-access)); recorded before the remote read, its revision is the observation's basis (below) |
 | Observation | purpose (`evidence`, `completion`, `recovery`, `drift`, `restoration`, `publication`), basis, the Talos access it used (the CA key's path, version and `created_time`, and the signed certificate's serial and `NotAfter`; [persistence and API §3.3](persistence-api.md#33-talos-access)), identity, assignment evidence, running Talos version, configuration digest, machine-configuration resource version, health results, or which values could not be read and why: a failed access read or connection reads none, and records its `talos-access-unavailable` cause |
@@ -1167,7 +1182,8 @@ state is being accepted (design §12.1).
 3. **Plan and approve.** An adoption is requested as a plan with operation
    `adopt` **(choice §10.13)**, created by a `publisher` like every plan (§2;
    design §13.7 item 2) and approved by an `approver`, as design §13.7 item 3
-   allows, with the self-approval rule. The adopt plan binds the machine and
+   allows, with the self-approval rule, or at its creation by a standing rule
+   that fits it ([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)). The adopt plan binds the machine and
    its identity (§2), its assignment revision, its baseline revision (none
    for a machine with no `Applied`), the machine's `Desired` release at plan creation (or none), the
    open drift record (none for a first adoption), the adopted release, the baseline's
@@ -1181,7 +1197,8 @@ state is being accepted (design §12.1).
    1. no operation exists for the plan (§3.2 comparison 0);
    2. the plan's approval passes §3.2 comparison 1, under the same locks:
       unexpired, not revoked, its identity not revoked, and recorded in the
-      current recovery epoch;
+      current recovery epoch, with, for an approval by rule, that comparison's
+      checks of the rule and of the worker restriction;
    3. the machine's assignment revision, baseline revision and `Desired`
       release equal the bound ones, and the bound drift record is still open
       (for a first adoption, the machine still has no `Applied`);

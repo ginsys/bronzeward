@@ -28,22 +28,13 @@ type cancellationBody struct {
 	At          time.Time `json:"at"`
 }
 
-// projectedState is a clock reading and a plan's state as selectPlan reads it at that time (§8.1).
-const projectedState = `SELECT c.t, CASE WHEN s.state = 'approved' AND ap.revoked AND (r.at IS NULL OR r.at < p.expires_at)
-		THEN 'revoked' WHEN s.state IN ('proposed', 'approved') AND p.expires_at <= c.t THEN 'expired'
-		ELSE s.state END
-	FROM plan_state s JOIN plan p ON p.id = s.plan LEFT JOIN approval a ON a.id = s.approval
-		LEFT JOIN principal ap ON ap.id = a.approver LEFT JOIN identity_revocation r ON r.identity = ap.id,
-		(SELECT clock_timestamp() AS t) c
-	WHERE s.plan = $1`
-
 // cancelPlan is T11's plan cancellation (persistence-api.md §5, §10.3): the plan's machine FOR
 // UPDATE; the cancelling identity's principal FOR SHARE, not revoked (rule 2); the plan's state FOR
 // UPDATE, reading proposed, approved or committed once the act-order lock is held (rule 4). The
 // cancellation is one plan-cancellation entry on the machine's timeline; a proposed or approved
 // plan becomes cancelled, and a committed one keeps its state, the cancellation reaching its
 // operation through execution-recovery §3.3.
-func cancelPlan(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*reasonInput)
 	plan := q.r.PathValue("id")
 	if id.MustHave(plan, id.Plan) != nil {
@@ -86,12 +77,16 @@ func cancelPlan(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, er
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM plan_state WHERE plan = $1 FOR UPDATE`, plan); err != nil {
 		return result{}, err
 	}
+	denied, err := a.deniedHumans()
+	if err != nil {
+		return result{}, err
+	}
 	// cancellable reads the plan's state, refusing one that reads revoked, cancelled or expired, or a
 	// committed plan whose cancellation is already recorded, and the time it was read at.
 	cancellable := func(ctx context.Context, tx *sql.Tx) (string, time.Time, error) {
-		var state string
+		var state, ended string
 		var at time.Time
-		if err := tx.QueryRowContext(ctx, projectedState, plan).Scan(&at, &state); err != nil {
+		if err := tx.QueryRowContext(ctx, projectedState, plan, denied).Scan(&at, &state, &ended); err != nil {
 			return "", at, err
 		}
 		if state != "proposed" && state != "approved" && state != "committed" {

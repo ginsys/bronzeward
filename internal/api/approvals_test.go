@@ -126,7 +126,7 @@ func TestApproval(t *testing.T) {
 		t.Fatalf("Location %q, id %q", loc, b.ID)
 	}
 	approver, ep := p.principalOf("h-approver"), epoch(t, p.db)
-	want := approvalBody{ID: b.ID, Plan: plan.ID, Approver: approvalBy{Principal: approver, Role: "approver"}, Epoch: ep,
+	want := approvalBody{ID: b.ID, Plan: plan.ID, Approver: &approvalBy{Principal: approver, Role: "approver"}, Epoch: ep,
 		SelfApproval: selfApproval{Marked: false, Reasons: []string{}}}
 	if !reflect.DeepEqual(b, want) {
 		t.Fatalf("approval %+v, want %+v", b, want)

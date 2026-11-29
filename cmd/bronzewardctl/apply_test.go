@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -91,6 +92,7 @@ type applyFake struct {
 	lockAt                string // a POST to this path answers another epoch and makes the configuration directory read-only
 	held                  string // alpha's plan is approved and waits for beta's hostname: "" it is not approved, "+" approved and no holder, "-" its node name is not recorded, else that name
 	lock                  func()
+	revision              int // the API revision served, 14 when 0
 }
 
 func (f *applyFake) took() []string {
@@ -193,7 +195,7 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch path {
 	case "/server":
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":14,"startMode":"normal"}`)
+		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 14))
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/recovery":
@@ -596,6 +598,23 @@ func TestApplyLeavesOutAnotherReleasesWaitingPlan(t *testing.T) {
 	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH"}`, "/plans/pln_made/approvals {}"}
 	if got := f.took(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sent %q; want a plan for beta and its approval only", got)
+	}
+}
+
+// From API revision 24 the plans the command makes ask to skip standing approval rules, so that none is
+// approved before the person answers (persistence-api.md §10.3.3); a server below it gets no such member.
+func TestApplyPlansSkipStandingRules(t *testing.T) {
+	for revision, want := range map[int]string{
+		0:  `/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH"}`,
+		24: `/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`,
+	} {
+		f := applyServer(t)
+		f.revision = revision
+		setStdin(t, "n\n")
+		_, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
+		if got := f.took(); len(got) == 0 || got[0] != want {
+			t.Errorf("revision %d: sent %q, stderr %q; want first %q", revision, got, errOut, want)
+		}
 	}
 }
 

@@ -28,9 +28,10 @@ export type Role = Identity["roles"][number];
 // GET /machines/{id}/position, which the machine page and the release review page read (operator
 // experience §2.3); revision 7 GET /import-base-revisions/{id}/document, which the imported-configuration
 // page reads; revision 11 POST /discoveries, which the Connect page sends; revision 12 GET
-// /clusters/{id}/talos-access, which the cluster page reads. The minimum is the highest revision of any
-// route the client calls, raised in the same pull request that adds such a call.
-export const MIN_API_REVISION = 12;
+// /clusters/{id}/talos-access, which the cluster page reads; revision 24 POST /plans'
+// skipStandingRules, which the apply page sends. The minimum is the highest revision of any route
+// or request field the client uses, raised in the same pull request that adds such a use.
+export const MIN_API_REVISION = 24;
 
 declare const __BW_VERSION__: string;
 export const clientVersion = () => __BW_VERSION__;

@@ -127,14 +127,14 @@ func TestDriftCause(t *testing.T) {
 // every other read uses still read the clock per row.
 func TestPositionStatementsUseOneClock(t *testing.T) {
 	for name, sqlText := range map[string]string{
-		"ingestions": selectIngestionsAt("$2"), "plan state": planStateAt("$2"),
+		"ingestions": selectIngestionsAt("$2"), "plan state": planStateAt("$2", "$3"),
 	} {
 		if strings.Contains(sqlText, "clock_timestamp") || !strings.Contains(sqlText, "$2") {
 			t.Errorf("%s reads another clock than the parameter: %s", name, sqlText)
 		}
 	}
 	for name, sqlText := range map[string]string{
-		"ingestions": selectIngestions, "plan state": planStateSQL, "due": staging.DueSQL, "effective state": staging.EffectiveStateSQL,
+		"ingestions": selectIngestions, "plan state": selectPlan("$1"), "due": staging.DueSQL, "effective state": staging.EffectiveStateSQL,
 	} {
 		if !strings.Contains(sqlText, "clock_timestamp()") && !strings.Contains(sqlText, "c.t") {
 			t.Errorf("%s no longer reads the database's clock: %s", name, sqlText)
