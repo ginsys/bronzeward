@@ -277,7 +277,8 @@ describe("the fragment editor as a form", () => {
     expect(rowButton("Move down", "certSANs", 3, 3).disabled).toBe(true);
     for (const w of ["Move up", "Move down", "Remove"]) expect(rowButton(w, "certSANs", 2, 3).disabled, w).toBe(false);
     // A value is never in an id, a label of a button or a placeholder.
-    for (const b of box.querySelectorAll('[data-testid="config-fields"] button')) expect(b.getAttribute("aria-label")).not.toMatch(/example/);
+    // Mark as secret has no aria-label: its name is its text, and its field's label describes it.
+    for (const b of box.querySelectorAll('[data-testid="config-fields"] button')) expect(b.getAttribute("aria-label") ?? b.textContent).not.toMatch(/example/);
   });
 
   test("a move writes only the two rows, and the reverse move returns the stored text", async () => {
@@ -543,29 +544,46 @@ describe("the fragment editor as a form", () => {
     ["a block file content", ["apiVersion: v1alpha1", "kind: ExtensionServiceConfig", "name: svc", "configFiles:", "  - mountPath: /etc/x", "    content: |", `      ${SENTINEL}`, ""]],
     ["a free-form object under a listed path", ["apiVersion: v1alpha1", "kind: KubeEtcdEncryptionConfig", "config:", "  resources:", `    - secret: ${SENTINEL}`, ""]],
     ["a list kept raw by one row, holding a listed field", ["apiVersion: v1alpha1", "kind: RawVolumeConfig", "name: raw", "encryption:", "  keys:", "    - static:", `        passphrase: ${SENTINEL}`, "    - unknownKey: 1", ""]],
-    ["a flow map that holds a listed field", ["apiVersion: v1alpha1", "kind: RegistryAuthConfig", `{name: x, password: ${SENTINEL}, extra: 1}`, ""]],
+    ["a flow map that holds a listed field", [`{apiVersion: v1alpha1, kind: RegistryAuthConfig, name: x, password: ${SENTINEL}, extra: 1}`, ""]],
     ["a document kept raw whole, holding a listed field", ["--- !x", "apiVersion: v1alpha1", "kind: RegistryAuthConfig", `password: ${SENTINEL}`, ""]],
+    ["a merge key that brings a listed field", ["apiVersion: v1alpha1", "kind: RegistryAuthConfig", "<<:", `  password: ${SENTINEL}`, ""]],
   ])("the form prints no value of %s", async (_, lines) => {
     await open(lines.join("\n"));
     expect(form()!.textContent).not.toContain(SENTINEL);
     expect(leaks(SENTINEL)).toEqual([]);
   });
 
-  test("Use this reference writes the tag and the declaration together in one Save, and renaming back returns the stored text", async () => {
+  test("Use this reference writes the tag and the declaration together in one Save", async () => {
     await open(REG, { "reg/user": { kind: "string", version: 1 } });
     expect(secrets()[0]!.textContent).toContain("Reference reg/user");
     await refer(secrets()[1]!, "reg/pass");
     await save();
-    const replaced = REG.replace(SENTINEL, "!bwref reg/pass");
-    expect(sentBody().document).toBe(replaced);
+    expect(sentBody().document).toBe(REG.replace(SENTINEL, "!bwref reg/pass"));
     expect(sentBody().declarations!.references).toEqual({ "reg/user": { kind: "string", version: 1 }, "reg/pass": { kind: "string", version: 1 } });
+  });
+
+  test("renaming a reference moves its declaration, and the old name is left undeclared only where the text uses it no more", async () => {
+    await open(REG, { "reg/user": { kind: "string", version: 1 } });
     await refer(secrets()[0]!, "reg/other");
     await save();
-    expect(sentBody().document).toBe(replaced.replace("reg/user", "reg/other"));
-    expect(Object.keys(sentBody().declarations!.references).sort()).toEqual(["reg/other", "reg/pass"]);
+    expect(sentBody().document).toBe(REG.replace("reg/user", "reg/other"));
+    expect(Object.keys(sentBody().declarations!.references)).toEqual(["reg/other"]);
+  });
+
+  test("renaming a reference and renaming it back returns the stored text and declarations", async () => {
+    await open(REG, { "reg/user": { kind: "string", version: 1 } });
+    await refer(secrets()[0]!, "reg/other");
     await refer(secrets()[0]!, "reg/user");
     await save();
-    expect(sentBody().document).toBe(replaced);
+    expect(sentBody().document).toBe(REG);
+    expect(sentBody().declarations!.references).toEqual({ "reg/user": { kind: "string", version: 1 } });
+  });
+
+  test("a name that is declared already keeps its declaration when it is used for another field", async () => {
+    await open(REG, { "reg/user": { kind: "string", version: 3, encoding: "base64" } });
+    await refer(secrets()[1]!, "reg/user");
+    await save();
+    expect(sentBody().declarations!.references).toEqual({ "reg/user": { kind: "string", version: 3, encoding: "base64" } });
   });
 
   test("the control declares the chosen version and encoding, and says where a new value is entered", async () => {

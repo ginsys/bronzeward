@@ -217,6 +217,17 @@ td.action button { margin: 0; }
 .config-fields input[type="text"], .config-fields select { width: 100%; max-width: 36rem; }
 .config-fields input[type="checkbox"] { width: auto; }
 .config-fields dt label { font-weight: inherit; }
+/* Secret fields (ginsys/bronzeward#1271): the reference control is a block under its field; Mark as secret stands beside a control. */
+.config-fields fieldset.reference { margin: var(--s2) 0; max-width: 40rem; }
+.config-fields fieldset.reference input[type="text"] { max-width: 24rem; }
+.config-fields fieldset.reference input[type="number"] { width: 6rem; }
+.config-fields fieldset.reference select { width: auto; }
+.config-fields .mark-secret { margin-block-start: var(--s1); }
+/* The list before Save: every row, in a box that scrolls. */
+.unmarked { max-height: 18rem; overflow: auto; }
+.unmarked ul { margin: 0; padding: 0; list-style: none; }
+.unmarked li { padding-block: var(--s1); }
+.unmarked code { overflow-wrap: anywhere; }
 @media (max-width: 40rem) {
   .config-fields dl > div { grid-template-columns: minmax(0, 1fr); }
   .config-fields dd.help { grid-column: 1; }
