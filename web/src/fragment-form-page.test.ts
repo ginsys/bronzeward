@@ -719,6 +719,23 @@ describe("the fragment editor as a form", () => {
     expect(marksArea().value).toBe("doc[0]/password\n");
   });
 
+  // A mark for a document embedded in a string takes in part of that string only: the rest is stored as written, so the list names
+  // the value (ginsys/bronzeward#1271, the gap ginsys/bronzeward#1299 left). The form still shows no value of it.
+  test("a string marked only for a document embedded in it stays in the list, said to be marked in part, and the form keeps hiding it", async () => {
+    await open(["machine:", "  type: worker", "  certSANs:", `    - '{"k": "v", "rest": "${SENTINEL}"}'`, ""].join("\n"));
+    await type(marksArea(), "doc[0]/machine/certSANs/0|json/k");
+    expect(listedPaths()).toEqual(["doc[0]/machine/type", "doc[0]/machine/certSANs/0"]);
+    const row = [...unmarked().querySelectorAll("li")][1]!;
+    expect(row.textContent).toContain("marked in part");
+    expect(buttonIn(row, "Mark as secret")).toBeUndefined();
+    expect(unmarked().textContent).not.toContain(SENTINEL);
+    expect(form()!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+    // The mark of the whole value takes it out of the list.
+    await type(marksArea(), "doc[0]/machine/certSANs/0|json/k\ndoc[0]/machine/certSANs/0");
+    expect(listedPaths()).toEqual(["doc[0]/machine/type"]);
+  });
+
   test("the list names every value of a large fragment", async () => {
     await open(["machine:", "  certSANs:", ...Array.from({ length: 300 }, (_, i) => `    - h${i}.example.test`), ""].join("\n"));
     expect(listedPaths().length).toBe(300);
