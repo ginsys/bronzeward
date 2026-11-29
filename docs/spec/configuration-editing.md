@@ -371,6 +371,10 @@ declarations unchanged. The project lead files the issues after this document me
    - **Marks follow their rows** (section 4 item 10) in the same edit: each typed mark under a moved or later row is
      rewritten to its row's new place and the marks and the text change together; the rule for a mark that cannot
      follow is in item 10.
+   - **A row an embedded-document declaration names is not moved or removed.** A declaration of an embedded document
+     names its holder by the same `doc[n]` path as a mark, and this item re-addresses marks only. A move or remove that
+     would leave such a declaration naming another place (the row it names, a row it swaps with, or a row after a removed
+     one) is refused with one sentence, and the text editor, where the declaration is edited, is the route.
    - **Adding waits for item 5.** The schema marks no secret field, so an add control for a text row would offer an
      empty box where a secret could go. This item therefore adds no row, no key and no object; a person adds one in
      the text editor.

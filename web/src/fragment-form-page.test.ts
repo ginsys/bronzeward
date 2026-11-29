@@ -6,7 +6,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED, NO_SETTINGS, ROW_NOT_CHANGED } from "./drafts.tsx";
+import { forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED, NO_SETTINGS, ROW_HOLDS_EMBEDDED, ROW_NOT_CHANGED } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -371,6 +371,49 @@ describe("the fragment editor as a form", () => {
     await act(async () => void button("Save")!.click());
     expect(sentMarks()).toEqual(["doc[0]/machine/certSANs/0", "doc[0]/machine/type"]);
     expect(sentDocument()).toBe(LIST.replace("    - a.example.test # tail a\n    - b.example.test\n    - c.example.test\n", "    - c.example.test\n    - b.example.test\n"));
+  });
+
+  // A declaration of an embedded document names its holder by the same `doc[n]` path as a mark (ginsys/bronzeward#1294, hosted review):
+  // a row change that would renumber or remove a declared row leaves the declaration naming another place, so it is refused.
+  const EMB = ["apiVersion: v1alpha1", "kind: KubeAPIServerConfig", "extraArgs:", "  example:", "    - '{\"k\": \"v\"}'", "    - plain", "    - tail", ""].join("\n");
+  const withEmbedded = async (...paths: string[]) => {
+    answers["/fragment-revisions/frv_c"] = { ...revision("frv_c", EMB), declarations: { references: {}, embedded: paths.map((path) => ({ path, format: "json" })) } };
+    await mount();
+    await ready();
+  };
+  const sentEmbedded = () => (submit.mock.calls.at(-1)![0] as { spec: { body: { declarations: { embedded: unknown[] } | null } } }).spec.body.declarations?.embedded;
+  const arg = (what: string, row: number) => rowButton(what, "extraArgs example", row, 3);
+
+  test("a move of a row that holds a declared embedded document, or of the row it swaps with, is refused", async () => {
+    await withEmbedded("doc[0]/extraArgs/example/0");
+    await press(arg("Move down", 1));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ROW_HOLDS_EMBEDDED);
+    await press(arg("Move up", 2));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ROW_HOLDS_EMBEDDED);
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(EMB);
+    expect(sentEmbedded()).toEqual([{ path: "doc[0]/extraArgs/example/0", format: "json" }]);
+  });
+
+  test("a remove of the declared row, or of a row above it, is refused; a remove below it is written, with the declaration unchanged", async () => {
+    await withEmbedded("doc[0]/extraArgs/example/1");
+    await press(arg("Remove", 2));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ROW_HOLDS_EMBEDDED);
+    await press(arg("Remove", 1));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ROW_HOLDS_EMBEDDED);
+    await press(arg("Remove", 3));
+    expect(box.querySelector('[data-testid="editor-note"]')?.textContent).not.toBe(ROW_HOLDS_EMBEDDED);
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(EMB.replace("    - tail\n", ""));
+    expect(sentEmbedded()).toEqual([{ path: "doc[0]/extraArgs/example/1", format: "json" }]);
+  });
+
+  test("a row change in a list no declaration names is written, with the declarations unchanged", async () => {
+    await withEmbedded("doc[0]/other/0");
+    await press(arg("Move down", 2));
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument()).toBe(EMB.replace("    - plain\n    - tail\n", "    - tail\n    - plain\n"));
+    expect(sentEmbedded()).toEqual([{ path: "doc[0]/other/0", format: "json" }]);
   });
 
   test("a mark on a removed row blocks Save until it is removed, and only a Remove mark is offered for it", async () => {
