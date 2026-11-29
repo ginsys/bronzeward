@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -451,15 +452,30 @@ func TestApprovalRuleLostRoleFails(t *testing.T) {
 	}
 }
 
-// held returns an API whose first transaction waits before its COMMIT, and the channels that say it
-// got there and that let it commit.
-func (r *ruleEnv) held() (a *API, reached, release chan struct{}) {
-	reached, release = make(chan struct{}), make(chan struct{})
-	return r.build(options{beforeCommit: func(int) error {
+// hold sends request through an API whose transaction waits before its COMMIT and returns once it
+// is there, failing the test if the request answers first. The returned function lets it commit and
+// returns its answer.
+func (r *ruleEnv) hold(request func(h http.Handler) *httptest.ResponseRecorder) (commit func() *httptest.ResponseRecorder) {
+	r.t.Helper()
+	reached, gate := make(chan struct{}), make(chan struct{})
+	open := sync.OnceFunc(func() { close(gate) })
+	r.t.Cleanup(open) // a test that fails while it is held lets it end
+	a := r.build(options{beforeCommit: func(int) error {
 		close(reached)
-		<-release
+		<-gate
 		return nil
-	}}), reached, release
+	}})
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answered <- request(a) }()
+	select {
+	case <-reached:
+	case rec := <-answered:
+		r.t.Fatalf("answered before its COMMIT: %d %s", rec.Code, rec.Body)
+	}
+	return func() *httptest.ResponseRecorder {
+		open()
+		return <-answered
+	}
 }
 
 // §10.3.3 "Locks and checks": the lost role locks the author's principal FOR UPDATE, so a rule
@@ -468,16 +484,14 @@ func TestApprovalRuleLostRoleWaitsForARuleBeingWritten(t *testing.T) {
 	t.Parallel()
 	r := newRuleEnv(t)
 	committed := r.rule("h-approver", nil)
-	writer, reached, release := r.held()
-	token, lost := r.human("h-approver"), r.roleless(options{})
-	written := make(chan *httptest.ResponseRecorder, 1)
-	go func() { written <- r.write(writer, token, "k-rule-held-0123456789", r.body(nil)) }()
-	<-reached
+	token, lost, body := r.human("h-approver"), r.roleless(options{}), r.body(nil)
+	commit := r.hold(func(h http.Handler) *httptest.ResponseRecorder {
+		return r.write(h, token, "k-rule-held-0123456789", body)
+	})
 	read := make(chan *httptest.ResponseRecorder, 1)
 	go func() { read <- r.do(lost, call{method: "GET", path: prefix + "/acts", token: token}) }()
 	waitForLockWaits(t, r.db, 1)
-	close(release)
-	late := decode[ruleSeen](t, <-written, http.StatusCreated)
+	late := decode[ruleSeen](t, commit(), http.StatusCreated)
 	if rec := <-read; rec.Code != http.StatusOK {
 		t.Fatalf("the read: %d %s", rec.Code, rec.Body)
 	}
@@ -494,16 +508,14 @@ func TestApprovalRuleWrittenAfterTheLostRoleRead(t *testing.T) {
 	t.Parallel()
 	r := newRuleEnv(t)
 	r.principalOf("h-approver")
-	writer, reached, release := r.held()
-	token, lost := r.human("h-approver"), r.roleless(options{})
-	written := make(chan *httptest.ResponseRecorder, 1)
-	go func() { written <- r.write(writer, token, "k-rule-held-0123456789", r.body(nil)) }()
-	<-reached
+	token, lost, body := r.human("h-approver"), r.roleless(options{}), r.body(nil)
+	commit := r.hold(func(h http.Handler) *httptest.ResponseRecorder {
+		return r.write(h, token, "k-rule-held-0123456789", body)
+	})
 	if rec := r.do(lost, call{method: "GET", path: prefix + "/acts", token: token}); rec.Code != http.StatusOK {
 		t.Fatalf("the read: %d %s", rec.Code, rec.Body)
 	}
-	close(release)
-	late := decode[ruleSeen](t, <-written, http.StatusCreated)
+	late := decode[ruleSeen](t, commit(), http.StatusCreated)
 	if s := r.state(late.ID); s != "active" {
 		t.Fatalf("the rule written after the read reads %s", s)
 	}
@@ -519,16 +531,14 @@ func TestApprovalRuleLostRoleWaitsForARevocation(t *testing.T) {
 	t.Parallel()
 	r := newRuleEnv(t)
 	rule := r.rule("h-approver", nil)
-	revoker, reached, release := r.held()
 	by, author, lost := r.human("h-all"), r.human("h-approver"), r.roleless(options{})
-	revoked := make(chan *httptest.ResponseRecorder, 1)
-	go func() { revoked <- r.revokeRule(revoker, by, "k-rule-held-0123456789", rule.ID) }()
-	<-reached
+	commit := r.hold(func(h http.Handler) *httptest.ResponseRecorder {
+		return r.revokeRule(h, by, "k-rule-held-0123456789", rule.ID)
+	})
 	read := make(chan *httptest.ResponseRecorder, 1)
 	go func() { read <- r.do(lost, call{method: "GET", path: prefix + "/acts", token: author}) }()
 	waitForLockWaits(t, r.db, 1)
-	close(release)
-	decode[struct{}](t, <-revoked, http.StatusCreated)
+	decode[struct{}](t, commit(), http.StatusCreated)
 	if rec := <-read; rec.Code != http.StatusOK {
 		t.Fatalf("the read: %d %s", rec.Code, rec.Body)
 	}
@@ -543,16 +553,14 @@ func TestApprovalRuleSecondRevocationWaits(t *testing.T) {
 	t.Parallel()
 	r := newRuleEnv(t)
 	rule := r.rule("h-approver", nil)
-	first, reached, release := r.held()
 	a, b := r.human("h-all"), r.human("h-approver")
-	one := make(chan *httptest.ResponseRecorder, 1)
-	go func() { one <- r.revokeRule(first, a, "k-rule-held-0123456789", rule.ID) }()
-	<-reached
+	commit := r.hold(func(h http.Handler) *httptest.ResponseRecorder {
+		return r.revokeRule(h, a, "k-rule-held-0123456789", rule.ID)
+	})
 	two := make(chan *httptest.ResponseRecorder, 1)
 	go func() { two <- r.revokeRule(r.api, b, "k-rule-next-0123456789", rule.ID) }()
 	waitForLockWaits(t, r.db, 1)
-	close(release)
-	decode[struct{}](t, <-one, http.StatusCreated)
+	decode[struct{}](t, commit(), http.StatusCreated)
 	wantProblem(t, <-two, http.StatusConflict, "conflict")
 }
 
