@@ -334,7 +334,7 @@ declarations unchanged. The project lead files the issues after this document me
    show by default where the draft's cluster has a schema, and *Edit as text* switches to the one held text; typing in
    the text area keeps it there. A control exists only for a setting the fragment already sets, inside an object that
    is present in the text: the form adds no key, removes no key and creates no object (clearing a text field writes
-   `""`). A list, a map and every other setting the form cannot hold stay *Other settings* rows. A setting the schema
+   an empty string, `''` or `""` by the node's spelling class). A list, a map and every other setting the form cannot hold stay *Other settings* rows. A setting the schema
    allows one value for (`version`, `apiVersion`, `kind`) shows and is not a control. An edit replaces the text of
    one scalar at the range the parser recorded, in the spelling class the node has: plain (single quotes where the
    value needs quotes) or double quoted (always). A scalar is a control only where that is the spelling the edit
