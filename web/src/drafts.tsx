@@ -951,14 +951,16 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     const { doc, path: at } = target.address;
     const under = entryPath(entry, target.size);
     const leaf = leafOf("key" in entry ? entry.value : entry.item);
-    const listed = parsed?.state === "fields" ? parsed.listed : undefined;
+    const view = parsed?.state === "fields" ? parsed : undefined;
+    const made = markPath(doc, [...at, ...under]);
     const refused = (why: string) => {
       setNote(why);
       return false;
     };
-    if (listed === undefined || ("reference" in leaf ? shared || declaration === undefined : listed(markPath(doc, [...at, ...under])))) return refused(NOT_ADDED);
+    // A document of a kind with no list takes nothing, and a listed path no value.
+    if (view?.covered?.(made) !== true || ("reference" in leaf ? shared || declaration === undefined : view.listed?.(made) !== false)) return refused(NOT_ADDED);
     if (namesAdded([...markLines(held.marks), ...held.embedded.map((e) => e.path)], markPath(doc, [...at, under[0]!]))) return refused(ADD_ALREADY_NAMED);
-    const next = applyAdd(held.document, { doc, path: at, at: target.at, size: target.size, add: entry });
+    const next = applyAdd(held.document, { doc, path: at, read: target.read, add: entry });
     if (next === undefined) return refused(NOT_ADDED);
     setNote();
     hold({ ...held, document: next, ...("reference" in leaf && { declared: { ...held.declared, [leaf.reference]: declaration! } }) });

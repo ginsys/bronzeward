@@ -205,7 +205,8 @@ Three accepted rules bound this specification and stay as they are:
    below it is offered. A key is written as a string, quoted where YAML would read it as a number, a yes or no or a null.
    Not added in the form: a null value or anything under one, a value the schema gives a choice of types, an object with
    no described settings, anything in a map that holds a merge key or a `$patch` directive or in a flow collection with a
-   comment, `version`, `apiVersion`, `kind` or another one-value setting, an empty text value, a key that is empty, begins
+   comment, a key or value with `#` into a collection that stays flow (*Remove* leaves such a collection to the text),
+   `version`, `apiVersion`, `kind` or another one-value setting, an empty text value, a key that is empty, begins
    or ends with a space, holds a line break, another control character or `|`, or is `<<`, `$patch` or already there, and
    a new document. An add is also refused where a typed mark or a declaration of an embedded document already names the
    new node or something under it, because the new text would take that name. A list takes its row at the end, so an add
