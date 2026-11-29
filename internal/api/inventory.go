@@ -282,9 +282,10 @@ type machineBody struct {
 	ID      string  `json:"id"`
 	Cluster string  `json:"cluster"`
 	Name    *string `json:"name"`
-	// Role is the machine's Talos type, "controlplane" or "worker", as its latest import base's
-	// document names it; null for a machine with no import base or one imported before the role was
-	// stored, or whose document names neither type or names two different types (API revision 14).
+	// Role is the machine's Talos type, "controlplane" or "worker", as the document of the newest
+	// import base revision written for it names it, published or not; null for a machine with no
+	// import base, or where that one was imported before the role was stored or its document names
+	// neither type or names two different types (API revision 14).
 	Role               *string        `json:"role"`
 	Hardware           hardware       `json:"hardware"`
 	Platform           string         `json:"platform"`
