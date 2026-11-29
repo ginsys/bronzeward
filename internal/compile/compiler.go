@@ -138,17 +138,15 @@ func Compile(in Input) (Compiled, error) {
 	if err != nil {
 		return Compiled{}, newRedactor(sources).paths(err)
 	}
-	if err := notOverriddenByPatch(filled.outcomes, len(in.Fragments)); err != nil {
-		return Compiled{}, err
-	}
 	filled.hostname, filled.origins = c.hostname, origins(sources)
 	return filled, nil
 }
 
 // notOverriddenByPatch refuses an outcome overridden by the hostname patch, the source past the
-// caller's fragments: no record can name it, and Provenance would read past the origins. No input
-// reaches it today (a reference cannot sit in the document the patch replaces); it stands between a
-// future field of that document and the out-of-range read.
+// caller's fragments: no record or refusal can name it, and Provenance would read past the origins.
+// No input reaches it today (a reference cannot sit in the document the patch replaces); it stands
+// between a future field of that document and a base-override refusal naming no fragment (step 7)
+// or the out-of-range read.
 func notOverriddenByPatch(outcomes []outcome, fragments int) error {
 	for _, o := range outcomes {
 		if o.by >= fragments {
@@ -259,6 +257,12 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	realKeys, err := keys(m.bytes(), hosts)
 	if err != nil {
 		return Compiled{}, fidelity()
+	}
+	// The compile that takes no decision is the one over the hostname patch, the last source.
+	if !decide {
+		if err := notOverriddenByPatch(outcomes, len(in.Fragments)); err != nil {
+			return Compiled{}, err
+		}
 	}
 	if err := checkOutput(realLeaves, realKeys, sources, outcomes); err != nil {
 		return Compiled{}, err
