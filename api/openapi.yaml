@@ -2814,6 +2814,12 @@ components:
           description: >-
             On a `forbidden` problem of a route that any one of several permissions opens, those
             permissions; the credential holds none of them (persistence and API §10.3, API revision 22).
+        keyMayBeStored:
+          type: boolean
+          description: >-
+            True on a problem of the first-key supply that follows or may follow the provider write: the
+            key may be stored without its act, whatever the status and code say (persistence and API
+            §3.4, API revision 22).
       additionalProperties: true
       description: RFC 9457. Extension members depend on the problem type.
     Role:
