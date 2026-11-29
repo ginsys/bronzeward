@@ -69,9 +69,11 @@ export async function spotOfPath(text: string, path: string): Promise<Spot | und
 }
 
 // The place of the deepest node written at `offset`, such as a reference's tag: in each map or list, the first
-// entry whose value ends after it, so a tag before its value belongs to that value. An alias is not followed.
+// entry whose value ends after it, so a tag before its value belongs to that value. An alias is not followed. None
+// under a key that is a list or a map, or that another key of its map is spelled like: no path names that entry alone.
 export function pathOfOffset(text: string, offset: number): PathAt | undefined {
   const endsAfter = (n: unknown) => isNode(n) && n.range != null && offset < n.range[1];
+  const spelled = (k: unknown) => (isScalar(k) ? (k.source ?? String(k.value)) : undefined);
   const docs = parse(text);
   const all = Array.isArray(docs) ? docs : [];
   const doc = all.findIndex((d) => endsAfter(d.contents));
@@ -86,8 +88,10 @@ export function pathOfOffset(text: string, offset: number): PathAt | undefined {
       node = node.items[i];
     } else if (isMap(node)) {
       const pair = node.items.find((p) => endsAfter(p.value ?? p.key));
-      if (pair === undefined || !isScalar(pair.key)) break;
-      tokens.push(pair.key.source ?? String(pair.key.value));
+      if (pair === undefined) break;
+      const key = spelled(pair.key);
+      if (key === undefined || node.items.some((p) => p !== pair && spelled(p.key) === key)) return undefined;
+      tokens.push(key);
       node = pair.value;
     } else break;
   }

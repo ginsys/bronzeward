@@ -260,13 +260,15 @@ Three accepted rules bound this specification and stay as they are:
    matching field, or to the *Other settings* row, or to the text when the field has no form. It uses the
    same positions as today.
    **As built.** In the form, one press of *Go to field* moves the focus to what shows the place: a field's control, a
-   secret field's reference name box (the field itself where it takes none, still with no value), a list, a map, a
-   group or a document, or the *Other settings* row that is or holds the place. A path into an embedded document goes to
-   the field that holds it. Of several paths the first counts, and of several uses of a reference the one the text view
+   secret field's reference name box (the field itself where it takes none, still with no value), also for a place
+   under that field, a list, a map, a group or a document, or the *Other settings* row that is or holds the place. A
+   path into an embedded document goes to the field that holds it. Of several paths the first counts, and of several
+   uses of a reference the one the text view
    selects: the first use in the text itself, before any in an embedded document. A reference that no secret field
    holds gets the focus on its row. Where the form has no place (a path that names no node or has `<redacted>` for a
-   key, a name or a line number instead of a path, an empty list, a refusal that names none of the three) the text
-   opens and the place is selected as before. A path is a position in the text that was sent: where the text changed
+   key, a reference under a key that is a list or a map or that is spelled like another key beside it, a name or a
+   line number instead of a path, an empty list, a refusal that names none of the three) the text opens and the place
+   is selected as before. A path is a position in the text that was sent: where the text changed
    since, the form moves nothing and says that the page cannot tell which field the refusal means, and to save again.
    A reference is a name, so it goes to its first use in the text now held. A mark position goes to its line
    of the marks box, and the text view selects its places as before. A fragment's Save as the server answers it now
