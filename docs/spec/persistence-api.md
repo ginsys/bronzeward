@@ -4087,6 +4087,8 @@ values) and has no route.
 
 Owner decisions of 26 and 27 November 2026 on
 [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209),
+and of 29 November 2026 on standing rules
+([ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225)),
 with their rationale and the options not chosen in design §13.9 and choices
 §17.52 to §17.55. **Only the permissions, inventory, cluster key and tokens bullets below are built** (the permission
 mechanism: the token column, the tool and the route check; the five inventory routes name the inventory
@@ -4149,36 +4151,31 @@ issue a token to an identity or revoke one.
   and an automation that loses the reply waits for the operator, who runs the tool. Issuing a token
   to another identity and revoking one stay with the tool.
 - **Standing approval rules (choice §17.55).** A person with the `approver`
-  role writes a rule in advance, and Bronzeward approves a plan that fits it. A rule may require
-  approved content (profile or template revisions), and where it does, anything
-  else waits for a person. An approval by rule is not an approval by a service
-  identity: automation is still never `approver`. An approval by rule records
-  the rule and its author, which is part of the option the owner chose. The
-  database requires an approval's approver to be a human today, so this needs
-  a record of a new kind. A rule may approve adoption plans and a
-  no-reboot apply to a worker, the latter only with approved content. **It cannot
-  be enabled for a send until a worker restriction is built and tested:** a plan
-  whose machine is not a worker is refused where it is created or sent. A text
-  search found no check of a machine's role at either place (the role is stored
-  with the import base and read for display), and no test was run. Reverts and
-  control plane changes stay a person's.
+  role writes a rule in advance, and Bronzeward approves a plan that fits it. A
+  rule covers one cluster and one kind of plan, an adoption or an apply without a
+  reboot, on a worker, and only where every fragment and profile revision the
+  plan composes for the machine is on the rule's list; anything else waits for a
+  person. It expires after at most 30 days, is not renewed, and any `approver`
+  may revoke it. An approval by rule is not an approval by a service identity:
+  automation is still never `approver`. It records the rule, its author, the
+  plan, the time and the epoch. The database requires an approval's approver to
+  be a human today, so this needs a record of a new kind. **A rule cannot be
+  enabled for a send until a worker restriction is built and tested:** no rule
+  approves, and the controller does not send under a rule's approval, a plan
+  whose machine is not a worker. A text search found no check of a machine's role
+  where a plan is created or sent (the role is stored with the import base and
+  read for display), and no test was run. Reverts, reboots, drift adoptions, the
+  first configuration of a machine from maintenance mode and every control plane
+  change stay a person's. The contract is §10.3.3.
 - **Selection and admission.** Whoever may edit drafts selects which machines a
   draft configures, a service identity included. A person admits each machine in
   maintenance mode until it has an authenticated channel or hardware attestation,
   and approves its first configuration. No route is specified for either; the
   Phase 2 contract (design §18.3) starts from these decisions.
-- **Not decided.** A rule's fields, expiry, revocation and effect on a restore,
-  and what an approval by rule records beyond the rule and its author; which machine-specific parts of a composed configuration may
-  differ from approved content; per-cluster limits;
-  admission by allowed IP ranges; whether a standing rule may approve the
-  adoption plan of a drifted machine (an adoption plan is one kind of plan, so
-  the text above reads as covering it, and the owner has not said); whether a
-  shared revision that a cluster has adopted
-  ([ginsys/bronzeward#1193](https://github.com/ginsys/bronzeward/issues/1193))
-  counts as approved content for a rule; whether a rule that requires approved
-  content applies to an adoption, whose content is an import base and not a
-  profile revision; whether a rule may also approve the first configuration of
-  a machine that comes from maintenance mode; who may revoke a rule. The run-by-run reading is §10.3.2.
+- **Not part of the standing rules' build** (owner decision, 29 November 2026,
+  [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225)):
+  per-cluster limits and admission by allowed IP ranges. Neither has a route or
+  a record. The run-by-run reading is §10.3.2.
 
 ### 10.3.2 An automated run, step by step
 
@@ -4187,8 +4184,7 @@ from §9.2 (a step with no route says so), the identity and right it needs, what
 authorizes it, whether a person acts, and its status. **Built** means the route
 is served today under the roles, permissions and *human only* marks of §9.2. **Decided, not
 built** means §10.3.1 and design §13.9 decide it and §9.2 still reads
-otherwise. **Not decided** means no owner decision exists, and this section
-makes none. "Automation" is a service identity with a Bronzeward-issued token
+otherwise. "Automation" is a service identity with a Bronzeward-issued token
 (§10.2). The permissions are `inventory`, `first-key` and `key-replacement`
 (§10.3.1); a row says "the inventory permission" or "the first-key right" for
 them. The server's refusal is the authority, whatever a client shows. The
@@ -4207,7 +4203,7 @@ status and "Person?" cells of each row say what an automation can do today.
 | 7 | Assign the machines and edit what they use: `PUT /drafts/{id}/assignments/{machine}`, `/fragments/{name}`, `/profiles/{name}` | `author` | The role | No | Built |
 | 8 | Publish: `POST /drafts/{id}/publications`, then follow `GET /operations/{id}` | `publisher` | The role. Publishing sends nothing and authorizes nothing | No | Built |
 | 9 | Ask for the adoption: `POST /plans` with `operation: adopt` | `publisher` | The role | No | Built |
-| 10 | Approve the adoption plan: `POST /plans/{id}/approvals` | Today an `approver`, human only. Decided: a standing rule an `approver` wrote in advance | Today the approver. Decided: the rule | Today yes. Decided: not at this step (a person wrote the rule) | Decided, not built. Rule item: an approval record of a new kind (the database requires a human approver today); a rule's fields, expiry, revocation and effect of a restore are not decided; automation is still never `approver`. Whether a rule that requires approved content applies to an adoption is not decided |
+| 10 | Approve the adoption plan: `POST /plans/{id}/approvals` | Today an `approver`, human only. Decided: a standing rule an `approver` wrote in advance | Today the approver. Decided: the rule, for a worker whose composed revisions it all lists | Today yes. Decided: no, while the plan fits a rule (a person wrote it); a plan that fits none, a control plane's included, waits for a person | Decided, not built (§10.3.3). The rule approves at plan creation, so this route stays a person's. An approval record of a new kind (the database requires a human approver today); automation is still never `approver` |
 | 11 | The controller records the adoption (an `adopt` operation, created `completed`, nothing sent) | The controller | The approved plan and the controller's own checks | No | Built. No client route and no client command |
 | 12 | A routine change to a worker | See run 2 | | | |
 | 13 | A no-reboot apply to a control plane machine, or a revert to an earlier release (a plan made on a drifted machine): `POST /plans`, approval `POST /plans/{id}/approvals` | `publisher` creates; an `approver` approves | The approver's own approval | **Yes** | Built. Stays a person's: no rule covers it (owner decision, 27 November 2026, 08:44 CET) |
@@ -4216,7 +4212,7 @@ status and "Person?" cells of each row say what an automation can do today.
 | 15 | Hold a machine while someone decides: `POST /machines/{id}/freezes`; lift it: `POST /machines/{id}/unfreezes` | Freeze: `author`, `publisher`, `approver`, `recovery-admin`. Unfreeze: `approver` | The role | Freeze no; unfreeze **yes** | Built |
 | 16 | Accept a drifted configuration: import it as a drift adoption, `POST /ingestions` into a draft | A person with `author` | The role | **Yes** | Built, and stays (drift keeps today's path because imports stay with people) |
 | 17 | Publish and ask for the adoption, as steps 8 and 9 | `publisher` | The role | No | Built |
-| 18 | Approve the drift adoption plan | Today an `approver` | Today the approver | Today yes | **Not decided** whether a standing rule may approve a drift adoption plan |
+| 18 | Approve the drift adoption plan | `approver`, human only | The approver | **Yes** | Built, and stays a person's: no rule approves a drift adoption, since accepting drift is a judgment about a change nobody planned (owner decision, 29 November 2026) |
 | 19 | Renew the automation's own token: `POST /identity/token-renewals` (no body) | The caller's own token, same roles and permissions, never more; a token that authentication refuses, or that an operator replaced or revoked since, cannot renew | Holding a valid token | No (the operator runs the tool only where the reply was lost) | Built (API revision 20). The new token lives as long as the one it replaces, at most 90 days; no overlap with the old token and no cap on a chain's total age (the lead's choices, 28 November 2026, reversible by the owner) |
 | 20 | Issue a token to another identity, revoke a token, enter or leave recovery mode, release a scope, account for or resolve an operation, record an identity revocation | The server-side tool, or `recovery-admin` | The role | **Yes** | Built. People only; nothing changes (owner decisions, 27 November 2026, 09:25 and 09:32 CET) |
 
@@ -4227,25 +4223,25 @@ status and "Person?" cells of each row say what an automation can do today.
 | 1 | Open a draft and edit it: `POST /drafts`, `PUT /drafts/{id}/profiles/{name}` and `/fragments/{name}`; optionally read `GET /drafts/{id}/impact` | `author` | The role | No | Built |
 | 2 | Publish: `POST /drafts/{id}/publications` | `publisher` | The role | No | Built |
 | 3 | One plan per worker: `POST /plans` with `operation: apply-config` and `mode: no-reboot` | `publisher` | The role | No | Built |
-| 4 | Refuse a plan whose machine is not a worker, where the plan is created or sent | The server | The restriction | No | Decided, not built. A text search found no machine-role check in either place and no test was run. A rule cannot be enabled for a send before this is built and tested |
-| 5 | Approve: `POST /plans/{id}/approvals` | Today an `approver`, human only. Decided: a standing rule that requires approved content (profile or template revisions) | Today the approver. Decided: the rule, for a no-reboot apply to a worker only | Today yes. Decided: no, while the content is approved content | Decided, not built. Rule item; a plan that is not approved content waits for a person. Which machine-specific parts of a composed configuration may differ from approved content is not decided. Whether an adopted shared revision counts as approved content is not decided |
+| 4 | Judge for a rule whether the plan's machine is a worker: when the plan is created and again at its commitment | The server | The restriction | No | Decided, not built (§10.3.3). It restricts rule approvals only. A text search found no machine-role check in either place and no test was run. A rule cannot be enabled for a send before this is built and tested |
+| 5 | Approve: `POST /plans/{id}/approvals` | Today an `approver`, human only. Decided: a standing rule that lists every fragment and profile revision the plan composes for the machine | Today the approver. Decided: the rule, for a no-reboot apply to a worker only | Today yes. Decided: no, while the plan fits a rule | Decided, not built (§10.3.3). The rule approves at plan creation, so this route stays a person's. A plan that fits no rule waits for a person: for example one that composes an unlisted revision, or changes the machine's import base |
 | 6 | The controller commits and sends, then verifies; follow `GET /operations?plan={id}` and `GET /operations/{id}/events` | The controller | The approved plan and its own checks | No | Built. Dispatch is no role's and no client's |
 | 7 | Withdraw a plan or its approval: `POST /plans/{id}/cancellations`; `POST /approvals/{id}/revocations` | Cancel: a `publisher` for a plan it created, or an `approver` or `recovery-admin` for any plan. Revoke an approval: `approver` or `recovery-admin` | The role; authorship of the plan alone authorizes nothing | Cancel by the creator no; every other act **yes** | Built |
 
 What stays with a person in run 2: every control plane change, every apply that
-is not a no-reboot apply to a worker, every revert, every plan whose content is
-not approved content, writing a rule, and lifting a freeze. Who may revoke a
-rule is not decided.
+is not a no-reboot apply to a worker, every revert, every plan that fits no
+rule, writing and revoking a rule, and lifting a freeze. Any `approver` may
+revoke any rule (§10.3.3).
 
 **Run 3: a machine in maintenance mode (not built; Phase 2, design §18.3).**
 
 | # | Step | Identity and right | Authorized by | Person? | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | An external caller brings the machine up and reports it, and may say which machines are control plane and which are workers | Not specified | Not specified | Not specified | No route, no pending-candidate record and no call-home contract exist |
-| 2 | Admit the machine | A person | The person's decision | **Yes, each machine** | Decided: no unattended admission until a machine has an authenticated channel or hardware attestation (owner decision, 27 November 2026, 08:47 CET). Admission by allowed address ranges is not decided |
+| 2 | Admit the machine | A person | The person's decision | **Yes, each machine** | Decided: no unattended admission until a machine has an authenticated channel or hardware attestation (owner decision, 27 November 2026, 08:47 CET). Admission by allowed address ranges is not decided, and is not part of the standing rules' build (owner decision, 29 November 2026) |
 | 3 | Select which admitted machines are configured, using the caller's roles and profiles as input to a draft | Whoever may edit drafts, a service identity included | The `author` role | No | Decided, not built. The draft routes of run 1 exist, but an admitted machine has no record until admission is specified |
 | 4 | Publish and ask for the plan | `publisher` | The role | No | Built for a machine that has a record. Whether it covers a first configuration from maintenance mode is not specified |
-| 5 | Approve the first configuration | An `approver`, a person | The approver | **Yes** | Decided: a rule covers only adoption and a no-reboot apply to a worker, so no rule covers this. Adding it to a rule is not decided |
+| 5 | Approve the first configuration | An `approver`, a person | The approver | **Yes** | Decided: no rule approves the first configuration of a machine from maintenance mode (owner decisions, 27 and 29 November 2026) |
 | 6 | Apply it through the maintenance transport | Not specified | Not specified | Not specified | No contract; design §18.3 |
 
 What is missing for run 3: the call-home or claim route and its record, the
@@ -4257,9 +4253,8 @@ owed in [ginsys/bronzeward#242](https://github.com/ginsys/bronzeward/issues/242)
 **Where this section changes.** The human-only list lives in three places:
 `internal/api/routes.go` (`human()`), the routes of §9.2 and the "Human" column
 of [client contracts §3.2](client-contracts.md#32-writes). The change that
-builds an item above that opens a route (standing-rule approval with approved
-content, the worker restriction) changes all
-three and this section in one change. The permission mechanism built first changed
+builds an item above that adds or opens a route (the standing rules' routes of
+§10.3.3) changes all three and this section in one change. The permission mechanism built first changed
 none of the three: no route named a permission then, so no route's human-only mark
 moved. The token renewal, built since, added its one route to §9.2 and to the client
 contracts, a service-only mark, and step 19 above. The inventory routes, built after
@@ -4268,6 +4263,187 @@ documents, and named the inventory permission in `routes()` and the OpenAPI file
 `x-bronzeward-permission`. The two key routes, the first-key supply and the
 talos-access read (API revision 22), did the same, naming both key
 permissions.
+
+### 10.3.3 Standing approval rules (decided, not built)
+
+**Nothing in this section is built.** Owner decision of 29 November 2026, 13:59
+CET, on [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225):
+twelve proposals for the points the earlier decisions left open, accepted as
+written. Choice §17.55 records them, and the points they leave open that this
+contract settles.
+
+**The rule.** An immutable record with the identifier prefix `rul`:
+
+| Field | Content |
+| --- | --- |
+| `cluster` | One cluster. No rule covers the installation |
+| `operation` | `adopt`, or `apply-config`, which is an apply without a reboot, the only mode a plan takes |
+| `content` | The approved content: 1 to 256 fragment revision (`frv`) and profile revision (`prv`) identifiers, each of the cluster or of the library. The decision's "template revisions" are fragment revisions: there is no template record |
+| `allWorkers` or `machines` | Exactly one of the two: `allWorkers` `true`, or `machines`, 1 to 256 machines of the cluster |
+| `expiresInSeconds` | Required, 1 to 2592000 (30 days). The server stores `expiresAt`. A rule is not renewed: a new rule is written |
+| `reason` | Required, not blank, at most 1024 octets |
+
+The server records the author, the role `approver`, the epoch, the time and the
+writing act. A rule is never edited. Several rules may be active at once.
+Writing a rule refuses `422 validation-failed` a revision or a machine that is
+not of the cluster or, for a revision, of the library, and a body that holds
+both selectors or neither. It does not judge a listed machine's role, which is
+judged when a plan is matched.
+
+**Routes.**
+
+| Route | Result | Roles |
+| --- | --- | --- |
+| `POST /approval-rules` | 201, the rule | `approver`, human only |
+| `POST /approval-rules/{id}/revocations`, body `reason` | 201, the revocation | `approver`, human only |
+| `GET /approval-rules[/{id}]`, filters `cluster` and `state` | 200 | any role |
+
+Both `POST`s take an idempotency key and the expected epoch as every mutating
+request does (§7, §9.1), check the principal under its row lock as an approval
+does (§10.3), and write an act. A rule reads the first of these states that
+holds: `revoked` (a recorded end, or its author's identity revoked or listed in
+`deniedSubjects`), `earlier-epoch`, `expired`, else `active`. Any `approver` may
+revoke any `active` rule; a revocation of a rule in another state is refused
+`409 conflict`.
+
+**When a rule approves.** At plan creation, in the creating transaction (T4).
+After T4's own checks, the server takes the newest rule, by writing time and
+then identifier, that fits the plan; where one does, the same transaction writes
+the approval and the plan is answered `approved`. Where none does, the plan is
+`proposed` and waits for a person: that is no refusal and has no problem code. A
+rule approves no plan that existed before it was written; the publisher creates
+a new plan.
+
+**A rule fits a plan only when all of these hold:**
+
+1. it names the plan's cluster and operation;
+2. it is `active`;
+3. it selects the machine, by `allWorkers` or by name;
+4. the machine is a worker (below);
+5. the plan binds no drift record, so no rule approves a revert (execution and
+   recovery §6.4) or the adoption of a drifted machine;
+6. every composed revision is listed (below);
+7. for `apply-config`, the import base revision of the plan's release for the
+   machine is that of the machine's `Applied` release, and the release composes
+   at least one fragment or profile revision for the machine.
+
+Reboots, reverts, drift adoptions and every control plane change stay a
+person's, and so does the first configuration of a machine from maintenance
+mode, for which no route makes a plan today (§10.3.2, run 3).
+
+**The content check.** The revisions a release composes for a machine are the
+profile revisions the machine's assignment revision selects, the fragment
+revisions those pin, and the fragment revisions the assignment selects itself,
+each as the release resolved it (compilation §6 step 1). Every one must be in
+`content`: listing a profile revision does not list the fragment revisions it
+pins, and a library revision counts only where it is listed. Two inputs are
+outside the list: the machine's import base, and what the compiler fills from
+the machine's record. The decision names the machine's name and addresses; the
+compiler fills the hostname from the name (compilation §6.1) and no address
+today. The assignment revision is a selection and is not content.
+
+An adoption may compose the import base alone and still fit: it changes nothing
+on the machine, and its record compares the machine's configuration with the
+baseline (execution and recovery §6.3). An apply that composes the import base
+alone waits for a person. So does one whose import base is not the `Applied`
+release's: a publication compiles on whatever import base its draft carries, one
+written from a file an author provided included (§3.2), and plan creation
+compares none for an apply, so without condition 7 a rule would send content
+nobody approved. **Limit:** the check judges what the release composes, not what
+changed. A release that composes only listed revisions fits although it dropped
+some, or the assignment reordered its own fragments.
+
+**The worker restriction.** A machine is a worker for a plan only where each of
+these reads `worker`: the import base and the compiled artifact of the plan's
+release for the machine, and, for `apply-config`, the compiled artifact of the
+machine's `Applied` release. A compiled artifact's role is its `machine.type`,
+read at publication as an import base's is (§3.2) and stored with the release's
+machine, which the build adds: a release made before it has none. A missing
+value, `controlplane` and any other are not `worker`. The import base alone is
+not enough, because a text search found no check that stops a fragment from
+setting `machine.type`, and no test was run. A machine's `role` as the reads
+serve it (§3.2) is that of its newest import base, published or not, and decides
+nothing here.
+
+The restriction binds rule approvals only, in two places: no rule fits such a
+plan, and the commitment of a plan a rule approved, an adoption record included,
+repeats the check and refuses it with a refusal entry (execution and recovery
+§4.1) whose cause is `not-a-worker`; nothing is sent or recorded. A person's
+approval is not affected: a person's no-reboot apply to a control plane machine
+stays as built. The restriction covers adoption too, so a control plane's
+adoption waits for a person (the lead's choice, §17.55). No rule is enabled for
+a send before both places are built and tests show three things: a control plane
+plan that fits a rule in every other respect is created `proposed`, a rule
+approval put in place for such a plan is refused at commitment, and a person's
+apply to a control plane machine still commits.
+
+**An approval by rule** is an approval record in the same identifier space, one
+per plan and epoch (design §13.7 item 3). It names the rule and the rule's
+author in place of an approver and a role. It has no act: the approval is the
+server's under the rule, never a person's or a service's, so `GET /acts` shows
+the writing and the revocation of a rule and no act for each approval; the
+creating request's act is the publisher's, as today. It keeps the plan, the
+epoch and the time, and a self-approval mark computed against the rule's author
+(§10.5), which never blocks. `unseenOverwrite` is `false`, since no rule
+approves a revert. The approval resource answers `approver` `null` and `rule`,
+`{id, author}`, and an approval by a person answers `rule` `null`. The machine's
+timeline entry names the rule and the author. The plan page and the command
+line's plan view say "approved by rule …, written by …". A person may revoke the
+approval as any other (`POST /approvals/{id}/revocations`), with the reach of
+any approval revocation.
+
+**Ending a rule, and what the end reaches.** An uncommitted plan here is one
+whose approval, of the current epoch, is the rule's and that has no operation. It
+reads `revoked` with the reason shown, evaluated whenever the plan is read or
+locked and written by the next transaction that locks the plan's state and
+commits, as an identity revocation is (§8.1).
+
+| What ends it | The rule | Uncommitted plans | Committed operations |
+| --- | --- | --- | --- |
+| Revocation by an `approver` | `revoked` | `rule-revoked` | not reached |
+| Its expiry | `expired` | `rule-expired` | not reached |
+| The server sees that the author no longer holds `approver` | `revoked` | `author-role-lost` | not reached |
+| The author's identity revocation | `revoked` | `identity-revoked` | every later attempt is refused, as for a person's approval (execution and recovery §3.3) |
+| The author listed in `deniedSubjects`, with no revocation recorded | `revoked` | `identity-revoked` | not reached until the revocation is recorded |
+| Recovery-mode entry | `earlier-epoch` | none: an approval of an earlier epoch authorizes nothing, and an `approver` may approve the plan again (§8.1) | no attempt, as for a person's approval |
+
+A rule written in an earlier epoch approves nothing until an `approver` writes it
+again, as a new rule.
+
+**A lost role.** A human's roles are known only from the token a
+request presents (§10.4, choice §17.23), so a role removed at the identity
+provider is not seen by itself. A rule ends when the server sees the loss: any
+request of its author that authenticates with a token that gives no `approver`,
+a read or a refused request included. The server records the end of each active
+rule of that author, reason `author-role-lost`, in a transaction of its own,
+naming no revoking person and writing no act. **Residual:** an author who sends no further request
+is not seen, and the rule stays active until it expires, at most 30 days after
+its writing, or an `approver` revokes it. Choice §17.23 stands for a person's
+approvals.
+
+**Locks and checks.** Rule rows come after principals and before approvals in
+the lock order (§5 rule 5). T4 reads the candidate rules, takes their authors'
+principal rows `FOR SHARE` in id order with the creator's, then the candidates'
+rows `FOR SHARE` in id order, and chooses under those locks. A revocation, and
+the recording of a lost role, lock the rule row `FOR UPDATE`, so each precedes a
+matching or a commitment or waits for it. For a rule's approval,
+comparison 1 of the commitment, and requirement 2 of an adoption record, read in
+place of the approver: the rule `FOR SHARE`, `active`, and its author's
+principal row `FOR SHARE`, neither revoked nor listed. An attempt transaction
+reads the author's principal and the approval, not the rule's revocation, expiry
+or lost role, which do not reach a committed operation. The content check and the
+import base condition are not repeated: the plan binds its release, and
+comparison 2 refuses a changed baseline. An identity revocation (T5c) treats a
+plan approved by the identity's rule as one the identity approved.
+
+**What the build changes**, each in the change that builds it: §2 (the prefix),
+§5 (T4, the two rule transactions, rule 5, T5c, T6), §8.1 and the plan's
+revocation reasons, §9.2 and the approval resource, §10.4, §10.5, §12.3 (a rule
+from before a restore approves nothing), execution and recovery §2, §3.2, §3.3
+and §6.3, every server read that selects an approved plan through a person
+approver, client contracts §3.2, and the clients' approval text. The worker role
+of a release and the restriction are built first, then the rule record, its
+routes and the matching.
 
 ### 10.4 Revocation
 
@@ -6198,7 +6374,39 @@ design and evidence do not settle the question. Each is marked in place as
     names (rejected because it reaches operation classes with no recovery
     evidence or that do not exist yet). Cost: a rule
     approves many wrong plans if badly written, and the approval record gains a
-    kind that names a rule.
+    kind that names a rule. **The rules' contract (§10.3.3)** is the owner's
+    decision of 29 November 2026, 13:59 CET ("ginsys/bronzeward#1225 A"),
+    accepting twelve proposals as written: a rule's fields; an expiry of at most
+    30 days with no renewal; revocation by any `approver`, reaching the plans it
+    approved that are not committed; nothing approved by a rule from before a
+    restore; a stop when the author loses `approver` or the identity is revoked;
+    what an approval by rule records; every composed fragment and profile
+    revision listed, the import base and the name and addresses aside, shared
+    revisions and adoptions included; no rule for a drift adoption or a first
+    configuration from maintenance mode; no per-cluster limits or address ranges
+    in this build. Points the proposals leave open were taken by the lead on 29
+    November 2026, reversible by the owner:
+    - every rule is worker-only, adoption included (alternative: a rule approves
+      a control plane's adoption, which this section's earlier wording allowed to
+      be read);
+    - an apply fits only on the `Applied` release's import base (alternative: any
+      import base of the machine, a file an author provided included);
+    - an apply that composes the import base alone waits for a person;
+    - an expired rule revokes its uncommitted plans (alternative: they stay
+      valid to their own expiry);
+    - a rule's revocation, expiry and lost role do not reach a committed
+      operation, and the author's identity revocation does (alternative: a
+      rule's revocation stops retries, beyond the proposals);
+    - matching at plan creation (alternatives: a route of its own, a controller
+      loop, or a check at commitment with no approval record);
+    - the approval in the one approval table with no act (alternatives: a
+      separate table, an act under the author, a server principal);
+    - a lost role, which the server cannot see by itself (§10.4), stops a rule
+      at the author's next request that authenticates without `approver`, with
+      the residual §10.3.3 states (alternatives: a rule approves only while its
+      author presented the role within a set time, which stops unattended runs
+      and needs a figure the proposals lack; or only an identity revocation and
+      a revocation by hand stop a rule, which drops part of the proposals).
 
 ## 18. Traceability
 
