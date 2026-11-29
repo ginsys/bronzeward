@@ -2026,7 +2026,7 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `operation watch` | `GET /operations/{id}/events` (SSE) | any | no | no |
 | `cluster add` | `POST /clusters` | author, and `inventory` for an automation token | no | no |
 | `cluster discover` | none: reads Talos nodes with the operator's talosconfig | none | no | no |
-| `cluster first-key` | `POST /clusters/{id}/first-keys` | author (a service with `first-key` or `key-replacement`) | yes | no |
+| `cluster first-key` | `POST /clusters/{id}/first-keys` | author (a service with `first-key` or `key-replacement`) | no | no |
 | `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | author (human) | yes | draft's |
 | `machine add` | `POST /machines` | author, and `inventory` for an automation token | no | no |
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | author, and `inventory` for an automation token | no | no |
