@@ -3,7 +3,8 @@
 **You want** to send a published release to one machine, or to several, and to have a person
 approve it first. A **plan** is one proposed action on one machine: apply a release to it, or
 adopt it as it is. An approver reads the plan and approves it. Only then can the controller send
-anything.
+anything. The one other approval is a **standing approval rule** an approver wrote in advance: a
+plan that fits one is approved as it is made (see "Command line, one machine" below).
 
 **You need** the `publisher` role to create a plan and a person with the `approver` role to
 approve it. One operator who holds both can do every step. An automation token can create a plan
@@ -16,8 +17,8 @@ The `text` blocks on this page show the shape of the output, read from the sourc
 not claim that a run printed them.
 
 **Nothing here sends a configuration to a machine.** Creating a plan sends nothing. Approving a
-plan starts no operation. After an approval, the controller checks the plan again when it is time
-to send it and applies it only if every check passes.
+plan starts no operation. After an approval, a rule's included, the controller checks the plan
+again when it is time to send it and applies it only if every check passes.
 
 ## Command line, one machine
 
@@ -41,6 +42,13 @@ the **evidence**. The evidence is the validation result, a dry run (the proof of
 lines marked. A new plan reads "It is not approved and nothing runs until an approver approves."
 Read it with `plan show <plan>`, list plans with `plan list`, and stop an unwanted one with
 `plan cancel <plan> --reason "<why>"`.
+
+**A standing rule may approve the plan as it is made.** Where an approval rule fits it
+([persistence and API §10.3.3](../../spec/persistence-api.md#1033-standing-approval-rules)), the
+plan prints as approved, "by rule ..., written by ...", and no person is asked: the controller acts
+on it when its gates allow, and sends an apply plan's release to the machine. Cancel it before that
+if it is not wanted. A rule fits a worker only. `apply`, the web apply page and "Adopt these
+machines" never use a rule; `plan create` and the web "Create plan" form can be approved by one.
 
 An approved plan can wait for another machine's hostname: the last release applied to that
 machine records the Kubernetes node name this plan's release gives its own machine. `plan show`

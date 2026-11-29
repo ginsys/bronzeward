@@ -101,7 +101,7 @@ bronzewardctl approve <plan>
 
 `--none` selects nothing (see [editing](editing.md)). `publish` ([publication](publication.md)) needs
 `publisher`: it makes the release the desired one and sends nothing to any machine. `plan create`
-([plans and approval](plan-and-approval.md)) needs `publisher` too; the plan is proposed and not approved, and it sends nothing. `approve` needs a
+([plans and approval](plan-and-approval.md)) needs `publisher` too; the plan is proposed and not approved (unless a standing approval rule fits it, which approves it as it is made), and it sends nothing. `approve` needs a
 person with `approver`. It starts no operation and does not wait: the controller records the adoption
 afterwards, and the machine's Applied column changes only once it has. Read it with `bronzewardctl
 machine show <machine>` before you rely on it.

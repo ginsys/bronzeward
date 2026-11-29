@@ -241,7 +241,8 @@ var cmdTable = []cmdEntry{
 			"            [--transport-deadline <d>] [--verification-deadline <d>] [--max-attempts <n>]",
 		notes: machineByNameNote + "\n" +
 			"a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no\n" +
-			"mode, deadline or attempt limit. The plan is not approved and nothing runs until an approver approves."},
+			"mode, deadline or attempt limit. The plan is not approved and nothing runs until an approver approves, unless a\n" +
+			"standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow."},
 	{path: "plan cancel", line: "cancel a plan", synopsis: "plan cancel <plan> --reason <text>", roles: "publisher (its own plan), approver or recovery-admin",
 		notes: "a cancelled plan cannot be committed; a committed plan's operation ends only while no attempt is recorded, and an attempt\n" +
 			"already recorded is not stopped."},

@@ -221,7 +221,8 @@ async function machine(m: string, io: Io): Promise<void> {
       say({ state: "working", text: LINES.planning });
       const made = planBody(a.release, m, "adopt", {});
       if ("error" in made) return say({ state: "stopped", text: made.error });
-      const w = await io.send({ method: "POST", path: "/plans", body: made.body, resource: "/plans" });
+      // The press approves as the person, so no standing rule approves its plan (persistence and API §10.3.3).
+      const w = await io.send({ method: "POST", path: "/plans", body: { ...made.body, skipStandingRules: true }, resource: "/plans" });
       if (!done(w)) return say({ state: "stopped", text: "", write: w });
       if (idOf(w) === undefined) return say({ state: "stopped", text: LINES.noPlan });
     } else {

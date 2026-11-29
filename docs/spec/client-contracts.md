@@ -242,8 +242,10 @@ ETag (`internal/api/ingestions.go:153-154`).
 [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)). A rule can approve
 a plan as `POST /plans` creates it, and the plan is then answered `approved`: the controller sends it
 when its gates allow, with no person's approval. The web apply page and `bronzewardctl apply` make
-their plans to show them before they ask the person, so they send `skipStandingRules` `true`, and an
-interactive apply never uses a rule. The CLI sends it only to a server of revision 24 or later
+their plans to show them before they ask the person, and the web "Adopt these machines" button
+([A11](#14-proposed-api-gap-issues-and-downstream-refinement)) approves its plans as the person, so
+all three send `skipStandingRules` `true`: neither an interactive apply nor that press ever uses a
+rule. The CLI sends it only to a server of revision 24 or later
 ([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
@@ -694,7 +696,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
    served API revision. (Built in the web client: its minimum, 24, is the highest revision of any
-   route or request field it uses, the apply page's `skipStandingRules`, `web/src/shell.tsx:25-34`,
+   route or request field it uses, `skipStandingRules`, `web/src/shell.tsx:25-34`,
    `web/src/shell.tsx:476`. Built in the CLI: its minimum, 10, is the highest revision of any
    route it calls, a machine's name (`internal/client/client.go:19-21`); the others it calls are
    `GET /principals` (4), `GET /machines/{id}/position` (6),
@@ -3364,7 +3366,8 @@ The web client's draft page offers "Adopt these machines" for a draft that holds
    each machine one: a draft connected before that holds none), each write under the ETag the one before answered and
    the first under the page's. It then sends the draft's publication, then for each machine an adopt plan and that
    plan's approval, each through its existing route and each recorded as a typed act is. It never creates an apply-config plan.
-   The approval's self-approval reasons are the server's, computed when it is recorded.
+   Each plan is made with `skipStandingRules` `true`, so that no standing rule approves it and the approval is the
+   person's ([§3.2](#32-writes)). The approval's self-approval reasons are the server's, computed when it is recorded.
 2. The sentence above the button is the confirmation, as the sentence above Approve is on the plan page
    ([operator experience §5.6](operator-experience.md#56-plan-and-approval)); no web approval types the plan ID
    ([ginsys/bronzeward#1096](https://github.com/ginsys/bronzeward/issues/1096)). What differs from the plan page is that the

@@ -29,7 +29,7 @@ export type Role = Identity["roles"][number];
 // experience §2.3); revision 7 GET /import-base-revisions/{id}/document, which the imported-configuration
 // page reads; revision 11 POST /discoveries, which the Connect page sends; revision 12 GET
 // /clusters/{id}/talos-access, which the cluster page reads; revision 24 POST /plans'
-// skipStandingRules, which the apply page sends. The minimum is the highest revision of any route
+// skipStandingRules, which the apply page and the adopt button send. The minimum is the highest revision of any route
 // or request field the client uses, raised in the same pull request that adds such a use.
 export const MIN_API_REVISION = 24;
 

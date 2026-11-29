@@ -4356,8 +4356,9 @@ a new plan.
 **Skipping the rules** (the lead's choice, §17.57). A creation whose body holds
 `skipStandingRules` `true` (API revision 24) creates the plan `proposed`
 whatever fits, and it waits for a person. A client that makes plans to show them
-before it asks the person sends it, so that its preview approves nothing: the
-web client's apply page and `bronzewardctl apply` do ([client contracts
+before it asks the person, or to approve them as the person, sends it, so that
+the approval stays the person's: the web client's apply page, its "Adopt these
+machines" button and `bronzewardctl apply` do ([client contracts
 §3.2](client-contracts.md#32-writes)). Every other creation is matched, a
 person's single plan creation included.
 
@@ -6545,11 +6546,13 @@ design and evidence do not settle the question. Each is marked in place as
 
 57. **What the matching's build settled** (§10.3.3; the lead's choices of 29
     November 2026, reversible by the owner):
-    - a plan creation may skip standing rules (`skipStandingRules`), and the two
-      clients that make plans to show them before they ask, the web apply page
-      and `bronzewardctl apply`, do (alternative: match every creation, which
-      approves and sends from a press the person reads as a preview, before the
-      person answers);
+    - a plan creation may skip standing rules (`skipStandingRules`), and the
+      three clients whose plans await the person's own approval do: the web apply
+      page and `bronzewardctl apply`, which show them before they ask, and the
+      web "Adopt these machines" button, whose one press approves them as the
+      person (the owner's decision of 21 November 2026, operator experience §5.6)
+      (alternative: match every creation, which approves from a press the person
+      reads as a preview, or as their own approval);
     - no read answers the reason a plan reads `revoked`; it is stored and named
       by a commitment's refusal (alternative: a member of the plan resource);
     - one approval record holds either a person's approver, role and act or a

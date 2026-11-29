@@ -1359,7 +1359,8 @@ create a plan for a machine.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no
-mode, deadline or attempt limit. The plan is not approved and nothing runs until an approver approves.
+mode, deadline or attempt limit. The plan is not approved and nothing runs until an approver approves, unless a
+standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow.
 
 Roles: publisher.
 

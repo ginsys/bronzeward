@@ -4345,8 +4345,8 @@ components:
         maxAttempts: {type: [integer, 'null'], minimum: 1, maximum: 10}
         skipStandingRules:
           type: [boolean, 'null']
-          description: true creates the plan proposed whatever standing approval rule fits it, for a client that shows a
-            plan before it asks the person (API revision 24; persistence and API §10.3.3).
+          description: true creates the plan proposed whatever standing approval rule fits it, for a client whose plan
+            awaits the person's own approval (API revision 24; persistence and API §10.3.3).
       additionalProperties: false
     PlanValidation:
       type: object
