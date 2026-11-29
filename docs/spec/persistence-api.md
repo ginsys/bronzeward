@@ -4303,8 +4303,9 @@ request does (§7, §9.1), check the principal under its row lock as an approval
 does (§10.3), and write an act. A rule reads the first of these states that
 holds: `revoked` (a recorded end, or its author's identity revoked or listed in
 `deniedSubjects`), `earlier-epoch`, `expired`, else `active`. Any `approver` may
-revoke any `active` rule; a revocation of a rule in another state is refused
-`409 conflict`.
+revoke any rule, an expired one or one of an earlier epoch included. A rule
+takes one recorded end, a revocation or its author's lost role: a revocation of
+a rule that has one is refused `409 conflict`.
 
 **When a rule approves.** At plan creation, in the creating transaction (T4).
 After T4's own checks, the server takes the newest rule, by writing time and
@@ -4392,11 +4393,18 @@ line's plan view say "approved by rule …, written by …". A person may revoke
 approval as any other (`POST /approvals/{id}/revocations`), with the reach of
 any approval revocation.
 
-**Ending a rule, and what the end reaches.** An uncommitted plan here is one
-whose approval, of the current epoch, is the rule's and that has no operation. It
-reads `revoked` with the reason shown, evaluated whenever the plan is read or
-locked and written by the next transaction that locks the plan's state and
-commits, as an identity revocation is (§8.1).
+**Ending a rule, and what the end reaches.** An end reaches an uncommitted plan:
+one approved by the rule in the current epoch, with no operation, whose stored
+state is `approved`. A plan stored `committed`, `revoked`, `cancelled` or
+`expired` keeps its state and reason. Each end has a time: that of a recorded end
+or of the identity revocation, and `expiresAt` for an expiry; a listing with no
+revocation recorded counts as before the plan's expiry, as a revocation with no
+recorded time does (§8.1). The plan reads `revoked` with the reason of the
+earliest end that is before its own expiry, and `expired` where none is. That is
+evaluated whenever the plan is read or locked and written by the next
+transaction that locks the plan's state and commits, as an identity revocation is
+(§8.1); a revocation of the approval (T5b) writes a plan that already reads so
+with that reason.
 
 | What ends it | The rule | Uncommitted plans | Committed operations |
 | --- | --- | --- | --- |
@@ -4424,9 +4432,19 @@ approvals.
 **Locks and checks.** Rule rows come after principals and before approvals in
 the lock order (§5 rule 5). T4 reads the candidate rules, takes their authors'
 principal rows `FOR SHARE` in id order with the creator's, then the candidates'
-rows `FOR SHARE` in id order, and chooses under those locks. A revocation, and
-the recording of a lost role, lock the rule row `FOR UPDATE`, so each precedes a
-matching or a commitment or waits for it. For a rule's approval,
+rows `FOR SHARE` in id order, and chooses under those locks. A revocation locks
+the rule row `FOR UPDATE`, so it precedes a matching or a commitment or waits for
+it. The recording of a lost role locks the author's principal row `FOR UPDATE`,
+and only then reads the author's rules and locks them `FOR UPDATE`. Writing a
+rule holds that principal row `FOR SHARE`, so a rule being written either commits
+first, and is read and ended, or waits and is written afterwards. Such a later
+rule exists only on a request whose own token gives `approver`, and stands until
+a request without the role is seen. A rule's expiry is judged on the server clock
+read after the transaction's last lock wait (§5 rule 4): at plan creation on the
+reading that gives the plan its creation time, after the act-order lock, where a
+candidate expired by then is dropped for the next that fits, or none; at the
+commitment and the adoption record on the reading that judges the plan's expiry.
+For a rule's approval,
 comparison 1 of the commitment, and requirement 2 of an adoption record, read in
 place of the approver: the rule `FOR SHARE`, `active`, and its author's
 principal row `FOR SHARE`, neither revoked nor listed. An attempt transaction
@@ -4437,7 +4455,7 @@ comparison 2 refuses a changed baseline. An identity revocation (T5c) treats a
 plan approved by the identity's rule as one the identity approved.
 
 **What the build changes**, each in the change that builds it: §2 (the prefix),
-§5 (T4, the two rule transactions, rule 5, T5c, T6), §8.1 and the plan's
+§5 (T4, the rule transactions, rules 4 and 5, T5b, T5c, T6), §8.1 and the plan's
 revocation reasons, §9.2 and the approval resource, §10.4, §10.5, §12.3 (a rule
 from before a restore approves nothing), execution and recovery §2, §3.2, §3.3
 and §6.3, every server read that selects an approved plan through a person
