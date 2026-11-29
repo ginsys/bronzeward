@@ -9,7 +9,7 @@ import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { type Change, ConfigFields, type RowsChange } from "./config-fields.tsx";
 import { applyEdit, applyRowChange } from "./config-edit.ts";
-import { followMarks, type Unconfirmed } from "./mark-follow.ts";
+import { followMarks, positionChanges, type Unconfirmed } from "./mark-follow.ts";
 import { withMark } from "./marks.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { useClusterContract, useParsed } from "./parsed-document.ts";
@@ -854,6 +854,7 @@ export const FORM_SECRET_NOTE = "This form cannot tell which fields hold a secre
 export const NO_SETTINGS = "This fragment holds no settings to show as fields yet, so there is no form. Edit the text.";
 export const NOT_WRITTEN = "Not changed: that value cannot be written in this field. Edit the text.";
 export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
+export const ROW_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at a row this change would move or renumber, and its declaration names the row by position. Edit the text and its declaration.";
 export const MARKS_UNCONFIRMED = "Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
 
 // The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
@@ -919,6 +920,12 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // A row move or remove changes the text and the marks in one held state, so no mark outlives the row it names: each mark under a
   // moved or later row is rewritten to follow its row, and one that cannot is held back until the person decides (mark-follow.ts).
   const rowsEdited: RowsChange = (change) => {
+    // A declaration of an embedded document names its row by position, as a mark does, and nothing re-addresses it: refuse a change
+    // that would leave one naming another place (ginsys/bronzeward#1294).
+    if (held.embedded.some((e) => positionChanges(e.path, change))) {
+      setNote(ROW_HOLDS_EMBEDDED);
+      return false;
+    }
     const next = applyRowChange(held.document, change);
     if (next === undefined) {
       setNote(ROW_NOT_CHANGED);
@@ -927,6 +934,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     const f = followMarks(held.marks, change);
     const waiting = [...(held.unconfirmed ?? [])];
     for (const u of f.unconfirmed) if (!waiting.some((w) => w.line === u.line)) waiting.push(u);
+    setNote();
     hold({ ...held, document: next, marks: f.marks, unconfirmed: waiting });
     return true;
   };

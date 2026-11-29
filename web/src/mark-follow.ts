@@ -39,6 +39,16 @@ function follow(line: string, c: RowChange): Followed {
 }
 
 /**
+ * Whether `change` would make `path` name another place: a row that moves or goes, a row after a removed one, or an index the page
+ * cannot read. A declaration of an embedded document is named by such a path (compilation §5.4), and nothing re-addresses it, so a
+ * row change that does this to one is refused (ginsys/bronzeward#1294).
+ */
+export function positionChanges(path: string, change: RowChange): boolean {
+  const f = follow(path, change);
+  return "wait" in f || f.line !== path;
+}
+
+/**
  * The typed `marks` once `change` is made to the rows of the text they address: each mark under a moved or later row at its row's
  * new place, every other line as typed and in its place, and the marks that wait (a removed row's, or one the page cannot address with
  * certainty) out of the text, once each, as typed.

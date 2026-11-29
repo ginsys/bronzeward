@@ -78,7 +78,9 @@ Steps:
    under **Other settings**, or as the reference name, and are edited as text. A mark you typed follows
    its row when you move or remove rows. A mark whose row you removed leaves the marks and waits under
    them with **Remove mark**, and one the page cannot place waits with **Keep mark** as well; **Save**
-   sends nothing until each is decided. The form cannot
+   sends nothing until each is decided. A row that holds a declared embedded document, or sits above
+   one, is not moved or removed in the form: its declaration names it by position, so edit the text and
+   the declaration. The form cannot
    tell which fields hold a secret: put a secret in as a reference, in the text editor. Where
    there is no schema, or the text does not parse, the text shows with one sentence that says why.
    Press **Save** (needs `author`). **Revert to base**

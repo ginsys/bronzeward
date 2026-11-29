@@ -6,7 +6,7 @@
 import { describe, expect, test } from "vitest";
 import { parseAllDocuments } from "yaml";
 import { applyRowChange, type RowChange } from "./config-edit.ts";
-import { followMarks } from "./mark-follow.ts";
+import { followMarks, positionChanges } from "./mark-follow.ts";
 
 const move = (path: string[], from: number, to: number, doc = 0): RowChange => ({ kind: "move", doc, path, from, to, at: 0 });
 const remove = (path: string[], index: number, doc = 0): RowChange => ({ kind: "remove", doc, path, index, at: 0 });
@@ -82,6 +82,41 @@ describe("a mark the page cannot address with certainty", () => {
     const r = followMarks(marks, remove(P, 0));
     expect(r.marks).toBe(marks);
     expect(r.unconfirmed).toEqual([]);
+  });
+});
+
+// A declaration of an embedded document names its holder by the same `doc[n]` path as a mark, so the form must not renumber or remove
+// a row the declaration names (ginsys/bronzeward#1294, hosted review): positionChanges says whether a path would name another place.
+describe("a path that a row change would renumber, move or remove", () => {
+  const D = (i: number, rest = "") => `doc[0]/machine/certSANs/${i}${rest}`;
+
+  test("the holder of a moved row, and the row it swaps with, are named by another place after the move", () => {
+    expect(positionChanges(D(0), move(P, 0, 1))).toBe(true);
+    expect(positionChanges(D(1), move(P, 0, 1))).toBe(true);
+    expect(positionChanges(D(2), move(P, 0, 1))).toBe(false);
+  });
+
+  test("a row at or after a removed row is renumbered or removed, one above it is not", () => {
+    expect(positionChanges(D(1), remove(P, 1))).toBe(true);
+    expect(positionChanges(D(2), remove(P, 1))).toBe(true);
+    expect(positionChanges(D(0), remove(P, 1))).toBe(false);
+  });
+
+  test("a holder deeper in the row, with an escaped key, is named by the row", () => {
+    expect(positionChanges("doc[0]/o/1/contents", move(["o"], 0, 1))).toBe(true);
+    expect(positionChanges("doc[0]/o/1/a~1b/c~0d", remove(["o"], 0))).toBe(true);
+  });
+
+  test("a removed map row is named; another key, another list, another document and the list itself are not", () => {
+    expect(positionChanges("doc[0]/t/k1/x", removeKey(["t"], "k1"))).toBe(true);
+    expect(positionChanges("doc[0]/t/k2", removeKey(["t"], "k1"))).toBe(false);
+    expect(positionChanges("doc[0]/u/0", remove(P, 0))).toBe(false);
+    expect(positionChanges("doc[1]/machine/certSANs/0", remove(P, 0))).toBe(false);
+    expect(positionChanges("doc[0]/machine/certSANs", remove(P, 0))).toBe(false);
+  });
+
+  test("an index the page cannot read as a plain number, under the edited list, is taken as named", () => {
+    expect(positionChanges(D(0).replace("/0", "/01"), move(P, 0, 1))).toBe(true);
   });
 });
 
