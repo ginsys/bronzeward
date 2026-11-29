@@ -272,7 +272,9 @@ CREATE TABLE import_base_revision (
   baseline_digest      bytea NOT NULL CHECK (length(baseline_digest) = 32),
   baseline_digest_key  text NOT NULL CHECK (btrim(baseline_digest_key) <> '' AND octet_length(baseline_digest_key) <= 256),
   configuration_digest bytea NOT NULL CHECK (length(configuration_digest) = 32),
-  -- the machine's Talos type read from the document at import (ginsys/bronzeward#1096); null when the document names none
+  -- the machine's Talos type as this revision's document names it, read at import (ginsys/bronzeward#1096);
+  -- null when it names no single one of the two. The reads serve as a machine's role the value of the
+  -- newest revision written for it, published or not (persistence-api.md §3.2).
   machine_role         text CHECK (machine_role IN ('controlplane', 'worker')),
   -- the machine name whose HostnameConfig the import removed (compilation §2.3 step 2a) and whether that
   -- document was exactly the fill's own; both null when nothing was removed (ginsys/bronzeward#1040)
@@ -1166,6 +1168,10 @@ CREATE TABLE release_machine (
   node_name_recorded   boolean NOT NULL DEFAULT false,
   node_name            text CHECK (node_name <> ''),
   CONSTRAINT release_machine_node_name CHECK (node_name IS NULL OR node_name_recorded),
+  -- The compiled artifact's role: the machine.type of the composed configuration, read at publication
+  -- (persistence-api.md §10.3.3), which the import base's role does not decide, since a fragment can
+  -- change the type; null when it names no single one of the two.
+  machine_role         text CHECK (machine_role IN ('controlplane', 'worker')),
   PRIMARY KEY (release, machine),
   UNIQUE (release, machine, import_base_revision),
   UNIQUE (release, machine, key_name, key_version),

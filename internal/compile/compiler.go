@@ -70,6 +70,12 @@ type Compiled struct {
 // the resolver writes back in its own encoding.
 func (c Compiled) FormOnly() bool { return c.formOnly }
 
+// MachineRole is the compiled artifact's role (persistence-api.md §10.3.3): the machine.type of the
+// composed configuration, read as an import base's is (ingest.MachineRole), "" where it names neither
+// role. No secret reference can hold it: at that field the validation pass keeps a stand-in, which
+// is no machine type, so such a composition is refused.
+func (c Compiled) MachineRole() string { return ingest.MachineRole(c.m.bytes()) }
+
 func sameInForm(base ingest.Resolved, m Materialized) bool {
 	if base.Embedded() {
 		return false
