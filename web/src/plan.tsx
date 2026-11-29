@@ -1,7 +1,8 @@
 // The plan creation page (ginsys/bronzeward#357; decision B19 of #259; journeys §5.6; CLI row T19 of
 // #258). /plans/new?release=&machine=&operation= sends POST /plans with the publisher's optional values,
 // each left out when blank so the configured default applies, and goes to the new plan. It sends no
-// approval and no apply: "Plan proposed. It is not approved, and nothing runs until an approver approves."
+// approval and no apply: "Plan proposed. It is not approved, and nothing runs until an approver approves.", or
+// says that a standing rule approved the plan.
 
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import type { components } from "./api/v1";
@@ -22,7 +23,12 @@ type Plan = components["schemas"]["PlanBody"];
 const enc = encodeURIComponent;
 
 export const PROPOSED = "Plan proposed. It is not approved, and nothing runs until an approver approves.";
+export const RULE_APPROVED = "Plan created. A standing approval rule approved it, and the controller acts on it when its gates allow.";
 export const NO_TARGET = "Not read: the address names no release and machine. Open the release and choose a plan.";
+
+// What the creation's answer says: a standing rule may have approved the plan as it was made (persistence and
+// API §10.3.3), and the answer's state is what tells.
+export const createdLine = (data: unknown) => ((data as { state?: unknown }).state === "approved" ? RULE_APPROVED : PROPOSED);
 
 export const planPath = (release: string, machine: string, operation: Operation) =>
   `/plans/new?${new URLSearchParams({ release, machine, operation })}`;
@@ -140,7 +146,7 @@ function Create({ release, machine, first }: { release: string; machine: string;
       ))}
       <p><Action label="Create plan" needs={["publisher"]} submit busy={busy} /></p>
       {note !== undefined && <p role="alert" data-testid="plan-input">{note}</p>}
-      {mine && <Result w={w} done={(): ReactNode => (planned === undefined ? <>The plan was created, but the answer named no plan. Find it in <Ref to="/plans" id="plans">the plans list</Ref>.</> : <>{PROPOSED} <Named id={planned} /></>)} />}
+      {mine && <Result w={w} done={(): ReactNode => (planned === undefined ? <>The plan was created, but the answer named no plan. Find it in <Ref to="/plans" id="plans">the plans list</Ref>.</> : <>{createdLine(o?.kind === "done" ? o.data : {})} <Named id={planned} /></>)} />}
       {next !== null && <p data-testid="plan-next">{next}</p>}
     </form>
   );

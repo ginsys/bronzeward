@@ -2541,7 +2541,7 @@ type PlanInput struct {
 	Operation                PlanInputOperation `json:"operation"`
 	ReleaseId                string             `json:"releaseId"`
 
-	// SkipStandingRules true creates the plan proposed whatever standing approval rule fits it, for a client that shows a plan before it asks the person (API revision 24; persistence and API §10.3.3).
+	// SkipStandingRules true creates the plan proposed whatever standing approval rule fits it, for a client whose plan awaits the person's own approval (API revision 24; persistence and API §10.3.3).
 	SkipStandingRules           *bool `json:"skipStandingRules,omitempty"`
 	TransportDeadlineSeconds    *int  `json:"transportDeadlineSeconds,omitempty"`
 	VerificationDeadlineSeconds *int  `json:"verificationDeadlineSeconds,omitempty"`

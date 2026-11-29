@@ -2,7 +2,7 @@ import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { CANCEL_NOTE, nextAfter, NO_TARGET, PlanNew, PlanState, planBody, planFor, planPath, poll, reasonProblem, REASON_MAX, staleReasons, STALE_AFTER_RECOVERY, takeFresh } from "./plan.tsx";
+import { CANCEL_NOTE, createdLine, nextAfter, NO_TARGET, PlanNew, PlanState, planBody, planFor, planPath, poll, PROPOSED, reasonProblem, REASON_MAX, RULE_APPROVED, staleReasons, STALE_AFTER_RECOVERY, takeFresh } from "./plan.tsx";
 import { Change } from "./change.tsx";
 
 const go = () => {};
@@ -56,6 +56,12 @@ describe("plan creation (ginsys/bronzeward#357, B19, T19)", () => {
 
   test("the proposed line is taken once per plan this browser created", () => {
     expect(takeFresh("pln_x")).toBe(false);
+  });
+
+  test("the creation's answer says what the answer's state says: a rule-approved plan is not called unapproved", () => {
+    expect(createdLine({ id: "pln_a", state: "proposed" })).toBe(PROPOSED);
+    expect(createdLine({ id: "pln_a", state: "approved" })).toBe(RULE_APPROVED);
+    expect(RULE_APPROVED).not.toContain("not approved");
   });
 
   test("the review page offers a handover to a machine with no Applied and an apply plan only while the configuration differs", () => {

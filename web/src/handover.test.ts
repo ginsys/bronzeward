@@ -14,7 +14,8 @@ const A = `mch_${"a".repeat(26)}`;
 const B = `mch_${"b".repeat(26)}`;
 
 // What the server holds for one machine; the position is derived from it as the server decides it.
-interface M { applied: boolean; desired: boolean; plan: "none" | "proposed" | "approved"; drift?: boolean; unresolved?: boolean; refusePlan?: boolean; holdsAfterApproval?: number }
+// `ruled`: a standing rule covers the machine's adopt plans (persistence and API §10.3.3).
+interface M { applied: boolean; desired: boolean; plan: "none" | "proposed" | "approved"; drift?: boolean; unresolved?: boolean; refusePlan?: boolean; holdsAfterApproval?: number; ruled?: boolean }
 
 // A server for the handover: the draft, the machines and what each write does to them. `log` is every write sent.
 // `entries` is what the draft holds besides the machines' imports (default: an assignment entry for every machine, so a press has
@@ -96,14 +97,14 @@ function world(draft: { state: string; running?: boolean; etag?: string; followe
         return Promise.resolve(wrote(spec, done({ id: "op_1" })));
       }
       if (spec.path === "/plans") {
-        const body = spec.body as { machine: string; operation: string; releaseId: string };
+        const body = spec.body as { machine: string; operation: string; releaseId: string; skipStandingRules?: boolean };
         // The button only ever hands over: an adopt plan for the machine's Desired release.
         if (body.operation !== "adopt" || body.releaseId !== REL) throw new Error(`unexpected plan ${JSON.stringify(body)}`);
         plans.push(body);
         const id = body.machine;
         const m = machines[id]!;
         if (m.refusePlan === true) return Promise.resolve(wrote(spec, refused(409)));
-        if (m.holdsAfterApproval !== -1) m.plan = "proposed";
+        if (m.holdsAfterApproval !== -1) m.plan = m.ruled === true && body.skipStandingRules !== true ? "approved" : "proposed";
         return Promise.resolve(wrote(spec, done({ id: `pln_${id}` })));
       }
       const id = /^\/plans\/pln_(mch_\w+)\/approvals$/.exec(spec.path)![1]!;
@@ -223,6 +224,14 @@ describe("the handover button (ginsys/bronzeward#1066): one press, every act the
     expect(w.plans.map((p) => p.machine).sort()).toEqual([A, B]);
     expect(w.plans.every((p) => p.operation === "adopt" && p.releaseId === REL)).toBe(true);
     expect(LINES.managed).toContain("nothing was sent to it");
+  });
+
+  test("a plan a standing rule covers is made to wait for the person, who approves it in the same press", async () => {
+    const w = world({ state: "published" }, { [A]: { ...fresh(), desired: true, ruled: true } });
+    await handOver("drf_1", [A], w.io, SHOWN);
+    expect(w.plans).toEqual([expect.objectContaining({ skipStandingRules: true })]);
+    expect(w.log).toEqual(["POST /plans", `POST /plans/pln_${A}/approvals`]);
+    expect(text(w.lines[A])).toBe(`done: ${LINES.managed}`);
   });
 
   test("a publication already running for the draft is followed through the operation the server answers, and the machines then go on", async () => {

@@ -1193,7 +1193,9 @@ refused when another author changed the draft since), creates an adopt plan for 
 plan as the signed-in person: the sentence above the button, which says what the press does and that it
 sends nothing to any machine, is the confirmation, as the sentence above Approve is on the plan page
 (above). The plan page is what differs: the button shows no plan before it approves it, which is why it is
-limited to an adoption of a draft's machines with no `Applied`. Every act is the existing route,
+limited to an adoption of a draft's machines with no `Applied`. Its plans skip standing approval rules
+(`skipStandingRules`, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)), so
+that each approval is the person's and no rule's. Every act is the existing route,
 recorded one by one, and the approval records self-approval as the server computes it. A first adopt plan
 binds no drift record, and a machine with an `Applied` keeps the separate steps on the plan page. The
 command's `approve` asks `Approve it? [y/N]`
