@@ -33,12 +33,29 @@ export function useContract(machine: string | null | undefined, wanted: boolean)
   return c === undefined || c === null ? c : c.contract;
 }
 
+/**
+ * The contract of a cluster, as the cluster records it: undefined while the read is pending, null where the cluster gave no body
+ * or none is named. A draft names its cluster itself, so the fragment editor reads it without a machine (ginsys/bronzeward#1271).
+ */
+export function useClusterContract(cluster: string | null | undefined): string | null | undefined {
+  const c = useBody<S["ClusterBody"]>(cluster != null ? `/clusters/${enc(cluster)}` : undefined);
+  if (cluster == null) return null;
+  return c === undefined || c === null ? c : c.contract;
+}
+
 type Found = FormSchema | NoForm | { readonly form: false; readonly reason: NoFieldsReason };
 
 /** The parsed view of `text` for the cluster of `machine`; undefined while there is no text. */
 export function useParsedDocument(text: string | undefined, machine: string | null | undefined): Parsed | undefined {
+  return useParsed(text, useContract(machine, text !== undefined), false);
+}
+
+/**
+ * The parsed view of `text` read with the schema of `contract` (`useContract`'s or `useClusterContract`'s answer). `edits` builds the
+ * view the form edits: each single field that can be replaced in place carries its edit, and a list or a map stays raw.
+ */
+export function useParsed(text: string | undefined, contract: string | null | undefined, edits: boolean): Parsed | undefined {
   const open = text !== undefined;
-  const contract = useContract(machine, open);
   const [found, setFound] = useState<Found>();
   useEffect(() => {
     setFound(undefined);
@@ -54,7 +71,7 @@ export function useParsedDocument(text: string | undefined, machine: string | nu
     if (text === undefined) return undefined;
     if (found === undefined) return { state: "reading" };
     if (!found.form) return { state: "none", sentence: noFieldsWords(found.reason) };
-    const v = buildConfigView(text, found);
+    const v = buildConfigView(text, found, { edits });
     return v.ok ? { state: "fields", docs: v.docs } : { state: "none", sentence: noParseWords(v) };
-  }, [text, found]);
+  }, [text, found, edits]);
 }

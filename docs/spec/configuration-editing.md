@@ -135,7 +135,8 @@ Three accepted rules bound this specification and stay as they are:
    unchanged by construction, and the tests of item 6 prove it. A case that cannot be written this way
    is shown as *Other settings* and is edited as text. Save sends the edited text through the existing
    write. The form sends no new request and adds no field to the body. Whether the parser's recorded
-   positions are enough for every field kind is measured in build item 3, not assumed here.
+   positions are enough for every field kind was measured in build item 3, not assumed here: for the single
+   field kinds it is ([section 10](#10-build-items), item 3).
 4. **What the form cannot show** stays in the text and shows as an *Other settings* row with the raw lines:
    a key that is not in the schema, a choice the form cannot resolve, a `$patch` directive, an anchor or
    alias, a tag other than the reference tag, a comment, an embedded document, a value of another type than
@@ -328,7 +329,23 @@ declarations unchanged. The project lead files the issues after this document me
    as fields. The raw lines of an *Other settings* row leave out comments, as the default view does; *Show raw text*
    keeps them. The API gives no declarations, so a string that holds an embedded document shows as that field's text.
 3. **Form editing of single fields in the fragment editor** (text, number, yes or no, choice) with the round-trip
-   test table. Leaves the text editor, the conflict view and *Revert to base* unchanged.
+   test table. Leaves the text editor, the conflict view and *Revert to base* unchanged. *Built* in
+   [ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), its first pull request. The fields
+   show by default where the draft's cluster has a schema, and *Edit as text* switches to the one held text; typing in
+   the text area keeps it there. A control exists only for a setting the fragment already sets, inside an object that
+   is present in the text: the form adds no key, removes no key and creates no object (clearing a text field writes
+   `""`). A list, a map and every other setting the form cannot hold stay *Other settings* rows. A setting the schema
+   allows one value for (`version`, `apiVersion`, `kind`) shows and is not a control. An edit replaces the text of
+   one scalar at the range the parser recorded, in the spelling the node has (plain, single or double quoted), and
+   a scalar is a control only where that is the spelling the edit would write for its value: `0x10`, `True`, an
+   escape, a tag, an anchor, a block scalar, a scalar that runs over lines and a number past 2^53 are rows, so an
+   edit and its undo return the original bytes for every control. *Measured:* the parser's positions are enough for
+   the four single kinds. A synthetic document of each of the 89 kinds the pinned schema places holds 531 single
+   fields; 348 are controls and 183 are the one-value settings above, and none falls back. The pinned `v1alpha1`
+   schema describes few legacy settings (`version`, `debug`, `machine` with `type`, `token`, `ca`, `acceptedCAs`,
+   `certSANs`, `features`, `logging` and `seccompProfiles`, and `cluster` with `token`, `etcd`,
+   `externalCloudProvider` and `adminKubeconfig`), so the rest of a legacy document shows under *Other settings*.
+   The form knows no list of secret fields and says so above the fields (item 5 closes that).
 4. **Lists, maps and nested objects**, with row moves. Leaves everything in item 3 unchanged.
 5. **The reference control for secret fields**, with the declaration written in the same save, and
    *Mark as secret* on a field. Its plan first decides how the form learns which fields are secret, with

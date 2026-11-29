@@ -1828,6 +1828,11 @@ assignment's selections. **Amended on 28 November 2026:** the fragment editor an
 imported configuration get schema-driven forms and a parsed display, with the text box kept as a
 fallback, on the owner's answer "A. Yes, amend it" and his hands-on test words "just a text box fo json,
 no forms" and "not parsed forms"; see choice C3 and [configuration editing](configuration-editing.md).
+**Built so far** ([ginsys/bronzeward#1271](https://github.com/ginsys/bronzeward/issues/1271), first pull
+request): where the draft's cluster has a Talos schema, the fragment editor shows the settings a fragment sets as
+controls for the single kinds (text, whole number, yes or no, choice), and the text editor is one press away. Lists,
+maps and the rest of a document stay text until the later pull requests of that issue; the wireframe of the editor
+waits for build item 7.
 
 ## 7. Role journeys
 

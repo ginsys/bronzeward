@@ -7,7 +7,10 @@
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
+import { type Change, ConfigFields } from "./config-fields.tsx";
+import { applyEdit } from "./config-edit.ts";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
+import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { NO_ETAG } from "./handover.ts";
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
@@ -840,9 +843,16 @@ export function WriteResult({ w, done, conflict, goTo, marks = "" }: { w: Write 
   return <Result w={w} done={done} />;
 }
 
-// The fragment entry (W4): name, layer, the B12 textarea, marks, and the references list with each
+// The sentences of the fragment editor's form (docs/spec/configuration-editing.md §4 items 3 and 7, ginsys/bronzeward#1271).
+// The form knows no list of secret fields, so it says so once, above the fields.
+export const FORM_SECRET_NOTE = "This form cannot tell which fields hold a secret. A secret typed into a field is not recognised unless you mark it; put a secret in as a reference in the text editor.";
+export const NO_SETTINGS = "This fragment holds no settings to show as fields yet, so there is no form. Edit the text.";
+export const NOT_WRITTEN = "Not changed: that value cannot be written in this field. Edit the text.";
+
+// The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
 // `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
-// for saving (no route drops an entry).
+// for saving (no route drops an entry). The form is a view of the one held document: an edit replaces the text of the
+// node it changes (config-edit.ts), so switching to the text keeps every unsaved edit, and the text is what Save sends.
 export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown = true }: { draft: Draft; entry: Source | undefined; seeChange: () => void; claim?: (name: string) => void; shown?: boolean }) {
   const writes = useWrites();
   // Every read settles through the shell: a refusal of the credentials ends the page (H11).
@@ -866,12 +876,19 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const [w, send] = useSend();
   const text = useRef<HTMLTextAreaElement>(null);
   const marks = useRef<HTMLTextAreaElement>(null);
+  // The fields' region takes the focus the text area would, where the form is shown.
+  const region = useRef<HTMLDivElement>(null);
+  // The person chose the text editor, by the switch or by typing in the text area (a text that parses while it is typed never takes
+  // the text area from under the keys); and a place of the text a refusal named, to select once the text area is drawn.
+  const [asText, setAsText] = useState(false);
+  const [go, setGo] = useState<Spot>();
   // Save, Remove and Copy my text are disabled while they run or once they ran, so focus falls to the page
   // body (ginsys/bronzeward#896): it goes to the write's answer, and after Copy my text to the text it copied.
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
   const [copied, setCopied] = useState(0);
   useFocusOn(copied, text);
+  useFocusOn(copied, region);
   // The revision the pane read last, and whether the latest read failed: until it read the revision
   // the draft shown names, the pane takes no edit (H9).
   const [loaded, setLoaded] = useState<string | undefined>();
@@ -879,6 +896,25 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const waits = unread(entry?.revision, loaded);
   const open = draft.state === "open";
   const editable = open && !waits;
+  // The form: the held text read with the schema of the draft's cluster. Where there is none, the text area stays, with one sentence
+  // that says why (no schema, a contract that cannot be read, a text that does not parse, a text with no settings yet).
+  const parsed = useParsed(held.document, useClusterContract(draft.cluster), true);
+  const docs = parsed?.state === "fields" ? parsed.docs : [];
+  const hasForm = docs.length > 0;
+  const form = hasForm && !asText;
+  const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm ? NO_SETTINGS : undefined;
+  // A form edit is a change of the held text, as typing is: the text of one node, and nothing else, replaced.
+  const edited: Change = (edit, value) => {
+    const next = applyEdit(held.document, edit, value);
+    if (next === undefined) return setNote(NOT_WRITTEN);
+    hold({ ...held, document: next });
+  };
+  useEffect(() => {
+    if (go === undefined || text.current === null) return;
+    text.current.focus();
+    text.current.setSelectionRange(go.start, go.end);
+    setGo(undefined);
+  }, [go, asText]);
   // Guarded also once the draft no longer takes writes (discarded by another author): the text is
   // still shown, and leaving drops it.
   useUnsaved(`fragment ${called || "(new)"} of draft ${draftCalled(draft)}`, holdsUnsaved(held, saved, conflict?.mine));
@@ -1010,7 +1046,11 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       into = marks.current;
       spot = spotOfMark(sent?.text.marks ?? held.marks, held.marks, p["position"]);
     } else if (Array.isArray(p["paths"]) && typeof p["paths"][0] === "string") spot = await spotOfPath(held.document, p["paths"][0]);
-    if (into === null) return;
+    // The form shows no text area: the text opens, and the place is selected once it is drawn.
+    if (into === null) {
+      setAsText(true);
+      return setGo(selection(spot));
+    }
     into.focus();
     // No spot selects nothing: an earlier selection would point at an unrelated field (W4).
     const at = selection(spot);
@@ -1058,7 +1098,18 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {waits && (failed
         ? <p><button type="button" onClick={() => retry((x) => x + 1)}>Read the entry again</button></p>
         : <Status>Reading the entry's text.</Status>)}
-      <p><label>Document <textarea ref={text} value={held.document} onChange={(e) => hold({ ...held, document: e.target.value })} readOnly={!editable} rows={16} cols={80} {...NO_ASSIST} /></label></p>
+      {hasForm && <p><button type="button" className="outline" onClick={() => setAsText((t) => !t)}>{form ? "Edit as text" : "Edit as fields"}</button></p>}
+      {form ? (
+        <>
+          <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
+          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} disabled={!editable} />
+        </>
+      ) : (
+        <>
+          {why !== undefined && <p data-testid="no-form">{why}</p>}
+          <p><label>Document <textarea ref={text} value={held.document} onChange={(e) => { setAsText(true); hold({ ...held, document: e.target.value }); }} readOnly={!editable} rows={16} cols={80} {...NO_ASSIST} /></label></p>
+        </>
+      )}
       <p><label>Marks, one path per line <textarea ref={marks} value={held.marks} onChange={(e) => hold({ ...held, marks: e.target.value })} readOnly={!editable} rows={3} cols={80} {...NO_ASSIST} /></label></p>
       <h4>References in this document</h4>
       {refs.length === 0 ? <p>None.</p> : (
