@@ -1,9 +1,10 @@
 // #388: the signed-out page must release its renewer, since before it sends a refresh token the
 // renewer holder waits, up to ACK_WAIT_MS, for an ack from every other held tab lock (renewer.ts).
 // This checks that the page holds and waits for no renewer lock.
-import { $, browser, expect } from "@wdio/globals";
+import { browser, expect } from "@wdio/globals";
 import { SIGNED_OUT } from "../src/app.tsx";
 import { LOCK, TAB } from "../src/renewer.ts";
+import { settled } from "./settle.ts";
 
 // The page's Web Locks whose names are the renewer's, held and waited for.
 const ours = () =>
@@ -33,7 +34,7 @@ describe("the signed-out page", () => {
 
   it("#388: holds no renewer lock, held or waited for", async () => {
     await browser.url("/signed-out");
-    await expect($('[data-testid="status"]')).toHaveText(SIGNED_OUT);
+    expect(await settled("/signed-out")).toBe(SIGNED_OUT);
     // With the release() call deleted, this times out: the tab lock requested on load stays held.
     await browser.waitUntil(async () => {
       const { held, pending } = await ours();
