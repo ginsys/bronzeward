@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,13 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	base("an expiry past 30 days", "23514", "expires_at", at.Add(720*time.Hour+time.Second))
 	base("a blank reason", "23514", "reason", "  ")
 	base("a reason of tabs and line breaks", "23514", "reason", "\t\r\n")
+	// What the API's blank test (strings.TrimSpace) counts as space beyond ASCII: U+0085, U+00A0
+	// and the separators of the Z categories.
+	for _, space := range []string{"\u0085", " ", " ", " ", " ", " ", " ", " ", " ", "　"} {
+		base(fmt.Sprintf("a reason of %U alone", []rune(space)[0]), "23514", "reason", space)
+	}
+	a = id.New(id.Act)
+	accepted(t, db, "a reason with spaces around text", rule(id.New("rul"), a).with("reason", " u　").stmt(), act(a))
 	base("a long reason", "23514", "reason", strings.Repeat("a", 1025))
 	base("another role", "23514", "role", "author")
 	base("a service author", "23503", "author", service)
@@ -89,6 +97,8 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	}
 	end("a blank revocation reason", "23514", revocation.with("reason", " "))
 	end("a revocation reason of tabs and line breaks", "23514", revocation.with("reason", "\t\r\n"))
+	end("a revocation reason of U+00A0 alone", "23514", revocation.with("reason", " "))
+	end("a revocation reason of U+3000 alone", "23514", revocation.with("reason", "　"))
 	end("a revocation by another role", "23514", revocation.with("role", "recovery-admin"))
 	end("a revocation by a service", "23503", revocation.with("revoked_by", service))
 	end("an end of no rule", "23503", lost.with("rule", id.New("rul")))
