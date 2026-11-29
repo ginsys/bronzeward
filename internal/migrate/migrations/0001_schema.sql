@@ -1435,7 +1435,8 @@ CREATE TABLE approval_rule (
   all_workers boolean NOT NULL,
   machines    text[] CHECK (cardinality(machines) BETWEEN 1 AND 256 AND array_position(machines, NULL) IS NULL),
   expires_at  timestamptz NOT NULL CHECK (expires_at > at AND expires_at <= at + interval '720 hours'),
-  reason      text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  -- Not blank as the API judges it, tabs and line breaks included.
+  reason      text NOT NULL CHECK (reason ~ '[^[:space:]]' AND octet_length(reason) <= 1024),
   author      text NOT NULL,
   author_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
   role        text NOT NULL CHECK (role = 'approver'),
@@ -1456,7 +1457,7 @@ CREATE TABLE approval_rule_end (
   revoked_by      text,
   revoked_by_kind text GENERATED ALWAYS AS (CASE WHEN revoked_by IS NOT NULL THEN 'human' END) STORED,
   role            text CHECK (role = 'approver'),
-  reason          text CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  reason          text CHECK (reason ~ '[^[:space:]]' AND octet_length(reason) <= 1024),
   act             text UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
   at              timestamptz NOT NULL,

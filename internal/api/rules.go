@@ -134,7 +134,7 @@ func holdPrincipal(ctx context.Context, tx *sql.Tx, principal string) error {
 }
 
 // writeRule records a rule: the author's principal FOR SHARE, so that the lost role, which locks
-// it FOR UPDATE, either waits for this rule and ends it or precedes it (§10.3.3 "Locks and
+// it FOR NO KEY UPDATE, either waits for this rule and ends it or precedes it (§10.3.3 "Locks and
 // checks"). The cluster, its revisions and its machines are read without a lock: none is deleted,
 // a revision is immutable and a machine's cluster is fixed.
 func writeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
@@ -355,8 +355,10 @@ func (a *API) lostRole(ctx context.Context, q *request) *refusal {
 }
 
 // endLostRole records those ends in a transaction of its own: the installation state FOR SHARE, so
-// the epoch stands; the author's principal FOR UPDATE, which waits for a rule being written under
-// it; then the author's rules FOR UPDATE, which waits for a revocation. The ends are inserted by a
+// the epoch stands; the author's principal FOR NO KEY UPDATE, which waits for a rule being written
+// under it but not for the key lock an act's reference takes after the act-order lock, so that a
+// revocation waiting for that lock cannot close a cycle (§5 rule 5); then the author's rules FOR
+// UPDATE, which waits for a revocation. The ends are inserted by a
 // statement of their own, which sees what committed during those waits and reads the clock after
 // them. No act is written and no person named.
 func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author string) error {
@@ -370,7 +372,7 @@ func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author string) error 
 		}
 	}
 	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR UPDATE`, author).Scan(&revoked); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR NO KEY UPDATE`, author).Scan(&revoked); err != nil {
 		return err
 	}
 	if revoked { // its rules read revoked already
