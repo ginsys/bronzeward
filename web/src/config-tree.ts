@@ -121,6 +121,8 @@ const childOf = (node: Node, t: string): Node | undefined =>
 // The node at `at`; else the secret node above it, which holds all under it; else the Other settings row that is or holds it; the
 // document itself for its root. A path that names none of these has no place: no neighbour and no parent stands in for it.
 function placeIn(view: DocView, at: readonly string[]): Place | undefined {
+  // The server writes this for a key that holds a value: which key it was is not known.
+  if (at.includes("<redacted>")) return undefined;
   let node: Node | undefined;
   let n = 0;
   for (; n < at.length; n++) {
@@ -469,7 +471,8 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
     // A merge key's own row is never printed (see holdsSecret).
     const hidden = key === undefined ? holdsSecret(ctx, at, node) : (ctx.edits !== undefined && key === "<<") || holdsSecret(ctx, [...at, key], pair.value);
     const row: Other = hidden ? { path: `${path}${key ?? "?"}`, lines: "", hidden: true } : { path: `${path}${key ?? "?"}`, lines: linesOf(ctx, from[0], to[1], isBlockScalar(pair.value)) };
-    rowAt.set(row, [...at, key ?? keyText(pair.key)]);
+    // A key that is a list or a map is written as no token, so no path may reach its row.
+    if (isScalar(pair.key)) rowAt.set(row, [...at, keyText(pair.key)]);
     sink.push(row);
   }
   return fields;
