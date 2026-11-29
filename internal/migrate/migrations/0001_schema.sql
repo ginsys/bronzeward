@@ -1421,6 +1421,16 @@ CREATE TABLE approval_revocation (
 );
 CALL make_immutable('approval_revocation');
 
+-- The reason of a standing rule or of its revocation: at most 1024 octets, and holding a character
+-- the API's blank test (Go's strings.TrimSpace) does not trim, which is any but the ASCII
+-- whitespace (tab to carriage return, and space), U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+-- U+2029, U+202F, U+205F and U+3000. The class is spelled out, since [[:space:]] depends on the
+-- server's locale. A NULL passes: the end table says which causes need a reason.
+CREATE DOMAIN approval_rule_reason AS text
+  CONSTRAINT approval_rule_reason_form CHECK (
+    VALUE ~ '[^\t\n\v\f\r \u0085   -     　]'
+    AND octet_length(VALUE) <= 1024);
+
 -- A standing approval rule (persistence-api.md §10.3.3), written by a human in the approver role.
 -- It approves no plan: matching one against it is not built. The API checks its content and its
 -- machines, which holds for the rule's life: a revision is immutable, no machine is deleted and a
@@ -1435,8 +1445,7 @@ CREATE TABLE approval_rule (
   all_workers boolean NOT NULL,
   machines    text[] CHECK (cardinality(machines) BETWEEN 1 AND 256 AND array_position(machines, NULL) IS NULL),
   expires_at  timestamptz NOT NULL CHECK (expires_at > at AND expires_at <= at + interval '720 hours'),
-  -- Not blank as the API judges it, tabs and line breaks included.
-  reason      text NOT NULL CHECK (reason ~ '[^[:space:]]' AND octet_length(reason) <= 1024),
+  reason      approval_rule_reason NOT NULL,
   author      text NOT NULL,
   author_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
   role        text NOT NULL CHECK (role = 'approver'),
@@ -1457,7 +1466,7 @@ CREATE TABLE approval_rule_end (
   revoked_by      text,
   revoked_by_kind text GENERATED ALWAYS AS (CASE WHEN revoked_by IS NOT NULL THEN 'human' END) STORED,
   role            text CHECK (role = 'approver'),
-  reason          text CHECK (reason ~ '[^[:space:]]' AND octet_length(reason) <= 1024),
+  reason          approval_rule_reason,
   act             text UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
   at              timestamptz NOT NULL,
