@@ -10,6 +10,9 @@ import { forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
+import { BAD_REFERENCE_NAME, NO_KIND_LIST, PARTIAL_LIST, SHARED_NO_SECRET } from "./config-fields.tsx";
+import { NO_SECRET_LIST } from "./parsed-document.ts";
+import * as secretList from "./talos-secret-fields.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,6 +68,7 @@ describe("the fragment editor as a form", () => {
     unsaved.clear();
     await act(async () => root.unmount());
     box.remove();
+    vi.restoreAllMocks();
   });
   // `fresh`: the pane of a new fragment, which has no entry.
   const mount = (draft: never = draftOf(), fresh = false) =>
@@ -465,6 +469,246 @@ describe("the fragment editor as a form", () => {
     await mount(draftOf("discarded"));
     await ready();
     for (const b of box.querySelectorAll('[data-testid="config-fields"] button')) expect((b as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // ---- Secret fields (ginsys/bronzeward#1271, build item 5b): a reference control and never a value box, Mark as secret, and the
+  // list of the other text values before Save ----
+  const SENTINEL = "SYNTH-SENTINEL-VALUE";
+  const REG = ["apiVersion: v1alpha1", "kind: RegistryAuthConfig", "name: registry.example.test", "username: !bwref reg/user", `password: ${SENTINEL} # tail`, ""].join("\n");
+  const KEYS = [
+    "apiVersion: v1alpha1", "kind: RawVolumeConfig", "name: raw", "encryption:", "  provider: luks2", "  keys:",
+    "    - slot: 0", "      static:", `        passphrase: ${SENTINEL}-A`, "    - slot: 1", "      static:", `        passphrase: ${SENTINEL}-B`, "",
+  ].join("\n");
+  const open = async (document: string, references: Record<string, unknown> = {}) => {
+    answers["/fragment-revisions/frv_c"] = { ...revision("frv_c", document), declarations: { references, embedded: [] } };
+    await mount();
+    await ready();
+  };
+  type Body = { document: string; marks: string[] | null; declarations: { references: Record<string, unknown> } | null };
+  const sentBody = () => (submit.mock.calls.at(-1)![0] as { spec: { body: Body } }).spec.body;
+  const save = () => press(button("Save"));
+  const secrets = () => [...box.querySelectorAll('[data-testid="secret-field"]')] as HTMLElement[];
+  const within = (el: Element, label: string) => {
+    const l = [...el.querySelectorAll("label")].find((x) => x.textContent === label)!;
+    return el.querySelector(`[id="${l.htmlFor}"]`) as HTMLInputElement | HTMLSelectElement;
+  };
+  const buttonIn = (el: Element, label: string) => [...el.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
+  const refer = async (el: Element, name: string) => {
+    await type(within(el, "Reference name"), name);
+    await press(buttonIn(el, "Use this reference"));
+  };
+  // Every place a stored value must not reach outside the text editor: an input's value, any attribute, browser storage.
+  const leaks = (needle: string) => {
+    const found: string[] = [];
+    for (const el of box.querySelectorAll("*")) {
+      if (el instanceof HTMLTextAreaElement) continue;
+      for (const a of el.getAttributeNames()) if (el.getAttribute(a)!.includes(needle)) found.push(`${el.tagName} ${a}`);
+      if ((el instanceof HTMLInputElement || el instanceof HTMLSelectElement) && el.value.includes(needle)) found.push(`${el.tagName} value`);
+    }
+    if (JSON.stringify({ ...localStorage }).includes(needle) || JSON.stringify({ ...sessionStorage }).includes(needle)) found.push("storage");
+    return found;
+  };
+
+  test("a listed field has no value box: a plain value is neither in a control nor printed, logged or sent apart from the text", async () => {
+    const logs = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m));
+    await open(REG);
+    expect(secrets().length).toBe(2);
+    expect([...box.querySelectorAll("label")].some((l) => l.textContent === "password")).toBe(false);
+    expect(box.querySelector('[data-testid="config-fields"]')!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+    expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).not.toContain(SENTINEL);
+    expect(submit).not.toHaveBeenCalled();
+    await save();
+    expect(sentDocument()).toBe(REG);
+    const spec = (submit.mock.calls.at(-1)![0] as { spec: Record<string, unknown> }).spec;
+    expect(JSON.stringify({ ...spec, body: { ...(spec["body"] as object), document: "" } })).not.toContain(SENTINEL);
+  });
+
+  test("a listed field in a list row has no value box, and neither has a row under a listed path", async () => {
+    await open(KEYS);
+    expect(secrets().length).toBe(2);
+    expect(form()!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+  });
+
+  test("a map row under a listed path has no value box", async () => {
+    await open(["apiVersion: v1alpha1", "kind: KubeNodeConfig", "annotations:", `  example.test/note: ${SENTINEL}`, "labels:", "  tier: edge", ""].join("\n"));
+    expect(secrets().length).toBe(1);
+    expect(form()!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+    expect(control("tier").value).toBe("edge");
+  });
+
+  test.each([
+    ["a block file content", ["apiVersion: v1alpha1", "kind: ExtensionServiceConfig", "name: svc", "configFiles:", "  - mountPath: /etc/x", "    content: |", `      ${SENTINEL}`, ""]],
+    ["a free-form object under a listed path", ["apiVersion: v1alpha1", "kind: KubeEtcdEncryptionConfig", "config:", "  resources:", `    - secret: ${SENTINEL}`, ""]],
+    ["a list kept raw by one row, holding a listed field", ["apiVersion: v1alpha1", "kind: RawVolumeConfig", "name: raw", "encryption:", "  keys:", "    - static:", `        passphrase: ${SENTINEL}`, "    - unknownKey: 1", ""]],
+    ["a flow map that holds a listed field", ["apiVersion: v1alpha1", "kind: RegistryAuthConfig", `{name: x, password: ${SENTINEL}, extra: 1}`, ""]],
+    ["a document kept raw whole, holding a listed field", ["--- !x", "apiVersion: v1alpha1", "kind: RegistryAuthConfig", `password: ${SENTINEL}`, ""]],
+  ])("the form prints no value of %s", async (_, lines) => {
+    await open(lines.join("\n"));
+    expect(form()!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+  });
+
+  test("Use this reference writes the tag and the declaration together in one Save, and renaming back returns the stored text", async () => {
+    await open(REG, { "reg/user": { kind: "string", version: 1 } });
+    expect(secrets()[0]!.textContent).toContain("Reference reg/user");
+    await refer(secrets()[1]!, "reg/pass");
+    await save();
+    const replaced = REG.replace(SENTINEL, "!bwref reg/pass");
+    expect(sentBody().document).toBe(replaced);
+    expect(sentBody().declarations!.references).toEqual({ "reg/user": { kind: "string", version: 1 }, "reg/pass": { kind: "string", version: 1 } });
+    await refer(secrets()[0]!, "reg/other");
+    await save();
+    expect(sentBody().document).toBe(replaced.replace("reg/user", "reg/other"));
+    expect(Object.keys(sentBody().declarations!.references).sort()).toEqual(["reg/other", "reg/pass"]);
+    await refer(secrets()[0]!, "reg/user");
+    await save();
+    expect(sentBody().document).toBe(replaced);
+  });
+
+  test("the control declares the chosen version and encoding, and says where a new value is entered", async () => {
+    await open(REG);
+    const pass = secrets()[1]!;
+    expect(pass.textContent).toContain("A new secret value is not entered here");
+    await type(within(pass, "Version"), "3");
+    await type(within(pass, "Encoding"), "base64");
+    await refer(pass, "reg/pass");
+    await save();
+    expect(sentBody().declarations!.references["reg/pass"]).toEqual({ kind: "string", version: 3, encoding: "base64" });
+  });
+
+  test("a name outside the grammar writes nothing", async () => {
+    await open(REG);
+    for (const bad of ["", "Reg/Pass", "reg/", "/reg", "reg pass", "-reg", "reg_1"]) await refer(secrets()[1]!, bad);
+    expect(secrets()[1]!.textContent).toContain(BAD_REFERENCE_NAME);
+    await save();
+    expect(sentBody().document).toBe(REG);
+    expect(sentBody().declarations).toBeNull();
+  });
+
+  test("a shared fragment offers no reference control and no Mark as secret", async () => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", REG);
+    const shared = { ...entry, scope: "library" };
+    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft: draftOf(), entry: shared as never, seeChange: () => {} }))))));
+    await ready();
+    expect(secrets()[1]!.textContent).toContain(SHARED_NO_SECRET);
+    expect(button("Use this reference")).toBeUndefined();
+    expect(button("Mark as secret")).toBeUndefined();
+  });
+
+  const sanRow = (n: number, of = 3) => box.querySelector(`[role="group"][aria-label="certSANs row ${n} of ${of}"]`)!;
+
+  test("Mark as secret adds the field's path once, and the field then has no value box", async () => {
+    await open(LIST);
+    await press(buttonIn(sanRow(2), "Mark as secret"));
+    expect(marksArea().value).toBe("doc[0]/machine/certSANs/1\n");
+    expect(buttonIn(sanRow(2), "Mark as secret")).toBeUndefined();
+    expect(sanRow(2).querySelector("input")).toBeNull();
+    expect(form()!.textContent).not.toContain("b.example.test");
+    expect(leaks("b.example.test")).toEqual([]);
+    await save();
+    expect(sentMarks()).toEqual(["doc[0]/machine/certSANs/1"]);
+    expect(sentDocument()).toBe(LIST);
+  });
+
+  test("a mark made on a row follows it through a move, and blocks Save once the row is removed", async () => {
+    await open(LIST);
+    await press(buttonIn(sanRow(2), "Mark as secret"));
+    await press(rowButton("Move down", "certSANs", 2, 3));
+    expect(marksArea().value).toBe("doc[0]/machine/certSANs/2\n");
+    expect(form()!.textContent).not.toContain("b.example.test");
+    await press(rowButton("Remove", "certSANs", 3, 3));
+    const sends = submit.mock.calls.length;
+    await save();
+    expect(submit.mock.calls.length).toBe(sends);
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(MARKS_UNCONFIRMED);
+  });
+
+  test("a typed mark hides the value in the fields and in Other settings, and removing the line brings it back", async () => {
+    await open(["machine:", "  type: worker", "  unknown:", `    note: ${SENTINEL}`, "  certSANs:", `    - ${SENTINEL}-san`, ""].join("\n"));
+    expect(form()!.textContent).toContain(SENTINEL);
+    await type(marksArea(), "doc[0]/machine/unknown/note\ndoc[0]/machine/certSANs");
+    expect(form()!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+    await type(marksArea(), "");
+    expect(control("certSANs 1").value).toBe(`${SENTINEL}-san`);
+  });
+
+  test("a contract whose secret list does not load shows the text editor and its sentence, never a value box", async () => {
+    vi.spyOn(secretList, "secretFieldsFor").mockResolvedValue({ list: false, reason: "asset-missing", contract: "v1.14" });
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", REG);
+    await mount();
+    await until(() => box.querySelector('[data-testid="no-form"]') !== null);
+    expect(box.querySelector('[data-testid="no-form"]')!.textContent).toBe(NO_SECRET_LIST);
+    expect(form()).toBeNull();
+    expect(area().value).toBe(REG);
+    expect(button("Edit as fields")).toBeUndefined();
+  });
+
+  test("no field shows while the list is still loading", async () => {
+    vi.spyOn(secretList, "secretFieldsFor").mockReturnValue(new Promise(() => {}));
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", REG);
+    await mount();
+    for (let i = 0; i < 20; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(form()).toBeNull();
+    expect(area().value).toBe(REG);
+  });
+
+  const unmarked = () => box.querySelector('[data-testid="unmarked"]') as HTMLElement;
+  const listedPaths = () => [...unmarked().querySelectorAll("li code")].map((c) => c.textContent);
+
+  test("the list before Save names each unmarked text value by its path alone, and flags a listed field that holds a plain value", async () => {
+    await open(REG);
+    expect(listedPaths()).toEqual(["doc[0]/name", "doc[0]/password"]);
+    expect(unmarked().textContent).not.toContain(SENTINEL);
+    expect(unmarked().textContent).not.toContain("registry.example.test");
+    const [name, password] = [...unmarked().querySelectorAll("li")];
+    expect(password!.textContent).toContain("listed secret field");
+    expect(name!.textContent).not.toContain("listed secret field");
+    expect(unmarked().textContent).toContain("does not find every secret");
+    // It sits above Save, in the text editor too.
+    expect(unmarked().compareDocumentPosition(button("Save")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await press(button("Edit as text"));
+    expect(listedPaths()).toEqual(["doc[0]/name", "doc[0]/password"]);
+    await press(buttonIn([...unmarked().querySelectorAll("li")][1]!, "Mark as secret"));
+    expect(listedPaths()).toEqual(["doc[0]/name"]);
+    expect(marksArea().value).toBe("doc[0]/password\n");
+  });
+
+  test("the list names every value of a large fragment", async () => {
+    await open(["machine:", "  certSANs:", ...Array.from({ length: 300 }, (_, i) => `    - h${i}.example.test`), ""].join("\n"));
+    expect(listedPaths().length).toBe(300);
+    expect(unmarked().textContent).toContain("300");
+  });
+
+  test("a text that does not parse says its values cannot be listed", async () => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", "machine:\n  type: [unclosed\n");
+    await mount();
+    await until(() => box.querySelector('[data-testid="no-form"]') !== null);
+    expect(unmarked().textContent).toContain("cannot be listed");
+    expect(unmarked().querySelector("li")).toBeNull();
+  });
+
+  test("a partial kind says the list does not cover every field, and no sentence says the list is complete", async () => {
+    await open("apiVersion: v1alpha1\nkind: KubeAPIServerConfig\nenv:\n  K1: v1\n");
+    expect(form()!.textContent).toContain(PARTIAL_LIST);
+    expect(box.textContent).not.toMatch(/complete/i);
+    expect(control("K1").value).toBe("v1");
+  });
+
+  test("a complete kind carries no coverage sentence", async () => {
+    await open(REG);
+    expect(form()!.textContent).not.toContain(PARTIAL_LIST);
+    expect(box.textContent).not.toMatch(/complete/i);
+  });
+
+  test("a kind with no list shows no field and no value box, only the sentence", async () => {
+    await open(`apiVersion: v1alpha1\nkind: KubeSpanEndpoints\nextraAnnouncedEndpoints:\n  - ${SENTINEL}\n`);
+    expect(form()!.textContent).toContain(NO_KIND_LIST);
+    expect(form()!.querySelector("input")).toBeNull();
+    expect(form()!.textContent).not.toContain(SENTINEL);
   });
 
   test("Revert to base puts the base text in the fields, and the Save request keeps its shape", async () => {
