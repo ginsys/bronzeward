@@ -119,14 +119,6 @@ func TestPermissionRouteOverHTTP(t *testing.T) {
 	}
 }
 
-// Part A builds the mechanism and opens no route: no route of the table names a permission yet.
-// The route builds that follow (inventory, then the key rights) delete or change this case on
-// purpose when the first route names a permission. It is a guard on the scope of part A, not a rule
-// about the table.
-func TestNoRouteNamesAPermissionYet(t *testing.T) {
-	for _, rt := range routes() {
-		if rt.permission != "" {
-			t.Errorf("%s %s names permission %q", rt.method, rt.pattern, rt.permission)
-		}
-	}
-}
+// Part A built the mechanism and opened no route, and a guard here said so. Part B names the
+// permission on the five inventory routes: TestPermissionRoutesAreTheInventoryFive
+// (inventory_permission_test.go) states the set that now names one.

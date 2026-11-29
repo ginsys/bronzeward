@@ -403,6 +403,7 @@ func (a *authEnv) identities(t *testing.T) []who {
 		t.Fatal(err)
 	}
 	all := []auth.Permission{auth.Inventory, auth.FirstKey, auth.KeyReplacement}
+	inventory := []auth.Permission{auth.Inventory}
 	return []who{
 		{"viewer", a.human("h-viewer"), false, []auth.Role{auth.Viewer}, nil},
 		{"author", a.human("h-author"), false, []auth.Role{auth.Author}, nil},
@@ -414,6 +415,10 @@ func (a *authEnv) identities(t *testing.T) []who {
 			[]auth.Role{auth.Author, auth.Publisher}, all},
 		{"viewer service with every permission", a.issueService(t, "ci-viewer-permitted", []auth.Role{auth.Viewer}, all), true,
 			[]auth.Role{auth.Viewer}, all},
+		// The token an inventory job holds: the five inventory routes admit it, and every other route
+		// it is refused as any author service is (ginsys/bronzeward#1223 part B).
+		{"author service with the inventory permission only", a.issueService(t, "ci-inventory", []auth.Role{auth.Author}, inventory), true,
+			[]auth.Role{auth.Author}, inventory},
 		{"no role", none, false, nil, nil},
 	}
 }
@@ -434,7 +439,7 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 	admitted := func(rt *route, id who) bool {
 		hasRole := slices.ContainsFunc(rt.roles, func(r auth.Role) bool { return slices.Contains(id.roles, r) })
 		// A route that names a permission admits a service only with it, beside a qualifying role
-		// (§10.3); a human needs the role only. No route names one yet, so no case turns on it here.
+		// (§10.3); a human needs the role only. The five inventory routes name `inventory`.
 		hasPermission := rt.permission == "" || !id.service || slices.Contains(id.permissions, rt.permission)
 		return hasRole && hasPermission && !(rt.humanOnly && id.service) && !(rt.serviceOnly && !id.service)
 	}

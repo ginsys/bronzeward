@@ -473,8 +473,9 @@ func TestWarnedBeforeAnswer(t *testing.T) {
 	}
 }
 
-// TestWrites runs the three writes through the CLI: success, the human-only warning and refusal
-// for an automation token on each route, and the roles a human without author is shown.
+// TestWrites runs the four inventory writes through the CLI: success, the refusal of an automation token
+// without the inventory permission (no human-only warning: ginsys/bronzeward#1223 part B), the success of
+// one with it, and the roles a human without author is shown.
 func TestWrites(t *testing.T) {
 	f := start(t, "viewer,author")
 	s := f.seed()
@@ -495,10 +496,9 @@ func TestWrites(t *testing.T) {
 	for route, args := range routes {
 		in.set(nil, nil)
 		r := ctl(append([]string{"--context", "lab"}, args...)...)
-		f.want(r, 1, route+" is for a person signed in, not an automation token: the server refuses it.", "403", "(forbidden)",
-			"This needs a person signed in, not an automation token.")
-		if !warnedBeforeAnswer(r.err, "is for a person signed in", "403") || r.out != "" {
-			t.Errorf("%s: the warning does not come before the answer, or standard output holds %q", route, r.out)
+		f.want(r, 1, "403", "(forbidden)", "Needs one of the roles [author", "This credential lacks the permission inventory this route needs.")
+		if strings.Contains(r.err, "person signed in") || r.out != "" {
+			t.Errorf("%s: a refusal for a missing permission warns of a person, or standard output holds %q:\n%s", route, r.out, r.err)
 		}
 		if seen := in.requests(); !slices.Contains(seen, route) {
 			t.Errorf("%s was not sent: %v", route, seen)
@@ -509,6 +509,23 @@ func TestWrites(t *testing.T) {
 	if n := f.actCount(); n != before {
 		t.Errorf("%d acts recorded by refused writes", n-before)
 	}
+	// An automation token that holds the permission beside author is admitted, as a person with author is:
+	// the rename the token without it was refused is recorded, one act, and the CLI warned of no person.
+	invToken := tokenPattern.FindString(f.server("token", "issue", "-config", f.srv.cfg, "-name", "ci-inventory", "-roles", "author",
+		"-permissions", "inventory", "-responsible", "h-all", "-operator", "h-operator"))
+	invFile := filepath.Join(f.home, "token-inventory")
+	if invToken == "" || os.WriteFile(invFile, []byte(invToken+"\n"), 0o600) != nil {
+		t.Fatal("no token with the inventory permission")
+	}
+	f.want(f.ctl(nil, "", "context", "add", "inv", "--server", in.URL, "--certificate-authority", in.ca, "--automation-token-file", invFile), 0)
+	in.set(nil, nil)
+	if r := ctl(append([]string{"--context", "inv"}, routes["POST /api/v1/machines/"+s.machine+"/names"]...)...); r.code != 0 || strings.Contains(r.err, "person signed in") {
+		t.Errorf("machine rename with the inventory permission: exit %d\n%s", r.code, r.err)
+	}
+	if n := f.actCount(); n != before+1 {
+		t.Errorf("%d acts after the rename with the permission, want 1", n-before)
+	}
+	before++
 	f.store(f.humanFile(), f.mint("h-all", ""), "")
 	in.set(nil, nil)
 	f.want(ctl(append([]string{"--context", "human"}, routes["POST /api/v1/clusters"]...)...), 0, "Cluster cl_", "recorded: lab-w, endpoint https://lab-w.example.test:6443, contract v1.14")
