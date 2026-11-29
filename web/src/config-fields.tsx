@@ -21,8 +21,8 @@ const OBJECT_LEVELS = ["h5", "h6"] as const;
 
 /** What a control reports: the node it edits and the value now held. */
 export type Change = (edit: Edit, value: Value) => void;
-/** What a row button reports: the move or the remove of one row of a list or a map (ginsys/bronzeward#1271, build item 4). */
-export type RowsChange = (change: RowChange) => void;
+/** What a row button reports: the move or the remove of one row of a list or a map (ginsys/bronzeward#1271, build item 4). True where it was written. */
+export type RowsChange = (change: RowChange) => boolean;
 const Editing = createContext<{ readonly change: Change; readonly rows: RowsChange | undefined; readonly disabled: boolean } | undefined>(undefined);
 
 const WHOLE = /^-?\d+$/;
@@ -114,19 +114,18 @@ function ListRows({ name, node, edit }: { name: string; node: Extract<Node, { ki
   const ed = useContext(Editing)!;
   const id = useId();
   const n = node.rows.length;
-  const aim = useRef<{ readonly node: Node; readonly target: string } | undefined>(undefined);
+  const aim = useRef<string | undefined>(undefined);
   const box = useRef<HTMLOListElement>(null);
-  // The focus moves only once the view has changed (a refused change leaves it where it was).
+  // The focus moves once, after a change that was written (a refused one leaves it where it was, and so does any later edit).
   useEffect(() => {
-    const a = aim.current;
-    if (a === undefined || a.node === node) return;
+    const target = aim.current;
+    if (target === undefined) return;
     aim.current = undefined;
-    const el = document.getElementById(a.target);
+    const el = document.getElementById(target);
     (el !== null && !(el as HTMLButtonElement).disabled ? el : box.current)?.focus();
   });
   const press = (target: string, change: RowChange) => {
-    aim.current = { node, target };
-    ed.rows!(change);
+    if (ed.rows!(change)) aim.current = target;
   };
   return (
     <>
@@ -154,11 +153,11 @@ function ListRows({ name, node, edit }: { name: string; node: Extract<Node, { ki
 function MapRows({ name, node, edit }: { name: string; node: Extract<Node, { kind: "map" }>; edit: RowsEdit }) {
   const ed = useContext(Editing)!;
   const id = useId();
-  const aim = useRef<Node | undefined>(undefined);
+  const aim = useRef(false);
   const box = useRef<HTMLDListElement>(null);
   useEffect(() => {
-    if (aim.current === undefined || aim.current === node) return;
-    aim.current = undefined;
+    if (!aim.current) return;
+    aim.current = false;
     box.current?.focus();
   });
   return (
@@ -172,8 +171,7 @@ function MapRows({ name, node, edit }: { name: string; node: Extract<Node, { kin
               {r.node.kind === "text" && r.node.edit !== undefined ? <Control id={`${id}-${i}-c`} node={r.node} describedBy={undefined} /> : <Value node={r.node} name={`${name} ${r.key}`} />}{" "}
               <button type="button" aria-label={`Remove ${name} ${r.key}`} disabled={ed.disabled}
                 onClick={() => {
-                  aim.current = node;
-                  ed.rows!({ kind: "removeKey", ...edit.address, key: r.key, at: edit.starts[i]! });
+                  if (ed.rows!({ kind: "removeKey", ...edit.address, key: r.key, at: edit.starts[i]! })) aim.current = true;
                 }}>Remove</button>
             </dd>
           </div>
