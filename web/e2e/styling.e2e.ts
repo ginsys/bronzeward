@@ -5,6 +5,7 @@
 // arrow, check mark and radio dot with (client contracts §10.4).
 import { $, browser, expect } from "@wdio/globals";
 import { SIGNED_OUT } from "../src/app.tsx";
+import { settled } from "./settle.ts";
 
 // Strict, like measure() in auth/helpers.ts: a colour that is not plain rgb() or an opaque rgba() cannot
 // be read as three bytes, so it throws instead of reading as near black.
@@ -102,7 +103,7 @@ const colours = (id: string) =>
 describe("the styled client", () => {
   beforeEach(async () => {
     await browser.url("/signed-out");
-    await expect($('[data-testid="status"]')).toHaveText(SIGNED_OUT);
+    expect(await settled("/signed-out")).toBe(SIGNED_OUT);
     await inject();
   });
 

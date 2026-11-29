@@ -3,6 +3,7 @@
 import { $, browser, expect } from "@wdio/globals";
 import { SIGNED_OUT } from "../../src/app.tsx";
 import { IDP_PAGE, idpEnv } from "../auth.conf.ts";
+import { settled } from "../settle.ts";
 import { idpSignIn, param, storageEmpty, userId, where } from "./helpers.ts";
 
 const issuer = idpEnv()["BW_TEST_IDP_ISSUER"]!;
@@ -24,8 +25,8 @@ describe("signed in through the test provider", () => {
     await browser.waitUntil(async () => (await where()) === `${issuer}/ui/v2/login/logout`, { timeout: 20_000, timeoutMsg: "the page did not go to the provider's end-session" });
     expect(await param("post_logout_redirect")).toBe(`${IDP_PAGE}/signed-out`);
     await browser.url(`${IDP_PAGE}/signed-out`);
-    await expect($('[data-testid="status"]')).toHaveText(SIGNED_OUT);
-    // once: a fresh load of the signed-out page, which draws its state in one render and holds no session to draw from.
+    expect(await settled("/signed-out")).toBe(SIGNED_OUT);
+    // once: the signed-out view is drawn, and a fresh load of that page holds no session to draw anything else from.
     expect(await $("body").getText()).not.toContain(userId("h-viewer"));
     await storageEmpty();
     // Back past the provider to the page that showed data: it starts a new sign-in instead.

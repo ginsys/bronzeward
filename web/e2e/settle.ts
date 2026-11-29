@@ -1,10 +1,13 @@
-// Shared by the specs that sign the page in through the synthetic provider and then read what its first API read left
-// (tls.e2e.ts, packaged.e2e.ts).
+// Shared by the specs that wait for the status a page settles on: after a sign-in through the synthetic
+// provider and its first API read (tls.e2e.ts, packaged.e2e.ts), or after a load of the signed-out page
+// (signed-out.e2e.ts, styling.e2e.ts, auth/provider.e2e.ts).
 import { browser } from "@wdio/globals";
 
-// The page signs in through the synthetic provider first; this waits until it is back on `path`
-// with its read settled, and returns the status the read left. Read in one step in the page: a
-// status text gone between two WebDriver calls would hold the second for its whole implicit wait.
+// Waits until the page is on `path` with a status past "Loading", and returns that status. Read in one
+// step in the page: a status text gone between two WebDriver calls would hold the second for its whole
+// implicit wait. The read makes no node handle: the page draws "Loading" and then a new status node, and
+// a find that meets that swap fails in Safari with a stale element, which an assertion on the find does
+// not recover from (ginsys/bronzeward#1280).
 export async function settled(path: string): Promise<string> {
   let shown = "";
   await browser.waitUntil(async () => {
