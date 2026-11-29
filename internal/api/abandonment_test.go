@@ -127,10 +127,10 @@ func TestAbandonmentRefusesALapseInTheLockWait(t *testing.T) {
 			t.Fatal("the abandonment never waited for a lock")
 		}
 	}
-	// A statement that started after the lapse would exercise no wait across it.
-	if n := count(t, ie.db, `SELECT count(*) FROM pg_stat_activity a, staging_claim c WHERE a.datname = current_database()
-		AND a.wait_event_type = 'Lock' AND c.id = $1 AND a.query_start < c.lease_until`, j.claim.ID); n != 1 {
-		t.Fatalf("%d statements waiting from before the lapse", n)
+	// Seen waiting, and the claim still live in a read made afterwards: the wait began before the
+	// lapse, so a state judged ahead of it says live. A statement's start time would not show that.
+	if count(t, ie.db, `SELECT count(*) FROM staging_claim WHERE id = $1 AND clock_timestamp() < lease_until`, j.claim.ID) != 1 {
+		t.Fatal("the claim lapsed before the abandonment was seen waiting: no wait across the lapse")
 	}
 	mustExec(t, ie.db, `SELECT pg_sleep_until(lease_until + interval '100 milliseconds') FROM staging_claim WHERE id = $1`, j.claim.ID)
 	if err := holder.Rollback(); err != nil {
