@@ -27,7 +27,13 @@ export const markPath = (doc: number, at: readonly string[]): string => `doc[${d
 export const covers = (lines: readonly string[], path: string): boolean =>
   lines.some((l) => l === path || path.startsWith(`${l}/`) || l.startsWith(`${path}|`));
 
-type Followed = { readonly line: string } | { readonly wait: Unconfirmed["why"] };
+/**
+ * Whether a mark takes in the whole value at `path`: the mark of the node itself or of a node above it. A mark for a document
+ * embedded in it takes in only a part, and the rest of the string is stored as written.
+ */
+export const takesWhole = (lines: readonly string[], path: string): boolean => lines.some((l) => l === path || path.startsWith(`${l}/`));
+
+type Followed ={ readonly line: string } | { readonly wait: Unconfirmed["why"] };
 
 function follow(line: string, c: RowChange): Followed {
   const m = MARK.exec(line);
