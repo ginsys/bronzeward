@@ -519,6 +519,7 @@ func TestWrites(t *testing.T) {
 	}
 	f.want(f.ctl(nil, "", "context", "add", "inv", "--server", in.URL, "--certificate-authority", in.ca, "--automation-token-file", invFile), 0)
 	in.set(nil, nil)
+	before = f.actCount() // the token's issue is an act of its own (a tool act)
 	if r := ctl(append([]string{"--context", "inv"}, routes["POST /api/v1/machines/"+s.machine+"/names"]...)...); r.code != 0 || strings.Contains(r.err, "person signed in") {
 		t.Errorf("machine rename with the inventory permission: exit %d\n%s", r.code, r.err)
 	}
