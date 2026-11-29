@@ -5,7 +5,10 @@
 import { describe, expect, test } from "vitest";
 import { parseAllDocuments } from "yaml";
 import { applyAdd, applyRowChange, type Entry, entryPath, keyRefusal } from "./config-edit.ts";
+import { buildConfigView } from "./config-tree.ts";
 import { namesAdded } from "./mark-follow.ts";
+import { schemaFor } from "./talos-schema.ts";
+import { secretFieldsFor } from "./talos-secret-fields.ts";
 
 type At = { range: [number, number, number]; items: { range?: [number, number, number]; key?: { range: [number, number, number] } }[] };
 const node = (text: string, path: readonly string[], doc = 0): At => {
@@ -157,6 +160,40 @@ describe("what is refused", () => {
     ["a block text kept with its last blank lines", "m:\n  k: |+\n    t\n\nb: 1\n", ["m"], pair("c", "3")],
   ] as [string, string, string[], Entry][])("%s", (_, text, path, entry) => {
     expect(add(text, path, entry)).toBeUndefined();
+  });
+
+  // A flow collection that holds a `#` is left to the text by Remove, so an add that would put one there could not be undone.
+  test.each([
+    ["a value into a flow list", "a: [x]\n", ["a"], item("x#y")],
+    ["a key into a flow map", "m: {k: v}\n", ["m"], pair("a#b", "x")],
+    ["a value into an empty flow list that stays flow", "a: [ ]\n", ["a"], item("x#y")],
+    ["a new chain into a flow map", "{k: v}\n", [], { key: "m", value: { key: "n", value: { scalar: "x#y" } } }],
+  ] as [string, string, string[], Entry][])("a `#` is not added: %s", (_, text, path, entry) => {
+    expect(add(text, path, entry)).toBeUndefined();
+  });
+
+  test("a `#` goes into an empty list that opens into block lines, and Remove takes it away", () => {
+    expect(add("a: []\n", ["a"], item("x#y"))).toBe("a:\n  - x#y\n");
+    expect(removeLast("a:\n  - x#y\n", ["a"])).toBe("a: []\n");
+  });
+
+  test("a view takes no add in a document of a kind with no secret list, or one the schema does not place", async () => {
+    const text = "apiVersion: v1alpha1\nkind: KubeSpanEndpoints\n---\nmachine:\n  type: worker\n---\napiVersion: v9\nkind: Unknown\n";
+    const secrets = await secretFieldsFor("v1.14");
+    const schema = await schemaFor("v1.14");
+    if (!secrets.list || !schema.form) throw new Error("no list or schema");
+    const v = buildConfigView(text, schema, { edits: { secrets } });
+    if (!v.ok) throw new Error(v.code);
+    expect(v.covered!("doc[0]/extraAnnouncedEndpoints/0")).toBe(false);
+    expect(v.covered!("doc[1]/machine/token")).toBe(true);
+    expect(v.covered!("doc[2]/x")).toBe(false);
+    expect(v.covered!("doc[3]/x")).toBe(false);
+  });
+
+  test("an add made against another text of the same shape is refused", () => {
+    const n = node("a:\n  - x\n", ["a"]);
+    const change = { doc: 0, path: ["a"], at: n.range[0], size: 1, read: "a:\n  - x\n", add: item("y") };
+    expect(applyAdd("a:\n  - z\n", change)).toBeUndefined();
   });
 
   test("an add made against another text is refused", () => {
