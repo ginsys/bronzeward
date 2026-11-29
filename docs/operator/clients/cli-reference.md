@@ -289,7 +289,7 @@ record a cluster.
 --endpoint is the cluster's endpoint, an https URL. --talos-cluster-id is the Talos cluster ID the nodes report, not
 Bronzeward's cluster ID (cl_...), which this command prints.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: author (an automation token also needs the inventory permission).
 
 Flags: --contract, --endpoint, --expect-epoch, --expect-principal, --idempotency-key, --name, --talos-cluster-id
 
@@ -454,7 +454,7 @@ node ID is refused later with machine-identity-mismatch. `bronzewardctl cluster 
 machine it reads.
 A write repeats with --idempotency-key, --expect-epoch and --expect-principal exactly as printed when its outcome was unknown.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: author (an automation token also needs the inventory permission).
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --name, --platform, --serial, --smbios-uuid, --talos-endpoint, --talos-node-id
 
@@ -471,7 +471,7 @@ change a machine's Talos endpoint.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 repeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: author (an automation token also needs the inventory permission).
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --talos-endpoint
 
@@ -488,7 +488,7 @@ name a machine.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 repeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: author (an automation token also needs the inventory permission).
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --name
 

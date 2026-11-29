@@ -61,7 +61,8 @@ call GET /acts "$(cat fixtures/.state/automation-token)"   # 200: the automation
 ```
 
 The automation identity `fixtures/bin/seed` issued holds `author` and `publisher`. It cannot reach
-a human-only route (cluster and machine records, ingestion, approval); those answer `403`.
+a human-only route (ingestion, approval) and, holding no `inventory` permission, not the cluster and
+machine records either; those answer `403`.
 
 ## S1: record the cluster and import its machines
 
