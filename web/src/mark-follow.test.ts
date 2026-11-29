@@ -215,5 +215,6 @@ describe("a mark names the same value after any run of row moves and removes", (
     expect(moved).toBeGreaterThan(100);
     expect(held).toBeGreaterThan(100);
     expect(shifted).toBeGreaterThan(1000);
-  });
+    // CPU work, 2.5 s alone and 6 s beside the rest of the suite on a loaded host: over the 5 s default (ginsys/bronzeward#1121).
+  }, 30_000);
 });
