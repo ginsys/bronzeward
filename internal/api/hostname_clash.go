@@ -11,9 +11,9 @@ import (
 // (compilation.md §6.1 item 6, persistence-api.md §9.2).
 const ruleHostname = "hostname"
 
-// nodeClaim is one covered machine's Kubernetes node name as the clash check reads it: what the
-// compiler derived from the machine's composed hostname (compile.Compiled.NodeName), only for a machine
-// whose derived name may be compared, with whether the hostname is filled from the machine's name.
+// nodeClaim is one covered machine's Kubernetes node name as the clash check reads it: the one the
+// release records for it (compile.Compiled.RecordedNodeName), so only a name that may be compared, with
+// whether the hostname is filled from the machine's name.
 type nodeClaim struct {
 	machine string // the identifier
 	name    string // the stored name, "" for none
@@ -29,14 +29,14 @@ func (c nodeClaim) label() string {
 	return c.machine
 }
 
-// claimOf is the claim a compiled machine makes, and whether it makes one: a machine whose node name is
-// not compared (no hostname, one held by a secret reference, an empty derived name) makes none.
-func claimOf(m snapshotMachine, c compile.Compiled) (nodeClaim, bool, error) {
-	node, known, err := c.NodeName()
-	if err != nil || !known {
-		return nodeClaim{}, false, err
+// claimOf is the claim a built machine makes, and whether it makes one: a machine with no recorded node
+// name (no hostname, an empty derived name, an input held by a secret reference or hidden by the review)
+// makes none, since comparing it would make the refusal an equality test on a secret.
+func claimOf(m unitMachine) (nodeClaim, bool) {
+	if m.nodeName == nil {
+		return nodeClaim{}, false
 	}
-	return nodeClaim{machine: m.machine, name: m.name, node: node, filled: c.Hostname().Source == compile.HostnameMachineName}, true, nil
+	return nodeClaim{machine: m.machine, name: m.name, node: *m.nodeName, filled: m.hostname.Source == compile.HostnameMachineName}, true
 }
 
 // hostnameClash refuses the first pair of machines of one release that would register one Kubernetes

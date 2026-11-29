@@ -98,18 +98,13 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 				with("machine", m.machine).with("rule", string(compile.RuleKubernetes)), nil
 		}
 		kubernetes = k
-		claim, claims1, err := claimOf(m, compiled)
-		err = a.fault("claim", err)
-		if err != nil {
-			return releaseUnit{}, nil, fmt.Errorf("machine %s: %w", m.machine, err)
-		}
-		if claims1 {
-			claims = append(claims, claim)
-		}
 		um, err := machineRecords(m, compiled, s, pins)
 		err = a.fault("records", err)
 		if err != nil {
 			return releaseUnit{}, nil, fmt.Errorf("machine %s: %w", m.machine, err)
+		}
+		if claim, ok := claimOf(um); ok {
+			claims = append(claims, claim)
 		}
 		um.observation = observations[m.machine]
 		u.machines = append(u.machines, um)
