@@ -15,7 +15,7 @@
 // an Other settings row that is or holds one has no lines, and a document of a kind with no list shows no field at all.
 
 import { isAlias, isMap, isScalar, isSeq, Parser, parseAllDocuments, type Document, type Scalar } from "yaml";
-import { encodeScalar, styleOf, type Address, type Edit, type EditKind, type ReferenceAt, type Value } from "./config-edit.ts";
+import { encodeScalar, RESERVED_KEYS, styleOf, type Address, type Edit, type EditKind, type ReferenceAt, type Value } from "./config-edit.ts";
 import { covers, markPath } from "./mark-follow.ts";
 import { legacyDef, noFormReasons, placeDocument, type FormSchema, type NoFormReason } from "./talos-schema.ts";
 import type { SecretFields } from "./talos-secret-fields.ts";
@@ -28,9 +28,9 @@ export type Node =
   | { readonly kind: "text"; readonly text: string; readonly edit?: Edit; readonly mark?: string }
   | { readonly kind: "ref"; readonly name: string }
   | SecretNode
-  | { readonly kind: "object"; readonly fields: readonly Field[] }
-  | { readonly kind: "list"; readonly rows: readonly Node[]; readonly edit?: RowsEdit }
-  | { readonly kind: "map"; readonly rows: readonly { readonly key: string; readonly node: Node }[]; readonly edit?: RowsEdit };
+  | { readonly kind: "object"; readonly fields: readonly Field[]; readonly add?: AddTarget }
+  | { readonly kind: "list"; readonly rows: readonly Node[]; readonly edit?: RowsEdit; readonly add?: AddTarget }
+  | { readonly kind: "map"; readonly rows: readonly { readonly key: string; readonly node: Node }[]; readonly edit?: RowsEdit; readonly add?: AddTarget };
 
 /**
  * A node of the editable view whose value the form never shows: the contract's list names it, or a mark takes it in. `mark` is
@@ -57,6 +57,27 @@ export type Editable = { readonly secrets: SecretFields; readonly marks?: readon
  */
 export type RowsEdit = { readonly address: Address; readonly starts: readonly number[] };
 
+/**
+ * What the form can add at one path (build item 4b), decided from that whole path. A path the secret list names is `secret` and
+ * nothing is offered below it. A new object, map or list is offered only as the way to one value or reference.
+ */
+export type Offer =
+  | { readonly kind: "value"; readonly type: "string" | "integer" | "boolean"; readonly choices?: readonly Value[] }
+  | { readonly kind: "secret"; readonly type: "string" | "integer" | "boolean" }
+  | { readonly kind: "object"; readonly settings: readonly Setting[] }
+  /** `entry` is what the typed key would hold: the key is part of the path, so it decides whether the key's value is a secret. */
+  | { readonly kind: "map"; readonly entry: (key: string) => Offer | undefined }
+  | { readonly kind: "list"; readonly item: Offer };
+
+/** A setting the schema describes that can be added to an object: its name, the schema's help and what it takes. */
+export type Setting = { readonly name: string; readonly help: string | undefined; readonly offer: Offer };
+
+/**
+ * An object, map or list of the text that takes one more setting, key or row: its address, where it starts and how many rows it has
+ * (`applyAdd` checks both), the keys it holds in the text (also the ones shown raw or not at all), and what it takes.
+ */
+export type AddTarget = { readonly address: Address; readonly at: number; readonly size: number; readonly keys: readonly string[]; readonly offer: Extract<Offer, { kind: "object" | "map" | "list" }> };
+
 /** A labelled item: the key, the schema's description of it as help text, and what it holds. */
 export type Field = { readonly name: string; readonly help: string | undefined; readonly node: Node };
 
@@ -71,7 +92,7 @@ export type Other = { readonly path: string; readonly lines: string; readonly hi
  * in the editable view only: `partial` where the secret list does not cover every field of the kind, `none` where there is no
  * list for the kind, and then the document has no field and no row.
  */
-export type DocView = { readonly heading: string; readonly fields: readonly Field[]; readonly other: readonly Other[]; readonly list?: "partial" | "none" };
+export type DocView = { readonly heading: string; readonly fields: readonly Field[]; readonly other: readonly Other[]; readonly list?: "partial" | "none"; readonly add?: AddTarget };
 
 /**
  * The parsed view, or the first parse error: its code and line only, since the error's own message quotes the text. `listed`
@@ -267,15 +288,21 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly
         rows.push(got);
         starts.push(from?.[0] ?? -1);
       }
-      return { kind: "list", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }) };
+      const add = targetOf(ctx, node, at, () => {
+        const item = offerAt(ctx, s["items"], [...at, String(node.items.length)], depth + 1);
+        return item === undefined ? undefined : { kind: "list", item };
+      });
+      return { kind: "list", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }), ...(add && { add }) };
     }
     case "object": {
       if (!isMap(node)) return null;
       if (hasProperties(s)) {
         const fields = fieldsOf(ctx, s, node, "", null, depth + 1, at);
-        return fields === null ? null : { kind: "object", fields };
+        if (fields === null) return null;
+        const add = objectTarget(ctx, s, node, at, depth);
+        return { kind: "object", fields, ...(add && { add }) };
       }
-      const values = isObj(s["additionalProperties"]) ? s["additionalProperties"] : isObj(s["patternProperties"]) ? Object.values(s["patternProperties"])[0] : undefined;
+      const values = valuesOf(s);
       if (values === undefined) return null;
       const rows: { key: string; node: Node }[] = [];
       const starts: number[] = [];
@@ -288,7 +315,10 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly
         rows.push({ key, node: got });
         starts.push(from?.[0] ?? -1);
       }
-      return { kind: "map", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }) };
+      const add = targetOf(ctx, node, at, () =>
+        offerAt(ctx, values, [...at, ""], depth + 1) === undefined ? undefined : { kind: "map", entry: (key) => offerAt(ctx, values, [...at, key], depth + 1) },
+      );
+      return { kind: "map", rows, ...(ctx.edits && { edit: { address: { doc: ctx.doc, path: at }, starts } }), ...(add && { add }) };
     }
     default:
       return scalar(ctx, s, node, at);
@@ -297,6 +327,76 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly
 
 // The schema's description of a property: the referring node's own, else the definition's.
 const helpOf = (prop: unknown, resolved: Sch | undefined): string | undefined => (strOf(prop, "description") ?? strOf(resolved, "description"))?.trim();
+
+// The schema of a map's values.
+const valuesOf = (s: Sch): Sch | undefined => {
+  const v = isObj(s["additionalProperties"]) ? s["additionalProperties"] : isObj(s["patternProperties"]) ? Object.values(s["patternProperties"])[0] : undefined;
+  return isObj(v) ? v : undefined;
+};
+
+// A setting that names what a document is, or that the schema allows one value for, is never added: it can change which kind,
+// and so which secret list, the document is read with.
+const NAMING = ["apiVersion", "kind", "version"];
+
+// What can be added at `at`, a path that is not in the text yet. The secret list is asked first, for every path on the way down,
+// so no value box is ever offered at or below a path it names. A choice between types is not offered: its value is typed as text.
+function offerAt(ctx: Ctx, sch: unknown, at: readonly string[], depth: number): Offer | undefined {
+  const s = resolve(sch, ctx.defs);
+  if (depth > MAX_DEPTH || s === undefined) return undefined;
+  const type = s["type"];
+  const plain = type === "integer" || type === "boolean" ? type : "string";
+  if (listedAt(ctx, at)) return { kind: "secret", type: plain };
+  if (s["oneOf"] !== undefined || s["anyOf"] !== undefined) return undefined;
+  const choices = Array.isArray(s["enum"]) ? (s["enum"] as Value[]) : undefined;
+  if (choices !== undefined && choices.length <= 1) return undefined;
+  if (type === "array") {
+    const item = offerAt(ctx, s["items"], [...at, "0"], depth + 1);
+    return item === undefined ? undefined : { kind: "list", item };
+  }
+  if (type === "object") {
+    if (hasProperties(s)) {
+      const settings = settingsOf(ctx, s, at, [], depth);
+      return settings.length === 0 ? undefined : { kind: "object", settings };
+    }
+    const values = valuesOf(s);
+    if (values === undefined || offerAt(ctx, values, [...at, ""], depth + 1) === undefined) return undefined;
+    return { kind: "map", entry: (key) => offerAt(ctx, values, [...at, key], depth + 1) };
+  }
+  if (type === "string" || type === "integer" || type === "boolean") return { kind: "value", type, ...(choices !== undefined && { choices }) };
+  const first = choices?.[0];
+  if (type !== undefined || first === undefined) return undefined;
+  return { kind: "value", type: typeof first === "number" ? "integer" : typeof first === "boolean" ? "boolean" : "string", choices: choices! };
+}
+
+// The settings of an object that its map does not hold, in the schema's order.
+function settingsOf(ctx: Ctx, s: Sch, at: readonly string[], present: readonly string[], depth: number): Setting[] {
+  const props = isObj(s["properties"]) ? s["properties"] : {};
+  const out: Setting[] = [];
+  for (const [name, prop] of Object.entries(props)) {
+    if (present.includes(name) || NAMING.includes(name) || RESERVED_KEYS.includes(name)) continue;
+    const offer = offerAt(ctx, prop, [...at, name], depth + 1);
+    if (offer !== undefined) out.push({ name, help: helpOf(prop, resolve(prop, ctx.defs)), offer });
+  }
+  return out;
+}
+
+// The add target of a node of the text, or undefined: not the editable view, nothing to offer, or a map whose merge key or patch
+// directive means its own keys do not name what it holds.
+function targetOf(ctx: Ctx, node: unknown, at: readonly string[], offer: (keys: readonly string[]) => AddTarget["offer"] | undefined): AddTarget | undefined {
+  const r = spanOf(node);
+  const items = isObj(node) ? node["items"] : undefined;
+  if (ctx.edits === undefined || r === undefined || !Array.isArray(items)) return undefined;
+  const keys = isMap(node) ? node.items.map((p) => keyText(p.key)) : [];
+  if (keys.some((k) => RESERVED_KEYS.includes(k))) return undefined;
+  const what = offer(keys);
+  return what === undefined ? undefined : { address: { doc: ctx.doc, path: at }, at: r[0], size: items.length, keys, offer: what };
+}
+
+const objectTarget = (ctx: Ctx, s: Sch, node: unknown, at: readonly string[], depth: number): AddTarget | undefined =>
+  targetOf(ctx, node, at, (keys) => {
+    const settings = settingsOf(ctx, s, at, keys, depth);
+    return settings.length === 0 ? undefined : { kind: "object", settings };
+  });
 
 // The fields of a map the schema describes with `properties`, in document order. A pair the view cannot show goes
 // to `sink` as its raw lines, with its path; an object the schema describes nests its own pairs into the same sink.
@@ -317,7 +417,8 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
       const nests = sink !== null && depth < MAX_DEPTH && resolved?.["type"] === "object" && hasProperties(resolved) && isMap(pair.value) && !marked(pair.value) && !secretAt(ctx, [...at, key!]);
       if (nests) {
         const inner = fieldsOf(ctx, resolved, pair.value, `${path}${key}/`, sink, depth + 1, [...at, key!]);
-        got = inner === null ? null : { kind: "object", fields: inner };
+        const add = inner === null ? undefined : objectTarget(ctx, resolved, pair.value, [...at, key!], depth + 1);
+        got = inner === null ? null : { kind: "object", fields: inner, ...(add && { add }) };
       } else {
         got = walk(ctx, prop, pair.value, depth + 1, [...at, key!]);
       }
@@ -392,7 +493,8 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
   const other: Other[] = [];
   const fields = fieldsOf(here, def, c, "", other, 1, []);
   if (fields === null) return whole(here);
-  return { heading, fields, other, ...(coverage === "partial" && { list: "partial" as const }) };
+  const add = objectTarget(here, def, c, [], 1);
+  return { heading, fields, other, ...(coverage === "partial" && { list: "partial" as const }), ...(add && { add }) };
 }
 
 /**

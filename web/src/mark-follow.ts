@@ -33,7 +33,16 @@ export const covers = (lines: readonly string[], path: string): boolean =>
  */
 export const takesWhole = (lines: readonly string[], path: string): boolean => lines.some((l) => l === path || path.startsWith(`${l}/`));
 
-type Followed ={ readonly line: string } | { readonly wait: Unconfirmed["why"] };
+/**
+ * Whether one of the paths (typed marks, declarations of embedded documents) already names something an add would create, where
+ * `created` is the path of the first new node: that node, one below it or a document embedded in it, or a node above it. Such a path
+ * names nothing before the add and would name the new text after it, so the add is refused (ginsys/bronzeward#1271, build item 4b).
+ * An add never renumbers a row: a list takes it at the end.
+ */
+export const namesAdded = (paths: readonly string[], created: string): boolean =>
+  covers(paths, created) || paths.some((p) => p.startsWith(`${created}/`));
+
+type Followed = { readonly line: string } | { readonly wait: Unconfirmed["why"] };
 
 function follow(line: string, c: RowChange): Followed {
   const m = MARK.exec(line);

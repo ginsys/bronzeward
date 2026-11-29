@@ -7,11 +7,11 @@
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
-import { type Change, ConfigFields, type RowsChange, type Secrets } from "./config-fields.tsx";
-import { applyEdit, applyReference, applyRowChange } from "./config-edit.ts";
+import { type Adds, type Change, ConfigFields, type RowsChange, type Secrets } from "./config-fields.tsx";
+import { applyAdd, applyEdit, applyReference, applyRowChange, entryPath, leafOf } from "./config-edit.ts";
 import { EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
-import { followMarks, positionChanges, type Unconfirmed } from "./mark-follow.ts";
-import { withMark } from "./marks.tsx";
+import { followMarks, markPath, namesAdded, positionChanges, type Unconfirmed } from "./mark-follow.ts";
+import { markLines, withMark } from "./marks.tsx";
 import { Unmarked } from "./unmarked.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { useClusterContract, useParsed } from "./parsed-document.ts";
@@ -856,6 +856,8 @@ export const FORM_SECRET_NOTE = "Fields the console lists as secret take a refer
 export const REFERENCE_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at this field. Edit the text and its declaration.";
 export const NO_SETTINGS = "This fragment holds no settings to show as fields yet, so there is no form. Edit the text.";
 export const NOT_WRITTEN = "Not changed: that value cannot be written in this field. Edit the text.";
+export const NOT_ADDED = "Not added: this cannot be written beside what the text holds here. Edit the text.";
+export const ADD_ALREADY_NAMED = "Not added: a mark or a declared embedded document already names the place this would take. Remove that mark or declaration, or edit the text.";
 export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
 export const ROW_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at a row this change would move or renumber, and its declaration names the row by position. Edit the text and its declaration.";
 export const MARKS_UNCONFIRMED = "Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
@@ -942,6 +944,26 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     return true;
   };
   const mark = (at: string) => hold({ ...held, marks: withMark(held.marks, at) });
+  // An add writes one whole new row, key or setting, and a reference's declaration with it, in one held state. Whether its value
+  // is secret is asked again here, of the whole new path, so that no value is written where the list asks for a reference. A mark or
+  // a declaration of an embedded document that already names the new text refuses it, because both name a node by its position.
+  const added: Adds = (target, entry, declaration) => {
+    const { doc, path: at } = target.address;
+    const under = entryPath(entry, target.size);
+    const leaf = leafOf("key" in entry ? entry.value : entry.item);
+    const listed = parsed?.state === "fields" ? parsed.listed : undefined;
+    const refused = (why: string) => {
+      setNote(why);
+      return false;
+    };
+    if (listed === undefined || ("reference" in leaf ? shared || declaration === undefined : listed(markPath(doc, [...at, ...under])))) return refused(NOT_ADDED);
+    if (namesAdded([...markLines(held.marks), ...held.embedded.map((e) => e.path)], markPath(doc, [...at, under[0]!]))) return refused(ADD_ALREADY_NAMED);
+    const next = applyAdd(held.document, { doc, path: at, at: target.at, size: target.size, add: entry });
+    if (next === undefined) return refused(NOT_ADDED);
+    setNote();
+    hold({ ...held, document: next, ...("reference" in leaf && { declared: { ...held.declared, [leaf.reference]: declaration! } }) });
+    return true;
+  };
   // A reference and its declaration are one change of the held state, so one Save sends both. The name the field held before
   // loses its declaration once the text uses it no more, because the server refuses a declaration nothing uses.
   const secrets: Secrets = {
@@ -1155,7 +1177,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {form ? (
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
-          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} disabled={!editable} />
+          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} disabled={!editable} />
         </>
       ) : (
         <>

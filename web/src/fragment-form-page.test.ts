@@ -6,7 +6,8 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED, NO_SETTINGS, ROW_HOLDS_EMBEDDED, ROW_NOT_CHANGED } from "./drafts.tsx";
+import { ADD_ALREADY_NAMED, forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED, NO_SETTINGS, ROW_HOLDS_EMBEDDED, ROW_NOT_CHANGED } from "./drafts.tsx";
+import { ADD_NEEDS_VALUE, KEY_REFUSALS } from "./config-add.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -768,6 +769,208 @@ describe("the fragment editor as a form", () => {
     expect(form()!.textContent).toContain(NO_KIND_LIST);
     expect(form()!.querySelector("input")).toBeNull();
     expect(form()!.textContent).not.toContain(SENTINEL);
+  });
+
+  // ---- Adds (ginsys/bronzeward#1271, build item 4b): a row, a key, a setting; the secret decision from the whole new path ----
+  const adder = (title: string) => box.querySelector(`[data-testid="add"] [role="group"][aria-label="${title}"]`) as HTMLElement;
+  const labelled = (el: Element, label: string) => [...el.querySelectorAll("label")].some((l) => l.textContent === label);
+  const addIn = (el: Element) => press(buttonIn(el, "Add"));
+  const NODE = ["apiVersion: v1alpha1", "kind: KubeNodeConfig", "labels:", "  tier: edge", "annotations: {}", ""].join("\n");
+
+  // One Save per case: the fake client leaves a Save open, and the pane sends no second one meanwhile.
+  test("a row added to a list is the only change Save sends", async () => {
+    await withList();
+    const a = adder("Add a row to certSANs");
+    expect(a.closest("details")!.open).toBe(false);
+    const before = listedPaths();
+    await type(within(a, "Value"), "d.example.test");
+    // Nothing is written before the press: the list of the held text's values is as it was.
+    expect(listedPaths()).toEqual(before);
+    await addIn(a);
+    expect(control("certSANs 4").value).toBe("d.example.test");
+    // The control starts again for the next row, with the focus on its title.
+    expect((within(adder("Add a row to certSANs"), "Value") as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(adder("Add a row to certSANs").closest("details")!.querySelector("summary"));
+    await save();
+    expect(sentDocument()).toBe(LIST.replace("    - c.example.test\n", "    - c.example.test\n    - d.example.test\n"));
+  });
+
+  test("an added row that is removed again leaves the stored text", async () => {
+    await withList();
+    await type(within(adder("Add a row to certSANs"), "Value"), "d.example.test");
+    await addIn(adder("Add a row to certSANs"));
+    await press(rowButton("Remove", "certSANs", 4, 4));
+    await save();
+    expect(sentDocument()).toBe(LIST);
+  });
+
+  test("an empty value is not written", async () => {
+    await withList();
+    await addIn(adder("Add a row to certSANs"));
+    expect(adder("Add a row to certSANs").textContent).toContain(ADD_NEEDS_VALUE);
+    await save();
+    expect(sentDocument()).toBe(LIST);
+  });
+
+  test("a map takes its key first, and a refused key shows no box for a value", async () => {
+    await open(NODE);
+    const a = adder("Add a key to labels");
+    expect(labelled(a, "Value")).toBe(false);
+    for (const [key, why] of [["tier", "duplicate"], ["<<", "reserved"], ["$patch", "reserved"], ["a|b", "bar"], [" a", "spaces"]] as const) {
+      await type(within(a, "Key"), key);
+      expect(a.textContent, key).toContain(KEY_REFUSALS[why]);
+      expect(labelled(a, "Value"), key).toBe(false);
+      expect(buttonIn(a, "Add"), key).toBeUndefined();
+    }
+    await type(within(a, "Key"), "123");
+    await type(within(a, "Value"), "x");
+    await addIn(a);
+    await save();
+    expect(sentDocument()).toBe(NODE.replace("  tier: edge\n", "  tier: edge\n  '123': x\n"));
+  });
+
+  test("a key that makes the path a listed one takes a reference only, and what was typed as a value is dropped", async () => {
+    // The files of the legacy document are not in this schema, so the map under a listed path is the annotations one.
+    await open(NODE);
+    const a = adder("Add a key to annotations");
+    await type(within(a, "Key"), "example.test/note");
+    expect(labelled(a, "Value")).toBe(false);
+    expect(labelled(a, "Reference name")).toBe(true);
+    expect(buttonIn(a, "Add")).toBeUndefined();
+    await type(within(a, "Reference name"), "reg/note");
+    await press(buttonIn(a, "Add this reference"));
+    await save();
+    expect(sentBody().document).toBe(NODE.replace("annotations: {}", "annotations:\n  example.test/note: !bwref reg/note"));
+    expect(sentBody().declarations!.references).toEqual({ "reg/note": { kind: "string", version: 1 } });
+  });
+
+  test("an absent listed setting takes a reference only, and one press writes it with its declaration", async () => {
+    await open("machine:\n  type: worker\n");
+    const a = adder("Add a setting to machine");
+    await type(within(a, "Setting"), "token");
+    expect(labelled(a, "Value")).toBe(false);
+    expect(buttonIn(a, "Add")).toBeUndefined();
+    // Nothing is written yet: the table of the held text's references is empty.
+    expect(box.textContent).toContain("References in this documentNone.");
+    await type(within(a, "Reference name"), "reg/token");
+    await press(buttonIn(a, "Add this reference"));
+    await save();
+    expect(sentBody().document).toBe("machine:\n  type: worker\n  token: !bwref reg/token\n");
+    expect(sentBody().declarations!.references).toEqual({ "reg/token": { kind: "string", version: 1 } });
+  });
+
+  test("a value typed for one setting is gone when a listed one is picked, and back again", async () => {
+    await open("apiVersion: v1alpha1\nkind: WireguardConfig\nmtu: 1400\n");
+    const a = adder("Add a setting to document 1");
+    await type(within(a, "Setting"), "name");
+    await type(within(a, "Value"), SENTINEL);
+    await type(within(a, "Setting"), "privateKey");
+    expect(labelled(a, "Value")).toBe(false);
+    expect(leaks(SENTINEL)).toEqual([]);
+    await type(within(a, "Setting"), "name");
+    expect((within(a, "Value") as HTMLInputElement).value).toBe("");
+  });
+
+  test("the settings offered are those the text does not hold, also not one shown under Other settings, and no naming one", async () => {
+    await open("apiVersion: v1alpha1\nkind: RegistryAuthConfig\nname: !x tagged\n");
+    const options = [...(within(adder("Add a setting to document 1"), "Setting") as HTMLSelectElement).options].map((o) => o.value);
+    expect(options).not.toContain("name");
+    expect(options).not.toContain("apiVersion");
+    expect(options).not.toContain("kind");
+    expect(options).toContain("password");
+  });
+
+  test("an absent chain of objects is written whole by one press, down to its value", async () => {
+    await open("machine:\n  type: worker\n");
+    const a = adder("Add a setting to machine");
+    await type(within(a, "Setting"), "features");
+    // No empty object is written for the pick: the fields show no group for it.
+    expect([...form()!.querySelectorAll("h6")].map((x) => x.textContent)).not.toContain("features");
+    const inner = [...a.querySelectorAll("label")].filter((l) => l.textContent === "Setting")[1]!;
+    await type(a.querySelector(`[id="${inner.htmlFor}"]`)!, "diskQuotaSupport");
+    await press(within(a, "Value"));
+    await addIn(a);
+    await save();
+    expect(sentDocument()).toBe("machine:\n  type: worker\n  features:\n    diskQuotaSupport: true\n");
+  });
+
+  test("a row of a list of objects is made of one setting, and a listed one inside it takes a reference only", async () => {
+    await open(["apiVersion: v1alpha1", "kind: RawVolumeConfig", "name: raw", "encryption:", "  provider: luks2", "  keys:", "    - slot: 0", ""].join("\n"));
+    const a = adder("Add a row to keys");
+    await type(within(a, "Setting"), "static");
+    const inner = [...a.querySelectorAll("label")].filter((l) => l.textContent === "Setting")[1]!;
+    await type(a.querySelector(`[id="${inner.htmlFor}"]`)!, "passphrase");
+    expect(labelled(a, "Value")).toBe(false);
+    await type(within(a, "Reference name"), "reg/key");
+    await press(buttonIn(a, "Add this reference"));
+    await save();
+    expect(sentBody().document).toContain("    - slot: 0\n    - static:\n        passphrase: !bwref reg/key\n");
+  });
+
+  test("a mark or a declared embedded document that already names the new place refuses the add", async () => {
+    for (const mark of ["doc[0]/machine/certSANs/3", "doc[0]/machine/certSANs/3/x", "doc[0]/machine/certSANs/3|yaml/a"]) {
+      await withList();
+      await type(marksArea(), mark);
+      await type(within(adder("Add a row to certSANs"), "Value"), "d.example.test");
+      await addIn(adder("Add a row to certSANs"));
+      expect(box.querySelector('[data-testid="editor-note"]')!.textContent, mark).toBe(ADD_ALREADY_NAMED);
+      await save();
+      expect(sentDocument(), mark).toBe(LIST);
+      expect(sentMarks(), mark).toEqual([mark]);
+      await act(async () => root.unmount());
+      root = createRoot(box);
+    }
+    // A declaration of an embedded document alone refuses it too.
+    answers["/fragment-revisions/frv_c"] = { ...revision("frv_c", LIST), declarations: { references: {}, embedded: [{ path: "doc[0]/machine/certSANs/3", format: "json" }] } };
+    await mount();
+    await ready();
+    await type(within(adder("Add a row to certSANs"), "Value"), "d.example.test");
+    await addIn(adder("Add a row to certSANs"));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ADD_ALREADY_NAMED);
+    await save();
+    expect(sentDocument()).toBe(LIST);
+    expect(sentEmbedded()).toEqual([{ path: "doc[0]/machine/certSANs/3", format: "json" }]);
+  });
+
+  test("a mark of a row further past the end names nothing the add makes, and stays as typed", async () => {
+    await withList();
+    await type(marksArea(), "doc[0]/machine/certSANs/9");
+    await type(within(adder("Add a row to certSANs"), "Value"), "d.example.test");
+    await addIn(adder("Add a row to certSANs"));
+    await save();
+    expect(sentDocument()).toContain("    - d.example.test\n");
+    expect(sentMarks()).toEqual(["doc[0]/machine/certSANs/9"]);
+  });
+
+  test("a shared fragment adds no listed field, and offers no reference control for it", async () => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", "machine:\n  type: worker\n");
+    const shared = { ...entry, scope: "library" };
+    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft: draftOf(), entry: shared as never, seeChange: () => {} }))))));
+    await ready();
+    const a = adder("Add a setting to machine");
+    await type(within(a, "Setting"), "token");
+    expect(a.textContent).toContain(SHARED_NO_SECRET);
+    expect(labelled(a, "Reference name")).toBe(false);
+    expect(labelled(a, "Value")).toBe(false);
+  });
+
+  test("a kind with no list offers no add, and a partly covered one keeps its sentence beside the add", async () => {
+    await open("apiVersion: v1alpha1\nkind: KubeSpanEndpoints\n");
+    expect(box.querySelector('[data-testid="add"]')).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await open("apiVersion: v1alpha1\nkind: KubeAPIServerConfig\nenv:\n  K1: v1\n");
+    expect(form()!.textContent).toContain(PARTIAL_LIST);
+    expect(adder("Add a key to env")).not.toBeNull();
+  });
+
+  test("the add controls are off while the draft is not open", async () => {
+    answers["/fragment-revisions/frv_c"] = revision("frv_c", NODE);
+    await mount(draftOf("discarded"));
+    await ready();
+    const controls = [...box.querySelectorAll('[data-testid="add"] input, [data-testid="add"] select, [data-testid="add"] button')];
+    expect(controls.length).toBeGreaterThan(0);
+    for (const el of controls) expect((el as HTMLInputElement).disabled).toBe(true);
   });
 
   test("Revert to base puts the base text in the fields, and the Save request keeps its shape", async () => {
