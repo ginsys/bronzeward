@@ -1038,7 +1038,6 @@ describe("the fragment editor as a form", () => {
     ["a map row's control", "doc[3]/env/CFG", () => control("CFG")],
     ["a path into an embedded document, to the field that holds it", "doc[3]/env/CFG|json/k", () => control("CFG")],
     ["a listed field's reference name box", "doc[0]/machine/token", () => within(secrets()[0]!, "Reference name")],
-    ["a place under a listed field", "doc[0]/machine/token/deeper", () => within(secrets()[0]!, "Reference name")],
     ["a list", "doc[0]/machine/certSANs", () => box.querySelector('ol[aria-label="certSANs"]')],
     ["a map", "doc[3]/env", () => box.querySelector('dl[aria-label="env"]')],
     ["an object", "doc[0]/machine", () => sectionOf("machine")],
@@ -1062,6 +1061,13 @@ describe("the fragment editor as a form", () => {
     expect(leaks(SENTINEL)).toEqual([]);
   });
 
+  test("a place under a marked map gets the focus as the block that hides it", async () => {
+    await refuse({ rule: "reserved-text", paths: ["doc[3]/env/CFG"] });
+    await type(marksArea(), "doc[3]/env");
+    await goToField();
+    expect(focused().getAttribute("data-testid")).toBe("secret-field");
+  });
+
   test("a hidden Other settings row gets the focus and still prints no line", async () => {
     await refuse({ rule: "reserved-text", paths: ["doc[0]/machine/zzz/inner"] }, ["machine:", "  zzz:", `    inner: ${SENTINEL}`, ""].join("\n"));
     await type(marksArea(), "doc[0]/machine/zzz/inner");
@@ -1078,6 +1084,16 @@ describe("the fragment editor as a form", () => {
     await refuse(problem, ["machine:", "  ? [a, b]", "  : first", '  "?": !bwref reg/right', ""].join("\n"));
     await goToField();
     expect(focused().querySelector("pre")!.textContent).toContain('"?": !bwref reg/right');
+  });
+
+  test.each([
+    ["under a key that is a list", ["machine:", "  ? [a, b]", "  : !bwref reg/right", ""]],
+    ["under a key spelled like another key beside it", ["machine:", "  1: !bwref reg/first", '  "1": !bwref reg/right', ""]],
+  ] as const)("a reference %s opens the text with its place selected", async (_, lines) => {
+    await refuse({ rule: "unknown-reference", reference: "reg/right" }, lines.join("\n"));
+    await goToField();
+    expect(form()).toBeNull();
+    expect(area().value.slice(area().selectionStart, area().selectionEnd)).toBe("!bwref reg/right");
   });
 
   test("of several paths the first is used", async () => {
@@ -1106,6 +1122,9 @@ describe("the fragment editor as a form", () => {
   test.each([
     ["a path that names no node", { paths: ["doc[0]/machine/nothing"] }],
     ["a path under a text field", { paths: ["doc[0]/machine/type/under"] }],
+    ["a path under a listed field that names no node", { paths: ["doc[0]/machine/token/deeper"] }],
+    ["a path under an Other settings row that names no node", { paths: ["doc[0]/machine/zzz/missing"] }],
+    ["a path in a document shown raw that names no node", { paths: ["doc[2]/missing"] }],
     ["a path to a document that is not there", { paths: ["doc[7]/x"] }],
     ["a redacted token", { paths: ["doc[0]/machine/<redacted>"] }],
     ["a redacted token under an Other settings row", { paths: ["doc[0]/machine/zzz/<redacted>"] }],
