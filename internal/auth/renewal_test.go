@@ -165,10 +165,15 @@ func TestRenewRefusesATokenThatExpiredDuringTheLockWait(t *testing.T) {
 		_, err := renew(t, s, db, callerOf(old))
 		done <- err
 	}()
-	// The renewal is waiting for the lock before the token expires, so it started before it did.
+	// The case runs only if the renewal's transaction began before the token expired and is waiting
+	// for the lock: a slow start would make the refusal true of the old check too.
+	var expires time.Time
+	if err := db.QueryRow(`SELECT expires_at FROM automation_token WHERE id = $1`, old.TokenID).Scan(&expires); err != nil {
+		t.Fatal(err)
+	}
 	waiting := false
 	for range 40 {
-		if count(t, db, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
+		if count(t, db, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND xact_start < $1`, expires) > 0 {
 			waiting = true
 			break
 		}
