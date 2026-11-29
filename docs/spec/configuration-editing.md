@@ -122,7 +122,8 @@ Three accepted rules bound this specification and stay as they are:
      path the schema lacks.
   3. **A pre-save list of the other text values, and the person's own marking** (built, item 5b). Directly
      above *Save*, in the form and in the text editor, the page lists every string value of the held text that
-     is not a reference and that no mark takes in, not only the values changed in this edit. A row is the
+     is not empty, not a reference and that no mark takes in, not only the values changed in this edit. A value
+     with a local tag is not listed either: the server refuses such a tag, so no save stores it. A row is the
      value's path, never the value, with *Mark as secret*; a listed secret field that still holds a plain value
      is flagged. The `apiVersion`, `kind` and `version` that name a document are left out, because a mark on one
      refuses the input. Every such value is listed, with no cap. The list takes no press of its own: *Save* is
