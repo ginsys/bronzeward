@@ -547,6 +547,8 @@ describe("the fragment editor as a form", () => {
     ["a flow map that holds a listed field", [`{apiVersion: v1alpha1, kind: RegistryAuthConfig, name: x, password: ${SENTINEL}, extra: 1}`, ""]],
     ["a document kept raw whole, holding a listed field", ["--- !x", "apiVersion: v1alpha1", "kind: RegistryAuthConfig", `password: ${SENTINEL}`, ""]],
     ["a merge key that brings a listed field", ["apiVersion: v1alpha1", "kind: RegistryAuthConfig", "<<:", `  password: ${SENTINEL}`, ""]],
+    ["a merge key inside a document kept raw whole", [`{apiVersion: v1alpha1, kind: RegistryAuthConfig, <<: {password: ${SENTINEL}}}`, ""]],
+    ["a tagged root of a kind with no list", ["--- !x", "apiVersion: v1alpha1", "kind: KubeSpanEndpoints", "extraAnnouncedEndpoints:", `  - ${SENTINEL}`, ""]],
   ])("the form prints no value of %s", async (_, lines) => {
     await open(lines.join("\n"));
     expect(form()!.textContent).not.toContain(SENTINEL);
@@ -584,6 +586,28 @@ describe("the fragment editor as a form", () => {
     await refer(secrets()[1]!, "reg/user");
     await save();
     expect(sentBody().declarations!.references).toEqual({ "reg/user": { kind: "string", version: 3, encoding: "base64" } });
+  });
+
+  test("a declaration changed in the table after the name was typed is not put back by the control", async () => {
+    await open(REG, { "reg/user": { kind: "string", version: 1 } });
+    await type(within(secrets()[1]!, "Reference name"), "reg/user");
+    await type(within(secrets()[1]!, "Version"), "2");
+    await type(box.querySelector('input[aria-label="Version of reg/user"]')!, "5");
+    await press(buttonIn(secrets()[1]!, "Use this reference"));
+    await save();
+    expect(sentBody().declarations!.references["reg/user"]).toEqual({ kind: "string", version: 5 });
+  });
+
+  test("a field under a key no mark can address offers no Mark as secret", async () => {
+    await open(["apiVersion: v1alpha1", "kind: KubeAPIServerConfig", "env:", "  plain: v1", '  "a|b": v2', '  "c\\nd": v3', ""].join("\n"));
+    const rows = [...form()!.querySelectorAll('[role="group"][aria-label^="env "]')];
+    expect(rows.map((r) => buttonIn(r, "Mark as secret") !== undefined)).toEqual([true, false, false]);
+  });
+
+  test("the list before Save counts every value under a key it cannot mark", async () => {
+    await open(["machine:", "  type: worker", "  nodeLabels:", '    "a|b":', "      x: one", "      y: two", ""].join("\n"));
+    expect(unmarked().textContent).toContain('cannot be marked here: 2.');
+    expect(listedPaths()).toEqual(["doc[0]/machine/type"]);
   });
 
   test("the control declares the chosen version and encoding, and says where a new value is entered", async () => {

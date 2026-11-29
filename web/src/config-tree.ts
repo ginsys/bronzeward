@@ -187,12 +187,15 @@ const listedAt = (ctx: Ctx, at: readonly string[]): boolean => ctx.edits !== und
 const markedAt = (ctx: Ctx, at: readonly string[]): boolean => ctx.edits !== undefined && covers(ctx.edits.marks ?? [], markPath(ctx.doc, at));
 const secretAt = (ctx: Ctx, at: readonly string[]): boolean => listedAt(ctx, at) || markedAt(ctx, at);
 
+const keyText = (k: unknown): string => (isScalar(k) ? (k.source ?? String(k.value)) : "?");
+
 // Whether the raw lines of a node would print a secret or a marked value: the node or any node under it is one. An alias is not
-// followed, since its lines print its name only.
+// followed, since its lines print its name only. A merge key puts the keys under it into its own map, where no path of the list
+// places them, so a map that holds one counts as holding a secret.
 function holdsSecret(ctx: Ctx, at: readonly string[], node: unknown): boolean {
   if (ctx.edits === undefined) return false;
   if (secretAt(ctx, at)) return true;
-  if (isMap(node)) return node.items.some((p) => holdsSecret(ctx, [...at, isScalar(p.key) ? (p.key.source ?? String(p.key.value)) : "?"], p.value));
+  if (isMap(node)) return node.items.some((p) => keyText(p.key) === "<<" || holdsSecret(ctx, [...at, keyText(p.key)], p.value));
   if (isSeq(node)) return node.items.some((n, i) => holdsSecret(ctx, [...at, String(i)], n));
   return false;
 }
@@ -332,7 +335,7 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
     const to = spanOf(pair.value) ?? from;
     if (from === undefined || to === undefined) continue;
     // A key that is not a plain string names no path: the whole map is asked then.
-    // A merge key puts the keys under it into this map, where no path of the list places them: it is never printed.
+    // A merge key's own row is never printed (see holdsSecret).
     const hidden = key === undefined ? holdsSecret(ctx, at, node) : (ctx.edits !== undefined && key === "<<") || holdsSecret(ctx, [...at, key], pair.value);
     sink.push(hidden ? { path: `${path}${key ?? "?"}`, lines: "", hidden: true } : { path: `${path}${key ?? "?"}`, lines: linesOf(ctx, from[0], to[1], isBlockScalar(pair.value)) });
   }
@@ -376,8 +379,6 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
   if (!isMap(c)) return whole();
   const h = head(c);
   const placed = placeDocument(s, h);
-  // A root with an anchor or a tag shows raw, and is still of its kind: its row is asked with that kind.
-  if (marked(c)) return whole(placed.form ? { ...ctx, def: placed.def } : ctx);
   const def = placed.form && Object.hasOwn(ctx.defs, placed.def) ? ctx.defs[placed.def] : undefined;
   if (!placed.form || !isObj(def)) return whole();
   const legacy = placed.def === legacyDef && !Object.hasOwn(h, "apiVersion") && !Object.hasOwn(h, "kind");
@@ -386,6 +387,8 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
   // No list for the kind: no field and no line of it, so that no value box can hold a secret nobody could name.
   if (coverage === "unfilled" || coverage === "unknown") return { heading, fields: [], other: [], list: "none" };
   const here: Ctx = { ...ctx, def: placed.def };
+  // A root with an anchor or a tag shows raw, and is still of its kind: its row is asked with that kind.
+  if (marked(c)) return whole(here);
   const other: Other[] = [];
   const fields = fieldsOf(here, def, c, "", other, 1, []);
   if (fields === null) return whole(here);

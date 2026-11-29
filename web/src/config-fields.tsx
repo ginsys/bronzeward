@@ -48,7 +48,8 @@ export const OTHER_HIDDEN = "Not shown: it holds a secret or a marked value. Edi
 
 function MarkButton({ path, describedBy }: { path: string; describedBy?: string | undefined }) {
   const ed = useContext(Editing)!;
-  if (ed.secrets === undefined || ed.secrets.shared) return null;
+  // A path with a line break would be two marks, and "|" starts an embedded document's path: no line names such a node.
+  if (ed.secrets === undefined || ed.secrets.shared || /[\r\n|]/.test(path)) return null;
   return <button type="button" className="outline mark-secret" aria-describedby={describedBy} disabled={ed.disabled} onClick={() => ed.secrets!.mark(path)}>Mark as secret</button>;
 }
 
@@ -56,22 +57,25 @@ function MarkButton({ path, describedBy }: { path: string; describedBy?: string 
 function ReferenceControl({ node, at, name }: { node: SecretNode; at: ReferenceAt; name: string }) {
   const ed = useContext(Editing)!;
   const id = useId();
-  const current = node.reference === undefined ? undefined : ed.secrets!.declared(node.reference);
   const [typed, setTyped] = useState(node.reference ?? "");
-  const [declaration, declare] = useState<Declaration>(current ?? { kind: node.type, version: 1 });
+  // The selects show what the typed name is declared as now. What the person chose here holds only while that is unchanged, so
+  // the button never puts back a declaration the table, or another field, has changed since.
+  const held = ed.secrets!.declared(typed);
+  const over = JSON.stringify(held ?? null);
+  const [chosen, choose] = useState<{ readonly over: string; readonly value: Declaration }>();
+  const declaration: Declaration = chosen !== undefined && chosen.over === over ? chosen.value : (held ?? { kind: node.type, version: 1 });
+  const declare = (value: Declaration) => choose({ over, value });
   const [bad, setBad] = useState(false);
-  // Another text under the same control (a row moved, the base put back), or a declaration changed in the table, starts it again
-  // from what is held now, so that its button never puts an older declaration back.
+  // Another text under the same control (a row moved, the base put back) starts it again from what that text holds.
   useEffect(() => {
     setTyped(node.reference ?? "");
-    declare(current ?? { kind: node.type, version: 1 });
+    choose(undefined);
     setBad(false);
-  }, [node.mark, node.reference, at.range[0], current?.kind, current?.version, current?.encoding]);
-  // A name that is declared already brings its declaration, so that using it here does not change it elsewhere.
+  }, [node.mark, node.reference, at.range[0]]);
+  // Another name brings its own declaration, if it has one: a choice made for the name before does not follow it.
   const rename = (value: string) => {
     setTyped(value);
-    const d = ed.secrets!.declared(value);
-    if (d !== undefined) declare(d);
+    if (ed.secrets!.declared(value) !== undefined) choose(undefined);
   };
   const use = () => {
     if (!validReference(typed)) return setBad(true);
