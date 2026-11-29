@@ -4399,7 +4399,9 @@ state is `approved`. A plan stored `committed`, `revoked`, `cancelled` or
 `expired` keeps its state and reason. The time of a recorded end is read on the
 server clock after its transaction's last lock wait (§5 rule 4): a revocation's
 after the act-order lock, a lost role's after its rule locks. An expiry's time is
-`expiresAt`. The plan reads the first of these that holds:
+`expiresAt`. An end counts only once its time is at or before the server clock
+at that reading: an expiry not yet reached ends nothing. The plan reads the first
+of these that holds:
 
 1. `revoked`, `identity-revoked`: the author's identity revocation is recorded
    before the plan's expiry, or the author is listed in `deniedSubjects` with no
