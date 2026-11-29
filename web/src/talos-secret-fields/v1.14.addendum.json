@@ -1,0 +1,35 @@
+{
+  "contract": "v1.14",
+  "rows": [
+    {
+      "kind": "runtime.EtcFileConfigV1Alpha1",
+      "path": "/contents",
+      "reason": "A file's content is free text that Talos does not mark secret (compilation.md section 2.4)."
+    },
+    {
+      "kind": "extensions.ServiceConfigV1Alpha1",
+      "path": "/configFiles/*/content",
+      "reason": "A file's content is free text that Talos does not mark secret (compilation.md section 2.4)."
+    },
+    {
+      "kind": "cri.CRICustomizationConfigV1Alpha1",
+      "path": "/content",
+      "reason": "A file's content is free text that Talos does not mark secret (compilation.md section 2.4), and a runtime customization can hold registry credentials."
+    },
+    {
+      "kind": "k8s.KubeInlineManifestConfigV1Alpha1",
+      "path": "/manifest",
+      "reason": "An inline manifest can hold a Kubernetes Secret object, and Talos does not mark it (compilation.md section 2.4)."
+    },
+    {
+      "kind": "cri.RegistryAuthConfigV1Alpha1",
+      "path": "/username",
+      "reason": "A registry user name is a credential half that Talos does not mark secret (compilation.md section 2.4)."
+    },
+    {
+      "kind": "k8s.KubeNodeConfigV1Alpha1",
+      "path": "/annotations/*",
+      "reason": "An annotation value is free text that Talos does not mark secret (compilation.md section 2.4)."
+    }
+  ]
+}

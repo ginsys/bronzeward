@@ -475,6 +475,12 @@ install -m 644 "$dir/config/schemas/config.schema.json" "web/src/talos-schema/$c
 sha256sum "web/src/talos-schema/$contract.json"
 '''
 
+[tasks.web-secret-fields]
+description = "Generate web/src/talos-secret-fields/<contract>.json, the list of Talos fields the web console treats as secret, from the contract's schema asset (TestSecretFieldAssets in internal/compile/secretgen fails when it differs)"
+# Run it after `mise run web-schema` and after a bump of the pinned module, and commit the result.
+# The hand-kept <contract>.addendum.json beside it is never written by this task.
+run = "go run ./internal/compile/secretgen/websecretfields web/src/talos-schema web/src/talos-secret-fields"
+
 [tasks.browser]
 description = "The real-browser cases against the test static host (BW_BROWSERS, default chrome,firefox), then the artifact scan"
 # Needs no server, database or identity provider: the host answers every API request with a

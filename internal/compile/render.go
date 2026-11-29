@@ -109,6 +109,10 @@ func redactedText(b []byte, hosts map[string]string, outcomes []outcome, r redac
 	return string(out), nil
 }
 
+// SchemaLeaves is schemaLeaves for the generator of the web console's secret-field list
+// (internal/compile/secretgen), which must read the leaves the way the compiler does.
+func SchemaLeaves(b []byte) (map[string]bool, error) { return schemaLeaves(b) }
+
 // schemaLeaves is the path of every scalar of b that the pinned machinery's RedactSecrets
 // changes, read from b loaded and encoded again, which must give b itself.
 func schemaLeaves(b []byte) (map[string]bool, error) {
