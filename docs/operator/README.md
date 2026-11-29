@@ -106,7 +106,8 @@ under its own policy. The fixture's policies are the reference:
 mode 0600 and named by an absolute path.
 
 Each cluster's Talos CA key reaches OpenBao through Bronzeward, never by your own write: an author
-supplies the cluster's first key, and the signer identity stores it (persistence API §3.4):
+(a person, or automation holding a key permission, below) supplies the cluster's first key, and the
+signer identity stores it (persistence API §3.4). A person onboards a cluster with one command:
 
 ```sh
 bronzewardctl cluster onboard --talosconfig ./talosconfig --name <name> --kubernetes-endpoint <https url>
@@ -168,8 +169,12 @@ A token may also hold permissions, which no role grants and none of which a toke
 you give it: `inventory`, `first-key` and `key-replacement`. Add `-permissions inventory,first-key`
 to `issue` or `rotate`; every token still needs a role. `rotate` keeps the roles and permissions
 it is not given, and `-permissions none` clears them. `list` shows them in its `PERMISSIONS`
-column, a dash for none. No route asks for a permission yet, so granting one changes nothing
-a token can do today.
+column, a dash for none. Each takes effect beside `author`: `inventory` opens discovery and the
+cluster and machine records, `first-key` the supply of a cluster's first key, and
+`key-replacement` its replacement (persistence API §3.4); either key permission also opens the
+read of whether a cluster's key is stored. Give `key-replacement` to a rotation job, not to the
+job that onboards clusters. What stays with a person is listed in
+[the client words](clients/terms.md).
 
 ## Start the fixture
 

@@ -333,7 +333,7 @@ group claims for humans; automation holds only `viewer`, `author` and `publisher
 | Role | Can, through the clients | Human only in this role |
 | --- | --- | --- |
 | viewer | read every ordinary resource, including acts and timelines; never secrets, and not the protected import review, which is human-author-only (`internal/api/routes.go:99`) | no |
-| author | record clusters and machines and replace Talos endpoints and names (an automation token also needs the `inventory` permission, API revision 21); import and review; edit and discard drafts; freeze | the first key, every ingestion route |
+| author | record clusters and machines and replace Talos endpoints and names (an automation token also needs the `inventory` permission, API revision 21); supply a cluster's first key and replace it (an automation token also needs `first-key` or `key-replacement`, API revision 22); import and review; edit and discard drafts; freeze | every ingestion route |
 | publisher | publish, create plans, cancel plans it created, freeze | no |
 | approver | approve plans, revoke approvals, cancel plans, freeze, unfreeze | approval |
 | recovery-admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation, revoke approvals, cancel plans, freeze | every recovery route; approval revocation, plan cancellation and freeze are not human-only |
@@ -623,8 +623,9 @@ Next: supply the cluster's first key, then import its configuration.
 `talosEndpoint` is an IP address with an optional port, stored with the default port 50000
 (`internal/talos/endpoint.go:15-19`).
 
-`cluster first-key` supplies or replaces a cluster's first key: a human `author` act, one
-`POST /clusters/{id}/first-keys` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)).
+`cluster first-key` supplies or replaces a cluster's first key: an `author` act (an automation
+token also needs `first-key` where no key is stored, `key-replacement` where one is, API revision
+22), one `POST /clusters/{id}/first-keys` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)).
 `--kind` is `talosconfig`, `machine-config` (a control plane configuration) or `secrets-bundle`,
 `--file` names the document, and `--endpoint` is required for every kind: the server tries the key
 at that address before it stores it, and a failed try stores nothing and leaves the existing key.
@@ -2025,7 +2026,7 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `operation watch` | `GET /operations/{id}/events` (SSE) | any | no | no |
 | `cluster add` | `POST /clusters` | author, and `inventory` for an automation token | no | no |
 | `cluster discover` | none: reads Talos nodes with the operator's talosconfig | none | no | no |
-| `cluster first-key` | `POST /clusters/{id}/first-keys` | author (human) | yes | no |
+| `cluster first-key` | `POST /clusters/{id}/first-keys` | author (a service with `first-key` or `key-replacement`) | yes | no |
 | `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | author (human) | yes | draft's |
 | `machine add` | `POST /machines` | author, and `inventory` for an automation token | no | no |
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | author, and `inventory` for an automation token | no | no |
