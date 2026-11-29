@@ -72,8 +72,16 @@ Steps:
    whole-number box, a checkbox or a list of allowed values), with Talos's description under it. Press
    **Edit as text** to edit the text itself and **Edit as fields** to come back; what you typed stays
    either way. A list shows as rows, each with **Move up**, **Move down** and **Remove**, and a map as
-   rows of key and value with **Remove**; a row that holds a setting is a control like the others. The
-   form does not add a row or a key yet: add one in the text editor. A setting the schema does not
+   rows of key and value with **Remove**; a row that holds a setting is a control like the others. To add
+   something, open **Add a row to …** under a list, **Add a key to …** under a map or **Add a setting
+   to …** under a document or an object. Choose the **Setting** or type the **Key**, fill in the value
+   and press **Add**. A list takes the new row at its end. Where the setting is an object that is not
+   there yet, keep choosing down to one value: nothing is written until you give it. A new field the
+   console lists as secret, also one a typed key makes so, takes only a **Reference name** with **Add
+   this reference**. An empty value, a null, a setting with a choice of types and a new document are
+   written in the text editor, and so is a place a mark or a declared embedded document already names.
+   **Remove** takes an added row or key away again; there is no button that removes an added setting, so
+   use **Revert to base** or the text editor. A setting the schema does not
    describe, a list or a map with a row the form cannot show, and a reference show as they are stored
    under **Other settings**, or as the reference name, and are edited as text. A mark you typed follows
    its row when you move or remove rows. A mark whose row you removed leaves the marks and waits under
