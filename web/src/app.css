@@ -223,6 +223,11 @@ td.action button { margin: 0; }
 .config-fields fieldset.reference input[type="number"] { width: 6rem; }
 .config-fields fieldset.reference select { width: auto; }
 .config-fields .mark-secret { margin-block-start: var(--s1); }
+.config-fields details.add { margin: var(--s1) 0 var(--s3); }
+.config-fields details.add > summary { width: fit-content; min-height: 24px; padding: var(--s1) 0; cursor: pointer; }
+.config-fields details.add > div { max-width: 44rem; margin-block-start: var(--s1); padding-inline-start: var(--s4); border-inline-start: 3px solid var(--border); }
+.config-fields details.add p { margin: var(--s2) 0; }
+.config-fields details.add input[type="text"], .config-fields details.add select { width: auto; min-width: 16rem; max-width: 24rem; }
 /* The list before Save: every row, in a box that scrolls. */
 .unmarked { max-height: 18rem; overflow: auto; }
 .unmarked ul { margin: 0; padding: 0; list-style: none; }

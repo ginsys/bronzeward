@@ -13,7 +13,7 @@
 // before, whatever its spelling was. The one cost: a single quoted scalar whose value needed no quotes is not a control (the plain
 // class would write it plain), and shows as an Other settings row.
 
-import { isAlias, isMap, isNode, isPair, isScalar, isSeq, parseAllDocuments, parseDocument, visit, type YAMLMap, type YAMLSeq } from "yaml";
+import { isAlias, isMap, isNode, isPair, isScalar, isSeq, Pair, parseAllDocuments, parseDocument, Scalar, visit, YAMLMap, YAMLSeq } from "yaml";
 
 /** What a form value is: a string, a whole number or a yes or no. */
 export type Value = string | number | boolean;
@@ -122,26 +122,31 @@ export type RowChange =
   | (Address & { readonly kind: "removeKey"; readonly key: string; readonly at: number });
 
 type Rows = YAMLSeq | YAMLMap;
-type Located = { readonly rows: Rows; readonly keyEnd: number | undefined };
+// `key`: where the key that holds the collection starts and ends (none for a list inside a list, or a document's own map).
+// `inFlow`: a collection above this one is a flow collection.
+type Located = { readonly rows: Rows; readonly key: readonly [number, number] | undefined; readonly inFlow: boolean };
 
 const INDEX = /^(0|[1-9]\d*)$/;
 
-// The list or map at `path` of a document, and where the key that holds it ends (none for a list inside a list).
+// The list or map at `path` of a document.
 function locate(contents: unknown, path: readonly string[]): Located | undefined {
   let n: unknown = contents;
-  let keyEnd: number | undefined;
+  let key: readonly [number, number] | undefined;
+  let inFlow = false;
   for (const t of path) {
+    if ((isMap(n) || isSeq(n)) && n.flow === true) inFlow = true;
     if (isMap(n)) {
       const pair = n.items.find((p) => isScalar(p.key) && p.key.value === t);
       if (pair === undefined) return undefined;
-      keyEnd = isScalar(pair.key) ? pair.key.range?.[1] : undefined;
+      const r = isScalar(pair.key) ? pair.key.range : undefined;
+      key = r ? [r[0], r[1]] : undefined;
       n = pair.value;
     } else if (isSeq(n) && INDEX.test(t)) {
       n = n.items[Number(t)];
-      keyEnd = undefined;
+      key = undefined;
     } else return undefined;
   }
-  return isSeq(n) || isMap(n) ? { rows: n, keyEnd } : undefined;
+  return isSeq(n) || isMap(n) ? { rows: n, key, inFlow } : undefined;
 }
 
 // Where a row starts and ends in the text: a list item's value, or a map pair's key to the end of its value.
@@ -202,9 +207,9 @@ function spliceOf(text: string, c: RowChange, at: Located): Splice | undefined {
   if (row === undefined) return undefined;
   if (items.length === 1) {
     // The only row: the key's line keeps the key and says the collection is empty.
-    if (at.keyEnd === undefined) return undefined;
-    const m = /^[ \t]*:[ \t]*\r?\n$/.exec(text.slice(at.keyEnd, row.start));
-    return m === null ? undefined : [at.keyEnd + m[0].indexOf(":") + 1, row.end, list ? " []" : " {}"];
+    if (at.key === undefined) return undefined;
+    const m = /^[ \t]*:[ \t]*\r?\n$/.exec(text.slice(at.key[1], row.start));
+    return m === null ? undefined : [at.key[1] + m[0].indexOf(":") + 1, row.end, list ? " []" : " {}"];
   }
   if (row.end < text.length) return [row.start, text.charAt(row.end) === "\r" ? row.end + 2 : row.end + 1, ""];
   // The last row of a text with no final line break takes the line break before it.
@@ -240,6 +245,195 @@ export function applyRowChange(text: string, c: RowChange): string | undefined {
     const now = parseAllDocuments(next);
     if (!now.every((d) => d.errors.length === 0)) return undefined;
     return expectedRows(text, c) === now.map((d) => shape(d.contents)).join("\n") ? next : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// ---- A new row, key or setting (ginsys/bronzeward#1271, build item 4b) ----
+//
+// An add inserts the lines of one new list item or map pair beside its siblings: after the last row of a block collection, or behind
+// the last item of a flow one. A list takes its new row at the end only, so no row is renumbered. The new item or pair is whole when
+// it is written: it ends in one value or reference, with whatever new objects, maps or lists lead to it, so no empty or placeholder
+// node reaches the text. An empty `[]` or `{}` that ends its key's line is opened into block lines, which is what a remove of the
+// only row writes back; any other empty collection is filled where it stands. The same check follows: the new text must parse to the
+// old documents with exactly that node added.
+
+/** One new pair of a map, or one new item of a list. */
+export type Entry = { readonly key: string; readonly value: NewValue } | { readonly item: NewValue };
+/** What a new pair or item holds: a value, a reference by its name, or a new map or list with its one entry. */
+export type NewValue = { readonly scalar: Value } | { readonly reference: string } | Entry;
+/**
+ * One add: the collection at `path` takes `add`. `at` is the offset where the collection starts and `size` how many rows it has in
+ * the text the view read, so an add made against another text is refused.
+ */
+export type AddChange = Address & { readonly at: number; readonly size: number; readonly add: Entry };
+
+/** The keys no add writes: a merge key and a patch directive change what the map means. */
+export const RESERVED_KEYS: readonly string[] = ["<<", "$patch"];
+
+/** Why a typed key cannot be added to a map that holds `present`, or undefined. */
+export type KeyRefusal = "empty" | "spaces" | "characters" | "bar" | "reserved" | "duplicate";
+export function keyRefusal(key: string, present: readonly string[]): KeyRefusal | undefined {
+  if (key === "") return "empty";
+  // A line break, another control character or a Unicode line separator: no mark line names such a key, or YAML breaks the line.
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(key)) return "characters";
+  if (key !== key.trim()) return "spaces";
+  // "|" starts an embedded document's path, so no mark could name the node.
+  if (key.includes("|")) return "bar";
+  if (RESERVED_KEYS.includes(key)) return "reserved";
+  return present.includes(key) ? "duplicate" : undefined;
+}
+
+/** The keys and indices an entry adds under a collection: the first is `first` for a list, which is its old length. */
+export function entryPath(add: Entry, first: number): string[] {
+  const out: string[] = [];
+  let v: NewValue = add;
+  let index = first;
+  while ("key" in v || "item" in v) {
+    out.push("key" in v ? v.key : String(index));
+    v = "key" in v ? v.value : v.item;
+    index = 0;
+  }
+  return out;
+}
+
+/** The value or reference an entry ends in. */
+export const leafOf = (v: NewValue): { readonly scalar: Value } | { readonly reference: string } =>
+  "key" in v ? leafOf(v.value) : "item" in v ? leafOf(v.item) : v;
+
+// A value as it is written: a string in the plain class (quoted where plain would read as anything else), never empty.
+function spellValue(v: NewValue): string | undefined {
+  if ("reference" in v) return validReference(v.reference) ? `!bwref ${v.reference}` : undefined;
+  if (!("scalar" in v) || v.scalar === "") return undefined;
+  return encodeScalar(v.scalar, typeof v.scalar === "string" ? "string" : typeof v.scalar === "number" ? "integer" : "boolean", "plain");
+}
+
+// A key is a string whatever it looks like: `123` or `true` is quoted.
+const spellKey = (key: string): string | undefined => (keyRefusal(key, []) === undefined ? encodeScalar(key, "string", "plain") : undefined);
+
+// The block lines of an entry, from its own column: two spaces more for each level below it.
+function blockLines(e: Entry): string[] | undefined {
+  const v = "key" in e ? e.value : e.item;
+  const key = "key" in e ? spellKey(e.key) : "";
+  if (key === undefined) return undefined;
+  if ("scalar" in v || "reference" in v) {
+    const spelled = spellValue(v);
+    return spelled === undefined ? undefined : [`${"key" in e ? `${key}:` : "-"} ${spelled}`];
+  }
+  const inner = blockLines(v);
+  if (inner === undefined) return undefined;
+  if ("key" in e) return [`${key}:`, ...inner.map((l) => `  ${l}`)];
+  return [`- ${inner[0]}`, ...inner.slice(1).map((l) => `  ${l}`)];
+}
+
+function flowText(e: Entry): string | undefined {
+  const v = "key" in e ? e.value : e.item;
+  let value: string | undefined;
+  if ("scalar" in v || "reference" in v) value = spellValue(v);
+  else {
+    const inner = flowText(v);
+    value = inner === undefined ? undefined : "key" in v ? `{${inner}}` : `[${inner}]`;
+  }
+  if (!("key" in e) || value === undefined) return value;
+  const key = spellKey(e.key);
+  return key === undefined ? undefined : `${key}: ${value}`;
+}
+
+const column = (text: string, at: number): number => at - (text.lastIndexOf("\n", at - 1) + 1);
+
+function addSplice(text: string, c: AddChange, at: Located): Splice | undefined {
+  const { rows } = at;
+  const items: readonly unknown[] = rows.items;
+  const list = isSeq(rows);
+  const range = rows.range;
+  if (!range || range[0] !== c.at || items.length !== c.size || list !== "item" in c.add) return undefined;
+  // A map with a merge key or a patch directive holds settings its own keys do not name.
+  if (!list && items.some((p) => isPair(p) && isScalar(p.key) && RESERVED_KEYS.includes(String(p.key.value)))) return undefined;
+  if (rows.flow === true) {
+    // As for a move or a remove: a comment inside a flow collection leaves it to the text.
+    if (text.slice(range[0], range[1]).includes("#")) return undefined;
+    const written = flowText(c.add);
+    if (written === undefined) return undefined;
+    if (items.length > 0) {
+      const last = span(items[items.length - 1]);
+      return last === undefined ? undefined : [last[1], last[1], `, ${written}`];
+    }
+    const opens = !at.inFlow && at.key !== undefined && text.slice(at.key[1], range[0]) === ": " && /^(\r?\n|$)/.test(text.slice(range[1])) && range[1] - range[0] === 2;
+    if (!opens) return [range[0] + 1, range[0] + 1, written];
+    const block = blockLines(c.add);
+    if (block === undefined) return undefined;
+    const eol = lineBreak(text, range[1]);
+    const indent = " ".repeat(column(text, at.key![0]) + 2);
+    return [at.key![1] + 1, range[1], block.map((l) => eol + indent + l).join("")];
+  }
+  const first = span(items[0]);
+  const last = span(items[items.length - 1]);
+  const block = blockLines(c.add);
+  if (first === undefined || last === undefined || block === undefined) return undefined;
+  // The column the siblings stand at: the dash of a list, the key of a map (which can follow a list item's dash).
+  const before = text.slice(first[0] - column(text, first[0]), first[0]);
+  if (!(list ? /^ *-[ \t]+$/ : /^[ \t]*(-[ \t]+)*$/).test(before)) return undefined;
+  const indent = " ".repeat(list ? before.indexOf("-") : before.length);
+  // The end of the last row's last line, a comment of that line included.
+  let end = last[1];
+  while (end > last[0] && /\s/.test(text.charAt(end - 1))) end--;
+  const nl = text.indexOf("\n", end);
+  const to = nl < 0 ? text.length : text.charAt(nl - 1) === "\r" ? nl - 1 : nl;
+  const eol = lineBreak(text, end);
+  return [to, to, block.map((l) => eol + indent + l).join("")];
+}
+
+// The line break the text uses at `at`: that of the line there, else of the line before it.
+function lineBreak(text: string, at: number): "\n" | "\r\n" {
+  let nl = text.indexOf("\n", at);
+  if (nl < 0) nl = text.lastIndexOf("\n", at);
+  return nl > 0 && text.charAt(nl - 1) === "\r" ? "\r\n" : "\n";
+}
+
+// The node the parsed tree gains: the same shapes a parse of the new lines must give.
+function newNode(v: NewValue): unknown {
+  if ("key" in v) {
+    const m = new YAMLMap();
+    m.items.push(new Pair(new Scalar(v.key), newNode(v.value)));
+    return m;
+  }
+  if ("item" in v) {
+    const s = new YAMLSeq();
+    s.items.push(newNode(v.item));
+    return s;
+  }
+  if ("scalar" in v) return new Scalar(v.scalar);
+  const ref = new Scalar(v.reference);
+  ref.tag = "!bwref";
+  return ref;
+}
+
+function expectedAdd(text: string, c: AddChange): string | undefined {
+  const docs = parseAllDocuments(text);
+  const at = locate(docs[c.doc]?.contents, c.path);
+  if (at === undefined) return undefined;
+  (at.rows.items as unknown[]).push("key" in c.add ? new Pair(new Scalar(c.add.key), newNode(c.add.value)) : newNode(c.add.item));
+  return docs.map((d) => shape(d.contents)).join("\n");
+}
+
+/**
+ * `text` with the new item or pair of `c` written beside its siblings, or undefined where nothing should be written: the text is not
+ * the one the view read, a key or value cannot be written, the collection is not laid out so that lines can go beside its rows, or
+ * the result would not be the same documents with that one node added. A failure of the check is a refusal, never an exception.
+ */
+export function applyAdd(text: string, c: AddChange): string | undefined {
+  try {
+    const docs = parseAllDocuments(text);
+    if (!docs.every((d) => d.errors.length === 0)) return undefined;
+    const at = locate(docs[c.doc]?.contents, c.path);
+    if (at === undefined) return undefined;
+    const cut = addSplice(text, c, at);
+    if (cut === undefined) return undefined;
+    const next = text.slice(0, cut[0]) + cut[2] + text.slice(cut[1]);
+    const now = parseAllDocuments(next);
+    if (!now.every((d) => d.errors.length === 0)) return undefined;
+    return expectedAdd(text, c) === now.map((d) => shape(d.contents)).join("\n") ? next : undefined;
   } catch {
     return undefined;
   }
