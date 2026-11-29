@@ -34,11 +34,11 @@ const plan = (clusterId: string) =>
   }) as unknown as Plan;
 
 const IS_RECORDED =
-  "This cluster is already recorded in Bronzeward: office-recorded. The name typed-name is not used, and neither is the Kubernetes endpoint below: the cluster keeps what is recorded.";
+  "This cluster is already recorded in Bronzeward: office-recorded. The name typed-name is not used: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.";
 const PRESS_RECORDED =
-  "Pressing the button supplies the cluster's first key again, replacing any key stored before, records each member that answered and is not recorded yet, and imports each machine into one draft; an import already in that open draft is not made again.";
+  "Pressing the button supplies the cluster's first key again, replacing any key stored before, records each member not yet recorded that answered and reported a platform, and imports each machine into one draft; an import already in that open draft is not made again.";
 const IS_NEW = "The cluster will be named typed-name in Bronzeward.";
-const PRESS_NEW = "Pressing the button records the cluster and each member that answered, supplies the cluster's first key, and imports each machine into one draft.";
+const PRESS_NEW = "Pressing the button records the cluster and each member that answered and reported a platform, supplies the cluster's first key, and imports each machine into one draft.";
 
 describe("the second screen of Connect a cluster and a cluster already recorded", () => {
   let box: HTMLDivElement;
@@ -101,7 +101,18 @@ describe("the second screen of Connect a cluster and a cluster already recorded"
     expectRecorded();
     expect(box.querySelector('input[name="kube"]')).not.toBeNull();
     expect(button().disabled).toBe(false);
-    expect(calls).toEqual(["/clusters", `/clusters/${CL}`]);
+    expect(calls).toEqual(["/clusters"]);
+  });
+
+  test("the link is named from the list, so a failing read of the cluster itself takes nothing from it", async () => {
+    await show(STANDARD, (path) => (path === "/clusters" ? ok({ items: [RECORDED] }) : { kind: "refused", status: 503, problem: null }));
+    expectRecorded();
+  });
+
+  test("a recorded name that is not safe text is not shown: the link reads This cluster", async () => {
+    await show(STANDARD, (path) => (path === "/clusters" ? ok({ items: [cluster(CL, "bad\u0007name", STANDARD)] }) : undefined));
+    expect(box.querySelector(`a[href="/clusters/${CL}"]`)!.textContent).toBe("This cluster");
+    expect(box.textContent).not.toContain("bad");
   });
 
   test("a cluster ID answered in the URL-safe spelling is the recorded cluster's", async () => {
