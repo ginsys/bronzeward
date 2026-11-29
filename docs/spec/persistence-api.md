@@ -5808,6 +5808,12 @@ design and evidence do not settle the question. Each is marked in place as
     has no cluster, no release and so no plan to review; one publication that
     covers every cluster using the changed fragment, which makes one apply
     cover several clusters.
+    Reversed in part by the owner on 29 November 2026
+    (ginsys/bronzeward#1312), decided and not built: one approval may cover one
+    cluster, a set or all
+    ([design §12.7](../design/Talos_Configuration_and_Machine_Management_Design.md#127-application-approval-and-dispatch-boundary)).
+    This contract still describes what the server does; whether a draft, a
+    release and a plan stay with one cluster is open.
 29. **Talos access: the endpoint per machine in the database, the cluster's
     Talos CA key per cluster in the provider at a path derived from the
     cluster's id, held by the signer identity, which signs a short-lived
