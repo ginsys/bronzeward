@@ -211,17 +211,18 @@ CREATE UNIQUE INDEX machine_talos_node_id ON machine (talos_node_id);
 CREATE UNIQUE INDEX machine_cluster_name ON machine (cluster, name) WHERE name IS NOT NULL;
 
 -- A machine's identity and cluster, and a cluster's Talos cluster ID, are fixed when recorded
--- (choice §10.26 of execution and recovery), so a plan binds them by naming its machine (its §2):
--- an UPDATE that changes one is refused like a write to an immutable table. The endpoint, the
--- scope state and the counter stay mutable.
+-- (choice §10.26 of execution and recovery), so a plan binds them by naming its machine (its §2).
+-- A machine's platform is fixed too (persistence-api.md §3). An UPDATE that changes one of these is
+-- refused like a write to an immutable table. The endpoint, the scope state and the counter stay
+-- mutable.
 CREATE FUNCTION refuse_identity_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'table %: its identity is fixed: UPDATE refused', TG_TABLE_NAME USING ERRCODE = 'BW001';
 END
 $$;
 CREATE TRIGGER identity BEFORE UPDATE ON machine FOR EACH ROW
-  WHEN ((NEW.id, NEW.cluster, NEW.smbios_uuid, NEW.talos_node_id)
-    IS DISTINCT FROM (OLD.id, OLD.cluster, OLD.smbios_uuid, OLD.talos_node_id))
+  WHEN ((NEW.id, NEW.cluster, NEW.smbios_uuid, NEW.talos_node_id, NEW.platform)
+    IS DISTINCT FROM (OLD.id, OLD.cluster, OLD.smbios_uuid, OLD.talos_node_id, OLD.platform))
   EXECUTE FUNCTION refuse_identity_change();
 CREATE TRIGGER identity BEFORE UPDATE ON cluster FOR EACH ROW
   WHEN ((NEW.id, NEW.talos_cluster_id) IS DISTINCT FROM (OLD.id, OLD.talos_cluster_id))

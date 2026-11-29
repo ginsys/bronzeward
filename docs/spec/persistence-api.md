@@ -1426,8 +1426,15 @@ Rules for every transaction:
    order and the others `FOR SHARE`, execution and recovery §3.2 comparison 6a),
    heads by id, the
    draft, principals by id, approval rules by id, approvals by id, plan states
-   by id, then operations by id. A commitment then takes its cluster's rollout lock, which only
-   commitments take (execution and recovery choice §10.29). The act-order lock comes last, just before the act is written, and is
+   by id, then operations by id. A staging claim has no one place in this
+   order: an `ingest` job's draft transaction takes its claim before machine
+   rows and the draft; a draft update releases its claim after the draft; a
+   transaction that holds a draft takes another claim only without waiting;
+   and recovery entry takes claims after the machine rows, which cannot cycle
+   with a claim transaction, since each of those holds the installation state
+   `FOR SHARE` and entry takes it `FOR UPDATE` (§12.2). A commitment then
+   takes its cluster's rollout lock, which only commitments take (execution
+   and recovery choice §10.29). The act-order lock comes last, just before the act is written, and is
    held to the end of the transaction, so acts become visible in recording
    order and a `GET /acts` cursor never passes an act that commits later
    (§10.5). The writes that carry a rule-4 time (a plan's creation, an

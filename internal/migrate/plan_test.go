@@ -678,6 +678,8 @@ func TestPlanImmutableTables(t *testing.T) {
 		"UPDATE machine SET smbios_uuid = '4f9e0a5c-6d7b-4c9d-8e3f-4a5b6c7d8e9f'",
 		"UPDATE machine SET smbios_uuid = NULL, talos_node_id = 'node-1' WHERE id = '" + p.machine + "'",
 		"UPDATE machine SET cluster = '" + p.other + "' WHERE id = '" + p.machine + "'",
+		// A machine no release covers: release_machine's foreign key already holds a released one.
+		"UPDATE machine SET platform = 'cloud' WHERE id = '" + p.otherMachine + "'",
 		"UPDATE cluster SET talos_cluster_id = encode(sha256('x'), 'base64') WHERE id = '" + p.cluster + "'",
 	} {
 		if _, err := db.Exec(q); sqlState(err) != ImmutableSQLState {
