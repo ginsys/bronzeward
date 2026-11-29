@@ -196,6 +196,10 @@ func TestFirstKeyRefusals(t *testing.T) {
 		}, 3, []string{"outcome unknown", "--idempotency-key"}},
 		{"a person is needed", refuse(403, "forbidden", `,"humanOnly":true`), 1, []string{"needs a person signed in"}},
 		{"the key moved under it", refuse(409, "conflict", ""), 1, nil},
+		{"a token refused before anything is read", refuse(401, "unauthenticated", ""), 1, []string{"401"}},
+		// A recovery entry that commits during the request refuses an automation token after the store;
+		// the problem's mark overrides the code (persistence-api.md §3.4).
+		{"a token refused after the store", refuse(401, "unauthenticated", `,"keyMayBeStored":true`), 3, []string{"outcome unknown", "--idempotency-key"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, file := newFirstKey(t)
