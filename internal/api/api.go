@@ -149,6 +149,7 @@ type options struct {
 	afterEffect    func()                                                                               // runs in the transaction, after the effect, act and record
 	beforeRead     func()                                                                               // runs when a read route starts, after routing
 	beforeCommit   func(attempt int) error                                                              // fails an attempt before COMMIT
+	beforeLostRole func() error                                                                         // runs in a lost role's transaction, before its locks (rules.go); an error fails it
 	inSnapshot     func(attempt int) error                                                              // fails a snapshot read's attempt after its first statement
 	commit         func(*sql.Tx) error                                                                  // replaces (*sql.Tx).Commit
 	onRunner       func(job)                                                                            // takes each job instead of the runner
@@ -321,6 +322,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setEpoch(w, q)
+	// §10.3.3: a token without approver ends its human's active rules, whatever the request asks.
+	if ref := a.lostRole(r.Context(), q); ref != nil {
+		a.problem(w, q, ref)
+		return
+	}
 	// ServeMux would answer an unclean path with a redirect, skipping the problem document, its
 	// log line and the route's role check: no route answers one.
 	if p := r.URL.Path; p != cleanPath(p) {

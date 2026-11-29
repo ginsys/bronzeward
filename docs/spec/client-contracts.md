@@ -178,6 +178,7 @@ no role included (`internal/api/api.go:339`).
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
+| none: no client command or page yet | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules, which approve no plan yet (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules-decided-not-built)); filters `cluster`, `state` |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -216,6 +217,8 @@ no role included (`internal/api/api.go:339`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), approver, recovery-admin | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
+| none: no client command or page yet | `POST /approval-rules` | approver | yes | | 201 | | normal |
+| none: no client command or page yet | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
 | `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | | 201 | | recovery |

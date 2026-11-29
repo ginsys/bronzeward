@@ -50,6 +50,126 @@ paths:
                   next: {type: string, description: The cursor of the next page; absent on the last.}
                 additionalProperties: false
         default: {$ref: '#/components/responses/Problem'}
+  /approval-rules:
+    get:
+      operationId: getApprovalRules
+      tags: [approval-rules]
+      description: The standing approval rules, each with its state (persistence and API §10.3.3, API revision 23). No rule
+        approves a plan yet.
+      x-bronzeward-roles: [viewer, author, publisher, approver, recovery-admin]
+      parameters:
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Cursor'}
+      - name: cluster
+        in: query
+        schema: {type: string}
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [revoked, earlier-epoch, expired, active, '']
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ApprovalRuleBody'}
+                  next: {type: string, description: The cursor of the next page; absent on the last.}
+                additionalProperties: false
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: postApprovalRules
+      tags: [approval-rules]
+      description: Writes a standing approval rule (persistence and API §10.3.3, API revision 23). It approves no plan yet.
+      x-bronzeward-roles: [approver]
+      x-bronzeward-human-only: true
+      x-bronzeward-normal-start-only: true
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalRuleInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Location: {$ref: '#/components/headers/Location'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalRuleBody'}
+        default: {$ref: '#/components/responses/Problem'}
+  /approval-rules/{id}:
+    get:
+      operationId: getApprovalRulesId
+      tags: [approval-rules]
+      x-bronzeward-roles: [viewer, author, publisher, approver, recovery-admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalRuleBody'}
+        default: {$ref: '#/components/responses/Problem'}
+  /approval-rules/{id}/revocations:
+    post:
+      operationId: postApprovalRulesIdRevocations
+      tags: [approval-rules]
+      x-bronzeward-roles: [approver]
+      x-bronzeward-human-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReasonInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalRuleRevocationBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /approvals/{id}:
     get:
       operationId: getApprovalsId
@@ -3050,6 +3170,85 @@ components:
         approval: {type: string}
         plan: {type: string}
         machine: {type: string}
+        revokedBy: {type: string}
+        role: {type: string}
+        reason: {type: string}
+        act: {type: string}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+      additionalProperties: false
+    ApprovalRuleBody:
+      type: object
+      required: [id, cluster, operation, content, allWorkers, machines, expiresAt, reason, author, role, epoch, at, act, state,
+        end]
+      properties:
+        id: {type: string}
+        cluster: {type: string}
+        operation: {type: string, enum: [adopt, apply-config]}
+        content:
+          type: array
+          items: {type: string}
+        allWorkers: {type: boolean}
+        machines:
+          type: [array, 'null']
+          items: {type: string}
+          description: The named machines; null for a rule for every worker.
+        expiresAt: {type: string, format: date-time}
+        reason: {type: string}
+        author: {type: string}
+        role: {type: string}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+        act: {type: string}
+        state:
+          type: string
+          enum: [revoked, earlier-epoch, expired, active]
+          description: The first of these that holds (persistence and API §10.3.3).
+        end:
+          oneOf:
+          - {$ref: '#/components/schemas/ApprovalRuleEnd'}
+          - {type: 'null'}
+      additionalProperties: false
+    ApprovalRuleEnd:
+      type: object
+      description: A rule's one recorded end. A lost role names no person, role, reason or act.
+      required: [cause, at, revokedBy, role, reason, act]
+      properties:
+        cause: {type: string, enum: [revocation, author-role-lost]}
+        at: {type: string, format: date-time}
+        revokedBy: {type: [string, 'null']}
+        role: {type: [string, 'null']}
+        reason: {type: [string, 'null']}
+        act: {type: [string, 'null']}
+      additionalProperties: false
+    ApprovalRuleInput:
+      type: object
+      description: Exactly one of allWorkers, which must be true, and machines.
+      required: [cluster, operation, content, expiresInSeconds, reason]
+      properties:
+        cluster: {type: string}
+        operation: {type: string, enum: [adopt, apply-config]}
+        content:
+          type: array
+          items: {type: string}
+          minItems: 1
+          maxItems: 256
+          description: Fragment and profile revisions of the cluster or of the library, each once.
+        allWorkers: {type: [boolean, 'null']}
+        machines:
+          type: [array, 'null']
+          items: {type: string}
+          minItems: 1
+          maxItems: 256
+          description: Machines of the cluster, each once.
+        expiresInSeconds: {type: integer, minimum: 1, maximum: 2592000}
+        reason: {type: string, description: 'Not blank, at most 1024 octets.'}
+      additionalProperties: false
+    ApprovalRuleRevocationBody:
+      type: object
+      required: [rule, revokedBy, role, reason, act, epoch, at]
+      properties:
+        rule: {type: string}
         revokedBy: {type: string}
         role: {type: string}
         reason: {type: string}

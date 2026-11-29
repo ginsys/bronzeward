@@ -92,7 +92,8 @@ func TestAuthorityStateReadsTheAuthorityTables(t *testing.T) {
 	e := newEnv(t, options{})
 	before := authorityState(t, e.db)
 	for _, tb := range []string{"installation_state", "recovery_epoch", "operation", "operation_event", "staging_claim", "plan",
-		"plan_state", "approval", "approval_revocation", "act", "idempotency_record", "principal", "machine_event"} {
+		"plan_state", "approval", "approval_revocation", "approval_rule", "approval_rule_end", "act", "idempotency_record", "principal",
+		"machine_event"} {
 		if _, ok := before[tb]; !ok {
 			t.Errorf("the state read holds no table %s", tb)
 		}

@@ -183,7 +183,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `rel` | release | `ing` | ingestion claim |
 | `dep` | monitored dependency ([dependency monitor §2](dependency-monitor.md#2-what-is-monitored)) | `dal` | dependency alert |
 | `ep` | recovery epoch | `act` | act record |
-| `req` | API request | | |
+| `req` | API request | `rul` | standing approval rule (§10.3.3) |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
@@ -253,6 +253,8 @@ statement.
 | PlanState | mutable, revisioned | the plan's state (§8.1) with its reason, and its operation once committed | execution and recovery §2; §8.1 |
 | Approval | immutable | plan (its identifier: the plan is immutable, §4.1), approver, role, epoch, self-approval mark | execution and recovery; §10.5 |
 | Approval revocation, identity revocation, plan cancellation | immutable | what it names, who, role, when, epoch, reason | §10.4; execution and recovery |
+| Approval rule | immutable | cluster, operation, approved revisions, every worker or named machines, expiry, reason, author, role, epoch, time, writing act; approves nothing yet | §10.3.3 |
+| Approval rule end | immutable, at most one per rule | cause (`revocation` or `author-role-lost`), time, epoch; for a revocation who, role, reason and act | §10.3.3 |
 | Operation | mutable projection, fenced | kind, state, owner, owner generation, owner epoch, lease; for `publish` and `ingest`, the last event number | §8; execution and recovery for `apply-config` and `adopt` |
 | TimelineEvent | immutable | append-only entries of a machine scope (plans, operations and machine-scope facts) with the machine revision, or of a `publish` or `ingest` operation with its event number (§5, T7) | execution and recovery §4.1 |
 | Attempt, Response, Accounting decision | immutable | an attempt with its owner token, route and deadlines; its response class and redacted text; an accounting's basis, decider and role | execution and recovery §3, §5 |
@@ -1409,19 +1411,21 @@ Rules for every transaction:
    progress (dependency monitor §6.3), a staging claim's lease and expiry,
    when created and when checked (compilation §3.5), a plan's creation time and
    so its expiry (T4), an identity revocation's time (T5c), which a plan read
-   compares with that expiry (§8.1), and a publish job's lease,
+   compares with that expiry (§8.1), an approval rule's writing time and so its
+   expiry, a rule's recorded end (§10.3.3), and a publish job's lease,
    when claimed, extended and checked at completion (§5.1), is the database's `clock_timestamp()`
    read after the lock is held, since `now()` is fixed when the transaction
    began. In a request's transaction that means after the act-order lock, its
-   last wait (rule 5).
+   last wait (rule 5); a lost role's end, whose transaction writes no act, is
+   timed after its rule locks (T5g).
 5. **Lock order.** The request's idempotency-key lock (§7.2), installation
    state, machine rows by id (each with its MachineState; T1 takes one `FOR SHARE`
    to read a name, choice §17.45; a commitment of an `apply-config` plan takes
    the cluster's rows in one pass, its own `FOR UPDATE` at its own place in the
    order and the others `FOR SHARE`, execution and recovery §3.2 comparison 6a),
    heads by id, the
-   draft, principals by id, approvals by id, plan states by id, then operations
-   by id. A commitment then takes its cluster's rollout lock, which only
+   draft, principals by id, approval rules by id, approvals by id, plan states
+   by id, then operations by id. A commitment then takes its cluster's rollout lock, which only
    commitments take (execution and recovery choice §10.29). The act-order lock comes last, just before the act is written, and is
    held to the end of the transaction, so acts become visible in recording
    order and a `GET /acts` cursor never passes an act that commits later
@@ -1473,6 +1477,9 @@ The transactions this contract defines or constrains:
 | T5b | Approval revocation | key lock; installation state `FOR SHARE`; machine row `FOR UPDATE`; the revoking human's principal `FOR SHARE`, not revoked; approval `FOR UPDATE`, which waits for a commitment or attempt holding it `FOR SHARE` (§1.2 item 3), not already revoked; plan state `FOR UPDATE` | revocation row, for any approval, after the commitment too (execution and recovery §2); plan state `revoked` only when the plan is `approved` by the named approval and, at the time read after the act-order lock (rule 4), reads neither `expired` nor `revoked` (§8.1); a plan that then reads `expired`, or `revoked` by its approver's identity, is written as it reads (§8.1), and an earlier-epoch approval that a current one replaced, or a plan already terminal, keeps its state; machine timeline entry, idempotency record, act |
 | T5c | Identity revocation | key lock; installation state `FOR UPDATE`, which waits for every request holding it `FOR SHARE`, an inventory among them, and holds off new ones, so no machine is inserted that the next lock misses; every machine row `FOR UPDATE`, in id order, as T9 (rule 5); principal `FOR UPDATE`, which waits likewise | revocation row, principal `revoked`, a service identity's token revoked; an identity revocation entry (T7) on the timeline of each machine with a plan that identity approved whose plan or operation is not terminal, read under those machine locks, naming the identity and those plans (execution and recovery §4.1); idempotency record, act |
 | T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and of the current epoch, else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
+| T5e | Approval rule writing (§10.3.3) | key lock; installation state `FOR SHARE` (§12.2); the cluster and every named revision and machine, read without a lock (none is deleted, a revision is immutable and a machine's cluster is fixed); the author's principal `FOR SHARE`, not revoked | the rule, timed after the act-order lock (rule 4), idempotency record, act |
+| T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
+| T5g | A lost approver role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
@@ -2201,12 +2208,13 @@ later rolled back: a rolled-back row still reached the write-ahead log
 ### 7.2 Behavior
 
 The record is inserted by the same transaction that commits the request's
-effect (T1, T2, T4, T5a–T5c, T9 and T11 of §5), and by no other
+effect (T1, T2, T4, T5a–T5f, T9 and T11 of §5), and by no other
 **(choice §17.9)**, apart from the draft entry routes' refusals below. A
 refused request commits no effect and no record, so a retry is evaluated afresh
 against current state; since the refusal changed nothing, re-evaluating it
 cannot duplicate anything. Transactions that serve
-no request (T3, T6, T7, T8) write no record.
+no request (T3, T6, T7, T8) write no record, and neither does a lost approver
+role's (T5g), which is no part of the effect of the request that showed it.
 
 Before running anything, the handler looks the key up and replays a committed
 record without executing. A record whose `epoch` is not the current one is not
@@ -2730,6 +2738,7 @@ API revisions:
 | 20 | `POST /identity/token-renewals`, an automation renewing its own token, and the `serviceOnly` member of a `403 forbidden` for a human on it (§10.3.1, choice §17.54) |
 | 21 | `POST /discoveries`, `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints` and `POST /machines/{id}/names` admit a service holding the `inventory` permission beside `author`, and are no longer human only; a service without the permission is refused `403 forbidden` with the `permission` member (§9.2, §10.3, §10.3.1). No request or response changes |
 | 22 | `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` admit a service holding `author` and the `first-key` or the `key-replacement` permission, and are no longer human only; a service with neither is refused `403 forbidden` with the new `permissions` member, and a supply by one that lacks the permission the stored key calls for `403 forbidden` with `permission`. A supply over a deleted or destroyed latest key version answers `503 dependency-unavailable`, where it answered `409 conflict` (a service holding `key-replacement` alone is refused `403` there). A problem that says the key may have been stored without its act carries `keyMayBeStored: true` (§3.4, §9.2, §10.3) |
+| 23 | `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `GET /approval-rules` and `GET /approval-rules/{id}`, with the rule states `revoked`, `earlier-epoch`, `expired` and `active` and the end causes `revocation` and `author-role-lost` (§9.2, §10.3.3). No rule approves a plan yet |
 
 ### 9.2 Resources and routes
 
@@ -2757,6 +2766,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /drafts/{id}/impact` (what the draft changes and reaches, before publication, §3.1.1; no ETag; API revision 19): `items`, one per fragment or profile entry of the draft, in the order of kind, name and scope, each `kind`, `name`, `scope`, `machines` (those the draft's publication would cover whose composition includes the name at that scope before or after the draft, each `machine`, `reason`, `assignment`, `profile` or `adoption`, and `change`, `gains`, `loses` or `keeps`, §3.1.1) and `otherClusters` (empty for a cluster-scope item; each other cluster that has adopted the name, or pins the fragment through an adopted library profile, with its `revision`, `via` as in the adoptions read, and `unchanged: true`). It reads sources only and renders nothing. `404 not-found` for no such draft; `409 conflict` for a draft that is not open | 200 | any role |
 | `GET /drafts[/{id}]`, `/ingestions[/{id}]`, `/releases[/{id}]`, `/releases/{id}/machines/{m}/review` | 200 | any role |
 | `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` | 200 | any role |
+| `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason` and `act`, the last four `null` for `author-role-lost`; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, those the credential maps to in design §13.7's order, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
@@ -2784,6 +2794,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /plans/{id}/cancellations` | 200 | the creating identity, under the role it created the plan with; `approver`; `recovery-admin` (EaR; design §13.7 item 6) |
 | `POST /plans/{id}/approvals` | 201 | `approver`, human only (EaR) |
 | `POST /approvals/{id}/revocations` | 201 | `approver`, `recovery-admin` (EaR) |
+| `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses, `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `approver`, human only (§10.3.3) |
+| `POST /approval-rules/{id}/revocations` (body `reason`, as an approval revocation's; API revision 23): `rule`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such rule, `409 conflict` for a rule with a recorded end | 201 | `approver`, human only (§10.3.3) |
 | `POST /machines/{id}/freezes` | 201 | `author`, `publisher`, `approver`, `recovery-admin` (EaR) |
 | `POST /machines/{id}/unfreezes` | 201 | `approver` (EaR) |
 | `POST /recovery/entries`, `/recovery/exits`, `/recovery/scopes/{machine}/marks`, `/recovery/scopes/{machine}/releases` | 201 | `recovery-admin`, human only (EaR; §12) |
@@ -3780,16 +3792,16 @@ counter, not the ETag token, so the token is not named.
 | 403 | `identity-revoked` | the principal was revoked (§10.4) |
 | 404 | `not-found` | no such resource or route |
 | 409 | `stale-input` | a publication input moved, or a name the draft introduces was introduced first (§4.2); also T3 refusing missing, misbound or superseded publication evidence, including changed endpoints and higher-basis unread or contradicting observations (§6.1.1) |
-| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2)) |
+| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a revocation of an approval rule that has a recorded end (§10.3.3); a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2)) |
 | 409 | `machine-identity-mismatch` | the error of a failed `ingest` operation: its `source: machine` read reached a node whose identity key is not the machine record's or whose Talos cluster ID is not its cluster record's, whose identity read failed, or whose SMBIOS UUID is absent for a machine recorded by one or present for a machine recorded by node ID (§3.3); its claim is abandoned and nothing read is kept. The body names the machine and, when the node's identity differed, a `cause` member with the field: `smbios-uuid`, `node-id` or `cluster-id`, a closed set of field names and never a value. A failed identity read has no `cause` member |
 | 409 | `ingestion-abandoned` | the error of a failed `ingest` operation whose staging claim was abandoned: by an operator's abandonment, by the sweep at the claim's absolute expiry or, under transient staging, at its lease lapse, by an ingestion start of the same draft revision once the claim is due, by a takeover with nothing to decrypt, or by recovery-mode entry (§8.2); the generations it created are orphans (§6.4) |
 | 409 | `recovery-mode-entered` | the error of a failed `publish` operation that was `queued` or `running` when recovery-mode entry committed (§8.2, §12.2); nothing it compiled was published |
 | 409 | `name-in-use` | a machine name that another machine of the cluster holds (`POST /machines`, `POST /machines/{id}/names`, §3.5); the body's `machine` names that machine |
 | 409 | `scope-busy` | an assignment change while an operation holds the machine scope |
-| 409 | `recovery-mode-active` | an act refused on a scope still pre-restore unaccounted, a publication changing the assignment of a scope not released in the current epoch, or any request but liveness and entry under the recovery-start flag before entry, and plan creation, approval or unfreezing under it after entry (§12.2); only a scope refusal's body carries a `scope` member; a refusal by the recovery-start flag concerns no scope and carries none |
+| 409 | `recovery-mode-active` | an act refused on a scope still pre-restore unaccounted, a publication changing the assignment of a scope not released in the current epoch, or any request but liveness and entry under the recovery-start flag before entry, and plan creation, approval, the writing of an approval rule or unfreezing under it after entry (§12.2); only a scope refusal's body carries a `scope` member; a refusal by the recovery-start flag concerns no scope and carries none |
 | 412 | `precondition-failed` | `If-Match` does not match |
 | 412 | `epoch-mismatch` | `Bronzeward-Expected-Epoch` names an epoch other than the current one and the key has no record (§7.2); the body's `epoch` names the current one; nothing of the request's own transaction was committed, while a draft entry's staging claim, a scope mark's observation or a principal row taken before the refusing lookup stays (§7.2, §9.2, §14) |
-| 422 | `validation-failed` | compilation refused the input; paths and rule, never values (compilation §13). An ingestion whose `machine.ca.key` the signer says does not match the cluster's stored key has the rule `ca-key-mismatch` and names no key (compilation §2.3 step 3a). A known publication identity or running-minor mismatch names the machine, observation, rule and safe cause (§6.1.1). Also a publication refused by T3's re-check: a version's status recorded not before publication began classifying it is not `retained` (dependency monitor §5.2); the body names its `dependency` by provider, object and version |
+| 422 | `validation-failed` | compilation refused the input; paths and rule, never values (compilation §13). An approval rule's body that §10.3.3 refuses, its `detail` naming the member or the foreign identifier. An ingestion whose `machine.ca.key` the signer says does not match the cluster's stored key has the rule `ca-key-mismatch` and names no key (compilation §2.3 step 3a). A known publication identity or running-minor mismatch names the machine, observation, rule and safe cause (§6.1.1). Also a publication refused by T3's re-check: a version's status recorded not before publication began classifying it is not `retained` (dependency monitor §5.2); the body names its `dependency` by provider, object and version |
 | 422 | `idempotency-key-reused` | same key, other request (§7.2) |
 | 428 | `precondition-required`, `idempotency-key-required` | `If-Match` or `Idempotency-Key` missing |
 | 500 | `internal-error` | an unexpected server failure; the body says whether anything was committed or the outcome is unknown, in which case a retry under the same `Idempotency-Key` answers it (§5 rule 6) |
@@ -4094,7 +4106,8 @@ with their rationale and the options not chosen in design §13.9 and choices
 §17.52 to §17.55. **Only the permissions, inventory, cluster key and tokens bullets below are built** (the permission
 mechanism: the token column, the tool and the route check; the five inventory routes name the inventory
 permission, API revision 21; the two key permissions on the first-key supply and the talos-access read, API
-revision 22; the token renewal). Every other item is decided and not built. The route table of §9.2 and the
+revision 22; the token renewal). Of the standing approval rules the record, its routes and its ends are
+built (§10.3.3, API revision 23); no rule approves a plan. Every other item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
@@ -4267,9 +4280,13 @@ permissions.
 
 ### 10.3.3 Standing approval rules (decided, not built)
 
-**Of this section only the record of a compiled artifact's role is built** (the
-worker restriction below reads it; nothing reads it yet). Owner decision of 29
-November 2026, 13:59 CET, on
+**Of this section these are built:** the record of a compiled artifact's role
+(the worker restriction below reads it; nothing reads it yet) and, since API
+revision 23, the rule record, its three routes, its states, its recorded end, a
+lost role included, and the locks of writing, revoking and the lost role.
+**No rule approves a plan yet:** matching, the approval by rule, what an end
+reaches among plans and the worker restriction are not built. Owner decision of
+29 November 2026, 13:59 CET, on
 [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225):
 twelve proposals for the points the earlier decisions left open, accepted as
 written. Choice §17.55 records them, and the points they leave open that this
@@ -4289,9 +4306,12 @@ contract settles.
 The server records the author, the role `approver`, the epoch, the time and the
 writing act. A rule is never edited. Several rules may be active at once.
 Writing a rule refuses `422 validation-failed` a revision or a machine that is
-not of the cluster or, for a revision, of the library, and a body that holds
-both selectors or neither. It does not judge a listed machine's role, which is
-judged when a plan is matched.
+not of the cluster or, for a revision, of the library, a body that holds
+both selectors or neither, an `allWorkers` that is not `true`, a revision or a
+machine named twice, and a field outside the limits above (choice §17.56). A
+cluster that does not exist is `404 not-found`. It does not judge a listed
+machine's role, which is judged when a plan is matched. A recovery start refuses
+writing a rule, as it refuses an approval, and serves a revocation (§12.2).
 
 **Routes.**
 
@@ -4308,7 +4328,13 @@ holds: `revoked` (a recorded end, or its author's identity revoked or listed in
 `deniedSubjects`), `earlier-epoch`, `expired`, else `active`. Any `approver` may
 revoke any rule, an expired one or one of an earlier epoch included. A rule
 takes one recorded end, a revocation or its author's lost role: a revocation of
-a rule that has one is refused `409 conflict`.
+a rule that has one is refused `409 conflict`. The rule resource carries that
+end as `end`, `null` or its `cause` (`revocation` or `author-role-lost`), `at`,
+`revokedBy`, `role`, `reason` and `act`, so that a lost role, which writes no
+act, shows why a rule reads `revoked` (choice §17.56). A listing in
+`deniedSubjects` records no end: if the entry is removed while no identity
+revocation is recorded, the rule reads `active` again unless another of these
+states holds.
 
 **When a rule approves.** At plan creation, in the creating transaction (T4).
 After T4's own checks, the server takes the newest rule, by writing time and
@@ -4443,8 +4469,14 @@ that gives no `approver`, a read or a refused request included. The server
 records the end of each active rule of that author, reason `author-role-lost`, in
 a transaction of its own, naming no revoking person and writing no act. An
 identity revocation, or a listing in `deniedSubjects`, ends the author's rules as
-the table above states. **The gap:** until the server sees the loss, the rule
-keeps approving. An author who sends no further request is not seen, and the rule
+the table above states. The server records the end before it routes or
+role-checks the request. It first reads, without a lock, whether that author has
+an active rule of the current epoch with no recorded end; with none it does
+nothing more, and a rule that commits after that read stands until the author's
+next request without the role. Where the end cannot be recorded, the request
+answers `503 dependency-unavailable` and does nothing (choice §17.56). A process
+in a recovery start records nothing before its entry commits (§12.2).
+**The gap:** until the server sees the loss, the rule keeps approving. An author who sends no further request is not seen, and the rule
 stays active until it expires, at most 30 days after its writing, or an
 `approver` revokes it. To end a rule at once, revoke the rule or its author's
 identity. Choice §17.23 stands for a person's approvals.
@@ -4454,12 +4486,15 @@ the lock order (§5 rule 5). T4 reads the candidate rules, takes their authors'
 principal rows `FOR SHARE` in id order with the creator's, then the candidates'
 rows `FOR SHARE` in id order, and chooses under those locks. A revocation locks
 the rule row `FOR UPDATE`, so it precedes a matching or a commitment or waits for
-it. The recording of a lost role locks the author's principal row `FOR UPDATE`,
-and only then reads the author's rules and locks them `FOR UPDATE`. Writing a
-rule holds that principal row `FOR SHARE`, so a rule being written either commits
-first, and is read and ended, or waits and is written afterwards. Such a later
-rule exists only on a request whose own token gives `approver`, and stands until
-a request without the role is seen. A rule's expiry is judged on the server clock
+it. The recording of a lost role, which the unlocked read above precedes, takes
+the installation state `FOR SHARE`, then locks the author's principal row `FOR
+UPDATE`, and only then reads the author's rules and locks them `FOR UPDATE`
+(T5g). Writing a rule holds that principal row `FOR SHARE`, so once the
+recording runs, a rule being written either commits first, and is read and
+ended, or waits and is written afterwards. A rule that the unlocked read did not
+see, because it had not committed, is such a later rule too. A later rule exists
+only on a request whose own token gives `approver`, and stands until a request
+without the role is seen. A rule's expiry is judged on the server clock
 read after the transaction's last lock wait (§5 rule 4): at plan creation on the
 reading that gives the plan its creation time, after the act-order lock, where a
 candidate expired by then is dropped for the next that fits, or none; at the
@@ -4481,7 +4516,8 @@ from before a restore approves nothing), execution and recovery §2, §3.2, §3.
 and §6.3, every server read that selects an approved plan through a person
 approver, client contracts §3.2, and the clients' approval text. The worker role
 of a release and the restriction are built first, then the rule record, its
-routes and the matching.
+routes and the matching. The role record, the rule record and its routes are
+built; the restriction's two places, the matching and the clients are not.
 
 ### 10.4 Revocation
 
@@ -4531,8 +4567,10 @@ name is not reused while its identity's row exists, so in a database the
 restore left alone the name check refuses no identity the identifier check
 admits.
 
-**Losing a role** without an identity revocation is not acted on
-**(choice §17.23)**. A human's roles are known only from the token presented
+**Losing a role** without an identity revocation is not acted on for an
+approval already given **(choice §17.23)**; a standing approval rule's author is
+the exception, whose rules end when a request of theirs shows the `approver` role
+gone (§10.3.3, "A lost role"). A human's roles are known only from the token presented
 with a request, so a role removed at the identity provider is not observable
 for approvals already given. Whether it should invalidate them was a question
 design §13.7 left to the owner, who decided it for the PoC (choice §17.23);
@@ -4555,6 +4593,11 @@ rows are readable by any role (design §13.7 item 2, `viewer`'s audit read) and
 are never deleted. Every transaction that writes an act, the token tool's
 included, takes the act-order lock just before it (rule 5), so acts become
 visible in recording order.
+
+One write follows no act: a lost approver role ends its author's approval rules
+(T5g, §10.3.3), on any request of theirs, a read or a refused one included. It
+is the server's own record, names no person, and changes nothing a person asked
+for.
 
 A first-key supply or replacement (§3.4) writes its act, action
 `cluster.first-key` with the cluster as subject, and one **FirstKeyAct** row
@@ -4724,7 +4767,8 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   own (§5.1), it serves what execution and recovery's recovery start serves (observation, the recovery routes and the
   installation-wide acts of its §7.5). An ingestion among them runs: it has no
   job claim (§5.1), its run starts only when this process commits the request
-  that asks for it, and entry has abandoned every earlier claim. Plan creation, approval and unfreezing
+  that asks for it, and entry has abandoned every earlier claim. Plan creation, approval, the writing of
+  an approval rule (a rule revocation is served) and unfreezing
   are refused `409 recovery-mode-active` until the service is restarted
   without the flag. The dispatch gates therefore stay closed
   before entry, whatever the restored database says.
@@ -4814,6 +4858,7 @@ For a database restored to a backup taken at time *T*:
 | Staging claims | from before *T*, earlier epoch | abandoned at entry; inputs ingested again (compilation §3.5) |
 | Ingestion generations after *T* | in the provider if its backup is newer | orphans (§6.4); not reattached |
 | Approvals, scope releases | earlier epoch | authorize nothing; a plan needs an approval in the new epoch |
+| Approval rules | earlier epoch | read `earlier-epoch` unless revoked (§10.3.3); an `approver` writes a rule again, as a new one. A rule or an end recorded after *T* is absent, so a rule revoked after *T* reads `earlier-epoch` |
 | Idempotency records after *T* | absent | a retry executes afresh, or is refused `412 epoch-mismatch` if its `Bronzeward-Expected-Epoch` names an earlier epoch (§7.2, §12.4) |
 | Idempotency records from before *T* | earlier epoch once entry commits | a retry is refused `409 conflict` (§7.2) |
 | Display names written after *T* | as at *T*, or none for a row the backup lacks | rewritten by the subject's next admitted mutating request whose token carries the claim (§10) |
@@ -6455,6 +6500,21 @@ design and evidence do not settle the question. Each is marked in place as
     Alternatives not chosen: a rule approves only while its author showed the
     role in the last 24 hours, which stalls a rule when its author is away; or
     only an identity revocation or a revocation by hand stops a rule.
+
+56. **What the rule record's build settled** (§10.3.3; the lead's choices of 29
+    November 2026, reversible by the owner):
+    - the rule resource carries its recorded end (alternative: the state alone,
+      which would leave a lost role, with no act, unexplained);
+    - the lost role reads for an active rule without a lock and takes its locks
+      only where one exists (alternatives: the locking transaction on every
+      request of a human without `approver`, which serializes such a person's
+      requests behind their own writes; the cost of the chosen one is a rule
+      committing after the read, which stands until the next such request);
+    - a lost role that cannot be recorded refuses the request `503`
+      (alternative: serve it and leave the rule active);
+    - a recovery start refuses writing a rule, as an approval, and serves a
+      revocation (alternative: both served);
+    - a revision or machine named twice is `422` (alternative: kept once).
 
 ## 18. Traceability
 

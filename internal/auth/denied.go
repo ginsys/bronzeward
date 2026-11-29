@@ -1,6 +1,11 @@
 package auth
 
-import "github.com/ginsys/bronzeward/internal/config"
+import (
+	"maps"
+	"slices"
+
+	"github.com/ginsys/bronzeward/internal/config"
+)
 
 // Denied is deployment configuration's deniedSubjects (persistence-api.md §10.4). It survives a
 // database restore, which can lose a revocation row and, for a service identity created after
@@ -29,6 +34,10 @@ func NewDenied(list []config.DeniedSubject) Denied {
 }
 
 func (d Denied) Human(iss, sub string) bool { return d.humans[[2]string{iss, sub}] }
+
+// Humans returns every listed human as (iss, sub), in no order: what a query that judges many
+// principals at once needs.
+func (d Denied) Humans() [][2]string { return slices.Collect(maps.Keys(d.humans)) }
 
 // Service reports whether an entry lists the service identity or its name: a new identity created
 // under a listed name, after a restore freed it, is refused as the listed one is.

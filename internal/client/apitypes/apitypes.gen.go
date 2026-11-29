@@ -44,6 +44,84 @@ func (e AdoptionEntryOf) Valid() bool {
 	}
 }
 
+// Defines values for ApprovalRuleBodyOperation.
+const (
+	ApprovalRuleBodyOperationAdopt       ApprovalRuleBodyOperation = "adopt"
+	ApprovalRuleBodyOperationApplyConfig ApprovalRuleBodyOperation = "apply-config"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalRuleBodyOperation enum.
+func (e ApprovalRuleBodyOperation) Valid() bool {
+	switch e {
+	case ApprovalRuleBodyOperationAdopt:
+		return true
+	case ApprovalRuleBodyOperationApplyConfig:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApprovalRuleBodyState.
+const (
+	ApprovalRuleBodyStateActive       ApprovalRuleBodyState = "active"
+	ApprovalRuleBodyStateEarlierEpoch ApprovalRuleBodyState = "earlier-epoch"
+	ApprovalRuleBodyStateExpired      ApprovalRuleBodyState = "expired"
+	ApprovalRuleBodyStateRevoked      ApprovalRuleBodyState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalRuleBodyState enum.
+func (e ApprovalRuleBodyState) Valid() bool {
+	switch e {
+	case ApprovalRuleBodyStateActive:
+		return true
+	case ApprovalRuleBodyStateEarlierEpoch:
+		return true
+	case ApprovalRuleBodyStateExpired:
+		return true
+	case ApprovalRuleBodyStateRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApprovalRuleEndCause.
+const (
+	ApprovalRuleEndCauseAuthorRoleLost ApprovalRuleEndCause = "author-role-lost"
+	ApprovalRuleEndCauseRevocation     ApprovalRuleEndCause = "revocation"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalRuleEndCause enum.
+func (e ApprovalRuleEndCause) Valid() bool {
+	switch e {
+	case ApprovalRuleEndCauseAuthorRoleLost:
+		return true
+	case ApprovalRuleEndCauseRevocation:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApprovalRuleInputOperation.
+const (
+	ApprovalRuleInputOperationAdopt       ApprovalRuleInputOperation = "adopt"
+	ApprovalRuleInputOperationApplyConfig ApprovalRuleInputOperation = "apply-config"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalRuleInputOperation enum.
+func (e ApprovalRuleInputOperation) Valid() bool {
+	switch e {
+	case ApprovalRuleInputOperationAdopt:
+		return true
+	case ApprovalRuleInputOperationApplyConfig:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiscoveryInputKind.
 const (
 	DiscoveryInputKindMachineConfig DiscoveryInputKind = "machine-config"
@@ -1007,6 +1085,33 @@ func (e TokenRenewalBodyPermissions) Valid() bool {
 	}
 }
 
+// Defines values for GetApprovalRulesParamsState.
+const (
+	GetApprovalRulesParamsStateActive       GetApprovalRulesParamsState = "active"
+	GetApprovalRulesParamsStateEarlierEpoch GetApprovalRulesParamsState = "earlier-epoch"
+	GetApprovalRulesParamsStateEmpty        GetApprovalRulesParamsState = ""
+	GetApprovalRulesParamsStateExpired      GetApprovalRulesParamsState = "expired"
+	GetApprovalRulesParamsStateRevoked      GetApprovalRulesParamsState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the GetApprovalRulesParamsState enum.
+func (e GetApprovalRulesParamsState) Valid() bool {
+	switch e {
+	case GetApprovalRulesParamsStateActive:
+		return true
+	case GetApprovalRulesParamsStateEarlierEpoch:
+		return true
+	case GetApprovalRulesParamsStateEmpty:
+		return true
+	case GetApprovalRulesParamsStateExpired:
+		return true
+	case GetApprovalRulesParamsStateRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetDependenciesParamsClass.
 const (
 	GetDependenciesParamsClassBlocked  GetDependenciesParamsClass = "blocked"
@@ -1476,6 +1581,79 @@ type ApprovalRevocationBody struct {
 	Reason    string    `json:"reason"`
 	RevokedBy string    `json:"revokedBy"`
 	Role      string    `json:"role"`
+}
+
+// ApprovalRuleBody defines model for ApprovalRuleBody.
+type ApprovalRuleBody struct {
+	Act        string           `json:"act"`
+	AllWorkers bool             `json:"allWorkers"`
+	At         time.Time        `json:"at"`
+	Author     string           `json:"author"`
+	Cluster    string           `json:"cluster"`
+	Content    []string         `json:"content"`
+	End        *ApprovalRuleEnd `json:"end"`
+	Epoch      string           `json:"epoch"`
+	ExpiresAt  time.Time        `json:"expiresAt"`
+	Id         string           `json:"id"`
+
+	// Machines The named machines; null for a rule for every worker.
+	Machines  *[]string                 `json:"machines"`
+	Operation ApprovalRuleBodyOperation `json:"operation"`
+	Reason    string                    `json:"reason"`
+	Role      string                    `json:"role"`
+
+	// State The first of these that holds (persistence and API §10.3.3).
+	State ApprovalRuleBodyState `json:"state"`
+}
+
+// ApprovalRuleBodyOperation defines model for ApprovalRuleBody.Operation.
+type ApprovalRuleBodyOperation string
+
+// ApprovalRuleBodyState The first of these that holds (persistence and API §10.3.3).
+type ApprovalRuleBodyState string
+
+// ApprovalRuleEnd A rule's one recorded end. A lost role names no person, role, reason or act.
+type ApprovalRuleEnd struct {
+	Act       *string              `json:"act"`
+	At        time.Time            `json:"at"`
+	Cause     ApprovalRuleEndCause `json:"cause"`
+	Reason    *string              `json:"reason"`
+	RevokedBy *string              `json:"revokedBy"`
+	Role      *string              `json:"role"`
+}
+
+// ApprovalRuleEndCause defines model for ApprovalRuleEnd.Cause.
+type ApprovalRuleEndCause string
+
+// ApprovalRuleInput Exactly one of allWorkers, which must be true, and machines.
+type ApprovalRuleInput struct {
+	AllWorkers *bool  `json:"allWorkers,omitempty"`
+	Cluster    string `json:"cluster"`
+
+	// Content Fragment and profile revisions of the cluster or of the library, each once.
+	Content          []string `json:"content"`
+	ExpiresInSeconds int      `json:"expiresInSeconds"`
+
+	// Machines Machines of the cluster, each once.
+	Machines  *[]string                  `json:"machines,omitempty"`
+	Operation ApprovalRuleInputOperation `json:"operation"`
+
+	// Reason Not blank, at most 1024 octets.
+	Reason string `json:"reason"`
+}
+
+// ApprovalRuleInputOperation defines model for ApprovalRuleInput.Operation.
+type ApprovalRuleInputOperation string
+
+// ApprovalRuleRevocationBody defines model for ApprovalRuleRevocationBody.
+type ApprovalRuleRevocationBody struct {
+	Act       string    `json:"act"`
+	At        time.Time `json:"at"`
+	Epoch     string    `json:"epoch"`
+	Reason    string    `json:"reason"`
+	RevokedBy string    `json:"revokedBy"`
+	Role      string    `json:"role"`
+	Rule      string    `json:"rule"`
 }
 
 // AssignmentBody defines model for AssignmentBody.
@@ -3040,6 +3218,38 @@ type GetActsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetApprovalRulesParams defines parameters for GetApprovalRules.
+type GetApprovalRulesParams struct {
+	// Limit 1 to 500; 50 when absent.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
+	Cursor  *Cursor                      `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Cluster *string                      `form:"cluster,omitempty" json:"cluster,omitempty"`
+	State   *GetApprovalRulesParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// GetApprovalRulesParamsState defines parameters for GetApprovalRules.
+type GetApprovalRulesParamsState string
+
+// PostApprovalRulesParams defines parameters for PostApprovalRules.
+type PostApprovalRulesParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PostApprovalRulesIdRevocationsParams defines parameters for PostApprovalRulesIdRevocations.
+type PostApprovalRulesIdRevocationsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // PostApprovalsIdRevocationsParams defines parameters for PostApprovalsIdRevocations.
 type PostApprovalsIdRevocationsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
@@ -3683,6 +3893,12 @@ type GetReleasesParams struct {
 	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// PostApprovalRulesJSONRequestBody defines body for PostApprovalRules for application/json ContentType.
+type PostApprovalRulesJSONRequestBody = ApprovalRuleInput
+
+// PostApprovalRulesIdRevocationsJSONRequestBody defines body for PostApprovalRulesIdRevocations for application/json ContentType.
+type PostApprovalRulesIdRevocationsJSONRequestBody = ReasonInput
 
 // PostApprovalsIdRevocationsJSONRequestBody defines body for PostApprovalsIdRevocations for application/json ContentType.
 type PostApprovalsIdRevocationsJSONRequestBody = ReasonInput
