@@ -116,11 +116,11 @@ func TestNodeNameHeldByAReference(t *testing.T) {
 	}
 }
 
-// TestNodeNameUnrelatedSecret: a secret reference that sits elsewhere and happens to resolve to the
-// filled name does not hide the node name. The redacted text also redacts that literal at the hostname
-// leaf, so a comparison of the two texts would skip the machine and a clash would pass. The control is
-// the same reference resolving to another value, and the contrast with the held hostname above, which
-// is skipped.
+// TestNodeNameUnrelatedSecret: NodeName asks only which leaves a secret reference holds, so a reference
+// that sits elsewhere and happens to resolve to the filled name does not hide it here. The review
+// redacts that literal at the hostname leaf too, so RecordedNodeName, which publication compares, does
+// not (TestRecordedNodeName). The control is the same reference resolving to another value, and the
+// contrast with the held hostname above, which is skipped.
 func TestNodeNameUnrelatedSecret(t *testing.T) {
 	label := func(v string) Source {
 		return source(t, "machine:\n  nodeLabels:\n    s: !bwref app/short\n", strRef("app/short"),
@@ -148,8 +148,9 @@ func TestNodeNameShowsNoValue(t *testing.T) {
 
 // TestRecordedNodeName: the node name a release records is NodeName's, kept only where the review shows
 // every input to it as the literal it is (persistence-api.md §9.3). A secret reference that happens to
-// resolve to the filled name elsewhere in the composition is compared by NodeName but redacted by value
-// at the hostname leaf in the review, so the record is "not compared"; a withheld review (nil) is too.
+// resolve to the filled name elsewhere in the composition leaves NodeName's answer but is redacted by
+// value at the hostname leaf in the review, so the record is "not compared"; a withheld review (nil) is
+// too.
 func TestRecordedNodeName(t *testing.T) {
 	label := func(v string) Source {
 		return source(t, "machine:\n  nodeLabels:\n    s: !bwref app/short\n", strRef("app/short"),

@@ -5,6 +5,10 @@ import (
 	"testing"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+
+	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
 )
 
 // baseWith is a generated configuration whose HostnameConfig and KubeNodeConfig documents are those
@@ -32,6 +36,65 @@ func baseWith(t *testing.T, hostname string, fqdn *bool) string {
 }
 
 func flag(v bool) *bool { return &v }
+
+// A node name the review hides is not compared, since the refusal would then be an equality test on a
+// secret (compilation.md §6.1 item 6): an environment variable's reference holds the same text as the
+// first machine's hostname leaf, which that machine's review so redacts by value. One machine takes the
+// hostname abc from its name and the other configures ABC, one node name. Only the first machine's
+// assignment selects the reference, so each case puts the side to hide there. The value is under the
+// six bytes from which compilation refuses such a literal. The control is the same composition with a
+// value that hides neither, which is refused.
+func TestBuildReleaseHostnameClashHidden(t *testing.T) {
+	for _, c := range []struct {
+		label, secret string
+		explicitFirst bool // the first machine configures ABC and the second is named abc, else the reverse
+		refused       bool
+	}{
+		{"the filled hostname is hidden", "abc", false, false},
+		{"the explicit hostname is hidden", "ABC", true, false},
+		{"control, both hostnames are shown", "xyz", false, true},
+	} {
+		t.Run(c.label, func(t *testing.T) {
+			b := newBuildEnv(t)
+			second := b.secondMachine(constants.DefaultKubernetesVersion)
+			filled, explicit := b.machine, second
+			if c.explicitFirst {
+				filled, explicit = second, b.machine
+			}
+			b.importBase(explicit, baseWith(t, "ABC", nil))
+			mustExec(t, b.db, `UPDATE machine SET name = 'abc' WHERE id = $1`, filled)
+			v, err := provider.NewValue(provider.KindString, c.secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gen := "gen/" + b.cluster + "/" + id.New(id.Ingestion) + "/" + provider.NewValueID()
+			b.held.values[gen] = v
+			b.fragmentOf("network", "site", sanitizedSource{
+				document: "machine:\n  env:\n    BW_SHORT: !bwref app/short\n",
+				embedded: []byte("[]"),
+				refs:     map[string]ingest.Reference{"app/short": {Kind: provider.KindString, Version: 1}},
+				gens:     map[string]string{"app/short": gen},
+			})
+			u, ref := b.build()
+			if c.refused {
+				if ref == nil || ref.status != 422 || ref.code != "validation-failed" || ref.extra["rule"] != "hostname" {
+					t.Fatalf("got %+v, want 422 validation-failed with the rule hostname", ref)
+				}
+				return
+			}
+			if ref != nil {
+				t.Fatalf("refused: %v %v", ref, ref.extra)
+			}
+			got := map[string]bool{}
+			for _, m := range u.machines {
+				got[m.machine] = m.nodeName != nil
+			}
+			if len(got) != 2 || got[b.machine] || !got[second] {
+				t.Errorf("node names recorded %v, want none for %s and one for %s", got, b.machine, second)
+			}
+		})
+	}
+}
 
 // A release refuses two machines that would register one Kubernetes node name where a hostname is
 // filled from a name, `422 validation-failed` with the rule `hostname` (compilation.md §6.1 item 6,

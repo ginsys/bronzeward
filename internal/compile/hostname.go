@@ -40,13 +40,13 @@ type Hostname struct {
 // Hostname is the decision taken for this compilation (compilation.md §6 step 5a).
 func (c Compiled) Hostname() Hostname { return c.hostname }
 
-// NodeName is the Kubernetes node name the composed configuration gives its node, and whether it may
-// be compared with another machine's (compilation.md §6.1 item 6). It is not compared, and no error
-// returns, where the composition holds no hostname, where the hostname or the effective
-// registerWithFQDN value is the value of a secret reference (the compiler's own trace says which
-// leaves hold one: comparing it would make a refusal an equality test on a secret), and where the
-// derived name is empty, so two empty names never clash. It holds no configured value beyond the
-// derived name.
+// NodeName is the Kubernetes node name the composed configuration gives its node, and whether it has
+// one that no secret reference holds (compilation.md §6.1 item 6). It has none, and no error returns,
+// where the composition holds no hostname, where the hostname or the effective registerWithFQDN value
+// is the value of a secret reference (the compiler's own trace says which leaves hold one), and where
+// the derived name is empty, so two empty names never clash. It holds no configured value beyond the
+// derived name. What is compared with another machine's is RecordedNodeName, which also asks the
+// review.
 func (c Compiled) NodeName() (string, bool, error) {
 	host, fqdn, ok := nodeInputs(c.m.bytes())
 	if !ok || host == "" || c.nodeSecret {
@@ -56,11 +56,13 @@ func (c Compiled) NodeName() (string, bool, error) {
 	return node, node != "", nil
 }
 
-// RecordedNodeName is the node name a release records for this machine (persistence-api.md §9.3), and
-// whether one is recorded. It is NodeName's answer, kept only where the review shows every input to the
-// name as the literal it is: where the review is withheld in whole (redacted is nil), or redacts the
-// hostname or registerWithFQDN by value, so that the review's leaves differ from the composition's or
-// cannot be read, the record is "not compared", never more than the review shows.
+// RecordedNodeName is the node name a release records for this machine (persistence-api.md §9.3) and
+// publication compares with other machines' (compilation.md §6.1 item 6), and whether there is one. It
+// is NodeName's answer, kept only where the review shows every input to the name as the literal it is:
+// where the review is withheld in whole (redacted is nil), or redacts the hostname or registerWithFQDN
+// by value, so that the review's leaves differ from the composition's or cannot be read, the record is
+// "not compared", never more than the review shows: comparing more would make a refusal an equality
+// test on a secret.
 func (c Compiled) RecordedNodeName(redacted *string) (string, bool, error) {
 	node, known, err := c.NodeName()
 	if err != nil || !known || redacted == nil {

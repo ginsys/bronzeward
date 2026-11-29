@@ -129,10 +129,10 @@ func TestPublishBuildFaultStoredSource(t *testing.T) {
 }
 
 // Each other typed site of the build ends the job failed on its first claim. The mode text, the
-// build record of the machinery module and the node-name claim are not rows a test can edit, so
+// build record of the machinery module and a machine's records are not rows a test can edit, so
 // options.fault stands in for the site's error.
 func TestPublishBuildFaultSeamSites(t *testing.T) {
-	for _, site := range []string{"machinery", "mode", "claim", "records"} {
+	for _, site := range []string{"machinery", "mode", "records"} {
 		t.Run(site, func(t *testing.T) {
 			b := newBuildEnv(t)
 			cause := "synthetic fault at " + site
