@@ -67,8 +67,9 @@ A context with no endpoint gives a usage error, "the talosconfig names no endpoi
    button **Connect this cluster** records the cluster and each member that answered and reported a
    platform, supplies the first key and imports each of those machines into one draft.
 7. When the cluster is already recorded, the second screen says so instead, with a link to the
-   recorded cluster. The name you gave is not used: the cluster keeps its recorded name and Kubernetes
-   endpoint. The endpoint field changes nothing, but the press still needs a valid one there.
+   recorded cluster. The name you gave does not replace the recorded one: the cluster keeps its
+   recorded name and Kubernetes endpoint. The endpoint field changes nothing, but the press still needs
+   a valid one there.
    **Connect this cluster** supplies the cluster's first key again, replacing any key stored before,
    records each member not yet recorded that answered and reported a platform, and imports each machine
    into one draft; an import already in that open draft is not made again. This is how you finish a run

@@ -1779,7 +1779,7 @@ for each address of each member (`memberTimeout`). The page cuts the file to tha
 through `POST /discoveries`, and shows the Talos version, the contract and the members, with a
 name and a Kubernetes endpoint (the cluster's own where its control-plane members agree on one, else the first control-plane member's address) to confirm. Where the cluster list
 (`GET /clusters`, every page) holds the discovered Talos cluster ID, the screen says before the button that
-the cluster is already recorded, links to it under its listed name, says that the typed name is not used, that
+the cluster is already recorded, links to it under its listed name, says that the typed name does not replace the recorded one, that
 the cluster keeps its recorded name and Kubernetes endpoint, that the endpoint field changes nothing though the
 press still needs a valid one, and that the press supplies the first key again, replacing any key stored before;
 until the list is read, or where it cannot be read, it says nothing of this, and the press's own lines tell. It refuses an

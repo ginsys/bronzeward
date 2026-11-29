@@ -34,7 +34,7 @@ const plan = (clusterId: string) =>
   }) as unknown as Plan;
 
 const IS_RECORDED =
-  "This cluster is already recorded in Bronzeward: office-recorded. The name typed-name is not used: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.";
+  "This cluster is already recorded in Bronzeward: office-recorded. The name typed-name does not replace the recorded one: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.";
 const PRESS_RECORDED =
   "Pressing the button supplies the cluster's first key again, replacing any key stored before, records each member not yet recorded that answered and reported a platform, and imports each machine into one draft; an import already in that open draft is not made again.";
 const IS_NEW = "The cluster will be named typed-name in Bronzeward.";
