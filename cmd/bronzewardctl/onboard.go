@@ -469,9 +469,10 @@ func (e *env) onboardRecords(a *onboardArgs, res discover.Result, obj *onboardin
 
 // onboardFirstKey supplies the cluster's first key to the address of the first control-plane member that
 // answered, through the write of cluster first-key: sent once, the document never printed. A rerun
-// supplies it again, and where a key is stored by then, the answer says it replaced one;
+// supplies it again, and where the server reads a stored key, the answer says it replaced one;
 // --skip-first-key sends nothing. An unknown outcome stays unknown and its rerun is the same
-// command, which replaces the key if one is stored by then and supplies the first one if none is.
+// command: it replaces the key the server then reads, and where the server reads none it is a first
+// supply, which over a deleted or destroyed latest version is refused 503.
 func (e *env) onboardFirstKey(a *onboardArgs, obj *onboarding, address string, rerun func() string) error {
 	if a.skipFirstKey {
 		obj.FirstKey = onboardPart{State: obSkipped}

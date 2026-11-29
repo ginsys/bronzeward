@@ -1079,13 +1079,13 @@ there.
   transaction failed, the request does not say nothing was stored: its problem
   says the key may have been stored without its act, that it is not used until
   a supply is recorded, and that the author reads
-  `GET /clusters/{id}/talos-access` and supplies again; that retry stores the
-  next version and answers `replaced: true`, and
-  its act makes it the one in use (§6.3). **Every problem that says so carries
+  `GET /clusters/{id}/talos-access` and supplies again; where the server still
+  reads a stored key, that retry stores the next version and answers
+  `replaced: true`, and its act makes it the one in use (§6.3). **Every problem that says so carries
   `keyMayBeStored: true`** (API revision 22), whatever its status and code, and
   a client reads that member before the code: a recovery entry that commits
   during the request refuses a service token `401 unauthenticated` after the
-  write, a code otherwise answered before anything is stored. **For a service that retry is a
+  write, a code otherwise answered before anything is stored. **For a service that retry is then a
   replacement:** the key is stored, so a holder of `first-key` alone is refused
   `403` until a person or a holder of `key-replacement` supplies the key (the
   lead's choice on [ginsys/bronzeward#1223](https://github.com/ginsys/bronzeward/issues/1223),
@@ -2051,8 +2051,8 @@ Two directions, each walked in §13.2 and §13.3:
   A failed commit leaves a stored version with no `FirstKeyAct` row naming it.
   That version is inert: signing reads the exact version the cluster's latest
   act names, never "latest". It is seen as a latest version newer than the
-  latest act's `key_version`, and repaired by the next supply, which records
-  `replaced: true` and its act.
+  latest act's `key_version`, and repaired by the next supply that reads a
+  stored key, which records `replaced: true` and its act.
 - **Database commit succeeded, provider state absent.** Bronzeward's order
   (provider write, then the database commit that references it) never
   produces this. A provider restored to an older snapshot does: it lost

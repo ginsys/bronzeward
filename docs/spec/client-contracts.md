@@ -268,12 +268,13 @@ answer is an unknown outcome (exit 3): every `5xx`, a lost answer, the refusals 
 lookup (`epoch-mismatch`, a conflict that names the key's record, a reused key), which may follow the
 store, and a 4xx with any other code, such as `precondition-failed`, `scope-busy` or a code the client has
 not met. The route sends none of those today, so each reads unknown only to be safe. What a rerun under a
-new key does depends on whether a key is stored when it reads. Where one is, a person's rerun replaces it
+new key does depends on whether the server reads a stored key. Where it does, a person's rerun replaces it
 (`replaced: true`), and so does a rerun by a service holding `key-replacement`; a service holding
-`first-key` alone is refused `403`. Where none is, as after an unknown outcome that stored nothing on a
-cluster with no key, the rerun is a first supply: a person and a service holding `first-key` may make it,
-and a service holding `key-replacement` alone is refused `403`
-([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)). `unauthenticated` is on the
+`first-key` alone is refused `403`. Where it reads none, as after an unknown outcome that stored nothing
+on a cluster with no key, the rerun is a first supply: a person and a service holding `first-key` may make
+it, and a service holding `key-replacement` alone is refused `403`. A deleted or destroyed latest version
+also reads as none, and there the supply of a person or of a `first-key` service is answered `503` with
+nothing stored ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)). `unauthenticated` is on the
 list because a `401` is normally decided before anything is read. One can follow the store: `staleToken`
 refuses a service token when a recovery entry commits during the request (`lookup` in
 `internal/api/idempotency.go`). That answer, like every problem that says the key may have been stored

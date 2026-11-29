@@ -696,8 +696,8 @@ held, resumed or paused stops the command, with `import status` for it (a paused
 with `--review`; the others exit 1), and a machine with no import, or only abandoned ones, is imported.
 
 **The first key can be supplied again.** `POST /clusters/{id}/first-keys` replaces a key as it
-supplies one, so a rerun with the default flags supplies the first key again, and where a key is
-stored by then, the answer says `replaced: true` and the audit trail records the replacement
+supplies one, so a rerun with the default flags supplies the first key again, and where the server
+reads a stored key, the answer says `replaced: true` and the audit trail records the replacement
 ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)). `--skip-first-key` is an assertion by
 the operator that the cluster already holds one: the command never reads the key, so it cannot tell a
 stale key from a current one. The refusals of the route are named by rule and never quoted; a first
