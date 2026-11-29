@@ -95,14 +95,43 @@ export type Other = { readonly path: string; readonly lines: string; readonly hi
  */
 export type DocView = { readonly heading: string; readonly fields: readonly Field[]; readonly other: readonly Other[]; readonly list?: "partial" | "none"; readonly add?: AddTarget };
 
+/** A thing the view shows that a refusal can point at: a field's node, an Other settings row or a whole document. */
+export type Place = Node | Other | DocView;
+
 /**
  * The parsed view, or the first parse error: its code and line only, since the error's own message quotes the text. `listed`
  * (the editable view's) says whether the list names the node a mark path addresses, and `covered` whether that path's document is
- * one the schema places and the contract has a list for.
+ * one the schema places and the contract has a list for. `place` is what shows the node at those keys and indices of document
+ * `doc` of the stream, or nothing where the view has no place for it.
  */
 export type ConfigView =
-  | { readonly ok: true; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean }
+  | { readonly ok: true; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean; readonly place?: (doc: number, at: readonly string[]) => Place | undefined }
   | { readonly ok: false; readonly code: string; readonly line: number | undefined };
+
+// Where each Other settings row sits, as keys from its document's root. Beside the row and not in it: `Other.path` is words for a
+// person, joined with no escape, so it names no one node.
+const rowAt = new WeakMap<Other, readonly string[]>();
+
+const childOf = (node: Node, t: string): Node | undefined =>
+  node.kind === "object" ? node.fields.find((f) => f.name === t)?.node
+  : node.kind === "list" ? (/^(0|[1-9]\d*)$/.test(t) ? node.rows[Number(t)] : undefined)
+  : node.kind === "map" ? node.rows.find((r) => r.key === t)?.node
+  : undefined;
+
+// The node at `at`; else the secret node above it, which holds all under it; else the Other settings row that is or holds it; the
+// document itself for its root. A path that names none of these has no place: no neighbour and no parent stands in for it.
+function placeIn(view: DocView, at: readonly string[]): Place | undefined {
+  let node: Node | undefined;
+  let n = 0;
+  for (; n < at.length; n++) {
+    const next: Node | undefined = node === undefined ? view.fields.find((f) => f.name === at[n])?.node : childOf(node, at[n]!);
+    if (next === undefined) break;
+    node = next;
+  }
+  if (node !== undefined && (n === at.length || node.kind === "secret")) return node;
+  const row = view.other.find((o) => rowAt.get(o)?.every((t, i) => at[i] === t) === true);
+  return row ?? (at.length === 0 ? view : undefined);
+}
 
 type Sch = { readonly [k: string]: unknown };
 type Pairs = { readonly items: readonly { readonly key: unknown; readonly value: unknown }[] };
@@ -439,7 +468,9 @@ function fieldsOf(ctx: Ctx, s: Sch, node: Pairs & { readonly flow?: boolean }, p
     // A key that is not a plain string names no path: the whole map is asked then.
     // A merge key's own row is never printed (see holdsSecret).
     const hidden = key === undefined ? holdsSecret(ctx, at, node) : (ctx.edits !== undefined && key === "<<") || holdsSecret(ctx, [...at, key], pair.value);
-    sink.push(hidden ? { path: `${path}${key ?? "?"}`, lines: "", hidden: true } : { path: `${path}${key ?? "?"}`, lines: linesOf(ctx, from[0], to[1], isBlockScalar(pair.value)) });
+    const row: Other = hidden ? { path: `${path}${key ?? "?"}`, lines: "", hidden: true } : { path: `${path}${key ?? "?"}`, lines: linesOf(ctx, from[0], to[1], isBlockScalar(pair.value)) };
+    rowAt.set(row, [...at, key ?? keyText(pair.key)]);
+    sink.push(row);
   }
   return fields;
 }
@@ -476,6 +507,7 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
       }
     }
     const row: Other = holdsSecret(at, [], c) ? { path: "document", lines: "", hidden: true } : { path: "document", lines: linesOf(ctx, start, r[1]) };
+    rowAt.set(row, []);
     return { heading: `Document ${n}`, fields: [], other: [row] };
   };
   if (!isMap(c)) return whole();
@@ -511,9 +543,13 @@ export function buildConfigView(text: string, schema: FormSchema, options: { rea
   const edits = options.edits;
   const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text), edits, doc: 0 };
   const docs: DocView[] = [];
+  // A document with no content is not shown, so a document's place in the stream is not its place in `docs`.
+  const byIndex = new Map<number, DocView>();
   parsed.forEach((d, i) => {
     const v = docView({ ...ctx, doc: i }, schema, d, i + 1);
-    if (v !== undefined) docs.push(v);
+    if (v === undefined) return;
+    docs.push(v);
+    byIndex.set(i, v);
   });
   if (edits === undefined) return { ok: true, docs };
   // The kind of each document by its place in the stream, for the paths of the list before Save.
@@ -532,7 +568,11 @@ export function buildConfigView(text: string, schema: FormSchema, options: { rea
     const reach = def === undefined ? "unknown" : edits.secrets.coverage(def);
     return reach === "complete" || reach === "partial";
   };
-  return { ok: true, docs, listed, covered };
+  const place = (doc: number, at: readonly string[]): Place | undefined => {
+    const view = byIndex.get(doc);
+    return view === undefined ? undefined : placeIn(view, at);
+  };
+  return { ok: true, docs, listed, covered, place };
 }
 
 /** Why the view shows no fields: a reason of the schema reader, or that the cluster's contract could not be read. */

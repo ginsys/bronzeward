@@ -18,7 +18,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { AddControl } from "./config-add.tsx";
 import { validReference, type Edit, type Entry, type ReferenceAt, type RowChange, type Value } from "./config-edit.ts";
-import type { AddTarget, DocView, Field, Node, RowsEdit, SecretNode } from "./config-tree.ts";
+import type { AddTarget, DocView, Field, Node, Place, RowsEdit, SecretNode } from "./config-tree.ts";
 import { type Declaration, EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
 
@@ -42,7 +42,38 @@ export type Secrets = {
 export type Adds = (target: AddTarget, entry: Entry, declaration?: Declaration) => boolean;
 /** What the add control needs: where it hands the new entry, and what the form does with secrets. */
 export type Adding = { readonly add: Adds; readonly secrets: Secrets; readonly disabled: boolean };
-const Editing = createContext<{ readonly change: Change; readonly rows: RowsChange | undefined; readonly secrets: Secrets | undefined; readonly add: Adds | undefined; readonly disabled: boolean } | undefined>(undefined);
+/** The element that shows each thing of the view, by the view's own object, so that no path or name has to be in the markup. */
+export type Places = WeakMap<Place, HTMLElement>;
+const Editing = createContext<{ readonly change: Change; readonly rows: RowsChange | undefined; readonly secrets: Secrets | undefined; readonly add: Adds | undefined; readonly places: Places | undefined; readonly disabled: boolean } | undefined>(undefined);
+
+const placed = (places: Places | undefined, what: Place) => (el: HTMLElement | null) => void (el !== null && places?.set(what, el));
+
+// What takes the focus inside the row of a node, the first that is there; with none, the row itself.
+const INNER: Partial<Record<Node["kind"], readonly string[]>> = {
+  text: ["input:not(:disabled), select:not(:disabled)"],
+  secret: ['fieldset.reference input[type="text"]:not(:disabled)', '[data-testid="secret-field"]'],
+  list: ["ol"],
+  map: ["dl"],
+};
+
+/**
+ * Moves the focus to what shows `place`: a field's control, a secret field's reference name box or its block, a list's or a map's
+ * rows, else the row, group, Other settings row or document itself, which the browser then scrolls into view. It reads no value
+ * and writes none. False where nothing shown stands for the place.
+ */
+export function focusPlace(places: Places, place: Place): boolean {
+  const row = places.get(place);
+  if (row === undefined || !row.isConnected) return false;
+  const inner = "kind" in place ? (INNER[place.kind] ?? []) : [];
+  const el = inner.reduce<HTMLElement | null>((found, s) => found ?? row.querySelector<HTMLElement>(s), null) ?? row;
+  // A row or a block takes the focus only while it has it: it never joins the Tab order.
+  const added = el.matches("input, select") || el.hasAttribute("tabindex") ? ["data-place"] : ["data-place", "tabindex"];
+  el.setAttribute("data-place", "");
+  if (added.includes("tabindex")) el.setAttribute("tabindex", "-1");
+  el.addEventListener("blur", () => added.forEach((a) => el.removeAttribute(a)), { once: true });
+  el.focus();
+  return true;
+}
 
 // The add control under an object, a map or a list, where the view offers one and the form has what an add needs.
 function Add({ target, name }: { target: AddTarget | undefined; name: string }) {
@@ -250,7 +281,7 @@ function ListRows({ name, node, edit }: { name: string; node: Extract<Node, { ki
           const at = edit.starts[i]!;
           const go = (to: number, side: "up" | "down") => press(`${id}-${to}-${to === 0 && side === "up" ? "down" : to === n - 1 && side === "down" ? "up" : side}`, { kind: "move", ...edit.address, from: i, to, at });
           return (
-            <li key={i} role="group" aria-label={label}>
+            <li key={i} role="group" aria-label={label} ref={placed(ed.places, r)}>
               <RowValue id={`${id}-${i}-c`} label={`${name} ${i + 1}`} node={r} />{" "}
               <button type="button" id={`${id}-${i}-up`} aria-label={`Move up ${label}`} disabled={ed.disabled || i === 0} onClick={() => go(i - 1, "up")}>Move up</button>{" "}
               <button type="button" id={`${id}-${i}-down`} aria-label={`Move down ${label}`} disabled={ed.disabled || i === n - 1} onClick={() => go(i + 1, "down")}>Move down</button>{" "}
@@ -280,7 +311,7 @@ function MapRows({ name, node, edit }: { name: string; node: Extract<Node, { kin
       {node.rows.length === 0 && <span className="value">No rows.</span>}
       <dl className="rows" ref={box} tabIndex={-1} aria-label={name}>
         {node.rows.map((r, i) => (
-          <div key={i} role="group" aria-label={`${name} ${r.key}`}>
+          <div key={i} role="group" aria-label={`${name} ${r.key}`} ref={placed(ed.places, r.node)}>
             <dt>{r.node.kind === "text" && r.node.edit !== undefined ? <label id={`${id}-${i}-l`} htmlFor={`${id}-${i}-c`}>{r.key}</label> : r.key}</dt>
             <dd>
               {r.node.kind === "text" && r.node.edit !== undefined ? <><Control id={`${id}-${i}-c`} node={r.node} describedBy={undefined} /> <MarkButton path={r.node.mark!} describedBy={`${id}-${i}-l`} /></> : <Value node={r.node} name={`${name} ${r.key}`} />}{" "}
@@ -300,7 +331,8 @@ function MapRows({ name, node, edit }: { name: string; node: Extract<Node, { kin
 // The fields of an object inside a row, or a run of plain fields of a group: a label, its value, its help text tied to the value.
 function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }) {
   const id = useId();
-  const editing = useContext(Editing) !== undefined;
+  const ed = useContext(Editing);
+  const editing = ed !== undefined;
   return (
     <dl>
       {fields.map((f, i) => {
@@ -310,7 +342,7 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
         if (editing && f.node.kind === "text" && f.node.edit !== undefined) {
           const control = `${help}-c`;
           return (
-            <div key={i}>
+            <div key={i} ref={placed(ed.places, f.node)}>
               <dt><label id={`${help}-l`} htmlFor={control}>{f.name}</label></dt>
               <dd><Control id={control} node={f.node} describedBy={describedBy} /> <MarkButton path={f.node.mark!} describedBy={`${help}-l`} /></dd>
               {f.help !== undefined && <dd id={help} className="help">{f.help}</dd>}
@@ -318,7 +350,7 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
           );
         }
         return (
-          <div key={i}>
+          <div key={i} ref={placed(ed?.places, f.node)}>
             <dt>{f.name}</dt>
             <dd aria-describedby={describedBy}><Value node={f.node} name={f.name} /></dd>
             {f.help !== undefined && <dd id={help} className="help">{f.help}</dd>}
@@ -333,6 +365,7 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
 // control. `name` is what the group is called.
 function Group({ fields, depth, add, name }: { fields: readonly Field[]; depth: number; add: AddTarget | undefined; name: string }) {
   const id = useId();
+  const places = useContext(Editing)?.places;
   const runs: (readonly Field[] | Field)[] = [];
   for (const f of fields) {
     const last = runs[runs.length - 1];
@@ -348,7 +381,7 @@ function Group({ fields, depth, add, name }: { fields: readonly Field[]; depth: 
         const Heading = OBJECT_LEVELS[depth]!;
         const head = `${id}-${i}`;
         return (
-          <section key={i} aria-labelledby={head}>
+          <section key={i} aria-labelledby={head} ref={placed(places, f.node)}>
             <Heading id={head}>{f.name}</Heading>
             {f.help !== undefined && <p className="help" id={`${head}-help`}>{f.help}</p>}
             <Group fields={(f.node as Extract<Node, { kind: "object" }>).fields} depth={depth + 1} add={(f.node as Extract<Node, { kind: "object" }>).add} name={f.name} />
@@ -364,13 +397,13 @@ function Group({ fields, depth, add, name }: { fields: readonly Field[]; depth: 
  * The documents of a parsed view, one section each, then each one's Other settings with their raw lines. With `change` the fields
  * that carry an edit are controls (`disabled` while the page takes no edit), and an Other settings row says it is edited as text.
  */
-export function ConfigFields({ docs, label, ref, change, rows, secrets, add, disabled = false }: { docs: readonly DocView[]; label: string; ref?: Ref<HTMLDivElement>; change?: Change; rows?: RowsChange; secrets?: Secrets; add?: Adds; disabled?: boolean }) {
+export function ConfigFields({ docs, label, ref, change, rows, secrets, add, places, disabled = false }: { docs: readonly DocView[]; label: string; ref?: Ref<HTMLDivElement>; change?: Change; rows?: RowsChange; secrets?: Secrets; add?: Adds; places?: Places; disabled?: boolean }) {
   const id = useId();
   const tree = (
     <>
       {docs.length === 0 && <p>There are no settings in this text: it holds comments only, or nothing.</p>}
       {docs.map((d, i) => (
-        <section key={i} aria-labelledby={`${id}-d${i}`}>
+        <section key={i} aria-labelledby={`${id}-d${i}`} ref={placed(places, d)}>
           <h4 id={`${id}-d${i}`}>{d.heading}</h4>
           {d.list !== undefined && <p className="help">{d.list === "partial" ? PARTIAL_LIST : NO_KIND_LIST}</p>}
           <Group fields={d.fields} depth={0} add={d.add} name={`document ${i + 1}`} />
@@ -379,7 +412,7 @@ export function ConfigFields({ docs, label, ref, change, rows, secrets, add, dis
               <h5 id={`${id}-o${i}`}>Other settings</h5>
               {change !== undefined && <p className="help">These are shown as they are stored and are edited as text.</p>}
               <ul className="other">
-                {d.other.map((o, j) => <li key={j}><code>{o.path}</code>{o.hidden === true ? <p className="help">{OTHER_HIDDEN}</p> : <pre>{o.lines}</pre>}</li>)}
+                {d.other.map((o, j) => <li key={j} ref={placed(places, o)}><code>{o.path}</code>{o.hidden === true ? <p className="help">{OTHER_HIDDEN}</p> : <pre>{o.lines}</pre>}</li>)}
               </ul>
             </section>
           )}
@@ -390,7 +423,7 @@ export function ConfigFields({ docs, label, ref, change, rows, secrets, add, dis
   // `ref` is where focus lands when the fields appear in place of a button that took it away (tabIndex -1: reachable by a move, not by Tab).
   return (
     <div ref={ref} tabIndex={-1} className="config-fields" data-testid="config-fields" role="group" aria-label={label}>
-      {change === undefined ? tree : <Editing value={{ change, rows, secrets, add, disabled }}>{tree}</Editing>}
+      {change === undefined ? tree : <Editing value={{ change, rows, secrets, add, places, disabled }}>{tree}</Editing>}
     </div>
   );
 }

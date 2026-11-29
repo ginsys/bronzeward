@@ -1164,7 +1164,9 @@ describe("the fragment editor as a form", () => {
   test("Go to field adds no path or reference name to an attribute or an id", async () => {
     await refuse({ rule: "unknown-reference", reference: "reg/in-other" });
     await goToField();
-    for (const el of box.querySelectorAll("*")) {
+    expect(focused()).toBe(otherRow("machine/zzz"));
+    // The form's markup only: the references table below it has always named its controls by reference.
+    for (const el of [form()!, ...form()!.querySelectorAll("*")]) {
       for (const a of el.getAttributeNames()) expect(el.getAttribute(a), `${el.tagName} ${a}`).not.toMatch(/doc\[|machine\/|reg\//);
     }
   });

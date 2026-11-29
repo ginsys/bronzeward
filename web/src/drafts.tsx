@@ -7,7 +7,7 @@
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
-import { type Adds, type Change, ConfigFields, type RowsChange, type Secrets } from "./config-fields.tsx";
+import { type Adds, type Change, ConfigFields, focusPlace, type Places, type RowsChange, type Secrets } from "./config-fields.tsx";
 import { applyAdd, applyEdit, applyReference, applyRowChange, entryPath, leafOf } from "./config-edit.ts";
 import { EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
 import { followMarks, markPath, namesAdded, positionChanges, type Unconfirmed } from "./mark-follow.ts";
@@ -21,7 +21,7 @@ import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { IdentifierText, type Load, Ref, Scroll, short, useItem, useList, usePending, useSettled } from "./list.tsx";
 import type { Cluster } from "./machines.tsx";
-import { type EmbeddedPath, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
+import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
 import { Action, useFocusOn } from "./shell.tsx";
 import { Reach } from "./shared.tsx";
@@ -861,6 +861,7 @@ export const ADD_ALREADY_NAMED = "Not added: a mark or a declared embedded docum
 export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
 export const ROW_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at a row this change would move or renumber, and its declaration names the row by position. Edit the text and its declaration.";
 export const MARKS_UNCONFIRMED = "Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
+export const TEXT_CHANGED = "The text changed since this Save was sent, so the page cannot tell which field the refusal means. Save again.";
 
 // The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
 // `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
@@ -891,6 +892,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const marks = useRef<HTMLTextAreaElement>(null);
   // The fields' region takes the focus the text area would, where the form is shown.
   const region = useRef<HTMLDivElement>(null);
+  // What shows each thing of the fields, for Go to field.
+  const places = useRef<Places>(new WeakMap());
   // The person chose the text editor, by the switch or by typing in the text area (a text that parses while it is typed never takes
   // the text area from under the keys); and a place of the text a refusal named, to select once the text area is drawn.
   const [asText, setAsText] = useState(false);
@@ -1118,13 +1121,24 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (p === null) return;
     let spot: Spot | undefined;
     let into = text.current;
+    // A path the refusal names: a position in the text that was sent.
+    let path: string | undefined;
     if (typeof p["reference"] === "string") spot = spotOfReference(held.document, p["reference"], held.embedded);
     else if (typeof p["position"] === "number") {
       into = marks.current;
       spot = spotOfMark(sent?.text.marks ?? held.marks, held.marks, p["position"]);
-    } else if (Array.isArray(p["paths"]) && typeof p["paths"][0] === "string") spot = await spotOfPath(held.document, p["paths"][0]);
-    // The form shows no text area: the text opens, and the place is selected once it is drawn.
+    } else if (Array.isArray(p["paths"]) && typeof p["paths"][0] === "string") {
+      path = p["paths"][0];
+      spot = await spotOfPath(held.document, path);
+    }
+    // The form shows no text area: the focus goes to what shows the place. Where the form has none, the text opens, and the place
+    // is selected once it is drawn.
     if (into === null) {
+      // A path counts rows and documents, so in a changed text it can name another one: nothing moves. A reference is a name.
+      const at = path !== undefined ? pathAt(path) : spot && pathOfOffset(held.document, spot.start);
+      if (path !== undefined && at !== undefined && sent !== undefined && held.document !== sent.text.document) return setNote(TEXT_CHANGED);
+      const place = at && parsed?.state === "fields" ? parsed.place?.(at.doc, at.tokens) : undefined;
+      if (place !== undefined && focusPlace(places.current, place)) return setNote();
       setAsText(true);
       return setGo(selection(spot));
     }
@@ -1179,7 +1193,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {form ? (
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
-          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} disabled={!editable} />
+          <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} places={places.current} disabled={!editable} />
         </>
       ) : (
         <>
