@@ -67,7 +67,15 @@ Steps:
    to open it.
 2. In the draft's **Entries** panel press **Open** on an entry's row to edit it, or press **Add fragment**
    in the panel's title bar. The editor opens in a panel directly under **Entries**.
-3. Edit the document in the fragment editor. Press **Save** (needs `author`). **Revert to base**
+3. Edit the document in the fragment editor. Where the cluster's Talos version has a schema, it opens
+   as fields: a labelled control for each setting the fragment already sets (a text box, a
+   whole-number box, a checkbox or a list of allowed values), with Talos's description under it. Press
+   **Edit as text** to edit the text itself and **Edit as fields** to come back; what you typed stays
+   either way. A list, a map, a setting the schema does not describe and a reference show as they are
+   stored under **Other settings**, or as the reference name, and are edited as text. The form cannot
+   tell which fields hold a secret: put a secret in as a reference, in the text editor. Where
+   there is no schema, or the text does not parse, the text shows with one sentence that says why.
+   Press **Save** (needs `author`). **Revert to base**
    restores the base text of the entry, and **Remove** records a proposed removal of the entry in
    the draft. The entry stays in the draft, and publishing the draft clears the entry's current
    revision, while a release that used it still names it.

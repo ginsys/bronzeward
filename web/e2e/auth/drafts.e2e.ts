@@ -138,9 +138,15 @@ async function putDocument(name: string) {
 
 // Whether the editor holds a document, read in the page; its text stays there. No case reads the
 // text of an element that holds a textarea: React keeps a controlled textarea's text in its DOM.
+// The editor opens an entry as fields where the cluster has a Talos schema (ginsys/bronzeward#1271), and these cases are about the text:
+// it presses Edit as text once the fields show, and answers only when the editor holds the text by its own choice ("Edit as fields"
+// is offered) or has no form to offer (the sentence says why), so a text area seen while the schema is read is never taken for it.
 const loaded = (b: B = browser) => b.waitUntil(() => b.execute(() => {
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>("main section button")];
+  buttons.find((x) => x.textContent === "Edit as text")?.click();
+  const settled = buttons.some((x) => x.textContent === "Edit as fields") || document.querySelector('main section [data-testid="no-form"]') !== null;
   const area = [...document.querySelectorAll("main section label")].find((l) => l.firstChild?.textContent?.startsWith("Document"))?.querySelector("textarea");
-  return (area?.value.length ?? 0) > 0;
+  return settled && (area?.value.length ?? 0) > 0;
 }), { timeout: 20_000, timeoutMsg: "the editor did not load the entry's revision" });
 
 // Whether the editor's document holds the synthetic node label `example.test/<label>`, read in

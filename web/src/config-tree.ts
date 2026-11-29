@@ -11,12 +11,16 @@
 //
 // No secret list exists here: a value nobody marked is shown as text like any other (the notice above the view says so).
 
-import { isAlias, isMap, isScalar, isSeq, Parser, parseAllDocuments, type Document } from "yaml";
+import { isAlias, isMap, isScalar, isSeq, Parser, parseAllDocuments, type Document, type Scalar } from "yaml";
+import { encodeScalar, styleOf, type Edit, type EditKind, type Value } from "./config-edit.ts";
 import { legacyDef, noFormReasons, placeDocument, type FormSchema, type NoFormReason } from "./talos-schema.ts";
 
-/** What a field holds: text, a reference name, an object, a list of rows or a map of key and value rows. */
+/**
+ * What a field holds: text, a reference name, an object, a list of rows or a map of key and value rows. A text node of an editable
+ * view (`edits`, below) also carries `edit`, which says where it sits in the stored text and how it is spelled.
+ */
 export type Node =
-  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "text"; readonly text: string; readonly edit?: Edit }
   | { readonly kind: "ref"; readonly name: string }
   | { readonly kind: "object"; readonly fields: readonly Field[] }
   | { readonly kind: "list"; readonly rows: readonly Node[] }
@@ -45,7 +49,9 @@ const MAX_DEPTH = 16;
 const REF = "!bwref";
 
 // `comments` are the start and end offsets of every comment of the text, in order: the raw rows leave them out.
-type Ctx = { readonly text: string; readonly defs: Sch; readonly comments: readonly (readonly [number, number])[] };
+// `edits`: the view is the one the form edits (ginsys/bronzeward#1271). A single field is then a field only where an edit can
+// replace it in place (see `config-edit.ts`), and a list or a map is not a field: both stay Other settings rows of raw lines.
+type Ctx = { readonly text: string; readonly defs: Sch; readonly comments: readonly (readonly [number, number])[]; readonly edits: boolean };
 
 // Where the comments of the text are, from the parser's own tokens, so a `#` inside a quoted value, a plain value or a block
 // scalar is never taken for one.
@@ -118,7 +124,22 @@ const keyOf = (k: unknown): string | undefined => (isScalar(k) && typeof k.value
 
 const hasProperties = (s: Sch | undefined): s is Sch => s !== undefined && isObj(s["properties"]) && Object.keys(s["properties"]).length > 0;
 
-function scalar(s: Sch, node: unknown): Node | null {
+// The edit of a scalar the form may change, or undefined: its spelling must be the one an edit writes for its value, so that an edit
+// and its undo return the original bytes (config-edit.ts).
+function editOf(ctx: Ctx, s: Sch, node: Scalar): Edit | undefined {
+  const r = spanOf(node);
+  const style = styleOf(node.type);
+  const v: unknown = node.value;
+  if (r === undefined || style === undefined) return undefined;
+  const kind: EditKind | undefined = typeof v === "string" ? "string" : typeof v === "number" ? "integer" : typeof v === "boolean" ? "boolean" : undefined;
+  if (kind === undefined) return undefined;
+  const source = ctx.text.slice(r[0], r[1]);
+  if (encodeScalar(v as Value, kind, style) !== source) return undefined;
+  const choices = Array.isArray(s["enum"]) ? (s["enum"] as Value[]).filter((c) => typeof c === typeof v) : undefined;
+  return { range: r, source, kind, style, ...(choices !== undefined && { choices }) };
+}
+
+function scalar(ctx: Ctx, s: Sch, node: unknown): Node | null {
   if (!isScalar(node)) return null;
   const v = node.value;
   const type = s["type"];
@@ -127,7 +148,12 @@ function scalar(s: Sch, node: unknown): Node | null {
     : type === "integer" ? typeof v === "number" && Number.isInteger(v)
     : type === "boolean" ? typeof v === "boolean"
     : type === undefined && Array.isArray(s["enum"]) && (typeof v === "string" || typeof v === "number" || typeof v === "boolean");
-  return fits && (!Array.isArray(s["enum"]) || s["enum"].includes(v)) ? { kind: "text", text: String(v) } : null;
+  if (!fits || (Array.isArray(s["enum"]) && !s["enum"].includes(v))) return null;
+  if (!ctx.edits) return { kind: "text", text: String(v) };
+  // A setting the schema allows one value for (`version`, `apiVersion`, `kind`) names what the document is: shown, never changed.
+  if (Array.isArray(s["enum"]) && s["enum"].length <= 1) return { kind: "text", text: String(v) };
+  const edit = editOf(ctx, s, node);
+  return edit === undefined ? null : { kind: "text", text: String(v), edit };
 }
 
 // The node a schema places at a YAML node, or null where the view cannot show it as a field. A list or map shows
@@ -151,7 +177,7 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number): Node | null
   }
   switch (s["type"]) {
     case "array": {
-      if (!isSeq(node)) return null;
+      if (ctx.edits || !isSeq(node)) return null;
       const rows: Node[] = [];
       for (const item of node.items) {
         const got = walk(ctx, s["items"], item, depth + 1);
@@ -167,7 +193,7 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number): Node | null
         return fields === null ? null : { kind: "object", fields };
       }
       const values = isObj(s["additionalProperties"]) ? s["additionalProperties"] : isObj(s["patternProperties"]) ? Object.values(s["patternProperties"])[0] : undefined;
-      if (values === undefined) return null;
+      if (values === undefined || ctx.edits) return null;
       const rows: { key: string; node: Node }[] = [];
       for (const pair of node.items) {
         const key = keyOf(pair.key);
@@ -179,7 +205,7 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number): Node | null
       return { kind: "map", rows };
     }
     default:
-      return scalar(s, node);
+      return scalar(ctx, s, node);
   }
 }
 
@@ -275,13 +301,13 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
  * The text as fields, or its first parse error. `schema` is the schema of the cluster's contract (`schemaFor`). A
  * stream is a list of documents, each placed by its own `apiVersion` and `kind`.
  */
-export function buildConfigView(text: string, schema: FormSchema): ConfigView {
+export function buildConfigView(text: string, schema: FormSchema, options: { readonly edits?: boolean } = {}): ConfigView {
   const parsed = parseAllDocuments(text);
   for (const d of parsed) {
     const e = d.errors[0];
     if (e !== undefined) return { ok: false, code: e.code, line: e.linePos?.[0].line };
   }
-  const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text) };
+  const ctx: Ctx = { text, defs: schema.schema.$defs as unknown as Sch, comments: commentSpans(text), edits: options.edits === true };
   const docs: DocView[] = [];
   parsed.forEach((d, i) => {
     const v = docView(ctx, schema, d, i + 1);

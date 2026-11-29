@@ -312,9 +312,14 @@ describe("the import wizard, the protected review and the conflict view, by keyb
       return { id: d.id, name, etag: f.etag };
     }
     const pane = () => $('main section[aria-label^="Fragment"]');
+    // The editor opens an entry as fields where the cluster has a Talos schema (ginsys/bronzeward#1271): this presses Edit as text,
+    // and answers only when the editor holds the text by its own choice or has no form to offer.
     const loaded = () => browser.waitUntil(() => browser.execute(() => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>("main section button")];
+      buttons.find((x) => x.textContent === "Edit as text")?.click();
+      const settled = buttons.some((x) => x.textContent === "Edit as fields") || document.querySelector('main section [data-testid="no-form"]') !== null;
       const area = [...document.querySelectorAll("main section label")].find((l) => l.firstChild?.textContent?.startsWith("Document"))?.querySelector("textarea");
-      return (area?.value.length ?? 0) > 0;
+      return settled && (area?.value.length ?? 0) > 0;
     }), { timeout: 20_000, timeoutMsg: "the editor did not load the entry's revision" });
     // An edit with no value in it, made in the page so the document stays there: a node label next to the tier label.
     const edit = async () => {
