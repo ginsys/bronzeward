@@ -147,9 +147,9 @@ The September review then narrowed first delivery to existing-cluster configurat
 | Secret backend | OpenBao KV v2 and Transit for the PoC (§7.7); local age-backed store not selected; SOPS/age import/export only; provider-neutral references | Decided for the PoC |
 | Talos service credentials | Bronzeward holds each cluster's Talos `os` CA key, supplied through a first key (a control plane configuration, an endpoint with a secrets bundle, or a talosconfig), and signs short-lived admin certificates per use (§13.2); reverses the operator-written talosconfig of 21 October 2026 | Decided |
 | Secret authoring | Automatic Talos bundle extraction; operator marking for other secrets; whole-value structural references | Decided; specified for the PoC, pending owner review ([compilation contract §16](../spec/compilation.md#16-choices-for-owner-review)): an explicit `!bwref` tag resolved before composition ([§5–§6](../spec/compilation.md#5-reference-grammar-and-declaration)) |
-| Approval | Trusted controller enforces immutable approved plans; PoC: one approval per plan, adoption baselines included; self-approval allowed and recorded; revocation by any `approver` or `recovery-admin`, effective against every attempt not yet recorded (§13.7) | Boundary decided; decided for the PoC |
-| Identity and roles | PoC: OIDC for humans, with roles from identity-provider group claims; hashed Bronzeward-issued bearer tokens for automation, issued with a server-side tool; `viewer`, `author`, `publisher`, `approver` and `recovery-admin`, granted installation-wide; automation never `approver` or `recovery-admin` (§13.7); API automation permissions and standing approval rules decided 26, 27 and 29 November 2026; the permission mechanism, the inventory routes, the two key rights and the token renewal are built, the standing rules are not (§13.9) | Decided for the PoC |
-| Direct operator Talos access | Operators keep their own talosconfigs; an SSO certificate companion is deferred and is never application authentication (§13.8) | Decided |
+| Approval | Trusted controller enforces immutable approved plans; PoC: one approval per plan, adoption baselines included; self-approval allowed and recorded; revocation by any `approver` or `recovery-admin`, effective against every attempt not yet recorded (§13.7); decided 29 November 2026, not built: approving separate from applying, one approval for one cluster, a set or all, and a queue per cluster (§12.7) | Boundary decided; decided for the PoC |
+| Identity and roles | PoC: OIDC for humans, with roles from identity-provider group claims; hashed Bronzeward-issued bearer tokens for automation, issued with a server-side tool; `viewer`, `author`, `publisher`, `approver` and `recovery-admin`, granted installation-wide; automation never `approver` or `recovery-admin` (§13.7); API automation permissions and standing approval rules decided 26, 27 and 29 November 2026; the permission mechanism, the inventory routes, the two key rights and the token renewal are built, the standing rules are not (§13.9); decided 29 November 2026, not built: a ladder of five roles, `viewer`, `author`, `publisher`, `warden` and `admin`, replaces these roles (§13.7) | Decided for the PoC |
+| Direct operator Talos access | Operators keep their own talosconfigs; an SSO certificate companion is deferred and is never application authentication; decided 29 November 2026, not built: Bronzeward also hands an admin talosconfig and a kubeconfig to a cluster's `warden` or an `admin` (§13.8) | Decided |
 | Recovery | Evidence-based interrupted-operation handling; explicit recovery mode after restoration | Decided |
 | Retention and alerts | PoC removes no provider object (and, derived, no release, artifact or source record); recovery window is the operator's backup retention; persistent-unknown alert after 15 minutes; manual unseal (§7.8) | Decided for the PoC |
 | First milestone | Configuration control on an existing cluster | Decided |
@@ -619,7 +619,7 @@ Cluster creation is a Talos-specific operation over already-available machines:
 >
 > **5.** Target one control plane for the one-time Talos bootstrap intent; other control planes join afterwards. Journal intent and verify completion. An ambiguous response must not trigger a blind replay (§12.5). [T11]
 >
-> **6.** Wait for the Kubernetes API endpoint, retrieve/store kubeconfig material and run health checks.
+> **6.** Wait for the Kubernetes API endpoint, retrieve/store kubeconfig material and run health checks. A person gets Talos and Kubernetes access to the cluster by the handout of §13.8, decided on 29 November 2026 and not built; the kubeconfig kept for these health checks is separate from it (*derived*).
 >
 > **7.** Mark the cluster available only after control-plane, etcd and Node readiness criteria pass.
 
@@ -906,6 +906,27 @@ Revocation before that commitment prevents a new authorized dispatch. Revocation
 
 Direct emergency Talos access remains independent of this application policy and is handled as observed drift afterward.
 
+**Decision: approving is separate from applying** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, not built). What is built is unchanged: one approval covers one plan of one cluster, and the controller then dispatches the approved plan (§13.7). The owner: "does it make sense to split "approving" and "applying"? I think it does." (15:53 CET).
+
+- One approval may cover one cluster, a chosen set of clusters or all of them (16:04 CET: "all or a set or just 1 cluster").
+- An approved change waits in a queue for each cluster: apply now, apply in a time window, or roll out on its own in a window.
+- A `warden` (§13.7, rework) approves, and starts an apply or sets its window. Applying needs no role of its own (15:53 CET: "does not necessiate a separate role").
+- Later: approve specific changes and apply them in time windows without a person, building on the standing rules of §13.9.
+
+It reverses two things: "one apply, one cluster", as far as one approval covers one cluster ([persistence and API §3.1.1](../spec/persistence-api.md#311-shared-fragments-and-profiles-the-library-scope), choice §17.28), and an approval by itself being enough for the controller to send (§13.7 scenarios).
+
+| Question | Chosen (owner decision) | Not chosen | Why |
+|---|---|---|---|
+| Approving and applying | Two acts, with a queue per cluster between them | One act, as built | The owner: "depending on cluster, an apply might be done on specific times, or might be apporoved to auto reollout in a certain time window" |
+| Who applies | The role that approves | A separate role for applying | The owner: "does not necessiate a separate role" |
+
+**Not decided:** whether the approval of a queued apply expires, and when (raised, not decided). **Open, *derived*** (the recorder's, not raised with or not answered by the owner):
+
+- Whether a draft, a release and a plan still cover one cluster, and what an approval of several clusters names. A shared library revision was proposed in the session, and the owner did not answer.
+- How the queue meets standing approval rules (§13.9) and "one approval per plan" (§13.7 item 3).
+
+*Derived:* the paragraphs above on a bound plan hold for a queued apply too, so a bound input that changes while it waits needs re-evaluation and, where the approved scope changes, a new approval. The decision names no dispatch by a person, so the recorder reads dispatch as staying the controller's.
+
 ## 13. Security model
 
 ### 13.1 Trust boundaries
@@ -994,6 +1015,8 @@ Application audit events explain the human and application intent: draft changed
 ### 13.7 PoC identity and approval policy
 
 **Decision** (owner, 25 September 2026, [identity and approval policy](https://github.com/ginsys/bronzeward/issues/14); follow-up decisions on the same issue that day settled plan creation, role administration, revocation after the commitment, grant scope, the approval-count rationale and the remaining PoC acts). For the configuration-control PoC (§18.2):
+
+The roles and rules below are the PoC policy in force. A rework of the roles and rights, decided on 29 November 2026 and not built, closes this section.
 
 Items labelled *derived* are the recorder's inferences, not the owner's decision, and remain for the owner to review.
 
@@ -1120,11 +1143,54 @@ Items labelled *derived* are the recorder's inferences, not the owner's decision
   - The two self-approval edge cases in item 3: persistence and API contracts (#18) and execution and recovery contracts (#19).
 - Settled since, on [#20](https://github.com/ginsys/bronzeward/issues/20): the privileged ingestion that feeds an adoption (§9.1, Appendix B AdoptCluster) is a human `author`'s, and automation does not ingest ([persistence and API contracts](../spec/persistence-api.md) choice §17.22). Its mechanics belong to the [secret ingress and compilation contracts](https://github.com/ginsys/bronzeward/issues/17). For the PoC, losing a role, rather than an identity revocation, does not invalidate approvals given under it; the operator revokes the approval or the identity instead (persistence and API contracts choice §17.23).
 
+**Rework of roles and rights** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, not built). Asked for with "we need to rethink all roles and rights, and settle this better" (15:42 CET); the ladder was approved at 16:13 CET: "1 ladder approved". Until it is built, the five roles above are what Bronzeward enforces. Each role of the ladder includes every role below it:
+
+| Role | Adds | Automation may hold it |
+|---|---|---|
+| `viewer` | Read, never a secret | Yes |
+| `author` | Edit drafts; freeze a machine | Yes |
+| `publisher` | Publish; create plans; cancel its own | Yes |
+| `warden` | Approve for one cluster, a set or all (§12.7); start an apply or set its window; write standing rules (§13.9); revoke an approval; cancel any plan; lift a freeze; inventory and discovery; import a machine's configuration; supply or replace a cluster's key; receive an admin talosconfig, people only (§13.8). Later: admit machines in maintenance mode and create clusters | No; it may hold the permissions `inventory`, `first-key` and `key-replacement` (§13.9) |
+| `admin` | Installation-wide: the recovery acts and identity revocation. Later: projects and grants inside Bronzeward | No |
+
+- `warden` replaces `approver`, and `recovery-admin` folds into `admin`.
+- No role is given automatically, on an import included, and only a `warden` imports (15:38 CET: "if we don't update that role automatically, but do define the role, and say only clusteradmin can import servers?"; `clusteradmin` became `warden`, 16:04 CET: "warden is very fitting").
+- Scope is to be designed first and built when the owner schedules it: installation, organisation or tenant, an optional project, cluster. The owner, 16:13 CET: "Design it fist, then we see when to implement it; note: first design idea: a new tenant would not need a fir4st default project, as on org level you can also manage clusters etc. one can later define a project and assign rights on what exists, and add other projects with other rights iof needed".
+
+What it reverses, once built:
+
+| Built | Under the rework |
+|---|---|
+| Roles are separate grants and are not ordered (item 2, *derived* there) | Each role includes the roles below it |
+| An identity may publish without being able to edit drafts (item 2, `publisher`) | `publisher` includes `author` |
+| `approver`, and a separate `recovery-admin` that carries no approval (items 2 and 5, and "Recovery authority" below the scenarios) | `warden`; recovery and identity revocation are `admin`'s, and `admin` includes `warden` |
+| Grants are installation-wide (item 2, "Grant scope") | Scoped grants, once designed and built |
+| An `author` supplies and replaces a cluster's key (18 November 2026, §13.2) | A `warden`; automation keeps the two key permissions |
+| An `author` records inventory and runs discovery (§13.9) | A `warden`; automation keeps the `inventory` permission |
+| A human `author` imports a machine's configuration ("Settled since" above; persistence and API choice §17.22) | A `warden`, so still a person |
+
+| Question | Chosen (owner decision) | Not chosen | Why (the owner's words are quoted; the rest is *derived* from the session) |
+|---|---|---|---|
+| Name of the approving role | `warden` | `cluster-admin`, `maintainer`, `operator` | The owner: "warden is very fitting". `operator` already means any person running Bronzeward |
+| Authoring and publishing | Two roles, `publisher` including `author` | One merged `author` role | The owner: "do not Merge author and publisher; alternative idea: publisher also has author rights?" |
+| Recovery authority | Folded into `admin` | A separate installation-wide role beside `admin` | Recovery is installation-wide, as `admin` is |
+| Role on import | None given automatically | The importer becomes the cluster's administrator automatically | An automatic grant needs grants stored inside Bronzeward |
+| Projects | Designed first | One default project built now | A column and checks would do nothing until a second project exists |
+
+**Not decided:**
+
+- Whether grants stay identity-provider groups mapped in the deployment configuration, with a scope added: proposed in the session, not objected to, not decided.
+- Grants inside Bronzeward: later or not at all.
+- Whether and when the approval of a queued apply expires (§12.7).
+- When any of this is built.
+
+**Open, *derived*:** which role, if any, a service identity needs beside a permission once those acts are the `warden`'s; today a route that names a permission admits a service only where it also holds one of the route's roles (§13.9). Open points on the queue are in §12.7, and on the access handout in §13.8. Nothing here is built or tested.
+
 ### 13.8 Direct operator Talos access
 
-**Decision** (owner, 21 October 2026, [direct Talos SSO decision](https://github.com/ginsys/bronzeward/issues/265)): operators keep the talosconfigs they hold today. Bronzeward does not recommend or support an SSO companion that issues Talos client certificates to operators; both companion options below are deferred, not rejected. Such a companion is never Bronzeward application authentication.
+**Decision** (owner, 21 October 2026, [direct Talos SSO decision](https://github.com/ginsys/bronzeward/issues/265)): operators keep the talosconfigs they hold today. Bronzeward does not recommend or support an SSO companion that issues Talos client certificates to operators; both companion options below are deferred, not rejected. Such a companion is never Bronzeward application authentication. A decision of 29 November 2026, at the end of this section and not built, amends this one for the handout it describes.
 
-The rest of this section is *derived*, as in §13.7: the recorder's statement of scope and supported uses, the rationale of the recommendation the owner accepted as presented, a summary of the investigation and the conditions for reconsideration. It is not the owner's words.
+The rest of this section, up to that decision, is *derived*, as in §13.7: the recorder's statement of scope and supported uses, the rationale of the recommendation the owner accepted as presented, a summary of the investigation and the conditions for reconsideration. It is not the owner's words.
 
 Distribution, custody and rotation of the operator-held talosconfig copies stay operational duties outside Bronzeward. The provider-held CA key the signer signs the executor's certificates from (§13.2) and the independent emergency credentials of §13.5 are unchanged by it. Direct operator access is optional: neither operator talosconfigs nor a reconsidered companion is a prerequisite for CLI or web login or workflows.
 
@@ -1155,6 +1221,31 @@ Alternatives considered: a reader-first companion with an operator-run identity 
 
 Reconsideration needs a stated direct-access use case the current model cannot serve. It must define a revocation bound with compensating controls, reader/administrator separation, workstation custody, audit attribution, issuer availability, and emergency access independent of the issuer. Certificate expiry alone is never treated as ending a connection or an administrator's authority.
 
+**Decision: handing out a cluster's access** (owner, 29 November 2026, [cluster access decision](https://github.com/ginsys/bronzeward/issues/1289); decided, not built). It amends the decision of 21 October 2026 for this handout only. The owner, 14:23 CET: "A later, B now, but not one time. bw always keeps the CA keys, the "secrets.yaml content", and can always help reconstructing. whjat never m,ay happen: loosing full access to a cluster".
+
+- Bronzeward keeps every cluster's full secrets and can hand out an admin talosconfig, and a kubeconfig, at any time, for a created and an imported cluster alike. Each handout is recorded in the audit trail.
+- A person who is `warden` of the cluster, or an `admin` (§13.7, rework), may ask (14:26 CET: "A person with recovery-admin obviosuly, butalso any one who is admin of a cluster"). The built names are `approver` and `recovery-admin`, and built grants are installation-wide, so a `warden` of one cluster needs scoped grants (*derived*).
+- No automation token receives a talosconfig: automation gets access through a person, outside Bronzeward (16:20 CET: "2 as described: NO").
+- The talosconfig carries the Talos admin role only (16:26 CET).
+- The SSO companion stays deferred.
+
+| Question | Chosen (owner decision) | Not chosen | Why (the owner's words are quoted; the rest is *derived* from the session) |
+|---|---|---|---|
+| When | At any time | Once, to the person who creates the cluster | The owner: full access to a cluster may never be lost |
+| Who may ask | A `warden` of the cluster, or an `admin` | `recovery-admin` alone; `approver` as built, installation-wide; any `author` | The owner names the recovery role and whoever administers the cluster |
+| Automation | Through a person | A permission that lets a token fetch the talosconfig | A stolen token would give full control of every cluster it covers, and an `os:admin` certificate's lifetime does not bound it (§13.2) |
+| Talos role | Admin only | Also a reader talosconfig for `viewer` | Admin is what never losing access needs; a reader certificate would give `viewer` direct access to machines, which no role has |
+| Kubernetes access | Bronzeward can hand out a kubeconfig too | The person derives one with `talosctl kubeconfig`, which no test here has run on a cluster Bronzeward created | One step less for the person, at the price of a second powerful credential to audit |
+
+**Future ideas, not decided:** signing on request per person, possibly with a narrower role than `os:admin`, with "bring your own key" as a variant; a talosconfig with limited rights; a talosconfig that points at Bronzeward as a proxy to Talos, short-lived and with a revocation list, as Sidero Omni does.
+
+**Open, *derived*:**
+
+- Which secrets the two handouts need, and how Bronzeward comes to hold them for every cluster. A first key leaves only the Talos `os` CA key held (§13.2); other secrets arrive through ingestion (§9.1). No kubeconfig handout is shown to be possible for every cluster.
+- The lifetime of a handed-out certificate. A short one does not bound an administrator (§13.2).
+
+*Derived:* no route hands a Talos or Kubernetes credential to a person today. Once handed out, a credential is used directly against the cluster: Bronzeward would record the handout, but not authorize, fence or attribute the use, and a configuration change made with it would appear as drift, as for the operator-held copies above.
+
 ### 13.9 API automation without a person at each step
 
 **Decision** (owner, 26 and 27 November 2026, [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209), and for the standing rules' contract 29 November 2026, [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225); the owner's words and times are on those issues): an automation that drives Bronzeward through its API may do the work of onboarding and routine change without a person at each step, inside limits a person set in advance. **Of this section only the permission mechanism, the inventory routes, the two key rights and the token renewal are built** (see "Decided, not built" below); the rest is decided and not built. The persistence and API contract describes what the server does today; its [section 10.3.1](../spec/persistence-api.md#1031-automation-permissions-and-standing-rules-decided-not-built) states what is decided on top of it, and each build item changes the contract's tables in the change that builds it.
@@ -1181,7 +1272,7 @@ Reconsideration needs a stated direct-access use case the current model cannot s
 - **Sends.** A standing rule that approves a send cannot be enabled until a worker restriction is built and tested: the plan's machine must be a worker. The restriction binds rule approvals only; a person's approval is unchanged ([persistence and API §10.3.3](../spec/persistence-api.md#1033-standing-approval-rules-decided-not-built)). A text search of the API code found no check of a machine's role where a plan is created or sent (the role is read from the import base for display only), and no test was run, so the code is not assumed to exclude control planes.
 - **Tokens.** A renewal replaces the caller's own token with one that holds the same roles and permissions and no others and lives as long as the one it replaces, and a token that authentication refuses (revoked, or from an earlier recovery epoch), or that an operator replaced or revoked after the request authenticated, cannot renew. Issuing and revoking stay outside the API.
 
-**Roles.** The five roles of §13.7 and their rows are unchanged. Automation may still hold `viewer`, `author` and `publisher`, and never `approver` or `recovery-admin`. What changes is that automation may also hold permissions, which are not roles and which no role grants. The server holds and checks them today (a service needs a role of the route and the permission, a human the role only), and the token tool grants them; the five inventory routes name `inventory`, and the first-key supply and the talos-access read name the two key permissions, of which a service needs one.
+**Roles.** The five roles of §13.7 and their rows are unchanged. Automation may still hold `viewer`, `author` and `publisher`, and never `approver` or `recovery-admin`. What changes is that automation may also hold permissions, which are not roles and which no role grants. The server holds and checks them today (a service needs a role of the route and the permission, a human the role only), and the token tool grants them; the five inventory routes name `inventory`, and the first-key supply and the talos-access read name the two key permissions, of which a service needs one. The rework of 29 November 2026 (§13.7), decided and not built, replaces these roles: a `warden` then writes standing rules, and automation, never a `warden`, may still hold the three permissions. Until it is built, `approver` is the role this section names.
 
 **Built.** The permission mechanism: the three permissions `inventory`, `first-key` and `key-replacement` on a token, granted by the token tool and checked beside a route's roles. The inventory routes (API revision 21): `POST /discoveries`, `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints` and `POST /machines/{id}/names` name `inventory` beside `author`. The key rights (API revision 22): `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` ([persistence and API §3.4](../spec/persistence-api.md#34-first-keys-and-the-talos-signer)). The list of what stays with a person is in the [operator client words](../operator/clients/terms.md). Token renewal: `POST /identity/token-renewals` ([persistence and API §10.3.1](../spec/persistence-api.md#1031-automation-permissions-and-standing-rules-decided-not-built)).
 
