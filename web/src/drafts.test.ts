@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { components } from "./api/v1";
-import { change, type Clash, createdId, WriteResult, declaredOf, DiscardRefused, EDITOR_FIRST, NOT_DISCARDED, showTheirChange, doneOnce, type Editor, type EditorEvent, editor, EMPTY, FRESH, FragmentPane, forgetETag, type Held, holdsUnsaved, inUse, keepETag, keepOnDone, keptETag, LAYERS, lastGood, markLine, mayDrop, mayRevert, maySend, NOT_RENDERED, NOT_REVERTED, NOT_SENT_CONFLICT, NOT_SENT_UNREAD, NOT_SENT_UNSHOWN, paneEntry, rows, selection, sendRefusal, settledFragment, spotOfMark, staleRead, unread, watchWrites, where } from "./drafts.tsx";
+import { change, type Clash, createdId, WriteResult, declaredOf, DiscardRefused, EDITOR_FIRST, NOT_DISCARDED, showTheirChange, doneOnce, type Editor, type EditorEvent, editor, EMPTY, FRESH, FragmentPane, forgetETag, type Held, holdsUnsaved, inUse, keepETag, keepOnDone, keptETag, LAYERS, lastGood, markLine, mayDrop, mayRevert, maySend, NOT_RENDERED, NOT_REVERTED, NOT_SENT_CONFLICT, NOT_SENT_UNREAD, NOT_SENT_UNSHOWN, paneEntry, releasedSent, rows, selection, sendRefusal, settledFragment, spotOfMark, staleRead, unread, watchWrites, where } from "./drafts.tsx";
 import { leaving, signingOut, startsNew, unsaved, WritesProvider } from "./forms.tsx";
 import { type Load, type Reads, ReadsProvider } from "./list.tsx";
 import { references, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
@@ -419,12 +419,16 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   const awaiting = (h: Held, revision = 8): Clash => ({ mine: h, phase: "asked", revision, awaits: true });
   const theirs = (h: Held, revision = 8): Clash => ({ mine: h, phase: "theirs", revision });
   const sentOf = (text: Held, whileTheirs = false) => ({ text, whileTheirs });
+  // What stays of it once the write's answer is applied (ginsys/bronzeward#1247): its marks, and `changed` where the
+  // document differs since.
+  const answered = (text: Held, whileTheirs = false) => ({ marks: text.marks, whileTheirs });
+  const differing = (text: Held, whileTheirs = false) => ({ ...answered(text, whileTheirs), changed: true as const });
   const typed = (c: Clash): Clash => ({ ...c, typed: true });
   const table: [string, Editor, EditorEvent, Editor][] = [
     ["typing without a conflict changes only the text", { held: A, saved: A }, { kind: "type", held: M }, { held: M, saved: A }],
     ["a 412 opens a conflict holding the editor's text", { held: M, saved: A }, { kind: "refused" }, { held: M, saved: A, conflict: refused(M) }],
     ["a second 412 before their text shows keeps the open conflict", { held: M, saved: A, conflict: refused(M, 7) }, { kind: "refused" }, { held: M, saved: A, conflict: refused(M, 7) }],
-    ["H6: a 412 once their text shows opens a new conflict holding the editor's text, not the older one", { held: T2, saved: T, conflict: theirs(M), sent: sentOf(T2, true) }, { kind: "refused" }, { held: T2, saved: T, conflict: refused(T2), sent: sentOf(T2, true) }],
+    ["H6: a 412 once their text shows opens a new conflict holding the editor's text, not the older one", { held: T2, saved: T, conflict: theirs(M), sent: sentOf(T2, true) }, { kind: "refused" }, { held: T2, saved: T, conflict: refused(T2), sent: answered(T2, true) }],
     ["the 412's own draft read records the revision refused at", { held: M, saved: A, conflict: refused(M) }, { kind: "at", revision: 7 }, { held: M, saved: A, conflict: refused(M, 7) }],
     ["a later draft read keeps the revision refused at", { held: M, saved: A, conflict: refused(M, 7) }, { kind: "at", revision: 8 }, { held: M, saved: A, conflict: refused(M, 7) }],
     ["R2-F2: text typed after the 412 is the operator's text", { held: M, saved: A, conflict: refused(M, 7) }, { kind: "type", held: M2 }, { held: M2, saved: A, conflict: refused(M2, 7) }],
@@ -451,9 +455,9 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     ["#551 local review: after the pane's own done Remove, nothing typed since, another author's newer text shows and the operator's text stays aside", { held: T, saved: EMPTY, conflict: theirs(M) }, { kind: "read", text: T2, since: 0, revision: 10 }, { held: T2, saved: T2, conflict: theirs(M, 10) }],
     ["#551 item 2: the read of the pane's own saved revision after the show keeps text typed since", { held: M2, saved: T, conflict: typed(theirs(M)), own: "frv_9" }, { kind: "read", text: T2, since: 0, id: "frv_9" }, { held: M2, saved: T2, conflict: typed(theirs(M)), own: "frv_9" }],
     ["#551 item 2: a read after the show while a Save is open is held back for that Save's answer", { held: M2, saved: T, conflict: typed(theirs(M)), sent: { ...sentOf(M2, true), open: true } }, { kind: "read", text: T2, since: 0, revision: 9 }, { held: M2, saved: T2, conflict: typed(theirs(M)), sent: { ...sentOf(M2, true), open: true, later: { revision: 9, text: T2, aside: true } } }],
-    ["#551 item 2: that Save failing shows the held-back read, the typed text aside", { held: M2, saved: T2, conflict: typed(theirs(M)), sent: { ...sentOf(M2, true), open: true, later: { revision: 9 } } }, { kind: "failed" }, { held: T2, saved: T2, conflict: theirs(M2, 9), sent: sentOf(M2, true) }],
-    ["#551 item 2: that Save failing after a later draft read names the newer draft revision", { held: M2, saved: T2, conflict: typed(theirs(M, 10)), sent: { ...sentOf(M2, true), open: true, later: { revision: 10 } } }, { kind: "failed" }, { held: T2, saved: T2, conflict: theirs(M2, 10), sent: sentOf(M2, true) }],
-    ["#551 local review: a failed Remove with nothing typed since the show keeps the operator's text aside", { held: T, saved: T2, conflict: theirs(M), sent: { text: T, whileTheirs: true, open: true, removes: true, later: { revision: 9 } } }, { kind: "failed" }, { held: T2, saved: T2, conflict: theirs(M, 9), sent: { text: T, whileTheirs: true, removes: true } }],
+    ["#551 item 2: that Save failing shows the held-back read, the typed text aside", { held: M2, saved: T2, conflict: typed(theirs(M)), sent: { ...sentOf(M2, true), open: true, later: { revision: 9 } } }, { kind: "failed" }, { held: T2, saved: T2, conflict: theirs(M2, 9), sent: differing(M2, true) }],
+    ["#551 item 2: that Save failing after a later draft read names the newer draft revision", { held: M2, saved: T2, conflict: typed(theirs(M, 10)), sent: { ...sentOf(M2, true), open: true, later: { revision: 10 } } }, { kind: "failed" }, { held: T2, saved: T2, conflict: theirs(M2, 10), sent: differing(M2, true) }],
+    ["#551 local review: a failed Remove with nothing typed since the show keeps the operator's text aside", { held: T, saved: T2, conflict: theirs(M), sent: { text: T, whileTheirs: true, open: true, removes: true, later: { revision: 9 } } }, { kind: "failed" }, { held: T2, saved: T2, conflict: theirs(M, 9), sent: { ...differing(T, true), removes: true } }],
     ["#551 item 1: another author's removal after the show shows the removal, the operator's text still aside", { held: T, saved: T, conflict: theirs(M) }, { kind: "draft", revision: 9, changed: false, removed: true }, { held: EMPTY, saved: EMPTY, conflict: theirs(M, 9) }],
     ["#551 item 1: a removal after the show keeps text typed since aside", { held: T2, saved: T, conflict: typed(theirs(M)) }, { kind: "draft", revision: 9, changed: false, removed: true }, { held: EMPTY, saved: EMPTY, conflict: theirs(T2, 9) }],
     ["#551 item 1: a repeated Show's draft read that reports a removal shows it and ends the wait", { held: T, saved: T, conflict: { ...theirs(M), awaits: true } }, { kind: "draft", revision: 9, changed: false, removed: true }, { held: EMPTY, saved: EMPTY, conflict: theirs(M, 9) }],
@@ -467,7 +471,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     ["#534 C2: a revision read with another text while text is typed shows theirs, the typed text aside", { held: M, saved: A }, { kind: "read", text: T, since: 0, revision: 8 }, { held: T, saved: T, conflict: theirs(M) }],
     ["local review: the read of the pane's own saved revision keeps text typed since, though the server stored another text", { held: M2, saved: M, own: "frv_9" }, { kind: "read", text: T, since: 0, id: "frv_9" }, { held: M2, saved: T, own: "frv_9" }],
     ["R1-F2: a read again of the revision shown keeps text typed since", { held: M, saved: A }, { kind: "read", text: A, since: 0, id: "frv_8" }, { held: M, saved: A }],
-    ["a done Save records the revision it created", { held: M2, saved: A, sent: sentOf(M) }, { kind: "done", revision: "frv_9" }, { held: M2, saved: M, sent: sentOf(M), writes: 1, own: "frv_9" }],
+    ["a done Save records the revision it created", { held: M2, saved: A, sent: sentOf(M) }, { kind: "done", revision: "frv_9" }, { held: M2, saved: M, sent: differing(M), writes: 1, own: "frv_9" }],
     ["#534 C3: another author's removal empties a clean editor", { held: A, saved: A }, { kind: "draft", revision: 8, changed: false, removed: true }, { held: EMPTY, saved: EMPTY, gone: 8 }],
     ["#534 C3: another author's removal keeps typed text aside", { held: M, saved: A }, { kind: "draft", revision: 8, changed: false, removed: true }, { held: EMPTY, saved: EMPTY, gone: 8, conflict: theirs(M) }],
     ["H8: the pane's own done Remove keeps its text when the draft read shows the removal", { held: M, saved: EMPTY }, { kind: "draft", revision: 8, changed: false, removed: true }, { held: M, saved: EMPTY, gone: 8 }],
@@ -475,12 +479,12 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     // Save, sweep (a): the operator types while it is in flight.
     ["a Save records the text it sends, and whether their text shows", { held: M, saved: A, conflict: theirs(M2) }, { kind: "send" }, { held: M, saved: A, conflict: theirs(M2), sent: { ...sentOf(M, true), open: true } }],
     ["H8: a Remove records that it removes the text", { held: M, saved: A }, { kind: "send", removes: true }, { held: M, saved: A, sent: { text: M, whileTheirs: false, open: true, removes: true } }],
-    ["#534 N2: a done Remove while their text shows keeps the operator's text aside for Copy", { held: T, saved: T, conflict: theirs(M), sent: { text: T, whileTheirs: true, removes: true } }, { kind: "done" }, { held: T, saved: EMPTY, conflict: theirs(M), sent: { text: T, whileTheirs: true, removes: true }, writes: 1 }],
-    ["H8: a done Remove saves the removal, so the text still shown stays unsaved", { held: M, saved: A, sent: { text: M, whileTheirs: false, removes: true } }, { kind: "done" }, { held: M, saved: EMPTY, sent: { text: M, whileTheirs: false, removes: true }, writes: 1 }],
-    ["R2-F1: a done write marks the text it sent saved, not the text typed since", { held: M2, saved: A, sent: sentOf(M) }, { kind: "done" }, { held: M2, saved: M, sent: sentOf(M), writes: 1 }],
-    ["a Save sent while their text shows ends the conflict when done: the operator chose that text", { held: T2, saved: T, conflict: theirs(M), sent: sentOf(T2, true) }, { kind: "done" }, { held: T2, saved: T2, sent: sentOf(T2, true), writes: 1 }],
-    ["a Save sent before their text shows ends the conflict when done, if it sent the kept text", { held: T, saved: T, conflict: theirs(M), sent: sentOf(M) }, { kind: "done" }, { held: T, saved: M, sent: sentOf(M), writes: 1 }],
-    ["R5-1: a Save sent before their text shows keeps the conflict when done, if text was typed after it", { held: T, saved: T, conflict: theirs(M2), sent: sentOf(M) }, { kind: "done" }, { held: T, saved: M, conflict: theirs(M2), sent: sentOf(M), writes: 1 }],
+    ["#534 N2: a done Remove while their text shows keeps the operator's text aside for Copy", { held: T, saved: T, conflict: theirs(M), sent: { text: T, whileTheirs: true, removes: true } }, { kind: "done" }, { held: T, saved: EMPTY, conflict: theirs(M), sent: { ...answered(T, true), removes: true }, writes: 1 }],
+    ["H8: a done Remove saves the removal, so the text still shown stays unsaved", { held: M, saved: A, sent: { text: M, whileTheirs: false, removes: true } }, { kind: "done" }, { held: M, saved: EMPTY, sent: { ...answered(M), removes: true }, writes: 1 }],
+    ["R2-F1: a done write marks the text it sent saved, not the text typed since", { held: M2, saved: A, sent: sentOf(M) }, { kind: "done" }, { held: M2, saved: M, sent: differing(M), writes: 1 }],
+    ["a Save sent while their text shows ends the conflict when done: the operator chose that text", { held: T2, saved: T, conflict: theirs(M), sent: sentOf(T2, true) }, { kind: "done" }, { held: T2, saved: T2, sent: answered(T2, true), writes: 1 }],
+    ["a Save sent before their text shows ends the conflict when done, if it sent the kept text", { held: T, saved: T, conflict: theirs(M), sent: sentOf(M) }, { kind: "done" }, { held: T, saved: M, sent: differing(M), writes: 1 }],
+    ["R5-1: a Save sent before their text shows keeps the conflict when done, if text was typed after it", { held: T, saved: T, conflict: theirs(M2), sent: sentOf(M) }, { kind: "done" }, { held: T, saved: M, conflict: theirs(M2), sent: differing(M), writes: 1 }],
     // Revision read, sweep (b): an answer older than a done write.
     ["R5-4: a revision read started before a done write is dropped", { held: M, saved: M, writes: 1 }, { kind: "read", text: A, since: 0 }, { held: M, saved: M, writes: 1 }],
     ["a revision read started after the last done write applies", { held: M, saved: M, writes: 1 }, { kind: "read", text: T, since: 1 }, { held: T, saved: T, writes: 1 }],
@@ -553,7 +557,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#551 local review: after the pane's own done Remove, another author restores the entry, and Copy my text still gives back the operator's text", () => {
     const s = run({ held: A, saved: A }, [{ kind: "type", held: M }, { kind: "refused" }, { kind: "at", revision: 7 }, { kind: "show" }, { kind: "draft", revision: 8, changed: true }, { kind: "read", text: T, since: 0, revision: 8 }, { kind: "send", removes: true }, { kind: "done" }, { kind: "draft", revision: 9, changed: false, removed: true }, { kind: "reading", on: true }, { kind: "draft", revision: 10, changed: true }, { kind: "read", text: T2, since: 1, revision: 10 }]);
-    expect(rest(s)).toEqual({ held: T2, saved: T2, conflict: theirs(M, 10), sent: { text: T, whileTheirs: true, removes: true }, writes: 1 });
+    expect(rest(s)).toEqual({ held: T2, saved: T2, conflict: theirs(M, 10), sent: { ...differing(T, true), removes: true }, writes: 1 });
     expect(editor(s, { kind: "copy" }).held).toEqual(M);
   });
 
@@ -561,7 +565,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     const s = run({ held: T, saved: T, conflict: theirs(M) }, [{ kind: "send" }, { kind: "read", text: T2, since: 0, revision: 10, id: "frv_10" }, { kind: "done", revision: "frv_9" }]);
     // ginsys/bronzeward#613 changed this result: saved was T, so the pane labelled the entry's own text T2
     // unsaved. T2 was read from the entry, so the pane records it as saved and holds nothing unsaved.
-    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: sentOf(T, true), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: differing(T, true), writes: 1, own: "frv_9" });
     expect(holdsUnsaved(s.held, s.saved, s.conflict?.mine)).toBe(false);
   });
 
@@ -573,7 +577,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#551 item 3: a read held back while a Save is open names the draft revision of a later draft read that changed only another entry", () => {
     const s = run({ held: A, saved: A }, [{ kind: "type", held: M }, { kind: "send" }, { kind: "read", text: T, since: 0, revision: 8 }, { kind: "draft", revision: 9, changed: false }, { kind: "failed" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 9) });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 9) });
   });
 
   test("R5-1: a Save sent while asked, then typing, then their text: the done Save keeps the typed text", () => {
@@ -776,7 +780,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
       expect(early.held).toBe(held);
       expect(early.conflict).toBeUndefined();
       const done = run(early, [{ kind: "done" }]);
-      expect(rest(done)).toEqual({ held, saved: EMPTY, sent: { text: held, whileTheirs: false, removes: true }, writes: 1 });
+      expect(rest(done)).toEqual({ held, saved: EMPTY, sent: { ...answered(held), removes: true }, writes: 1 });
     }
     // The read of a Save's revision, before the Save's answer names it, keeps the typed text.
     const saving = run({ held: M, saved: A }, [{ kind: "send" }, { kind: "type", held: M2 }, { kind: "read", text: T, since: 0, revision: 8, id: "frv_9" }]);
@@ -798,7 +802,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     const saving = run({ held: A, saved: A }, [{ kind: "type", held: M }, { kind: "send" }, { kind: "read", text: T, since: 0, revision: 8, id: "frv_8" }]);
     expect(saving.held).toBe(M);
     expect(saving.conflict).toBeUndefined();
-    expect(rest(run(saving, [{ kind: "failed" }]))).toEqual({ held: T, saved: T, conflict: theirs(M, 8), sent: sentOf(M) });
+    expect(rest(run(saving, [{ kind: "failed" }]))).toEqual({ held: T, saved: T, conflict: theirs(M, 8), sent: differing(M) });
     // Their removal, read while a Remove is open, also from a clean editor.
     for (const held of [A, M]) {
       const removing = run({ held, saved: A }, [{ kind: "send", removes: true }, { kind: "draft", revision: 9, changed: false, removed: true }, { kind: "failed" }]);
@@ -809,7 +813,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     // is the Save's own revision (ginsys/bronzeward#559, which reversed this assertion: it was
     // `held: M, saved: M` with no conflict, the read dropped).
     const done = run(saving, [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(done)).toEqual({ held: T, saved: T, conflict: theirs(M, 8), sent: sentOf(M), writes: 1, own: "frv_9" });
+    expect(rest(done)).toEqual({ held: T, saved: T, conflict: theirs(M, 8), sent: differing(M), writes: 1, own: "frv_9" });
     const refusedRun = run(saving, [{ kind: "refused" }]);
     expect(refusedRun.conflict).toEqual({ mine: M, phase: "refused" });
     expect(refusedRun.sent?.later).toBeUndefined();
@@ -831,23 +835,23 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#559: a done Save shows another author's revision that a read held back while the Save was open", () => {
     const s = run(sending(theirs10), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, conflict: theirs(M, 10), sent: sentOf(M), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: T, saved: T, conflict: theirs(M, 10), sent: differing(M), writes: 1, own: "frv_9" });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
   });
 
   test("ginsys/bronzeward#559 case 1: a read that is the Save's own opens no conflict, and one that cannot be told by id is told by its text (#631)", () => {
     const own = run(sending({ kind: "read", text: T, since: 0, revision: 9, id: "frv_9" }), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(own)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1, own: "frv_9" });
+    expect(rest(own)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1, own: "frv_9" });
     // The answer without the created revision's id, and a read without its id: other text is another author's.
     const noAnswerId = run(sending(theirs10), [{ kind: "done" }]);
-    expect(rest(noAnswerId)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(noAnswerId)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 10), writes: 1 });
     const noReadId = run(sending({ kind: "read", text: T, since: 0, revision: 10 }), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(noReadId)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
+    expect(rest(noReadId)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
     // With the sent text, the same two cases stay the Save's own.
     const sentNoAnswerId = run(sending({ ...theirs10, text: M }), [{ kind: "done" }]);
-    expect(rest(sentNoAnswerId)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1 });
+    expect(rest(sentNoAnswerId)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1 });
     const sentNoReadId = run(sending({ kind: "read", text: M, since: 0, revision: 10 }), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(sentNoReadId)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1, own: "frv_9" });
+    expect(rest(sentNoReadId)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1, own: "frv_9" });
   });
 
   test("ginsys/bronzeward#559 case 2: the conflict names the newest draft revision, also from a read that changed only another entry", () => {
@@ -872,13 +876,13 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   });
 
   test("ginsys/bronzeward#559 case 4: another author's removal, read while the Save was open, shows at its draft revision once the Save is done", () => {
-    const removed = { held: EMPTY, saved: EMPTY, conflict: theirs(M, 11), sent: sentOf(M), writes: 1, own: "frv_9" };
+    const removed = { held: EMPTY, saved: EMPTY, conflict: theirs(M, 11), sent: differing(M), writes: 1, own: "frv_9" };
     // A removal after their text read, and a removal alone.
     expect(rest(run(sending(theirs10, gone(11)), [{ kind: "done", revision: "frv_9" }]))).toEqual(removed);
     expect(rest(run(sending(gone(11)), [{ kind: "done", revision: "frv_9" }]))).toEqual(removed);
     // Once their text shows: the removal is held back, and shows at the newest draft revision.
     const shown = run({ held: T, saved: T, conflict: theirs(M) }, [{ kind: "type", held: M2 }, { kind: "send" }, gone(11), { kind: "draft", revision: 12, changed: false }, { kind: "done", revision: "frv_9" }]);
-    expect(rest(shown)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(M2, 12), sent: sentOf(M2, true), writes: 1, own: "frv_9" });
+    expect(rest(shown)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(M2, 12), sent: differing(M2, true), writes: 1, own: "frv_9" });
     // A newer text read replaces the removal, and a removal replaces the text read.
     const replaced = run(sending(gone(11), { ...theirs10, text: T2, revision: 12, id: "frv_12" }), [{ kind: "done", revision: "frv_9" }]);
     expect(replaced.conflict).toEqual(theirs(M, 12));
@@ -890,19 +894,19 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#559 review 1: once their text shows, a removal read while a Save is open shows when that Save fails, so a next Save cannot restore the old text over it", () => {
     const s = run(typedSend(theirs(M, 8)), [gone(9), { kind: "failed" }]);
-    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, sent: sentOf(M2, true), conflict: theirs(M2, 9) });
+    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, sent: differing(M2, true), conflict: theirs(M2, 9) });
     expect(editor(s, { kind: "copy" }).held).toBe(M2);
   });
 
   test("ginsys/bronzeward#559 review 2: a removal held back without a conflict follows a later draft read that still reports it, so the failed Save names that revision", () => {
     const s = run(sending(gone(8), gone(9), { kind: "failed" }), []);
-    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, sent: sentOf(M), conflict: theirs(M, 9) });
+    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, sent: differing(M), conflict: theirs(M, 9) });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
   });
 
   test("ginsys/bronzeward#559 r7 (c283b8fc): a second removal read in the theirs phase moves the held-back revision too, also after Copy my text", () => {
     const s = run(typedSend(theirs(M, 8)), [gone(9), gone(10), { kind: "copy" }, { kind: "failed" }]);
-    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, sent: sentOf(M2, true), conflict: theirs(M, 10), gone: 10 });
+    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, sent: differing(M2, true), conflict: theirs(M, 10), gone: 10 });
     // A draft read that changed only another entry, after the removal, moves it as well.
     const other = run(typedSend(theirs(M, 8)), [gone(9), { kind: "draft", revision: 10, changed: false }, { kind: "failed" }]);
     expect(other.conflict).toEqual(theirs(M2, 10));
@@ -930,7 +934,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     // The pane reads its Remove's revision 9 before it sends the Save that restores the text.
     const own = [{ kind: "send", removes: true }, { kind: "done" }, gone(9), { kind: "send" }] as EditorEvent[];
     const s = run({ held: T, saved: T, conflict: theirs(M) }, [...own, gone(9), { kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: sentOf(T, true), writes: 2, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: answered(T, true), writes: 2, own: "frv_9" });
     // A removal by another author at a newer revision, read while that Save is open, still shows.
     const theirsGone = run({ held: T, saved: T, conflict: theirs(M) }, [...own, gone(11), { kind: "done", revision: "frv_10" }]);
     expect(theirsGone.held).toBe(EMPTY);
@@ -991,7 +995,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     // The first Save committed, the removal came before its answer: the pane started from nothing removed.
     expect(FRESH).toEqual({ held: EMPTY, saved: EMPTY, gone: -1 });
     const s = run(FRESH, [{ kind: "type", held: M }, { kind: "send" }, gone(5), { kind: "done", revision: "frv_1" }]);
-    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(M, 5), sent: sentOf(M), writes: 1, own: "frv_1" });
+    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(M, 5), sent: differing(M), writes: 1, own: "frv_1" });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
     // A newer removal read while the Save is open moves the one held back.
     const newer = run(FRESH, [{ kind: "type", held: M }, { kind: "send" }, gone(5), gone(7), { kind: "done", revision: "frv_1" }]);
@@ -1002,7 +1006,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     expect(failed.conflict).toEqual(theirs(M, 5));
     // A removal read before the Save is the entry's own state: the Save restores it, and the same revision read again is not another author's.
     const known = run(FRESH, [gone(5), { kind: "type", held: M }, { kind: "send" }, gone(5), { kind: "done", revision: "frv_1" }]);
-    expect(rest(known)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1, own: "frv_1" });
+    expect(rest(known)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1, own: "frv_1" });
     // With no write open, a removal read is as before: it sets the revision gone.
     expect(rest(run(FRESH, [gone(5)]))).toEqual({ held: EMPTY, saved: EMPTY, gone: 5 });
   });
@@ -1010,20 +1014,20 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   test("ginsys/bronzeward#559 hosted review: without a conflict, another author's removal at a newer revision than the pane's own done Remove shows when the restoring Save is done", () => {
     const removed = [{ kind: "send", removes: true }, { kind: "done" }, gone(9), { kind: "send" }] as EditorEvent[];
     const s = run({ held: T, saved: T }, [...removed, gone(11), { kind: "done", revision: "frv_10" }]);
-    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(T, 11), sent: sentOf(T), writes: 2, own: "frv_10" });
+    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(T, 11), sent: differing(T), writes: 2, own: "frv_10" });
     expect(editor(s, { kind: "copy" }).held).toBe(T);
     // The read of the pane's own Remove, repeated while the Save is open, is not another author's.
     const own = run({ held: T, saved: T }, [...removed, gone(9), { kind: "done", revision: "frv_10" }]);
-    expect(rest(own)).toEqual({ held: T, saved: T, sent: sentOf(T), writes: 2, own: "frv_10" });
+    expect(rest(own)).toEqual({ held: T, saved: T, sent: answered(T), writes: 2, own: "frv_10" });
     // Before the pane's own removal was read, a removal cannot be told from it: the text stays.
     const unread = run({ held: T, saved: T }, [{ kind: "send", removes: true }, { kind: "done" }, { kind: "send" }, gone(11), { kind: "done", revision: "frv_10" }]);
-    expect(rest(unread)).toEqual({ held: T, saved: T, sent: sentOf(T), writes: 2, own: "frv_10" });
+    expect(rest(unread)).toEqual({ held: T, saved: T, sent: answered(T), writes: 2, own: "frv_10" });
   });
 
   // The three findings the hosted review of #571 reported after the repair of 333ee670.
   test("ginsys/bronzeward#559 follow-up 1: another author's removal that first empties a clean editor is followed, so a newer removal shows when a Save typed since is done", () => {
     const s = run({ held: T, saved: T }, [gone(9), { kind: "type", held: T2 }, { kind: "send" }, gone(11), { kind: "done", revision: "frv_10" }]);
-    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(T2, 11), sent: sentOf(T2), writes: 1, own: "frv_10" });
+    expect(rest(s)).toEqual({ held: EMPTY, saved: EMPTY, conflict: theirs(T2, 11), sent: differing(T2), writes: 1, own: "frv_10" });
     expect(editor(s, { kind: "copy" }).held).toBe(T2);
   });
 
@@ -1031,12 +1035,12 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     const done = run(sending(theirs10, { kind: "draft", revision: 11, changed: true }), [{ kind: "done", revision: "frv_9" }]);
     expect(done.conflict).toEqual(theirs(M, 10));
     const s = run(done, [{ kind: "read", text: T2, since: 1, revision: 11, id: "frv_11" }]);
-    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: sentOf(M), conflict: theirs(M, 11), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: differing(M), conflict: theirs(M, 11), writes: 1, own: "frv_9" });
     // A read that names no newer revision leaves it.
     expect(run(done, [{ kind: "read", text: T2, since: 1, revision: 9, id: "frv_8" }]).conflict).toEqual(theirs(M, 10));
     // The same text, read again at the newer revision, moves it too (local review 1).
     const same = run(done, [{ kind: "read", text: T, since: 1, revision: 11, id: "frv_11" }]);
-    expect(rest(same)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 11), writes: 1, own: "frv_9" });
+    expect(rest(same)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 11), writes: 1, own: "frv_9" });
   });
 
   test("ginsys/bronzeward#559 follow-up 4: Copy my text keeps the revision of the removal shown, so a newer removal shows when the next Save is done", () => {
@@ -1054,20 +1058,21 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   test("ginsys/bronzeward#559 follow-up 3: the same text read again at a newer revision while a Save is open moves the read held back, so a failed or done Save names that revision", () => {
     const again: EditorEvent = { kind: "read", text: T, since: 0, revision: 11, id: "frv_11" };
     const failed = run(sending(theirs10, again), [{ kind: "failed" }]);
-    expect(rest(failed)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 11) });
+    expect(rest(failed)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 11) });
     const done = run(sending(theirs10, again), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(done)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 11), writes: 1, own: "frv_9" });
+    expect(rest(done)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 11), writes: 1, own: "frv_9" });
   });
 
   // ginsys/bronzeward#608 and #613: another author's text, read while the pane's own write is open, shows
   // once that write is done, also with nothing typed. A Remove creates no text revision, so no text read
   // is its own; a Save's own revision is told by its id (#559).
   const removing = (...events: EditorEvent[]) => run({ held: A, saved: A }, [{ kind: "type", held: M }, { kind: "send", removes: true }, ...events]);
-  const removes = (text: Held, whileTheirs = false) => ({ text, whileTheirs, removes: true as const });
+  const removes = (text: Held, whileTheirs = false) => ({ ...answered(text, whileTheirs), removes: true as const });
+  const removesDiffering = (text: Held, whileTheirs = false) => ({ ...removes(text, whileTheirs), changed: true as const });
 
   test("ginsys/bronzeward#608: a done Remove shows the text another author restored while it was open, and Copy my text gives back the operator's text", () => {
     const s = run(removing(theirs10), [{ kind: "done" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: removes(M), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: removesDiffering(M), conflict: theirs(M, 10), writes: 1 });
     const copied = editor(s, { kind: "copy" });
     expect(copied.held).toBe(M);
     expect(copied.conflict).toBeUndefined();
@@ -1076,13 +1081,13 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#608: with nothing typed, a done Remove shows the restored text as the entry's text, not as unsaved text", () => {
     const s = run({ held: A, saved: A }, [{ kind: "send", removes: true }, theirs10, { kind: "done" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: removes(A), writes: 1 });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: removesDiffering(A), writes: 1 });
     expect(holdsUnsaved(s.held, s.saved, s.conflict?.mine)).toBe(false);
   });
 
   test("ginsys/bronzeward#608: once their text shows, a done Remove keeps the operator's text aside and shows the text restored meanwhile", () => {
     const s = run({ held: T, saved: T, conflict: theirs(M) }, [{ kind: "send", removes: true }, { kind: "read", text: T2, since: 0, revision: 10, id: "frv_10" }, { kind: "done" }]);
-    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: removes(T, true), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: removesDiffering(T, true), conflict: theirs(M, 10), writes: 1 });
   });
 
   test("ginsys/bronzeward#608: the pane's own revision, read while a Remove is open, and a removal after the restoration open no conflict", () => {
@@ -1100,7 +1105,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#623: a done Remove shows a restore that has the saved text, the operator's text aside", () => {
     const s = run(removing(sameText), [{ kind: "done" }]);
-    expect(rest(s)).toEqual({ held: A, saved: A, sent: removes(M), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(s)).toEqual({ held: A, saved: A, sent: removesDiffering(M), conflict: theirs(M, 10), writes: 1 });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
   });
 
@@ -1125,20 +1130,20 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   // the Save's own revision: the read of that revision is dropped, any other one shows.
   test("ginsys/bronzeward#624: a done Save shows another author's revision that has the saved text, the operator's text aside", () => {
     const s = run(sending(sameText), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: A, saved: A, sent: sentOf(M), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: A, saved: A, sent: differing(M), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
   });
 
   test("ginsys/bronzeward#624: a newer read replaces the Save's own revision that was read first", () => {
     const own: EditorEvent = { kind: "read", text: T, since: 0, revision: 8, id: "frv_9" };
     const s = run(sending(own, sameText), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: A, saved: A, sent: sentOf(M), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: A, saved: A, sent: differing(M), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
   });
 
   test("ginsys/bronzeward#624: the Save's own revision with the saved text stays dropped", () => {
     const own: EditorEvent = { kind: "read", text: A, since: 0, revision: 9, id: "frv_9" };
     const s = run({ held: A, saved: A }, [{ kind: "send" }, own, { kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: A, saved: A, sent: sentOf(A), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: A, saved: A, sent: answered(A), writes: 1, own: "frv_9" });
     // Typed text is kept, and its own revision opens no conflict.
     const typed = run(sending(own), [{ kind: "done", revision: "frv_9" }]);
     expect(typed.conflict).toBeUndefined();
@@ -1147,18 +1152,18 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   test("ginsys/bronzeward#631: an answer that names no revision shows a read with other text than the Save sent, the operator's text aside", () => {
     // The read has the saved text A, the Save sent M: it is another author's, as with a named revision (#624).
     const s = run(sending(sameText), [{ kind: "done" }]);
-    expect(rest(s)).toEqual({ held: A, saved: A, sent: sentOf(M), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(s)).toEqual({ held: A, saved: A, sent: differing(M), conflict: theirs(M, 10), writes: 1 });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
   });
 
   test("ginsys/bronzeward#631: an answer that names no revision keeps a read with the sent text as the Save's own", () => {
     const s = run(sending({ ...sameText, text: M }), [{ kind: "done" }]);
-    expect(rest(s)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1 });
+    expect(rest(s)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1 });
   });
 
   test("ginsys/bronzeward#631: with no id on either side and nothing typed after the Save, a read with other text ends as saved and shown, the operator's text aside", () => {
     const s = run(sending({ kind: "read", text: T, since: 0, revision: 10 }), [{ kind: "done" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 10), writes: 1 });
     expect(editor(s, { kind: "copy" }).held).toBe(M);
   });
 
@@ -1174,9 +1179,9 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
 
   test("ginsys/bronzeward#624: a read again of the loaded revision, and a read before the Save was sent, stay dropped", () => {
     const reread = run(sending({ ...sameText, reread: true }), [{ kind: "done", revision: "frv_9" }]);
-    expect(rest(reread)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1, own: "frv_9" });
+    expect(rest(reread)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1, own: "frv_9" });
     const before = run({ held: M, saved: A }, [sameText, { kind: "send" }, { kind: "done", revision: "frv_9" }]);
-    expect(rest(before)).toEqual({ held: M, saved: M, sent: sentOf(M), writes: 1, own: "frv_9" });
+    expect(rest(before)).toEqual({ held: M, saved: M, sent: answered(M), writes: 1, own: "frv_9" });
   });
 
   test("ginsys/bronzeward#624: a read of the pane's own revision after its Save is done opens no conflict", () => {
@@ -1199,37 +1204,37 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
   });
 
   test("ginsys/bronzeward#608: a failed Remove shows the text restored while it was open, the operator's text aside", () => {
-    expect(rest(run(removing(theirs10), [{ kind: "failed" }]))).toEqual({ held: T, saved: T, sent: removes(M), conflict: theirs(M, 10) });
+    expect(rest(run(removing(theirs10), [{ kind: "failed" }]))).toEqual({ held: T, saved: T, sent: removesDiffering(M), conflict: theirs(M, 10) });
   });
 
   test("ginsys/bronzeward#613: with nothing typed, a done Save records another author's text read while it was open as saved", () => {
     const s = run({ held: A, saved: A }, [{ kind: "send" }, theirs10, { kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: sentOf(A), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: differing(A), writes: 1, own: "frv_9" });
     expect(holdsUnsaved(s.held, s.saved, s.conflict?.mine)).toBe(false);
   });
 
   test("ginsys/bronzeward#613: a done Save sent while their text showed records a newer text read meanwhile as saved", () => {
     const s = run({ held: T, saved: T, conflict: theirs(M) }, [{ kind: "send" }, { kind: "read", text: T2, since: 0, revision: 10, id: "frv_10" }, { kind: "done", revision: "frv_9" }]);
-    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: sentOf(T, true), writes: 1, own: "frv_9" });
+    expect(rest(s)).toEqual({ held: T2, saved: T2, sent: differing(T, true), writes: 1, own: "frv_9" });
     expect(holdsUnsaved(s.held, s.saved, s.conflict?.mine)).toBe(false);
   });
 
   test("ginsys/bronzeward#613: with nothing typed, the Save's own revision, or one that cannot be told from it, records nothing as another author's", () => {
     const stored = { kind: "read", text: { ...A, document: "a: stored\n" }, since: 0, revision: 9, id: "frv_9" } as const;
     const own = run({ held: A, saved: A }, [{ kind: "send" }, stored, { kind: "done", revision: "frv_9" }]);
-    expect(rest(own)).toEqual({ held: stored.text, saved: A, sent: sentOf(A), writes: 1, own: "frv_9" });
+    expect(rest(own)).toEqual({ held: stored.text, saved: A, sent: differing(A), writes: 1, own: "frv_9" });
     // An answer without the id: the read has other text than the Save sent, so it is another author's (#631).
     const unknown = run({ held: A, saved: A }, [{ kind: "send" }, stored, { kind: "done" }]);
-    expect(rest(unknown)).toEqual({ held: stored.text, saved: stored.text, sent: sentOf(A), writes: 1 });
+    expect(rest(unknown)).toEqual({ held: stored.text, saved: stored.text, sent: differing(A), writes: 1 });
     expect(holdsUnsaved(unknown.held, unknown.saved, unknown.conflict?.mine)).toBe(false);
   });
 
   test("ginsys/bronzeward#613 local review: text typed after a read that showed at once goes aside when the Save or Remove is done", () => {
     const save = run({ held: A, saved: A }, [{ kind: "send" }, theirs10, { kind: "type", held: M }, { kind: "done", revision: "frv_9" }]);
-    expect(rest(save)).toEqual({ held: T, saved: T, sent: sentOf(A), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
+    expect(rest(save)).toEqual({ held: T, saved: T, sent: differing(A), conflict: theirs(M, 10), writes: 1, own: "frv_9" });
     expect(editor(save, { kind: "copy" }).held).toBe(M);
     const remove = run({ held: A, saved: A }, [{ kind: "send", removes: true }, theirs10, { kind: "type", held: M }, { kind: "done" }]);
-    expect(rest(remove)).toEqual({ held: T, saved: T, sent: removes(A), conflict: theirs(M, 10), writes: 1 });
+    expect(rest(remove)).toEqual({ held: T, saved: T, sent: removesDiffering(A), conflict: theirs(M, 10), writes: 1 });
     expect(editor(remove, { kind: "copy" }).held).toBe(M);
   });
 
@@ -1262,7 +1267,7 @@ describe("the editor's text and a 412's conflict, one transition per row", () =>
     expect(src).not.toMatch(/kind: "read", text: fromRevision\(r\.data\), since: done, revision: draft\.revision/);
     // What `failed` then does with a read held back while the write was open.
     const s = run({ held: A, saved: A }, [{ kind: "type", held: M }, { kind: "send" }, { kind: "read", text: T, since: 0, revision: 9 }, { kind: "failed" }]);
-    expect(rest(s)).toEqual({ held: T, saved: T, sent: sentOf(M), conflict: theirs(M, 9) });
+    expect(rest(s)).toEqual({ held: T, saved: T, sent: differing(M), conflict: theirs(M, 9) });
   });
 
   test("ginsys/bronzeward#534 C1: the draft page registers for its draft's settled writes while it is shown", () => {
@@ -1407,6 +1412,69 @@ describe("a Save that sends nothing new (§8.4 item 1)", () => {
     expect(startsNew(writes, w)).toBe(false);
     w.outcome = { kind: "done", status: 200, data: {}, replayed: false };
     expect(startsNew(writes, w)).toBe(true);
+  });
+});
+
+describe("the document a write sent is held no longer than the write (§11.2 item 6, ginsys/bronzeward#1247)", () => {
+  const SENT: Held = { ...EMPTY, document: "SYNTH: sent\n", marks: "doc[0]/SYNTH" };
+  const LATER: Held = { ...SENT, document: "SYNTH: later\n" };
+  const sending = (removes?: true): Editor => editor({ held: SENT, saved: EMPTY }, { kind: "send", ...(removes && { removes }) });
+  const after = (...events: EditorEvent[]) => events.reduce(editor, sending());
+
+  test("the copy is kept while the write is open, also while the text is typed on", () => {
+    expect(sending().sent?.text).toEqual(SENT);
+    expect(after({ kind: "type", held: LATER }).sent?.text).toEqual(SENT);
+  });
+
+  test.each<[string, EditorEvent[], true?]>([
+    ["a done Save", [{ kind: "done" }]],
+    ["a done Remove", [{ kind: "done" }], true],
+    ["a 412", [{ kind: "refused" }]],
+    ["any other answer", [{ kind: "failed" }]],
+    ["a release with no answer", [{ kind: "released" }]],
+  ])("%s: the copy is gone, and the marks sent stay", (_, events, removes) => {
+    const s = events.reduce(editor, sending(removes));
+    expect(s.sent?.text).toBeUndefined();
+    expect(JSON.stringify(s.sent)).not.toContain("SYNTH: sent");
+    expect(s.sent?.marks).toBe(SENT.marks);
+    expect(s.sent?.changed).toBeUndefined();
+  });
+
+  test("a done Save still records the text it sent as saved", () => {
+    expect(after({ kind: "type", held: LATER }, { kind: "done" })).toMatchObject({ held: LATER, saved: SENT, sent: { changed: true } });
+  });
+
+  test("a document changed since it was sent is told after the copy is gone, also once changed back", () => {
+    const answered = after({ kind: "failed" });
+    const edited = editor(answered, { kind: "type", held: LATER });
+    expect(edited.sent?.changed).toBe(true);
+    expect(editor(edited, { kind: "type", held: SENT }).sent?.changed).toBe(true);
+    expect(after({ kind: "type", held: LATER }, { kind: "failed" }).sent?.changed).toBe(true);
+    // A change of the marks alone changes no document.
+    expect(editor(answered, { kind: "type", held: { ...SENT, marks: "" } }).sent?.changed).toBeUndefined();
+  });
+
+  test("a write's release drops the copy only where no answer's event does", () => {
+    const writes = new Writes(() => "p");
+    const act = vi.fn();
+    const dismissed = (outcome: Write["outcome"]) => {
+      const w = new Write({ method: "PUT", path: "/x", body: {}, resource: "/x", released: releasedSent(act) });
+      w.outcome = outcome;
+      writes.dismiss(w);
+    };
+    dismissed({ kind: "unknown", why: "w", problem: null });
+    expect(act.mock.calls).toEqual([[{ kind: "released" }]]);
+    // An answered write is released before the editor applies its answer, and a done Save's answer still needs the text.
+    dismissed({ kind: "done", status: 200, data: {}, replayed: false });
+    dismissed({ kind: "refused", status: 412, problem: null, replayed: false });
+    dismissed({ kind: "not-done", why: "w", problem: null });
+    dismissed({ kind: "set-aside", why: "w", ambiguous: true, problem: null });
+    expect(act).toHaveBeenCalledTimes(1);
+    // The page hidden while the write is in flight: no outcome yet, and none will be applied.
+    const inFlight = new Write({ method: "PUT", path: "/x", body: {}, resource: "/x", released: releasedSent(act) });
+    (writes as unknown as { all: Set<Write> }).all.add(inFlight);
+    writes.forget();
+    expect(act).toHaveBeenCalledTimes(2);
   });
 });
 

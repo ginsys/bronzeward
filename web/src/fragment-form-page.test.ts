@@ -987,6 +987,17 @@ describe("the fragment editor as a form", () => {
     expect(spec).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/cfg` });
   });
 
+  test.each(["Save", "Remove"])("%s asks to be told when its write is released, so the pane drops what it recorded (§11.2 item 6)", async (label) => {
+    await mount();
+    await ready();
+    // The pane's own buttons: a list row of the fields has a Remove of its own.
+    const own = [...button("Save")!.closest("p")!.querySelectorAll("button")].find((b) => b.textContent === label)!;
+    await act(async () => void own.click());
+    const spec = (submit.mock.calls.at(-1)![0] as { spec: Record<string, unknown> }).spec;
+    expect(spec).toMatchObject({ method: label === "Save" ? "PUT" : "DELETE" });
+    expect(spec["released"]).toEqual(expect.any(Function));
+  });
+
   // ---- Go to the problem (ginsys/bronzeward#1271, build item 6): one press from a refused Save to the field it is about ----
   const GOTO = [
     "machine:",

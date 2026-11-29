@@ -456,7 +456,9 @@ export const holdsUnsaved = (held: Held, saved: Held, mine: Held | undefined) =>
 // their text shows. Until theirs shows, `mine` is the editor's text, so nothing typed is lost; then
 // it keeps the operator's text aside. `revision`: the draft revision refused at, once shown the
 // draft's revision as read. `sent`: the last Save's or Remove's text, and whether their text showed
-// then; `writes`: the done writes so far. Each event that answers an async request says when it
+// then; that text is held only while its write is (§11.2 item 6, ginsys/bronzeward#1247), and then
+// only its `marks` and whether the document `changed` since stay, for Go to field. `writes`: the
+// done writes so far. Each event that answers an async request says when it
 // started, so an answer older than the operator's action changes nothing. `version` counts the
 // events that changed the editor's text or the conflict: Revert to base applies only at its click's.
 // `awaits`: while asked, a draft read named a new revision of this entry, and only its revision read
@@ -486,7 +488,7 @@ export const holdsUnsaved = (held: Held, saved: Held, mine: Held | undefined) =>
 // revision, or the answer or the read has no id to tell (ginsys/bronzeward#559).
 export interface Clash { mine: Held; phase: "refused" | "asked" | "theirs"; revision?: number; awaits?: true; again?: true; typed?: true }
 export interface Later { revision?: number; id?: string; text?: Held; removed?: true; aside?: true }
-export interface Editor { held: Held; saved: Held; conflict?: Clash; sent?: { text: Held; whileTheirs: boolean; removes?: true; open?: true; later?: Later }; writes?: number; note?: string | undefined; version?: number; reading?: true; own?: string; gone?: number }
+export interface Editor { held: Held; saved: Held; conflict?: Clash; sent?: { text?: Held; marks?: string; changed?: true; whileTheirs: boolean; removes?: true; open?: true; later?: Later }; writes?: number; note?: string | undefined; version?: number; reading?: true; own?: string; gone?: number }
 // The pane's first state. `gone` follows the revision of a removal: a number is the revision known
 // to be removed, -1 means nothing was removed yet, and unset means the pane's own done Remove saved
 // EMPTY and its draft read has not shown the removal. A new fragment starts with -1, so another
@@ -519,6 +521,7 @@ export type EditorEvent =
   | { kind: "copy" } // Copy my text into the new revision
   | { kind: "send"; removes?: true } // a Save or Remove sends the editor's text
   | { kind: "done"; revision?: string } // that write is done; a Save's answer names the revision it created
+  | { kind: "released" } // the write layer dropped that write, and no event above applies an answer to it
   | { kind: "revert"; at: number; text: Held; note: string } // Revert to base's read answers; `at`: the version at the click
   | { kind: "note"; text?: string };
 
@@ -546,10 +549,28 @@ function noted(s: Editor, e: EditorEvent): Editor {
 }
 
 export function editor(s: Editor, e: EditorEvent): Editor {
-  const n = step(noted(s, e), e);
+  const n = dropSent(s, step(noted(s, e), e), e);
   const moved = !same(s.held, n.held) || s.conflict?.phase !== n.conflict?.phase || (s.conflict !== undefined && n.conflict !== undefined && !same(s.conflict.mine, n.conflict.mine));
   return moved ? { ...n, version: (s.version ?? 0) + 1 } : n;
 }
+
+// The text a write sent goes once its answer is applied, or once the write is released with none (§11.2
+// item 6). The document cannot be compared after that, so a later change of it is noted as it happens.
+function dropSent(was: Editor, n: Editor, e: EditorEvent): Editor {
+  const sent = n.sent;
+  if (sent === undefined) return n;
+  if (sent.text === undefined) return sent.changed !== true && n.held.document !== was.held.document ? { ...n, sent: { ...sent, changed: true } } : n;
+  if (sent.open === true && e.kind !== "released") return n;
+  const { text, ...rest } = sent;
+  return { ...n, sent: { ...rest, marks: text.marks, ...(n.held.document !== text.document && { changed: true as const }) } };
+}
+
+// The `released` hook of the pane's writes. An answered write is released before the pane applies its answer
+// (write.ts), and that event drops the text, a done Save's after recording it as saved; a write released with
+// no answer, or an unknown one, has no such event. Made outside the pane, so it reaches no render's text.
+export const releasedSent = (act: (e: EditorEvent) => void) => (w: Write) => {
+  if (w.outcome === undefined || w.outcome.kind === "unknown") act({ kind: "released" });
+};
 
 function step(s: Editor, e: EditorEvent): Editor {
   const c = s.conflict;
@@ -697,6 +718,9 @@ function step(s: Editor, e: EditorEvent): Editor {
       return c?.phase === "theirs" && c.awaits !== true && s.reading !== true ? { ...ended, held: c.mine, ...(same(s.saved, EMPTY) && c.revision !== undefined && { gone: c.revision }) } : s;
     case "send":
       return { ...s, sent: { text: s.held, whileTheirs: c?.phase === "theirs", open: true, ...(e.removes === true && { removes: true as const }) } };
+    // Only the sent text goes (dropSent).
+    case "released":
+      return s;
     case "done": {
       const sent = s.sent?.text ?? s.held;
       // A Save's done: a read held back while it was open is another author's unless it is the
@@ -1091,7 +1115,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled });
+    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
   };
   const remove = () => {
     const m = ifMatch();
@@ -1100,7 +1124,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (m === undefined) return setNote(NO_ETAG);
     // Once done, the removal is saved: the text still shown is unsaved until a Save stores it (H8).
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
-    send({ method: "DELETE", path: `${path}${scopeQuery(shared)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
+    send({ method: "DELETE", path: `${path}${scopeQuery(shared)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled, released: releasedSent(act) });
   };
   // The reducer applies the base text only if nothing changed the text or the conflict since the
   // click (sweep).
@@ -1116,6 +1140,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (r?.kind !== "ok") return setNote("The base revision could not be read.");
     act({ kind: "revert", at, text: fromRevision(r.data), note: `The base text (revision ${short(f.data.revision)}) is in the editor, not saved. Save writes it as a new revision of this entry; the entry stays in the draft.` });
   };
+  const marksSent = sent?.text?.marks ?? sent?.marks;
   const goTo = async () => {
     const p = o?.kind === "refused" ? o.problem : null;
     if (p === null) return;
@@ -1126,7 +1151,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (typeof p["reference"] === "string") spot = spotOfReference(held.document, p["reference"], held.embedded);
     else if (typeof p["position"] === "number") {
       into = marks.current;
-      spot = spotOfMark(sent?.text.marks ?? held.marks, held.marks, p["position"]);
+      spot = spotOfMark(marksSent ?? held.marks, held.marks, p["position"]);
     } else if (Array.isArray(p["paths"]) && typeof p["paths"][0] === "string") {
       path = p["paths"][0];
       spot = await spotOfPath(held.document, path);
@@ -1136,7 +1161,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (into === null) {
       // A path counts rows and documents, so in a changed text it can name another one: nothing moves. A reference is a name.
       const at = path !== undefined ? pathAt(path) : spot && pathOfOffset(held.document, spot.start);
-      if (path !== undefined && at !== undefined && sent !== undefined && held.document !== sent.text.document) return setNote(TEXT_CHANGED);
+      const changed = sent?.text === undefined ? sent?.changed === true : held.document !== sent.text.document;
+      if (path !== undefined && at !== undefined && changed) return setNote(TEXT_CHANGED);
       // A path that names no node of the text has no place, though an Other settings row or a hidden field stands above it.
       const place = at !== undefined && spot !== undefined && parsed?.state === "fields" ? parsed.place?.(at.doc, at.tokens) : undefined;
       if (place !== undefined && focusPlace(places.current, place)) return setNote();
@@ -1238,7 +1264,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {/* A conflict a done write kept stays shown, with its Copy my text. */}
       {!(o?.kind === "refused" && o.status === 412) && conflictView()}
       <div ref={answer} tabIndex={-1} data-testid="fragment-write">
-        <WriteResult w={w} conflict={conflictView("alert") || undefined} goTo={() => void goTo()} marks={sent?.text.marks ?? ""} done={() => `Fragment ${called} ${w?.spec.method === "DELETE" ? "removed from" : "saved in"} draft ${draftCalled(draft)}.`} />
+        <WriteResult w={w} conflict={conflictView("alert") || undefined} goTo={() => void goTo()} marks={marksSent ?? ""} done={() => `Fragment ${called} ${w?.spec.method === "DELETE" ? "removed from" : "saved in"} draft ${draftCalled(draft)}.`} />
       </div>
     </section>
   );
