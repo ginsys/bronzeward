@@ -16,7 +16,7 @@ const node = (text: string, path: readonly string[], doc = 0): At => {
   for (const t of path) n = (n as { get: (k: unknown, keep: boolean) => unknown }).get(/^\d+$/.test(t) ? Number(t) : t, true);
   return n as At;
 };
-const add = (text: string, path: string[], entry: Entry, doc = 0): string | undefined => applyAdd(text, { doc, path, read: text, add: entry });
+const add = (text: string, path: string[], entry: Entry, doc = 0): string | undefined => applyAdd(text, { doc, path, reads: (t) => t === text, add: entry });
 // The remove of the last row of the collection at `path`, as the form's Remove button makes it.
 const removeLast = (text: string, path: string[], doc = 0): string | undefined => {
   const n = node(text, path, doc);
@@ -192,7 +192,7 @@ describe("what is refused", () => {
     ["one that moved the list", "zz: 1\na:\n  - x\n"],
     ["one with another row", "a:\n  - x\n  - w\n"],
   ])("an add made against another text is refused: %s", (_, text) => {
-    expect(applyAdd(text, { doc: 0, path: ["a"], read: "a:\n  - x\n", add: item("y") })).toBeUndefined();
+    expect(applyAdd(text, { doc: 0, path: ["a"], reads: (t) => t === "a:\n  - x\n", add: item("y") })).toBeUndefined();
   });
 
   test("a text that does not parse, and a path the text lacks, take nothing", () => {

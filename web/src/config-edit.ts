@@ -264,10 +264,10 @@ export type Entry = { readonly key: string; readonly value: NewValue } | { reado
 /** What a new pair or item holds: a value, a reference by its name, or a new map or list with its one entry. */
 export type NewValue = { readonly scalar: Value } | { readonly reference: string } | Entry;
 /**
- * One add: the collection at `path` takes `add`. `read` is the whole text the view that offered it read, so an add made against any
- * other text is refused.
+ * One add: the collection at `path` takes `add`. `reads` says whether a text is the whole text the view that offered the add read,
+ * so an add made against any other text is refused.
  */
-export type AddChange = Address & { readonly read: string; readonly add: Entry };
+export type AddChange = Address & { readonly reads: (text: string) => boolean; readonly add: Entry };
 
 /** The keys no add writes: a merge key and a patch directive change what the map means. */
 export const RESERVED_KEYS: readonly string[] = ["<<", "$patch"];
@@ -426,7 +426,7 @@ function expectedAdd(text: string, c: AddChange): string | undefined {
  */
 export function applyAdd(text: string, c: AddChange): string | undefined {
   try {
-    if (text !== c.read) return undefined;
+    if (!c.reads(text)) return undefined;
     const docs = parseAllDocuments(text);
     if (!docs.every((d) => d.errors.length === 0)) return undefined;
     const at = locate(docs[c.doc]?.contents, c.path);
