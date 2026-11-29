@@ -209,6 +209,20 @@ describe("a form edit replaces the text of one node and nothing else (spec §4 i
     const [o] = allLeaves(await docsOf(old));
     expect(applyEdit(old, o!.edit, "yes")).toBeUndefined();
     expect(applyEdit(old, o!.edit, "abd")).toBe(old.replace("abc", "abd"));
+    // ... and so is a timestamp, which that version reads as a date, not as the string typed.
+    expect(applyEdit(old, o!.edit, "2001-01-01T00:00:00.000Z")).toBeUndefined();
+    const plain = "machine:\n  token: abc\n";
+    const [p] = allLeaves(await docsOf(plain));
+    expect(applyEdit(plain, p!.edit, "2001-01-01T00:00:00.000Z")).toBe(plain.replace("abc", "2001-01-01T00:00:00.000Z"));
+  });
+
+  test("a recursive alias elsewhere in the text does not make an edit throw, in the same document or in another", async () => {
+    for (const text of ["machine:\n  token: abc\nother: &a [*a]\n", "machine:\n  token: abc\n---\nother: &a [*a]\n"]) {
+      const [l] = allLeaves(await docsOf(text));
+      expect(l, text).toBeDefined();
+      expect(() => applyEdit(text, l!.edit, "abd")).not.toThrow();
+      expect(applyEdit(text, l!.edit, "abd")).toBe(text.replace("abc", "abd"));
+    }
   });
 
   test("an edit refuses where the text is no longer what the edit read, and where the value cannot be written", async () => {

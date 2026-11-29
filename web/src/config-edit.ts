@@ -13,7 +13,7 @@
 // before, whatever its spelling was. The one cost: a single quoted scalar whose value needed no quotes is not a control (the plain
 // class would write it plain), and shows as an Other settings row.
 
-import { isMap, isScalar, parseAllDocuments, parseDocument, visit } from "yaml";
+import { isAlias, isMap, isScalar, isSeq, parseAllDocuments, parseDocument, visit } from "yaml";
 
 /** What a form value is: a string, a whole number or a yes or no. */
 export type Value = string | number | boolean;
@@ -66,7 +66,24 @@ export function encodeScalar(value: Value, kind: EditKind, style: Style): string
   return typeof value === "boolean" ? String(value) : undefined;
 }
 
-// What the documents of `text` hold once the scalar that starts at `at` holds `value`: the old tree with that one value changed.
+// The shape of a parsed node as text: every node's kind, anchor, tag and, for a scalar, the type and text of its value, so a value
+// read as a boolean, a number or a timestamp is not the string it was meant to be. Aliases are named, never followed, so a recursive
+// alias elsewhere in the text cannot loop or throw.
+function shape(n: unknown): string {
+  if (n === null || n === undefined) return "null";
+  if (isAlias(n)) return `*${n.source}`;
+  const head = (x: { anchor?: string; tag?: string }) => `${x.anchor ?? ""}|${x.tag ?? ""}`;
+  if (isScalar(n)) {
+    const v: unknown = n.value;
+    return `s(${head(n)}|${v === null ? "null" : v instanceof Date ? "date" : typeof v}|${JSON.stringify(String(v))})`;
+  }
+  if (isMap(n)) return `m(${head(n)}|${n.items.map((p) => `${shape(p.key)}:${shape(p.value)}`).join(",")})`;
+  if (isSeq(n)) return `q(${head(n)}|${n.items.map(shape).join(",")})`;
+  return "?";
+}
+
+// What the documents of `text` hold, as shapes, once the scalar that starts at `at` holds `value`: the old tree with that one value
+// changed.
 function expectedAfter(text: string, at: number, value: Value): string | undefined {
   const docs = parseAllDocuments(text);
   let hit = false;
@@ -81,21 +98,26 @@ function expectedAfter(text: string, at: number, value: Value): string | undefin
     });
     if (hit) break;
   }
-  return hit ? JSON.stringify(docs.map((d) => d.toJS())) : undefined;
+  return hit ? docs.map((d) => shape(d.contents)).join("\n") : undefined;
 }
 
 /**
  * `text` with the node of `edit` holding `value`, or undefined where nothing should be written: the text is no longer what the edit
  * read, the value cannot be written in the node's spelling, or the result would not be the same documents with that one value
- * changed (a flow context, a `%YAML 1.1` directive or anything else that reads the new spelling as other than the value).
+ * changed (a flow context, a `%YAML 1.1` directive or anything else that reads the new spelling as other than the value). Whatever
+ * goes wrong in the check is a refusal, never an exception.
  */
 export function applyEdit(text: string, edit: Edit, value: Value): string | undefined {
-  const [a, b] = edit.range;
-  if (text.slice(a, b) !== edit.source) return undefined;
-  const spelled = encodeScalar(value, edit.kind, edit.style);
-  if (spelled === undefined) return undefined;
-  const next = text.slice(0, a) + spelled + text.slice(b);
-  const now = parseAllDocuments(next);
-  if (!now.every((d) => d.errors.length === 0)) return undefined;
-  return expectedAfter(text, a, value) === JSON.stringify(now.map((d) => d.toJS())) ? next : undefined;
+  try {
+    const [a, b] = edit.range;
+    if (text.slice(a, b) !== edit.source) return undefined;
+    const spelled = encodeScalar(value, edit.kind, edit.style);
+    if (spelled === undefined) return undefined;
+    const next = text.slice(0, a) + spelled + text.slice(b);
+    const now = parseAllDocuments(next);
+    if (!now.every((d) => d.errors.length === 0)) return undefined;
+    return expectedAfter(text, a, value) === now.map((d) => shape(d.contents)).join("\n") ? next : undefined;
+  } catch {
+    return undefined;
+  }
 }
