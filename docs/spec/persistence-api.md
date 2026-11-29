@@ -900,9 +900,16 @@ They are held apart **(choice §17.29)**.
   to an older snapshot can bring back a superseded CA key; if Talos no longer
   trusts that CA, reads fail the same way until an author supplies the
   cluster's current first key again (§3.4).
-- **Presence.** `GET /clusters/{id}/talos-access` tells a signed-in `author`,
-  a human (§10.3), whether Bronzeward holds the cluster's CA key **(choice
-  §17.42)**. It reads the metadata of the key's path, never the key, under the
+- **Presence.** `GET /clusters/{id}/talos-access` tells an `author` whether
+  Bronzeward holds the cluster's CA key **(choice §17.42)**: a signed-in human,
+  and since API revision 22 a service that also holds the `first-key` or the
+  `key-replacement` permission (§10.3, §10.3.1; owner decision of 28 November
+  2026 on [ginsys/bronzeward#1223](https://github.com/ginsys/bronzeward/issues/1223)).
+  The `inventory` permission does not open it. The answer is the same for both:
+  one of the two bodies below or a refusal, with no key material, so a key-right
+  holder learns whether a version is held, the latest version and its creation
+  time where one is, and one of the two fixed reasons where none is. It reads
+  the metadata of the key's path, never the key, under the
   **access-presence identity** and no other: a static token of its own, in the
   file the configuration's `provider.presenceTokenFile` names (mode 0600 or
   tighter, read at use; optional, like the signer's: without it the server
@@ -1071,7 +1078,13 @@ there.
   been stored without its act, that it is not used until a supply is recorded,
   and that the author reads `GET /clusters/{id}/talos-access` and supplies
   again; that retry stores the next version and answers `replaced: true`, and
-  its act makes it the one in use (§6.3). A latest version newer than the
+  its act makes it the one in use (§6.3). **For a service that retry is a
+  replacement:** the key is stored, so a holder of `first-key` alone is refused
+  `403` until a person or a holder of `key-replacement` supplies the key (the
+  lead's choice on [ginsys/bronzeward#1223](https://github.com/ginsys/bronzeward/issues/1223),
+  28 November 2026, reversible by the owner). The alternative, counting a key
+  with no recorded act as no key, would let a `first-key` token overwrite a
+  stored key. A latest version newer than the
   latest act's `key_version` marks such a key; the presence read does not yet
   report it. Two requests with the same `Idempotency-Key` that both pass the
   key's lookup before either commits have two outcomes, because the lookup
@@ -1083,12 +1096,45 @@ there.
   replay, or `422 idempotency-key-reused` where its document differed. That
   second stored version has no act and is inert, and the first request's act is
   the one recorded. A key reused for another document by one principal is a
-  client error, and the stray version takes the next supply's version number. A latest version that was soft-deleted makes the supply's
-  read refuse, so a supply on top of it is `503`.
-- **Authority.** An `author` supplies and replaces a first key, human only, with
-  no approval step (owner decision BW-874-first-key-authority-1, 2026-11-18
-  17:41 CET: "A"). Decided on 27 November 2026, not built: automation may
-  supply a first key and, separately, replace one (§10.3.1). Every supply and replacement is recorded in the audit trail
+  client error, and the stray version takes the next supply's version number.
+  That second stored version needs a human or a service that may replace: a
+  service holding `first-key` alone whose read sees the earlier write is
+  refused `403` before it writes (below).
+  **A deleted latest version is `503`.** A latest version that is soft-deleted
+  or destroyed reads as no key, so the supply writes at version `0`, which the
+  provider refuses because the path has versions. After a refused write at
+  version `0` the route reads the latest key once more: a key that reads was
+  stored by another supply, and the answer is the `409` of a lost race;
+  anything else, a failed read included, is `503 dependency-unavailable` with
+  nothing stored.
+  **"No key" is what the provider reads.** A path whose metadata was removed,
+  or a provider restored to a snapshot from before the first supply, reads as a
+  path that never held a key, whatever acts the database holds, so a
+  `first-key` holder may write it again. Neither is a Bronzeward act: no
+  Bronzeward identity deletes the path (§3.3).
+- **Authority.** An `author` supplies and replaces a first key, with no
+  approval step: a person (owner decision BW-874-first-key-authority-1,
+  2026-11-18 17:41 CET: "A"), and since API revision 22 automation holding the
+  matching permission (owner decision of 27 November 2026, §10.3.1, choice
+  §17.53). The route admits a service that holds `author` and either
+  `first-key` or `key-replacement`; one with neither is refused before anything
+  is read. After it reads the stored key, it requires of a service `first-key`
+  where no key is stored and `key-replacement` where one is, else `403
+  forbidden` naming the missing permission, with nothing stored. A human needs
+  `author` only. The write is check-and-set against that same read, so a
+  `first-key` supply writes only at version `0`, on a path with no version, and
+  a replacement only over the version it read; a replacement therefore refuses
+  a cluster with no key. A repeat of a committed request replays its answer
+  before any of this (§7.2). Two `first-key` sends for one cluster leave one
+  stored version and one act: where both read before either wrote, the other is
+  `409`; where it read after the first one's write, it is `403` for
+  `key-replacement`, and so is a concurrent duplicate of the same request, whose
+  repeat after the commit replays the `200`. The extraction and the try at the
+  `endpoint` come before the read, so a holder of either permission can make
+  the server dial the address it names, for either state of the cluster; what a
+  request may dial is unchanged
+  ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)).
+  Every supply and replacement is recorded in the audit trail
   as an act (§10.5) naming the author, the cluster, the kind, whether it
   replaced a key, the CA certificate's fingerprint and the key's version
   identity, never a value. The act's own row (action `cluster.first-key`,
@@ -2665,6 +2711,7 @@ API revisions:
 | 19 | `scope` on a fragment, a profile and a draft's fragment and profile entries (the `scope` query on their `DELETE`), the adoption entry and detachment routes of a draft, `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (each item's `via`), `GET /drafts/{id}/impact`, and `scope`, `previous` and `adoptionRevision` on a release's `sources`, the last two `null` for a cluster source and for a fragment a library profile revision pins (§3.1.1, §9.2, choice §17.28) |
 | 20 | `POST /identity/token-renewals`, an automation renewing its own token, and the `serviceOnly` member of a `403 forbidden` for a human on it (§10.3.1, choice §17.54) |
 | 21 | `POST /discoveries`, `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints` and `POST /machines/{id}/names` admit a service holding the `inventory` permission beside `author`, and are no longer human only; a service without the permission is refused `403 forbidden` with the `permission` member (§9.2, §10.3, §10.3.1). No request or response changes |
+| 22 | `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` admit a service holding `author` and the `first-key` or the `key-replacement` permission, and are no longer human only; a service with neither is refused `403 forbidden` with the new `permissions` member, and a supply by one that lacks the permission the stored key calls for `403 forbidden` with `permission`. A supply over a deleted or destroyed latest key version answers `503 dependency-unavailable`, where it answered `409 conflict` (§3.4, §9.2, §10.3) |
 
 ### 9.2 Resources and routes
 
@@ -2678,9 +2725,10 @@ idempotency and conflict behavior.
 A route may also name one permission (§10.3.1) in its Roles cell, as "role, and
 the *inventory* permission for a service". A human holding one of the route's
 roles needs no permission; a service needs one of the roles and the permission.
-The five inventory routes name the *inventory* permission (API revision 21); the
-key routes name none yet, and come with the change that builds the key item of
-§10.3.1.
+The five inventory routes name the *inventory* permission (API revision 21), and
+the first-key supply and the talos-access read name the two key permissions,
+*first-key* and *key-replacement*, of which a service needs one (API revision
+22).
 
 | Route | Result | Roles |
 | --- | --- | --- |
@@ -2695,8 +2743,8 @@ key routes name none yet, and come with the change that builds the key item of
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, those the credential maps to in design §13.7's order, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
-| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran (§3.4) | `author`, human only (§10.3) |
-| `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `author`, human only (§10.3) |
+| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (§3.4) | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
+| `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `author`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
@@ -3710,7 +3758,7 @@ counter, not the ETag token, so the token is not named.
 | --- | --- | --- |
 | 400 | `invalid-request`, `cursor-invalid` | malformed body (a Talos endpoint outside §3.3's grammar included), unknown field, a plan value out of range (§9.3), bad cursor |
 | 401 | `unauthenticated` | no credential, or one that fails §10's token checks (a revoked or denied subject is `403 identity-revoked`); with `WWW-Authenticate: Bearer error="invalid_token"` |
-| 403 | `forbidden` | no qualifying role; the body names the roles that would qualify, and for a plan's cancellation by a `publisher` that did not create it, the plan (§10.3) |
+| 403 | `forbidden` | no qualifying role; the body names the roles that would qualify, and for a plan's cancellation by a `publisher` that did not create it, the plan; or a service with such a role lacks the permission the route or the supply needs, and the body names it in `permission`, or in `permissions` where any one of several would do (§10.3, §3.4) |
 | 403 | `identity-revoked` | the principal was revoked (§10.4) |
 | 404 | `not-found` | no such resource or route |
 | 409 | `stale-input` | a publication input moved, or a name the draft introduces was introduced first (§4.2); also T3 refusing missing, misbound or superseded publication evidence, including changed endpoints and higher-basis unread or contradicting observations (§6.1.1) |
@@ -3958,11 +4006,15 @@ recorded under the first qualifying role in the route's listed order
 **(choice §17.20)**; one person holding several roles still performs each act
 under a single named role (design §13.7 item 2).
 
-A route may name one permission beside its roles (§9.2, §10.3.1). The check
-finds the first qualifying role as above, and then, for a service, the permission:
+A route may name one permission beside its roles, or several of which a service
+needs any one (§9.2, §10.3.1). The check finds the first qualifying role as
+above, and then, for a service, the permission:
 a service that holds a role of the route and lacks the permission is refused `403
-forbidden`, naming the route's roles and the permission, and a service that holds
-the permission and no role of the route is refused for its roles, as before. A
+forbidden`, naming the route's roles and the permission (`permission`, or
+`permissions` where any one of several would do, API revision 22), and a service
+that holds the permission and no role of the route is refused for its roles, as
+before. The first-key supply asks once more after it has read the stored key,
+and its refusal names the one permission that read calls for (§3.4). A
 permission never changes the role an act is recorded under and never stands in
 for one. A human needs the role only: permissions are a service token's, and a
 human holds none. A human-only route refuses a service whatever it holds, and a
@@ -3972,11 +4024,13 @@ forbidden`, naming the route's roles and `serviceOnly`.
 Human-only routes refuse automation even where a role would allow it:
 approval, recovery and identity revocation because automation never holds
 those roles (design §13.7 item 2); and ingestion (with its marks, takeover and
-abandonment), which require `author` held by a human **(choice §17.22)**, and the
-first key and the read of whether a cluster holds one (§3.3, §3.4). Inventory creation, the
-replacement of a machine's Talos endpoint and name, and discovery were human only
-until API revision 21: they now name the inventory permission, which admits a
-service that also holds `author` (§10.3.1), and a human with `author` as before.
+abandonment), which require `author` held by a human **(choice §17.22)**.
+Inventory creation, the replacement of a machine's Talos endpoint and name, and
+discovery were human only until API revision 21: they now name the inventory
+permission, which admits a service that also holds `author` (§10.3.1), and a
+human with `author` as before. The first key and the read of whether a cluster
+holds one (§3.3, §3.4) were human only until API revision 22: they now name
+both key permissions, either of which admits such a service.
 Design §13.7 left "which role performs the privileged
 ingestion that feeds an adoption" to the owner, who decided it on #20, and
 names no role for inventory records. An adoption plan is a plan: a `publisher` creates it, as
@@ -4017,9 +4071,10 @@ values) and has no route.
 Owner decisions of 26 and 27 November 2026 on
 [ginsys/bronzeward#1209](https://github.com/ginsys/bronzeward/issues/1209),
 with their rationale and the options not chosen in design §13.9 and choices
-§17.52 to §17.55. **Only the permissions, inventory and tokens bullets below are built** (the permission
+§17.52 to §17.55. **Only the permissions, inventory, cluster key and tokens bullets below are built** (the permission
 mechanism: the token column, the tool and the route check; the five inventory routes name the inventory
-permission, API revision 21; the token renewal). Every other item is decided and not built. The route table of §9.2 and the
+permission, API revision 21; the two key permissions on the first-key supply and the talos-access read, API
+revision 22; the token renewal). Every other item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
@@ -4035,8 +4090,9 @@ issue a token to an identity or revoke one.
   check constraint limits to those names; the roles constraint is unchanged, so
   a token still names at least one role and a permission alone grants nothing.
   The token tool grants, replaces, clears and lists them (§10.2). A route names
-  at most one, and the check of §10.3 admits a service only with it beside a
-  role of the route. A renewal copies them with the roles (below).
+  one, or the two key permissions of which either does, and the check of §10.3
+  admits a service only with one of those it names beside a role of the route.
+  A renewal copies them with the roles (below).
 - **Inventory. Built (API revision 21).** A service holding the inventory permission and
   `author` may create clusters and machines, replace a machine's Talos endpoint and name,
   and discover a cluster's members from a key: `POST /clusters`, `POST /machines`,
@@ -4048,13 +4104,19 @@ issue a token to an identity or revoke one.
   when this was built: the owner's decision of 25 November 2026 stands (no restriction until a
   second author or a hosted setup exists), so any inventory token can start a dial, as a signed-in
   author can.
-- **Cluster key (choice §17.53).** Two rights: one supplies a first key and
-  works only for a cluster that has no key; one replaces a key and is meant for
-  a rotation job. How the one route tells the two cases is the build item's.
+- **Cluster key (choice §17.53). Built (API revision 22).** Two rights:
+  `first-key` supplies a first key and works only for a cluster that has no key;
+  `key-replacement` replaces a key, refuses a cluster with none, and is meant
+  for a rotation job. One route takes both: it admits a service holding `author`
+  and either, and after reading the stored key requires the one that read calls
+  for (§3.4). A holder of either reads whether the cluster's key is held
+  (`GET /clusters/{id}/talos-access`, §3.3; owner decision of 28 November 2026),
+  which the `503` of an unconfirmed supply tells a caller to do.
   **The no-key-yet rule holds under a retried or duplicated upload:** a second
   send of one request, or a concurrent duplicate, stores no second version and
-  replaces nothing, and a test of its own shows it (§3.4 states the residual
-  that any write stores a version, choice §17.51).
+  replaces nothing under `first-key`, and tests of their own show it (§3.4 states
+  the residual that any write stores a version, choice §17.51, which a person or
+  a replacing service can still meet).
 - **Tokens (choice §17.54). Built** as `POST /identity/token-renewals` (§9.2, T5d), no body,
   for `viewer`, `author` and `publisher`, service only. An automation may renew its own token through the
   API. A renewal is the rotation of §10.2 for the caller's own identity: one
@@ -4090,8 +4152,7 @@ issue a token to an identity or revoke one.
   Phase 2 contract (design §18.3) starts from these decisions.
 - **Not decided.** A rule's fields, expiry, revocation and effect on a restore,
   and what an approval by rule records beyond the rule and its author; which machine-specific parts of a composed configuration may
-  differ from approved content; whether automation reads whether a
-  cluster's key is held (`GET /clusters/{id}/talos-access`); per-cluster limits;
+  differ from approved content; per-cluster limits;
   admission by allowed IP ranges; whether a standing rule may approve the
   adoption plan of a drifted machine (an adoption plan is one kind of plan, so
   the text above reads as covering it, and the owner has not said); whether a
@@ -4123,7 +4184,7 @@ status and "Person?" cells of each row say what an automation can do today.
 | 1 | Discover the members from a first key: `POST /discoveries` (reads only, stores nothing, records no act) | Automation with the inventory permission | The permission | No | Built (API revision 21). The route named `author` and human only before; it names the permission and no longer refuses automation. The address limit of [ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009) stays unrestricted by the owner's decision of 25 November 2026 |
 | 2 | Record the cluster: `POST /clusters` | Automation with the inventory permission | The permission | No | Built (API revision 21). Same row change |
 | 3 | Record each machine with its Talos endpoint, platform and optional name: `POST /machines`; corrections by `POST /machines/{id}/talos-endpoints` and `/names` | Automation with the inventory permission | The permission | No | Built (API revision 21). Same row change. The checks stay: a machine's hardware identity is fixed in its record, the node must match the record and its cluster, duplicate identities are refused (design §13.9) |
-| 4 | Supply the first key: `POST /clusters/{id}/first-keys` | Automation with the first-key right, never the replacement right | The right; it works only for a cluster that has no key, also under a retry or a duplicate send | No | Decided, not built. Today human only (`author`). Key item: a test of its own for retry and duplicate (§10.3.1); the one route tells first key and replacement apart |
+| 4 | Supply the first key: `POST /clusters/{id}/first-keys` | Automation with the first-key right, never the replacement right | The right; it works only for a cluster that has no key, also under a retry or a duplicate send | No | Built (API revision 22). The route was human only before; it takes either key right and requires the one the stored key calls for (§3.4). Where a key was stored and its act lost (`503`), the retry needs a person or the replacement right |
 | 5 | Open a draft: `POST /drafts` | `author` | The role | No | Built |
 | 6 | Import each machine's configuration into that draft: `POST /ingestions` with `If-Match` the draft's ETag; the optional review pause is `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks` and `/continuations` | A person with `author`, signed in through the identity provider | The role; a person starts it | **Yes, each machine** | Built, and stays as now (owner decision, 27 November 2026, 08:41 CET). Automation does not ingest. Importing an already configured machine is the exception; adoption from maintenance mode (run 3) is the normal route |
 | 7 | Assign the machines and edit what they use: `PUT /drafts/{id}/assignments/{machine}`, `/fragments/{name}`, `/profiles/{name}` | `author` | The role | No | Built |
@@ -4179,15 +4240,17 @@ owed in [ginsys/bronzeward#242](https://github.com/ginsys/bronzeward/issues/242)
 **Where this section changes.** The human-only list lives in three places:
 `internal/api/routes.go` (`human()`), the routes of §9.2 and the "Human" column
 of [client contracts §3.2](client-contracts.md#32-writes). The change that
-builds an item above that opens a route (the first-key and replacement rights,
-standing-rule approval with approved content, the worker restriction) changes all
+builds an item above that opens a route (standing-rule approval with approved
+content, the worker restriction) changes all
 three and this section in one change. The permission mechanism built first changed
 none of the three: no route named a permission then, so no route's human-only mark
 moved. The token renewal, built since, added its one route to §9.2 and to the client
 contracts, a service-only mark, and step 19 above. The inventory routes, built after
 it (API revision 21), lost their human-only mark in all three and in the operator
 documents, and named the inventory permission in `routes()` and the OpenAPI file's
-`x-bronzeward-permission`.
+`x-bronzeward-permission`. The two key routes, the first-key supply and the
+talos-access read (API revision 22), did the same, naming both key
+permissions.
 
 ### 10.4 Revocation
 
@@ -5783,8 +5846,13 @@ design and evidence do not settle the question. Each is marked in place as
     a path or a policy, and "present" means only that a latest version exists
     that is not deleted, not that Talos trusts it now. The route is a
     sub-resource of the cluster, not new fields on `GET /clusters/{id}`,
-    because that read is open to any role with an ETag and this one is
-    `author`, human only. Alternative: the metadata identity the server already
+    because that read is open to any role with an ETag and this one is for an
+    `author`: a person, and since API revision 22 a service that also holds the
+    `first-key` or the `key-replacement` permission (owner decision of 28
+    November 2026 on ginsys/bronzeward#1223; `inventory` does not open it.
+    Keeping the read for people was not taken: it leaves an automation unable to
+    check what the `503` of an unconfirmed supply tells it to check).
+    Alternative: the metadata identity the server already
     holds for publication and the dependency monitor, passed to the new route.
     It needs no new credential and it lost on containment and audit, not on
     protection from a compromised server, which holds that token already: the
@@ -6079,7 +6147,10 @@ design and evidence do not settle the question. Each is marked in place as
     CET, "B". Alternatives: people only; one right for both, where a retry loop
     could drop older versions and one token could change which key Bronzeward
     signs with silently; automation uploads and a person confirms, which still
-    needs a person per cluster.
+    needs a person per cluster. Built as API revision 22 (ginsys/bronzeward#1223,
+    part C) on the one supply route, which requires the right the stored key calls
+    for after reading it (§3.4). Alternative not taken: a route each, which would
+    leave the caller to say which of the two its upload is.
 54. **An automation renews its own token through the API, with the same rights
     and never more** (§10.2, §10.3.1). Owner decision, 2026-11-27 09:25 CET,
     "B". The alternative is the previous rule, the server-side tool only, under

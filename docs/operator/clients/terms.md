@@ -15,6 +15,20 @@ which page shows it at work. Nothing here is a command; the command pages are li
   `recovery-admin` handles recovery after a restore. An automation token holds only `viewer`,
   `author` and `publisher`, and some actions are for a person only. See
   [sign in](sign-in-and-renewal.md).
+- **Permission**: a right of an automation token beside its roles, given by the operator. With
+  `author`, `inventory` lets it discover and record clusters and machines; `first-key` lets it
+  supply the first key of a cluster that has none, and `key-replacement` lets it replace a stored
+  key; either of the two lets it read whether a cluster's key is stored. A person needs none.
+- **What stays with a person**: no role or permission lets an automation token
+  - import a machine's configuration, a drift adoption included: starting it, reading its review,
+    marking, continuing, taking over and abandoning it, and reading an import base. So
+    `cluster onboard`, which imports, needs a person too;
+  - approve a plan, revoke an approval or unfreeze a machine (these need `approver` or
+    `recovery-admin`, which a token never holds);
+  - do any recovery act after a restore, or revoke an identity.
+
+  Issuing a token to another identity and revoking one are not API actions for anyone: the
+  operator runs the server's token tool.
 - **Principal**: the identity record the server holds for a person or an automation token. It is
   the identifier on the line "Principal" of `whoami`.
 - **Epoch**: the installation's recovery epoch. Entering recovery after a restore mints a new one.
