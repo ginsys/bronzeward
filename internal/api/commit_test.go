@@ -77,11 +77,30 @@ type evSeed struct {
 	version                   string
 	startOnly                 bool
 	unread                    string // the observation's unread object, "{}" when empty
+	unchecked                 bool   // no use-time check is recorded before a dispatch's observation
+}
+
+// checked records a passed use-time check of plan by controller, as a dispatch records one before
+// its evidence, naming the certificate every seeded observation names.
+func (ce *commitEnv) checked(t *testing.T, plan, controller string) {
+	t.Helper()
+	var machine string
+	var rev int64
+	if err := ce.db.QueryRow(`UPDATE machine SET revision_counter = revision_counter + 1
+		WHERE id = (SELECT machine FROM plan WHERE id = $1) RETURNING id, revision_counter`, plan).Scan(&machine, &rev); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, ce.db, `INSERT INTO machine_event (machine, revision, epoch, kind, entry, at)
+		SELECT $1, $2, epoch, 'use-time-check', jsonb_build_object('plan', $3::text, 'controller', $4::text, 'result', 'passed',
+			'dependencies', jsonb_build_object('access', jsonb_build_object('path', 'access/talos-ca/' || m.cluster, 'version', 3,
+				'created', '2026-10-01T00:00:00Z', 'serial', 'a1', 'notAfter', now() + interval '1 day'))), now()
+		FROM installation_state, machine m WHERE m.id = $1`, machine, rev, plan, controller)
 }
 
 // evidence records an observation of plan's machine for its dispatch, by ce.a, showing the
 // machine's identity and cluster, the plan's expected digest and a running version of the
-// release's contract minor, as change leaves them, and answers its id ("" for a start only).
+// release's contract minor, as change leaves them, and answers its id ("" for a start only). A
+// recorded evidence observation follows its controller's use-time check unless it is unchecked.
 func (ce *commitEnv) evidence(t *testing.T, plan string, change func(*evSeed)) string {
 	t.Helper()
 	var machine, route string
@@ -100,6 +119,9 @@ func (ce *commitEnv) evidence(t *testing.T, plan string, change func(*evSeed)) s
 	var startPlan any
 	if s.purpose == "evidence" || s.purpose == "recovery" { // a recovery observation may name a plan
 		startPlan = s.plan
+	}
+	if s.purpose == "evidence" && !s.startOnly && !s.unchecked {
+		ce.checked(t, s.plan, s.controller)
 	}
 	tx, err := ce.db.Begin()
 	if err != nil {

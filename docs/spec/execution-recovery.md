@@ -399,7 +399,9 @@ machine rows (see comparison 6a below), never before the others.
    did), and the operation is observed and classified again (§5) with the new
    certificate and never sends on evidence another certificate or key version
    read; an attempt whose evidence certificate has expired is refused the same
-   way;
+   way. A plan for which this controller instance recorded no use-time check
+   does not pass: nothing is committed and no refusal is recorded, as when
+   evidence is missing, and an attempt is refused by this comparison;
 4. this operation takes the machine's coordination scope, and no other
    operation on that scope is `committed`, `sending`, `verifying` or
    `unresolved` (on PostgreSQL, a partial unique index; DS row 010, control row

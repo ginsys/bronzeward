@@ -262,14 +262,12 @@ func (a *API) dbClock(ctx context.Context) (time.Time, error) {
 }
 
 // useTimeCheckCause is why the latest use-time check this controller recorded for the plan does not
-// hold at time at, or "" when it does (§3.2 comparison 3, §3.3 comparison 3): the check failed, it
-// used another certificate than the evidence observation did (the CA key's path, version and
-// created_time, and the serial), the certificate has passed its NotAfter, or the plan's validity
-// window, measured from before its dependency reads, has run out. The attempt is sent with the
-// check's certificate, so one made again after its attempt transaction failed, with a certificate
-// signed again, does not rest on evidence another certificate read. A dispatch always records its
-// check before its evidence, so a plan with none is not one this controller dispatched, and nothing
-// here refuses it.
+// hold at time at, or "" when it does (§3.2 comparison 3, §3.3 comparison 3): there is none, the
+// check failed, it used another certificate than the evidence observation did (the CA key's path,
+// version and created_time, and the serial), the certificate has passed its NotAfter, or the plan's
+// validity window, measured from before its dependency reads, has run out. The attempt is sent with
+// the check's certificate, so one made again after its attempt transaction failed, with a
+// certificate signed again, does not rest on evidence another certificate read.
 func (a *API) useTimeCheckCause(ctx context.Context, tx *sql.Tx, machine, plan, evidence string, at time.Time) (string, error) {
 	var cause string
 	err := tx.QueryRowContext(ctx, `SELECT CASE WHEN e.entry->>'result' <> 'passed' THEN 'the use-time check failed'
@@ -284,7 +282,7 @@ func (a *API) useTimeCheckCause(ctx context.Context, tx *sql.Tx, machine, plan, 
 			WHERE e.machine = $1 AND e.kind = 'use-time-check' AND e.entry->>'plan' = $2 AND e.entry->>'controller' = $3
 			ORDER BY e.revision DESC LIMIT 1`, machine, plan, a.d.owner.ID, at, evidence).Scan(&cause)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return "no use-time check is recorded for this plan", nil
 	}
 	return cause, err
 }

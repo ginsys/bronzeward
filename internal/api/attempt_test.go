@@ -426,6 +426,7 @@ func TestAttemptEpochTermRow027(t *testing.T) {
 			mustExec(t, ae.db, `INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now() - interval '1 day')`, earlier)
 			stale.d.owner.Epoch = earlier
 			mustExec(t, ae.db, `UPDATE operation SET owner = $2, owner_gen = 3 WHERE id = $1`, ae.op, stale.d.owner.ID)
+			ae.checked(t, ae.pid, stale.d.owner.ID) // comparison 3 passes, so the owner token alone decides
 			ctx := context.Background()
 			tx, err := ae.db.BeginTx(ctx, nil)
 			if err != nil {
