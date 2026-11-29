@@ -1783,7 +1783,8 @@ release and the expiry.
    name, whether it is the cluster's own or shared, when it was saved and by whom, and the chosen
    machines that compose it. A profile's pinned fragment revisions are listed under it with their own
    ticks, because listing a profile does not list the fragments it pins. **Tick all that `<host>`
-   composes** and **Tick all listed** tick in one press. Under the list the page says for each chosen
+   composes**, offered for each chosen machine and for no other, and **Tick all listed** tick in one
+   press. Under the list the page says for each chosen
    machine whether this release composes only ticked revisions for it, or which are not ticked, or
    that the release does not cover it. These lines judge this release's content only, not the other
    conditions of a fit, and never keep the press off: a rule is also written for later releases. The
@@ -1835,8 +1836,12 @@ bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--
     [--release <release>] [--expires-in <d>] --reason <text>
 ```
 
-`--composed-by` takes everything the release composes for those machines, profile pins included; `all`
-means every machine of the release that reads `worker` (a machine named `all` is given by its ID).
+`--composed-by` takes everything the release composes for those machines, profile pins included. It
+names only machines the rule is for, those of `--machine` or, with `--all-workers`, any machine of the
+release that reads `worker`; any other machine is refused before anything is sent, with a sentence
+naming it ("worker-2 is not a machine this rule is for"). `all` means every machine the rule is for,
+so with `--machine` it takes nothing composed only for other machines (a machine named `all` is given
+by its ID).
 `--profile` and `--fragment` take a name, the usual form, resolved to the revision the release
 composes under it for the chosen machines. `--profile` does not add the profile's pins. A name that
 stands for two revisions there is refused with both, when each was saved and its identifier. Either
