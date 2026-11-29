@@ -173,7 +173,7 @@ const again = (p: Plan) => <> <Ref to={planPath(p.release, p.machine, p.operatio
 const TERMINAL: Record<string, (p: Plan) => ReactNode> = {
   expired: (p) => <>Expired at {when(p.expiresAt)}. Nothing runs from it.</>,
   cancelled: () => <>Cancelled. Nothing runs from it.</>,
-  revoked: () => <>Its approval was revoked. Nothing runs from it.</>,
+  revoked: () => <>Revoked: its approval, the approving identity or the rule that approved it ended. Nothing runs from it.</>,
 };
 
 // What differs between the plan and the machine now: the Desired release and the drift record the plan was made on.

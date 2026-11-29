@@ -35,15 +35,24 @@ type selfApproval struct {
 	Reasons []string `json:"reasons"`
 }
 
-// approvalBody is §9.3's approval resource. UnseenOverwrite marks the approval of a revert, which
-// overwrites a drifted configuration no reviewer has seen (execution-recovery.md §6.4, choice §10.16).
+// approvalRule names the standing rule an approval was written under, and its author.
+type approvalRule struct {
+	ID     string `json:"id"`
+	Author string `json:"author"`
+}
+
+// approvalBody is §9.3's approval resource. A person's approval answers its approver and a null
+// rule; a standing rule's answers a null approver and the rule (§10.3.3). UnseenOverwrite marks
+// the approval of a revert, which overwrites a drifted configuration no reviewer has seen
+// (execution-recovery.md §6.4, choice §10.16).
 type approvalBody struct {
-	ID              string       `json:"id"`
-	Plan            string       `json:"plan"`
-	Approver        approvalBy   `json:"approver"`
-	Epoch           string       `json:"epoch"`
-	SelfApproval    selfApproval `json:"selfApproval"`
-	UnseenOverwrite bool         `json:"unseenOverwrite"`
+	ID              string        `json:"id"`
+	Plan            string        `json:"plan"`
+	Approver        *approvalBy   `json:"approver"`
+	Rule            *approvalRule `json:"rule"`
+	Epoch           string        `json:"epoch"`
+	SelfApproval    selfApproval  `json:"selfApproval"`
+	UnseenOverwrite bool          `json:"unseenOverwrite"`
 }
 
 // unseenOverwrite is the SQL deriving, from plan p, whether approving it approves an unseen
@@ -60,7 +69,7 @@ func approvePlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	if id.MustHave(plan, id.Plan) != nil {
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such plan")
 	}
-	b := approvalBody{ID: id.New(id.Approval), Plan: plan, Approver: approvalBy{Principal: q.principal.ID, Role: string(q.role)},
+	b := approvalBody{ID: id.New(id.Approval), Plan: plan, Approver: &approvalBy{Principal: q.principal.ID, Role: string(q.role)},
 		Epoch: q.epoch, SelfApproval: selfApproval{Reasons: []string{}}}
 	// A plan row is immutable, so its machine is read before the machine's lock.
 	var machine, scope string
@@ -79,12 +88,13 @@ func approvePlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 		return result{}, refuse(http.StatusConflict, "recovery-mode-active",
 			"the machine's scope is still pre-restore unaccounted").with("machine", machine).with("scope", scope)
 	}
-	// The approver of the plan's current approval, if any. Every writer of a plan's state holds its
-	// machine first, so the approval this reads is the one the state lock below reads; its
-	// principal is held with the approver's, so a revocation of it either commits before the
-	// projection below reads it or waits for this approval.
+	// The principal the plan's current approval depends on, if any: its approver, or its rule's
+	// author. Every writer of a plan's state holds its machine first, so the approval this reads is
+	// the one the state lock below reads; the principal is held with the approver's, so a
+	// revocation of it either commits before the projection below reads it or waits for this
+	// approval.
 	var held sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT a.approver FROM plan_state s LEFT JOIN approval a ON a.id = s.approval
+	if err := tx.QueryRowContext(ctx, `SELECT a.authority FROM plan_state s LEFT JOIN approval a ON a.id = s.approval
 		WHERE s.plan = $1`, plan).Scan(&held); err != nil {
 		return result{}, err
 	}
@@ -105,18 +115,19 @@ func approvePlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 	// The state as selectPlan reads it, so a refusal names the state a read names; the expiry is
 	// judged again after the act-order wait. An approval of an earlier epoch is void
 	// (execution-recovery.md §2).
-	var state string
-	var earlier bool
-	var approver sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT CASE WHEN s.state = 'approved' AND ap.revoked AND (r.at IS NULL OR r.at < p.expires_at)
-				THEN 'revoked' WHEN s.state IN ('proposed', 'approved') AND p.expires_at <= clock_timestamp() THEN 'expired'
-				ELSE s.state END, a.epoch IS NOT NULL AND a.epoch <> $2, a.approver
-		FROM plan_state s JOIN plan p ON p.id = s.plan LEFT JOIN approval a ON a.id = s.approval
-			LEFT JOIN principal ap ON ap.id = a.approver LEFT JOIN identity_revocation r ON r.identity = ap.id
-		WHERE s.plan = $1 FOR UPDATE OF s`, plan, q.epoch).Scan(&state, &earlier, &approver); err != nil {
+	denied, err := a.deniedHumans()
+	if err != nil {
 		return result{}, err
 	}
-	if approver != held {
+	var state string
+	var earlier bool
+	var authority sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT `+planStateAt("c.t", "$3")+`, a.epoch IS NOT NULL AND a.epoch <> $2, a.authority
+		`+planFrom+` CROSS JOIN (SELECT clock_timestamp() AS t) c
+		WHERE p.id = $1 FOR UPDATE OF s`, plan, q.epoch, denied).Scan(&state, &earlier, &authority); err != nil {
+		return result{}, err
+	}
+	if authority != held {
 		return result{}, errors.New("approve: the plan's approval changed under its machine's lock")
 	}
 	if state != "proposed" && (state != "approved" || !earlier) {
@@ -168,16 +179,61 @@ func approvePlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 		subjects: []string{b.ID, plan, machine}, atActOrder: write, afterCommit: a.wakeLoops}, nil
 }
 
-// getApproval reads approval v as T5a answered it (§9.3). An approval is immutable, so it carries
+// approveByRule writes b's approval under rule, whose author is author, at b's creation (T4,
+// §10.3.3), and moves b to approved: an approval entry after the plan's on the machine's timeline,
+// the approval with no act, and the self-approval mark computed against the author (§10.5), which
+// never blocks. No rule approves a revert, so it approves no unseen overwrite. It runs once the
+// act-order lock is held, over rows the transaction holds or wrote.
+func approveByRule(ctx context.Context, tx *sql.Tx, b *planBody, rule, author string, at time.Time) error {
+	reasons, err := selfApprovalReasons(ctx, tx, b.ID, author)
+	if err != nil {
+		return err
+	}
+	mark, err := json.Marshal(selfApproval{Marked: len(reasons) > 0, Reasons: reasons})
+	if err != nil {
+		return err
+	}
+	apr := id.New(id.Approval)
+	var rev int64
+	if err := tx.QueryRowContext(ctx, `UPDATE machine SET revision_counter = revision_counter + 1 WHERE id = $1
+		RETURNING revision_counter`, b.Machine).Scan(&rev); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO machine_event (machine, revision, epoch, kind, entry, at)
+		VALUES ($1, $2, $3, 'approval', jsonb_build_object('plan', $4::text, 'approval', $5::text, 'rule', $6::text,
+			'author', $7::text, 'selfApproval', $8::jsonb, 'unseenOverwrite', false), $9)`,
+		b.Machine, rev, b.Epoch, b.ID, apr, rule, author, mark, at); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO approval (id, plan, machine, rule, rule_author, epoch, self_approval, at, revision)
+		VALUES ($1, $2, $3, $4, $5, $6, string_to_array($7, ','), $8, $9)`,
+		apr, b.ID, b.Machine, rule, author, b.Epoch, strings.Join(reasons, ","), at, rev); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, `UPDATE plan_state SET state = 'approved', approval = $2, revision = revision + 1,
+		updated_at = $3 WHERE plan = $1 RETURNING revision`, b.ID, apr, at).Scan(&b.Revision); err != nil {
+		return err
+	}
+	b.State, b.Approval = "approved", &apr
+	return nil
+}
+
+// getApproval reads approval v as it was written (§9.3). An approval is immutable, so it carries
 // no ETag.
 var getApproval = item(id.Approval, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
 	b := approvalBody{SelfApproval: selfApproval{Reasons: []string{}}}
 	var reasons string
-	if err := tx.QueryRowContext(ctx, `SELECT a.id, a.plan, a.approver, a.role, a.epoch, array_to_string(a.self_approval, ','),
-			`+unseenOverwrite+`
-		FROM approval a JOIN plan p ON p.id = a.plan WHERE a.id = $1`, v).Scan(&b.ID, &b.Plan, &b.Approver.Principal,
-		&b.Approver.Role, &b.Epoch, &reasons, &b.UnseenOverwrite); err != nil {
+	var approver, role, rule, author sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT a.id, a.plan, a.approver, a.role, a.rule, a.rule_author, a.epoch,
+			array_to_string(a.self_approval, ','), `+unseenOverwrite+`
+		FROM approval a JOIN plan p ON p.id = a.plan WHERE a.id = $1`, v).Scan(&b.ID, &b.Plan, &approver, &role, &rule,
+		&author, &b.Epoch, &reasons, &b.UnseenOverwrite); err != nil {
 		return "", nil, err
+	}
+	if rule.Valid {
+		b.Rule = &approvalRule{ID: rule.String, Author: author.String}
+	} else {
+		b.Approver = &approvalBy{Principal: approver.String, Role: role.String}
 	}
 	if reasons != "" {
 		b.SelfApproval.Reasons = strings.Split(reasons, ",")

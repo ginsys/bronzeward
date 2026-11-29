@@ -1059,7 +1059,11 @@ changes reach several machines at once, and one plan page per machine asks the s
 time. The page lists the release's machines, each with its name, its role (`role`, control plane or worker,
 shown only where the read has one) and the profiles of its assignment revision as small labels, none chosen.
 **Show apply** makes one apply-config plan for each machine chosen (a publisher) and lists each plan's own
-stored change on request, the change a person reads being the change of the plan approved. **Apply** records
+stored change on request, the change a person reads being the change of the plan approved. Each plan it makes
+skips standing approval rules (`skipStandingRules`,
+[persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)), so that no rule approves it and
+nothing is sent before the person presses **Apply**; a machine whose plan a rule had already approved shows as
+approved, as any approved plan does. **Apply** records
 one approval for each plan shown (an approver), carries on past a machine the server refuses, and says so in
 that machine's line. Each line says where the machine stands for this release, read from the machine's
 position and no other source (`web/src/apply.ts:60-76`, drawn at `web/src/apply.tsx:46-47`): not applied, a plan
@@ -1129,7 +1133,9 @@ automation token.
 several machines with one question (ginsys/bronzeward#1096; the campaign lead's ruling of 2026-11-22, 12:23 CET,
 that the question is `y/N`, with no `--yes`, and that the end of input sends nothing;
 `cmd/bronzewardctl/apply.go`, `cmd/bronzewardctl/confirm.go:36-69`). It makes one
-apply-config plan for each machine chosen, by name or ID, so that every change exists to read, and
+apply-config plan for each machine chosen, by name or ID, so that every change exists to read, each
+skipping standing approval rules (from API revision 24,
+[persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)), and
 reuses a plan somebody prepared for this operation that is ready. It reads every plan before it shows
 anything and prints each machine with its role and profiles, each plan's own expiry, and the size of its
 change (the change itself with `--diff`), on standard error, then asks once. A plan whose change cannot be

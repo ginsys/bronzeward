@@ -48,9 +48,10 @@ type approvalRevocationBody struct {
 // approval-revocation entry on the machine's timeline, recorded for any approval, after the
 // commitment too (execution-recovery.md §2). The plan becomes revoked only while the approval
 // authorizes it: its state approved by this approval, and neither expired nor revoked once the
-// act-order lock is held (rule 4). A plan that then reads expired, or revoked by its approver's
-// identity, is written as it reads, as by any transaction that locks its state (§8.1).
-func revokeApproval(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+// act-order lock is held (rule 4). A plan that then reads expired, or revoked by an identity
+// revocation or its rule's end, is written as it reads, with that reason, as by any transaction
+// that locks its state (§8.1).
+func revokeApproval(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*reasonInput)
 	approval := q.r.PathValue("id")
 	if id.MustHave(approval, id.Approval) != nil {
@@ -91,11 +92,15 @@ func revokeApproval(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 		b.Plan, approval).Scan(&stored, &current); err != nil {
 		return result{}, err
 	}
+	denied, err := a.deniedHumans()
+	if err != nil {
+		return result{}, err
+	}
 	// PA §5 rule 4: the revocation's time, and how the plan reads, follow every lock wait, the
 	// act-order lock's included.
 	write := func(ctx context.Context, tx *sql.Tx) error {
-		var reads string
-		if err := tx.QueryRowContext(ctx, projectedState, b.Plan).Scan(&b.At, &reads); err != nil {
+		var reads, ended string
+		if err := tx.QueryRowContext(ctx, projectedState, b.Plan, denied).Scan(&b.At, &reads, &ended); err != nil {
 			return err
 		}
 		var rev int64
@@ -115,7 +120,8 @@ func revokeApproval(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 			return err
 		}
 		// §8.1: a plan this approval authorizes becomes revoked by it; one that reads expired, or
-		// revoked by its approver's identity, is written so, as by any transaction locking its state.
+		// revoked by an identity revocation or its rule's end, is written so, as by any transaction
+		// locking its state.
 		var state, reason string
 		switch {
 		case reads == stored:
@@ -124,7 +130,7 @@ func revokeApproval(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 			}
 			state, reason = "revoked", "approval-revoked"
 		case reads == "revoked":
-			state, reason = "revoked", "identity-revoked"
+			state, reason = "revoked", ended
 		default:
 			state, reason = reads, reads
 		}

@@ -37,7 +37,8 @@ type attempted struct {
 // recordAttempt is T6's attempt transaction (execution-recovery.md §3.3, persistence-api.md §5) for
 // a committed apply-config operation, as this process at generation, the owner generation it holds.
 // It holds, in persistence-api.md §5 rule 5's order, the installation state FOR SHARE, the machine
-// FOR UPDATE, its assignment head, the approver's principal, the approval and the plan's state FOR
+// FOR UPDATE, its assignment head, the approving principal (the approver, or the rule's author,
+// whose rule's own end does not reach a committed operation), the approval and the plan's state FOR
 // SHARE, and the operation's row through comparison 7's write; reads the time after the last lock
 // (rule 4); compares 1, 2, 3, 6, 7 and 9 in order; and records the attempt, its identity, owner
 // token, route and absolute deadlines, as one attempt entry, before anything is sent. A refusal
@@ -122,13 +123,13 @@ func (a *API) recordAttemptTx(ctx context.Context, tx *sql.Tx, operation string,
 	}
 	// Every writer of a plan's state, and of its cancellation and revocations, holds its machine
 	// first, so the approval read here is the one the locks below hold.
-	var approval, approver sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT s.approval, a.approver FROM plan_state s LEFT JOIN approval a ON a.id = s.approval
-		WHERE s.plan = $1`, plan).Scan(&approval, &approver); err != nil {
+	var approval, authority sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT s.approval, a.authority FROM plan_state s LEFT JOIN approval a ON a.id = s.approval
+		WHERE s.plan = $1`, plan).Scan(&approval, &authority); err != nil {
 		return r, machine, plan, err
 	}
-	if approver.Valid {
-		if _, err := tx.ExecContext(ctx, `SELECT FROM principal WHERE id = $1 FOR SHARE`, approver.String); err != nil {
+	if authority.Valid {
+		if _, err := tx.ExecContext(ctx, `SELECT FROM principal WHERE id = $1 FOR SHARE`, authority.String); err != nil {
 			return r, machine, plan, err
 		}
 	}
@@ -367,7 +368,7 @@ func finalPlanCause(ctx context.Context, tx *sql.Tx, plan, current string, at ti
 			WHEN a.epoch <> $3 THEN 'the approval is of an earlier epoch'
 			ELSE '' END
 		FROM plan p JOIN plan_state s ON s.plan = p.id JOIN approval a ON a.id = s.approval
-			JOIN principal ap ON ap.id = a.approver
+			JOIN principal ap ON ap.id = a.authority
 		WHERE p.id = $1`, plan, at, current).Scan(&cause)
 	return cause, err
 }

@@ -60,7 +60,7 @@ A file named without a directory is in `internal/api`.
 **A plan to an applied configuration.**
 
 1. `POST /plans` records a plan for one machine, with a diff from `internal/textdiff`.
-2. `POST /plans/{id}/approvals` approves it.
+2. `POST /plans/{id}/approvals` approves it, or a standing approval rule that fits it approves it in the creating transaction (`matching.go`); `reading.go` is the one place a plan's state, a rule's end included, is derived.
 3. The executor loop (`executor.go`) dispatches each approved plan (`dispatch.go` checks again and decrypts the artifact).
 4. `sender.go` is the only file that dials a client able to apply; it calls `apply.go` in `internal/talos`.
 5. The server observes the node again (`observe.go`) and classifies the outcome (`outcome.go`); the drift loop (`drifter.go`) keeps observing.

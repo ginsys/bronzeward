@@ -1553,18 +1553,28 @@ type ApplyResult struct {
 
 // ApprovalBody defines model for ApprovalBody.
 type ApprovalBody struct {
-	Approver        ApprovalBy   `json:"approver"`
-	Epoch           string       `json:"epoch"`
-	Id              string       `json:"id"`
-	Plan            string       `json:"plan"`
-	SelfApproval    SelfApproval `json:"selfApproval"`
-	UnseenOverwrite bool         `json:"unseenOverwrite"`
+	// Approver Who approved; null for an approval by a standing rule (API revision 24).
+	Approver *ApprovalBy `json:"approver"`
+	Epoch    string      `json:"epoch"`
+	Id       string      `json:"id"`
+	Plan     string      `json:"plan"`
+
+	// Rule The standing rule that approved, and its author; null for a person's approval (API revision 24).
+	Rule            *ApprovalByRule `json:"rule"`
+	SelfApproval    SelfApproval    `json:"selfApproval"`
+	UnseenOverwrite bool            `json:"unseenOverwrite"`
 }
 
 // ApprovalBy defines model for ApprovalBy.
 type ApprovalBy struct {
 	Principal string `json:"principal"`
 	Role      string `json:"role"`
+}
+
+// ApprovalByRule defines model for ApprovalByRule.
+type ApprovalByRule struct {
+	Author string `json:"author"`
+	Id     string `json:"id"`
 }
 
 // ApprovalInput defines model for ApprovalInput.
@@ -2522,16 +2532,19 @@ type PlanEvidence struct {
 
 // PlanInput An apply-config plan takes mode "no-reboot"; an adopt plan takes no mode, deadlines or attempt limit. transportDeadlineSeconds is at most verificationDeadlineSeconds.
 type PlanInput struct {
-	CheckValiditySeconds        *int               `json:"checkValiditySeconds,omitempty"`
-	ExpiresInSeconds            *int               `json:"expiresInSeconds,omitempty"`
-	Machine                     string             `json:"machine"`
-	MaxAttempts                 *int               `json:"maxAttempts,omitempty"`
-	MaxObservationAgeSeconds    *int               `json:"maxObservationAgeSeconds,omitempty"`
-	Mode                        *PlanInputMode     `json:"mode,omitempty"`
-	Operation                   PlanInputOperation `json:"operation"`
-	ReleaseId                   string             `json:"releaseId"`
-	TransportDeadlineSeconds    *int               `json:"transportDeadlineSeconds,omitempty"`
-	VerificationDeadlineSeconds *int               `json:"verificationDeadlineSeconds,omitempty"`
+	CheckValiditySeconds     *int               `json:"checkValiditySeconds,omitempty"`
+	ExpiresInSeconds         *int               `json:"expiresInSeconds,omitempty"`
+	Machine                  string             `json:"machine"`
+	MaxAttempts              *int               `json:"maxAttempts,omitempty"`
+	MaxObservationAgeSeconds *int               `json:"maxObservationAgeSeconds,omitempty"`
+	Mode                     *PlanInputMode     `json:"mode,omitempty"`
+	Operation                PlanInputOperation `json:"operation"`
+	ReleaseId                string             `json:"releaseId"`
+
+	// SkipStandingRules true creates the plan proposed whatever standing approval rule fits it, for a client that shows a plan before it asks the person (API revision 24; persistence and API §10.3.3).
+	SkipStandingRules           *bool `json:"skipStandingRules,omitempty"`
+	TransportDeadlineSeconds    *int  `json:"transportDeadlineSeconds,omitempty"`
+	VerificationDeadlineSeconds *int  `json:"verificationDeadlineSeconds,omitempty"`
 }
 
 // PlanInputMode defines model for PlanInput.Mode.

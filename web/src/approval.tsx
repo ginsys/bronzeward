@@ -212,13 +212,16 @@ export function RevokeControl({ p, reread }: { p: Plan; reread: () => void }) {
   return <>{approval !== null && (p.state === "approved" || p.state === "committed") ? form : null}<div ref={answer} tabIndex={-1} data-testid="revoke-answer"><Result w={w} done={recorded} /></div></>;
 }
 
-// The recorded approval's own line: its reasons, and the unseen overwrite it approved.
+// The recorded approval's own line: the standing rule that approved, where one did (client
+// contracts §3.2), its reasons, and the unseen overwrite it approved. A server before API revision
+// 24 sends no `rule`.
 export const ApprovalRecord = ({ p }: { p: Plan }): ReactNode => (p.approval === null ? null : <Recorded id={p.approval} />);
 function Recorded({ id }: { id: string }) {
   const a = useItem<Approval>(`/approvals/${enc(id)}`);
   if (a.kind !== "ok") return null;
-  return <Status testid="approval-record">{recordedReasons(a.data)}{a.data.unseenOverwrite && " It approved overwriting the drifted configuration, which no reviewer has seen."}</Status>;
+  return <Status testid="approval-record">{a.data.rule && <ApprovedByRule rule={a.data.rule} />}{recordedReasons(a.data)}{a.data.unseenOverwrite && " It approved overwriting the drifted configuration, which no reviewer has seen."}</Status>;
 }
+export const ApprovedByRule = ({ rule }: { rule: NonNullable<Approval["rule"]> }) => <>Approved by rule <Id id={rule.id} />, written by <Who id={rule.author} />. </>;
 
 type Revocation = { reason?: string; principal?: string };
 

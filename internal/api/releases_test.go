@@ -140,6 +140,9 @@ func (d *draftEnv) release(draft string, revision int, provenance string) releas
 			SELECT $1, $2, 'reproduction', 'kv', $3, 3, '2026-09-26T09:11:02.123456789Z', 'registry/example-pass', $4, $5,
 				'doc[0]/machine/registries', o FROM generate_series(0, 1) o`, s.rel, d.machine, d.reproducedPass(), ibr1, make([]byte, 32))
 	}
+	if d.releaseRows != nil {
+		d.releaseRows(tx, s.rel)
+	}
 	mustExec(t, tx, `UPDATE draft SET state = 'published', release = $2 WHERE id = $1`, draft, s.rel)
 	mustExec(t, tx, `UPDATE operation SET state = 'succeeded', owner = NULL, owner_epoch = NULL, lease_until = NULL,
 		result = jsonb_build_object('release', $2::text) WHERE id = $1`, s.op, s.rel)

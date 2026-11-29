@@ -251,9 +251,9 @@ statement.
 | Observation | immutable | purpose, read-start basis, machine revision, identity, assignment evidence, running version, configuration digest, health, or what could not be read | execution and recovery §4.1 |
 | Plan | immutable | the binding, creator and role | execution and recovery (plan binding) |
 | PlanState | mutable, revisioned | the plan's state (§8.1) with its reason, and its operation once committed | execution and recovery §2; §8.1 |
-| Approval | immutable | plan (its identifier: the plan is immutable, §4.1), approver, role, epoch, self-approval mark | execution and recovery; §10.5 |
+| Approval | immutable | plan (its identifier: the plan is immutable, §4.1), epoch, self-approval mark, and either the approver, role and act of a person's approval or the rule and its author of an approval by rule | execution and recovery; §10.3.3; §10.5 |
 | Approval revocation, identity revocation, plan cancellation | immutable | what it names, who, role, when, epoch, reason | §10.4; execution and recovery |
-| Approval rule | immutable | cluster, operation, approved revisions, every worker or named machines, expiry, reason, author, role, epoch, time, writing act; approves nothing yet | §10.3.3 |
+| Approval rule | immutable | cluster, operation, approved revisions, every worker or named machines, expiry, reason, author, role, epoch, time, writing act; plan creation approves a plan that fits it | §10.3.3 |
 | Approval rule end | immutable, at most one per rule | cause (`revocation` or `author-role-lost`), time, epoch; for a revocation who, role, reason and act | §10.3.3 |
 | Operation | mutable projection, fenced | kind, state, owner, owner generation, owner epoch, lease; for `publish` and `ingest`, the last event number | §8; execution and recovery for `apply-config` and `adopt` |
 | TimelineEvent | immutable | append-only entries of a machine scope (plans, operations and machine-scope facts) with the machine revision, or of a `publish` or `ingest` operation with its event number (§5, T7) | execution and recovery §4.1 |
@@ -1412,7 +1412,8 @@ Rules for every transaction:
    when created and when checked (compilation §3.5), a plan's creation time and
    so its expiry (T4), an identity revocation's time (T5c), which a plan read
    compares with that expiry (§8.1), an approval rule's writing time and so its
-   expiry, a rule's recorded end (§10.3.3), and a publish job's lease,
+   expiry, a rule's recorded end and, at a plan's creation, a candidate rule's
+   expiry (§10.3.3), and a publish job's lease,
    when claimed, extended and checked at completion (§5.1), is the database's `clock_timestamp()`
    read after the lock is held, since `now()` is fixed when the transaction
    began. In a request's transaction that means after the act-order lock, its
@@ -1433,10 +1434,11 @@ Rules for every transaction:
    identity revocation, a staging claim's lease when a request creates or
    takes over the claim) come after that lock and before the act. They update
    only rows the transaction already holds. Their inserts reference those
-   rows, rows no transaction locks `FOR UPDATE`, or the request's principal,
-   held `FOR KEY SHARE` before the act-order lock since an identity
-   revocation locks it `FOR UPDATE` and then waits for that lock. No new wait
-   follows the act-order lock.
+   rows, rows no transaction locks `FOR UPDATE`, or principals and approval
+   rules held before the act-order lock: a plan's creation holds its creator's
+   principal `FOR SHARE`, since an identity revocation locks it `FOR UPDATE`
+   and then waits for that lock, and, for an approval by rule, the author's
+   principal and the rule (§10.3.3). No new wait follows the act-order lock.
    A read of an immutable row needs no lock and may come first, for
    example the plan binding that names the machine to lock. A detected
    deadlock aborts the transaction, which is retried whole, at most three
@@ -1472,15 +1474,15 @@ The transactions this contract defines or constrains:
 | T1 | Draft update (compilation's draft transaction) | key lock (§7.2); installation state `FOR SHARE`; for an `ingest` job that removed a filled hostname (compilation §2.3 step 2a), the machine row `FOR SHARE`, its name equal to the one the claim's staged payload keeps, else the operation fails `409 stale-input` (choice §17.45); the fragment and profile heads a profile's pins or an assignment's selections are checked against (§3.1), `FOR SHARE` in id order, a head created after this step counting as no head, a pin or selection of a library name takes no lock at update time and is checked at publication (§3.1.1); a library profile's pin is checked only to name an existing library revision; draft `FOR UPDATE`, `open`, revision equals `If-Match`, no `publish` operation for it `queued` or `running` (§3.1; draft discard in T11 checks the same); claim owner and generation in the release's conditional `UPDATE` | revision rows, reference rows, draft entry, draft revision, claim `released`, idempotency record, act. An `ingest` job's draft transaction takes no key lock and writes neither record: the `POST /ingestions` request's T11 wrote them. In place of `If-Match` it compares the draft's revision with the one the operation bound from that request's `If-Match` (§9.2); a machine whose name moved fails the operation `409 stale-input`, with its terminal event and in the owner-checked transaction that abandons its claim, as the `412` case does; a moved draft fails the operation `412 precondition-failed`, and a draft no longer `open`, compared before its revision so that a discarded draft is this case, or one with an active publication fails it `409 conflict` (naming that publication), each with its terminal event, in the owner-checked transaction that abandons its claim once the draft transaction has rolled back (§8.2). An import of a machine already in the draft replaces its draft entry. Its claim owner and generation are the operation's (§5.1), and the transaction that releases the claim also writes the operation `succeeded`, with its result and terminal event (T7), under the same owner check, so no `running` operation outlives its released claim |
 | T2 | Publication request | key lock; installation state `FOR SHARE`; draft `FOR UPDATE`: a `published` draft answers `409 conflict` naming its release, otherwise `open` and revision equals `If-Match` | publish operation `queued` (or the active `publish` one, §7.3), idempotency record, act |
 | T3 | Publication commit (§6.2) | as §6.2 | release rows, heads, Desired, draft `published`, operation `succeeded`, its event |
-| T4 | Plan creation | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR UPDATE`, its scope not pre-restore unaccounted (§12.2); release published and covering the machine; for an `apply-config` plan, the release the machine's `Desired` (execution and recovery choice §10.24), an `Applied` to diff from, and an open drift record makes the plan a revert, which binds it and expects its observed digest (execution and recovery §2, §6.4); for an `adopt` plan, no `Applied` (§9.3) or an open drift record, which the plan binds with the baseline revision (execution and recovery choice §10.38); the machine's assignment head `FOR SHARE`, still the revision the release was compiled from for it; execution and recovery's binding checks | plan, plan state `proposed`, machine timeline entry, idempotency record, act |
+| T4 | Plan creation | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR UPDATE`, its scope not pre-restore unaccounted (§12.2); release published and covering the machine; for an `apply-config` plan, the release the machine's `Desired` (execution and recovery choice §10.24), an `Applied` to diff from, and an open drift record makes the plan a revert, which binds it and expects its observed digest (execution and recovery §2, §6.4); for an `adopt` plan, no `Applied` (§9.3) or an open drift record, which the plan binds with the baseline revision (execution and recovery choice §10.38); the machine's assignment head `FOR SHARE`, still the revision the release was compiled from for it; execution and recovery's binding checks; then, unless the request skips standing rules, an unlocked read of the rules that fit (§10.3.3), the creator's and their authors' principals `FOR SHARE` in id order, those rules `FOR SHARE` in id order, and, after the act-order lock, the newest of them still `active` at the plan's creation time | plan, plan state `proposed`, machine timeline entry, idempotency record, act; where a rule fits, also its approval, with the self-approval mark and a machine timeline entry, and the plan state `approved` |
 | T5a | Approval | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR UPDATE`, its scope not pre-restore unaccounted; approver's principal, and that of the approval it replaces, `FOR SHARE` in id order, the approver not revoked; plan state `FOR UPDATE`, unexpired, and `proposed`, or `approved` by an approval from an earlier epoch | approval (unique per plan and epoch, with the self-approval mark), plan state `approved`, machine timeline entry, idempotency record, act |
-| T5b | Approval revocation | key lock; installation state `FOR SHARE`; machine row `FOR UPDATE`; the revoking human's principal `FOR SHARE`, not revoked; approval `FOR UPDATE`, which waits for a commitment or attempt holding it `FOR SHARE` (§1.2 item 3), not already revoked; plan state `FOR UPDATE` | revocation row, for any approval, after the commitment too (execution and recovery §2); plan state `revoked` only when the plan is `approved` by the named approval and, at the time read after the act-order lock (rule 4), reads neither `expired` nor `revoked` (§8.1); a plan that then reads `expired`, or `revoked` by its approver's identity, is written as it reads (§8.1), and an earlier-epoch approval that a current one replaced, or a plan already terminal, keeps its state; machine timeline entry, idempotency record, act |
-| T5c | Identity revocation | key lock; installation state `FOR UPDATE`, which waits for every request holding it `FOR SHARE`, an inventory among them, and holds off new ones, so no machine is inserted that the next lock misses; every machine row `FOR UPDATE`, in id order, as T9 (rule 5); principal `FOR UPDATE`, which waits likewise | revocation row, principal `revoked`, a service identity's token revoked; an identity revocation entry (T7) on the timeline of each machine with a plan that identity approved whose plan or operation is not terminal, read under those machine locks, naming the identity and those plans (execution and recovery §4.1); idempotency record, act |
+| T5b | Approval revocation | key lock; installation state `FOR SHARE`; machine row `FOR UPDATE`; the revoking human's principal `FOR SHARE`, not revoked; approval `FOR UPDATE`, which waits for a commitment or attempt holding it `FOR SHARE` (§1.2 item 3), not already revoked; plan state `FOR UPDATE` | revocation row, for any approval, after the commitment too (execution and recovery §2); plan state `revoked` only when the plan is `approved` by the named approval and, at the time read after the act-order lock (rule 4), reads neither `expired` nor `revoked` (§8.1); a plan that then reads `expired`, or `revoked` by an identity revocation or its rule's end, is written as it reads, with that reason (§8.1), and an earlier-epoch approval that a current one replaced, or a plan already terminal, keeps its state; machine timeline entry, idempotency record, act |
+| T5c | Identity revocation | key lock; installation state `FOR UPDATE`, which waits for every request holding it `FOR SHARE`, an inventory among them, and holds off new ones, so no machine is inserted that the next lock misses; every machine row `FOR UPDATE`, in id order, as T9 (rule 5); principal `FOR UPDATE`, which waits likewise | revocation row, principal `revoked`, a service identity's token revoked; an identity revocation entry (T7) on the timeline of each machine with a plan that identity approved, itself or by a rule it wrote, whose plan or operation is not terminal, read under those machine locks, naming the identity and those plans (execution and recovery §4.1); idempotency record, act |
 | T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and of the current epoch, else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
 | T5e | Approval rule writing (§10.3.3) | key lock; installation state `FOR SHARE` (§12.2); the cluster and every named revision and machine, read without a lock (none is deleted, a revision is immutable and a machine's cluster is fixed); the author's principal `FOR SHARE`, not revoked | the rule, timed after the act-order lock (rule 4), idempotency record, act |
 | T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
 | T5g | A lost approver role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
-| T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
+| T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; for an approval by rule, the author's principal in place of the approver's, and in a commitment and an adoption record the rule `FOR SHARE` between that principal and the approval, and the worker restriction (§10.3.3); a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
 | T9 | Recovery-mode entry | key lock; installation state `FOR UPDATE`, its epoch the one the process read at its recovery start (§12.2); every machine row `FOR UPDATE`; every live staging claim `FOR UPDATE`, in id order; the row of each `publish` or `ingest` operation it fails `FOR UPDATE` (T7), in rule 5's order | §12.2 |
@@ -2444,18 +2446,21 @@ The plan's state is a mutable projection beside the immutable binding
 | Plan state | Entered by |
 | --- | --- |
 | `proposed` | plan creation (T4) |
-| `approved` | the approval (T5a) |
+| `approved` | the approval (T5a), or at its creation a standing rule's (T4, §10.3.3) |
 | `committed` | the commitment, which creates the operation (T6); terminal for the plan |
-| `revoked` | before the commitment: a revocation of the approval currently authorizing it (T5b) or of that approval's identity (T5c); terminal |
+| `revoked` | before the commitment: a revocation of the approval currently authorizing it (T5b) or of that approval's identity (T5c), or for an approval by rule the rule's end (§10.3.3); terminal |
 | `cancelled` | before the commitment: a cancellation (T11); terminal |
 | `expired` | before the commitment: the plan's expiry; terminal |
 
 A cancellation and an approval revocation write the projection in their own
-transaction. Expiry and a revocation of the approving identity are evaluated
-by the server clock and the principal's `revoked` flag whenever the plan is
-read or locked, and are written by the next transaction that locks the plan
-state and commits (a refused request writes nothing); execution and recovery's
-comparison 1 refuses such a plan either way.
+transaction. Expiry, a revocation of the approving identity and, for an
+approval by rule of the current epoch, the rule's end (§10.3.3) are evaluated
+by the server clock, the principal's `revoked` flag and the rule's records
+whenever the plan is read or locked, and are written by the next transaction
+that locks the plan state and commits (a refused request writes nothing);
+execution and recovery's comparison 1 refuses such a plan either way. The
+stored reason of a `revoked` plan is `approval-revoked`, `identity-revoked`,
+`rule-revoked`, `rule-expired` or `author-role-lost`; no read answers it.
 An `approved` plan whose approval is from an earlier epoch stays `approved`
 but cannot commit until an `approver` approves it again in the current epoch
 (execution and recovery §2; T5a). After `committed`, the operation carries the
@@ -2739,6 +2744,7 @@ API revisions:
 | 21 | `POST /discoveries`, `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints` and `POST /machines/{id}/names` admit a service holding the `inventory` permission beside `author`, and are no longer human only; a service without the permission is refused `403 forbidden` with the `permission` member (§9.2, §10.3, §10.3.1). No request or response changes |
 | 22 | `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` admit a service holding `author` and the `first-key` or the `key-replacement` permission, and are no longer human only; a service with neither is refused `403 forbidden` with the new `permissions` member, and a supply by one that lacks the permission the stored key calls for `403 forbidden` with `permission`. A supply over a deleted or destroyed latest key version answers `503 dependency-unavailable`, where it answered `409 conflict` (a service holding `key-replacement` alone is refused `403` there). A problem that says the key may have been stored without its act carries `keyMayBeStored: true` (§3.4, §9.2, §10.3) |
 | 23 | `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `GET /approval-rules` and `GET /approval-rules/{id}`, with the rule states `revoked`, `earlier-epoch`, `expired` and `active` and the end causes `revocation` and `author-role-lost` (§9.2, §10.3.3). No rule approves a plan yet |
+| 24 | `POST /plans` approves a plan that fits a standing approval rule in its creating transaction and answers it `approved`, and takes `skipStandingRules`, which creates it `proposed` whatever fits. The approval resource's `approver` is `null` for such an approval, and every approval carries `rule`, `null` or the rule's `id` and `author`; the machine's approval entry of one names `rule` and `author` in place of `principal` and `role`. A plan reads `revoked` when its rule or the rule's author ends (§10.3.3). A commitment or adoption record of one refuses a machine that is not a worker with the cause `not-a-worker`. The web client needs this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) (§9.2, §10.3.3) |
 
 ### 9.2 Resources and routes
 
@@ -2789,8 +2795,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/discard` | 200 | `author`; `If-Match` |
 | `POST /drafts/{id}/publications` | 202, `publish`, created `queued` (§5.1), or the one already queued or running for the draft revision (§7.3); the body is the operation resource, with its `Location`. `503 dependency-unavailable` from a process without a provider | `publisher`; `If-Match` |
-| `POST /plans` with `operation: apply-config` | 201 | `publisher` (EaR) |
-| `POST /plans` with `operation: adopt` | 201 | `publisher` (EaR; §10.3) |
+| `POST /plans` with `operation: apply-config` (a plan that fits a standing approval rule is answered `approved`, unless the body's `skipStandingRules` is `true`; API revision 24, §10.3.3) | 201 | `publisher` (EaR) |
+| `POST /plans` with `operation: adopt` (rules and `skipStandingRules` as above) | 201 | `publisher` (EaR; §10.3) |
 | `POST /plans/{id}/cancellations` | 200 | the creating identity, under the role it created the plan with; `approver`; `recovery-admin` (EaR; design §13.7 item 6) |
 | `POST /plans/{id}/approvals` | 201 | `approver`, human only (EaR) |
 | `POST /approvals/{id}/revocations` | 201 | `approver`, `recovery-admin` (EaR) |
@@ -3017,6 +3023,7 @@ Location: /api/v1/approvals/apr_2ztr33rjgnabf5zxbwwf7c47vy
 {"id": "apr_2ztr33rjgnabf5zxbwwf7c47vy",
  "plan": "pln_f645lvrsgsehfn6fuboigpcawy",
  "approver": {"principal": "idn_6woutisn7uensexh3kk2qlz6ma", "role": "approver"},
+ "rule": null,
  "epoch": "ep_bqeknkmarvikuy7ofil2okekgi",
  "selfApproval": {"marked": true, "reasons": ["authored-change", "owned-automation"]},
  "unseenOverwrite": false}
@@ -3038,7 +3045,10 @@ HTTP/1.1 200 OK
 ```
 
 `GET /approvals/{id}` answers an approval in the form its creation answered,
-without an ETag: an approval is immutable. `unseenOverwrite` is `true` for the
+without an ETag: an approval is immutable. An approval by a standing rule
+(§10.3.3, API revision 24) answers `approver` `null` and `rule`,
+`{"id": …, "author": …}`; a person's approval answers `rule` `null`.
+`unseenOverwrite` is `true` for the
 approval of a revert, which overwrites a drifted configuration no reviewer has
 seen (execution and recovery §6.4, choice §10.16); the approval's timeline entry
 carries the same mark. The approval moved the plan's state
@@ -4106,8 +4116,9 @@ with their rationale and the options not chosen in design §13.9 and choices
 §17.52 to §17.55. **Only the permissions, inventory, cluster key and tokens bullets below are built** (the permission
 mechanism: the token column, the tool and the route check; the five inventory routes name the inventory
 permission, API revision 21; the two key permissions on the first-key supply and the talos-access read, API
-revision 22; the token renewal). Of the standing approval rules the record, its routes and its ends are
-built (§10.3.3, API revision 23); no rule approves a plan. Every other item is decided and not built. The route table of §9.2 and the
+revision 22; the token renewal). The standing approval rules are built too: the record, its routes and
+its ends (§10.3.3, API revision 23) and the approval of a plan by rule with its worker restriction (API
+revision 24); no command or page writes, lists or revokes a rule. Every other item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
@@ -4164,7 +4175,7 @@ issue a token to an identity or revoke one.
   new token is shown in the answer once; the idempotency record keeps a `409` "renewed; shown once"
   and an automation that loses the reply waits for the operator, who runs the tool. Issuing a token
   to another identity and revoking one stay with the tool.
-- **Standing approval rules (choice §17.55).** A person with the `approver`
+- **Standing approval rules (choice §17.55). Built (API revisions 23 and 24).** A person with the `approver`
   role writes a rule in advance, and Bronzeward approves a plan that fits it. A
   rule covers one cluster and one kind of plan, an adoption or an apply without a
   reboot, on a worker, and only where every fragment and profile revision the
@@ -4172,15 +4183,12 @@ issue a token to an identity or revoke one.
   person. It expires after at most 30 days, is not renewed, and any `approver`
   may revoke it. An approval by rule is not an approval by a service identity:
   automation is still never `approver`. It records the rule, its author, the
-  plan, the time and the epoch. The database requires an approval's approver to
-  be a human today, so this needs a record of a new kind. **A rule cannot be
-  enabled for a send until a worker restriction is built and tested:** no rule
-  approves, and the controller does not send under a rule's approval, a plan
-  whose machine is not a worker. A text search found no check of a machine's role
-  where a plan is created or sent (the role is stored with the import base and
-  read for display), and no test was run. Reverts, reboots, drift adoptions, the
-  first configuration of a machine from maintenance mode and every control plane
-  change stay a person's. The contract is §10.3.3.
+  plan, the time and the epoch, as an approval record of its own kind. **A rule
+  approves a send only under the worker restriction:** no rule approves, and the
+  controller does not send under a rule's approval, a plan whose machine is not a
+  worker. Reverts, reboots, drift adoptions, the first configuration of a machine
+  from maintenance mode and every control plane change stay a person's. The
+  contract is §10.3.3.
 - **Selection and admission.** Whoever may edit drafts selects which machines a
   draft configures, a service identity included. A person admits each machine in
   maintenance mode until it has an authenticated channel or hardware attestation,
@@ -4217,7 +4225,7 @@ status and "Person?" cells of each row say what an automation can do today.
 | 7 | Assign the machines and edit what they use: `PUT /drafts/{id}/assignments/{machine}`, `/fragments/{name}`, `/profiles/{name}` | `author` | The role | No | Built |
 | 8 | Publish: `POST /drafts/{id}/publications`, then follow `GET /operations/{id}` | `publisher` | The role. Publishing sends nothing and authorizes nothing | No | Built |
 | 9 | Ask for the adoption: `POST /plans` with `operation: adopt` | `publisher` | The role | No | Built |
-| 10 | Approve the adoption plan: `POST /plans/{id}/approvals` | Today an `approver`, human only. Decided: a standing rule an `approver` wrote in advance | Today the approver. Decided: the rule, for a worker whose composed revisions it all lists | Today yes. Decided: no, while the plan fits a rule (a person wrote it); a plan that fits none, a control plane's included, waits for a person | Decided, not built (§10.3.3). The rule approves at plan creation, so this route stays a person's. An approval record of a new kind (the database requires a human approver today); automation is still never `approver` |
+| 10 | Approve the adoption plan: a standing rule at its creation, or `POST /plans/{id}/approvals` | A standing rule an `approver` wrote in advance, or an `approver`, human only | The rule, for a worker whose composed revisions it all lists; else the approver | No, while the plan fits a rule (a person wrote it); a plan that fits none, a control plane's included, waits for a person | Built (API revision 24, §10.3.3). The rule approves at plan creation, so the route stays a person's; automation is still never `approver` |
 | 11 | The controller records the adoption (an `adopt` operation, created `completed`, nothing sent) | The controller | The approved plan and the controller's own checks | No | Built. No client route and no client command |
 | 12 | A routine change to a worker | See run 2 | | | |
 | 13 | A no-reboot apply to a control plane machine, or a revert to an earlier release (a plan made on a drifted machine): `POST /plans`, approval `POST /plans/{id}/approvals` | `publisher` creates; an `approver` approves | The approver's own approval | **Yes** | Built. Stays a person's: no rule covers it (owner decision, 27 November 2026, 08:44 CET) |
@@ -4237,8 +4245,8 @@ status and "Person?" cells of each row say what an automation can do today.
 | 1 | Open a draft and edit it: `POST /drafts`, `PUT /drafts/{id}/profiles/{name}` and `/fragments/{name}`; optionally read `GET /drafts/{id}/impact` | `author` | The role | No | Built |
 | 2 | Publish: `POST /drafts/{id}/publications` | `publisher` | The role | No | Built |
 | 3 | One plan per worker: `POST /plans` with `operation: apply-config` and `mode: no-reboot` | `publisher` | The role | No | Built |
-| 4 | Judge for a rule whether the plan's machine is a worker: when the plan is created and again at its commitment | The server | The restriction | No | Decided, not built (§10.3.3). It restricts rule approvals only. A text search found no machine-role check in either place and no test was run. A rule cannot be enabled for a send before this is built and tested |
-| 5 | Approve: `POST /plans/{id}/approvals` | Today an `approver`, human only. Decided: a standing rule that lists every fragment and profile revision the plan composes for the machine | Today the approver. Decided: the rule, for a no-reboot apply to a worker only | Today yes. Decided: no, while the plan fits a rule | Decided, not built (§10.3.3). The rule approves at plan creation, so this route stays a person's. A plan that fits no rule waits for a person: for example one that composes an unlisted revision, or changes the machine's import base |
+| 4 | Judge for a rule whether the plan's machine is a worker: when the plan is created and again at its commitment | The server | The restriction | No | Built (API revision 24, §10.3.3). It restricts rule approvals only |
+| 5 | Approve: a standing rule at the plan's creation, or `POST /plans/{id}/approvals` | A standing rule that lists every fragment and profile revision the plan composes for the machine, or an `approver`, human only | The rule, for a no-reboot apply to a worker only; else the approver | No, while the plan fits a rule | Built (API revision 24, §10.3.3). A plan that fits no rule waits for a person: for example one that composes an unlisted revision, or changes the machine's import base |
 | 6 | The controller commits and sends, then verifies; follow `GET /operations?plan={id}` and `GET /operations/{id}/events` | The controller | The approved plan and its own checks | No | Built. Dispatch is no role's and no client's |
 | 7 | Withdraw a plan or its approval: `POST /plans/{id}/cancellations`; `POST /approvals/{id}/revocations` | Cancel: a `publisher` for a plan it created, or an `approver` or `recovery-admin` for any plan. Revoke an approval: `approver` or `recovery-admin` | The role; authorship of the plan alone authorizes nothing | Cancel by the creator no; every other act **yes** | Built |
 
@@ -4278,14 +4286,15 @@ documents, and named the inventory permission in `routes()` and the OpenAPI file
 talos-access read (API revision 22), did the same, naming both key
 permissions.
 
-### 10.3.3 Standing approval rules (decided, not built)
+### 10.3.3 Standing approval rules
 
 **Of this section these are built:** the record of a compiled artifact's role
-(the worker restriction below reads it; nothing reads it yet) and, since API
-revision 23, the rule record, its three routes, its states, its recorded end, a
-lost role included, and the locks of writing, revoking and the lost role.
-**No rule approves a plan yet:** matching, the approval by rule, what an end
-reaches among plans and the worker restriction are not built. Owner decision of
+(the worker restriction below reads it) and, since API revision 23, the rule
+record, its three routes, its states, its recorded end, a lost role included,
+and the locks of writing, revoking and the lost role. **Since API revision 24 a
+rule approves plans:** matching at plan creation, the approval by rule, what an
+end reaches among plans and the worker restriction. No command or page writes,
+lists or revokes a rule. Owner decision of
 29 November 2026, 13:59 CET, on
 [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225):
 twelve proposals for the points the earlier decisions left open, accepted as
@@ -4343,6 +4352,14 @@ the approval and the plan is answered `approved`. Where none does, the plan is
 `proposed` and waits for a person: that is no refusal and has no problem code. A
 rule approves no plan that existed before it was written; the publisher creates
 a new plan.
+
+**Skipping the rules** (the lead's choice, §17.57). A creation whose body holds
+`skipStandingRules` `true` (API revision 24) creates the plan `proposed`
+whatever fits, and it waits for a person. A client that makes plans to show them
+before it asks the person sends it, so that its preview approves nothing: the
+web client's apply page and `bronzewardctl apply` do ([client contracts
+§3.2](client-contracts.md#32-writes)). Every other creation is matched, a
+person's single plan creation included.
 
 **A rule fits a plan only when all of these hold:**
 
@@ -4515,17 +4532,13 @@ reads the author's principal and the approval, not the rule's revocation, expiry
 or lost role, which do not reach a committed operation. The content check and the
 import base condition are not repeated: the plan binds its release, and
 comparison 2 refuses a changed baseline. An identity revocation (T5c) treats a
-plan approved by the identity's rule as one the identity approved.
+plan approved by the identity's rule as one the identity approved. A revocation
+of the approval (T5b) and a plan's cancellation take no lock on the rule or its
+author's principal for the reading: a lost role recorded while one runs can be
+missed by it, and the plan then takes that transaction's own reason or state.
+No send depends on it.
 
-**What the build changes**, each in the change that builds it: §2 (the prefix),
-§5 (T4, the rule transactions, rules 4 and 5, T5b, T5c, T6), §8.1 and the plan's
-revocation reasons, §9.2 and the approval resource, §10.4, §10.5, §12.3 (a rule
-from before a restore approves nothing), execution and recovery §2, §3.2, §3.3
-and §6.3, every server read that selects an approved plan through a person
-approver, client contracts §3.2, and the clients' approval text. The worker role
-of a release and the restriction are built first, then the rule record, its
-routes and the matching. The role record, the rule record and its routes are
-built; the restriction's two places, the matching and the clients are not.
+**Not built:** a command or page that writes, lists or revokes a rule.
 
 ### 10.4 Revocation
 
@@ -4533,7 +4546,8 @@ built; the restriction's two places, the matching and the clients are not.
 an immutable revocation row and the principal's `revoked` flag, in one
 transaction that locks the principal row `FOR UPDATE` (T5c). From its commit:
 
-- no commitment or attempt transaction admits an approval that identity gave:
+- no commitment or attempt transaction admits an approval that identity gave,
+  itself or by a rule it wrote:
   execution and recovery's comparison 1, repeated in every attempt transaction,
   refuses it, and reads the principal row `FOR SHARE` so that the revocation
   waits for it or precedes it (§1.2 item 3). An attempt already recorded is not
@@ -4615,8 +4629,9 @@ and `created_time`. The row is immutable and holds no value: no document, no
 certificate, no key. Nothing is approved, so the act has no approval step.
 
 An approval carries a **self-approval mark**, computed in the approval's
-transaction. It is marked when any reason holds, and every reason that holds
-is recorded **(choice §17.21)**:
+transaction, for an approval by rule against the rule's author (§10.3.3). It is
+marked when any reason holds, and every reason that holds is recorded
+**(choice §17.21)**:
 
 | Reason | The approving identity | Basis |
 | --- | --- | --- |
@@ -4866,7 +4881,7 @@ For a database restored to a backup taken at time *T*:
 | Staging claims | from before *T*, earlier epoch | abandoned at entry; inputs ingested again (compilation §3.5) |
 | Ingestion generations after *T* | in the provider if its backup is newer | orphans (§6.4); not reattached |
 | Approvals, scope releases | earlier epoch | authorize nothing; a plan needs an approval in the new epoch |
-| Approval rules | earlier epoch | read `earlier-epoch` unless revoked (§10.3.3); an `approver` writes a rule again, as a new one. A rule or an end recorded after *T* is absent, so a rule revoked after *T* reads `earlier-epoch` |
+| Approval rules | earlier epoch | read `earlier-epoch` unless revoked and approve no plan (§10.3.3); an `approver` writes a rule again, as a new one. A rule or an end recorded after *T* is absent, so a rule revoked after *T* reads `earlier-epoch` |
 | Idempotency records after *T* | absent | a retry executes afresh, or is refused `412 epoch-mismatch` if its `Bronzeward-Expected-Epoch` names an earlier epoch (§7.2, §12.4) |
 | Idempotency records from before *T* | earlier epoch once entry commits | a retry is refused `409 conflict` (§7.2) |
 | Display names written after *T* | as at *T*, or none for a row the backup lacks | rewritten by the subject's next admitted mutating request whose token carries the claim (§10) |
@@ -6527,6 +6542,23 @@ design and evidence do not settle the question. Each is marked in place as
       this section first said `FOR UPDATE`, which deadlocks with the author's
       own act and a revocation (alternative: every act-writing transaction takes
       the principal `FOR KEY SHARE` before the act-order lock).
+
+57. **What the matching's build settled** (§10.3.3; the lead's choices of 29
+    November 2026, reversible by the owner):
+    - a plan creation may skip standing rules (`skipStandingRules`), and the two
+      clients that make plans to show them before they ask, the web apply page
+      and `bronzewardctl apply`, do (alternative: match every creation, which
+      approves and sends from a press the person reads as a preview, before the
+      person answers);
+    - no read answers the reason a plan reads `revoked`; it is stored and named
+      by a commitment's refusal (alternative: a member of the plan resource);
+    - one approval record holds either a person's approver, role and act or a
+      rule and its author, the principal an approval depends on being one stored
+      column (alternative: each reader choosing between two);
+    - a commitment's refusal of a machine that is not a worker is comparison 1,
+      an adoption record's requirement 4.2;
+    - a revocation of an approval and a cancellation take no lock on the rule for
+      their reading (§10.3.3).
 
 ## 18. Traceability
 

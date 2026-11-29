@@ -130,7 +130,8 @@ export async function showApply(release: string, machines: readonly string[], io
     }
     if (!io.canSend()) break;
     io.say(m, { state: "working", text: LINES.planning });
-    const w = await io.send({ method: "POST", path: "/plans", body: body.body, resource: "/plans" });
+    // The page shows the plan and asks before anything approves it, so it skips standing approval rules.
+    const w = await io.send({ method: "POST", path: "/plans", body: { ...body.body, skipStandingRules: true }, resource: "/plans" });
     if (!done(w)) {
       io.say(m, { state: "stopped", text: "", write: w });
       continue;

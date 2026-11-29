@@ -41,6 +41,9 @@ type planInput struct {
 	TransportDeadlineSeconds    *int64  `json:"transportDeadlineSeconds"`
 	VerificationDeadlineSeconds *int64  `json:"verificationDeadlineSeconds"`
 	MaxAttempts                 *int64  `json:"maxAttempts"`
+	// SkipStandingRules true creates the plan proposed whatever rule fits it (§10.3.3): a client
+	// that makes plans to show them before it asks the person sends it.
+	SkipStandingRules *bool `json:"skipStandingRules"`
 }
 
 // check validates what the request alone fixes. The defaults and the deployment's maximum are
@@ -218,7 +221,9 @@ type planBody struct {
 // createPlan is T4 (persistence-api.md §5): the machine locked, not pre-restore unaccounted; the
 // release published and covering it; for apply-config the machine's Desired with an Applied to
 // diff from, for adopt a machine with no Applied; the machine's assignment head still the revision
-// the release was compiled from. The plan is one plan entry on the machine's timeline, proposed.
+// the release was compiled from. The plan is one plan entry on the machine's timeline, proposed;
+// where a standing approval rule fits it (§10.3.3, matching.go) and the request does not skip
+// them, the same transaction approves it under the newest such rule.
 func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*planInput)
 	if err := in.resolve(a.d.exec, a.d.maxCert, nodeUseLife*a.o.nodeTimeout); err != nil {
@@ -363,24 +368,42 @@ func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	if err != nil {
 		return result{}, err
 	}
-	// PA §5 rule 4: the plan's creation time, and so its expiry, follow every lock wait, the
-	// act-order lock's included; now() is fixed when the transaction began. The writes reference
-	// the machine this transaction holds, rows nothing locks FOR UPDATE, and the creator's
-	// principal, held FOR KEY SHARE here, before the act-order lock (rule 5): an identity
-	// revocation of the creator locks it FOR UPDATE and then waits for act-order, so a reference
-	// taken only after that lock would deadlock with it.
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM principal WHERE id = $1 FOR KEY SHARE`, q.principal.ID); err != nil {
+	// The rules that fit, unless the request skips them, then the principal and rule locks.
+	var rules, authors []string
+	if in.SkipStandingRules == nil || !*in.SkipStandingRules {
+		if rules, authors, err = a.ruleCandidates(ctx, tx, &b); err != nil {
+			return result{}, err
+		}
+	}
+	if err := lockForCreation(ctx, tx, q.principal.ID, rules, authors); err != nil {
 		return result{}, err
 	}
+	// PA §5 rule 4: the plan's creation time, and so its expiry, follow every lock wait, the
+	// act-order lock's included; now() is fixed when the transaction began. The writes reference
+	// the machine this transaction holds, rows nothing locks FOR UPDATE, and the principals and
+	// rules locked above, before the act-order lock (rule 5): an identity revocation of the
+	// creator locks it FOR UPDATE and then waits for act-order, so a reference taken only after
+	// that lock would deadlock with it.
 	write := func(ctx context.Context, tx *sql.Tx) error {
 		var at time.Time
 		if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
 			return err
 		}
-		return insertPlan(ctx, tx, q, in, &b, appliedDigest, evidence, at)
+		if err := insertPlan(ctx, tx, q, in, &b, appliedDigest, evidence, at); err != nil {
+			return err
+		}
+		rule, author, err := a.chooseRule(ctx, tx, rules, at)
+		if err != nil || rule == "" {
+			return err
+		}
+		return approveByRule(ctx, tx, &b, rule, author, at)
 	}
 	return result{status: http.StatusCreated, location: prefix + "/plans/" + b.ID, body: &b, subjects: []string{b.ID, in.Machine},
-		atActOrder: write}, nil
+		atActOrder: write, afterCommit: func() {
+			if b.State == "approved" {
+				a.wakeLoops()
+			}
+		}}, nil
 }
 
 // insertPlan writes b, created at at, as one plan entry on its machine's timeline, proposed.
@@ -418,28 +441,12 @@ func insertPlan(ctx context.Context, tx *sql.Tx, q *request, in *planInput, b *p
 	return nil
 }
 
-// selectPlan reads a plan with its state. A proposed or approved plan past its expiry reads
-// expired, and an approved plan whose approver is revoked reads revoked, before any transaction
-// has written either (§8.1): whichever came first, a revoked flag with no recorded time counting
-// as before. The clock is read when the plan is, not at the transaction's start, which can
-// precede a wait on the installation state. The list's state filter matches planStateSQL, the
-// state the read serves.
-//
-// planStateAt is that state judged at the time the SQL term t names; a read that shows several
-// objects at one instant (the position read) passes its one clock reading.
-func planStateAt(t string) string {
-	return `CASE WHEN s.state = 'approved' AND ap.revoked AND (r.at IS NULL OR r.at < p.expires_at) THEN 'revoked'
-			WHEN s.state IN ('proposed', 'approved') AND p.expires_at <= ` + t + ` THEN 'expired' ELSE s.state END`
-}
-
-// planFrom defines the aliases planStateAt reads (p, s, a, ap, r): every read of a plan's state joins them
-// here, so a change to the revoked rule changes all of them together.
-const planFrom = `FROM plan p JOIN plan_state s ON s.plan = p.id LEFT JOIN approval a ON a.id = s.approval
-		LEFT JOIN principal ap ON ap.id = a.approver LEFT JOIN identity_revocation r ON r.identity = ap.id`
-
-var (
-	planStateSQL = planStateAt("c.t")
-	selectPlan   = `SELECT p.id, s.revision, ` + planStateSQL + `,
+// selectPlan reads a plan with its state, as reading.go derives it, before any transaction has
+// written an expiry or an end (§8.1). The clock is read when the plan is, not at the transaction's
+// start, which can precede a wait on the installation state. The list's state filter matches the
+// state the read serves. denied is the SQL term of deniedSubjects' humans.
+func selectPlan(denied string) string {
+	return `SELECT p.id, s.revision, ` + planStateAt("c.t", denied) + `,
 		s.operation, s.approval, p.cluster, p.machine, p.release, p.kind, p.mode,
 		p.assignment_revision, p.desired_release, p.baseline_revision, p.drift_record, p.route,
 		extract(epoch FROM p.max_observation_age)::bigint,
@@ -448,7 +455,7 @@ var (
 		p.created_role, p.epoch, p.revision, p.created_at, p.expires_at, p.evidence
 	` + planFrom + `
 		CROSS JOIN (SELECT clock_timestamp() AS t) c`
-)
+}
 
 func scanPlan(r interface{ Scan(...any) error }) (*planBody, error) {
 	b := &planBody{}
@@ -479,23 +486,33 @@ func listPlans(a *API, w http.ResponseWriter, q *request) {
 		if (state != "" && !slices.Contains(planStates, state)) || (machine != "" && id.MustHave(machine, id.Machine) != nil) {
 			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "state and machine each name a value of their kind")
 		}
-		out, err := pageRows(ctx, tx, q, limit, after, selectPlan+` WHERE p.id > $1 AND ($3 = '' OR `+planStateSQL+` = $3)
-			AND ($4 = '' OR p.machine = $4) ORDER BY p.id LIMIT $2`,
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return "", nil, err
+		}
+		out, err := pageRows(ctx, tx, q, limit, after, selectPlan("$5")+` WHERE p.id > $1
+			AND ($3 = '' OR `+planStateAt("c.t", "$5")+` = $3) AND ($4 = '' OR p.machine = $4) ORDER BY p.id LIMIT $2`,
 			func(r *sql.Rows) (*planBody, string, error) {
 				b, err := scanPlan(r)
 				if err != nil {
 					return nil, "", err
 				}
 				return b, b.ID, nil
-			}, state, machine)
+			}, state, machine, denied)
 		return "", out, err
 	})
 }
 
-var getPlan = item(id.Plan, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
-	b, err := scanPlan(tx.QueryRowContext(ctx, selectPlan+` WHERE p.id = $1`, v))
-	return "", b, err
-})
+func getPlan(a *API, w http.ResponseWriter, q *request) {
+	item(id.Plan, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return "", nil, err
+		}
+		b, err := scanPlan(tx.QueryRowContext(ctx, selectPlan("$2")+` WHERE p.id = $1`, v, denied))
+		return "", b, err
+	})(a, w, q)
+}
 
 // planDiffFrom is the unified diff from Applied's redacted configuration to the target's, or a
 // withheld diff when either has none, or when the machine holds a configuration other than its

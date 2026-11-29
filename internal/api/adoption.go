@@ -52,8 +52,10 @@ type adopted struct {
 // commitAdoption records an approved adopt plan's adoption (T6, execution-recovery.md §6.3 step 4,
 // persistence-api.md §5) as this process, the controller of the current epoch. It holds, in
 // persistence-api.md §5 rule 5's order, the installation state FOR SHARE, the machine FOR UPDATE,
-// its assignment head, the approver's principal and the approval FOR SHARE and the plan's state FOR
-// UPDATE; reads the time after the last lock (rule 4); checks requirements 4.1 to 4.5 in order;
+// its assignment head, the approving principal (the approver, or the rule's author), for an
+// approval by rule the rule, and the approval FOR SHARE and the plan's state FOR UPDATE; reads the
+// time after the last lock (rule 4); checks requirements 4.1 to 4.5 in order, 4.2 repeating the
+// worker restriction for an approval by rule (persistence-api.md §10.3.3);
 // and creates the plan's adopt operation directly completed with its adoption record, commits the
 // plan, sets Applied to the adopted release with the baseline's digest and Desired to that release,
 // starts the baseline revision and appends the adoption and Applied-change entries. A refusal rolls
@@ -142,13 +144,19 @@ func (a *API) adoptionTx(ctx context.Context, tx *sql.Tx, plan string) (adopted,
 	}
 	// Every writer of a plan's state holds its machine first, so the approval read here is the one
 	// the state lock below reads.
-	var approval, approver sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT s.approval, a.approver FROM plan_state s LEFT JOIN approval a ON a.id = s.approval
-		WHERE s.plan = $1`, plan).Scan(&approval, &approver); err != nil {
+	var approval, authority, rule sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT s.approval, a.authority, a.rule FROM plan_state s
+		LEFT JOIN approval a ON a.id = s.approval WHERE s.plan = $1`, plan).Scan(&approval, &authority, &rule); err != nil {
 		return r, machine, err
 	}
-	if approver.Valid {
-		if _, err := tx.ExecContext(ctx, `SELECT FROM principal WHERE id = $1 FOR SHARE`, approver.String); err != nil {
+	if authority.Valid {
+		if _, err := tx.ExecContext(ctx, `SELECT FROM principal WHERE id = $1 FOR SHARE`, authority.String); err != nil {
+			return r, machine, err
+		}
+	}
+	// A revocation of the rule, or its author's lost role, waits for this record or precedes it.
+	if rule.Valid {
+		if _, err := tx.ExecContext(ctx, `SELECT FROM approval_rule WHERE id = $1 FOR SHARE`, rule.String); err != nil {
 			return r, machine, err
 		}
 	}
@@ -176,15 +184,13 @@ func (a *API) adoptionTx(ctx context.Context, tx *sql.Tx, plan string) (adopted,
 	}
 	// PA §5 rule 4: the record's time, and the expiry and age judged against it, follow every lock.
 	// The plan's state is the one §8.1 reads at that time, so a refusal names what a reader sees.
+	denied, err := a.deniedHumans()
+	if err != nil {
+		return r, machine, err
+	}
 	var at time.Time
-	var reads string
-	if err := tx.QueryRowContext(ctx, `SELECT c.t,
-			CASE WHEN s.state = 'approved' AND ap.revoked AND (r.at IS NULL OR r.at < p.expires_at) THEN 'revoked'
-				WHEN s.state IN ('proposed', 'approved') AND p.expires_at <= c.t THEN 'expired' ELSE s.state END
-		FROM plan p CROSS JOIN (SELECT clock_timestamp() AS t) c JOIN plan_state s ON s.plan = p.id
-			LEFT JOIN approval a ON a.id = s.approval LEFT JOIN principal ap ON ap.id = a.approver
-			LEFT JOIN identity_revocation r ON r.identity = ap.id
-		WHERE p.id = $1`, plan).Scan(&at, &reads); err != nil {
+	var reads, ended string
+	if err := tx.QueryRowContext(ctx, projectedState, plan, denied).Scan(&at, &reads, &ended); err != nil {
 		return r, machine, err
 	}
 
@@ -198,16 +204,26 @@ func (a *API) adoptionTx(ctx context.Context, tx *sql.Tx, plan string) (adopted,
 		return r, machine, fmt.Errorf("adoption of plan %s: %w", plan, errAlreadyRefused)
 	}
 	// 4.2: the approval passes comparison 1: approved, unexpired, not revoked, its identity not
-	// revoked, and recorded in the current epoch.
+	// revoked, an approval by rule not ended with its rule, and recorded in the current epoch; an
+	// approval by rule also holds the plan's machine to be a worker.
 	switch {
 	case reads == "expired":
 		return r, machine, refuseAdoption("4.2", "the plan has expired")
 	case reads == "revoked" && state == "approved":
-		return r, machine, refuseAdoption("4.2", "the approver's identity is revoked")
+		return r, machine, refuseAdoption("4.2", revokedCause(ended))
 	case reads != "approved":
 		return r, machine, refuseAdoption("4.2", "the plan is "+reads)
 	case approvalEpoch != current:
 		return r, machine, refuseAdoption("4.2", "the approval is of an earlier epoch")
+	}
+	if rule.Valid {
+		worker, err := workerFor(ctx, tx, kind, release, machine)
+		if err != nil {
+			return r, machine, err
+		}
+		if !worker {
+			return r, machine, refuseAdoption("4.2", causeNotWorker)
+		}
 	}
 	// 4.3: the assignment revision, baseline revision and Desired equal the bound ones; the bound
 	// drift record is still open, or a handover machine still has no Applied.

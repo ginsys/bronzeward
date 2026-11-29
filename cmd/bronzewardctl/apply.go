@@ -53,6 +53,10 @@ func (e *env) apply(args []string) (err error) {
 	if err := getJSON(c, "/releases/"+url.PathEscape(release), &rel); err != nil {
 		return err
 	}
+	// The served revision decides whether a plan can ask to skip standing rules (§7 item 1).
+	if _, _, err := c.Server(); err != nil {
+		return err
+	}
 	startMoves := c.EpochMoves()
 	rows, err := e.applyRows(c, &rel, machines, all)
 	if err != nil {
@@ -229,10 +233,20 @@ func applyStanding(p *apitypes.PositionBody, release string) (plan, line string)
 	return "", ""
 }
 
-// applyPlan creates the apply-config plan of one machine under the epoch the reads showed.
+// skipRulesRevision is the API revision from which POST /plans takes skipStandingRules, the first
+// at which a standing rule approves a plan (persistence-api.md §10.3.3).
+const skipRulesRevision = 24
+
+// applyPlan creates the apply-config plan of one machine under the epoch the reads showed. The plan
+// skips standing approval rules: the command shows it and asks before anything approves it.
 func (e *env) applyPlan(c *client.Client, release string, r *applyRow) (string, error) {
 	mode := apitypes.PlanInputModeNoReboot
-	body, _ := json.Marshal(apitypes.PlanInput{ReleaseId: release, Machine: r.id, Operation: apitypes.PlanInputOperationApplyConfig, Mode: &mode})
+	in := apitypes.PlanInput{ReleaseId: release, Machine: r.id, Operation: apitypes.PlanInputOperationApplyConfig, Mode: &mode}
+	if c.Revision >= skipRulesRevision {
+		skip := true
+		in.SkipStandingRules = &skip
+	}
+	body, _ := json.Marshal(in)
 	id := ""
 	w := &client.Write{Method: http.MethodPost, Path: "/plans", Body: body,
 		Check: "plan list --machine " + client.ShellWord(r.id),

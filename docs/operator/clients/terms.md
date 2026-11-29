@@ -67,6 +67,11 @@ which page shows it at work. Nothing here is a command; the command pages are li
   sends nothing. See [plans and approval](plan-and-approval.md).
 - **Approval**: a person with the `approver` role records that they approve one plan. An approval
   made by an automation token is refused.
+- **Standing approval rule**: a person with the `approver` role writes, over the API, which plans
+  Bronzeward may approve as they are made: an adoption, or an apply without a reboot, of a worker
+  whose content the rule lists. A plan such a rule approves shows "approved by rule …, written by
+  …", and the controller sends it without a person's approval. `apply` and the web apply page never
+  use a rule. See [persistence and API](../../spec/persistence-api.md#1033-standing-approval-rules).
 - **Self-approval**: approving a plan when you also created it, published its release or wrote a
   change in it, or when an automation you own did one of these. It is allowed, and the approval
   records the reasons. A client's prediction before you approve can miss a reason, so only the

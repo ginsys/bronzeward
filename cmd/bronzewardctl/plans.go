@@ -442,7 +442,7 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 	case "expired":
 		return []string{"Expired: it can no longer be approved or committed. " + again}
 	case "revoked":
-		return []string{"Revoked: its approval or its approver's identity was revoked, so it cannot be committed. " + again}
+		return []string{"Revoked: its approval, the approving identity or the rule that approved it ended, so it cannot be committed. " + again}
 	case "cancelled":
 		return []string{"Cancelled: it cannot be committed. " + again}
 	case "approved":
@@ -456,12 +456,12 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		lines = append(lines, "Approved, but the plan names no approval.")
 	} else if err := getJSON(c, "/approvals/"+url.PathEscape(*p.Approval), &a); err != nil {
 		lines = append(lines, sf("Approved by %s, which cannot be read: %v", *p.Approval, err))
-	} else if e.preload(c, a.Approver.Principal); a.Epoch != c.Context.LastEpoch { // the names read counts: it may show a newer epoch
-		return []string{sf("Approved by %s (%s) in epoch %s. This approval is from before the last recovery entry and authorizes nothing; "+
-			"an approver may approve again: bronzewardctl approve ", e.who(a.Approver.Principal), a.Approver.Role, a.Epoch) + client.ShellWord(p.Id), again}
+	} else if e.preload(c, approvalPrincipal(&a)); a.Epoch != c.Context.LastEpoch { // the names read counts: it may show a newer epoch
+		return []string{sf("Approved by %s in epoch %s. This approval is from before the last recovery entry and authorizes nothing; "+
+			"an approver may approve again: bronzewardctl approve ", e.approvedBy(&a), a.Epoch) + client.ShellWord(p.Id), again}
 	} else {
-		lines = append(lines, sf("Approved by %s (%s) as %s. Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
-			e.who(a.Approver.Principal), a.Approver.Role, a.Id))
+		lines = append(lines, sf("Approved by %s as %s. Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
+			e.approvedBy(&a), a.Id))
 	}
 	var stale, unread []string
 	// An approved apply-config plan that waits for another machine's hostname says so (A9 item 8); the position is the

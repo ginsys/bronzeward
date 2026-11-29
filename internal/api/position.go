@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -102,14 +103,21 @@ func positionStep(b *positionBody) string {
 	return "no-step"
 }
 
-var getPosition = itemOn(readSnapshot, id.Machine, func(ctx context.Context, tx *sql.Tx, machine string) (string, any, error) {
-	b, err := readPosition(ctx, tx, machine)
-	return "", b, err
-})
+func getPosition(a *API, w http.ResponseWriter, q *request) {
+	itemOn(readSnapshot, id.Machine, func(ctx context.Context, tx *sql.Tx, machine string) (string, any, error) {
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return "", nil, err
+		}
+		b, err := readPosition(ctx, tx, machine, denied)
+		return "", b, err
+	})(a, w, q)
+}
 
 // readPosition reads every member in tx, which holds the installation state FOR SHARE in a
-// REPEATABLE READ snapshot, with one clock reading taken after the lock.
-func readPosition(ctx context.Context, tx *sql.Tx, machine string) (*positionBody, error) {
+// REPEATABLE READ snapshot, with one clock reading taken after the lock. denied is
+// deniedSubjects' humans, which a plan's reading takes.
+func readPosition(ctx context.Context, tx *sql.Tx, machine, denied string) (*positionBody, error) {
 	b := &positionBody{}
 	var err error
 	if b.Machine, err = scanMachine(tx.QueryRowContext(ctx, selectMachine+` WHERE m.id = $1`, machine)); err != nil {
@@ -129,7 +137,7 @@ func readPosition(ctx context.Context, tx *sql.Tx, machine string) (*positionBod
 			return nil, err
 		}
 	}
-	if b.Plan, err = positionPlanAt(ctx, tx, &b.Machine, clock); err != nil {
+	if b.Plan, err = positionPlanAt(ctx, tx, &b.Machine, clock, denied); err != nil {
 		return nil, err
 	}
 	if b.Operation, b.RolloutHeldBy, err = positionScopes(ctx, tx, &b.Machine); err != nil {
@@ -172,7 +180,7 @@ func positionIngestionAt(ctx context.Context, tx *sql.Tx, machine string, clock 
 // that would not be refused for its binding. The candidates are selected in SQL (the plan's state
 // at clock, newest first, an adopt plan a refusal entry names left out); the comparison is the
 // commitment's own Go (comparison2, driftCause), so the read follows it when it gains a term.
-func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.Time) (*positionPlan, error) {
+func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.Time, denied string) (*positionPlan, error) {
 	var head, desired sql.NullString
 	var baseline sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT s.desired, s.baseline_revision, a.head_revision_id FROM machine_state s
@@ -185,13 +193,13 @@ func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, state, kind, release, assignment_revision, desired_release, baseline_revision,
 			drift_record, approval_current, created_at, expires_at
-		FROM (SELECT p.id, `+planStateAt("$2")+` AS state, p.kind, p.release, p.assignment_revision, p.desired_release,
+		FROM (SELECT p.id, `+planStateAt("$2", "$3")+` AS state, p.kind, p.release, p.assignment_revision, p.desired_release,
 				p.baseline_revision, p.drift_record, a.epoch = (SELECT epoch FROM installation_state) AS approval_current,
 				p.created_at, p.expires_at
 			`+planFrom+`
 			WHERE p.machine = $1 AND NOT (p.kind = 'adopt' AND EXISTS (SELECT FROM machine_event
 				WHERE machine = $1 AND kind = 'refusal' AND entry->>'plan' = p.id))) c
-		WHERE state IN ('proposed', 'approved') ORDER BY created_at DESC, id DESC`, m.ID, clock)
+		WHERE state IN ('proposed', 'approved') ORDER BY created_at DESC, id DESC`, m.ID, clock, denied)
 	if err != nil {
 		return nil, err
 	}

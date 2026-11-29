@@ -104,7 +104,8 @@ func (a *API) adoptPass(ctx context.Context, retry map[string]time.Time) bool {
 }
 
 // adoptCandidates reads, at the database's current time, the adopt plans the loop may record now:
-// approved in the current epoch and not expired, their approver not revoked, no refusal entry
+// approved in the current epoch and reading approved (so unexpired, the approving identity not
+// revoked and the rule not ended), no refusal entry
 // naming them, and their machine's scope open to an adoption (requirement 4.5), which the loop
 // waits for rather than have refused. It answers errNotController when the epoch is not this
 // process's.
@@ -116,17 +117,20 @@ func (a *API) adoptCandidates(ctx context.Context) ([]adoptCandidate, error) {
 	if current != a.d.owner.Epoch {
 		return nil, errNotController
 	}
+	denied, err := a.deniedHumans()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := a.db.QueryContext(ctx, `SELECT p.id, p.machine
-		FROM plan p JOIN plan_state s ON s.plan = p.id JOIN approval ap ON ap.id = s.approval
-			JOIN principal pr ON pr.id = ap.approver JOIN machine m ON m.id = p.machine CROSS JOIN installation_state i
-		WHERE p.kind = 'adopt' AND s.state = 'approved' AND p.expires_at > clock_timestamp()
-			AND NOT pr.revoked AND ap.epoch = i.epoch AND i.epoch = $1
+		`+planFrom+` JOIN machine m ON m.id = p.machine CROSS JOIN installation_state i
+			CROSS JOIN (SELECT clock_timestamp() AS t) c
+		WHERE p.kind = 'adopt' AND `+planStateAt("c.t", "$2")+` = 'approved' AND a.epoch = i.epoch AND i.epoch = $1
 			AND m.scope_state IN ('normal', 'released') AND NOT (i.recovery_mode AND m.scope_state <> 'released')
 			AND NOT EXISTS (SELECT FROM operation o WHERE o.machine = p.machine
 				AND o.state IN ('committed', 'sending', 'verifying', 'unresolved'))
 			AND NOT EXISTS (SELECT FROM machine_event e WHERE e.machine = p.machine AND e.kind = 'refusal'
 				AND e.entry->>'plan' = p.id)
-		ORDER BY p.id`, current)
+		ORDER BY p.id`, current, denied)
 	if err != nil {
 		return nil, err
 	}

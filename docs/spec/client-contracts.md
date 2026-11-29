@@ -178,7 +178,7 @@ no role included (`internal/api/api.go:339`).
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| none: no client command or page yet | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules, which approve no plan yet (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules-decided-not-built)); filters `cluster`, `state` |
+| none: no client command or page yet | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -237,6 +237,17 @@ Sources: `internal/api/routes.go:100-173`; the success status each handler retur
 cancellation of only its own plan is checked in the handler
 (`internal/api/cancellations.go:61-67`). The ingestion start's `If-Match` is the target draft's
 ETag (`internal/api/ingestions.go:153-154`).
+
+**Standing approval rules** (API revision 24,
+[persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)). A rule can approve
+a plan as `POST /plans` creates it, and the plan is then answered `approved`: the controller sends it
+when its gates allow, with no person's approval. The web apply page and `bronzewardctl apply` make
+their plans to show them before they ask the person, so they send `skipStandingRules` `true`, and an
+interactive apply never uses a rule. The CLI sends it only to a server of revision 24 or later
+([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
+the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
+show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
+approval's `approver` is `null`, and a client takes that and an absent `rule` alike.
 
 `POST /identity/token-renewals` is an automation's own call and has no client action: it takes no
 body, replaces the caller's token and answers `201` with the new token, the one time the secret is
@@ -682,14 +693,16 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in the web client: its minimum, 12, is the highest revision of any
-   route it calls, `web/src/shell.tsx:25-33`, `web/src/shell.tsx:476`. Built in the CLI: its minimum, 10, is the highest revision of any
+   served API revision. (Built in the web client: its minimum, 24, is the highest revision of any
+   route or request field it uses, the apply page's `skipStandingRules`, `web/src/shell.tsx:25-34`,
+   `web/src/shell.tsx:476`. Built in the CLI: its minimum, 10, is the highest revision of any
    route it calls, a machine's name (`internal/client/client.go:19-21`); the others it calls are
    `GET /principals` (4), `GET /machines/{id}/position` (6),
    `GET /import-base-revisions/{id}/document` (7) and `POST /clusters/{id}/first-keys` (8). A server
    below 10 is refused once, with both revisions named, before any command's own request
-   (`internal/client/client.go:189-191`), so the CLI carries no per-command gate. The clause covers
-   request fields and routes: the CLI also reads response members added at revisions 13 to 18 (a
+   (`internal/client/client.go:189-191`). The one per-command gate is `apply`'s: it sends
+   `skipStandingRules` only to a server of revision 24 or later (`cmd/bronzewardctl/apply.go`). The
+   clause covers request fields and routes: the CLI also reads response members added at revisions 13 to 18 (a
    machine's `role` and `formOnly`, a release's `hostname`), which a server below them omits, and it
    shows nothing for an absent member (`cmd/bronzewardctl/hostname_lines.go:33-35`,
    `cmd/bronzewardctl/reads.go:281`, `cmd/bronzewardctl/reads.go:342`).)
@@ -709,8 +722,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    knows from revision 1, and reads the revision once the entry has committed. The revision
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
-   any route it calls, raised in the pull request that adds such a call; the web client's is 12 and
-   the CLI's is 10. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   any route it calls or request field it sends unconditionally, raised in the pull request that adds
+   such a use; the web client's is 24 and the CLI's is 10. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:19-21`, `internal/client/client.go:173-193`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:33-40`,
@@ -1652,8 +1665,8 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 12
-   as its minimum, which includes revision 3 (`web/src/shell.tsx:33`). **Current** for the CLI,
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 24
+   as its minimum, which includes revision 3 (`web/src/shell.tsx:34`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
    then polls forward from `tail` every 5 s; the CLI's minimum, 10, includes revision 3, so a
    server below it is refused before any request (`internal/client/client.go:19-21`,

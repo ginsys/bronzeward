@@ -233,6 +233,9 @@ func (e *env) timelineText(kind string, entry any) string {
 		if d["unseenOverwrite"] == true {
 			overwrite = "overwrites a configuration no reviewer has seen"
 		}
+		if rule := field(d, "rule"); rule != "" {
+			by = "approved by rule " + rule + ", written by " + field(d, "author")
+		}
 		return join(fields(d, "approval ", "approval", "plan ", "plan"), by, self, overwrite)
 	case "approval-revocation":
 		return join(fields(d, "approval ", "approval", "plan ", "plan"), by, fields(d, "reason ", "reason"))

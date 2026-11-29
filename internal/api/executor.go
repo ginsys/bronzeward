@@ -259,8 +259,8 @@ func (a *API) heldOperations(ctx context.Context) ([]heldOperation, error) {
 }
 
 // dispatchCandidates are the apply-config plans the loop may commit now, read at the database's
-// current time: approved in the current epoch and unexpired, the approval and its approver not
-// revoked, the machine's scope open and no operation holding it or the cluster's rollout scope, and
+// current time: approved in the current epoch and reading approved (so unexpired, its approving
+// identity not revoked and its rule not ended), the approval not revoked, the machine's scope open and no operation holding it or the cluster's rollout scope, and
 // the hostname gate open (comparison 6a, by the rule the commitment reads, as a subquery), which the
 // loop waits for rather than have refused: a plan behind a frozen scope, a held rollout scope or a
 // closed gate writes no refusal entry per lease. The read takes no lock, so the commitment stays the
@@ -273,18 +273,21 @@ func (a *API) dispatchCandidates(ctx context.Context, plan string) ([]dispatchCa
 	if err != nil {
 		return nil, err
 	}
+	denied, err := a.deniedHumans()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := a.db.QueryContext(ctx, `SELECT p.id, p.machine, p.cluster
-		FROM plan p JOIN plan_state s ON s.plan = p.id JOIN approval ap ON ap.id = s.approval
-			JOIN principal pr ON pr.id = ap.approver JOIN machine m ON m.id = p.machine CROSS JOIN installation_state i
-		WHERE p.kind = 'apply-config' AND s.state = 'approved' AND p.expires_at > clock_timestamp()
-			AND NOT pr.revoked AND ap.epoch = i.epoch AND i.epoch = $1
-			AND NOT EXISTS (SELECT FROM approval_revocation r WHERE r.approval = ap.id)
+		`+planFrom+` JOIN machine m ON m.id = p.machine CROSS JOIN installation_state i
+			CROSS JOIN (SELECT clock_timestamp() AS t) c
+		WHERE p.kind = 'apply-config' AND `+planStateAt("c.t", "$3")+` = 'approved' AND a.epoch = i.epoch AND i.epoch = $1
+			AND NOT EXISTS (SELECT FROM approval_revocation x WHERE x.approval = a.id)
 			AND m.scope_state IN ('normal', 'released') AND NOT m.frozen AND NOT (i.recovery_mode AND m.scope_state <> 'released')
 			AND NOT EXISTS (SELECT FROM operation o WHERE o.kind = 'apply-config'
 				AND o.state IN ('committed', 'sending', 'verifying', 'unresolved') AND (o.machine = p.machine OR o.cluster = p.cluster))
 			AND NOT EXISTS (`+hostnameHolderQuery("p.machine", "p.release")+`)
 			AND ($2 = '' OR p.id = $2)
-		ORDER BY p.id`, current, plan)
+		ORDER BY p.id`, current, plan, denied)
 	if err != nil {
 		return nil, err
 	}
