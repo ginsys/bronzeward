@@ -9,11 +9,11 @@ import (
 )
 
 // MachineRole is the machine's role as its Talos configuration says it: "controlplane" or "worker",
-// read from the `machine.type` of the documents (ginsys/bronzeward#1096). It is the one thing the
-// console shows beside a machine's name. Anything it cannot read is "", a machine with no role: text
-// that does not parse, no `machine` mapping, no `type`, a type that is not a string, any other value
-// (`init`), or documents that name different types. It never refuses an import, because the role is a
-// label and no machine is made unusable by lacking one.
+// read from the `machine.type` of the documents. An import stores it for the label the console shows
+// beside a machine's name (ginsys/bronzeward#1096), and a publication records it for each compiled
+// artifact (persistence-api.md §10.3.3). Anything it cannot read is "", no role: text that does not
+// parse, no `machine` mapping, no `type`, a type that is not a string, any other value (`init`), or
+// documents that name different types. It refuses nothing: a machine with no role is not a worker.
 func MachineRole(docs []byte) string {
 	dec := yaml.NewDecoder(bytes.NewReader(docs))
 	role := ""

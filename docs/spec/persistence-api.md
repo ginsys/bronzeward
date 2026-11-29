@@ -1865,6 +1865,7 @@ INSERT INTO release ...;             -- unique (draft_id, draft_revision);
 INSERT INTO release_machine ...;     -- per machine: ciphertext and its digest,
                                      -- the Transit key it was encrypted under,
                                      -- configuration digest, review data, the
+                                     -- compiled artifact's role (§10.3.3), the
                                      -- hostname record (source, the name used
                                      -- where it was filled, and the derived
                                      -- node name, null where it depends on a
@@ -4266,8 +4267,10 @@ permissions.
 
 ### 10.3.3 Standing approval rules (decided, not built)
 
-**Nothing in this section is built.** Owner decision of 29 November 2026, 13:59
-CET, on [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225):
+**Of this section only the record of a compiled artifact's role is built** (the
+worker restriction below reads it; nothing reads it yet). Owner decision of 29
+November 2026, 13:59 CET, on
+[ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225):
 twelve proposals for the points the earlier decisions left open, accepted as
 written. Choice §17.55 records them, and the points they leave open that this
 contract settles.
@@ -4359,12 +4362,15 @@ these reads `worker`: the import base and the compiled artifact of the plan's
 release for the machine, and, for `apply-config`, the compiled artifact of the
 machine's `Applied` release. A compiled artifact's role is its `machine.type`,
 read at publication as an import base's is (§3.2) and stored with the release's
-machine, which the build adds: a release made before it has none. A missing
-value, `controlplane` and any other are not `worker`. The import base alone is
-not enough, because a text search found no check that stops a fragment from
-setting `machine.type`, and no test was run. A machine's `role` as the reads
-serve it (§3.2) is that of its newest import base, published or not, and decides
-nothing here.
+machine (built): a release made before the record has none. A missing value,
+`controlplane` and any other are not `worker`. The import base alone is not
+enough, because a fragment can set `machine.type`. In publication tests, a
+fragment that adds a control plane's fields turns a worker's import base into a
+control plane artifact, and fragments that delete the type or set `init` leave
+an artifact with no role; a fragment that only swaps `worker` and `controlplane`
+is refused as invalid. A secret reference cannot hold the field: a compiler test
+refuses such a composition. A machine's `role` as the reads serve it (§3.2) is
+that of its newest import base, published or not, and decides nothing here.
 
 The restriction binds rule approvals only, in two places: no rule fits such a
 plan, and the commitment of a plan a rule approved, an adoption record included,

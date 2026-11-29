@@ -150,7 +150,7 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 // object the generation its source declares and each identity the one step 3 classified.
 func machineRecords(m snapshotMachine, c compile.Compiled, s snapshot, pins pinned) (unitMachine, error) {
 	um := unitMachine{machine: m.machine, importBase: m.importBase, assignment: m.assignment, mode: m.mode, provenance: c.Provenance(),
-		formOnly: c.FormOnly(), name: m.name, hostname: c.Hostname()}
+		formOnly: c.FormOnly(), name: m.name, hostname: c.Hostname(), role: c.MachineRole()}
 	var err error
 	if um.configuration, err = c.Materialized().Digest(); err != nil {
 		return unitMachine{}, err
