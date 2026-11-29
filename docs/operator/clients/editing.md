@@ -98,6 +98,10 @@ Steps:
    secret: mark any other value that is one. A shared fragment holds no secret, so it offers neither
    button. Where there is no schema or no list of secret fields, or the text does not parse, the text
    shows with one sentence that says why.
+   Where **Save** is refused and names a reference or a place in the text, **Go to field** under the refusal moves to
+   that field, or to its row under **Other settings**, and opens the text with the place selected where the fields have
+   none. After a change to the text since that **Save**, a refusal that names a place moves nothing and asks you to
+   **Save** again.
    Press **Save** (needs `author`). **Revert to base**
    restores the base text of the entry, and **Remove** records a proposed removal of the entry in
    the draft. The entry stays in the draft, and publishing the draft clears the entry's current

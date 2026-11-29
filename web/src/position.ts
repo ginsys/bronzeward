@@ -20,6 +20,18 @@ export interface EmbeddedPath {
 // One JSON Pointer segment, unescaped (RFC 6901): ~1 is "/", ~0 is "~".
 const segment = (s: string) => s.replace(/~1/g, "/").replace(/~0/g, "~");
 
+// A place in a stream: the document's index and the unescaped keys and list indices from its root.
+export interface PathAt {
+  doc: number;
+  tokens: string[];
+}
+
+// A compilation §2.2 path as that place, without the part after "|"; undefined for any other text.
+export function pathAt(path: string): PathAt | undefined {
+  const m = /^doc\[(\d+)\]((?:\/[^|]*)?)(?=\||$)/.exec(path);
+  return m === null ? undefined : { doc: Number(m[1]), tokens: m[2] === "" ? [] : m[2]!.slice(1).split("/").map(segment) };
+}
+
 // The node at a compilation §2.2 path in parsed documents: doc[<n>], then a JSON Pointer inside
 // that document. The part after "|" points into an embedded document, which is a string here, so
 // the field holding it is the node. Each segment follows the node it steps into: a list's index,
@@ -27,13 +39,13 @@ const segment = (s: string) => s.replace(/~1/g, "/").replace(/~0/g, "~");
 // 8080 and "8080" match "8080", and 01 does not match "1". As on the server, an alias, as a key or
 // as a node, stands for the node its anchor names.
 function nodeAt(docs: ReturnType<typeof parseAllDocuments>, path: string): unknown {
-  const m = /^doc\[(\d+)\]((?:\/[^|]*)?)/.exec(path);
-  if (m === null) return undefined;
-  const doc = Array.isArray(docs) ? docs[Number(m[1])] : undefined;
+  const at = pathAt(path);
+  if (at === undefined) return undefined;
+  const doc = Array.isArray(docs) ? docs[at.doc] : undefined;
   if (doc === undefined) return undefined;
   const deref = (n: unknown): unknown => (isAlias(n) ? n.resolve(doc) : n);
   let node: unknown = deref(doc.contents);
-  for (const k of m[2] === "" ? [] : m[2]!.slice(1).split("/").map(segment)) {
+  for (const k of at.tokens) {
     if (isSeq(node)) node = /^(0|[1-9]\d*)$/.test(k) ? node.items[Number(k)] : undefined;
     else if (isMap(node))
       node = node.items.find((p) => {
@@ -54,6 +66,32 @@ export async function spotOfPath(text: string, path: string): Promise<Spot | und
   const node = nodeAt(parse(text), path);
   if (!isNode(node) || node.range == null) return undefined;
   return { start: node.range[0], end: node.range[1] };
+}
+
+// The place of the deepest node written at `offset`, such as a reference's tag: in each map or list, the first
+// entry whose value ends after it, so a tag before its value belongs to that value. An alias is not followed.
+export function pathOfOffset(text: string, offset: number): PathAt | undefined {
+  const endsAfter = (n: unknown) => isNode(n) && n.range != null && offset < n.range[1];
+  const docs = parse(text);
+  const all = Array.isArray(docs) ? docs : [];
+  const doc = all.findIndex((d) => endsAfter(d.contents));
+  if (doc < 0) return undefined;
+  const tokens: string[] = [];
+  let node: unknown = all[doc]!.contents;
+  for (;;) {
+    if (isSeq(node)) {
+      const i = node.items.findIndex(endsAfter);
+      if (i < 0) break;
+      tokens.push(String(i));
+      node = node.items[i];
+    } else if (isMap(node)) {
+      const pair = node.items.find((p) => endsAfter(p.value ?? p.key));
+      if (pair === undefined || !isScalar(pair.key)) break;
+      tokens.push(pair.key.source ?? String(pair.key.value));
+      node = pair.value;
+    } else break;
+  }
+  return { doc, tokens };
 }
 
 // The embedded documents of the text that a fragment declares: each declared path that holds a

@@ -256,9 +256,22 @@ Three accepted rules bound this specification and stay as they are:
    says that an unmarked value outside what it knows carries no promise of detection
    ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)). Every example, placeholder and
    fixture of the form holds a reference where a secret belongs, never a value.
-8. **Go to the problem.** A refusal that names a reference, a mark position or a path moves focus to the
+8. **Go to the problem** (built, item 6). A refusal that names a reference, a mark position or a path moves focus to the
    matching field, or to the *Other settings* row, or to the text when the field has no form. It uses the
    same positions as today.
+   **As built.** In the form, one press of *Go to field* moves the focus to what shows the place: a field's control, a
+   secret field's reference name box (the field itself where it takes none, still with no value), a list, a map, a
+   group or a document, or the *Other settings* row that is or holds the place. A path into an embedded document goes to
+   the field that holds it. Of several paths the first counts, and of several uses of a reference the first. A reference
+   with no secret field of its own gets the focus on its row. Where the form has no place (a path that names no node or
+   holds `<redacted>`, a name or a line number instead of a path, an empty list, a refusal that names none of the
+   three) the text opens and the place is selected as before. A path is a position in the text that was sent: where the
+   text changed since, the form moves nothing and says that the page cannot tell which field the refusal means, and to
+   save again. A reference is a name, so it goes to its first use in the text now held. A mark position goes to its line
+   of the marks box, and the text view selects its places as before. A fragment's Save as the server answers it now
+   names no mark position: a mark refusal names one only for a mark added to a paused ingestion
+   ([compilation §3.6](compilation.md#36-operator-review)). The page adds no path, key or reference name to the markup
+   for this.
 9. **Marks** (built, item 5b). A form field offers *Mark as secret*, which adds the field's path to the marks list. The marks
    box stays as the typed route. **As built:** each single field and row offers it; a reference, a one-value
    setting, a list (the server refuses a mark on a sequence), a whole map and an object do not, and the marks
@@ -484,7 +497,8 @@ declarations unchanged. The project lead files the issues after this document me
      before Save for the person to mark. It reads the reader of 5a. For a contract with no list it shows the text
      editor and its sentence (section 4 item 7). It lifted the wait of item 4b (adding rows, keys and objects),
      since built. Section 3 part 3 and section 4 items 7 and 9 say what was built.
-6. **Go to the problem** from a refusal into a field. Leaves the text positions unchanged.
+6. **Go to the problem** (built) from a refusal into a field. Leaves the text positions unchanged. Section 4 item 8
+   says what was built.
 7. **Bring the rest of operator experience in line** with what items 1 to 6 built: the wireframe of the
    fragment editor and any other text that still shows a plain text box as the only editor. Choice C3 and
    the sentence of its section 6 were amended with this document.

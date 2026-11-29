@@ -223,6 +223,8 @@ td.action button { margin: 0; }
 .config-fields fieldset.reference input[type="number"] { width: 6rem; }
 .config-fields fieldset.reference select { width: auto; }
 .config-fields .mark-secret { margin-block-start: var(--s1); }
+/* Where Go to field put the focus (ginsys/bronzeward#1271): shown also after a mouse press, which :focus-visible would not. */
+.config-fields [data-place]:focus { outline: 3px solid var(--ring); outline-offset: 2px; }
 .config-fields details.add { margin: var(--s1) 0 var(--s3); }
 .config-fields details.add > summary { width: fit-content; min-height: 24px; padding: var(--s1) 0; cursor: pointer; }
 .config-fields details.add > div { max-width: 44rem; margin-block-start: var(--s1); padding-inline-start: var(--s4); border-inline-start: 3px solid var(--border); }

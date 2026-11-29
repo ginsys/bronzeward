@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { components } from "./api/v1";
-import { buildConfigView, noFieldsWords, noParseWords, type DocView, type NoFieldsReason } from "./config-tree.ts";
+import { buildConfigView, noFieldsWords, noParseWords, type ConfigView, type DocView, type NoFieldsReason } from "./config-tree.ts";
 import { markLines } from "./marks.tsx";
 import { schemaFor, type FormSchema, type NoForm } from "./talos-schema.ts";
 import { secretFieldsFor, type SecretFields } from "./talos-secret-fields.ts";
@@ -19,12 +19,12 @@ const enc = encodeURIComponent;
 
 /**
  * Reading the fields; the text shown with one sentence that says why there are no fields; or the fields, with `listed` (the
- * form's) saying whether the secret list names the node a mark path addresses.
+ * form's) saying whether the secret list names the node a mark path addresses, and `place` what shows a place a refusal names.
  */
 export type Parsed =
   | { readonly state: "reading" }
   | { readonly state: "none"; readonly sentence: string }
-  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean };
+  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean; readonly place?: Extract<ConfigView, { ok: true }>["place"] };
 
 /** The sentence of the editor where the contract has a schema and no secret list: no field shows, so no value box does. */
 export const NO_SECRET_LIST = "The list of secret fields for this cluster's contract could not be loaded, so there are no fields. The text is shown.";
@@ -87,6 +87,6 @@ export function useParsed(text: string | undefined, contract: string | null | un
     if (!schema.form) return { state: "none", sentence: noFieldsWords(schema.reason) };
     if (edits && (secrets === undefined || secrets === null)) return { state: "none", sentence: NO_SECRET_LIST };
     const v = buildConfigView(text, schema, edits ? { edits: { secrets: secrets!, marks: markLines(marks) } } : {});
-    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed, covered: v.covered! }) } : { state: "none", sentence: noParseWords(v) };
+    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed, covered: v.covered!, place: v.place! }) } : { state: "none", sentence: noParseWords(v) };
   }, [text, contract, found, edits, marks]);
 }
