@@ -1071,6 +1071,15 @@ describe("the fragment editor as a form", () => {
     expect(leaks(SENTINEL)).toEqual([]);
   });
 
+  test.each([
+    ["a path", { rule: "reserved-text", paths: ["doc[0]/machine/?"] }],
+    ["a reference", { rule: "unknown-reference", reference: "reg/right" }],
+  ] as const)("a key that is a list shares no place with the key \"?\", for %s", async (_, problem) => {
+    await refuse(problem, ["machine:", "  ? [a, b]", "  : first", '  "?": !bwref reg/right', ""].join("\n"));
+    await goToField();
+    expect(focused().querySelector("pre")!.textContent).toContain('"?": !bwref reg/right');
+  });
+
   test("of several paths the first is used", async () => {
     await refuse({ rule: "guard-value", paths: ["doc[1]/port", "doc[0]/machine/type"] });
     await goToField();
@@ -1099,6 +1108,9 @@ describe("the fragment editor as a form", () => {
     ["a path under a text field", { paths: ["doc[0]/machine/type/under"] }],
     ["a path to a document that is not there", { paths: ["doc[7]/x"] }],
     ["a redacted token", { paths: ["doc[0]/machine/<redacted>"] }],
+    ["a redacted token under an Other settings row", { paths: ["doc[0]/machine/zzz/<redacted>"] }],
+    ["a redacted token under a listed field", { paths: ["doc[0]/machine/token/<redacted>"] }],
+    ["a redacted token in a document shown raw", { paths: ["doc[2]/<redacted>"] }],
     ["a redacted path", { paths: ["<redacted>"] }],
     ["a name instead of a path", { paths: ["reg/unused"] }],
     ["an empty list of paths", { paths: [] }],
