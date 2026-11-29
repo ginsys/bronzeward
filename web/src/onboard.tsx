@@ -59,7 +59,7 @@ export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; o
       <form onSubmit={onSubmit} aria-label="Record the cluster">
         {recorded === undefined
           ? <p>The cluster will be named <strong data-testid="onboard-name">{p.name}</strong> in Bronzeward.</p>
-          : <p role="status" data-testid="onboard-recorded">This cluster is already recorded in Bronzeward: <Ref to={`/clusters/${encodeURIComponent(recorded.id)}`} id={recorded.id}>{safeText(recorded.name) ?? THIS_CLUSTER}</Ref>. The name <strong>{p.name}</strong> is not used: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.</p>}
+          : <p role="status" data-testid="onboard-recorded">This cluster is already recorded in Bronzeward: <Ref to={`/clusters/${encodeURIComponent(recorded.id)}`} id={recorded.id}>{safeText(recorded.name) ?? THIS_CLUSTER}</Ref>. The name <strong>{p.name}</strong> does not replace the recorded one: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.</p>}
         <p><label>Kubernetes endpoint: <input name="kube" required defaultValue={p.kube} autoComplete="off" /></label> https://host or https://host:port, the cluster's own where its control-plane members agree on one, else the first control-plane member's address</p>
         <p>{recorded === undefined
           ? "Pressing the button records the cluster and each member that answered and reported a platform, supplies the cluster's first key, and imports each machine into one draft."
