@@ -262,12 +262,13 @@ Three accepted rules bound this specification and stay as they are:
    **As built.** In the form, one press of *Go to field* moves the focus to what shows the place: a field's control, a
    secret field's reference name box (the field itself where it takes none, still with no value), a list, a map, a
    group or a document, or the *Other settings* row that is or holds the place. A path into an embedded document goes to
-   the field that holds it. Of several paths the first counts, and of several uses of a reference the first. A reference
-   with no secret field of its own gets the focus on its row. Where the form has no place (a path that names no node or
-   holds `<redacted>`, a name or a line number instead of a path, an empty list, a refusal that names none of the
-   three) the text opens and the place is selected as before. A path is a position in the text that was sent: where the
-   text changed since, the form moves nothing and says that the page cannot tell which field the refusal means, and to
-   save again. A reference is a name, so it goes to its first use in the text now held. A mark position goes to its line
+   the field that holds it. Of several paths the first counts, and of several uses of a reference the one the text view
+   selects: the first use in the text itself, before any in an embedded document. A reference that no secret field
+   holds gets the focus on its row. Where the form has no place (a path that names no node or has `<redacted>` for a
+   key, a name or a line number instead of a path, an empty list, a refusal that names none of the three) the text
+   opens and the place is selected as before. A path is a position in the text that was sent: where the text changed
+   since, the form moves nothing and says that the page cannot tell which field the refusal means, and to save again.
+   A reference is a name, so it goes to its first use in the text now held. A mark position goes to its line
    of the marks box, and the text view selects its places as before. A fragment's Save as the server answers it now
    names no mark position: a mark refusal names one only for a mark added to a paused ingestion
    ([compilation §3.6](compilation.md#36-operator-review)). The page adds no path, key or reference name to the markup
