@@ -302,6 +302,30 @@ describe("the fragment editor as a form", () => {
     expect(document.activeElement).toBe(rowButton("Move down", "certSANs", 1, 3));
   });
 
+  test("a refused row change moves no focus, also when a value is typed afterwards", async () => {
+    await withList("machine:\n  certSANs: [a.example.test, b.example.test # c\n  ]\n  type: worker\n");
+    await act(async () => void control("type").focus());
+    await press(rowButton("Remove", "certSANs", 1, 2));
+    expect(document.activeElement).toBe(control("type"));
+    await type(control("type"), "controlplane");
+    expect(document.activeElement).toBe(control("type"));
+  });
+
+  test("a refused remove of a map row moves no focus either", async () => {
+    await withList("apiVersion: v1alpha1\nkind: KubeAPIServerConfig\nenv: {K1: v1, K2: v2 # c\n  }\n");
+    await act(async () => void control("K1").focus());
+    await press(box.querySelector('button[aria-label="Remove env K2"]'));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ROW_NOT_CHANGED);
+    await type(control("K1"), "v9");
+    expect(document.activeElement).toBe(control("K1"));
+  });
+
+  test("a move of two identical rows moves the focus with the row", async () => {
+    await withList("machine:\n  certSANs:\n    - same.example.test\n    - same.example.test\n    - other.example.test\n");
+    await press(rowButton("Move down", "certSANs", 1, 3));
+    expect(document.activeElement).toBe(rowButton("Move down", "certSANs", 2, 3));
+  });
+
   test("a remove writes the text without that row, and an edit of a row's own value still changes only that value", async () => {
     await withList();
     await press(rowButton("Remove", "certSANs", 2, 3));

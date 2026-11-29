@@ -120,8 +120,13 @@ describe("removing a row", () => {
     expect(removeKey("t: {k1: v1, k2: v2}\n", ["t"], "k2", 1)).toBe("t: {k1: v1}\n");
   });
 
-  test("a flow item with a comment in the text it would take is not removed", () => {
+  test("a flow list with a comment anywhere in it is not changed, so no comment is left behind on another row", () => {
     expect(remove("a: [x, # gone\n  y]\n", ["a"], 0)).toBeUndefined();
+    expect(remove("a: [a.example.test, b.example.test # b comment\n]\n", ["a"], 1)).toBeUndefined();
+    expect(move("a: [a.example.test, b.example.test # b comment\n]\n", ["a"], 0, 1)).toBeUndefined();
+    expect(move("a: [x, # c\n y]\n", ["a"], 0, 1)).toBeUndefined();
+    // A hash inside a quoted item is no comment, but the list is left to the text all the same: the check is by the character.
+    expect(remove("a: ['a #b', c]\n", ["a"], 1)).toBeUndefined();
   });
 });
 

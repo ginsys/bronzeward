@@ -180,6 +180,9 @@ function spliceOf(text: string, c: RowChange, at: Located): Splice | undefined {
   const index = c.kind === "removeKey" ? items.findIndex((p) => isPair(p) && isScalar(p.key) && p.key.value === c.key) : c.kind === "remove" ? c.index : c.from;
   const mine = spans[index];
   if (mine === undefined || mine[0] !== c.at) return undefined;
+  // A comment inside a flow collection can sit after an item or its separator, which belongs to no whole line of a row: such a
+  // collection is left to the text, so no comment is left behind on another row.
+  if (rows.flow === true && (!rows.range || text.slice(rows.range[0], rows.range[1]).includes("#"))) return undefined;
   if (c.kind === "move") {
     const lo = Math.min(c.from, c.to);
     const a = spans[lo];
@@ -193,7 +196,7 @@ function spliceOf(text: string, c: RowChange, at: Located): Splice | undefined {
   if (rows.flow === true) {
     const n = items.length;
     const [from, to] = n === 1 ? mine : index < n - 1 ? [mine[0], spans[index + 1]![0]] : [spans[index - 1]![1], mine[1]];
-    return /#/.test(text.slice(from, to)) ? undefined : [from, to, ""];
+    return [from, to, ""];
   }
   const row = lines(text, mine, list);
   if (row === undefined) return undefined;

@@ -920,11 +920,15 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // moved or later row is rewritten to follow its row, and one that cannot is held back until the person decides (mark-follow.ts).
   const rowsEdited: RowsChange = (change) => {
     const next = applyRowChange(held.document, change);
-    if (next === undefined) return setNote(ROW_NOT_CHANGED);
+    if (next === undefined) {
+      setNote(ROW_NOT_CHANGED);
+      return false;
+    }
     const f = followMarks(held.marks, change);
     const waiting = [...(held.unconfirmed ?? [])];
     for (const u of f.unconfirmed) if (!waiting.some((w) => w.line === u.line)) waiting.push(u);
     hold({ ...held, document: next, marks: f.marks, unconfirmed: waiting });
+    return true;
   };
   const unconfirmed = held.unconfirmed ?? [];
   const decide = (u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
