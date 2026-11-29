@@ -1776,12 +1776,13 @@ describe("a plain !bwref value that goes on to the next line", () => {
     // Three things keep the ratio steady on a noisy runner. The small draft is read first, three times,
     // and its best time counts, which also warms the code. A ratio at or over the limit is then checked
     // again, because on a loaded machine a short reading can run undisturbed while the long one of the
-    // full draft is interrupted over and over. Up to three pairs are read: `GROWTH_GAP` reads of the small
-    // draft timed as one (as long as one read of the full draft, for a linear scan), and beside it a
-    // reading of the full draft (the first pair takes the one already read). The check fails only when
-    // every pair is at or over the limit. A full draft that takes less than `floorMs` (100 ms) passes
-    // without a ratio, because the timer cannot tell a ratio at that speed from noise, and a quadratic
-    // scan does not read these drafts that fast: it takes seconds on each.
+    // full draft is interrupted over and over. The check then takes the best of up to three batches, each
+    // of enough small reads to cover the characters of the full draft, against the best of up to three
+    // readings of the full draft, the one already taken among them. So one slow batch or one slow full
+    // reading is left out, and this second check ends early only from the second batch on, once the ratio
+    // is under the limit. A full draft that takes less than `floorMs` (100 ms) passes without a ratio,
+    // because the timer cannot tell a ratio at that speed from noise, and a quadratic scan does not read
+    // these drafts that fast: it takes seconds on each.
     //
     // KNOWN LIMIT: a scan that is slower by a constant factor, 10 times for example, is not found. Its
     // time differs by only 1.1 times from that of a runner that is 9 times slower, which is less than
@@ -1805,27 +1806,32 @@ describe("a plain !bwref value that goes on to the next line", () => {
       };
       const small = build(Math.max(1, Math.round(size / GROWTH_GAP)));
       const big = build(size);
-      // The time of one read of the small draft, taken from `GROWTH_GAP` reads under one start and stop.
+      // A batch reads the small draft until it has read about as many characters as the full draft holds,
+      // under one start and stop; the result is the time of one read.
+      const reads = Math.max(1, Math.round(big.length / small.length));
       const batched = () => {
         const start = now();
-        for (let i = 0; i < GROWTH_GAP; i++) scan(small);
-        return (now() - start) / GROWTH_GAP;
+        for (let i = 0; i < reads; i++) scan(small);
+        return (now() - start) / reads;
       };
       let smallMs = Infinity;
       for (let i = 0; i < 3; i++) smallMs = Math.min(smallMs, timed(small).ms);
       const first = timed(big);
-      type Pair = { bigMs: number; smallMs: number };
-      const ratio = (pair: Pair) => pair.bigMs / big.length / (pair.smallMs / small.length);
-      const passes = (pair: Pair) => pair.bigMs < floorMs || ratio(pair) < GROWTH_LIMIT;
-      let read: Pair = { bigMs: first.ms, smallMs };
-      for (let i = 0; i < 3 && !passes(read); i++) {
-        const next = { smallMs: batched(), bigMs: i === 0 ? first.ms : timed(big).ms };
-        if (i === 0 || passes(next) || ratio(next) < ratio(read)) read = next;
+      let bigMs = first.ms;
+      const ratio = () => bigMs / big.length / (smallMs / small.length);
+      if (bigMs >= floorMs && ratio() >= GROWTH_LIMIT) {
+        smallMs = Infinity;
+        for (let turn = 0; turn < 3; turn++) {
+          smallMs = Math.min(smallMs, batched());
+          if (turn === 0) continue;
+          bigMs = Math.min(bigMs, timed(big).ms);
+          if (bigMs < floorMs || ratio() < GROWTH_LIMIT) break;
+        }
       }
-      if (read.bigMs >= floorMs) {
+      if (bigMs >= floorMs) {
         expect(
-          ratio(read),
-          `${read.bigMs.toFixed(1)} ms for ${big.length} characters against ${read.smallMs.toFixed(1)} ms for ${small.length}`,
+          ratio(),
+          `${bigMs.toFixed(1)} ms for ${big.length} characters against ${smallMs.toFixed(1)} ms for ${small.length}`,
         ).toBeLessThan(GROWTH_LIMIT);
       }
       return first.found;
@@ -1889,6 +1895,16 @@ describe("a plain !bwref value that goes on to the next line", () => {
       expect(() => growth(quadratic.scan, 20000, (n) => "x".repeat(n), 0, quadratic.now)).toThrow(
         /ms for 20000 characters/,
       );
+    });
+    // One pause of the machine, in the fifth scan (the first of the first batch): a single slow batch
+    // must not make the small draft look as slow per character as the full one.
+    test("the check fails a quadratic stand-in when the machine pauses in one batch", () => {
+      let ticks = 0;
+      let scans = 0;
+      const scan = (text: string) => {
+        ticks += 1000 * (text.length / 20000) ** 2 + (++scans === 5 ? 100 : 0);
+      };
+      expect(() => growth(scan, 20000, (n) => "x".repeat(n), 0, () => ticks)).toThrow(/ms for 20000 characters/);
     });
 
     // A draft of 30,000 entries with a tag alone on its line: the scan back from the tag stops at the key
