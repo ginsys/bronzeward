@@ -986,6 +986,197 @@ describe("the fragment editor as a form", () => {
     expect(Object.keys(spec["body"] as object).sort()).toEqual(["declarations", "document", "layer", "marks"]);
     expect(spec).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/cfg` });
   });
+
+  // ---- Go to the problem (ginsys/bronzeward#1271, build item 6): one press from a refused Save to the field it is about ----
+  const GOTO = [
+    "machine:",
+    "  type: worker",
+    "  token: !bwref reg/machine-token",
+    "  certSANs:",
+    "    - a.example.test",
+    "    - b.example.test",
+    "    - c.example.test",
+    "  nodeLabels:",
+    "    example.test/first: !bwref reg/twice",
+    "    example.test/second: !bwref reg/twice",
+    "    example.test/cfg: '{\"k\": \"v\"}'",
+    "  zzz:",
+    "    inner: !bwref reg/in-other",
+    "---",
+    "apiVersion: v1alpha1",
+    "kind: KubePrismConfig",
+    "port: 7445",
+    "---",
+    "apiVersion: v9",
+    "kind: Nope",
+    "x: 1",
+    "",
+  ].join("\n");
+  // A Save that the server refuses with `problem`, and the button that follows.
+  const refuse = async (problem: Record<string, unknown>, document = GOTO) => {
+    submit.mockRestore();
+    const outcome = { kind: "refused", status: 422, replayed: false, problem: { type: "urn:bronzeward:problem:validation-failed", title: "t", status: 422, ...problem } };
+    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(async () => outcome);
+    await open(document);
+    await save();
+    await until(() => button("Go to field") !== undefined);
+  };
+  const goToField = () => press(button("Go to field"));
+  const focused = () => document.activeElement as HTMLElement;
+  const otherRow = (path: string) => [...box.querySelectorAll('[data-testid="config-fields"] ul.other > li')].find((li) => li.querySelector("code")!.textContent === path)!;
+  const sectionOf = (heading: string) => [...box.querySelectorAll('[data-testid="config-fields"] h4, [data-testid="config-fields"] h5')].find((x) => x.textContent === heading)!.closest("section")!;
+  const noteText = () => box.querySelector('[data-testid="editor-note"]')?.textContent;
+  const CHANGED = "The text changed since this Save was sent, so the page cannot tell which field the refusal means. Save again.";
+
+  test.each([
+    ["a text field takes the focus", "doc[0]/machine/type", () => control("type")],
+    ["a field of the second document", "doc[1]/port", () => control("port")],
+    ["a list row's control", "doc[0]/machine/certSANs/1", () => control("certSANs 2")],
+    ["a map row's control", "doc[0]/machine/nodeLabels/example.test~1cfg", () => control("example.test/cfg")],
+    ["a path into an embedded document, to the field that holds it", "doc[0]/machine/nodeLabels/example.test~1cfg|json/k", () => control("example.test/cfg")],
+    ["a listed field's reference name box", "doc[0]/machine/token", () => within(secrets()[0]!, "Reference name")],
+    ["a place under a listed field", "doc[0]/machine/token/deeper", () => within(secrets()[0]!, "Reference name")],
+    ["a list", "doc[0]/machine/certSANs", () => box.querySelector('ol[aria-label="certSANs"]')],
+    ["a map", "doc[0]/machine/nodeLabels", () => box.querySelector('dl[aria-label="nodeLabels"]')],
+    ["an object", "doc[0]/machine", () => sectionOf("machine")],
+    ["an Other settings row", "doc[0]/machine/zzz", () => otherRow("machine/zzz")],
+    ["a place under an Other settings row", "doc[0]/machine/zzz/inner", () => otherRow("machine/zzz")],
+    ["a document", "doc[1]", () => sectionOf("Document 2: KubePrismConfig")],
+    ["a document shown raw", "doc[2]", () => otherRow("document")],
+    ["a place in a document shown raw", "doc[2]/x", () => otherRow("document")],
+  ] as const)("Go to field in the form moves the focus to %s", async (_, path, target) => {
+    await refuse({ rule: "reserved-text", paths: [path] });
+    await goToField();
+    expect(form()).not.toBeNull();
+    expect(focused()).toBe(target());
+  });
+
+  test("a listed field that takes no reference control gets the focus as a block, and its value stays hidden", async () => {
+    await refuse({ rule: "reserved-text", paths: ["doc[0]/password"] }, ["apiVersion: v1alpha1", "kind: RegistryAuthConfig", "name: registry.example.test", "password: |", `  ${SENTINEL}`, ""].join("\n"));
+    await goToField();
+    expect(focused()).toBe(secrets()[0]);
+    expect(form()!.textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+  });
+
+  test("a hidden Other settings row gets the focus and still prints no line", async () => {
+    await refuse({ rule: "reserved-text", paths: ["doc[0]/machine/zzz/inner"] }, ["machine:", "  zzz:", `    inner: ${SENTINEL}`, ""].join("\n"));
+    await type(marksArea(), "doc[0]/machine/zzz/inner");
+    await goToField();
+    expect(focused()).toBe(otherRow("machine/zzz"));
+    expect(focused().textContent).not.toContain(SENTINEL);
+    expect(leaks(SENTINEL)).toEqual([]);
+  });
+
+  test("of several paths the first is used", async () => {
+    await refuse({ rule: "guard-value", paths: ["doc[1]/port", "doc[0]/machine/type"] });
+    await goToField();
+    expect(focused()).toBe(control("port"));
+  });
+
+  test("a reference goes to the field of its first use", async () => {
+    await refuse({ rule: "unknown-reference", reference: "reg/twice" });
+    await goToField();
+    // A row that holds a reference shows its name, so the row itself takes the focus.
+    expect(focused().textContent).toContain("Reference reg/twice");
+    expect(focused().getAttribute("aria-label")).toBe("nodeLabels example.test/first");
+  });
+
+  test.each([
+    ["on a listed field, to its reference name box", "reg/machine-token", () => within(secrets()[0]!, "Reference name")],
+    ["inside an Other settings row, to that row", "reg/in-other", () => otherRow("machine/zzz")],
+  ] as const)("a reference %s", async (_, reference, target) => {
+    await refuse({ rule: "unknown-reference", reference });
+    await goToField();
+    expect(focused()).toBe(target());
+  });
+
+  test.each([
+    ["a path that names no node", { paths: ["doc[0]/machine/nothing"] }],
+    ["a path under a text field", { paths: ["doc[0]/machine/type/under"] }],
+    ["a path to a document that is not there", { paths: ["doc[7]/x"] }],
+    ["a redacted token", { paths: ["doc[0]/machine/<redacted>"] }],
+    ["a redacted path", { paths: ["<redacted>"] }],
+    ["a name instead of a path", { paths: ["reg/unused"] }],
+    ["an empty list of paths", { paths: [] }],
+    ["a rule alone", {}],
+    ["a member of the request", { path: "layer" }],
+    ["a reference the text does not hold", { reference: "reg/gone" }],
+  ] as const)("Go to field opens the text where the form has no place: %s", async (_, problem) => {
+    await refuse({ rule: "bad-path", ...problem });
+    await goToField();
+    expect(form()).toBeNull();
+    expect(focused()).toBe(area());
+    expect([area().selectionStart, area().selectionEnd]).toEqual([0, 0]);
+  });
+
+  test("a mark position goes to its line of the marks box, and the form stays", async () => {
+    await refuse({ rule: "mark-unaddressed", position: 1 });
+    await type(marksArea(), "doc[0]/machine/type\ndoc[0]/machine/nope");
+    await save();
+    await goToField();
+    expect(form()).not.toBeNull();
+    expect(focused()).toBe(marksArea());
+    expect(marksArea().value.slice(marksArea().selectionStart, marksArea().selectionEnd)).toBe("doc[0]/machine/nope");
+  });
+
+  test.each([
+    ["moved", () => press(rowButton("Move down", "certSANs", 1, 3))],
+    ["removed", () => press(rowButton("Remove", "certSANs", 1, 3))],
+    ["added", async () => {
+      await press(button("Edit as text"));
+      await type(area(), area().value.replace("    - a.example.test\n", "    - new.example.test\n    - a.example.test\n"));
+      await press(button("Edit as fields"));
+    }],
+  ] as const)("after a row was %s since the Save, a path moves nothing and the page says to save again", async (_, change) => {
+    await refuse({ rule: "guard-value", paths: ["doc[0]/machine/certSANs/1"] });
+    await change();
+    const before = control("type");
+    await act(async () => void before.focus());
+    await goToField();
+    expect(form()).not.toBeNull();
+    expect(focused()).toBe(before);
+    expect(noteText()).toBe(CHANGED);
+  });
+
+  test("a change to the marks box alone leaves the path good", async () => {
+    await refuse({ rule: "guard-value", paths: ["doc[0]/machine/certSANs/1"] });
+    await type(marksArea(), "doc[0]/machine/type");
+    await goToField();
+    expect(focused()).toBe(control("certSANs 2"));
+  });
+
+  test("a reference is found by its name in the text now held", async () => {
+    await refuse({ rule: "unknown-reference", reference: "reg/twice" });
+    await press(box.querySelector('button[aria-label="Remove nodeLabels example.test/first"]'));
+    await goToField();
+    expect(focused().getAttribute("aria-label")).toBe("nodeLabels example.test/second");
+  });
+
+  test("a field of a draft that takes no more writes gets the focus as its row", async () => {
+    await refuse({ rule: "reserved-text", paths: ["doc[0]/machine/type"] });
+    await mount(draftOf("discarded"));
+    await goToField();
+    expect(focused()).not.toBe(document.body);
+    expect(focused().contains(control("type"))).toBe(true);
+  });
+
+  test("Go to field adds no path or reference name to an attribute or an id", async () => {
+    await refuse({ rule: "unknown-reference", reference: "reg/in-other" });
+    await goToField();
+    for (const el of box.querySelectorAll("*")) {
+      for (const a of el.getAttributeNames()) expect(el.getAttribute(a), `${el.tagName} ${a}`).not.toMatch(/doc\[|machine\/|reg\//);
+    }
+  });
+
+  test("in the text view Go to field selects the place in the text, also after a change", async () => {
+    await refuse({ rule: "guard-value", paths: ["doc[0]/machine/certSANs/1"] });
+    await press(button("Edit as text"));
+    await type(area(), `# typed since\n${area().value}`);
+    await goToField();
+    expect(focused()).toBe(area());
+    expect(area().value.slice(area().selectionStart, area().selectionEnd)).toBe("b.example.test");
+  });
 });
 
 // The text with one replacement, undefined where it did not apply.
