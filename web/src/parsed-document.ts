@@ -24,7 +24,7 @@ const enc = encodeURIComponent;
 export type Parsed =
   | { readonly state: "reading" }
   | { readonly state: "none"; readonly sentence: string }
-  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean };
+  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean };
 
 /** The sentence of the editor where the contract has a schema and no secret list: no field shows, so no value box does. */
 export const NO_SECRET_LIST = "The list of secret fields for this cluster's contract could not be loaded, so there are no fields. The text is shown.";
@@ -87,6 +87,6 @@ export function useParsed(text: string | undefined, contract: string | null | un
     if (!schema.form) return { state: "none", sentence: noFieldsWords(schema.reason) };
     if (edits && (secrets === undefined || secrets === null)) return { state: "none", sentence: NO_SECRET_LIST };
     const v = buildConfigView(text, schema, edits ? { edits: { secrets: secrets!, marks: markLines(marks) } } : {});
-    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed }) } : { state: "none", sentence: noParseWords(v) };
+    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed, covered: v.covered! }) } : { state: "none", sentence: noParseWords(v) };
   }, [text, contract, found, edits, marks]);
 }

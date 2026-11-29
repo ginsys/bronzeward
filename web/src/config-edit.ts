@@ -264,10 +264,10 @@ export type Entry = { readonly key: string; readonly value: NewValue } | { reado
 /** What a new pair or item holds: a value, a reference by its name, or a new map or list with its one entry. */
 export type NewValue = { readonly scalar: Value } | { readonly reference: string } | Entry;
 /**
- * One add: the collection at `path` takes `add`. `at` is the offset where the collection starts and `size` how many rows it has in
- * the text the view read, so an add made against another text is refused.
+ * One add: the collection at `path` takes `add`. `read` is the whole text the view that offered it read, so an add made against any
+ * other text is refused.
  */
-export type AddChange = Address & { readonly at: number; readonly size: number; readonly add: Entry };
+export type AddChange = Address & { readonly read: string; readonly add: Entry };
 
 /** The keys no add writes: a merge key and a patch directive change what the map means. */
 export const RESERVED_KEYS: readonly string[] = ["<<", "$patch"];
@@ -347,7 +347,7 @@ function addSplice(text: string, c: AddChange, at: Located): Splice | undefined 
   const items: readonly unknown[] = rows.items;
   const list = isSeq(rows);
   const range = rows.range;
-  if (!range || range[0] !== c.at || items.length !== c.size || list !== "item" in c.add) return undefined;
+  if (!range || list !== "item" in c.add) return undefined;
   // A map with a merge key or a patch directive holds settings its own keys do not name.
   if (!list && items.some((p) => isPair(p) && isScalar(p.key) && RESERVED_KEYS.includes(String(p.key.value)))) return undefined;
   if (rows.flow === true) {
@@ -355,12 +355,14 @@ function addSplice(text: string, c: AddChange, at: Located): Splice | undefined 
     if (text.slice(range[0], range[1]).includes("#")) return undefined;
     const written = flowText(c.add);
     if (written === undefined) return undefined;
-    if (items.length > 0) {
+    const opens = items.length === 0 && !at.inFlow && at.key !== undefined && text.slice(at.key[1], range[0]) === ": " && /^(\r?\n|$)/.test(text.slice(range[1])) && range[1] - range[0] === 2;
+    if (!opens) {
+      // A `#` in a flow collection, a comment or not, leaves it to the text for a remove, so none is put there.
+      if (written.includes("#")) return undefined;
+      if (items.length === 0) return [range[0] + 1, range[0] + 1, written];
       const last = span(items[items.length - 1]);
       return last === undefined ? undefined : [last[1], last[1], `, ${written}`];
     }
-    const opens = !at.inFlow && at.key !== undefined && text.slice(at.key[1], range[0]) === ": " && /^(\r?\n|$)/.test(text.slice(range[1])) && range[1] - range[0] === 2;
-    if (!opens) return [range[0] + 1, range[0] + 1, written];
     const block = blockLines(c.add);
     if (block === undefined) return undefined;
     const eol = lineBreak(text, range[1]);
@@ -424,6 +426,7 @@ function expectedAdd(text: string, c: AddChange): string | undefined {
  */
 export function applyAdd(text: string, c: AddChange): string | undefined {
   try {
+    if (text !== c.read) return undefined;
     const docs = parseAllDocuments(text);
     if (!docs.every((d) => d.errors.length === 0)) return undefined;
     const at = locate(docs[c.doc]?.contents, c.path);

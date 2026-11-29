@@ -16,10 +16,7 @@ const node = (text: string, path: readonly string[], doc = 0): At => {
   for (const t of path) n = (n as { get: (k: unknown, keep: boolean) => unknown }).get(/^\d+$/.test(t) ? Number(t) : t, true);
   return n as At;
 };
-const add = (text: string, path: string[], entry: Entry, doc = 0): string | undefined => {
-  const n = node(text, path, doc);
-  return applyAdd(text, { doc, path, at: n.range[0], size: n.items.length, add: entry });
-};
+const add = (text: string, path: string[], entry: Entry, doc = 0): string | undefined => applyAdd(text, { doc, path, read: text, add: entry });
 // The remove of the last row of the collection at `path`, as the form's Remove button makes it.
 const removeLast = (text: string, path: string[], doc = 0): string | undefined => {
   const n = node(text, path, doc);
@@ -190,22 +187,17 @@ describe("what is refused", () => {
     expect(v.covered!("doc[3]/x")).toBe(false);
   });
 
-  test("an add made against another text of the same shape is refused", () => {
-    const n = node("a:\n  - x\n", ["a"]);
-    const change = { doc: 0, path: ["a"], at: n.range[0], size: 1, read: "a:\n  - x\n", add: item("y") };
-    expect(applyAdd("a:\n  - z\n", change)).toBeUndefined();
-  });
-
-  test("an add made against another text is refused", () => {
-    const n = node("a:\n  - x\n", ["a"]);
-    const change = { doc: 0, path: ["a"], at: n.range[0], size: 1, add: item("y") };
-    expect(applyAdd("zz: 1\na:\n  - x\n", change)).toBeUndefined();
-    expect(applyAdd("a:\n  - x\n  - w\n", change)).toBeUndefined();
+  test.each([
+    ["one of the same shape", "a:\n  - z\n"],
+    ["one that moved the list", "zz: 1\na:\n  - x\n"],
+    ["one with another row", "a:\n  - x\n  - w\n"],
+  ])("an add made against another text is refused: %s", (_, text) => {
+    expect(applyAdd(text, { doc: 0, path: ["a"], read: "a:\n  - x\n", add: item("y") })).toBeUndefined();
   });
 
   test("a text that does not parse, and a path the text lacks, take nothing", () => {
-    expect(applyAdd("a: [\n", { doc: 0, path: [], at: 0, size: 1, add: pair("k", "v") })).toBeUndefined();
-    expect(applyAdd("a: 1\n", { doc: 0, path: ["b"], at: 0, size: 0, add: pair("k", "v") })).toBeUndefined();
+    expect(add("a: [\n", [], pair("k", "v"))).toBeUndefined();
+    expect(add("a: 1\n", ["b"], pair("k", "v"))).toBeUndefined();
   });
 });
 

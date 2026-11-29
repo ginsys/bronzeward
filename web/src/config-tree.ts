@@ -73,10 +73,11 @@ export type Offer =
 export type Setting = { readonly name: string; readonly help: string | undefined; readonly offer: Offer };
 
 /**
- * An object, map or list of the text that takes one more setting, key or row: its address, where it starts and how many rows it has
- * (`applyAdd` checks both), the keys it holds in the text (also the ones shown raw or not at all), and what it takes.
+ * An object, map or list of the text that takes one more setting, key or row: its address, the text the view read (`applyAdd`
+ * writes into no other), how many rows it has, the keys it holds in the text (also the ones shown raw or not at all), and what it
+ * takes.
  */
-export type AddTarget = { readonly address: Address; readonly at: number; readonly size: number; readonly keys: readonly string[]; readonly offer: Extract<Offer, { kind: "object" | "map" | "list" }> };
+export type AddTarget = { readonly address: Address; readonly read: string; readonly size: number; readonly keys: readonly string[]; readonly offer: Extract<Offer, { kind: "object" | "map" | "list" }> };
 
 /** A labelled item: the key, the schema's description of it as help text, and what it holds. */
 export type Field = { readonly name: string; readonly help: string | undefined; readonly node: Node };
@@ -96,10 +97,11 @@ export type DocView = { readonly heading: string; readonly fields: readonly Fiel
 
 /**
  * The parsed view, or the first parse error: its code and line only, since the error's own message quotes the text. `listed`
- * (the editable view's) says whether the list names the node a mark path addresses.
+ * (the editable view's) says whether the list names the node a mark path addresses, and `covered` whether that path's document is
+ * one the schema places and the contract has a list for.
  */
 export type ConfigView =
-  | { readonly ok: true; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean }
+  | { readonly ok: true; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean }
   | { readonly ok: false; readonly code: string; readonly line: number | undefined };
 
 type Sch = { readonly [k: string]: unknown };
@@ -383,13 +385,12 @@ function settingsOf(ctx: Ctx, s: Sch, at: readonly string[], present: readonly s
 // The add target of a node of the text, or undefined: not the editable view, nothing to offer, or a map whose merge key or patch
 // directive means its own keys do not name what it holds.
 function targetOf(ctx: Ctx, node: unknown, at: readonly string[], offer: (keys: readonly string[]) => AddTarget["offer"] | undefined): AddTarget | undefined {
-  const r = spanOf(node);
   const items = isObj(node) ? node["items"] : undefined;
-  if (ctx.edits === undefined || r === undefined || !Array.isArray(items)) return undefined;
+  if (ctx.edits === undefined || !Array.isArray(items)) return undefined;
   const keys = isMap(node) ? node.items.map((p) => keyText(p.key)) : [];
   if (keys.some((k) => RESERVED_KEYS.includes(k))) return undefined;
   const what = offer(keys);
-  return what === undefined ? undefined : { address: { doc: ctx.doc, path: at }, at: r[0], size: items.length, keys, offer: what };
+  return what === undefined ? undefined : { address: { doc: ctx.doc, path: at }, read: ctx.text, size: items.length, keys, offer: what };
 }
 
 const objectTarget = (ctx: Ctx, s: Sch, node: unknown, at: readonly string[], depth: number): AddTarget | undefined =>
@@ -525,7 +526,13 @@ export function buildConfigView(text: string, schema: FormSchema, options: { rea
     const def = m === null ? undefined : kinds[Number(m[1])];
     return def !== undefined && m![2] !== "" && edits.secrets.secretAt(def, m![2]!.slice(1).split("/").map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"))) !== null;
   };
-  return { ok: true, docs, listed };
+  const covered = (mark: string): boolean => {
+    const m = /^doc\[(\d+)\]\//.exec(mark);
+    const def = m === null ? undefined : kinds[Number(m[1])];
+    const reach = def === undefined ? "unknown" : edits.secrets.coverage(def);
+    return reach === "complete" || reach === "partial";
+  };
+  return { ok: true, docs, listed, covered };
 }
 
 /** Why the view shows no fields: a reason of the schema reader, or that the cluster's contract could not be read. */
