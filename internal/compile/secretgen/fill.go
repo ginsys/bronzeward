@@ -65,12 +65,43 @@ type setNot struct {
 }
 
 // filler sets every field of a typed document that has a YAML name, and records the ones it cannot.
+//
+// Every node it fills has two paths. The shown one writes "*" for a list row and a map key; the concrete
+// one writes the tokens the fill really wrote (rowToken, keyToken). nodes maps the concrete path of each
+// node to its shown path, so a leaf the machinery reports is turned into its shown path by where the fill
+// put things, and never by what a token spells (a field may be named "0" or "bwkey").
 type filler struct {
-	notSet []setNot
-	seen   map[reflect.Type]int
+	notSet    []setNot
+	seen      map[reflect.Type]int
+	nodes     map[string]string
+	ambiguous bool // two nodes with one concrete path and two shown paths
 }
 
-func newFiller() *filler { return &filler{seen: map[reflect.Type]int{}} }
+func newFiller() *filler { return &filler{seen: map[reflect.Type]int{}, nodes: map[string]string{}} }
+
+func (f *filler) record(concrete, shown string) {
+	if prev, ok := f.nodes[concrete]; ok && prev != shown {
+		f.ambiguous = true
+	}
+	f.nodes[concrete] = shown
+}
+
+// wildcard turns a leaf path of the compiler ("doc[0]/a/0/b/c") into the list's form ("/a/*/b/c"): the
+// document index goes, and the longest filled node the path starts with gives its shown path. What follows
+// that node is a name a marshaller wrote below it and is kept as it is.
+func (f *filler) wildcard(p string) (string, bool) {
+	rest, ok := strings.CutPrefix(p, "doc[0]")
+	if !ok || !strings.HasPrefix(rest, "/") {
+		return "", false
+	}
+	for cut := len(rest); cut > 0; {
+		if shown, ok := f.nodes[rest[:cut]]; ok {
+			return shown + rest[cut:], true
+		}
+		cut = strings.LastIndex(rest[:cut], "/")
+	}
+	return "", false
+}
 
 func (f *filler) skip(path, reason string) {
 	if path == "" {
@@ -83,10 +114,14 @@ func (f *filler) skip(path, reason string) {
 // is seen on one path (two).
 const maxDepth = 60
 
-func (f *filler) fill(v reflect.Value, path string, depth int) {
+// fill sets v. path is its shown path and concrete its concrete one (see filler).
+func (f *filler) fill(v reflect.Value, path, concrete string, depth int) {
 	if depth > maxDepth {
 		f.skip(path, "deeper than the fill goes")
 		return
+	}
+	if concrete != "" {
+		f.record(concrete, path)
 	}
 	t := v.Type()
 	if t.Kind() == reflect.Ptr || t.Kind() == reflect.Struct {
@@ -103,13 +138,13 @@ func (f *filler) fill(v reflect.Value, path string, depth int) {
 	switch t.Kind() {
 	case reflect.Ptr:
 		n := reflect.New(t.Elem())
-		f.fill(n.Elem(), path, depth+1)
+		f.fill(n.Elem(), path, concrete, depth+1)
 		v.Set(n)
 	case reflect.Struct:
-		f.fields(v, path, depth)
+		f.fields(v, path, concrete, depth)
 	case reflect.Slice:
 		s := reflect.MakeSlice(t, 1, 1)
-		f.fill(s.Index(0), path+"/*", depth+1)
+		f.fill(s.Index(0), path+"/*", concrete+"/"+rowToken, depth+1)
 		v.Set(s)
 	case reflect.Map:
 		if t.Key().Kind() != reflect.String {
@@ -119,7 +154,7 @@ func (f *filler) fill(v reflect.Value, path string, depth int) {
 		k := reflect.New(t.Key()).Elem()
 		k.SetString(keyToken)
 		e := reflect.New(t.Elem()).Elem()
-		f.fill(e, path+"/*", depth+1)
+		f.fill(e, path+"/*", concrete+"/"+keyToken, depth+1)
 		m := reflect.MakeMap(t)
 		m.SetMapIndex(k, e)
 		v.Set(m)
@@ -143,7 +178,7 @@ func (f *filler) fill(v reflect.Value, path string, depth int) {
 // topLevel names what a stub already fixes: which document this is.
 var topLevel = map[string]bool{"apiVersion": true, "kind": true, "name": true, "version": true}
 
-func (f *filler) fields(v reflect.Value, path string, depth int) {
+func (f *filler) fields(v reflect.Value, path, concrete string, depth int) {
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
 		sf := t.Field(i)
@@ -155,16 +190,16 @@ func (f *filler) fields(v reflect.Value, path string, depth int) {
 		if name == "-" {
 			continue
 		}
-		p := path + "/" + name
+		p, c := path+"/"+name, concrete+"/"+name
 		for _, o := range tag[1:] {
 			if o == "inline" {
-				p = path
+				p, c = path, concrete
 			}
 		}
 		if path == "" && topLevel[name] && sf.Type.Kind() == reflect.String {
 			continue
 		}
-		f.fill(v.Field(i), p, depth+1)
+		f.fill(v.Field(i), p, c, depth+1)
 	}
 }
 

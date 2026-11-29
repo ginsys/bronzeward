@@ -131,7 +131,10 @@ func fillKind(apiVersion, kind string, named bool) (res kindResult) {
 		target = reflect.ValueOf(docs.Documents()[0])
 	}
 	f := newFiller()
-	f.fill(target.Elem(), "", 0)
+	f.fill(target.Elem(), "", "", 0)
+	if f.ambiguous {
+		return unfilled("two fields of the document write one path, so a leaf cannot be told from a list row or a map key")
+	}
 	opt := encoder.WithComments(encoder.CommentsDisabled)
 	y, err := encoder.NewEncoder(target.Interface(), opt).Encode()
 	if err != nil {
@@ -151,7 +154,7 @@ func fillKind(apiVersion, kind string, named bool) (res kindResult) {
 	}
 	secrets := make([]string, 0, len(leaves))
 	for p := range leaves {
-		w, ok := wildcard(p)
+		w, ok := f.wildcard(p)
 		if !ok {
 			return unfilled("a leaf path is not in a form the list reads: %s", p)
 		}
@@ -169,20 +172,4 @@ func fillKind(apiVersion, kind string, named bool) (res kindResult) {
 		res.Status, res.NotSet = statusPartial, f.notSet
 	}
 	return res
-}
-
-// wildcard turns a leaf path of the compiler ("doc[0]/a/0/b/bwkey/c") into the list's form
-// ("/a/*/b/*/c"): the document index goes, and the list row and the map key the fill wrote become "*".
-func wildcard(p string) (string, bool) {
-	rest, ok := strings.CutPrefix(p, "doc[0]")
-	if !ok || !strings.HasPrefix(rest, "/") {
-		return "", false
-	}
-	toks := strings.Split(rest[1:], "/")
-	for i, t := range toks {
-		if t == rowToken || t == keyToken {
-			toks[i] = "*"
-		}
-	}
-	return "/" + strings.Join(toks, "/"), true
 }

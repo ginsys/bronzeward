@@ -55,6 +55,16 @@ const isPath = (s: unknown): s is string => typeof s === "string" && s.startsWit
 
 type Parsed = { readonly generated: ReadonlyMap<string, { readonly status: Coverage; readonly paths: readonly (readonly string[])[] }>; readonly gaps: ReadonlyMap<string, readonly (readonly string[])[]> };
 
+// A status carries its own fields, so a record that contradicts itself is no list: `complete` says no field was left unset (no
+// `notSet`, no `reason`), `partial` names each field not set, `unfilled` says why and holds no secret path.
+function consistent(status: string, secrets: number, notSet: unknown, reason: unknown): boolean {
+  if (notSet !== undefined && !(Array.isArray(notSet) && notSet.every((n) => isObject(n) && typeof n["path"] === "string" && typeof n["reason"] === "string"))) return false;
+  const unset = Array.isArray(notSet) ? notSet.length : 0;
+  if (status === "complete") return unset === 0 && reason === undefined;
+  if (status === "partial") return unset > 0 && reason === undefined;
+  return unset === 0 && typeof reason === "string" && reason !== "" && secrets === 0;
+}
+
 const tokens = (path: string): readonly string[] => path.slice(1).split("/");
 
 function parse(contract: string, list: string, addendum: string): Parsed | undefined {
@@ -71,6 +81,7 @@ function parse(contract: string, list: string, addendum: string): Parsed | undef
   const generated = new Map<string, { status: Coverage; paths: readonly (readonly string[])[] }>();
   for (const [def, k] of Object.entries(l["kinds"])) {
     if (!isObject(k) || typeof k["status"] !== "string" || !statuses.includes(k["status"]) || !isStrings(k["secrets"]) || !k["secrets"].every(isPath)) return undefined;
+    if (!consistent(k["status"], k["secrets"].length, k["notSet"], k["reason"])) return undefined;
     generated.set(def, { status: k["status"] as Coverage, paths: k["secrets"].map(tokens) });
   }
   const gaps = new Map<string, (readonly string[])[]>();

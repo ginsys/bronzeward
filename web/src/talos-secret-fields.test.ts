@@ -110,6 +110,17 @@ describe("a contract with no list, or a file that is no list", () => {
     expect(r.secretAt("a", ["y"])).toBe("gap");
   });
 
+  test("each status with its own fields reads, and says how far the list reached", async () => {
+    const kinds = {
+      a: { status: "complete", secrets: ["/x/*"] },
+      b: { status: "partial", secrets: [], notSet: [{ path: "/p/*", reason: "r" }] },
+      c: { status: "unfilled", secrets: [], reason: "does not load" },
+    };
+    const r = await secretFieldsFor("v9", { v9: async () => ({ list: JSON.stringify({ contract: "v9", kinds }), addendum }) });
+    if (!r.list) throw new Error("no list");
+    expect([r.coverage("a"), r.coverage("b"), r.coverage("c")]).toEqual(["complete", "partial", "unfilled"]);
+  });
+
   test.each([
     ["a list that is not JSON", "{", addendum],
     ["a list of another contract", ok.replace('"v9"', '"v8"'), addendum],
@@ -120,6 +131,15 @@ describe("a contract with no list, or a file that is no list", () => {
     ["an addendum row with no reason", ok, addendum.replace('"r"', '""')],
     ["an addendum row with no path", ok, addendum.replace("/y", "y")],
     ["an addendum that is no table", ok, '{"contract":"v9"}'],
+    // a status carries its own fields: complete says nothing was left unset, partial names what was, unfilled says why
+    ["complete with fields left unset", ok.replace('"secrets"', '"notSet":[{"path":"/p","reason":"r"}],"secrets"'), addendum],
+    ["complete with a reason", ok.replace('"secrets"', '"reason":"r","secrets"'), addendum],
+    ["partial with no field named", ok.replace("complete", "partial"), addendum],
+    ["partial with an empty list of fields", ok.replace("complete", "partial").replace('"secrets"', '"notSet":[],"secrets"'), addendum],
+    ["unfilled with no reason", ok.replace("complete", "unfilled").replace('["/x/*"]', "[]"), addendum],
+    ["unfilled that names secrets", ok.replace("complete", "unfilled").replace('"secrets"', '"reason":"r","secrets"'), addendum],
+    ["a notSet row with no path", ok.replace("complete", "partial").replace('"secrets"', '"notSet":[{"reason":"r"}],"secrets"'), addendum],
+    ["a notSet that is no list", ok.replace("complete", "partial").replace('"secrets"', '"notSet":"x","secrets"'), addendum],
   ])("%s is asset-missing", async (_name, l, a) => {
     expect(await secretFieldsFor("v9", { v9: async () => ({ list: l, addendum: a }) })).toMatchObject({ list: false, reason: "asset-missing", contract: "v9" });
   });
