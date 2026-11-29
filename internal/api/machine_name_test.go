@@ -282,7 +282,8 @@ func TestMachineNameReplayFromEarlierEpoch(t *testing.T) {
 	}
 }
 
-// PA §9.2, §10.3: the route is author, human only. Nothing is committed on a refusal.
+// PA §9.2, §10.3: the route is author, and the inventory permission for a service. Nothing is
+// committed on a refusal.
 func TestMachineNameRoles(t *testing.T) {
 	e := newEnv(t, options{})
 	author := e.human("h-author")
@@ -291,8 +292,8 @@ func TestMachineNameRoles(t *testing.T) {
 	for name, tok := range map[string]string{"viewer": e.human("h-viewer"), "publisher": e.human("h-publisher"), "approver": e.human("h-approver"),
 		"recovery-admin": e.human("h-recovery"), "automation": e.robot} {
 		doc := wantProblem(t, e.do(e.api, renameCall(tok, "k-role-"+name+"-0123456", m, `{"name":"web-1"}`)), http.StatusForbidden, "forbidden")
-		if name == "automation" && doc["humanOnly"] != true {
-			t.Errorf("automation: %v; want humanOnly", doc)
+		if name == "automation" && (doc["permission"] != "inventory" || doc["humanOnly"] != nil) {
+			t.Errorf("automation: %v; want the inventory permission named", doc)
 		}
 	}
 	// Inventory with a name keeps its own roles: a viewer cannot name a machine by inventory either.
