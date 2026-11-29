@@ -2052,7 +2052,8 @@ Two directions, each walked in §13.2 and §13.3:
   That version is inert: signing reads the exact version the cluster's latest
   act names, never "latest". It is seen as a latest version newer than the
   latest act's `key_version`, and repaired by the next supply that reads a
-  stored key, which records `replaced: true` and its act.
+  stored key and is made by a person or a holder of `key-replacement`, which
+  records `replaced: true` and its act.
 - **Database commit succeeded, provider state absent.** Bronzeward's order
   (provider write, then the database commit that references it) never
   produces this. A provider restored to an older snapshot does: it lost
