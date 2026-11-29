@@ -996,10 +996,6 @@ describe("the fragment editor as a form", () => {
     "    - a.example.test",
     "    - b.example.test",
     "    - c.example.test",
-    "  nodeLabels:",
-    "    example.test/first: !bwref reg/twice",
-    "    example.test/second: !bwref reg/twice",
-    '    example.test/cfg: "{\\"k\\": \\"v\\"}"',
     "  zzz:",
     "    inner: !bwref reg/in-other",
     "---",
@@ -1010,6 +1006,13 @@ describe("the fragment editor as a form", () => {
     "apiVersion: v9",
     "kind: Nope",
     "x: 1",
+    "---",
+    "apiVersion: v1alpha1",
+    "kind: KubeAPIServerConfig",
+    "env:",
+    "  FIRST: !bwref reg/twice",
+    "  SECOND: !bwref reg/twice",
+    '  CFG: "{\\"k\\": \\"v\\"}"',
     "",
   ].join("\n");
   // A Save that the server refuses with `problem`, and the button that follows.
@@ -1032,12 +1035,12 @@ describe("the fragment editor as a form", () => {
     ["a text field takes the focus", "doc[0]/machine/type", () => control("type")],
     ["a field of the second document", "doc[1]/port", () => control("port")],
     ["a list row's control", "doc[0]/machine/certSANs/1", () => control("certSANs 2")],
-    ["a map row's control", "doc[0]/machine/nodeLabels/example.test~1cfg", () => control("example.test/cfg")],
-    ["a path into an embedded document, to the field that holds it", "doc[0]/machine/nodeLabels/example.test~1cfg|json/k", () => control("example.test/cfg")],
+    ["a map row's control", "doc[3]/env/CFG", () => control("CFG")],
+    ["a path into an embedded document, to the field that holds it", "doc[3]/env/CFG|json/k", () => control("CFG")],
     ["a listed field's reference name box", "doc[0]/machine/token", () => within(secrets()[0]!, "Reference name")],
     ["a place under a listed field", "doc[0]/machine/token/deeper", () => within(secrets()[0]!, "Reference name")],
     ["a list", "doc[0]/machine/certSANs", () => box.querySelector('ol[aria-label="certSANs"]')],
-    ["a map", "doc[0]/machine/nodeLabels", () => box.querySelector('dl[aria-label="nodeLabels"]')],
+    ["a map", "doc[3]/env", () => box.querySelector('dl[aria-label="env"]')],
     ["an object", "doc[0]/machine", () => sectionOf("machine")],
     ["an Other settings row", "doc[0]/machine/zzz", () => otherRow("machine/zzz")],
     ["a place under an Other settings row", "doc[0]/machine/zzz/inner", () => otherRow("machine/zzz")],
@@ -1079,7 +1082,7 @@ describe("the fragment editor as a form", () => {
     await goToField();
     // A row that holds a reference shows its name, so the row itself takes the focus.
     expect(focused().textContent).toContain("Reference reg/twice");
-    expect(focused().getAttribute("aria-label")).toBe("nodeLabels example.test/first");
+    expect(focused().getAttribute("aria-label")).toBe("env FIRST");
   });
 
   test.each([
@@ -1148,9 +1151,9 @@ describe("the fragment editor as a form", () => {
 
   test("a reference is found by its name in the text now held", async () => {
     await refuse({ rule: "unknown-reference", reference: "reg/twice" });
-    await press(box.querySelector('button[aria-label="Remove nodeLabels example.test/first"]'));
+    await press(box.querySelector('button[aria-label="Remove env FIRST"]'));
     await goToField();
-    expect(focused().getAttribute("aria-label")).toBe("nodeLabels example.test/second");
+    expect(focused().getAttribute("aria-label")).toBe("env SECOND");
   });
 
   test("a field of a draft that takes no more writes gets the focus as its row", async () => {
