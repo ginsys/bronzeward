@@ -184,9 +184,10 @@ func TestInventoryPlatform(t *testing.T) {
 	}
 }
 
-// §10.3, §9.2: inventory is author, human only. Automation is refused whatever its roles, a
-// human without author by role, and neither refusal writes an act; a human author succeeds.
-func TestInventoryIsHumanOnly(t *testing.T) {
+// §10.3, §9.2: inventory is author, and the inventory permission for a service. Automation with
+// author and no permission is refused for the permission, a human without author by role, and
+// neither refusal writes an act; a human author succeeds.
+func TestInventoryNeedsAuthorAndForAServiceThePermission(t *testing.T) {
 	e := newEnv(t, options{})
 	author := e.human("h-author")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
@@ -195,8 +196,8 @@ func TestInventoryIsHumanOnly(t *testing.T) {
 		machineCall(e.robot, key, cl, uuidA),
 	} {
 		doc := wantProblem(t, e.do(e.api, c), http.StatusForbidden, "forbidden")
-		if doc["humanOnly"] != true {
-			t.Errorf("%s: %v; want humanOnly", c.path, doc)
+		if doc["permission"] != "inventory" || doc["humanOnly"] != nil {
+			t.Errorf("%s: %v; want the inventory permission named", c.path, doc)
 		}
 	}
 	wantProblem(t, e.do(e.api, machineCall(e.human("h-viewer"), key, cl, uuidA)), http.StatusForbidden, "forbidden")

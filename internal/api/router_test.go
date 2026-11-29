@@ -17,7 +17,8 @@ import (
 )
 
 // specRoutes transcribes PA §9.2: method, path, qualifying roles in listed order ("credential"
-// where no role is needed), then "human" for human only and "if-match" where If-Match is
+// where no role is needed), then "permission:<name>" for the permission a service needs beside a
+// role, "human" for human only, "service" for service only and "if-match" where If-Match is
 // required. A difference from routes() is a transcription error in one of the two.
 var specRoutes = []string{
 	"GET /clusters any", "GET /clusters/{id} any", "GET /machines any", "GET /machines/{id} any",
@@ -40,10 +41,11 @@ var specRoutes = []string{
 	"POST /ingestions/{id}/marks author human", "POST /ingestions/{id}/continuations author human",
 	"POST /ingestions/{id}/takeovers author human",
 	"POST /ingestions/{id}/abandonments author human",
-	"POST /clusters author human", "POST /machines author human", "POST /machines/{id}/talos-endpoints author human",
-	"POST /machines/{id}/names author human",
+	"POST /clusters author permission:inventory", "POST /machines author permission:inventory",
+	"POST /machines/{id}/talos-endpoints author permission:inventory",
+	"POST /machines/{id}/names author permission:inventory",
 	"POST /clusters/{id}/first-keys author human",
-	"POST /discoveries author human",
+	"POST /discoveries author permission:inventory",
 	"POST /drafts author",
 	"PUT /drafts/{id}/fragments/{name} author if-match", "DELETE /drafts/{id}/fragments/{name} author if-match",
 	"PUT /drafts/{id}/profiles/{name} author if-match", "DELETE /drafts/{id}/profiles/{name} author if-match",
@@ -78,6 +80,9 @@ func describe(rt *route) string {
 		s = rt.method + " " + rt.pattern + " credential"
 	case slices.Equal(rt.roles, anyRole):
 		s = rt.method + " " + rt.pattern + " any"
+	}
+	if rt.permission != "" {
+		s += " permission:" + string(rt.permission)
 	}
 	if rt.humanOnly {
 		s += " human"
@@ -239,9 +244,16 @@ func TestForbidden(t *testing.T) {
 	if roles, _ := doc["roles"].([]any); len(roles) != 1 || roles[0] != "author" {
 		t.Errorf("roles %v; want [author]", doc["roles"])
 	}
-	rec = e.do(e.api, call{method: "POST", path: prefix + "/clusters", token: e.robot, key: "k0123456789abcdef", body: `{}`})
+	rec = e.do(e.api, call{method: "POST", path: prefix + "/identity-revocations", token: e.robot, key: "k-forbidden-human-only-route", body: `{}`})
 	if doc := wantProblem(t, rec, http.StatusForbidden, "forbidden"); doc["humanOnly"] != true {
 		t.Errorf("automation on a human-only route: %v", doc)
+	}
+	// An inventory route is not human only: automation holding author and not the permission is refused
+	// for the permission, which the answer names.
+	idem := "k-forbidden-no-permission-01"
+	rec = e.do(e.api, call{method: "POST", path: prefix + "/clusters", token: e.robot, key: idem, body: `{}`})
+	if doc := wantProblem(t, rec, http.StatusForbidden, "forbidden"); doc["humanOnly"] != nil || doc["permission"] != "inventory" {
+		t.Errorf("automation without the inventory permission: %v", doc)
 	}
 	// A credential with no role at all has no read access either.
 	tok, err := e.iss.Sign(map[string]any{"iss": e.iss.URL, "aud": "bronzeward", "sub": "h-nobody", "jti": issuer.JTI(),

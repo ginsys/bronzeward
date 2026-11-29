@@ -103,8 +103,10 @@ func TestTalosEndpointRefusals(t *testing.T) {
 		if strings.Contains(rec.Body.String(), marker) {
 			t.Errorf("%s: the problem quotes the value: %s", name, rec.Body)
 		}
-		if name == "automation" && doc["humanOnly"] != true {
-			t.Errorf("automation: %v; want humanOnly", doc)
+		// The fixture's automation holds author and no permission: refused for the permission, not as
+		// a human-only route (ginsys/bronzeward#1223 part B).
+		if name == "automation" && (doc["permission"] != "inventory" || doc["humanOnly"] != nil) {
+			t.Errorf("automation: %v; want the inventory permission named", doc)
 		}
 	}
 	if ev, ch, acts, ctr := endpointRows(t, e, m); ev != 0 || ch != 0 || acts != 0 || ctr != 0 {
