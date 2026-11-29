@@ -23,9 +23,10 @@ import (
 // and the worker then claims the job again at the next generation.
 var faultTimers = config.Ingestion{Heartbeat: 20 * time.Millisecond, Lease: time.Minute}
 
-// lapseTimers lapse a lease in 150 ms, so the worker claims a stuck job again within a few
-// hundred milliseconds. Only the case that needs a lapse uses them.
-var lapseTimers = config.Ingestion{Heartbeat: 20 * time.Millisecond, Lease: 150 * time.Millisecond}
+// lapseTimers lapse a lease in a second, so the worker claims a stuck job again within a few
+// seconds. Only the case that needs a lapse uses them. The lease is long enough that a starved
+// heartbeat does not lapse it before a run reaches the commit it waits for.
+var lapseTimers = config.Ingestion{Heartbeat: 20 * time.Millisecond, Lease: time.Second}
 
 const faultDetail = "the release could not be built from stored data; no release or Desired change was committed"
 
@@ -57,10 +58,11 @@ func (b *buildEnv) opState(op string) (string, int64, []string) {
 }
 
 // runFaulted queues a publish job of the draft's revision 1 and lets a worker with timers and
-// options o run until reached reports true (at most 20 s: a case that never reaches it fails on
-// its own assertions), then settle more, which a case that needs a stuck job claimed again sets
-// longer than the lapse. It stops the worker and returns the operation. A run's length depends on
-// the node, so no case waits for a fixed time.
+// options o run until reached reports true (at most two minutes: a build under -race on a loaded
+// runner takes many seconds, and a case that never reaches it fails on its own assertions), then
+// settle more, which a case that needs a stuck job claimed again sets longer than the lapse. It
+// stops the worker and returns the operation. A run's length depends on the node, so no case waits
+// for a fixed time.
 func (b *buildEnv) runFaulted(timers config.Ingestion, settle time.Duration, o options, reached func(op string) bool) string {
 	b.t.Helper()
 	mustExec(b.t, b.db, `DELETE FROM operation WHERE id = $1`, b.job.op)
@@ -68,7 +70,7 @@ func (b *buildEnv) runFaulted(timers config.Ingestion, settle time.Duration, o o
 	a := b.workerWith("run-1/1/a", life, timers, o)
 	op := b.queuePublish(1)
 	a.startPublisher()
-	for deadline := time.Now().Add(20 * time.Second); !reached(op) && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(2 * time.Minute); !reached(op) && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(settle)
@@ -165,10 +167,10 @@ func TestPublishBuildFaultDatabaseControl(t *testing.T) {
 			return errors.New("connection reset (test)")
 		},
 	}, func(string) bool { return resets.Load() >= 2 })
-	if n := resets.Load(); n < 2 {
-		t.Fatalf("%d commit errors were injected; want at least 2", n)
-	}
 	state, gen, types := b.opState(op)
+	if n := resets.Load(); n < 2 {
+		t.Fatalf("%d commit errors were injected, operation %s at generation %d, events %v; want at least 2 errors", n, state, gen, types)
+	}
 	if state != "running" || gen < 2 || types[len(types)-1] != "claimed" || slices.Contains(types, "failed") {
 		t.Fatalf("operation %s at generation %d, events %v; want running and claimed again", state, gen, types)
 	}
