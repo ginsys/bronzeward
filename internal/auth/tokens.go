@@ -336,11 +336,13 @@ func (s *Store) Renew(ctx context.Context, tx *sql.Tx, p Principal) (Issued, err
 	case s.denied.Service(p.ID, name):
 		return Issued{}, fmt.Errorf("token: %w: %s's name %s is in deniedSubjects", ErrIdentityRevoked, p.ID, name)
 	}
+	// clock_timestamp, not now(): the transaction's start can precede the principal lock's wait, and a
+	// token that expired during the wait must not renew.
 	var roles, permissions string
 	var valid bool
 	var lifetime int64 // microseconds
 	err = tx.QueryRowContext(ctx, `SELECT array_to_string(t.roles, ','), array_to_string(t.permissions, ','),
-			t.revoked_at IS NULL AND t.expires_at > now() AND t.epoch = i.epoch,
+			t.revoked_at IS NULL AND t.expires_at > clock_timestamp() AND t.epoch = i.epoch,
 			floor(extract(epoch FROM t.expires_at - t.issued_at) * 1000000)::bigint
 		FROM automation_token t CROSS JOIN installation_state i WHERE t.id = $1 AND t.owner = $2`, p.TokenID, p.ID).
 		Scan(&roles, &permissions, &valid, &lifetime)
