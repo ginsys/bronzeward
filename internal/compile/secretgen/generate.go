@@ -80,7 +80,14 @@ func Generate(schema []byte, contract string) ([]byte, error) {
 			kind = e[0]
 		}
 		_, named := props["name"]
-		out.Kinds[def] = fillKind(apiVersion, kind, named)
+		legacy := def == legacyDef
+		if !legacy && (apiVersion == "" || kind == "") {
+			// Never the legacy stub by default: a definition that does not say which document it is
+			// would be given the legacy document's paths and called complete.
+			out.Kinds[def] = unfilledKind("the schema gives this definition no apiVersion and kind, so no stub of it can be loaded")
+			continue
+		}
+		out.Kinds[def] = fillKind(legacy, apiVersion, kind, named)
 	}
 	b, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
@@ -89,22 +96,28 @@ func Generate(schema []byte, contract string) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
-// fillKind loads a stub of the kind, fills the typed document, and reads the leaves the compiler would
-// redact. A document with neither apiVersion nor kind is the legacy v1alpha1 document.
-func fillKind(apiVersion, kind string, named bool) (res kindResult) {
-	unfilled := func(format string, a ...any) kindResult {
-		r := strings.ReplaceAll(fmt.Sprintf(format, a...), "\n", " ")
-		if len(r) > 200 {
-			r = r[:200]
-		}
-		return kindResult{Status: statusUnfilled, Secrets: []string{}, Reason: r}
+// legacyDef is the definition of the legacy v1alpha1 document, which carries neither apiVersion nor kind.
+// It is named, and never recognised by what its definition lacks.
+const legacyDef = "v1alpha1.Config"
+
+// unfilledKind is a kind that could not be filled, with its reason (one line, at most 200 characters).
+func unfilledKind(format string, a ...any) kindResult {
+	r := strings.ReplaceAll(fmt.Sprintf(format, a...), "\n", " ")
+	if len(r) > 200 {
+		r = r[:200]
 	}
+	return kindResult{Status: statusUnfilled, Secrets: []string{}, Reason: r}
+}
+
+// fillKind loads a stub of the kind, fills the typed document, and reads the leaves the compiler would
+// redact. legacy is the legacy v1alpha1 document, which has no apiVersion and kind.
+func fillKind(legacy bool, apiVersion, kind string, named bool) (res kindResult) {
+	unfilled := unfilledKind
 	defer func() {
 		if r := recover(); r != nil {
 			res = unfilled("the fill stopped: %s", describe(r))
 		}
 	}()
-	legacy := apiVersion == "" && kind == ""
 	stub := fmt.Sprintf("apiVersion: %s\nkind: %s\n", apiVersion, kind)
 	if named {
 		stub += "name: stub\n"
