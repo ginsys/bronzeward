@@ -752,7 +752,7 @@ cli_prepare() {
     : >"$cli_dir/$who.json"
     chmod 600 -- "$cli_dir/$who.json"
     check "$ref" "a context for $who with its token file" ctl_env context add "$who" --server "http://127.0.0.1:${cli_port:-$SERVER_A_PORT}" \
-      --issuer http://127.0.0.1:5556 --client-id fixture-cli --oidc-token-file "$cli_dir/$who.json"
+      --issuer http://127.0.0.1:5556 --client-id fixture-cli --audience bronzeward --oidc-token-file "$cli_dir/$who.json"
   done
 }
 # cli_ready <reference> <human>...: cli_prepare once per run, at the first command, when the instance
