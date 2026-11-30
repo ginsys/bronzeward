@@ -799,10 +799,11 @@ Choose what may be approved without you. Nothing is chosen at first except the r
 |  Tick   Kind       Name           Scope    Saved                      Composed for                   |
 |  [x]    profile    worker-base    shared   20 Nov 09:12 Anna Example  worker-1, worker-2             |
 |  [x]      fragment ntp            shared   29 Nov 13:50 Ben Okafor    worker-1, worker-2  (pinned)   |
-|  [ ]    fragment   labels         cluster  28 Nov 08:01 Ben Okafor    worker-2                        |
+|  [x]    fragment   labels         cluster  28 Nov 08:01 Ben Okafor    worker-2                        |
+|  [ ]    fragment   sysctls        cluster  27 Nov 07:00 Anna Example  worker-2                        |
 |  [Tick all that worker-1 composes] [Tick all that worker-2 composes] [Tick all listed]                |
 |  worker-1: this release composes only ticked revisions.                                               |
-|  worker-2: not ticked: labels (saved 28 Nov 08:01).                                                   |
+|  worker-2: not ticked: sysctls (saved 27 Nov 07:00).                                                  |
 +-- 4. Expiry and reason -------------------------------------------------------------------------------+
 |  Ends [ 7 ] days (1 to 30) after it is recorded: about 7 Dec 2026 00:12 UTC                           |
 |  Reason     [ NTP and labels, this week                                                             ] |

@@ -33,6 +33,7 @@ commands:
   apply        apply a release to the machines you choose
   approve      approve a plan
   approval     show, revoke
+  rule         list, show, create, revoke
   operation    list, show, watch
   act          list
   recovery     status, enter, exit, scope-account, account, takeover, resolve, mark, release
@@ -1461,6 +1462,92 @@ revoke an approval.
 a revocation ends an uncommitted approval and undoes no commitment; an attempt already recorded is not stopped.
 
 Roles: approver or recovery-admin.
+
+Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+## rule
+
+```text
+usage: bronzewardctl [global flags] rule <command> [arguments]
+
+standing approval rules: what may be approved with no person looking
+
+  rule list                   list the standing approval rules
+  rule show                   show a standing approval rule
+  rule create                 write a standing approval rule
+  rule revoke                 revoke a standing approval rule
+
+Run bronzewardctl help rule <command> for a command's flags, notes and roles.
+```
+
+### rule list
+
+```text
+usage: bronzewardctl rule list [--cluster <cluster>] [--state active|expired|revoked|earlier-epoch]
+
+list the standing approval rules.
+
+--cluster is a cluster's name or ID. One page unless --all. Needs API revision 23 or later.
+
+Roles: any.
+
+Flags: --all, --cluster, --cursor, --limit, --state
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### rule show
+
+```text
+usage: bronzewardctl rule show <rule>
+
+show a standing approval rule.
+
+<rule> is a rule's ID (rul_...), which rule list prints. Needs API revision 23 or later.
+
+Roles: any.
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### rule create
+
+```text
+usage: bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)
+                     (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)
+                     [--release <release>] [--expires-in <d>] --reason <text>
+
+write a standing approval rule.
+
+--cluster and --machine are names or IDs; a rule names machines that read worker only.
+--composed-by takes everything the release composes for those machines, profile pins included; all is every machine the
+rule is for. --profile and --fragment take the name the release composes for the chosen machines, or a revision's ID;
+--profile adds no pins. The release is the cluster's newest unless --release. --expires-in is 168h unless given, at most
+720h. Prints the content and what the rule will approve on standard error, then asks Write it? [y/N] and writes only on
+y or yes. There is no --yes, and --no-input refuses. A repeat of an unknown outcome gives everything by identifier, as
+printed. Needs API revision 23 or later; at 23 no rule approves a plan yet.
+
+Roles: approver. Needs a person signed in, not an automation token.
+
+Flags: --all-workers, --cluster, --composed-by, --expect-epoch, --expect-principal, --expires-in, --fragment, --idempotency-key, --machine, --operation, --profile, --reason, --release
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### rule revoke
+
+```text
+usage: bronzewardctl rule revoke <rule> --reason <text>
+
+revoke a standing approval rule.
+
+shows the rule and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or yes. There
+is no --yes, and --no-input refuses. A rule that already has an end is not revoked again. Needs API revision 23 or later.
+
+Roles: approver. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 

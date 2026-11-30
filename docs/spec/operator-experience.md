@@ -436,7 +436,11 @@ Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key,
   (client contracts A9; the web client is unchanged: it links by identifier). A cluster is
   addressed by its ID and displayed with its recorded
   `name` beside it (`cl_9fd… (lab-a)`), and a machine the same way when it has a name
-  (`mch_… (node-a)`, client contracts A9); the client resolves no other names than a machine's, above, and fragment names for a profile's pins, read from the draft's entries, the cluster's fragments or the pinned revision ([§5.4](#54-editing-fragments-profiles-and-assignments)). A machine without a name, and a server that serves none
+  (`mch_… (node-a)`, client contracts A9); `rule create` and `rule list` also take a cluster by its name,
+  and refuse a name that two clusters hold with their identifiers. The client resolves no other names than
+  those, a machine's, above, fragment names for a profile's pins, read from the draft's entries, the cluster's
+  fragments or the pinned revision ([§5.4](#54-editing-fragments-profiles-and-assignments)), and the names
+  of what a release composes for `rule create` ([§5.10](#510-standing-approval-rules)). A machine without a name, and a server that serves none
   ([§11](#11-api-gap-audit), G8), show the Talos endpoint beside the identifier in tables, and
   the machine detail adds the node ID.
 - No command applies configuration. Dispatch is the controller's; the clients plan, approve,
@@ -1729,12 +1733,19 @@ takes no entry (`web/src/recovery.tsx:111`, `web/src/recovery.tsx:133`).
 
 ### 5.10 Standing approval rules
 
-**Proposed** ([#1318](https://github.com/ginsys/bronzeward/issues/1318); no command or page writes, lists
-or revokes a rule yet). A standing approval rule approves a fitting plan as the plan is made, with no
-person looking at it. What a rule holds, which plans it fits, how it ends and what its routes refuse
-are [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules); this section says
+The command is built; the console pages are **Proposed**, and no page writes, lists or revokes a rule
+yet ([#1318](https://github.com/ginsys/bronzeward/issues/1318)). A standing approval rule approves a
+fitting plan as the plan is made, with no person looking at it. What a rule holds, which plans it fits,
+how it ends and what its routes refuse are
+[persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules); this section says
 how an approver writes, lists, reads and revokes one. The console pages are drawn in
 [W12](operator-experience-wireframes.md#w12-standing-approval-rules).
+
+Built, the command: the revision gate, `cmd/bronzewardctl/rules.go:48`; `rule list`, `show` and
+`revoke`, `cmd/bronzewardctl/rules.go:406`, `cmd/bronzewardctl/rules.go:482` and
+`cmd/bronzewardctl/rules.go:536`; `rule create`, `cmd/bronzewardctl/rule_create.go:169`; what a release
+composes, `cmd/bronzewardctl/rule_create.go:431`; the confirmation,
+`cmd/bronzewardctl/rule_create.go:626`; the refusals, `cmd/bronzewardctl/rules.go:66`.
 
 #### Where a person meets rules
 
@@ -1814,7 +1825,7 @@ release and the expiry.
    says that an adoption plan is approved "when every profile and fragment revision its release composes
    for that machine is among those chosen here, a machine for which it composes none included", that the
    adoption changes nothing on the machine, and that no rule approves the adoption of a drifted machine;
-   it says nothing of the applied import.
+   it says nothing of the applied import, nor that the controller sends the plan.
 
 Nothing is typed back.
 
@@ -1823,10 +1834,12 @@ Nothing is typed back.
 assignment revision, which names its profiles and its fragments by layer. Each name resolves to the
 release's source of that kind and name (a source carries no name, so the client reads its revision for
 it) that records a head revision (the cluster's own) or an adoption counter (an adopted shared entry), never to a shared fragment that is there only because a shared
-profile pins it. A profile revision lists the fragment revisions it pins, and each revision read gives
-the name and when it was saved. Where one of these reads fails, the client says which, offers no
-content for that machine, and the page keeps the press off. Not taken: a new read that serves the
-composition, which changes the API.
+profile pins it, and a fragment's name only to a revision in the layer the assignment selects it in,
+as the server matches a rule (`internal/api/matching.go:39-50`). A profile revision lists the fragment
+revisions it pins, and each revision read gives the name and when it was saved. Where one of these reads
+fails, the client says which and offers no content for that machine; the page keeps the press off, and
+the command asks nothing and sends nothing. Not taken: a new read that serves the composition, which
+changes the API.
 
 **The command.**
 
@@ -1836,7 +1849,8 @@ bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--
     [--release <release>] [--expires-in <d>] --reason <text>
 ```
 
-`--composed-by` takes everything the release composes for those machines, profile pins included. It
+`--cluster` is a cluster's name or identifier, and a name that two clusters hold is refused with their
+identifiers. `--composed-by` takes everything the release composes for those machines, profile pins included. It
 names only machines the rule is for, those of `--machine` or, with `--all-workers`, any machine of the
 release that reads `worker`; any other machine is refused before anything is sent, with a sentence
 naming it ("worker-2 is not a machine this rule is for"). `all` means every machine the rule is for,
@@ -1867,9 +1881,10 @@ The summary and the question go to standard error, and standard output holds the
 `yaml` print the resource). Only `y` or `yes` sends; Enter, `n` and the end of input send nothing,
 there is no `--yes`, and `--no-input` refuses. The write carries an idempotency key and the expected
 epoch ([client contracts §8](client-contracts.md#8-request-handling)). When its outcome is unknown, the
-block names `rule list --cluster <cluster>` as the read, and its repeat gives every revision and machine
-by identifier and the expiry as sent, with no `--release` and no `--composed-by`, so that a repeat
-resolves nothing. The console repeats the request it holds.
+block names `rule list --cluster <cluster>` as the read, and its repeat gives the cluster, every revision
+and machine by identifier and the expiry as sent, with no `--release` and no `--composed-by`, so that a
+repeat resolves nothing: the command refuses a repeat that gives a name, reads no release and does not
+judge a machine's role again. The console repeats the request it holds.
 
 #### Listing and reading rules
 
@@ -1908,7 +1923,9 @@ recorded it shows the end and offers nothing.
 `bronzewardctl rule revoke <rule> --reason <text>` shows the rule and the same sentence and asks
 `Revoke it? [y/N]`, on the terms of `rule create`'s question. Not taken: sending at once, as
 `approval revoke` does, since the command takes an identifier alone and the question shows what it
-names. An unknown outcome names `rule show <rule>` as its read.
+names. Given a rule that already has a recorded end, a first send shows it, says "This rule already has
+an end. Nothing changed.", asks nothing and exits 1; a repeat is sent, since the attempt it repeats may
+be what ended the rule. An unknown outcome names `rule show <rule>` as its read.
 
 #### Refusals
 
@@ -2262,9 +2279,9 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), approver, recovery-admin | no | no |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | no | no |
-| `rule list` / `show` (Proposed, [§5.10](#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23) | any | no | no |
-| `rule create` (Proposed) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) | approver | yes | no |
-| `rule revoke` (Proposed) | `POST /approval-rules/{id}/revocations` | approver | yes | no |
+| `rule list` / `show` ([§5.10](#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:406`, `cmd/bronzewardctl/rules.go:482`) | any | no | no |
+| `rule create` | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:169`) | approver | yes | no |
+| `rule revoke` | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:536`) | approver | yes | no |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | no | no |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | no | no |
 | `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | author, then publisher, then approver | ingestion and approval | as parts |

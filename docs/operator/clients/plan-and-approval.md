@@ -142,6 +142,41 @@ Applying to a control plane machine was not covered by this version's acceptance
 does not refuse it, machines are applied one at a time, and you decide." The controller applies
 one machine of a cluster at a time, in an order it does not promise.
 
+## Standing approval rules, command line
+
+A **standing approval rule** approves a fitting plan as it is made, with no person looking at it.
+Writing and revoking one take the `approver` role and a person signed in; any role reads rules. The
+web client has no page for them yet.
+
+```text
+bronzewardctl rule create --cluster <cluster> --operation apply-config --machine <machine>,<machine> \
+    --composed-by all --reason "<why>"
+bronzewardctl rule list --cluster <cluster>
+bronzewardctl rule show <rule>
+bronzewardctl rule revoke <rule> --reason "<why>"
+```
+
+A rule names workers only: `--machine` names them, `--all-workers` takes every worker, one added
+later included. Its content is a list of profile and fragment revisions. `--composed-by` takes all
+that a release composes for the machines you name (`all` for every machine of the rule); `--profile`
+and `--fragment` pick revisions by name or ID, and a profile picked that way does not add the
+fragments it pins. The release is the cluster's newest unless `--release` names one. The rule lasts
+seven days unless `--expires-in` says otherwise, at most 30 days (`720h`).
+
+Before it writes, `rule create` prints the content, one line per machine saying whether the release
+composes only listed revisions for it, and what the rule will approve, then asks:
+
+```text
+Answering y writes it. Write it? [y/N]:
+```
+
+Only `y` or `yes` writes the rule. There is no `--yes`, and `--no-input` refuses. `rule revoke`
+shows the rule and what its end records, then asks "Revoke it? [y/N]:" on the same terms. A revoked
+rule approves no further plan, and a plan it approved that is not yet committed can no longer run. A
+committed operation is not stopped. The [reference](cli-reference.md#rule-create) lists the flags,
+and [operator experience §5.10](../../spec/operator-experience.md#510-standing-approval-rules) the
+rest.
+
 ## Web client
 
 **One plan.** The release page lists its machines, each with a **Rendered configuration** link.
