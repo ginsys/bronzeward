@@ -76,7 +76,7 @@ func TestImportBaseSummary(t *testing.T) {
 	}
 	ie.bodies = append(ie.bodies, rec.Body.String())
 	b := decode[map[string]any](t, rec, http.StatusOK)
-	if len(b) != 7 || b["id"] != ibr || b["machine"] != ie.machine || b["author"] != author ||
+	if len(b) != 8 || b["hidden"] != nil || b["id"] != ibr || b["machine"] != ie.machine || b["author"] != author ||
 		b["documentBytes"] != float64(bytes) || b["references"] != float64(refs) || b["embedded"] != float64(embedded) ||
 		!strings.HasPrefix(fmtString(b["createdAt"]), createdAt) {
 		t.Fatalf("body %s; want author %s, %d bytes, %d references, %d embedded, created %s", rec.Body, author, bytes, refs, embedded, createdAt)

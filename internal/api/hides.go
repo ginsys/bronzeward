@@ -1,0 +1,124 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/id"
+)
+
+// Hiding a stored copy (persistence-api.md §3.2.1, choice §17.67). A hidden base is an import base
+// revision with a hide record; reads ask it when they answer.
+
+func copyHide() effectRoute {
+	return effectRoute{action: "import-base.hide", input: func() input { return &reasonInput{} }, effect: hideCopy}
+}
+
+// copyHideBody is the hide record as its route answers it.
+type copyHideBody struct {
+	Revision      string    `json:"revision"`
+	Reason        string    `json:"reason"`
+	Principal     string    `json:"principal"`
+	PrincipalKind string    `json:"principalKind"`
+	Role          string    `json:"role"`
+	Act           string    `json:"act"`
+	Epoch         string    `json:"epoch"`
+	At            time.Time `json:"at"`
+}
+
+// hideCopy records one hide of one revision. It reads no document. The later of two requests that
+// race waits on the first one's row and inserts none.
+func hideCopy(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+	rev := q.r.PathValue("id")
+	missing := refuse(http.StatusNotFound, "not-found", "no such import base revision")
+	if id.MustHave(rev, id.ImportBase) != nil {
+		return result{}, missing
+	}
+	b := copyHideBody{Revision: rev, Reason: q.input.(*reasonInput).Reason, Principal: q.principal.ID,
+		PrincipalKind: string(q.principal.Kind), Role: string(q.role), Act: q.actID, Epoch: q.epoch}
+	var machine string
+	err := tx.QueryRowContext(ctx, `SELECT machine FROM import_base_revision WHERE id = $1`, rev).Scan(&machine)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return result{}, missing
+	case err != nil:
+		return result{}, err
+	}
+	var revoked bool
+	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, b.Principal).Scan(&revoked); err != nil {
+		return result{}, err
+	}
+	if revoked {
+		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
+	}
+	err = tx.QueryRowContext(ctx, `INSERT INTO import_copy_hide (revision, reason, principal, principal_kind, role, act, epoch, at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, now()) ON CONFLICT (revision) DO NOTHING RETURNING at`,
+		rev, b.Reason, b.Principal, b.PrincipalKind, b.Role, b.Act, b.Epoch).Scan(&b.At)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return result{}, refuse(http.StatusConflict, "conflict", "this copy is already hidden").with("rule", "already-hidden")
+	case err != nil:
+		return result{}, err
+	}
+	b.At = b.At.UTC()
+	return result{status: http.StatusCreated, location: prefix + "/import-base-revisions/" + rev, body: b,
+		subjects: []string{rev, machine}}, nil
+}
+
+// permittedReader reports whether q's caller reads a hidden copy and what is derived from it: a
+// person who holds warden, admin included. A service is never one.
+func permittedReader(q *request) bool {
+	return q.principal.Kind == auth.Human && slices.Contains(q.principal.Roles, auth.Warden)
+}
+
+// withholdHiddenDiffs withholds, for a caller who is not a permitted reader, the diff of every plan
+// whose machine has a hidden base in the diff's from release or its to release. It asks the records
+// as they are when the answer is made; the stored evidence is unchanged.
+func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*planBody) error {
+	if permittedReader(q) {
+		return nil
+	}
+	for _, p := range plans {
+		d := p.Evidence.Diff
+		if d == nil {
+			continue
+		}
+		var hidden bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM release_machine m
+				JOIN import_copy_hide h ON h.revision = m.import_base_revision
+				WHERE m.machine = $1 AND m.release IN ($2, $3))`, p.Machine, d.From, d.To).Scan(&hidden); err != nil {
+			return err
+		}
+		if hidden {
+			d.Withheld, d.Hidden, d.Unified, d.FromFormOnly = true, true, "", false
+		}
+	}
+	return nil
+}
+
+// withholdStoredPlan is withholdHiddenDiffs over the plan body that POST /plans answers, first or
+// as a replay: the idempotency record keeps the plan's evidence as stored, and what is sent is
+// checked here, for the caller, when it is sent (§3.2.1, an exception to §7.2). A permitted
+// reader's answer is the record's bytes.
+func withholdStoredPlan(ctx context.Context, db querier, q *request, body []byte) ([]byte, error) {
+	if permittedReader(q) {
+		return body, nil
+	}
+	var p planBody
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil, err
+	}
+	if err := withholdHiddenDiffs(ctx, db, q, []*planBody{&p}); err != nil {
+		return nil, err
+	}
+	if p.Evidence.Diff == nil || !p.Evidence.Diff.Hidden {
+		return body, nil
+	}
+	return json.Marshal(p)
+}

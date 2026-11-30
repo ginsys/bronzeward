@@ -314,6 +314,20 @@ CALL make_immutable('import_base_reference');
 CREATE TRIGGER with_revision BEFORE INSERT ON import_base_reference
   FOR EACH ROW EXECUTE FUNCTION refuse_late_revision_row('import_base_revision');
 
+-- A warden's hide of a stored copy (§3.2.1, choice §17.67): at most one per import base revision,
+-- who, why and the act. It changes no stored revision and no route removes it; reads ask it.
+CREATE TABLE import_copy_hide (
+  revision       text PRIMARY KEY REFERENCES import_base_revision (id),
+  reason         text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  principal      text NOT NULL REFERENCES principal (id),
+  principal_kind text NOT NULL CHECK (principal_kind = 'human'),
+  role           text NOT NULL CHECK (role = 'warden'),
+  act            text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  epoch          text NOT NULL REFERENCES recovery_epoch (epoch),
+  at             timestamptz NOT NULL
+);
+CALL make_immutable('import_copy_hide');
+
 -- Drafts and ingestion (§3.1, §5, §7.2, §7.3; compilation §2.3, §3) ---------------------------
 
 -- A draft (§3.1): one cluster's change set, revisioned, with the random token of its ETag

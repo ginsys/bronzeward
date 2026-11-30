@@ -31,6 +31,7 @@ func TestSchemaRoleConstraints(t *testing.T) {
 		{table: "approval_rule", column: "role", allowed: warden},
 		{table: "approval_rule_end", column: "role", with: "cause, revoked_by, reason, act", values: "'revocation', 'p', 'r', 'a'", allowed: warden},
 		{table: "plan_cancellation", column: "role", with: "cancelled_by_kind", values: "'human'", allowed: []string{"publisher", "warden"}},
+		{table: "import_copy_hide", column: "role", with: "revision, reason", values: "'i', 'r'", allowed: warden},
 		{table: "identity_revocation", column: "role", allowed: admin},
 		{table: "attempt_accounting", column: "role", with: "basis, decided_by, act, start_observation, end_observation, facts",
 			values: "'decision', 'p', 'a', 'o', 'o', '{}'", allowed: admin},

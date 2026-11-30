@@ -72,7 +72,8 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"POST /clusters/{id}/first-keys", "GET /clusters/{id}/talos-access")
 	add(ladderRow{floor: "warden"}, "POST /approvals/{id}/revocations", "POST /machines/{id}/unfreezes")
 	add(ladderRow{floor: "warden", humanOnly: true},
-		"POST /plans/{id}/approvals", "POST /approval-rules", "POST /approval-rules/{id}/revocations")
+		"POST /plans/{id}/approvals", "POST /approval-rules", "POST /approval-rules/{id}/revocations",
+		"POST /import-base-revisions/{id}/hides")
 	add(ladderRow{floor: "admin", humanOnly: true},
 		"POST /recovery/entries", "POST /recovery/exits", "POST /recovery/scopes/{machine}/marks",
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
@@ -145,8 +146,8 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 92 {
-		t.Fatalf("%d operations listed; §10.3.4 has 92", len(floors))
+	if len(floors) != 93 {
+		t.Fatalf("%d operations listed; §10.3.4 has 93", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {

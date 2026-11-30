@@ -1361,6 +1361,39 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/TokenRenewalBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /import-base-revisions/{id}/hides:
+    post:
+      operationId: postImportBaseRevisionsIdHides
+      tags: [import-base-revisions]
+      description: A warden hides the stored copy (persistence and API §3.2.1, API revision 26). The reason must never hold the value.
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReasonInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Location: {$ref: '#/components/headers/Location'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CopyHideBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /import-base-revisions/{id}:
     get:
       operationId: getImportBaseRevisionsId
@@ -3831,6 +3864,28 @@ components:
         author: {type: string}
         createdAt: {type: string, format: date-time}
       additionalProperties: false
+    CopyHideBody:
+      type: object
+      required: [revision, reason, principal, principalKind, role, act, epoch, at]
+      properties:
+        revision: {type: string}
+        reason: {type: string}
+        principal: {type: string}
+        principalKind: {type: string}
+        role: {type: string}
+        act: {type: string}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+      additionalProperties: false
+    HiddenBody:
+      type: object
+      description: A hide as the summary shows it; the reason only to a person who holds warden.
+      required: [by, at]
+      properties:
+        by: {type: string}
+        at: {type: string, format: date-time}
+        reason: {type: string}
+      additionalProperties: false
     FreezeBody:
       type: object
       required: [machine, revision, frozen, principal, role, reason, act, epoch, at]
@@ -3993,8 +4048,13 @@ components:
     ImportBaseSummary:
       type: object
       description: What an import base revision records of itself, without its content (persistence and API §3.2).
-      required: [id, machine, author, createdAt, documentBytes, references, embedded]
+      required: [id, machine, author, createdAt, documentBytes, references, embedded, hidden]
       properties:
+        hidden:
+          description: The hide of this copy, or null (persistence and API §3.2.1, API revision 26).
+          oneOf:
+          - {$ref: '#/components/schemas/HiddenBody'}
+          - {type: 'null'}
         id: {type: string}
         machine: {type: string}
         author: {type: string, description: The principal identifier of the human whose ingestion wrote the revision.}
@@ -4306,6 +4366,7 @@ components:
         unified: {type: string}
         fromFormOnly: {type: boolean, description: 'True when the diff is shown although the machine''s Applied digest is its import base''s and not the from
             release''s artifact, because the two differ in comments and encoding only (API revision 13).'}
+        hidden: {type: boolean, description: 'True when a hide withholds the diff from this caller (persistence and API §3.2.1, API revision 26).'}
       additionalProperties: false
     PlanDryRun:
       type: object
@@ -4734,6 +4795,7 @@ components:
         mode: {type: string}
         configuration: {type: [string, 'null']}
         notice: {type: string}
+        hidden: {type: boolean, description: 'True when a hide withholds the configuration from this caller (persistence and API §3.2.1, API revision 26).'}
         hostname: {$ref: '#/components/schemas/HostnameBody'}
         provenance:
           type: array
