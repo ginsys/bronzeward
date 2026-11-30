@@ -250,7 +250,7 @@ when its gates allow, with no person's approval. The web apply page and `bronzew
 their plans to show them before they ask the person, and the web "Adopt these machines" button
 ([A11](#14-proposed-api-gap-issues-and-downstream-refinement)) approves its plans as the person, so
 all three send `skipStandingRules` `true`: neither an interactive apply nor that press ever uses a
-rule. `bronzewardctl apply` always sends it: each client's minimum revision, 25, is above the
+rule. `bronzewardctl apply` always sends it: each client's minimum revision, 26, is above the
 revision that took the field ([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
@@ -267,7 +267,7 @@ release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
 request, `web/src/rule-new.tsx:147`; the revocation, `web/src/rules.tsx:209`.
 
-1. The rule routes need API revision 23. Each client's minimum, 25
+1. The rule routes need API revision 23. Each client's minimum, 26
    ([§7](#7-compatibility-and-versioning) item 3), covers them and the approval by rule, so neither
    the `rule` verbs nor the pages have a gate or a note of their own.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
@@ -729,8 +729,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients: each declares the minimum 25, where the role
-   ladder changed the role values in place ([persistence and API
+   served API revision. (Built in both clients: each declares the minimum 26, which adds the hide
+   of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
+   the role ladder changed the role values in place ([persistence and API
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
    is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:25-35`,
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
@@ -1699,10 +1700,10 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 25
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 26
    as its minimum, which includes revision 3 (`web/src/shell.tsx:35`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
-   then polls forward from `tail` every 5 s; the CLI's minimum, 25, includes revision 3, so a
+   then polls forward from `tail` every 5 s; the CLI's minimum, 26, includes revision 3, so a
    server below it is refused before any request (`internal/client/client.go:18-21`,
    `cmd/bronzewardctl/timeline.go:109-139`). What W3 keeps when a read again of the machine or its
    observations fails ([#442](https://github.com/ginsys/bronzeward/issues/442)); each test citation

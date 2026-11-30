@@ -61,6 +61,10 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
   for such an attempt stays an `admin` decision after the settle floor. A later landing is
   found as drift only if it leaves the configuration different from Applied
   ([recovery](recovery.md#account-for-an-attempt-with-no-response)).
+- **A hide withholds, it does not erase.** A hidden copy's value stays stored and in backups, stays
+  in fragment text and refused-publication messages that quote it, and answers already read are not
+  recalled. A restore to before the hide removes it, and nothing reports that
+  ([protected import](clients/protected-import.md#a-secret-found-after-the-import-hide-the-stored-copy)).
 - **Leak scanning is exact-copy.** The checks that no secret value leaked look for exact copies of
   each value only.
 - **A scenario shows only the paths it drove.**

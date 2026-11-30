@@ -110,6 +110,23 @@ On the web, **Plan adopt** on the release's rendered review opens the plan's cre
 **Create plan** there (needs `publisher`), then press **Approve** on the plan's page (needs
 `warden`).
 
+## A secret found after the import: hide the stored copy
+
+An import stores its sanitized document. A value you did not mark stays in it, and in the releases
+and plan changes compiled from it. A `warden` hides that copy: on the imported configuration's page
+under **Hide this copy**, or with
+`bronzewardctl import-base hide <import base revision> --reason <text>`. The reason is stored and
+must never hold the value.
+
+Afterwards only a `warden` or an `admin` reads the copy, the machine reviews compiled from it and the
+plan changes that touch it; others are told that a warden hid it. A file import is still read by its
+importer alone, and only while that person holds `warden`.
+
+The value is still stored: rotate it. To keep it out of new releases, import the machine again with
+its path marked. A hide covers one copy, so hide each import that holds the value; nothing finds them
+for you. Nothing removes a hide, and a database restored to before it loses it
+([persistence and API](../../spec/persistence-api.md#321-hiding-a-stored-copy)).
+
 ## What this page does not establish
 
 - A released import is in a draft. It is not published, not planned, and the machine has been sent

@@ -2283,6 +2283,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `import review` | `GET /ingestions/{id}/review` | warden | yes | no |
 | `import base` (web: the import base summary) | `GET /import-base-revisions/{id}` | author | yes | no |
 | `import-base document` (web: Show imported configuration on the import base page, which the Open of each import entry of the draft page opens) | `GET /import-base-revisions/{id}/document` | author | yes | no |
+| `import-base hide` (web: Hide this copy on the import base page; the reason must never hold the value; API revision 26) | `POST /import-base-revisions/{id}/hides` | warden | yes | no |
 | `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | warden | yes | no |
 | `import status` | `GET /ingestions/{id}` | any | no | no |
 | `draft create` | `POST /drafts` | author | no | no |
