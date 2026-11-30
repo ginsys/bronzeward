@@ -52,7 +52,8 @@ function ReleaseOption({ r, newest }: { r: Release; newest: boolean }) {
   const who = useName(r.publishedBy.principal);
   const draft = useBody<S["DraftBody"]>(`/drafts/${enc(r.draft)}`);
   const title = draft === undefined ? short(r.draft) : draft === null ? `${short(r.draft)} ${NAME_NOT_READ}` : `"${draftName(draft)}"`;
-  return <option value={r.id}>{`published ${when(r.publishedAt)} by ${who.text ?? short(r.publishedBy.principal)}, from draft ${title}${newest ? " (newest)" : ""}`}</option>;
+  const by = who.text ?? `${short(r.publishedBy.principal)}${who.answered ? ` ${who.unsafe ? NAME_NOT_SHOWN : NAME_NOT_READ}` : ""}`;
+  return <option value={r.id}>{`published ${when(r.publishedAt)} by ${by}, from draft ${title}${newest ? " (newest)" : ""}`}</option>;
 }
 
 const revisionText = (id: string, r: Revision | null | undefined) =>
@@ -207,9 +208,10 @@ function Form({ cluster, machines, releases }: { cluster: string; machines: read
           <>
             <p className="actions">
               {chosen.map((m) => (
-                <Group key={m}><button type="button" className="outline" disabled={busy || composed.of.get(m)!.composed.length === 0} onClick={() => tick(composed.of.get(m)!.composed)}>Tick all that {label(m)} composes</button>{" "}</Group>
+                <Group key={m}><button type="button" className="outline" disabled={busy || composed.pending || composed.of.get(m)!.composed.length === 0} onClick={() => tick(composed.of.get(m)!.composed)}>Tick all that {label(m)} composes</button>{" "}</Group>
               ))}
-              <button type="button" className="outline" disabled={busy || rows.length === 0} onClick={() => tick(listedIds)}>Tick all listed</button>
+              {/* While a read is in flight the list may be short: nothing is ticked in one press until it is whole. */}
+              <button type="button" className="outline" disabled={busy || composed.pending || rows.length === 0} onClick={() => tick(listedIds)}>Tick all listed</button>
             </p>
             {!composed.pending && (
               <ul data-testid="rule-coverage">

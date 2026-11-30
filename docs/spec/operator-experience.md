@@ -1753,8 +1753,8 @@ page's link, `web/src/machines.tsx:293`; the word "rule" of "approved by rule �
 the rule list, `web/src/rules.tsx:121`; a rule's page, `web/src/rules.tsx:256`; how a rule ended,
 `web/src/rules.tsx:69`; **Revoke rule** and its refusals, `web/src/rules.tsx:209`; **Write a rule**,
 `web/src/rules.tsx:90`; the form, its choices, when the press is off and what it sends,
-`web/src/rule-new.tsx:83`; what a release composes, `web/src/rule-compose.ts:30`; the releases offered,
-`web/src/rule-compose.ts:132`; the confirmation, `web/src/rule-compose.ts:144`. The console's
+`web/src/rule-new.tsx:84`; what a release composes, `web/src/rule-compose.ts:30`; the releases offered,
+`web/src/rule-compose.ts:133`; the confirmation, `web/src/rule-compose.ts:145`. The console's
 minimum API revision, 24, covers the rule routes (revision 23), so its pages have no gate or note of
 their own. Every state but Active, one the console does not know included, has a badge drawn apart
 from Active's (`web/src/rules.tsx:86`).
@@ -2295,7 +2295,7 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | no | no |
 | `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) | any | no | no |
-| `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:83`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | approver | yes | no |
+| `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:84`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | approver | yes | no |
 | `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:577`) | approver | yes | no |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | no | no |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | no | no |

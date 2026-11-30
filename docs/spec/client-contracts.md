@@ -217,7 +217,7 @@ no role included (`internal/api/api.go:339`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), approver, recovery-admin | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
-| `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:83`) | `POST /approval-rules` | approver | yes | | 201 | | normal |
+| `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:84`) | `POST /approval-rules` | approver | yes | | 201 | | normal |
 | `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
@@ -260,7 +260,7 @@ release, `cmd/bronzewardctl/rule_create.go:441`; the write and its repeat,
 ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): reading, `web/src/rules.tsx:121` and
 `web/src/rules.tsx:256`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:63`; the content read
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
-request, `web/src/rule-new.tsx:139`; the revocation, `web/src/rules.tsx:209`.
+request, `web/src/rule-new.tsx:140`; the revocation, `web/src/rules.tsx:209`.
 
 1. The rule routes need API revision 23. The command's `rule` verbs refuse a server below it, with both
    revisions named, before any request of their own; the minimum of the client as a whole does not rise
