@@ -411,11 +411,11 @@ paths:
       tags: [clusters]
       description: >-
         Supplies or replaces the cluster's Talos CA key (persistence and API §3.4). A service needs
-        `author` and, since API revision 22, the permission for what the supply does: `first-key`
-        where no key is stored, `key-replacement` where one is. A service with neither is refused by
-        the route (`403 forbidden` with `permissions`); one with the other right is refused once the
-        stored key has been read (`403 forbidden` with `permission`), with nothing stored. A person
-        needs `author` only.
+        `author`, which `publisher` includes, and, since API revision 22, the permission for what the
+        supply does: `first-key` where no key is stored, `key-replacement` where one is. A service
+        with neither is refused by the route (`403 forbidden` with `permissions`); one with the other
+        right is refused once the stored key has been read (`403 forbidden` with `permission`), with
+        nothing stored. A person needs `warden`, which `admin` includes, and no permission.
       x-bronzeward-roles: [warden, admin]
       x-bronzeward-permission: [first-key, key-replacement]
       parameters:
@@ -452,8 +452,8 @@ paths:
       description: >-
         Whether a version of the cluster's Talos CA key is stored, read from the metadata of its path
         under the access-presence identity and never from the key. It records no act. A person with
-        `author` reads it, and since API revision 22 a service with `author` and either key
-        permission. `503 talos-access-unavailable` means the secret store gave no usable answer, so
+        `warden` reads it, and since API revision 22 a service with `author` (which `publisher`
+        includes) and either key permission. `503 talos-access-unavailable` means the secret store gave no usable answer, so
         the key may or may not be held; it is never `present: false`.
       parameters:
       - name: id
