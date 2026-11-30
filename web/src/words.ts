@@ -215,3 +215,13 @@ export const SHARED_REMOVE_SENTENCE = "Remove records, in this draft, that the s
 export const SHARED_PROFILE_PINS = "A shared profile pins shared fragment revisions: the ones this draft saves as shared first, else each shared fragment's current revision.";
 export const ADOPT_PIN_NOTE = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.";
 export const APPLY_NEEDS_PUBLISHER = "Show apply makes the plans, which needs the publisher role. A publisher can prepare them and an approver can then apply them from this page.";
+// Standing approval rules (operator experience §5.10, wireframe W12).
+export const RULES_LINK = "Standing approval rules";
+export const RULES_NOTE = "A rule approves a fitting plan as it is made, with no person looking at it. The apply page and \"Adopt these machines\" never use one.";
+export const NO_RULE = "No standing approval rule for this cluster. Every plan waits for a person.";
+export const NO_RULE_MATCHES = "No rule matches this filter.";
+export const REVOKE_RULE = "This records the rule's end, by you. The rule approves no further plan. A plan it approved since the last recovery and not yet committed can no longer run. A committed operation is not stopped, and a plan a person approved after a recovery is not affected.";
+export const RULE_ENDED = "This rule already has an end. Nothing changed.";
+export const RULE_NOT_FOUND = "No such cluster, or no such rule.";
+export const RULE_NOT_WRITTEN = "Not written.";
+export const NAME_NOT_READ = "(name not read)";

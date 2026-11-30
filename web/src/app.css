@@ -153,6 +153,9 @@ main:has(.page-head) .alert p, main:has(.page-head) .panel-head p { max-width: n
 details.about { margin: 0 0 var(--s5); }
 details.about > summary { width: fit-content; min-height: 24px; padding: var(--s1) 0; cursor: pointer; }
 details.about > p { margin: var(--s2) 0 0; padding-inline-start: var(--s4); border-inline-start: 3px solid var(--border); }
+/* A rule page's identifiers, closed under its content table (operator experience §5.10). */
+.panel > details.identifiers { margin: 0; padding: var(--s2) var(--s4); }
+.panel > details.identifiers code { overflow-wrap: anywhere; }
 
 /* Panel band with actions, table and detail grid flush inside the panel */
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); background-color: var(--muted); border-bottom: 1px solid var(--border); border-radius: 0.375rem 0.375rem 0 0; }

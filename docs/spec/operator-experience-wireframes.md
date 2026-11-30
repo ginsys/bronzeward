@@ -121,8 +121,8 @@ then **Machines**: the count of machines and, per state badge above, how many ca
 can carry several), with one row per machine (machine, endpoint, node, state), or "No machines
 recorded in this cluster."; then **Open drafts**: one row per open draft of the cluster (draft,
 title, revision), or "No open draft in this cluster." No wireframe draws it; the states of
-[W11](#w11-empty-withheld-error-and-offline-states) apply to each of its two reads. **Proposed:** it
-also links **Standing approval rules** ([W12](#w12-standing-approval-rules)).
+[W11](#w11-empty-withheld-error-and-offline-states) apply to each of its two reads. It also links
+**Standing approval rules** ([W12](#w12-standing-approval-rules)).
 
 ## W3. Machine detail
 
@@ -580,9 +580,9 @@ Records the machine's current configuration as applied" and the `pendingConverge
 revert shows "(•) Overwrites the drifted configuration, which no reviewer has seen"; approved
 shows the approval with its recorded self-approval reasons,
 [Revoke approval] and "Revoking after the controller commits does not stop an attempt already
-recorded"; expired, cancelled and revoked are terminal badges with their reason. **Proposed:** where a
-standing rule approved the plan, the word "rule" in "approved by rule …, written by …" links to the
-rule's page ([W12](#w12-standing-approval-rules)).
+recorded"; expired, cancelled and revoked are terminal badges with their reason. Where a standing
+rule approved the plan, the word "rule" in "approved by rule …, written by …" links to the rule's
+page ([W12](#w12-standing-approval-rules)).
 
 ## W8. Operation timeline
 
@@ -758,8 +758,8 @@ its text in the accessible name ([§13](operator-experience.md#13-usability-and-
 
 ## W12. Standing approval rules
 
-**Proposed** ([journeys §5.10](operator-experience.md#510-standing-approval-rules); no page exists
-yet). Desktop width. Shown signed in as ops-ben (approver); identifiers are secondary.
+The list and a rule's page are built; the form, and each **Write a rule** control that opens it, are
+**Proposed** ([journeys §5.10](operator-experience.md#510-standing-approval-rules)). Desktop width. Shown signed in as ops-ben (approver); identifiers are secondary.
 
 The list, `/clusters/{id}/rules`:
 

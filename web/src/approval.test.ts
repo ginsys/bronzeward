@@ -123,7 +123,7 @@ describe("the answers of the approval and the revocation (ginsys/bronzeward#358,
 
   test("an approval by a standing rule names the rule and its author (client contracts §3.2)", () => {
     const out = page(h(ApprovedByRule, { rule: { id: `rul_${"r".repeat(26)}`, author: `idn_${"a".repeat(26)}` } }));
-    expect(out).toContain("Approved by rule ");
+    expect(out).toMatch(/Approved by <a href="\/rules\/rul_r+"[^>]*>rule<\/a> /);
     expect(out).toContain("written by ");
     expect(out).toContain(`rul_${"r".repeat(26)}`);
   });

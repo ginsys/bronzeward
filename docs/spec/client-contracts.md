@@ -178,7 +178,7 @@ no role included (`internal/api/api.go:339`).
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| `rule list` / `show`; the cluster's rule list and the rule page (the pages **Proposed**, [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) |
+| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:112`) and the rule page (`web/src/rules.tsx:244`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -218,7 +218,7 @@ no role included (`internal/api/api.go:339`).
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
 | `rule create`; the **Write a rule** page (the page **Proposed**) | `POST /approval-rules` | approver | yes | | 201 | | normal |
-| `rule revoke`; **Revoke rule** on the rule page (the page **Proposed**) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
+| `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:197`) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
 | `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | | 201 | | recovery |
@@ -256,14 +256,18 @@ approval's `approver` is `null`, and a client takes that and an absent `rule` al
 gate, `cmd/bronzewardctl/rules.go:50`; names, `cmd/bronzewardctl/rules.go:133`; the content read from a
 release, `cmd/bronzewardctl/rule_create.go:441`; the write and its repeat,
 `cmd/bronzewardctl/rule_create.go:179` and `cmd/bronzewardctl/rule_create.go:247`; the revocation,
-`cmd/bronzewardctl/rules.go:577`. **Proposed** for the web client
-([#1318](https://github.com/ginsys/bronzeward/issues/1318)):
+`cmd/bronzewardctl/rules.go:577`. Built in the web client: reading, `web/src/rules.tsx:112` and
+`web/src/rules.tsx:244`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:64`; the revocation,
+`web/src/rules.tsx:197`. **Proposed** for the web client
+([#1318](https://github.com/ginsys/bronzeward/issues/1318)): writing a rule, so item 3 and item 4's
+`rule create` half.
 
 1. The rule routes need API revision 23. The command's `rule` verbs refuse a server below it, with both
    revisions named, before any request of their own; the minimum of the client as a whole does not rise
-   ([§7](#7-compatibility-and-versioning) item 3). The web client's minimum is already higher. On a
-   server of revision 23, where no rule approves a plan yet, `rule create` says so before its question,
-   and `rule list` and `show` say so under their output.
+   ([§7](#7-compatibility-and-versioning) item 3). The web client's minimum, 24, is already higher and
+   covers the rule routes, so its pages have no gate or note of their own. On a server of revision 23,
+   where no rule approves a plan yet, `rule create` says so before its question, and `rule list` and
+   `show` say so under their output.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
    (the revision reads, the machine and cluster reads, `GET /principals`) and shows the identifier,
    with the failure, where a read gives none. It never infers a name.

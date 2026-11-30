@@ -146,7 +146,15 @@ one machine of a cluster at a time, in an order it does not promise.
 
 A **standing approval rule** approves a fitting plan as it is made, with no person looking at it.
 Writing and revoking one take the `approver` role and a person signed in; any role reads rules. The
-web client has no page for them yet.
+web client lists, shows and revokes rules (below), and has no page to write one yet.
+
+In the web client, a cluster's page links **Standing approval rules**: the cluster's list, with a
+filter by state. A row's ▸ opens the rule's page, which shows the approved content by name and, while
+the rule has no recorded end, a reason field and **Revoke rule** under the sentence that says what
+the revocation records. Where a plan or a machine's timeline says "approved by rule …", the word
+"rule" opens that page.
+
+On the command line:
 
 ```text
 bronzewardctl rule create --cluster <cluster> --operation apply-config --machine <machine>,<machine> \

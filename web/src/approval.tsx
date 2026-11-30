@@ -6,7 +6,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
-import { type Load, Id, type Reads, settledRead, short, useItem, useReads } from "./list.tsx";
+import { type Load, Id, type Reads, RuleWord, settledRead, short, useItem, useReads } from "./list.tsx";
 import { useReleaseNames } from "./titles.tsx";
 import { Panel } from "./layout.tsx";
 import { PageNote } from "./page-note.tsx";
@@ -221,7 +221,7 @@ function Recorded({ id }: { id: string }) {
   if (a.kind !== "ok") return null;
   return <Status testid="approval-record">{a.data.rule && <ApprovedByRule rule={a.data.rule} />}{recordedReasons(a.data)}{a.data.unseenOverwrite && " It approved overwriting the drifted configuration, which no reviewer has seen."}</Status>;
 }
-export const ApprovedByRule = ({ rule }: { rule: NonNullable<Approval["rule"]> }) => <>Approved by rule <Id id={rule.id} />, written by <Who id={rule.author} />. </>;
+export const ApprovedByRule = ({ rule }: { rule: NonNullable<Approval["rule"]> }) => <>Approved by <RuleWord id={rule.id} />, written by <Who id={rule.author} />. </>;
 
 type Revocation = { reason?: string; principal?: string };
 
