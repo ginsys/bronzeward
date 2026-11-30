@@ -5158,10 +5158,11 @@ therefore does not come back through a restore and entry.
 
 **Not designed:** how each route finds the cluster it checks a role on (the
 library routes, creating a cluster, and lists and reads for a person whose
-roles cover some clusters only), and which role of the ladder an act is
-recorded under; pages and commands for grants. **Not covered:** a scope of an
-organisation or tenant, or a project, which waits for a design discussion with
-the owner (design §17.2).
+roles cover some clusters only); pages and commands for grants. Which role of
+the ladder an act is recorded under is designed in §10.3.4 for
+installation-wide roles, and is not designed for scoped roles. **Not covered:**
+a scope of an organisation or tenant, or a project, which waits for a design
+discussion with the owner (design §17.2).
 
 ## 11. Migrations
 
