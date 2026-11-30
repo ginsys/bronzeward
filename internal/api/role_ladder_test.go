@@ -235,11 +235,25 @@ func TestRoleLadderRecordedRole(t *testing.T) {
 		actRole(un.Act, "warden", who+"'s unfreeze")
 	}
 
-	// The publisher floor, and a cancellation of one's own plan and of another's.
-	own := plan(admin, "k-ladder-plan-admin-own-0")
-	if n := count(t, p.db, `SELECT count(*) FROM plan WHERE id = $1 AND created_role = 'publisher'`, own); n != 1 {
-		t.Error("an admin's plan is not recorded as created by a publisher")
+	// The publisher floor: plan creation by a warden and by an admin. The plan table's created_role is a constant, so
+	// the role the request was admitted under is read from the answer and from the machine's timeline entry.
+	created := func(token, who, k string) string {
+		t.Helper()
+		b := decode[planBody](t, p.plan(token, k, applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
+		if b.CreatedBy.Role != "publisher" {
+			t.Errorf("%s's plan: the answer records %q; want publisher", who, b.CreatedBy.Role)
+		}
+		var got string
+		if err := p.db.QueryRow(`SELECT entry->>'role' FROM machine_event WHERE kind = 'plan' AND entry->>'plan' = $1`,
+			b.ID).Scan(&got); err != nil || got != "publisher" {
+			t.Errorf("%s's plan: the timeline records %q (%v); want publisher", who, got, err)
+		}
+		return b.ID
 	}
+	created(warden, "a warden", "k-ladder-plan-warden-own0")
+
+	// A cancellation of one's own plan and of another's.
+	own := created(admin, "an admin", "k-ladder-plan-admin-own-0")
 	actRole(decode[cancellationBody](t, p.cancel(admin, "k-ladder-cancel-own-0001", own, reason), http.StatusOK).Act,
 		"publisher", "an admin's cancellation of its own plan")
 	actRole(decode[cancellationBody](t, p.cancel(admin, "k-ladder-cancel-other-01", plan(p.robot, "k-ladder-plan-robot-001"), reason), http.StatusOK).Act,
