@@ -32,11 +32,13 @@ import (
 // loopback, "keysdown" keys that answer 503 with a body of control characters, and "garbled" an
 // answer whose status line holds a refresh token.
 // verification, when set, is the device grant's verification_uri, and userCode its user_code;
-// device, when set, is the device authorization's whole answer instead.
+// device, when set, is the device authorization's whole answer instead. delay holds back each
+// discovery answer.
 type provider struct {
 	iss *issuer.Issuer
 
 	mu           sync.Mutex
+	delay        time.Duration
 	discovery    string
 	verification string
 	device       []byte
@@ -92,6 +94,13 @@ func (p *provider) revoking(answer func() (int, any)) {
 	p.revocation, p.revoked = answer, nil
 }
 
+// delaying holds back each later discovery answer by d, 0 for none.
+func (p *provider) delaying(d time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.delay = d
+}
+
 // revocations are the forms sent to the revocation endpoint since revoking or login.
 func (p *provider) revocations() []url.Values {
 	p.mu.Lock()
@@ -116,6 +125,14 @@ func (p *provider) wrap(iss *issuer.Issuer) http.Handler {
 		inner.ServeHTTP(rec, r)
 		var d map[string]any
 		json.Unmarshal(rec.Body.Bytes(), &d)
+		p.mu.Lock()
+		delay := p.delay
+		p.mu.Unlock()
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done(): // the client gave up
+			return
+		}
 		p.mu.Lock()
 		switch p.discovery {
 		case "down":
