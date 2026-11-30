@@ -271,6 +271,10 @@ func (e *env) releaseReview(verb string, args []string) error {
 		for _, l := range hostLines {
 			fmt.Fprintln(w, l)
 		}
+		if r.Hidden != nil && *r.Hidden {
+			fmt.Fprintln(w, "Configuration not shown. "+client.HiddenCopy)
+			return
+		}
 		if r.Configuration == nil {
 			fmt.Fprintln(w, "Configuration not shown: it could not be redacted.")
 			if r.Notice != nil && *r.Notice != "" {

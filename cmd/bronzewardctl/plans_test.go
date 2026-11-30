@@ -125,7 +125,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.gets[path]++
 	switch path {
 	case "/server":
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":26,"startMode":"normal"}`)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/recovery":
@@ -274,6 +274,9 @@ func TestPlanView(t *testing.T) {
 			"It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_BWSYNTH'",
 		}},
 		{"a withheld diff", func(f *planFake) { f.evidence = withheldEvidence }, []string{"Diff withheld: the change cannot be shown (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
+		{"a hidden diff", func(f *planFake) {
+			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"hidden":true`, 1)
+		}, []string{"Diff withheld: " + hiddenWords + " (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"no differences", func(f *planFake) { f.evidence = sameEvidence }, []string{"No differences in the redacted configurations (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"an adopt plan's baseline", func(f *planFake) { f.op, f.evidence = "adopt", adoptEvidence }, []string{
 			"adopt: records Applied from the node's own bytes and sends nothing to the machine",

@@ -3,21 +3,66 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"runtime"
 	"strings"
 
+	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// importBaseCmd is the import-base noun: the one verb, document.
+// importBaseCmd is the import-base noun: document and hide.
 func (e *env) importBaseCmd(args []string) error {
-	_, rest, err := e.verb("import-base", args, verbsOf("import-base")...)
+	v, rest, err := e.verb("import-base", args, verbsOf("import-base")...)
 	if err != nil {
 		return err
 	}
+	if v == "hide" {
+		return e.importBaseHide(rest)
+	}
 	return e.importBaseDocument(rest)
+}
+
+// importBaseHide hides an import base's stored copy (POST /import-base-revisions/{id}/hides,
+// warden, human only; persistence-api.md §3.2.1). The server is given no value and reads no document.
+func (e *env) importBaseHide(args []string) error {
+	var reason given
+	var rf repeatFlags
+	pos, err := e.parse("import-base hide", args, 1, func(fs *flag.FlagSet) {
+		fs.Var(&reason, "reason", "")
+		rf.flags(fs)
+	})
+	if err != nil {
+		return err
+	}
+	if len(strings.TrimSpace(reason.v)) == 0 || len(reason.v) > 1024 {
+		return usageError{errors.New("--reason: give a reason of 1 to 1024 bytes, and never the value itself; nothing was sent")}
+	}
+	rp, err := rf.repeat(false)
+	if err != nil {
+		return err
+	}
+	body, _ := json.Marshal(apitypes.ReasonInput{Reason: reason.v})
+	path := "/import-base-revisions/" + url.PathEscape(pos[0])
+	return e.write(&client.Write{Method: http.MethodPost, Path: path + "/hides", Body: body, Repeat: rp, HumanOnly: true,
+		Check: "GET /api/v1" + path,
+		Read: func(c *client.Client) (string, error) {
+			var x apitypes.ImportBaseSummary
+			err := getJSON(c, path, &x)
+			return sf("GET /api/v1%s shows hidden %t", path, x.Hidden != nil), err
+		}},
+		func(c *client.Client, r *client.Response) ([]string, error) {
+			var x apitypes.CopyHideBody
+			if err := json.Unmarshal(r.Body, &x); err != nil {
+				return nil, err
+			}
+			e.preload(c, x.Principal)
+			return []string{client.HiddenCopy,
+				sf("Recorded by %s (%s): import base %s, act %s.", e.who(x.Principal), x.Role, x.Revision, x.Act)}, nil
+		})
 }
 
 // importBaseDocument shows an import base's stored document (GET

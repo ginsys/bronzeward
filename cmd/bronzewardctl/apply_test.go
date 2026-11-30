@@ -195,7 +195,7 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch path {
 	case "/server":
-		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 25))
+		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 26))
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/recovery":
@@ -616,7 +616,7 @@ func TestApplyPlansSkipStandingRules(t *testing.T) {
 	old.revision = 24
 	setStdin(t, "y\n")
 	code, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
-	if got := old.took(); code == 0 || len(got) != 0 || !strings.Contains(errOut, "needs revision 25 or later") {
+	if got := old.took(); code == 0 || len(got) != 0 || !strings.Contains(errOut, "needs revision 26 or later") {
 		t.Errorf("revision 24: exit %d, sent %q, stderr %q; want the revision refusal and no write", code, got, errOut)
 	}
 }

@@ -128,11 +128,21 @@ func (p *Problem) Error() string {
 				"every request but the entry. A restriction of the process, not of one scope: record the recovery entry first, then restart the server without the flag to end it."
 		}
 	}
+	switch p.str("rule") {
+	case "copy-hidden":
+		s += "\n" + HiddenCopy
+	case "already-hidden":
+		s += "\nThe copy is already hidden; nothing changed."
+	}
 	if next := SharedNext(p.Code(), p.Doc); next != "" {
 		s += "\nNext: " + next
 	}
 	return s
 }
+
+// HiddenCopy is what the operator is told wherever a hidden answer is shown or refused
+// (persistence-api.md §3.2.1).
+const HiddenCopy = "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked."
 
 // oneLine is a run of the whitespace Talos wraps its errors in.
 var oneLine = regexp.MustCompile(`[\t\n\r]+`)

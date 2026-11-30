@@ -148,7 +148,7 @@ func TestRules(t *testing.T) {
 			}
 		})
 		for _, args := range [][]string{append(h, "rule", "list"), append(h, "rule", "show", rule), create("human"), append(h, "rule", "revoke", rule, "--reason", "r")} {
-			f.want(e.ctlIn("y\n", args...), 1, "API revision 24", "needs revision 25 or later")
+			f.want(e.ctlIn("y\n", args...), 1, "API revision 24", "needs revision 26 or later")
 		}
 		for _, q := range in.requests() {
 			if q != "GET /api/v1/server" && q != "GET /api/v1/identity" {
