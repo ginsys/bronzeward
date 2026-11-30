@@ -74,7 +74,7 @@ func (e *env) recoveryMark(args []string) error {
 	}
 	body, _ := json.Marshal(in)
 	var machine, label string
-	err = e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	err = e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		machine, label = id, givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/recovery/scopes/" + url.PathEscape(id) + "/marks", Body: body, HumanOnly: true,
 			Repeat: rp, Check: "machine timeline " + client.ShellWord(id), Read: newestEntry(id)}
@@ -126,7 +126,7 @@ func (e *env) recoveryRelease(args []string) error {
 	}
 	body, _ := json.Marshal(in)
 	var machine, label string
-	err = e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	err = e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		machine, label = id, givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/recovery/scopes/" + url.PathEscape(id) + "/releases", Body: body, HumanOnly: true,
 			Repeat: rp, Check: "machine timeline " + client.ShellWord(id), Read: newestEntry(id)}

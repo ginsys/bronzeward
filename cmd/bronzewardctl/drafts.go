@@ -225,7 +225,7 @@ func (e *env) assignmentSet(args []string) error {
 		in["fragments"] = fragments
 	}
 	body, _ := json.Marshal(in)
-	return e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		return &client.Write{Method: http.MethodPut, Path: "/drafts/" + url.PathEscape(draft) + "/assignments/" + url.PathEscape(id),
 			Body: body, Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, Check: "draft show " + client.ShellWord(draft),
 			Read: entryRead(draft, apitypes.SourceEntryKindAssignment, id)}
@@ -279,7 +279,7 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 	if kind != apitypes.SourceEntryKindAssignment { // a profile is named in the draft, never resolved
 		return e.write(removal(pos[0]), say)
 	}
-	return e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		label = givenLabel(pos[0], id)
 		return removal(id)
 	}, say)

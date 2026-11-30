@@ -1238,7 +1238,10 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    not, because the first attempt never committed or a restore removed it, the changed input
    executes (AMB-10), and a changed `If-Match` executes when it matches the current resource and
    is refused `412` otherwise (AMB-13). An operator who cannot reconstruct the exact
-   input stops and reconciles from the resource instead of repeating. This is option (a) of
+   input stops and reconciles from the resource instead of repeating. A repeat gives a machine by
+   its identifier, which the printed block names where the command took a name: the CLI refuses a
+   repeat that gives a machine name, sending and reading nothing, since the name may now find
+   another machine (`cmd/bronzewardctl/machineref.go`). This is option (a) of
    decision D9, for the journeys' open question on key metadata across a restart, as decided in
    [§13](#13-alternatives-and-open-choices); option (b), a local journal, would replay without
    that reconstruction. Built in the CLI: no body, hash or journal is stored (`internal/client/state.go:15-26`

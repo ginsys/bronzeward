@@ -352,7 +352,7 @@ func (e *env) machineRename(args []string) error {
 	}
 	body, _ := json.Marshal(in)
 	var label string
-	return e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		m := url.PathEscape(id)
 		label = givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/names", Body: body,
@@ -396,7 +396,7 @@ func (e *env) machineSetEndpoint(args []string) error {
 	}
 	body, _ := json.Marshal(in)
 	var label string
-	return e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		m := url.PathEscape(id)
 		label = givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/talos-endpoints", Body: body,

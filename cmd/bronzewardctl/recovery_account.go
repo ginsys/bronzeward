@@ -317,7 +317,7 @@ func (e *env) recoveryScopeAccount(args []string) error {
 		w.ReadsFrom(c)
 		return e.confirmYes(question)
 	}
-	err = e.writeNamed(pos[0], cluster, prep, func(id string) *client.Write {
+	err = e.writeNamed(pos[0], cluster, rp, prep, func(id string) *client.Write {
 		machine, label = id, givenLabel(pos[0], id)
 		w = &client.Write{Method: http.MethodPost, Path: "/recovery/accountings", HumanOnly: true, Repeat: rp,
 			Check: "machine timeline " + client.ShellWord(id), Read: newestEntry(id)}

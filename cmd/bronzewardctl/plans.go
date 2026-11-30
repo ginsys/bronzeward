@@ -164,13 +164,16 @@ func (e *env) planCreateWith(name string, args []string, extra func(*client.Clie
 	if err != nil {
 		return err
 	}
+	if err := repeatByID(req.in.Machine, req.rp); err != nil {
+		return err
+	}
 	c, err := e.open()
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, c.Save()) }()
 	opts := planOpts{extra: extra}
-	id, at, err := machineByName(c, req.in.Machine, req.cluster)
+	id, at, err := machineForWrite(c, req.in.Machine, req.cluster)
 	if err != nil {
 		return err
 	}

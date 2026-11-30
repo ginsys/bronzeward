@@ -188,7 +188,10 @@ func TestDriftRevertRefusalNamesTheMachine(t *testing.T) {
 func TestScopeAccountByNameRefusesAMoveAfterTheLookup(t *testing.T) {
 	answers := accAnswers(accScopeAnswer)
 	answers["GET /api/v1/machines"] = `{"items":[` + refMachine("mch_a", "worker-1", "cls_a") + `]}`
-	setServerFacts(t, 10, map[string]string{"/api/v1/server": "ep_BWSYNTH-2"})
+	// The first GET /server comes before the lookup, so the move is at the second, the accounting's own: the list
+	// marks the server as read, at the epoch it already had, and a GET /server after that shows the next one.
+	setServerFacts(t, 10, map[string]string{"/api/v1/machines": recoveryEpochHeader})
+	recoveryRefreshEpoch = "ep_BWSYNTH-2"
 	resetPosted()
 	seen := recoveryServer(t, answers, accScopeAnswer)
 	code, _, errb := account(t, "y\n", "recovery", "scope-account", "worker-1", "--start", "obs_s", "--end", "obs_e")
