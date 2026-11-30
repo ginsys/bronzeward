@@ -78,8 +78,8 @@ const reads = (): Reads => ({
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
 const ALL: Role[] = ["author", "publisher", "approver"];
-const shown = async (page: ReactNode, roles: Role[] = ALL) => {
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
+const shown = async (page: ReactNode, roles: Role[] = ALL, principal: string | null = null) => {
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, principal } }, h(ReadsProvider, { value: reads() }, page)))));
   await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
 };
 const text = (e: Element | null | undefined) => e?.textContent?.trim() ?? "";
@@ -185,6 +185,13 @@ describe("the plan page", () => {
     await shown(h(PlanItem, { id: PLN }), ["viewer"]);
     expect(button(box, "Approve").hasAttribute("disabled")).toBe(true);
     expect(text(box.querySelector('form[aria-label="Approve plan"]'))).toContain("Needs approver");
+    expect(button(box, "Cancel plan").hasAttribute("disabled")).toBe(true);
+  });
+  test("Cancel plan is on for the publisher who created this plan and off for another one", async () => {
+    served[`/plans/${PLN}`] = plan("proposed");
+    await shown(h(PlanItem, { id: PLN }), ["publisher"], "p0");
+    expect(button(box, "Cancel plan").hasAttribute("disabled")).toBe(false);
+    await shown(h(PlanItem, { id: PLN }), ["publisher"], "p1");
     expect(button(box, "Cancel plan").hasAttribute("disabled")).toBe(true);
   });
 });

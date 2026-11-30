@@ -8,7 +8,7 @@
 // approval, which the seed does not make, so the injector serves its bodies. The server's own proof
 // of the 201, and that a plan is created only for a Desired release with an Applied configuration, is
 // internal/api/plans_test.go; the page's next steps are unit tests in plan.test.ts.
-// The cases sign in as h-publisher.
+// The cases sign in as h-publisher unless a case says why it signs in as another.
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
 import { absent, api, approvalReadsAnswered, approvalRoute, fixtureSignIn, type Seed, seeded, storageEmpty, syntheticMachine, writes } from "./helpers.ts";
@@ -69,7 +69,8 @@ describe("the plan creation page (#357)", () => {
       [`/approvals/${approval}`]: { id: approval, plan: PLAN, approver: { principal: "h-approver", role: "approver" }, epoch: "ep_before", selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false },
       [`/plans/${PLAN}/cancellations`]: { plan: PLAN, machine, cancelledBy: "h-publisher", role: "publisher", reason: "synthetic reason", act: "cancel", epoch: "ep_synthetic", at: T0 },
     };
-    expect(await fixtureSignIn("h-publisher", {}, { upstream: at, bodies })).toMatch(SERVER);
+    // h-all is an approver, who cancels any plan; a publisher cancels only its own, and this plan's creator is made up.
+    expect(await fixtureSignIn("h-all", {}, { upstream: at, bodies })).toMatch(SERVER);
     await browser.url(`${FIXTURE_PAGE}/plans/${PLAN}`);
     await expect($('[data-testid="plan-old-approval"]')).toHaveText("This approval is from before the last recovery entry and authorizes nothing. An approver may approve again.", { wait: 20_000 });
     // The approval is from an earlier epoch, so the page offers a new approval.

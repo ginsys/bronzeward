@@ -11,7 +11,7 @@ import { PlanHostWaits } from "./host-waits.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { type Load, Id, Ref, short, usePending, useReads, useSettled } from "./list.tsx";
 import type { Problem } from "./request.ts";
-import { Action } from "./shell.tsx";
+import { Action, type Role, usePrincipal, useRoles } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { MachineById, Named, useBody, useReleaseNames } from "./titles.tsx";
 import { CREATE_PLAN_NOTE, UNFREEZE_THE_MACHINE } from "./words.ts";
@@ -173,6 +173,7 @@ export function PlanNew({ query }: { query: string }) {
 // None of them sends anything: a link opens the creation page, which sends nothing until the operator submits it.
 export const STALE_AFTER_RECOVERY = "This approval is from before the last recovery entry and authorizes nothing. An approver may approve again.";
 export const CANCEL_NOTE = "Cancelling after the controller commits ends the operation only while no attempt is recorded.";
+export const OWN_PLANS_ONLY = "A publisher cancels only the plans it created.";
 export const REASON_MAX = 1024;
 
 const again = (p: Plan) => <> <Ref to={planPath(p.release, p.machine, p.operation as Operation)} id={p.id}>Create a new plan</Ref>.</>;
@@ -290,9 +291,15 @@ export function FrozenLine({ p, machine }: { p: Plan; machine: Machine | null | 
 export const reasonProblem = (text: string): string | undefined =>
   text.trim() === "" ? "Give a reason." : new TextEncoder().encode(text).length > REASON_MAX ? `The reason must be at most ${REASON_MAX} bytes.` : undefined;
 
-// [Cancel plan] (B22): a reason of 1 to 1024 bytes, and the limit of a cancellation stated on the control.
-export function CancelPlan({ id, reread }: { id: string; reread: () => void }) {
+// [Cancel plan] (B22): a reason of 1 to 1024 bytes, and the limit of a cancellation stated on the control. The server
+// counts `publisher` only for the plan's creator, so the control counts it only then.
+export function CancelPlan({ id, creator, reread }: { id: string; creator: string | undefined; reread: () => void }) {
   const writes = useWrites()!;
+  const own = usePrincipal() === creator;
+  const roles = useRoles();
+  const needs: readonly Role[] = own ? ["publisher", "approver", "recovery-admin"] : ["approver", "recovery-admin"];
+  // A publisher the control is off for because the plan is another's: the missing roles alone do not say that.
+  const anothers = !own && roles.includes("publisher") && !needs.some((r) => roles.includes(r));
   const [note, setNote] = useState<string | undefined>();
   const [w, send] = useSend();
   const done = w?.outcome?.kind === "done";
@@ -311,7 +318,8 @@ export function CancelPlan({ id, reread }: { id: string; reread: () => void }) {
     <Panel title="Cancel plan" label="Cancellation">
       <form onSubmit={submit} aria-label="Cancel plan">
         <p><label>Reason <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label="Cancel plan" variant="destructive" needs={["publisher", "approver", "recovery-admin"]} submit busy={busy} /> {CANCEL_NOTE}</p>
+        <p><Action label="Cancel plan" variant="destructive" needs={needs} submit busy={busy} /> {CANCEL_NOTE}</p>
+        {anothers && <p data-testid="cancel-own">{OWN_PLANS_ONLY}</p>}
         {note !== undefined && <p role="alert" data-testid="cancel-input">{note}</p>}
         <Result w={w} done={() => "Cancellation recorded."} />
       </form>
