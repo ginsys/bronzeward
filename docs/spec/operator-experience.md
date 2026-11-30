@@ -655,7 +655,7 @@ writes none that exists. It sends
 every write of one run under the epoch the run's first read showed, as the Connect a cluster page does for a plan: once the
 epoch has changed the next write is not sent and no later write goes out. That holds also where one answer of the run
 showed another epoch and a later one showed the first again. The table output says once that the epoch
-changed and that nothing more was sent, shows the steps as far as they got, and gives the command that runs it again,
+changed and that no later write was sent, shows the steps as far as they got, and gives the command that runs it again,
 which begins under the new epoch (`-o json` and `-o yaml` carry the steps and the error, not that sentence). A run whose
 first read shows no epoch sends nothing. It needs
 an `author` signed in as a person (exit 1 otherwise, with nothing sent) and takes the flags of

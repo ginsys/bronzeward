@@ -44,7 +44,7 @@ func TestOnboardEpochChangeStopsTheRun(t *testing.T) {
 				t.Errorf("stderr lacks the refusal line %q:\n%s", k.line, errOut)
 			}
 			// The one cause, the same in every case, before the commands that carry on.
-			const cause = "The server's epoch changed from 'ep_OB-1' to 'ep_OB-2' since this run began; nothing more was sent."
+			const cause = "The server's epoch changed from 'ep_OB-1' to 'ep_OB-2' since this run began; no later write was sent."
 			if strings.Count(out, cause) != 1 || strings.Index(out, cause) > strings.Index(out, "Next, one command at a time:") {
 				t.Errorf("stdout does not say the cause once, before the commands:\n%s", out)
 			}
@@ -96,7 +96,7 @@ func TestOnboardEpochSentenceAfterAnImportFollowSawIt(t *testing.T) {
 	e := newOnboard(t)
 	e.api.switchAfter, e.api.failImportAt = 6, 1
 	code, out, errOut := e.run()
-	const cause = "The server's epoch changed from 'ep_OB-1' to 'ep_OB-2' since this run began; nothing more was sent."
+	const cause = "The server's epoch changed from 'ep_OB-1' to 'ep_OB-2' since this run began; no later write was sent."
 	if code == 0 || strings.Count(out, cause) != 1 {
 		t.Errorf("exit %d, stdout %q, stderr %q; want the failure and the epoch sentence once", code, out, errOut)
 	}
@@ -136,7 +136,7 @@ func TestRunEpochBindsOnlyAWriteWithNoBindOfItsOwn(t *testing.T) {
 	}
 	say := func(*client.Client, *client.Response) ([]string, error) { return nil, nil }
 	pinned := func() *env {
-		return &env{output: "table", out: io.Discard, err: io.Discard, runEpoch: &runPin{began: "ep_OB-0"}}
+		return &env{output: "table", out: io.Discard, err: io.Discard, runEpoch: &runPin{began: "ep_OB-0", now: "ep_OB-0"}}
 	}
 	t.Run("a write with no bind is bound to the run's epoch and not sent", func(t *testing.T) {
 		e := newOnboard(t)

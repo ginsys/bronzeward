@@ -393,7 +393,7 @@ it. It holds no secret. The CLI holds contexts as the table says (`internal/clie
 `internal/client/config.go:166-231`); the web client has none (item 3). `oidc.scopes`
 and `oidc.audience` are required with `oidc`: `Context.Check` refuses a context that lacks either,
 naming each missing field and what to add, and `Open` and the sign-in run it before any request
-(`internal/client/config.go:166-203`, `internal/client/client.go:104`, `internal/client/login.go:312`,
+(`internal/client/config.go:166-203`, `internal/client/client.go:108`, `internal/client/login.go:312`,
 `cmd/bronzewardctl/commands.go:164`). A contexts file written
 before the rule still loads, and `context list`, `use` and `remove` work on it; only a command that
 opens the context refuses. `context add` stores `openid offline_access` when no `--scopes` is given
@@ -421,7 +421,7 @@ file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/c
    [§9.2](#92-cli-sign-in). (Built: `internal/client/config.go:58`, `internal/client/config.go:148-162`.)
 2. Every command that talks to a server shows the context's name and server in its error and
    wait output, so an operator with two installations never acts on the wrong one unseen (built:
-   `internal/client/client.go:135`, `internal/client/client.go:276-294`). A
+   `internal/client/client.go:139`, `internal/client/client.go:280-298`). A
    write in an interactive session always prints the context before it sends: `Send` prints
    `<context> (<server>): sending <route>.` to standard error just before its first attempt, so a
    write refused before it is sent prints none, and none before a later attempt of the same
@@ -467,7 +467,7 @@ file's `audience` (`cmd/bronzewardctl/commands.go:144-148`, `cmd/bronzewardctl/c
    `cmd/bronzewardctl/commands.go:106-118`, `cmd/bronzewardctl/commands.go:150-163`).
 5. A context's `server` is checked once when it is added: `GET /livez` must answer `204`
    (`internal/server/server.go:19-21`), which shows only that something answers; it proves
-   neither the API nor its version. (Built: `internal/client/client.go:144-167`,
+   neither the API nor its version. (Built: `internal/client/client.go:148-171`,
    `cmd/bronzewardctl/commands.go:167-172`.)
 
 ## 6. TLS trust
@@ -483,7 +483,7 @@ say that such a test exists.
    hosts the deployment lists (`internal/config/config.go:386-402`); a client has no such list,
    because it cannot know which network protects a host. The development setup
    (`examples/bronzeward.yaml:7`, `examples/bronzeward.yaml:14`) works and nothing else does.
-   (Built in the CLI: `internal/client/config.go:166-252`, run by `internal/client/client.go:104` and
+   (Built in the CLI: `internal/client/config.go:166-252`, run by `internal/client/client.go:108` and
    `cmd/bronzewardctl/commands.go:164`. Built in the web client: `web/src/config.ts:48`,
    `web/src/config.ts:64-72` for the issuer and `web/src/auth.ts:73` for the endpoints it reads
    from discovery.)
@@ -526,15 +526,15 @@ say that such a test exists.
    lists its names, or a fixed text (`internal/client/remote.go`). The standard library's log, which net/http writes a peer's text
    to, is discarded. The server's own text keeps the rule above. (Built in the CLI, by clause: the
    trust refusal and the nothing-sent text, `internal/client/transport.go:105-123`, reached from the
-   read path `internal/client/client.go:322`, the write path `internal/client/write.go:710`, the
-   event stream `internal/client/watch.go:462`, the liveness check `internal/client/client.go:158`
+   read path `internal/client/client.go:326`, the write path `internal/client/write.go:710`, the
+   event stream `internal/client/watch.go:462`, the liveness check `internal/client/client.go:162`
    and `--from` `internal/client/discovery.go:89`; text the identity provider and the `--from`
    host send, shown by its cause and never by its own words, `internal/client/remote.go:62-78`,
    `internal/client/discovery.go:92`, `internal/client/login.go:76`,
    `internal/client/credentials.go:393`, `internal/client/credentials.go:439`; the https proxy's
    certificate, `internal/client/transport.go:77`; URLs refused before use,
    `internal/client/config.go:214-252`; the log, `cmd/bronzewardctl/main.go:125`; a `Deprecation`
-   header, `internal/client/client.go:396`; the signed-in subject and issuer,
+   header, `internal/client/client.go:403`; the signed-in subject and issuer,
    `cmd/bronzewardctl/commands.go:282`; the escaping place for errors,
    `internal/client/shown.go:30`; the error that shows a stream redirect's `Location` quotes it by
    item 8's rule, at the revision that lands ginsys/bronzeward#1176: `internal/client/watch.go:471`.)
@@ -559,7 +559,7 @@ say that such a test exists.
    tunnel. The server's own issuer fetches follow a comparable rule
    ([persistence and API §10.1](persistence-api.md#101-humans-oidc)). (Built in the CLI: no
    redirect followed, `internal/client/transport.go:94`; a `3xx` reported with its target,
-   `internal/client/client.go:329-330`; the identity provider's redirects limited to `https` or
+   `internal/client/client.go:333-334`; the identity provider's redirects limited to `https` or
    loopback, `internal/client/credentials.go:476-485`, and none on a revocation,
    `internal/client/credentials.go:436`; the proxy variables and the verbose line,
    `internal/client/transport.go:24`, `internal/client/transport.go:48-50`; an https proxy dialled
@@ -643,7 +643,7 @@ say that such a test exists.
    composite object, `cmd/bronzewardctl/output.go:151`, `cmd/bronzewardctl/output.go:170`; the
    double-quote rule in every message that quotes a remote value, at the revision that lands ginsys/bronzeward#1176: the
    stream redirect's `Location` (`internal/client/watch.go:471`, `internal/client/write.go:719`) and a
-   machine name (`cmd/bronzewardctl/onboard.go:216`, `cmd/bronzewardctl/onboard.go:218`) included,
+   machine name (`cmd/bronzewardctl/onboard.go:208`, `cmd/bronzewardctl/onboard.go:210`) included,
    through `client.Quoted` (`internal/client/printable.go:77`).
 
    **Required check.** One test fills each remote source with a value that holds ESC, a tab, a
@@ -728,7 +728,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    `GET /principals` (4), `GET /machines/{id}/position` (6),
    `GET /import-base-revisions/{id}/document` (7) and `POST /clusters/{id}/first-keys` (8). A server
    below 10 is refused once, with both revisions named, before any command's own request
-   (`internal/client/client.go:189-191`). There are two per-command gates. `apply` sends
+   (`internal/client/client.go:193-195`). There are two per-command gates. `apply` sends
    `skipStandingRules` only to a server of revision 24 or later (`cmd/bronzewardctl/apply.go`). The
    `rule` commands refuse a server below revision 23 (`cmd/bronzewardctl/rules.go:50`,
    [§3.2](#32-writes), "Writing, reading and revoking rules"). The clause covers request fields and
@@ -754,12 +754,12 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
    such a use; the web client's is 24 and the CLI's is 10. (Built in the CLI: the declared minimum, the read on context use and the refusal
-   naming both revisions, `internal/client/client.go:19-21`, `internal/client/client.go:173-193`;
+   naming both revisions, `internal/client/client.go:19-21`, `internal/client/client.go:177-197`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:33-40`,
    `web/src/shell.tsx:476`, the recovery-start refusal read at `web/src/shell.tsx:519`.)
 4. A `Deprecation` header on any response is shown once per command or page load, naming the
-   route. (Built: CLI `internal/client/client.go:394-397`; web client `web/src/shell.tsx:40`,
+   route. (Built: CLI `internal/client/client.go:401-404`; web client `web/src/shell.tsx:40`,
    `web/src/shell.tsx:213`.)
 5. Each client prints its own version and the server's, with its API revision, in
    `bronzewardctl version` and in the web footer; the server's as "unknown" while the read is
@@ -778,7 +778,7 @@ sends exactly one `Idempotency-Key` ([§8.4](#84-idempotency-and-ambiguous-respo
 [§3.2](#32-writes) lists it, exactly one `If-Match`; every write but the recovery entry also sends
 exactly one `Bronzeward-Expected-Epoch` ([§8.4](#84-idempotency-and-ambiguous-responses) item 3). A body is at most 1 MiB
 (`internal/api/body.go:36`); a client refuses a larger input before sending and says so, rather
-than relying on the server's `400`. Built in the CLI: the headers, `internal/client/client.go:318`,
+than relying on the server's `400`. Built in the CLI: the headers, `internal/client/client.go:322`,
 `internal/client/write.go:696-706`, including no body and no `Content-Type` on a `DELETE`
 (`internal/client/write.go:691-695`, `internal/client/write.go:698-700`); the keyed headers,
 `internal/client/write.go:701-706`. Built in the web client: the one-megabyte refusal before any
@@ -845,15 +845,15 @@ sentence, `web/src/states.tsx:180`; the import page's sentences, `web/src/import
 | 428 `precondition-required`, `idempotency-key-required` | a client defect; show and stop |
 | 500 `internal-error` | the outcome may be unknown: repeat the identical request with the same key ([§8.4](#84-idempotency-and-ambiguous-responses)) |
 | 501 `not-implemented` | not served by this server; no route answers it today |
-| 503 `dependency-unavailable`, `talos-access-unavailable`, `transient-conflict` | reads: retry with backoff (1 s doubling to 30 s, at most 5 tries, then stop; the one exception is the operation read of a watch after a stream that ended or a refused drain, [§8.6](#86-event-resumption) item 2, and the CLI's read of principal names under A7, which tries once, because a failed read shows the identifiers and is not worth a wait; the web client's read keeps the bound behind the identifiers it already shows, since nothing waits on it; every other read keeps the bound). Writes: repeat with the same key at most 3 times. If every attempt of the write was answered `503`, report **not done**: each such `503` states that its attempt's own transaction committed nothing, so no act or idempotency record exists for it; a fragment write's claim, a scope mark's observation or its start, or a principal row, taken before it stays ([persistence and API §9.4](persistence-api.md#94-errors)). If any earlier attempt was ambiguous ([§8.4](#84-idempotency-and-ambiguous-responses) item 2), a `503` to the repeat says nothing about that attempt: report the outcome as unknown, as in [§8.4](#84-idempotency-and-ambiguous-responses) item 4. A `503` `epoch-superseded` is not in this row: it is not repeated, by a read or a write, against the same server process, because that process started before the current epoch and cannot succeed until restarted (the CLI names the three codes above only: `internal/client/client.go:372-376`, and its write ends at `internal/client/write.go:468`; the web client's read returns it at once as unavailable, `web/src/request.ts:272-276`, and its write stops at `web/src/write.ts:500-503`). The server sends no `Retry-After` (G20), except `Retry-After: 1` on the `talos-access-unavailable` of `GET /clusters/{id}/talos-access` when a deletion time cannot be decided; the backoff above is not changed by it |
+| 503 `dependency-unavailable`, `talos-access-unavailable`, `transient-conflict` | reads: retry with backoff (1 s doubling to 30 s, at most 5 tries, then stop; the one exception is the operation read of a watch after a stream that ended or a refused drain, [§8.6](#86-event-resumption) item 2, and the CLI's read of principal names under A7, which tries once, because a failed read shows the identifiers and is not worth a wait; the web client's read keeps the bound behind the identifiers it already shows, since nothing waits on it; every other read keeps the bound). Writes: repeat with the same key at most 3 times. If every attempt of the write was answered `503`, report **not done**: each such `503` states that its attempt's own transaction committed nothing, so no act or idempotency record exists for it; a fragment write's claim, a scope mark's observation or its start, or a principal row, taken before it stays ([persistence and API §9.4](persistence-api.md#94-errors)). If any earlier attempt was ambiguous ([§8.4](#84-idempotency-and-ambiguous-responses) item 2), a `503` to the repeat says nothing about that attempt: report the outcome as unknown, as in [§8.4](#84-idempotency-and-ambiguous-responses) item 4. A `503` `epoch-superseded` is not in this row: it is not repeated, by a read or a write, against the same server process, because that process started before the current epoch and cannot succeed until restarted (the CLI names the three codes above only: `internal/client/client.go:376-380`, and its write ends at `internal/client/write.go:468`; the web client's read returns it at once as unavailable, `web/src/request.ts:272-276`, and its write stops at `web/src/write.ts:500-503`). The server sends no `Retry-After` (G20), except `Retry-After: 1` on the `talos-access-unavailable` of `GET /clusters/{id}/talos-access` when a deletion time cannot be decided; the backoff above is not changed by it |
 | an unknown code | treat by status class: 4xx as a refusal, 5xx as an unknown outcome for a write |
 | a 5xx that is not a Bronzeward problem | an answer that is not `application/problem+json`, or whose `type` does not start `urn:bronzeward:problem:`, for example a `502`, `503` or `504` from the component in front of the server, may come after the server committed: for a write it is an ambiguous outcome as in [§8.4](#84-idempotency-and-ambiguous-responses) item 2, never **not done**; reads retry as for the `503` row |
 
-**Where each row is built**, CLI then web client. `400`s: `internal/client/client.go:346-348`,
+**Where each row is built**, CLI then web client. `400`s: `internal/client/client.go:350-352`,
 `internal/client/list.go:29-33`, `internal/client/list.go:75-92`; `web/src/request.ts:270-271`,
 `web/src/machine.tsx:128`; the epoch-change handling only on a changed header,
-`internal/client/client.go:224`, `internal/client/client.go:383-392`, `web/src/request.ts:453-471`.
-`401`: `internal/client/client.go:270-278`, `internal/client/write.go:436-441`,
+`internal/client/client.go:228`, `internal/client/client.go:390-399`, `web/src/request.ts:453-471`.
+`401`: `internal/client/client.go:274-282`, `internal/client/write.go:436-441`,
 `internal/client/problem.go:38-43`, `internal/client/credentials.go:493-512`;
 `web/src/request.ts:253-268`, `web/src/write.ts:440-456`, `web/src/app.tsx:165-170`. `403
 forbidden`: `internal/client/problem.go:51-62`, `internal/client/write.go:468-472`;
@@ -862,7 +862,7 @@ identity-revoked`: `internal/client/credentials.go:524-538`, `internal/client/pr
 `web/src/request.ts:244-247`, `web/src/app.tsx:157-173`, `web/src/write.ts:457-462`,
 `web/src/auth.ts:377-381`. `409`:
 `internal/client/write.go:430-432`, `internal/client/write.go:442-457`,
-`internal/client/client.go:363-368`, `cmd/bronzewardctl/fragments.go:78`;
+`internal/client/client.go:367-372`, `cmd/bronzewardctl/fragments.go:78`;
 `web/src/request.ts:60-64`, `web/src/write.ts:472-494`, `web/src/drafts.tsx:909`. `412
 precondition-failed`: `internal/client/write.go:480-484`, `internal/client/write.go:577-587`;
 `web/src/publish.tsx:185-186`, `web/src/problems.tsx:38`. `412 epoch-mismatch`, set aside and never
@@ -870,12 +870,12 @@ repeated: `internal/client/write.go:458-460`; `web/src/write.ts:498`. `422`: `in
 `internal/client/write.go:461-463`; `web/src/problems.tsx:92`, `web/src/write.ts:499`.
 `428`: the default case of `internal/client/write.go:485-488`; `web/src/problems.tsx:19`,
 `web/src/problems.tsx:36-37`. `500`: `internal/client/write.go:433`; `web/src/write.ts:506-510`. `503`:
-reads `internal/client/client.go:209`, `internal/client/client.go:263-308`,
-`internal/client/client.go:372-376`, `web/src/request.ts:92-107`, `web/src/request.ts:244-285`; writes
+reads `internal/client/client.go:213`, `internal/client/client.go:267-312`,
+`internal/client/client.go:376-380`, `web/src/request.ts:92-107`, `web/src/request.ts:244-285`; writes
 `internal/client/write.go:182-185`, `internal/client/write.go:491-494`, `web/src/write.ts:77-78`,
 `web/src/write.ts:500-505`, `web/src/write.ts:519`; the principal-name read that tries once,
-`internal/client/client.go:207`, `cmd/bronzewardctl/names.go:39`. An unknown code and a `5xx` that
-is no Bronzeward problem: `internal/client/write.go:433-434`, `internal/client/client.go:348-359`;
+`internal/client/client.go:211`, `cmd/bronzewardctl/names.go:39`. An unknown code and a `5xx` that
+is no Bronzeward problem: `internal/client/write.go:433-434`, `internal/client/client.go:352-363`;
 `web/src/request.ts:272-288`, `web/src/write.ts:506-510`. Neither
 client reads `Retry-After` (`rg 'Retry-After' web/src internal/client cmd` finds nothing; control:
 `rg 'Idempotency-Key'` finds `internal/client/write.go:701`). `404`, the server's meaning of
@@ -892,7 +892,7 @@ and keeps the outcome unknown (`internal/client/write.go:468-472`). The CLI show
 
 **Proposed**, where today differs: (a) `412 epoch-mismatch`: handle the epoch change with the `epoch`
 member. Neither client reads the member to adopt the epoch; both adopt it from the
-`Bronzeward-Epoch` header (`internal/client/client.go:383-392`, `web/src/request.ts:453-471`), and the
+`Bronzeward-Epoch` header (`internal/client/client.go:390-399`, `web/src/request.ts:453-471`), and the
 CLI only prints the member (`internal/client/write.go:459`). (b) `422 validation-failed` for marks:
 the position only, never a path. The web client does so (`web/src/problems.tsx:92-96`) and the CLI
 does for a mark refusal that arrives as an event (`cmd/bronzewardctl/review.go:369-381`), but a
@@ -924,11 +924,11 @@ state before it exits 130. The stream still has no attempt bound ([§8.4](#84-id
 item 8). `operation watch` keeps its own handler of the Ctrl-C and does not use this one.
 
 Built in the CLI, which is the only client these two paragraphs name: the stop on a read and its
-line, `internal/client/client.go:251-258`, `internal/client/client.go:285-307`,
+line, `internal/client/client.go:255-262`, `internal/client/client.go:289-311`,
 `cmd/bronzewardctl/interrupt.go:22-25`, `internal/client/interrupt.go:23-41`,
 `cmd/bronzewardctl/main.go:245-254`; reads only, not writes, `internal/client/interrupt.go:23-26`; the
 `cluster first-key` exception, `internal/client/write.go:355-365`, `cmd/bronzewardctl/main.go:184-193`,
-`cmd/bronzewardctl/main.go:260-261`; the renewal that runs to its end, `internal/client/client.go:260-261`
+`cmd/bronzewardctl/main.go:260-261`; the renewal that runs to its end, `internal/client/client.go:264-265`
 (a comment) and `internal/client/credentials.go:264` (`renew` takes no context); no notice after the
 first Ctrl-C, `internal/client/watch.go:387-401`; no further read, `cmd/bronzewardctl/main.go:181-195`;
 a write not yet started is not sent, `internal/client/write.go:210-214`; the error beside the stop,
@@ -938,7 +938,7 @@ follow, `internal/client/watch.go:345-383`, `cmd/bronzewardctl/imports.go:405-43
 `internal/client/watch.go:104-184`, and `operation watch`'s own handler,
 `cmd/bronzewardctl/opwatch.go:184-191`; `publish` saves in a deferred call and follows with the
 same `Watch` (`cmd/bronzewardctl/publish.go:38`, `cmd/bronzewardctl/publish.go:100`). The `503` paragraph is built as the
-`503` row is (`internal/client/client.go:372-376`, `web/src/write.ts:78`); the server's own lines
+`503` row is (`internal/client/client.go:376-380`, `web/src/write.ts:78`); the server's own lines
 in it are server facts.
 
 The `503` row applies only to a Bronzeward problem with one of its four codes. The write `503`s
@@ -1019,11 +1019,11 @@ itself: CLI `internal/client/write.go:480-484`, `internal/client/write.go:575-58
 `web/src/publish.tsx:185-186`. The re-read after an import that reaches `succeeded`: CLI
 `cmd/bronzewardctl/imports.go:629-637`; web `web/src/imports.tsx:115-125`. The CLI's record of its own
 ingestions, its end and its drop at an epoch change: `cmd/bronzewardctl/imports.go:570-576`,
-`internal/client/client.go:424`, `internal/client/state.go:107-123`,
+`internal/client/client.go:431`, `internal/client/state.go:107-123`,
 `internal/client/state.go:131-135`; the web client's own-start map, `web/src/imports.tsx:115`.
 ETags per context and draft: CLI `internal/client/state.go:15-26`, `internal/client/state.go:83-105`;
 web `web/src/drafts.tsx:44-52`, in page memory. An ETag kept under another epoch is never sent: CLI
-`internal/client/client.go:424`, `internal/client/state.go:131`; web `web/src/drafts.tsx:48-51` and
+`internal/client/client.go:431`, `internal/client/state.go:131`; web `web/src/drafts.tsx:48-51` and
 `:58-62`. The ingestion start's `If-Match`: CLI `cmd/bronzewardctl/imports.go:178`; web
 `web/src/imports.tsx:566`.
 
@@ -1331,13 +1331,13 @@ compared by equality only
 tokens `401`, and streams `reset` ([§2](#2-the-api-a-client-meets)).
 
 **Current.** Both clients compare `Bronzeward-Epoch` on every response with the last they saw for
-the context (CLI: `internal/client/client.go:381-393`; web: `web/src/request.ts:231-240`,
+the context (CLI: `internal/client/client.go:385-400`; web: `web/src/request.ts:231-240`,
 `web/src/request.ts:461-480`). The web client drops an answer of another epoch than one it recorded
 after the send, and reads again to learn the current one (`web/src/request.ts:232-236`). On a
 change each:
 
 1. discards what it kept for the context. The CLI keeps no cursor or page between commands, drops
-   the ETags kept at an earlier epoch (`internal/client/client.go:424-428`,
+   the ETags kept at an earlier epoch (`internal/client/client.go:431-435`,
    `internal/client/state.go:129-133`) and clears the events a watch showed
    (`internal/client/watch.go:267-270`). Within one list read it keeps the `next` cursor across
    pages and compares no epoch between them: it relies on the server, which binds a cursor to its
@@ -1356,12 +1356,12 @@ change each:
    every open write aside (`web/src/write.ts:306-318`, the entry's exception at
    `web/src/write.ts:310`);
 3. tells the operator "The installation entered recovery mode or was restored; what was read
-   before may no longer hold" (`internal/client/client.go:384-385`, `web/src/request.ts:16-17`,
+   before may no longer hold" (`internal/client/client.go:391-392`, `web/src/request.ts:16-17`,
    `web/src/shell.tsx:542`), and, while `Bronzeward-Recovery-Mode: true` is present, shows the
-   recovery banner (journeys §8): the CLI once per command (`internal/client/client.go:400-406`),
+   recovery banner (journeys §8): the CLI once per command (`internal/client/client.go:407-413`),
    the web client in the page header (`web/src/shell.tsx:539`);
 4. records the new epoch. A context's first epoch is recorded without a notice
-   (`internal/client/client.go:383-387`, `web/src/request.ts:471-479`).
+   (`internal/client/client.go:390-394`, `web/src/request.ts:471-479`).
 
 **Current** for the web client, with one exception to item 1's discard of every cached page: the
 page holding unsaved text stays shown, with its actions disabled and a notice to copy the text, and
@@ -1410,14 +1410,14 @@ where the pages show another epoch than the operation read's, it is read again a
 (CLI: `internal/client/watch.go:237-249`; web: `web/src/progress.ts:285-298`,
 `web/src/progress.ts:373-380`). **Current** for the CLI, as for the web: an empty event list of the
 operation's epoch also clears the events kept from another epoch, so the watch ends with nothing
-shown again (CLI: `internal/client/watch.go:588-591`; web: `web/src/progress.ts:373`). Every
+shown again (CLI: `internal/client/watch.go:591-594`; web: `web/src/progress.ts:373`). Every
 other multi-page read needs no such comparison, because a cursor carries its epoch and a change
 makes it `400 cursor-invalid`.
 
 An epoch is never ordered or parsed: both clients compare it by equality, and split only an event
-ID at its first colon to compare the part before it (`internal/client/watch.go:627-631`,
+ID at its first colon to compare the part before it (`internal/client/watch.go:630-634`,
 `web/src/progress.ts:127`). A missing `Bronzeward-Epoch` on an authenticated success is a defect
-the client reports (CLI: `internal/client/client.go:339-342`, `internal/client/write.go:730-733`,
+the client reports (CLI: `internal/client/client.go:343-346`, `internal/client/write.go:730-733`,
 `internal/client/watch.go:506-510`; web: `web/src/request.ts:489-493`, `web/src/write.ts:432-433`,
 `web/src/progress.ts:405-406`).
 
@@ -1429,11 +1429,11 @@ recovery start refuses that read until its entry commits. The client keeps the l
 `GET /server` answer or one of the answers below showed, per context, and reads `GET /server`
 again on context use and after a new epoch. A restart changes the mode without any signal, so the
 kept mode is only the last one shown. **Current:** both clients keep the last mode shown, per
-context (CLI: `internal/client/client.go:195-199`, saved at `internal/client/client.go:417`; web: the
+context (CLI: `internal/client/client.go:199-203`, saved at `internal/client/client.go:424`; web: the
 shell's `mode`, `web/src/shell.tsx:382`) and read `GET /server` on context use (CLI:
-`internal/client/client.go:174-192`; web: `web/src/shell.tsx:458-472`). After a new epoch the web
+`internal/client/client.go:178-196`; web: `web/src/shell.tsx:458-472`). After a new epoch the web
 client reads it again every time (`web/src/shell.tsx:398-406`). The CLI does after a read whose
-answer shows the new epoch (`internal/client/client.go:224-228`), and after the recovery entry
+answer shows the new epoch (`internal/client/client.go:228-232`), and after the recovery entry
 commits (`internal/client/write.go:403-409`). **Current** in the CLI: any other write answer that
 itself shows a new epoch, whatever its status or body, is followed by that read; a read before or
 between the sends that shows one is no answer of the write. The write's own result stands whatever
@@ -1454,8 +1454,8 @@ the outcome's own read of the resource included (`internal/client/write.go:216-2
    (`internal/api/problem.go:63-71`). A
    `recovery-mode-active` with a `scope` member is a scope's refusal and says nothing about the
    start mode. **Current.** The CLI takes the mode from all three shapes: `GET /server`
-   (`internal/client/client.go:185`), a scope-less `recovery-mode-active`
-   (`internal/client/client.go:363-368`) and an entry answer after the role check that carries
+   (`internal/client/client.go:189`), a scope-less `recovery-mode-active`
+   (`internal/client/client.go:367-372`) and an entry answer after the role check that carries
    `Bronzeward-Epoch`, other than a `401`, a `403` or the item 2 refusal
    (`internal/client/write.go:370-377`). The web client takes it from `GET /server` and from the
    scope-less `recovery-mode-active` (`web/src/recovery.tsx:33-48`, `web/src/shell.tsx:269`,
@@ -1467,7 +1467,7 @@ the outcome's own read of the resource included (`internal/client/write.go:216-2
    not-a-recovery-start refusal, a `409 conflict` with neither
    an `epoch` nor a `request` member, whose detail says only a recovery start serves the entry. A
    `409 conflict` to the entry is never read as a normal start by its status and code alone.
-   **Current.** Both clients take it from `GET /server` (`internal/client/client.go:185`,
+   **Current.** Both clients take it from `GET /server` (`internal/client/client.go:189`,
    `web/src/recovery.tsx:42-48`, `web/src/shell.tsx:466-468`). The CLI also takes it from the
    entry's refusal, which it identifies by its missing `epoch` and `request` members and by
    `Bronzeward-Epoch` on the answer (`internal/client/write.go:371`,
@@ -1479,7 +1479,7 @@ the outcome's own read of the resource included (`internal/client/write.go:216-2
    recovery banner states the mode as unknown or as last shown, until the next such answer.
    **Current** for both: the CLI prints `unknown` for a mode never shown
    (`internal/client/printable.go:104-109`) and its banner names the mode last shown
-   (`internal/client/client.go:400-406`); the web client starts at `unknown`
+   (`internal/client/client.go:407-413`); the web client starts at `unknown`
    (`web/src/shell.tsx:382`), says so in its banner (`web/src/recovery.tsx:31`,
    `web/src/recovery.tsx:63-71`), and the banner disables nothing (`web/src/recovery.tsx:61-62`).
 
@@ -1564,13 +1564,13 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    (`internal/client/watch.go:345-369`, `internal/client/watch.go:259`, `internal/client/watch.go:294`).
    A TLS trust refusal is repeated in the two reads that run until the watch ends, the event
    stream's open and the operation read, each try giving a notice that names the refusal
-   (`internal/client/client.go:279-283`, `internal/client/watch.go:457-463`). An ordinary read is
-   refused at once, one try (`internal/client/client.go:279-283`).
+   (`internal/client/client.go:283-287`, `internal/client/watch.go:457-463`). An ordinary read is
+   refused at once, one try (`internal/client/client.go:283-287`).
    A watch keeps one refusal, of a refused certificate or of a recovery start (a `409
    recovery-mode-active` with no `scope` member), from any read it makes: the event stream's open,
    the operation read, the drain of a terminal state, or a read of the callback that decides when
-   the watch ends (`internal/client/client.go:64-84`, `internal/client/client.go:323`,
-   `internal/client/client.go:367`). A refused certificate wins over a recovery start's refusal in
+   the watch ends (`internal/client/client.go:68-88`, `internal/client/client.go:327`,
+   `internal/client/client.go:371`). A refused certificate wins over a recovery start's refusal in
    either order, and a later refusal of the same kind replaces the earlier. Later failures of any
    kind, such as a refused connection, do not erase it; only a successful read of the operation
    does (`internal/client/watch.go:131-137`). A watch that ends through an outage or its timeout
@@ -1585,9 +1585,9 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    that [§8.2](#82-errors) retries is repeated with the backoff above until the watch ends, by its
    `until` or the page leaving (`web/src/request.ts:101-106`, `web/src/progress.ts:325-345`). A `500
    internal-error` and `epoch-superseded` are not repeated, as in the CLI, whose retry flag names
-   the three `503` codes only (`internal/client/client.go:346`, `internal/client/client.go:372-376`).
+   the three `503` codes only (`internal/client/client.go:350`, `internal/client/client.go:376-380`).
    The operation read of a watch is sent once and the watch waits between the sends, as the CLI's
-   read with a stop does (`internal/client/client.go:285-307`): the web client's own five tries
+   read with a stop does (`internal/client/client.go:289-311`): the web client's own five tries
    and their waits are not used, neither for a failure nor for an answer under another epoch than
    one recorded after its send, so a `500` is one fetch and every wait asks `until`
    (`web/src/progress.ts:257`, `web/src/request.ts:207-213`, `web/src/request.ts:232-236`,
@@ -1616,8 +1616,8 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    renewal: one `401` is renewed for the whole phase, not for each send. Both start again with the
    first answer that is no outage, and the delay of the attempts is left alone
    (`web/src/progress.ts:225-226`, `web/src/progress.ts:261-265`, `web/src/progress.ts:337-340`,
-   `web/src/request.ts:260-263`; the CLI: `internal/client/client.go:263`,
-   `internal/client/client.go:270-278`, `internal/client/client.go:308`). The drain of a terminal state that is refused or stays unavailable
+   `web/src/request.ts:260-263`; the CLI: `internal/client/client.go:267`,
+   `internal/client/client.go:274-282`, `internal/client/client.go:312`). The drain of a terminal state that is refused or stays unavailable
    is followed at once by a read of the operation in that phase (`web/src/progress.ts:303-309`): a
    read of the same epoch that is terminal reports the failure of that drain, with no second
    drain; a terminal read of another epoch is void, and the watch goes on after the delay, which is that wait; any
@@ -1653,7 +1653,7 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    both: a `reset` clears what was shown and the stream goes on
    (`internal/client/watch.go:552-554`, `web/src/progress.ts:437-439`); an event ID whose epoch
    part differs from the stream's clears it too and ends the stream, the CLI counting the move
-   (`internal/client/watch.go:555-563`, `web/src/progress.ts:440-445`), and the next attempt
+   (`internal/client/watch.go:555-566`, `web/src/progress.ts:440-445`), and the next attempt
    reopens the stream without `Last-Event-ID` after the operation read and the backoff.
 4. The browser cannot send `Authorization` with `EventSource`, so the web client reads the stream
    with `fetch` and a streamed response body, sending `Authorization`, `Accept` and
@@ -1918,7 +1918,7 @@ memory, `internal/client/store.go:25-27`, `internal/client/store.go:166-168`; a 
 `internal/client/login.go:349-373`; the lock and the renewal under it,
 `internal/client/credentials.go:264-302`, `internal/client/credentials.go:327-356`,
 `internal/client/store.go:110-153`; the notice of a renewal that fails,
-`internal/client/client.go:120-124`; the token file, `cmd/bronzewardctl/commands.go:111`,
+`internal/client/client.go:124-128`; the token file, `cmd/bronzewardctl/commands.go:111`,
 `internal/client/credentials.go:37-65`, `internal/client/credentials.go:94-176`,
 `internal/client/login.go:322-386`, `internal/client/token.go:67`. Item 4: `Setenv` appears nowhere in
 `cmd/bronzewardctl` or `internal/client` outside tests, `os.Environ` only in the re-execution that sets
@@ -2170,7 +2170,7 @@ Built, except the parts marked **Proposed** below. Sources follow each item.
    and says why. (Built: `internal/client/token.go:54-70`; the file's owner is not checked.)
 3. The CLI recognises an automation context by the `bwt_` prefix and says so before sending a
    request to a human-only route; the server's `403` stays authoritative. (**Proposed**: today the
-   CLI knows an automation context from `credential: automation`, `internal/client/client.go:112`,
+   CLI knows an automation context from `credential: automation`, `internal/client/client.go:116`,
    `internal/client/config.go:174`, and checks the prefix only when it reads the token,
    `internal/client/token.go:46`. It says so before a write marked human-only,
    `internal/client/write.go:233-235`, but not before a human-only read such as `import review`,
@@ -2191,7 +2191,7 @@ Built in the clients each item names, except the part marked **Proposed**.
 1. A client renews an access token when less than 60 s of its lifetime remains, by its own clock,
    and once after a `401` on a token it believed valid. It never retries a `401` more than once
    per request. (Built: CLI `internal/client/credentials.go:33`, `internal/client/credentials.go:255-258`,
-   `internal/client/client.go:120`, `internal/client/client.go:270-277`, `internal/client/write.go:436-437`,
+   `internal/client/client.go:124`, `internal/client/client.go:274-281`, `internal/client/write.go:436-437`,
    `internal/client/watch.go:440`, `internal/client/watch.go:482`; web `web/src/auth.ts:12`,
    `web/src/auth.ts:20-23`, `web/src/page.ts:88`, `web/src/request.ts:190`,
    `web/src/request.ts:231-238`, `web/src/request.ts:383-417`, `web/src/write.ts:366`,
@@ -2204,7 +2204,7 @@ Built in the clients each item names, except the part marked **Proposed**.
 3. A failed renewal (refresh token rejected or expired, provider unreachable) leaves the current
    token in use until the server refuses it, then asks the operator to sign in again. The CLI in
    `--no-input` mode exits with the authentication-refused message instead of prompting. (Built:
-   CLI `internal/client/client.go:120-124`, `internal/client/client.go:272-277`,
+   CLI `internal/client/client.go:124-128`, `internal/client/client.go:276-281`,
    `internal/client/credentials.go:501`, `internal/client/credentials.go:511`; web
    `web/src/auth.ts:338-347`, `web/src/app.tsx:165-170`. **Proposed:** the CLI's `--no-input`
    sentence: the spec names no "authentication-refused message", and the CLI never prompts on a
@@ -2254,13 +2254,13 @@ Expired token, wrong issuer, wrong audience and a malformed groups claim: CLI
 `internal/client/credentials.go:524-538`, web `web/src/app.tsx:19`, `web/src/app.tsx:157-160`,
 `web/src/app.tsx:171-173`, `web/src/app.tsx:252-254`. Automation token not accepted: CLI
 `internal/client/problem.go:42`. Account disabled: the failed renewal of [§9.5](#95-renewal) item 3.
-The `503` row: CLI `internal/client/client.go:285-289`, `internal/client/client.go:373-376`, web
+The `503` row: CLI `internal/client/client.go:289-293`, `internal/client/client.go:377-380`, web
 `web/src/request.ts:92-93`, `web/src/request.ts:250-253`. Group removed at the provider is a
 provider fact, and the client does nothing before the next refusal.
 
 **Proposed**, where today differs: (a) "Lifetime over the maximum": the CLI reads the last
-`maxTokenLifetimeSeconds` only to form its reading after a `401` (`internal/client/client.go:186`,
-`internal/client/client.go:417-418`, `internal/client/credentials.go:493-512`), not before it sends;
+`maxTokenLifetimeSeconds` only to form its reading after a `401` (`internal/client/client.go:190`,
+`internal/client/client.go:424-425`, `internal/client/credentials.go:493-512`), not before it sends;
 the web client has no such check (`maxTokenLifetime` appears nowhere in `web/src` outside tests,
 whereas `localReading` is at `web/src/auth.ts:480`). (b) "An ID token, or no `jti`": the CLI reads it
 (`internal/client/credentials.go:508-509`); the web client does not (`at_hash` and `jti` appear
@@ -2274,7 +2274,7 @@ as the table says (`internal/client/problem.go:53`); the web client's is "This a
 signed in; automation tokens cannot approve." (`web/src/states.tsx:22`). (f) "Provider unreachable
 from the client": the CLI prints "cannot reach the identity provider `<issuer>`" with the cause, in
 lower case, as a notice at the failed renewal rather than after the refusal
-(`internal/client/credentials.go:393`, `internal/client/client.go:122`); the web client keeps the token
+(`internal/client/credentials.go:393`, `internal/client/client.go:126`); the web client keeps the token
 and has no such text (`web/src/auth.ts:449-451`). The server's `401`, `403` and `503` answers and
 the group and account behaviour at the provider are server or provider facts.
 
@@ -2612,7 +2612,7 @@ the paragraph after item 7. Sources follow each item.
    `cmd/bronzewardctl/fragments.go:55`; `--marks` is a switch, `cmd/bronzewardctl/imports.go:146`,
    `cmd/bronzewardctl/fragments.go:57`; marks are read from standard input or a terminal only,
    `cmd/bronzewardctl/fragments.go:235-254`; the other file flags are paths,
-   `cmd/bronzewardctl/onboard.go:410`, `cmd/bronzewardctl/firstkey.go:52`.)
+   `cmd/bronzewardctl/onboard.go:407`, `cmd/bronzewardctl/firstkey.go:52`.)
 2. **Logs and diagnostics.** Debug output (`-v`) prints method, path, status, `instance` and
    timing. It never prints `Authorization`, a request body of a keyed route, the review body, or
    marks. Error output repeats the server's problem document, which redacts a message by template and searches it for exact copies of resolved string values of
@@ -3257,7 +3257,7 @@ not part of this rule.
    refused `409 name-in-use`, naming that machine; the machine's own current name is `409
    conflict`, and `machine` names the machine itself; a `400 invalid-request` names the grammar.
    `cluster onboard` adopts the machine a `409 conflict` on `POST /machines` names, as an existing
-   node (`cmd/bronzewardctl/onboard.go:483`, [operator experience §5.2](operator-experience.md#52-inventory)):
+   node (`cmd/bronzewardctl/onboard.go:480`, [operator experience §5.2](operator-experience.md#52-inventory)):
    it must not read `name-in-use` that way, and a client that sends a name tells the two by the
    code. A client that names machines as it records them (`cluster onboard` and the onboarding page)
    takes a `name-in-use` or a `400 invalid-request` on a name it sent as the refusal of the name, never

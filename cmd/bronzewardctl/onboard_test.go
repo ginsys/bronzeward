@@ -1067,11 +1067,78 @@ func TestOnboardEpochThatCameBackStopsTheRun(t *testing.T) {
 			if !strings.Contains(errOut, "not sent") || !strings.Contains(errOut, "the epoch changed") {
 				t.Errorf("stderr does not say the epoch changed:\n%s", errOut)
 			}
-			const cause = "The server's epoch changed from 'ep_OB-1' and back since this run began; nothing more was sent."
+			const cause = "The server's epoch changed from 'ep_OB-1' and back since this run began; no later write was sent."
 			if strings.Count(out, cause) != 1 {
 				t.Errorf("stdout does not say the cause once:\n%s", out)
 			}
 		})
+	}
+}
+
+// TestOnboardEpochSeenAfterTheFirstReadOnItsOwnClient: the answer that pins the run's epoch shows a new one, so its
+// client reads GET /server again; that read is answered once under the old epoch (a 503 it repeats) and then under the
+// pinned one. The run saw another epoch after it began, on the client that began it: nothing is sent.
+func TestOnboardEpochSeenAfterTheFirstReadOnItsOwnClient(t *testing.T) {
+	e := newOnboard(t)
+	e.api.switchAfter, e.api.writesDone = 1, 1 // ep_OB-2, but for the two answers below
+	reads := 0
+	e.api.onGet = func(path string, w http.ResponseWriter) {
+		if path != "/server" {
+			return
+		}
+		if reads++; reads <= 2 {
+			w.Header().Set("Bronzeward-Epoch", "ep_OB-1")
+		}
+		if reads == 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}
+	code, out, errOut := e.run()
+	if got := e.api.writes(); code == 0 || len(got) != 0 {
+		t.Errorf("exit %d, writes %q; want a failure and no write", code, got)
+	}
+	const cause = "The server's epoch changed from 'ep_OB-2' and back since this run began; no later write was sent."
+	if strings.Count(out, cause) != 1 {
+		t.Errorf("stdout does not say the cause once:\n%s\nstderr:\n%s", out, errOut)
+	}
+}
+
+// TestOnboardAContextSavedStaleDoesNotStopTheRun: another command saves an old epoch into the context before a step
+// of the run that reads. No answer of the run showed it, so the run goes on and says nothing about the epoch.
+func TestOnboardAContextSavedStaleDoesNotStopTheRun(t *testing.T) {
+	e := newOnboard(t)
+	e.api.onPost = func(path string, _ http.ResponseWriter) {
+		if !strings.HasSuffix(path, "/first-keys") {
+			return
+		}
+		if err := client.UpdateConfig(func(cfg *client.Config) error {
+			for i := range cfg.Contexts {
+				cfg.Contexts[i].LastEpoch = "ep_OB-0"
+			}
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+	}
+	code, out, errOut := e.run()
+	if got := e.api.writes(); code != 0 || len(got) != 9 || strings.Contains(out, "since this run began") {
+		t.Errorf("exit %d, writes %q; want the full run and no epoch sentence:\n%s\nstderr:\n%s", code, got, out, errOut)
+	}
+}
+
+// TestOnboardEpochSeenByAWriteThatIsRepeated: a write is answered 503 under another epoch, the confirming read shows
+// the first again and the same write is repeated and stored (client contract section 8.4). No later write is sent,
+// and the sentence claims no more than that.
+func TestOnboardEpochSeenByAWriteThatIsRepeated(t *testing.T) {
+	e := newOnboard(t)
+	e.api.busyPost = "/clusters"
+	code, out, errOut := e.run()
+	if got := e.api.writes(); code == 0 || strings.Join(got, ",") != "POST /clusters,POST /clusters" {
+		t.Errorf("exit %d, writes %q; want the cluster write twice and nothing after it", code, got)
+	}
+	const cause = "The server's epoch changed from 'ep_OB-1' and back since this run began; no later write was sent."
+	if strings.Count(out, cause) != 1 {
+		t.Errorf("stdout does not say the cause once:\n%s\nstderr:\n%s", out, errOut)
 	}
 }
 

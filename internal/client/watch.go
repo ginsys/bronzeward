@@ -560,6 +560,9 @@ func (c *Client) streamIn(armed context.Context, op string, last *string, w Watc
 				c.cleared(w, "the installation entered recovery mode or was restored while the events were read")
 				*last = ""
 				c.moves++
+				if c.Answered != nil {
+					c.Answered(epochOf(ev.ID))
+				}
 				return true, false, nil
 			default:
 				show(w, ev, last)
