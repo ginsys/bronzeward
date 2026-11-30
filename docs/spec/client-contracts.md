@@ -178,7 +178,7 @@ no role included (`internal/api/api.go:339`).
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| `rule list` / `show`; the cluster's rule list and the rule page (**Proposed**, [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` |
+| `rule list` / `show`; the cluster's rule list and the rule page (the pages **Proposed**, [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:406`, `cmd/bronzewardctl/rules.go:482`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -217,8 +217,8 @@ no role included (`internal/api/api.go:339`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), approver, recovery-admin | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
-| `rule create`; the **Write a rule** page (**Proposed**) | `POST /approval-rules` | approver | yes | | 201 | | normal |
-| `rule revoke`; **Revoke rule** on the rule page (**Proposed**) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
+| `rule create`; the **Write a rule** page (the page **Proposed**) | `POST /approval-rules` | approver | yes | | 201 | | normal |
+| `rule revoke`; **Revoke rule** on the rule page (the page **Proposed**) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
 | `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | | 201 | | recovery |
@@ -251,9 +251,13 @@ the web creation page or a script is matched. Where a rule approved a plan, `pla
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
 approval's `approver` is `null`, and a client takes that and an absent `rule` alike.
 
-**Writing, reading and revoking rules** (**Proposed**,
-[#1318](https://github.com/ginsys/bronzeward/issues/1318); the commands and pages are
-[journeys §5.10](operator-experience.md#510-standing-approval-rules)):
+**Writing, reading and revoking rules** (the commands and pages are
+[journeys §5.10](operator-experience.md#510-standing-approval-rules)). Built in the CLI: the revision
+gate, `cmd/bronzewardctl/rules.go:48`; names, `cmd/bronzewardctl/rules.go:131`; the content read from a
+release, `cmd/bronzewardctl/rule_create.go:431`; the write and its repeat,
+`cmd/bronzewardctl/rule_create.go:169` and `cmd/bronzewardctl/rule_create.go:237`; the revocation,
+`cmd/bronzewardctl/rules.go:536`. **Proposed** for the web client
+([#1318](https://github.com/ginsys/bronzeward/issues/1318)):
 
 1. The rule routes need API revision 23. The command's `rule` verbs refuse a server below it, with both
    revisions named, before any request of their own; the minimum of the client as a whole does not rise
@@ -724,14 +728,14 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    `GET /principals` (4), `GET /machines/{id}/position` (6),
    `GET /import-base-revisions/{id}/document` (7) and `POST /clusters/{id}/first-keys` (8). A server
    below 10 is refused once, with both revisions named, before any command's own request
-   (`internal/client/client.go:189-191`). The one per-command gate is `apply`'s: it sends
+   (`internal/client/client.go:189-191`). There are two per-command gates. `apply` sends
    `skipStandingRules` only to a server of revision 24 or later (`cmd/bronzewardctl/apply.go`). The
-   clause covers request fields and routes: the CLI also reads response members added at revisions 13 to 18 (a
+   `rule` commands refuse a server below revision 23 (`cmd/bronzewardctl/rules.go:48`,
+   [§3.2](#32-writes), "Writing, reading and revoking rules"). The clause covers request fields and
+   routes: the CLI also reads response members added at revisions 13 to 18 (a
    machine's `role` and `formOnly`, a release's `hostname`), which a server below them omits, and it
    shows nothing for an absent member (`cmd/bronzewardctl/hostname_lines.go:33-35`,
-   `cmd/bronzewardctl/reads.go:281`, `cmd/bronzewardctl/reads.go:342`).) **Proposed:** the CLI's
-   `rule` commands are a second per-command gate, on revision 23 ([§3.2](#32-writes), "Writing, reading
-   and revoking rules").
+   `cmd/bronzewardctl/reads.go:281`, `cmd/bronzewardctl/reads.go:342`).)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)

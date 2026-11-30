@@ -262,6 +262,26 @@ var cmdTable = []cmdEntry{
 	{path: "approval show", line: "show an approval", synopsis: "approval show <approval>", roles: "any"},
 	{path: "approval revoke", line: "revoke an approval", synopsis: "approval revoke <approval> --reason <text>", roles: "approver or recovery-admin",
 		notes: "a revocation ends an uncommitted approval and undoes no commitment; an attempt already recorded is not stopped."},
+	{path: "rule", line: "standing approval rules: what may be approved with no person looking"},
+	{path: "rule list", line: "list the standing approval rules", synopsis: "rule list [--cluster <cluster>] [--state active|expired|revoked|earlier-epoch]",
+		roles: "any",
+		notes: "--cluster is a cluster's name or ID. One page unless --all. Needs API revision 23 or later."},
+	{path: "rule show", line: "show a standing approval rule", synopsis: "rule show <rule>", roles: "any",
+		notes: "<rule> is a rule's ID (rul_...), which rule list prints. Needs API revision 23 or later."},
+	{path: "rule create", line: "write a standing approval rule", roles: "approver", person: true,
+		synopsis: "rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)\n" +
+			"                 (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)\n" +
+			"                 [--release <release>] [--expires-in <d>] --reason <text>",
+		notes: "--cluster and --machine are names or IDs; a rule names machines that read worker only.\n" +
+			"--composed-by takes everything the release composes for those machines, profile pins included; all is every machine the\n" +
+			"rule is for. --profile and --fragment take the name the release composes for the chosen machines, or a revision's ID;\n" +
+			"--profile adds no pins. The release is the cluster's newest unless --release. --expires-in is 168h unless given, at most\n" +
+			"720h. Prints the content and what the rule will approve on standard error, then asks Write it? [y/N] and writes only on\n" +
+			"y or yes. There is no --yes, and --no-input refuses. A repeat of an unknown outcome gives everything by identifier, as\n" +
+			"printed. Needs API revision 23 or later; at 23 no rule approves a plan yet."},
+	{path: "rule revoke", line: "revoke a standing approval rule", synopsis: "rule revoke <rule> --reason <text>", roles: "approver", person: true,
+		notes: "shows the rule and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or yes. There\n" +
+			"is no --yes, and --no-input refuses. A rule that already has an end is not revoked again. Needs API revision 23 or later."},
 
 	{path: "operation", line: "operations: what a plan did"},
 	{path: "operation list", line: "list the operations", synopsis: "operation list [--plan <id>] [--machine <machine>] [--cluster <cluster>] [--state <s>] [--kind <k>]", roles: "any",

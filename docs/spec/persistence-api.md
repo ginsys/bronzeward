@@ -4125,7 +4125,8 @@ mechanism: the token column, the tool and the route check; the five inventory ro
 permission, API revision 21; the two key permissions on the first-key supply and the talos-access read, API
 revision 22; the token renewal). The standing approval rules are built too: the record, its routes and
 its ends (§10.3.3, API revision 23) and the approval of a plan by rule with its worker restriction (API
-revision 24); no command or page writes, lists or revokes a rule. Every other item is decided and not built. The route table of §9.2 and the
+revision 24); `bronzewardctl rule` writes, lists and revokes a rule, and no web page does. Every other
+item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
@@ -4300,8 +4301,10 @@ permissions.
 record, its three routes, its states, its recorded end, a lost role included,
 and the locks of writing, revoking and the lost role. **Since API revision 24 a
 rule approves plans:** matching at plan creation, the approval by rule, what an
-end reaches among plans and the worker restriction. No command or page writes,
-lists or revokes a rule. Owner decision of
+end reaches among plans and the worker restriction. `bronzewardctl rule`
+writes, lists and revokes a rule
+([operator experience §5.10](operator-experience.md#510-standing-approval-rules)); no web page does.
+Owner decision of
 29 November 2026, 13:59 CET, on
 [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225):
 twelve proposals for the points the earlier decisions left open, accepted as
