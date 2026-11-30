@@ -57,6 +57,8 @@ export const usePrincipal = () => useContext(Shell).principal ?? null;
 export const rolesLine = (roles: readonly string[]) => `Roles: ${roles.length > 0 ? roles.map(safeWord).join(", ") : "none"}`;
 // The offline banner shows: no action sends anything (journeys §8 Offline row).
 export const useOffline = () => useContext(Shell).offline;
+// The page is held for the sign-in over unsaved text (§9.3 item 1).
+export const useSignInHeld = () => useContext(Shell).due === true;
 
 export const KEPT_PAGE = "The epoch changed: copy your text, then open the page again";
 export const SIGN_IN_DUE_GATE = "The sign-in has to be renewed: copy your text, then sign in again";

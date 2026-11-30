@@ -11,7 +11,7 @@ import { type Load, Ref, short, useReads, useSettled } from "./list.tsx";
 import { markSent, MarksPanel, markSpec } from "./marks.tsx";
 import { useParsedDocument } from "./parsed-document.ts";
 import { importPath } from "./router.ts";
-import { Action, useFocusOn } from "./shell.tsx";
+import { Action, useFocusOn, useSignInHeld } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { importedConfiguration } from "./titles.ts";
 import { useMachineText } from "./titles.tsx";
@@ -306,7 +306,12 @@ export function Claim(p: { b: Ingestion; again: () => void; now: number }) {
 // The marks are one write of the claim, not of the review: a done send moves the claim out of `paused`,
 // which closes the review, and the send's notice stays (an unknown outcome is never hidden by that).
 function ClaimSection({ b, again, now }: { b: Ingestion; again: () => void; now: number }) {
-  const o = offers(b, now);
+  // §9.3 item 1: held for the sign-in, the page drops no editor by its own clock either. The offer
+  // stays as it stood before the hold, so the open review and its typed marks stay past the expiry.
+  const held = useSignInHeld();
+  const offeredAt = useRef(now);
+  if (!held) offeredAt.current = now;
+  const o = offers(b, held ? offeredAt.current : now);
   const watching = watchesExpiry(b, now);
   const { expiresAt } = b;
   useEffect(() => (watching ? watchExpiry(expiresAt, again) : undefined), [watching, expiresAt, again]);
