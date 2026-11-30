@@ -244,3 +244,6 @@ td.action button { margin: 0; }
   .config-fields dl > div { grid-template-columns: minmax(0, 1fr); }
   .config-fields dd.help { grid-column: 1; }
 }
+/* A standing rule's expiry (wireframe W12, ginsys/bronzeward#1318): one line of words around a narrow number field. */
+.expiry-row label { display: inline; }
+.expiry-row input { display: inline-block; width: 5rem; margin: 0 var(--s1); }

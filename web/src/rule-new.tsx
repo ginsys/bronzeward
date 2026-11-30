@@ -234,7 +234,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
         )}
       </Panel>
       <Panel title="4. Expiry and reason" label="Expiry and reason">
-        <p>
+        <p className="expiry-row">
           <label>Ends <input name="days" inputMode="numeric" autoComplete="off" size={3} value={days} onChange={(e) => setDays(e.target.value)} disabled={busy} /> days (1 to 30) after it is recorded</label>
           {until !== undefined && `: about ${utcMinute(until)}`}
         </p>
