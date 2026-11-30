@@ -9,8 +9,8 @@ var shape = regexp.MustCompile(`^[a-z]+_[a-z2-7]{26}$`)
 
 func TestAllIsACopy(t *testing.T) {
 	a := All()
-	if len(a) != 25 {
-		t.Fatalf("All() has %d prefixes, want 25 (persistence-api.md §2)", len(a))
+	if len(a) != 26 {
+		t.Fatalf("All() has %d prefixes, want 26 (persistence-api.md §2)", len(a))
 	}
 	a[0] = "zzz"
 	if _, err := Parse(New(Cluster)); err != nil {

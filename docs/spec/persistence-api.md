@@ -184,7 +184,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `dep` | monitored dependency ([dependency monitor §2](dependency-monitor.md#2-what-is-monitored)) | `dal` | dependency alert |
 | `ep` | recovery epoch | `act` | act record |
 | `req` | API request | `rul` | standing approval rule (§10.3.3) |
-| `grt` | stored grant (§10.6; decided, not built) | | |
+| `grt` | stored grant (§10.6) | | |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
