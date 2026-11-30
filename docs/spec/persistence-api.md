@@ -1289,8 +1289,10 @@ there.
   recreates every database (§11 rule 6), so no cluster keyed before the change
   survives it. **Nothing is designed for such clusters**, no state on the
   cluster and no refusal of their own, and the 09:14 sentence is narrowed to
-  that reading. *Derived:* a cluster in use before the change is recorded and
-  keyed again in the recreated database, and no secret is migrated into it.
+  that reading. *Derived:* this holds where the change is built before the
+  first release, and nothing here covers a later build. A cluster in use before
+  the change is recorded and keyed again in the recreated database, and no
+  secret is migrated into it.
   **Not designed:** the set's provider path, shape and parts; whether each of
   the three first keys yields the whole set, which the options put to the owner
   state from Talos documentation and no test here has shown; and any check of a
@@ -4766,9 +4768,12 @@ including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
 **Nothing in this section is built.** §9.2, §10 (its opening paragraph, by
-which a human's row stores no roles), §10.1, §10.3 and §15 items 11 and 12
-describe what the server does today, and the change that builds this section
-changes them in the same change. Item 11 then counts stored grants among what
+which a human's row stores no roles), §10.1, §10.3, §12.2 and §15 items 11 and
+12 describe what the server does today, and the change that builds this section
+changes them in the same change. §12.2's statement that the command-line tool
+handles automation tokens only gives way to the grant subcommand below, and its
+"nothing is then recorded in the restored epoch" speaks only of the process
+under the recovery-start flag (below). Item 11 then counts stored grants among what
 carries the epoch, and item 12's "no route … grants roles" gives way to the
 grant routes, which grant roles to humans only, so that no automation
 principal holds `warden` or `admin`. Everything below is *derived*, except
@@ -4957,10 +4962,14 @@ therefore does not come back through a restore and entry.
   included, can make the entry. That is all it can do: the entry closes every
   scope's gate and moves the grant to an earlier epoch. Only `deniedSubjects`
   keeps such a person out.
-- **After entry** an `admin` comes from the mapping or from the tool above,
-  which writes a grant of the new epoch, so a deployment on stored grants alone
-  can account for its scopes and leave recovery mode. A grant the tool wrote
-  before entry ends at entry like any other.
+- **The subcommand above may run before entry.** It writes to the database
+  itself, not through the process §12.2 holds back, so its grant and act are
+  recorded in the restored epoch. It is the way to make the entry where neither
+  the mapping nor a restored grant gives `admin`. The entry ends that grant
+  like any other.
+- **After entry** an `admin` comes from the mapping or from the subcommand,
+  run again, which writes a grant of the new epoch, so a deployment on stored
+  grants alone can account for its scopes and leave recovery mode.
 - In recovery mode a revocation is accepted as every act that only removes
   authority is, and writing a grant is accepted installation-wide: it changes
   nothing on a machine, and scopes are accounted for by people who hold roles
