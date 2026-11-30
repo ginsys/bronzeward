@@ -94,12 +94,54 @@ export const NO_ASSIST = { autoComplete: "off", spellCheck: false, autoCorrect: 
 
 // The editors holding text not saved, each by what it edits (#339): never stored, only guarded.
 export const unsaved = new Set<string>();
+// Told when an editor starts or stops holding unsaved text, for the notice that names them.
+const textListeners = new Set<() => void>();
+const textChanged = () => {
+  for (const f of textListeners) f();
+};
+const onText = (f: () => void) => {
+  textListeners.add(f);
+  return () => void textListeners.delete(f);
+};
+const named = () => [...unsaved].join(" and ");
 export function useUnsaved(what: string, dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
     unsaved.add(what);
-    return () => void unsaved.delete(what);
+    textChanged();
+    return () => {
+      unsaved.delete(what);
+      textChanged();
+    };
   }, [what, dirty]);
+}
+
+// §9.3 item 1: a renewal's redirect that is due while an editor holds unsaved text is held, so it
+// never meets the leave dialog: nothing of a sign-in is begun, and the page shows its own notice.
+export function renewalRedirect(hold: () => void, go: () => Promise<unknown>): Promise<unknown> {
+  if (unsaved.size === 0) return go();
+  hold();
+  return Promise.resolve();
+}
+
+// A sign-in redirect that is due and held for the operator's press (§9.3 item 1). `quiet`: unsaved
+// text was held with it, so the page sends nothing until it leaves.
+export interface SignInDue {
+  quiet: boolean;
+  signIn: () => void;
+}
+
+// The page's own words in place of the browser's leave dialog, which can carry none of them.
+export function SignInDueNotice({ due }: { due: SignInDue }) {
+  const names = useSyncExternalStore(onText, named, named);
+  return (
+    <>
+      <Status testid="sign-in-due" role="alert">
+        Your sign-in has to be renewed. Sign in again to continue.{names !== "" && ` Unsaved text in ${names} is lost when you do: copy it first.`}{due.quiet && " Until then this page sends nothing."}
+      </Status>
+      <p><button type="button" onClick={due.signIn}>Sign in again</button></p>
+    </>
+  );
 }
 
 // The in-app router's guard: a move to another page while a write is pending or unknown, or while
@@ -124,11 +166,17 @@ export function signingOut(): boolean {
 
 // A reload or a tab close drops every pending write and unsaved text, so it is guarded by the
 // browser's own dialog. A notice's own [Show current state] exempts the writes for one unload only:
-// if the operator stops the navigation, the next reload or close asks again. Unsaved text still asks.
+// if the operator stops the navigation, the next reload or close asks again. Unsaved text still asks,
+// except on the one unload of the operator's [Sign in again] press, whose notice said it is lost
+// (§9.3 item 1).
 export function guardsUnload(writes: Writes): boolean {
   const exempt = writes.unloading;
+  const redirect = writes.redirecting;
   writes.unloading = false;
-  return (writes.open.length > 0 && !exempt) || unsaved.size > 0;
+  writes.redirecting = undefined;
+  const asks = (writes.open.length > 0 && !exempt) || (unsaved.size > 0 && redirect?.pressed !== true);
+  if (asks) redirect?.asked();
+  return asks;
 }
 export function useUnloadGuard(writes: Writes): void {
   useEffect(() => {

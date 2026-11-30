@@ -73,6 +73,9 @@ export interface View {
 
 export interface ClientOptions {
   token?: () => string | undefined;
+  // True while the page holds a due sign-in redirect over unsaved text (§9.3 item 1): nothing is
+  // sent, so no refusal can end the page. Read at each send; the sign-in has not ended.
+  paused?: () => boolean;
   // Renewal (§9.5); a 401 is repeated once when it resolves true.
   renew?: () => Promise<boolean>;
   // 403 identity-revoked: clear the credential the client keeps (§8.2), never sign in by itself.
@@ -372,7 +375,7 @@ export class Client {
   private async send(path: string, method = "GET", extra: Record<string, string> = {}, body?: string, within?: AbortSignal, bounded = true): Promise<Response | undefined | typeof NOT_SENT> {
     const headers: Record<string, string> = { Accept: "application/json", ...extra };
     const token = this.opts.token?.();
-    if (this.ended || (this.opts.token !== undefined && token === undefined)) return NOT_SENT;
+    if (this.ended || this.opts.paused?.() === true || (this.opts.token !== undefined && token === undefined)) return NOT_SENT;
     if (token !== undefined) headers["Authorization"] = `Bearer ${token}`;
     const bound = new AbortController();
     const onWithin = () => bound.abort();

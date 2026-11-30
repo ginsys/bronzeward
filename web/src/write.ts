@@ -58,6 +58,7 @@ export type Outcome =
 // Each `why` is a clause the notice and the forms show after "Not saved:" or the state's text.
 export const SIGN_IN_CHANGED = "your sign-in changed";
 export const EPOCH_CHANGED_ASIDE = "the installation's epoch changed";
+export const SIGN_IN_DUE_ASIDE = "your sign-in has to be renewed";
 export const NO_EPOCH = "the read of the installation's epoch got no answer that names one";
 export const SIGN_IN_REFUSED = "the server no longer accepts your sign-in";
 export const SHELL_GONE = "the page that sent it ended";
@@ -137,6 +138,10 @@ export class Writes {
   // The page is being left by a notice's own [Show current state]: the next unload guard does not
   // ask, and clears it.
   unloading = false;
+  // The page is leaving by a sign-in redirect (§9.3 item 1): the next unload guard reads this and
+  // clears it. `pressed`: by [Sign in again], whose unload drops unsaved text unasked; open writes
+  // still ask. `asked` is told when the guard asks all the same.
+  redirecting: { pressed: boolean; asked: () => void } | undefined;
   // The shell's handling of a credential refusal, bound while it is shown. A write's answer reaches
   // it after the write's own outcome is settled, so the write's notice survives the page's change.
   onEnded: ((e: Ending) => void) | undefined;

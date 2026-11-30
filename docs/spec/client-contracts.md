@@ -1966,6 +1966,39 @@ not claims about client code.
    holds no backslash or control character, is never a full URL and is never the callback or
    signed-out page; any other is replaced by `/` (decision B2 of
    [#255](https://github.com/ginsys/bronzeward/issues/255)).
+
+   **A renewal's redirect is never started over unsaved text** (the owner's decision of 2026-11-30
+   on [#1247](https://github.com/ginsys/bronzeward/issues/1247)). The leave dialog of a reload or
+   a tab close cannot carry a page's words, so it cannot say that the sign-in is the reason. When
+   the redirect of item 3 is due while an editor holds unsaved text, the page begins no sign-in: it
+   stores no entry and posts no `redirecting`. It shows its own notice in the header: "Your sign-in
+   has to be renewed. Sign in again to continue. Unsaved text in <editors> is lost when you do:
+   copy it first. Until then this page sends nothing.", with a [Sign in again] button.
+   - Until it leaves, the page **sends nothing**: its actions are disabled with the reason, no read,
+     watch, write or write repeat goes out, answers still to come are discarded, and every open
+     write is set aside before its next repeat. The reason: the access token expires at most 60 s
+     later, a request after that is refused, and a refused page ends with its text
+     ([§8.6](#86-event-resumption) item 6, [§9.6](#96-failure-cases)). With no request there is no
+     refusal, and that rule stays as it is. `identity-revoked` on an answer already on its way,
+     another account and a sign-out still end the page. A newer pair from another tab ends the
+     hold: the notice goes and the page reads again.
+   - The press makes the redirect. For that one unload, unsaved text asks nothing, since the notice
+     said it is lost. A pending or unknown write still raises the leave dialog.
+   - Opening another page asks about the unsaved text as always. Once the operator accepts and no
+     unsaved text is left, the held redirect goes.
+   - **A redirect the leave dialog stopped.** No browser event says that the operator stayed, and a
+     timer would delete the entry under a slow redirect that was accepted. So when the guard asked
+     on a sign-in redirect, the first `pointerdown` or `keydown` that reaches the page removes the
+     pending entry; a signed-in page then shows the notice, which is its way to try again, since
+     such a renewal schedules nothing more. With no unsaved text the page goes on sending as before.
+   - Limits. An input made in the old page while an accepted redirect is still loading removes the
+     entry too: the callback then says that no sign-in was in progress in this tab and offers the
+     sign-in, and nothing is lost. A cancelled page that gets no input keeps the entry, which holds
+     no token, until the next sign-in replaces it. The hold covers only the tab that renews:
+     another tab with unsaved text gets no notice, and while the holding tab keeps the renewer lock
+     such a tab gets no new pair, so a request it sends after its token expired ends it with its
+     text, as any refusal does. A `401`, or another account, while no redirect is held also drops
+     unsaved text.
 2. Access and refresh tokens are held in memory only, in a module the rest of the page cannot
    enumerate. They are never written to `localStorage`, `sessionStorage`, IndexedDB, the Cache
    API, a cookie or a service worker.

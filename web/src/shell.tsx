@@ -4,7 +4,7 @@
 // recovery banner, start mode and epoch-change notice of §8.5.
 
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useId, useReducer, useRef, useState } from "react";
-import { leaving, signingOut, unsaved, WriteNotices } from "./forms.tsx";
+import { leaving, type SignInDue, SignInDueNotice, signingOut, unsaved, WriteNotices } from "./forms.tsx";
 import { type Load, ReadsProvider } from "./list.tsx";
 import { Entered, PreEntry, type Recovery, RecoveryBanner, RecoveryRead, type StartMode, startModeOf, startRefusal } from "./recovery.tsx";
 import { Client, type ClientOptions, EPOCH_CHANGED, type Problem, type ReadResult } from "./request.ts";
@@ -43,7 +43,7 @@ export const deprecated = (route: string) => `The server marks ${route} as depre
 // What an action needs to know: the roles GET /identity served, whether the page is offline, and
 // whether it is a page kept across an epoch change (keepsPage), and the recovery console's: the
 // start mode the last answer showed and whether recovery mode is on.
-const Shell = createContext<{ roles: readonly Role[]; offline: boolean; principal?: string | null; kept?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
+const Shell = createContext<{ roles: readonly Role[]; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
 export const ShellContext = Shell.Provider;
 export const useRecoveryState = () => {
   const { mode = "unknown", recoveryMode = false } = useContext(Shell);
@@ -59,13 +59,19 @@ export const rolesLine = (roles: readonly string[]) => `Roles: ${roles.length > 
 export const useOffline = () => useContext(Shell).offline;
 
 export const KEPT_PAGE = "The epoch changed: copy your text, then open the page again";
+export const SIGN_IN_DUE_GATE = "The sign-in has to be renewed: copy your text, then sign in again";
+
+// §9.3 item 1: a page held for the sign-in sends nothing until the operator opens another page.
+// With no unsaved text left by then, the held redirect goes. `heldAt` is the view held, if any.
+export const releasedByMove = (heldAt: string | undefined, view: string, editors: number): boolean => heldAt !== undefined && heldAt !== view && editors === 0;
 
 // An action the roles do not allow is disabled with its reason; the server's refusal stays
 // authoritative (journeys §7), so `needs` only names what the route accepts. A page kept across an
-// epoch change sends nothing (ginsys/bronzeward#517 H10).
+// epoch change sends nothing (ginsys/bronzeward#517 H10), nor does one held for the sign-in
+// (§9.3 item 1).
 export function useGate(needs: readonly Role[]): string | undefined {
-  const { roles, offline, kept = false } = useContext(Shell);
-  return offline ? "Offline" : kept ? KEPT_PAGE : needs.some((r) => roles.includes(r)) ? undefined : `Needs ${needs.join(" or ")}`;
+  const { roles, offline, kept = false, due = false } = useContext(Shell);
+  return offline ? "Offline" : kept ? KEPT_PAGE : due ? SIGN_IN_DUE_GATE : needs.some((r) => roles.includes(r)) ? undefined : `Needs ${needs.join(" or ")}`;
 }
 // How an action is drawn (the console layout design §2.3): primary is Oat's filled button and the page's one; secondary is the
 // outline; destructive is the outline in the danger colour. The variant changes the look only: the gate is the same for all three.
@@ -149,7 +155,9 @@ export function identityMain(identity: Reading<Identity>, sub: string, page: Rea
 export const heldPage = (sub: string, page: ReactNode): ReactNode => <Kept failed={undefined} sub={sub}>{page}</Kept>;
 
 export interface SignedInProps {
-  auth: Pick<ClientOptions, "token" | "renew" | "onRevoked">;
+  auth: Pick<ClientOptions, "token" | "paused" | "renew" | "onRevoked">;
+  // The sign-in redirect the page holds for the operator's press, while one is due (§9.3 item 1).
+  due?: SignInDue | undefined;
   // The token's principal, for discarding another sign-in's answers, and its subject for texts.
   principal: string;
   sub: string;
@@ -365,7 +373,7 @@ const mendable = (r: Load<unknown>) => r.kind === "loading" || r.kind === "trans
 export const keepsPage = (kept: boolean, server: Load<Server>, identity: Load<Identity>) =>
   kept && (server.kind === "ok" ? server.data.apiRevision >= MIN_API_REVISION && identity.kind !== "ok" && mendable(identity) : mendable(server));
 
-export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, onDeprecation, signOut, readName, writes, notices = [] }: SignedInProps & { notices?: readonly string[] }) {
+export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, onDeprecation, signOut, readName, writes, due, notices = [] }: SignedInProps & { notices?: readonly string[] }) {
   const [name, setName] = useState<string>();
   useEffect(() => {
     let live = true;
@@ -511,6 +519,20 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
     };
   }, []);
 
+  // §9.3 item 1: when the page is held for the sign-in, the answers still to come are dropped, so
+  // none can end it; released while it stays, it reads again.
+  const quiet = due?.quiet === true;
+  const heldAt = useRef<string>(undefined);
+  useEffect(() => {
+    if (quiet) reads.invalidate(true);
+    return () => void (quiet && setAgain((n) => n + 1));
+  }, [reads, quiet]);
+  useEffect(() => {
+    if (!quiet) return void (heldAt.current = undefined);
+    heldAt.current ??= viewKey;
+    if (releasedByMove(heldAt.current, viewKey, unsaved.size)) due?.signIn();
+  }, [quiet, viewKey, due]);
+
   const holding = keepsPage(kept, server, identity.load);
   // Once another page opens, the kept one is gone: going back to it opens it again.
   useEffect(() => {
@@ -529,7 +551,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
 
   const id = identity.load.kind === "ok" ? identity.load.data : undefined;
   return (
-    <ShellContext value={{ roles: id?.roles ?? [], offline: offline !== undefined, principal: id?.principal ?? null, kept, mode, recoveryMode }}>
+    <ShellContext value={{ roles: id?.roles ?? [], offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
       <StatusPage>
       <a className="skip" href="#main">Skip to the page</a>
       <div className={id !== undefined ? "shell with-nav" : "shell"}>
@@ -547,6 +569,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
         <Entered />
         {epochs > 0 && <Status testid="epoch-changed">{EPOCH_CHANGED}.</Status>}
         <Deprecations routes={notices} />
+        {due !== undefined && <SignInDueNotice due={due} />}
         <WriteNotices go={show} />
         {offline !== undefined && <Offline since={offline} readAt={reads.readAt} />}
       </header>
