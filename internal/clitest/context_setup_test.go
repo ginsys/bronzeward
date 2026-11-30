@@ -77,7 +77,8 @@ func TestContextAddStoresScopesAndNeedsAnAudience(t *testing.T) {
 		t.Errorf("--from a file with no scopes kept %v, want %v", got, base)
 	}
 	serve(`{"issuer":"https://idp.example.invalid","cliClientId":"BWSYNTH-cli","webClientId":"BWSYNTH-web"}`)
-	f.want(f.ctl(nil, "", "context", "add", "noaud", "--from", in.URL, "--certificate-authority", in.ca), 1, "the file names no audience")
+	f.want(f.ctl(nil, "", "context", "add", "noaud", "--from", in.URL, "--certificate-authority", in.ca), 1, "the file names no audience",
+		"give --server, --issuer, --client-id and --audience by hand instead of --from")
 }
 
 // TestMinimumRevisionIsTheHighestRouteTheCLICalls: the CLI declares the highest revision of any

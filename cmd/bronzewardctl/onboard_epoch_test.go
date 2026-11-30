@@ -136,7 +136,7 @@ func TestRunEpochBindsOnlyAWriteWithNoBindOfItsOwn(t *testing.T) {
 	}
 	say := func(*client.Client, *client.Response) ([]string, error) { return nil, nil }
 	pinned := func() *env {
-		return &env{output: "table", out: io.Discard, err: io.Discard, runEpoch: &runPin{began: "ep_OB-0", now: "ep_OB-0"}}
+		return &env{output: "table", out: io.Discard, err: io.Discard, runEpoch: &runPin{began: "ep_OB-0"}}
 	}
 	t.Run("a write with no bind is bound to the run's epoch and not sent", func(t *testing.T) {
 		e := newOnboard(t)
