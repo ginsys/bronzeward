@@ -145,7 +145,13 @@ accepts: it has no string, formatting or serialization method that yields the
 bytes, and it can be passed only to the parser inside the ingestion package.
 Every ordinary persistence function accepts only a **sanitized** value, and the
 sanitized type is constructed only inside the ingestion package, by an
-unexported constructor, from extraction or from the staging resume path (§3).
+unexported constructor, along three paths: extraction, the staging resume path
+(§3), and a rebuild from text by `ingest.Stored`. The third checks the form of
+the stream and its declarations only; it cannot run the guard. It has two
+callers, and neither takes request input. Publication rebuilds a source
+revision from its stored text, which passed the guard when it was ingested. The
+compiler builds its own hostname patch (§6.1) from the machine's recorded name,
+checked against the name grammar; the patch holds no reference.
 The zero value is refused by every persistence function. This is E1's
 structural argument moved from a call-site test into the compiler, and started
 at the reader instead of after parsing
@@ -452,15 +458,15 @@ pipeline at §2.3 step 3 on the staged document.
 | Mode | Where the change lives | Recovery owner | Use |
 | --- | --- | --- | --- |
 | Protected transient | the ingesting process's memory only; the claim row carries no payload | none | default, for every ingestion that does not pause across the lifetime of its process |
-| Encrypted staging | the claim row carries the change as one envelope (document, references and any baseline ciphertext with its two digests, §2.3) encrypted under a staging key | a second ingestion principal (§3.4) | only an ingestion whose review must survive its process |
+| Encrypted staging | the claim row carries the change as one envelope (document, references and any baseline ciphertext with its two digests, §2.3) encrypted under a staging key | an ingestion principal, by takeover under a new owner generation (§3.4) | only an ingestion whose review must survive its process |
 
 The difference is a recovery owner, not secrecy: both keep plaintext out of
 ordinary persistence (E1 §6). Transient staging has no recovery owner by
 construction; the only correct answer to its interruption is to abandon the
-claim and ingest again. Encrypted staging recovers through a second principal
-at the price of a total provider dependency at recovery: with the provider
-unreachable, E1's recovery failed and its claim stayed `held` (E1 4.2, §6, §8
-item 3). Under this contract the takeover's conditional `UPDATE` precedes the
+claim and ingest again. Encrypted staging recovers through a takeover by an
+ingestion principal at the price of a total provider dependency at recovery:
+with the provider unreachable, E1's recovery failed and its claim stayed `held`
+(E1 4.2, §6, §8 item 3). Under this contract the takeover's conditional `UPDATE` precedes the
 decryption, so the same failure leaves the claim `resumed` under the taker
 (§3.4). Transient staging by default and encrypted staging only where a review
 must survive its process follow E1's recommendation **(choice §16.5)**.
@@ -494,7 +500,7 @@ is shorter than the lease and the lease shorter than the absolute expiry.
 | --- | --- |
 | `held` | Owned by the ingestion that created it, or by the run an operator's mark or continuation started on a paused claim (§3.6). |
 | `paused` | Staged and awaiting the operator's review: no process owns it, and it holds its payload (encrypted staging with review requested only, §3.6). |
-| `resumed` | Taken over by another ingestion principal (encrypted staging only). |
+| `resumed` | Taken over under a new owner generation by an ingestion principal, the lapsed owner's own server included (encrypted staging only). |
 | `released` | The draft transaction committed. The payload is cleared to `NULL`; the row stays (E1 §6). |
 | `abandoned` | Terminal without a draft: a refused input, absolute expiry, a lapsed transient claim, a takeover with nothing to decrypt, an operator's abandonment or recovery-mode entry (§3.5). The payload is cleared. |
 
@@ -515,8 +521,8 @@ write recorded a stale attempt in its control row 018
 
 Only the current owner at the current owner generation may extend a lease, and
 only while the lease and the absolute expiry are both still in the future
-**(choice §16.7)**. A lapsed lease is never revived by its old owner; after the
-lapse only a takeover (§3.4) or abandonment can change the claim, and for a
+**(choice §16.7)**. A lapsed lease is never revived under the generation that
+let it lapse; after the lapse only a takeover (§3.4) or abandonment can change the claim, and for a
 `paused` claim, whose lease the pause ends, an operator's mark or continuation
 instead of a takeover (§3.6). E1's
 prototype extended any live `held` claim for any caller and left the question
@@ -2274,7 +2280,8 @@ check.
    conditional on the owner and its generation, a takeover on its own
    conditions (§3.4) and a mark or continuation on the generation it read
    (§3.2); the sweep (§3.5) and an operator's abandonment take no generation and
-   only end a claim. No transition revives a lapsed lease for its old owner.
+   only end a claim. No transition revives a lapsed lease under the generation
+   that let it lapse.
 8. **No unkeyed secret digest is persisted.** The only unkeyed digests over
    plaintext are the whole-configuration digests of §4.1; an artifact's
    ciphertext digest (§11) is over ciphertext.
