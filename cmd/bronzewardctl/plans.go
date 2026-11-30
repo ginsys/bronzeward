@@ -413,7 +413,11 @@ func (e *env) planView(c *client.Client, p *apitypes.PlanBody) []string {
 	switch d := ev.Diff; {
 	case d == nil:
 	case d.Withheld:
-		lines = append(lines, sf("  Diff\tDiff withheld: the change cannot be shown (%s -> %s)", e.ref("release", d.From), e.ref("release", d.To)))
+		why := "the change cannot be shown"
+		if d.Hidden != nil && *d.Hidden {
+			why = client.HiddenCopy
+		}
+		lines = append(lines, sf("  Diff\tDiff withheld: %s (%s -> %s)", why, e.ref("release", d.From), e.ref("release", d.To)))
 	case d.Unified == "":
 		lines = append(lines, sf("  Diff\tNo differences in the redacted configurations (%s -> %s)", e.ref("release", d.From), e.ref("release", d.To)))
 		if d.FromFormOnly {

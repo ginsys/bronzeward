@@ -17,8 +17,9 @@ import (
 
 // MinRevision is the lowest API revision this client works with, raised in the change that adds a
 // call to a later one (client-contracts.md §7 items 1 and 3). The role ladder changed the role
-// values in place at revision 25 (persistence-api.md §10.3.4, choice §17.66).
-const MinRevision = 25
+// values in place at revision 25 (persistence-api.md §10.3.4, choice §17.66), and revision 26 added
+// the hide of a stored copy, which import-base hide calls (§3.2.1).
+const MinRevision = 26
 
 const problemPrefix = "urn:bronzeward:problem:"
 

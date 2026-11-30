@@ -86,7 +86,7 @@ func TestMachineAddName(t *testing.T) {
 		{"without one", `{"id":"mch_new","name":null,"cluster":"cl_c","talosEndpoint":"10.0.0.5:50000"}`,
 			"Machine mch_new recorded in cluster cl_c (lab-a). Endpoint 10.0.0.5:50000.", base, `"name"`, false},
 	} {
-		setServerFacts(t, 25, nil)
+		setServerFacts(t, 26, nil)
 		resetPosted()
 		recoveryServer(t, map[string]string{
 			"GET /api/v1/recovery":      `{"epoch":"ep_BWSYNTH-1","recoveryMode":false}`,
@@ -125,7 +125,7 @@ func TestMachineRename(t *testing.T) {
 			1, "", "name must be 1 to 63 characters of lowercase a-z, digits and the hyphen"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			setServerFacts(t, 25, nil)
+			setServerFacts(t, 26, nil)
 			resetPosted()
 			// An answer that starts with a status is a refusal the fake sends as such; any other is the 201 body.
 			answers := map[string]string{}
@@ -172,7 +172,7 @@ func TestRenameSaysWhenTheNameReachesTheMachine(t *testing.T) {
 	if !slices.Equal(renameReaches, want) {
 		t.Errorf("renameReaches = %q; want item 6's quotations %q", renameReaches, want)
 	}
-	setServerFacts(t, 25, nil)
+	setServerFacts(t, 26, nil)
 	resetPosted()
 	answer := `{"machine":"mch_a","revision":7,"previousName":"web-1","name":"web-2","changedBy":"idn_BWSYNTH","role":"author","act":"act_BWSYNTH","epoch":"ep_BWSYNTH-1","at":"2026-11-20T09:00:00Z"}`
 	recoveryServer(t, map[string]string{}, answer)

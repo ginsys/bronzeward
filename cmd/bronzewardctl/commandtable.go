@@ -223,6 +223,11 @@ var cmdTable = []cmdEntry{
 		notes: "any author may read it for an import read from a node; for a file import only the author who made it and continued its\n" +
 			"review. Only on a terminal, in the same pager as import review; no marks prompt."},
 
+	{path: "import-base hide", line: "hide the stored copy of an import base", synopsis: "import-base hide <import base revision> --reason <text>",
+		roles: "warden", person: true,
+		notes: "for a stored copy in which a secret value was found: only a warden or an admin reads it afterwards, and the releases and\n" +
+			"plan diffs compiled from it. The value stays stored: rotate it. The reason must never hold the value. Nothing removes a hide."},
+
 	{path: "publish", line: "publish a draft as a release", synopsis: "publish <draft> [--no-wait]", roles: "publisher", ifMatch: true,
 		notes: "sends the draft's kept ETag or --if-match, waits for the publication and names the release and each machine's plan create\n" +
 			"command. Nothing is sent to any machine."},

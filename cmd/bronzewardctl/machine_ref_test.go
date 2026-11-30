@@ -84,7 +84,7 @@ func TestMachineByName(t *testing.T) {
 			{[]string{"machine", "unfreeze", "db-1", "--reason", "r"}, "POST /api/v1/machines/mch_b/unfreezes"},
 			{[]string{"machine", "rename", "db-1", "--name", "db-2"}, "POST /api/v1/machines/mch_b/names"},
 		} {
-			setServerFacts(t, 25, nil)
+			setServerFacts(t, 26, nil)
 			seen := recoveryServer(t, refAnswers(), strings.Replace(freezeAnswer, "%s", "true", 1))
 			runDrift(t, c.args...)
 			if sentCount(seen(), c.route) != 1 {
@@ -108,7 +108,7 @@ func TestMachineByName(t *testing.T) {
 			setServerFacts(t, 24, nil)
 			seen := recoveryServer(t, refAnswers(), `{}`)
 			code, _, errOut := runDrift(t, args...)
-			if code == 0 || !strings.Contains(errOut, "needs revision 25 or later") || sentCount(seen(), "GET /api/v1/machines") != 0 {
+			if code == 0 || !strings.Contains(errOut, "needs revision 26 or later") || sentCount(seen(), "GET /api/v1/machines") != 0 {
 				t.Errorf("%v against revision 24: exit %d, stderr %q, sent %v; want the revision refusal and no read of the list", args, code, errOut, seen())
 			}
 		}
@@ -152,7 +152,7 @@ func TestWriteByNameKeepsItsLookup(t *testing.T) {
 		}
 	})
 	t.Run("the epoch moving after the lookup refuses the write", func(t *testing.T) {
-		setServerFacts(t, 25, map[string]string{"/api/v1/identity": "ep_BWSYNTH-2"})
+		setServerFacts(t, 26, map[string]string{"/api/v1/identity": "ep_BWSYNTH-2"})
 		seen := recoveryServer(t, refAnswers(), strings.Replace(freezeAnswer, "%s", "true", 1))
 		code, _, errOut := runDrift(t, "machine", "freeze", "db-1", "--reason", "r")
 		if code == 0 || !strings.Contains(errOut, "the epoch changed") || sentCount(seen(), "POST /api/v1/machines/mch_b/freezes") != 0 {
@@ -160,7 +160,7 @@ func TestWriteByNameKeepsItsLookup(t *testing.T) {
 		}
 	})
 	t.Run("the epoch moving at the cluster read, after the machine list, refuses the write", func(t *testing.T) {
-		setServerFacts(t, 25, map[string]string{"/api/v1/clusters": "ep_BWSYNTH-2"})
+		setServerFacts(t, 26, map[string]string{"/api/v1/clusters": "ep_BWSYNTH-2"})
 		seen := recoveryServer(t, refAnswers(), strings.Replace(freezeAnswer, "%s", "true", 1))
 		code, _, errOut := runDrift(t, "machine", "freeze", "db-1", "--cluster", "alpha", "--reason", "r")
 		if code == 0 || !strings.Contains(errOut, "the epoch changed") || sentCount(seen(), "POST /api/v1/machines/mch_a/freezes")+sentCount(seen(), "POST /api/v1/machines/mch_b/freezes") != 0 {
@@ -174,7 +174,7 @@ func TestWriteByNameKeepsItsLookup(t *testing.T) {
 		if code, _, errOut := runDrift(t, "machine", "show", "mch_b"); code != 0 {
 			t.Fatalf("the read that saves epoch 1: exit %d, stderr %q", code, errOut)
 		}
-		setServerFacts(t, 25, map[string]string{"/api/v1/machines": "ep_BWSYNTH-2", "/api/v1/server": "ep_BWSYNTH-3",
+		setServerFacts(t, 26, map[string]string{"/api/v1/machines": "ep_BWSYNTH-2", "/api/v1/server": "ep_BWSYNTH-3",
 			"/api/v1/identity": "ep_BWSYNTH-3", "/api/v1/recovery": "ep_BWSYNTH-3"})
 		code, _, errOut := runDrift(t, "machine", "freeze", "db-1", "--reason", "r")
 		if code == 0 || !strings.Contains(errOut, "the epoch changed") || sentCount(seen(), "POST /api/v1/machines/mch_b/freezes") != 0 {

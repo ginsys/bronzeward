@@ -26,7 +26,7 @@ commands:
   assignment   show, history, set, rm
   draft        list, show, create, discard, impact
   import       start, status, review, mark, continue, takeover, abandon
-  import-base  document
+  import-base  document, hide
   publish      publish a draft as a release
   release      list, show, review, provenance
   plan         list, show, create, cancel
@@ -1197,6 +1197,7 @@ usage: bronzewardctl [global flags] import-base <command> [arguments]
 the stored configuration an import started from
 
   import-base document        the stored document of an import base
+  import-base hide            hide the stored copy of an import base
 
 Run bronzewardctl help import-base <command> for a command's flags, notes and roles.
 ```
@@ -1212,6 +1213,23 @@ any author may read it for an import read from a node; for a file import only th
 review. Only on a terminal, in the same pager as import review; no marks prompt.
 
 Roles: author. Needs a person signed in, not an automation token.
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### import-base hide
+
+```text
+usage: bronzewardctl import-base hide <import base revision> --reason <text>
+
+hide the stored copy of an import base.
+
+for a stored copy in which a secret value was found: only a warden or an admin reads it afterwards, and the releases and
+plan diffs compiled from it. The value stays stored: rotate it. The reason must never hold the value. Nothing removes a hide.
+
+Roles: warden. Needs a person signed in, not an automation token.
+
+Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 
 Global flags and exit codes: bronzewardctl help global.
 ```
