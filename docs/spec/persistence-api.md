@@ -755,7 +755,7 @@ stood at commit `8a539a11`:
 | --- | --- | --- |
 | Stored document, `GET /import-base-revisions/{id}/document`; CLI `import-base document`; the web's imported configuration, parsed and raw | `internal/api/importbase_document.go:29`; `cmd/bronzewardctl/importbase.go:63`; `web/src/claim.tsx:214` | **yes** |
 | Release machine review, `GET /releases/{id}/machines/{m}/review`; the CLI and web review pages | `internal/api/releases.go:328`; `cmd/bronzewardctl/publish.go:226`; `web/src/review.tsx:228`, `web/src/host-waits.tsx:63` | **yes** |
-| Plan diff: `GET /plans`, `GET /plans/{id}`, `POST /plans` and its replay; the web's change evidence | `internal/api/plans.go:478`, `:506`, `:525`, `:401`; `web/src/change.tsx:8` | **yes** |
+| Plan diff: `GET /plans`, `GET /plans/{id}`, `POST /plans` and its replay; the CLI's `plan` and `apply`; the web's change evidence and apply page | `internal/api/plans.go:478`, `:506`, `:525`, `:401`; `cmd/bronzewardctl/plans.go:415`, `cmd/bronzewardctl/apply.go:286`; `web/src/change.tsx:8`, `web/src/apply.tsx:65` | **yes** |
 | Import base summary: no text and no value | `internal/api/importbase.go:29` | stays readable; gains `hidden` |
 | Review of a paused ingestion, `GET /ingestions/{id}/review`: the staged text of a run still open, not a stored copy | `internal/api/review.go:30` | no |
 | Fragment revisions, and a draft's fragment entries: text a person wrote, into which the value may have been copied | `internal/api/sources.go:59`; `internal/api/drafts.go:102` | no: the server cannot tell that a text holds the value |
@@ -777,7 +777,12 @@ nothing detects this, and the operator hides it again.
 **What the operator sees**, on the web and in the CLI, wherever a hidden answer
 is shown or refused (the build writes the words): "A warden hid this stored copy.
 The value is still stored: rotate it. To keep it out of new releases, import the
-machine again with its path marked."
+machine again with its path marked." Some clients name redaction, or a
+configuration that cannot be compared, as the cause of a `configuration: null` or
+a `withheld: true` today (`web/src/states.tsx:11`, `web/src/apply.ts:47`,
+`cmd/bronzewardctl/apply.go:287`). The build makes them say the hide where the
+answer is hidden, and a hidden diff stays `withheld: true`, so `apply` still
+leaves its plan out.
 
 The route, the `hidden` members and the `copy-hidden` rule take an API revision
 (§9.1) when built. Until then the route is in neither §9.2's table nor the
