@@ -12,6 +12,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// TestDroppedTokenRevocationBound pins the limit the client contract states for the revocation of
+// a dropped refresh token (client-contracts.md section 9.5 item 5). The sign-in cases of
+// internal/clitest show that one such limit covers its two requests, within a timing window.
+func TestDroppedTokenRevocationBound(t *testing.T) {
+	if dropBound != 10*time.Second {
+		t.Errorf("a dropped token's revocation is bounded at %s, the contract says 10 s", dropBound)
+	}
+}
+
 // TestDevicePromptIsEscaped: the device prompt shows the user code, which the identity provider
 // chose, escaped, and the prompt keeps the lines of a plain code. A verification address with a
 // control character is refused, and the refusal shows it escaped (client-contracts.md section 6

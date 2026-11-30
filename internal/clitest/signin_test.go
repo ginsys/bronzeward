@@ -401,6 +401,9 @@ func TestSignIn(t *testing.T) {
 		default:
 			t.Error("the token was not redeemed")
 		}
+		if s := f.stored(file); *s != (client.Tokens{AccessToken: fresh}) {
+			t.Error("the file does not hold the new access token alone")
+		}
 	})
 
 	// A renewal whose pair cannot be stored leaves the old one in the store, so it is not revoked.
