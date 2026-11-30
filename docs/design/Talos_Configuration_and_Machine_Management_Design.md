@@ -778,8 +778,6 @@ The product requires a proper web API independent of machine transport. UI, auto
 
 - Redacted diffs and plans in API responses; secrets never appear in normal API payloads. The one exception is the operator review of a paused ingestion: it shows a human author the staged sanitized document, which can still hold a value no one has marked yet, under `no-store` ([persistence contract §9.1](../spec/persistence-api.md#91-conventions), [compilation contract §3.6](../spec/compilation.md#36-operator-review)). The owner authorizes one stored-document read: an import base's sanitized text, shown under `no-store` to any `author` when it was read from a node (the author role may read a node's configuration), and otherwise only to the author who imported it from a configuration file they provided and then reviewed ([persistence contract choice §17.41](../spec/persistence-api.md#17-choices-for-owner-review)).
 
-**Hiding an old imported copy** (owner, 30 November 2026, 09:03 CET, typed "B: a warden hides the old copy", [hide-after-import issue](https://github.com/ginsys/bronzeward/issues/1084); decided, not built). A `warden` (§13.7, rework) may hide an old stored copy of an imported configuration in which a secret value was found. The act is audited, and after it only a `warden` or an `admin` reads that copy. The value stays stored, so it must still be rotated. Importing the machine again with the value's path marked stays the way to stop the value in new releases. It reverses part of the owner's answer of 25 November 2026 on the same issue (12:18 CET, typed "A"): no change then, a value found in a released import was handled by that new import, and the old copy stayed readable by authors. Not chosen: keeping that answer; marking the released import itself. *Derived:* hiding closes this read without altering stored revisions. Other views of old releases were not checked.
-
 This request shape is illustrative. A client creates a plan against an exact release and records an approval of it; neither request dispatches anything, and no role may request dispatch (§13.7). The controller then dispatches the approved plan (§12.7), and the client follows the operation it creates. The approval binds the immutable plan its path names; plan identifiers are never reissued, so no revision number is sent with it (§12.7).
 
 ```http
@@ -808,6 +806,8 @@ GET /api/v1/operations?plan=plan_23
 
 HTTP/1.1 200 OK
 ```
+
+**Hiding an old imported copy** (owner, 30 November 2026, 09:03 CET, typed "B: a warden hides the old copy", [hide-after-import issue](https://github.com/ginsys/bronzeward/issues/1084); decided, not built). It concerns the stored-document read of an import base named above. A `warden` (§13.7, rework) may hide an old stored copy of an imported configuration in which a secret value was found. The act is audited, and after it only a `warden` or an `admin` reads that copy. The value stays stored, so it must still be rotated. Importing the machine again with the value's path marked stays the way to stop the value in new releases. It reverses part of the owner's answer of 25 November 2026 on the same issue (12:18 CET, typed "A"): no change then, a value found in a released import was handled by that new import, and the old copy stayed readable by authors. Not chosen: keeping that answer; marking the released import itself. *Derived:* hiding closes this read without altering stored revisions. Other views of old releases were not checked.
 
 ### 11.2 API resource boundaries
 
@@ -966,8 +966,6 @@ Talos access is per cluster and provider-held: each cluster's Talos `os` CA key 
 
 **Decision** (owner, 18 November 2026, [first-key access decision](https://github.com/ginsys/bronzeward/issues/869), 17:08 CET; reverses the decision of 21 October 2026, [service-credential decision](https://github.com/ginsys/bronzeward/issues/266)): "I think we must support all "first keys": TALOSCONFIG, controlplane node configs, or even an ip + secrets.yaml. Whatever the user provides, bw gets access and saves the signing keys". Bronzeward holds each cluster's Talos `os` CA key in the provider and signs its own admin certificates, per use, short-lived and by role, for ingestion and the executor ([persistence and API §3.3](../spec/persistence-api.md#33-talos-access) and [§3.4](../spec/persistence-api.md#34-first-keys-and-the-talos-signer), the contract). A talosconfig is a way in and not a signer: onboarding with one makes one read of a control plane's machine configuration through it (it needs `os:admin`) and keeps the CA key from the answer. An author supplies and replaces a first key with no approval step, every supply and replacement recorded in the audit trail (owner decision BW-874-first-key-authority-1, 18 November 2026, 17:41 CET); automation does so too since API revision 22, holding the first-key or the key-replacement permission (§13.9). The decision of 21 October 2026, an operator-written, provider-held talosconfig with issuance deferred, is superseded; its reasoning below stays as the record of what issuance moves and does not bound.
 
-**Decided, not built** (owner, 30 November 2026, 09:14 CET, [role rework](https://github.com/ginsys/bronzeward/issues/1312)): Bronzeward stores each cluster's whole Talos secrets set when the cluster is first keyed, not the `os` CA key alone, so that it can sign a kubeconfig and a talosconfig itself (§13.8).
-
 Evidence: [signing locally](research/20261118-local-talos-signing.md) and [signing from a key read through a talosconfig](research/20261118-local-talos-signing-extract.md), measured on Talos v1.14.5 on a disposable fixture. A node accepted a certificate signed from a control plane configuration, a secrets bundle or a key read through an `os:admin` talosconfig. Not measured: other Talos versions, revocation, CA rotation, a held connection across a CA replacement.
 
 The rest of this decision, up to the paragraph on OpenBao policies, is *derived*, as in §13.7: the recorder's account of the model before the reversal, its rationale, and what issuance would need. It is not the owner's words.
@@ -996,6 +994,8 @@ OpenBao policies constrain paths and operations but do not know which database p
 These are component identities inside the controller. The application roles that humans and automation hold are §13.7's and are distinct from them: the `publisher` application role grants no provider access of its own.
 
 The [Talos OIDC credential investigation](research/20261021-talosctl-oidc.md) evaluates a separate operator-access companion and native issuance using disposable Talos/IdP fixtures. In single sampled observations, not measured bounds, cached tokens survived group removal and account disablement, a held connection worked after certificate expiry, and an administrator minted a longer-lived certificate. The research recommends deferring the operator companion and keeping the current executor credential model; it does not change the provider-held executor contract or application authentication. Both decisions are recorded: operator access in §13.8, service credentials in the 21 October decision earlier in this section, with no dependency imposed on the CLI/web workflows.
+
+**What a first key leaves held: decided, not built** (owner, 30 November 2026, 09:14 CET, [role rework](https://github.com/ginsys/bronzeward/issues/1312)). It changes the 18 November 2026 decision of this section, which describes what is built: Bronzeward stores each cluster's whole Talos secrets set when the cluster is first keyed, not the `os` CA key alone, so that it can sign a kubeconfig and a talosconfig itself (§13.8).
 
 ### 13.3 Enrolment security
 
@@ -1175,7 +1175,7 @@ Items labelled *derived* are the recorder's inferences, not the owner's decision
 - Each such mapping carries a scope, the clusters it covers (09:32 CET, typed "A"). A stored grant carries a scope too. Group names do not carry the scope, and an import still grants nothing. *Derived:* every change of a mapping's scope, one for a new cluster included, is a configuration change. The 09:32 answer also kept grants out of Bronzeward for now; the 09:47 answer replaces that part.
 - *Derived*, for the owner to correct: a person's roles are the union of their stored grants and their mapped groups, neither source removes what the other grants, and revoking a person ends both.
 
-What it reverses, once built:
+What the rework reverses, once built:
 
 | Built | Under the rework |
 |---|---|
@@ -1260,7 +1260,7 @@ Reconsideration needs a stated direct-access use case the current model cannot s
 | What is held for the handouts (30 November) | The whole Talos secrets set, stored at first key | Adding only the Kubernetes CA; storing nothing new and fetching the kubeconfig from a control plane node | *Derived:* only the whole set is the "secrets.yaml content" the owner named on 29 November. Fetching needs a reachable node, and the cluster, not Bronzeward, sets the certificate's lifetime |
 | Lifetime (30 November) | 24 hours by default, up to 1 year on request, within a deployment's maximum | A maximum of 7 days, as first proposed; 1 year as the default; 1 hour | *Derived:* a day bounds a leaked file without getting in the way of a working day, and work that needs a long-lived file can have one, as with Talos's own default. A year as the default leaves every leaked file working that long; an hour means repeated requests during long work |
 
-**Future ideas, not decided:** signing on request per person, possibly with a narrower role than `os:admin`, with "bring your own key" as a variant; a talosconfig with limited rights; a talosconfig that points at Bronzeward as a proxy to Talos, short-lived and with a revocation list, as Sidero Omni does.
+**Future ideas, not decided:** signing on request per person, possibly with a narrower role than `os:admin`, with "bring your own key" as a variant; a talosconfig with limited rights; a talosconfig that points at Bronzeward as a proxy to Talos, short-lived and with a revocation list, as Sidero Omni does. *Derived:* since 30 November 2026 it is decided that Bronzeward signs both handouts itself, with a requested lifetime (above); that answer does not decide signing per person, a narrower role or "bring your own key".
 
 *Derived:* nothing here is built or tested. As built, a first key leaves only the Talos `os` CA key held (§13.2), other secrets arrive through ingestion (§9.1), and no kubeconfig handout is shown to be possible for every cluster.
 
