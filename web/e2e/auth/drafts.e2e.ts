@@ -293,8 +293,9 @@ describe("the draft editor (#339)", () => {
       await expect($("main h2")).toHaveText(expect.stringContaining(`synthetic ${name}`), { wait: 30_000 });
       await absent(() => due.isExisting(), "the sign-in notice on the page signed in again");
     } finally {
-      // The case's own marker goes before the suite's storage check, also when the case fails, so one
-      // failure reports one cause. A removal that fails still fails that check.
+      // The case's own marker goes before the suite's storage check, also when the case fails. This
+      // reaches only the storage of the origin the tab shows then, and a removal that throws is ignored,
+      // so that it does not replace the case's own failure.
       await browser.execute(() => sessionStorage.removeItem("bw-e2e-guard")).catch(() => {});
     }
   });
