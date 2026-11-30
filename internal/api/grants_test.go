@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -139,6 +140,137 @@ func TestStoredWardenKeepsRules(t *testing.T) {
 	r.read(lost, r.human("h-approver"), rule.ID)
 	if r.ends(rule.ID, "author-role-lost") != 1 {
 		t.Fatal("the request after the grant's end recorded no lost role")
+	}
+}
+
+// raced sends request while a revocation of grant g of the human sub commits, locking as §10.6's T5i
+// will: the subject FOR NO KEY UPDATE, then the end. The request, which read the grant as active when
+// it started, waits on that lock; the revocation commits, and the request answers.
+func (e *env) raced(sub, g string, request func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	e.t.Helper()
+	subject, by := e.principalOf(sub), e.principalOf("h-recovery")
+	act := e.toolAct(by, "grant.revoke")
+	tx, err := e.db.Begin()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExec(e.t, tx, `SELECT 1 FROM principal WHERE id = $1 FOR NO KEY UPDATE`, subject)
+	mustExec(e.t, tx, insertGrantEnd, g, by, act)
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answered <- request() }()
+	waitForLockWaits(e.t, e.db, 1)
+	if err := tx.Commit(); err != nil {
+		e.t.Fatal(err)
+	}
+	return <-answered
+}
+
+// §10.6 "One lock covers a principal's grants": each transaction that holds its actor's principal
+// reads the actor's grants again after that lock, so a revocation committed meanwhile refuses the
+// request. In each case h-viewer's role comes from a stored admin grant alone. The control, the same
+// request with no revocation, succeeds and records the lowest role that admits it.
+func TestStoredGrantReadAgain(t *testing.T) {
+	t.Parallel()
+	type send func() *httptest.ResponseRecorder
+	// actor is the environment, the grant that gives h-viewer its role, and two requests of the
+	// route by h-viewer, one for the control and one to race.
+	type actor struct {
+		e              *env
+		grant          string
+		control, raced send
+	}
+	// plans is a plan environment with two proposed plans that creator, a token of it, made.
+	plans := func(t *testing.T, creator func(*planEnv) string) (*planEnv, [2]string) {
+		p := newPlanEnv(t)
+		var ids [2]string
+		for i, k := range []string{"k-grant-plan-a-01234", "k-grant-plan-b-01234"} {
+			ids[i] = decode[planBody](t, p.plan(creator(p), k, applyBody(p.target.rel, p.machine, "")), http.StatusCreated).ID
+		}
+		return p, ids
+	}
+	robot := func(p *planEnv) string { return p.robot }
+	const a, b = "k-grant-control-0123", "k-grant-raced-012345"
+	for _, c := range []struct {
+		name, role string
+		build      func(t *testing.T) actor
+	}{
+		{"an approval", "warden", func(t *testing.T) actor {
+			p, ids := plans(t, robot)
+			g, token := p.grant("h-viewer", auth.Admin), p.human("h-viewer")
+			return actor{p.env, g, func() *httptest.ResponseRecorder { return p.approve(token, a, ids[0]) },
+				func() *httptest.ResponseRecorder { return p.approve(token, b, ids[1]) }}
+		}},
+		{"an approval's revocation", "warden", func(t *testing.T) actor {
+			p, ids := plans(t, robot)
+			approver := p.human("h-approver")
+			var approvals [2]string
+			for i, k := range []string{"k-grant-apr-a-012345", "k-grant-apr-b-012345"} {
+				approvals[i] = decode[approvalBody](t, p.approve(approver, k, ids[i]), http.StatusCreated).ID
+			}
+			g, token := p.grant("h-viewer", auth.Admin), p.human("h-viewer")
+			revoke := func(k, approval string) send {
+				return func() *httptest.ResponseRecorder { return p.revokeApproval(token, k, approval, `{"reason":"wrong"}`) }
+			}
+			return actor{p.env, g, revoke(a, approvals[0]), revoke(b, approvals[1])}
+		}},
+		{"a cancellation as warden", "warden", func(t *testing.T) actor {
+			p, ids := plans(t, robot)
+			g, token := p.grant("h-viewer", auth.Admin), p.human("h-viewer")
+			cancel := func(k, plan string) send {
+				return func() *httptest.ResponseRecorder { return p.cancel(token, k, plan, `{"reason":"superseded"}`) }
+			}
+			return actor{p.env, g, cancel(a, ids[0]), cancel(b, ids[1])}
+		}},
+		{"a cancellation by the creator", "publisher", func(t *testing.T) actor {
+			var g, token string
+			p, ids := plans(t, func(p *planEnv) string {
+				if g == "" {
+					g, token = p.grant("h-viewer", auth.Admin), p.human("h-viewer")
+				}
+				return token
+			})
+			cancel := func(k, plan string) send {
+				return func() *httptest.ResponseRecorder { return p.cancel(token, k, plan, `{"reason":"superseded"}`) }
+			}
+			return actor{p.env, g, cancel(a, ids[0]), cancel(b, ids[1])}
+		}},
+		{"a rule's writing", "warden", func(t *testing.T) actor {
+			r := newRuleEnv(t)
+			g, token := r.grant("h-viewer", auth.Admin), r.human("h-viewer")
+			body := r.body(nil)
+			return actor{r.env, g, func() *httptest.ResponseRecorder { return r.write(r.api, token, a, body) },
+				func() *httptest.ResponseRecorder { return r.write(r.api, token, b, body) }}
+		}},
+		{"a rule's revocation", "warden", func(t *testing.T) actor {
+			r := newRuleEnv(t)
+			first, second := r.rule("h-approver", nil), r.rule("h-approver", nil)
+			g, token := r.grant("h-viewer", auth.Admin), r.human("h-viewer")
+			return actor{r.env, g, func() *httptest.ResponseRecorder { return r.revokeRule(r.api, token, a, first.ID) },
+				func() *httptest.ResponseRecorder { return r.revokeRule(r.api, token, b, second.ID) }}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			x := c.build(t)
+			who := x.e.principalOf("h-viewer")
+			if rec := x.control(); rec.Code/100 != 2 {
+				t.Fatalf("control: %d %s", rec.Code, rec.Body)
+			}
+			var role string
+			if err := x.e.db.QueryRow(`SELECT role FROM act WHERE principal = $1 AND via = 'api' ORDER BY seq DESC LIMIT 1`,
+				who).Scan(&role); err != nil || role != c.role {
+				t.Fatalf("the control's act records %q, %v; want %s", role, err, c.role)
+			}
+			acts := func() int {
+				return count(t, x.e.db, `SELECT count(*) FROM act WHERE principal = $1 AND via = 'api'`, who)
+			}
+			before := acts()
+			wantProblem(t, x.e.raced("h-viewer", x.grant, x.raced), http.StatusForbidden, "forbidden")
+			if n := acts(); n != before {
+				t.Fatalf("%d acts after the refusal", n-before)
+			}
+		})
 	}
 }
 
