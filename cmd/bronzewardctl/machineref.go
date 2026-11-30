@@ -75,15 +75,18 @@ func machineFilter(ref, cluster, path string, q url.Values) func(*client.Client)
 // writeNamed resolves ref and sends the write build makes of its identifier, both on one client (a token read from
 // standard input is read once). A write built from a name is bound to the epoch of the lookup, and its repeat
 // instruction names the identifier, since the name may no longer find the machine (a rename that committed) or may
-// find another.
-func (e *env) writeNamed(ref, cluster string, prep func(*client.Client) error, build func(id string) *client.Write,
+// find another. rp is the write's repeat, which a name refuses (repeatByID).
+func (e *env) writeNamed(ref, cluster string, rp *client.Repeat, prep func(*client.Client) error, build func(id string) *client.Write,
 	say func(*client.Client, *client.Response) ([]string, error)) (err error) {
+	if err := repeatByID(ref, rp); err != nil {
+		return err
+	}
 	c, err := e.open()
 	if err != nil {
 		return err
 	}
 	defer func() { err = joinStoredSave(err, c.Save()) }()
-	id, at, err := machineByName(c, ref, cluster)
+	id, at, err := machineForWrite(c, ref, cluster)
 	if err != nil {
 		return err
 	}
@@ -93,6 +96,26 @@ func (e *env) writeNamed(ref, cluster string, prep func(*client.Client) error, b
 		w.Input = inPlaceOf(id, ref, cluster)
 	}
 	return e.writeWith(c, prep, w, say)
+}
+
+// repeatByID refuses a repeat that gives its machine by name, before anything is sent or read: the name may now find
+// another machine, and a repeat is the request that was sent (client-contracts.md §8.4 item 4).
+func repeatByID(ref string, rp *client.Repeat) error {
+	if rp == nil || isMachineID(ref) {
+		return nil
+	}
+	return usageError{fmt.Errorf("a repeat takes the machine's ID, not the name %s, which may now find another machine: give the ID the outcome-unknown block printed; nothing was sent", client.Printable(ref))}
+}
+
+// machineForWrite is machineByName for a write: before a name's lookup asks the server for its machines, a server
+// below the client's minimum revision is refused (client-contracts.md §7 item 1).
+func machineForWrite(c *client.Client, ref, cluster string) (string, epochBind, error) {
+	if !isMachineID(ref) {
+		if _, _, err := c.Server(); err != nil {
+			return "", epochBind{}, err
+		}
+	}
+	return machineByName(c, ref, cluster)
 }
 
 // inPlaceOf is what a repeat gives for a machine that was given by name: the identifier, and no --cluster, which an

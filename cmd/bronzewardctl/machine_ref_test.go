@@ -100,6 +100,35 @@ func TestMachineByName(t *testing.T) {
 			t.Errorf("plan create --machine db-1: posted %v; want the machine mch_b", p)
 		}
 	})
+	t.Run("a write by name refuses a server below the minimum revision before it reads the machine list", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"machine", "freeze", "db-1", "--reason", "r"},
+			{"plan", "create", "--release", "rel_a", "--machine", "db-1", "--operation", "apply-config"},
+		} {
+			setServerFacts(t, 9, nil)
+			seen := recoveryServer(t, refAnswers(), `{}`)
+			code, _, errOut := runDrift(t, args...)
+			if code == 0 || !strings.Contains(errOut, "needs revision 10 or later") || sentCount(seen(), "GET /api/v1/machines") != 0 {
+				t.Errorf("%v against revision 9: exit %d, stderr %q, sent %v; want the revision refusal and no read of the list", args, code, errOut, seen())
+			}
+		}
+	})
+	t.Run("a repeat given a name sends nothing and reads nothing", func(t *testing.T) {
+		repeat := []string{"--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "svc_BWSYNTH"}
+		for _, args := range [][]string{
+			{"machine", "freeze", "db-1", "--reason", "r"},
+			{"plan", "create", "--release", "rel_a", "--machine", "db-1", "--operation", "apply-config"},
+			{"drift", "adopt", "db-1", "--draft", "drf_a", "--if-match", `"1-a"`},
+		} {
+			args = append(args, repeat...)
+			seen := recoveryServer(t, refAnswers(), `{}`)
+			code, out, errOut := runDrift(t, args...)
+			want := "a repeat takes the machine's ID, not the name db-1"
+			if code != 2 || out != "" || !strings.Contains(errOut, want) || len(seen()) != 0 {
+				t.Errorf("%v: exit %d, stdout %q, stderr %q, sent %v; want exit 2, %q and no request", args, code, out, errOut, seen(), want)
+			}
+		}
+	})
 }
 
 // A write built from a name is one client's work (a token on standard input is read once), is bound to the epoch of

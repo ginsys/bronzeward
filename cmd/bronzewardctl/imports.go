@@ -180,7 +180,7 @@ func (e *env) ingestAs(name, kind string, args []string, input string) (*client.
 		return w
 	}
 	err = e.held(func() error {
-		err := e.writeNamed(machine, cluster, func(cl *client.Client) error {
+		err := e.writeNamed(machine, cluster, rp, func(cl *client.Client) error {
 			c = cl
 			if file != "" {
 				doc, err := readDocument(file)

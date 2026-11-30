@@ -171,7 +171,7 @@ func (e *env) machineFreeze(verb string, args []string) error {
 	}
 	body, _ := json.Marshal(apitypes.ReasonInput{Reason: reason.v})
 	var label string
-	err = e.writeNamed(pos[0], cluster, nil, func(id string) *client.Write {
+	err = e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		m := url.PathEscape(id)
 		label = givenLabel(pos[0], id)
 		return &client.Write{Method: http.MethodPost, Path: "/machines/" + m + "/" + verb + "s", Body: body, Repeat: rp,
@@ -365,7 +365,8 @@ func (e *env) driftAdopt(args []string) (err error) {
 	}
 	// The repeat flags and the staging and review rules of the import are checked before any role
 	// guidance, so that a caller without the author role gets the usage error an author would get.
-	if _, err := rf.repeat(true); err != nil {
+	rp, err := rf.repeat(true)
+	if err != nil {
 		return err
 	}
 	if err := checkStaging(staging, review); err != nil {
@@ -374,6 +375,10 @@ func (e *env) driftAdopt(args []string) (err error) {
 	m := pos[0]
 	if m == "" {
 		return usageError{errors.New("drift adopt needs a machine")}
+	}
+	// The command resolves a name itself and hands step 1 the identifier, so the refusal of a repeat by name is here.
+	if err := repeatByID(m, rp); err != nil {
+		return err
 	}
 	// --marks has no input to read from when the read of the marks would refuse: --no-input with
 	// standard input a terminal or taken by the token, or the token on standard input with no
