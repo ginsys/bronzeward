@@ -91,6 +91,9 @@ func unheld(path string) bool {
 // revocationAccepted is a revocation endpoint's success (RFC 7009).
 func revocationAccepted() (int, any) { return http.StatusOK, map[string]any{} }
 
+// notRevoked is the notice of a dropped refresh token that was not revoked.
+const notRevoked = "the dropped refresh token is not revoked, so it stays usable until the identity provider expires it"
+
 func (f *fixture) stored(path string) *client.Tokens {
 	f.t.Helper()
 	t, err := client.ReadTokens(path)
@@ -347,11 +350,9 @@ func TestSignIn(t *testing.T) {
 		}
 	})
 
-	// A revocation that fails, cannot be made or is not answered is reported, and the renewal stands.
+	// A revocation that fails or cannot be made is reported, and the renewal stands.
 	t.Run("unrotated token not revoked", func(t *testing.T) {
 		defer f.idp.revoking(nil)
-		release := make(chan struct{})
-		defer close(release) // before the provider's server closes, which waits for its handlers
 		for _, c := range []struct {
 			name       string
 			revocation func() (int, any)
@@ -361,22 +362,44 @@ func TestSignIn(t *testing.T) {
 				return http.StatusBadRequest, map[string]string{"error": "unsupported_token_type"}
 			}, "refused the revocation: 400 Bad Request unsupported_token_type"},
 			{"no endpoint", nil, "the identity provider offers no revocation endpoint"},
-			{"no answer", func() (int, any) { <-release; return revocationAccepted() }, "revoking at the identity provider " + f.iss.URL},
 		} {
 			f.idp.revoking(c.revocation)
 			fresh := f.mint("h-viewer", "")
 			f.store(file, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-6")
 			f.idp.set(func(rt string) (int, any) { return issued(fresh, rt) })
-			began := time.Now()
-			f.want(whoami(), 0, "subject h-viewer",
-				"the dropped refresh token is not revoked, so it stays usable until the identity provider expires it", c.says)
-			// The revocation is bounded at 10 s; the transport's own limit on an answer is 30 s.
-			if took := time.Since(began); took > 25*time.Second {
-				t.Errorf("%s: the command took %s", c.name, took)
-			}
+			f.want(whoami(), 0, "subject h-viewer", notRevoked, c.says)
 			if s := f.stored(file); *s != (client.Tokens{AccessToken: fresh}) {
 				t.Errorf("%s: the file does not hold the new access token alone", c.name)
 			}
+		}
+	})
+
+	// The command waits 10 s at most for the revocation, its discovery included. Here that
+	// discovery answers after 6 s and the revocation never, so a limit on each would take 16 s.
+	t.Run("unrotated token revocation unanswered", func(t *testing.T) {
+		release := make(chan struct{})
+		defer close(release) // before the provider's server closes, which waits for its handlers
+		f.idp.revoking(func() (int, any) { <-release; return revocationAccepted() })
+		defer f.idp.revoking(nil)
+		defer f.idp.delaying(0)
+		fresh := f.mint("h-viewer", "")
+		f.store(file, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-6")
+		redeemed := make(chan time.Time, 1)
+		f.idp.set(func(rt string) (int, any) {
+			f.idp.delaying(6 * time.Second) // the revocation's discovery, not the renewal's
+			redeemed <- time.Now()
+			return issued(fresh, rt)
+		})
+		r := whoami()
+		ended := time.Now()
+		f.want(r, 0, "subject h-viewer", notRevoked, "revoking at the identity provider "+f.iss.URL)
+		select {
+		case began := <-redeemed:
+			if took := ended.Sub(began); took < 9*time.Second || took > 14*time.Second {
+				t.Errorf("the command ended %s after the redemption, want the 10 s limit", took)
+			}
+		default:
+			t.Error("the token was not redeemed")
 		}
 	})
 
