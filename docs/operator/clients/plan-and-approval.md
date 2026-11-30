@@ -163,8 +163,10 @@ and `--fragment` pick revisions by name or ID, and a profile picked that way doe
 fragments it pins. The release is the cluster's newest unless `--release` names one. The rule lasts
 seven days unless `--expires-in` says otherwise, at most 30 days (`720h`).
 
-Before it writes, `rule create` prints the content, one line per machine saying whether the release
-composes only listed revisions for it, and what the rule will approve, then asks:
+Before it writes, `rule create` prints the content and what the rule will approve, then asks. Where
+it reads the content from a release (`--composed-by`, or a name), it also prints, for each machine,
+whether that release composes only listed revisions for it; with every revision given by ID it reads
+no release and prints no such line.
 
 ```text
 Answering y writes it. Write it? [y/N]:
@@ -172,8 +174,9 @@ Answering y writes it. Write it? [y/N]:
 
 Only `y` or `yes` writes the rule. There is no `--yes`, and `--no-input` refuses. `rule revoke`
 shows the rule and what its end records, then asks "Revoke it? [y/N]:" on the same terms. A revoked
-rule approves no further plan, and a plan it approved that is not yet committed can no longer run. A
-committed operation is not stopped. The [reference](cli-reference.md#rule-create) lists the flags,
+rule approves no further plan. A plan it approved since the last recovery and not yet committed can
+no longer run. A committed operation is not stopped, and a plan a person approved after a recovery is
+not affected. The [reference](cli-reference.md#rule-create) lists the flags,
 and [operator experience §5.10](../../spec/operator-experience.md#510-standing-approval-rules) the
 rest.
 

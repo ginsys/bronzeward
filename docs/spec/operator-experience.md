@@ -1741,11 +1741,11 @@ how it ends and what its routes refuse are
 how an approver writes, lists, reads and revokes one. The console pages are drawn in
 [W12](operator-experience-wireframes.md#w12-standing-approval-rules).
 
-Built, the command: the revision gate, `cmd/bronzewardctl/rules.go:48`; `rule list`, `show` and
-`revoke`, `cmd/bronzewardctl/rules.go:406`, `cmd/bronzewardctl/rules.go:482` and
-`cmd/bronzewardctl/rules.go:536`; `rule create`, `cmd/bronzewardctl/rule_create.go:169`; what a release
-composes, `cmd/bronzewardctl/rule_create.go:431`; the confirmation,
-`cmd/bronzewardctl/rule_create.go:626`; the refusals, `cmd/bronzewardctl/rules.go:66`.
+Built, the command: the revision gate, `cmd/bronzewardctl/rules.go:50`; `rule list`, `show` and
+`revoke`, `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523` and
+`cmd/bronzewardctl/rules.go:577`; `rule create`, `cmd/bronzewardctl/rule_create.go:179`; what a release
+composes, `cmd/bronzewardctl/rule_create.go:441`; the confirmation,
+`cmd/bronzewardctl/rule_create.go:635`; the refusals, `cmd/bronzewardctl/rules.go:68`.
 
 #### Where a person meets rules
 
@@ -2279,9 +2279,9 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), approver, recovery-admin | no | no |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | no | no |
-| `rule list` / `show` ([§5.10](#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:406`, `cmd/bronzewardctl/rules.go:482`) | any | no | no |
-| `rule create` | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:169`) | approver | yes | no |
-| `rule revoke` | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:536`) | approver | yes | no |
+| `rule list` / `show` ([§5.10](#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) | any | no | no |
+| `rule create` | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | approver | yes | no |
+| `rule revoke` | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:577`) | approver | yes | no |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | no | no |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | no | no |
 | `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | author, then publisher, then approver | ingestion and approval | as parts |

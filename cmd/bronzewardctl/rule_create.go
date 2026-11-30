@@ -98,6 +98,16 @@ func (e *env) ruleParse(args []string) (*ruleChoices, *client.Repeat, error) {
 		ch.expires = *expires.n
 	}
 	refuse := func(format string, a ...any) error { return usageError{ef(format+"; nothing was sent", a...)} }
+	// The printed input of a repeat escapes a control character, so it could not give the same request
+	// again; no name or identifier holds one.
+	for _, f := range []struct {
+		name   string
+		values []string
+	}{{"--cluster", []string{ch.cluster}}, {"--machine", ch.machines}, {"--profile", ch.profiles}, {"--fragment", ch.fragments}} {
+		if slices.ContainsFunc(f.values, func(v string) bool { return client.Printable(v) != v }) {
+			return nil, nil, refuse("%s holds a control character", f.name)
+		}
+	}
 	switch {
 	case ch.cluster == "":
 		return nil, nil, refuse("rule create needs --cluster")
@@ -585,7 +595,6 @@ func ruleSummary(n *ruleNames, d *ruleDraft) []string {
 	if rel := d.release; rel == nil {
 		head = "Content:"
 	} else {
-		n.e.preload(n.c, rel.PublishedBy.Principal)
 		of := " of "
 		if d.newest {
 			of = ", the newest of "
