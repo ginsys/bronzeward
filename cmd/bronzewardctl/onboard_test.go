@@ -1038,6 +1038,43 @@ func TestOnboardUnreadableAssignmentHeadStopsTheStep(t *testing.T) {
 	}
 }
 
+// TestOnboardEpochThatCameBackStopsTheRun: one answer of the run shows another epoch and the next shows the first
+// again, as after a database restore (ginsys/bronzeward#1247 item 13). The next write goes on a client of its own,
+// which sees only the first epoch, and it is still not sent. Written first and red: the run sent every later write.
+func TestOnboardEpochThatCameBackStopsTheRun(t *testing.T) {
+	type hook = func(path string, w http.ResponseWriter)
+	for _, c := range []struct {
+		name, path string
+		on         func(*apiFake, hook)
+		writes     int // the writes sent up to the answer that showed the other epoch
+	}{
+		{"on a list read", "/drafts", func(a *apiFake, h hook) { a.onGet = h }, 4},
+		{"on a write's own answer", "/machines", func(a *apiFake, h hook) { a.onPost = h }, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newOnboard(t)
+			shown := false
+			c.on(e.api, func(path string, w http.ResponseWriter) {
+				if path == c.path && !shown {
+					shown = true
+					w.Header().Set("Bronzeward-Epoch", "ep_OB-2")
+				}
+			})
+			code, out, errOut := e.run()
+			if got := e.api.writes(); code == 0 || len(got) != c.writes {
+				t.Errorf("exit %d, writes %q; want a failure and the %d writes sent before the change", code, got, c.writes)
+			}
+			if !strings.Contains(errOut, "not sent") || !strings.Contains(errOut, "the epoch changed") {
+				t.Errorf("stderr does not say the epoch changed:\n%s", errOut)
+			}
+			const cause = "The server's epoch changed from 'ep_OB-1' and back since this run began; nothing more was sent."
+			if strings.Count(out, cause) != 1 {
+				t.Errorf("stdout does not say the cause once:\n%s", out)
+			}
+		})
+	}
+}
+
 // TestOnboardAssignmentFailureStopsAndRerunWritesTheRest: a refused assignment write ends the run with
 // the rerun command, and the rerun writes only what is missing.
 func TestOnboardAssignmentFailureStopsAndRerunWritesTheRest(t *testing.T) {

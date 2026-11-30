@@ -97,6 +97,8 @@ type apiFake struct {
 	keyAnswer func(n int, w http.ResponseWriter)
 	// onPost, when set, runs for every write before it is answered and may set headers on the answer.
 	onPost func(path string, w http.ResponseWriter)
+	// onGet is onPost for a read.
+	onGet func(path string, w http.ResponseWriter)
 	// machineRefusal, when set, is the code of a 409 that answers every POST /machines, naming the
 	// machine mch_holder as the server's `conflict` and `name-in-use` both do.
 	machineRefusal string
@@ -177,6 +179,9 @@ func (f *apiFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Bronzeward-Epoch", epoch)
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodGet && f.onGet != nil {
+		f.onGet(path, w)
+	}
 	var body []byte
 	if r.Method != http.MethodGet {
 		body, _ = io.ReadAll(r.Body)

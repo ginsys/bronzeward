@@ -645,11 +645,11 @@ say that such a test exists.
    `cmd/bronzewardctl/main.go:130-135`, `cmd/bronzewardctl/output.go:75-85`; a flag error without
    the Go form, `cmd/bronzewardctl/main.go:374`; the table writer, `cmd/bronzewardctl/output.go:137`;
    JSON the CLI encodes itself, `internal/client/printable.go:49-65`,
-   `cmd/bronzewardctl/output.go:151`, `cmd/bronzewardctl/writes.go:167`; the `-o json` document and a
+   `cmd/bronzewardctl/output.go:151`, `cmd/bronzewardctl/writes.go:165`; the `-o json` document and a
    composite object, `cmd/bronzewardctl/output.go:151`, `cmd/bronzewardctl/output.go:170`; the
    double-quote rule in every message that quotes a remote value, at the revision that lands ginsys/bronzeward#1176: the
    stream redirect's `Location` (`internal/client/watch.go:471`, `internal/client/write.go:719`) and a
-   machine name (`cmd/bronzewardctl/onboard.go:173`, `cmd/bronzewardctl/onboard.go:175`) included,
+   machine name (`cmd/bronzewardctl/onboard.go:216`, `cmd/bronzewardctl/onboard.go:218`) included,
    through `client.Quoted` (`internal/client/printable.go:77`).
 
    **Required check.** One test fills each remote source with a value that holds ESC, a tab, a
@@ -1404,7 +1404,7 @@ done, and names `release show` (it also prints its `release review` line;
 when the epoch changes before the send. It says that nothing was sent and names `draft show`
 (`cmd/bronzewardctl/drafts.go:176-179`, `internal/client/write.go:285-292`).
 `machine add` names the cluster only when the cluster answer has the epoch of the write's answer
-(`cmd/bronzewardctl/writes.go:294-302`). These three are **current** for the CLI.
+(`cmd/bronzewardctl/writes.go:292-300`). These three are **current** for the CLI.
 The wait of `import` does not end on a lapsed lease when the claim or operation answer has another
 epoch than the events shown. It reads both again (CLI: `cmd/bronzewardctl/imports.go:499-508`; web:
 `web/src/imports.tsx:254-261`). The watch clears the events shown when the
@@ -2628,7 +2628,7 @@ the paragraph after item 7. Sources follow each item.
    `cmd/bronzewardctl/fragments.go:55`; `--marks` is a switch, `cmd/bronzewardctl/imports.go:146`,
    `cmd/bronzewardctl/fragments.go:57`; marks are read from standard input or a terminal only,
    `cmd/bronzewardctl/fragments.go:235-254`; the other file flags are paths,
-   `cmd/bronzewardctl/onboard.go:368`, `cmd/bronzewardctl/firstkey.go:52`.)
+   `cmd/bronzewardctl/onboard.go:410`, `cmd/bronzewardctl/firstkey.go:52`.)
 2. **Logs and diagnostics.** Debug output (`-v`) prints method, path, status, `instance` and
    timing. It never prints `Authorization`, a request body of a keyed route, the review body, or
    marks. Error output repeats the server's problem document, which redacts a message by template and searches it for exact copies of resolved string values of
@@ -3273,7 +3273,7 @@ not part of this rule.
    refused `409 name-in-use`, naming that machine; the machine's own current name is `409
    conflict`, and `machine` names the machine itself; a `400 invalid-request` names the grammar.
    `cluster onboard` adopts the machine a `409 conflict` on `POST /machines` names, as an existing
-   node (`cmd/bronzewardctl/onboard.go:441`, [operator experience §5.2](operator-experience.md#52-inventory)):
+   node (`cmd/bronzewardctl/onboard.go:483`, [operator experience §5.2](operator-experience.md#52-inventory)):
    it must not read `name-in-use` that way, and a client that sends a name tells the two by the
    code. A client that names machines as it records them (`cluster onboard` and the onboarding page)
    takes a `name-in-use` or a `400 invalid-request` on a name it sent as the refusal of the name, never

@@ -85,8 +85,51 @@ type onboarding struct {
 	again, ctx string
 }
 
-// runPin is the epoch a cluster onboard run began under, and the one the context showed after the run's last write.
-type runPin struct{ began, now string }
+// runPin is the epoch a cluster onboard run began under, and the clients the run opened since it read it (openTo).
+type runPin struct {
+	began   string
+	clients []*client.Client
+}
+
+// epochMoved is the move count a write is bound to once an answer of the run showed another epoch. It is never a real
+// count, so Send refuses the write with its own words, also where the epoch has come back.
+const epochMoved = -1
+
+// moved says whether any answer to the run showed another epoch than the one it began under, one that a later answer
+// set back included, and the epoch the run's latest client shows.
+func (p *runPin) moved() (now string, changed bool) {
+	now = p.began
+	for _, c := range p.clients {
+		if ep := c.Context.LastEpoch; ep != "" {
+			now = ep
+		}
+		changed = changed || now != p.began || c.EpochMoves() > 0
+	}
+	return now, changed
+}
+
+// bind binds w, about to be sent on c, to the epoch the run began under.
+func (p *runPin) bind(w *client.Write, c *client.Client) {
+	moves := c.EpochMoves()
+	if _, changed := p.moved(); changed {
+		moves = epochMoved
+	}
+	w.ReadsAt(p.began, moves)
+}
+
+// cause is the sentence a stopped run says when an answer showed another epoch than its own, "" when none did.
+func (p *runPin) cause() string {
+	switch now, changed := p.moved(); {
+	case !changed:
+		return ""
+	case now == p.began:
+		return sf("The server's epoch changed from %s and back since this run began; nothing more was sent. Run it again to carry on.",
+			client.ShellWord(p.began))
+	default:
+		return sf("The server's epoch changed from %s to %s since this run began; nothing more was sent. Run it again to carry on under the new epoch.",
+			client.ShellWord(p.began), client.ShellWord(now))
+	}
+}
 
 // onboardArgs are the flags of cluster onboard.
 type onboardArgs struct {
@@ -222,7 +265,7 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		// The run's first read: every write of the run is sent under the epoch this answer showed (writeWith), not a
 		// cached one the context kept from an earlier command.
 		if ep := r.Header.Get("Bronzeward-Epoch"); ep != "" {
-			e.runEpoch = &runPin{began: ep, now: ep}
+			e.runEpoch = &runPin{began: ep}
 		}
 		return json.Unmarshal(r.Body, &id)
 	}); err != nil {
@@ -284,10 +327,9 @@ func (e *env) clusterOnboard(args []string) (err error) {
 			p.Command = obj.q(p.Command)
 		}
 		lines := onboardLines(obj)
-		if p := e.runEpoch; err != nil && p != nil && p.now != p.began {
-			// The cause of a stop, whichever guard refused the write: the run's own epoch is no longer the server's.
-			lines = append([]string{sf("The server's epoch changed from %s to %s since this run began; nothing more was sent. Run it again to carry on under the new epoch.",
-				client.ShellWord(p.began), client.ShellWord(p.now))}, lines...)
+		if p := e.runEpoch; err != nil && p != nil && p.cause() != "" {
+			// The cause of a stop, whichever guard refused the write.
+			lines = append([]string{p.cause()}, lines...)
 		}
 		perr := e.say(lines...)
 		if e.output != "table" {
@@ -692,9 +734,6 @@ func (e *env) onboardImport(a *onboardArgs, m *onboardMachine, draft string, rer
 		c, acc, err = e.ingest("cluster onboard", "import", args)
 		return err
 	})
-	if c != nil && e.runEpoch != nil {
-		e.runEpoch.now = c.Context.LastEpoch // the follow's reads may have shown another epoch than the write's answer
-	}
 	if err != nil {
 		state, cmd := classify(err, acc.Ingestion != ""), rerun()
 		if acc.Ingestion != "" {

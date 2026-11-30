@@ -113,7 +113,7 @@ func FetchClientConfigContext(ctx context.Context, x *Context, from string, verb
 		return nil, fmt.Errorf("GET %s: the file's issuer %s://%s: give a URL with no query", u, printable(v.Scheme), printable(v.Host))
 	}
 	if cc.Audience == "" {
-		return nil, fmt.Errorf("GET %s: the file names no audience, which a context needs (add --audience by hand)", u)
+		return nil, fmt.Errorf("GET %s: the file names no audience, which a context needs: give --server, --issuer, --client-id and --audience by hand instead of --from", u)
 	}
 	if cc.RawScopes != nil {
 		// A null is no string either; Unmarshal would leave s empty without an error.

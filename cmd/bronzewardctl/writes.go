@@ -121,13 +121,11 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 	}
 	if p := e.runEpoch; p != nil && w.Repeat == nil && !w.Entry && w.Reads == "" {
 		// A run of several writes (cluster onboard) sends each under the epoch its first read showed; a write
-		// that binds itself keeps its own bind. Send refuses the write, sending nothing, once the context shows another.
-		w.ReadsAt(p.began, c.EpochMoves())
+		// that binds itself keeps its own bind. Send refuses the write, sending nothing, once the context shows another,
+		// or once any answer of the run did (onboard.go).
+		p.bind(w, c)
 	}
 	r, err := c.Send(w)
-	if e.runEpoch != nil {
-		e.runEpoch.now = c.Context.LastEpoch // what the run says if it stops (onboard.go)
-	}
 	if err != nil {
 		return err
 	}
