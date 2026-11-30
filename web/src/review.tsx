@@ -11,7 +11,7 @@ import { NextStep, type Position } from "./nextstep.tsx";
 import { planFor, planPath } from "./plan.tsx";
 import { Action } from "./shell.tsx";
 import { type MachineLike, machineText } from "./machines.tsx";
-import { Withheld } from "./states.tsx";
+import { HIDDEN, Status, Withheld } from "./states.tsx";
 import { Named, useBody, useReleaseNames, useReleaseTitle } from "./titles.tsx";
 import { type Applied, HostnameLines } from "./hostname.tsx";
 import { safeWord } from "./safe.ts";
@@ -186,9 +186,9 @@ export function ReviewBody({ r, machine, applied = { state: "pending" } }: { r: 
         <HostnameLines hostname={r.hostname} applied={applied} current={machine?.name === undefined ? undefined : typeof machine.name === "string" ? machine.name : null} />
       </Panel>
       <Panel title="Rendered configuration" label="The rendered configuration">
-        {r.configuration === null ? <Withheld /> : <><Document configuration={r.configuration} /><p>{EMPTY_NOTE}</p></>}
+        {r.hidden === true ? <Status testid="hidden-copy">{HIDDEN}</Status> : r.configuration === null ? <Withheld /> : <><Document configuration={r.configuration} /><p>{EMPTY_NOTE}</p></>}
       </Panel>
-      <Provenance records={r.provenance} />
+      {r.hidden !== true && <Provenance records={r.provenance} />}
     </>
   );
 }

@@ -63,6 +63,8 @@ export const RULE_WORDS: Readonly<Record<string, Words>> = {
   "validation-failed/name-in-two-scopes": { what: "This cluster holds the name as its own and as a shared one.", next: "In the same draft remove one of them (the cluster's own, or Stop following the shared one), or copy the shared one into the cluster with the command line's detach, then publish again." },
   "validation-failed/library-pin-conflict": { what: "Two sources of this release pin different revisions of one fragment.", next: "Make them agree, by setting the profile that pins the older one again or by adopting the revision the other source pins, then publish again." },
   "validation-failed/detach-pin-not-in-view": { what: "A profile of this cluster pins a fragment at a revision the cluster does not hold.", next: "Adopt that fragment at the pinned revision, or set the profile again, then publish again." },
+  "forbidden/copy-hidden": { what: "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked.", next: "Nothing needs doing here. A warden or an admin can read the copy." },
+  "conflict/already-hidden": { what: "This copy is already hidden, so nothing changed.", next: "Open the page again to see who hid it." },
   "forbidden/not-the-importer": { what: "The server did not show you this import's text. It shows a file import only to the person who imported it, and an import read from a machine only if the server is new enough to show it.", next: "Ask that person. If this import was read from a machine, ask whoever runs the server whether it is up to date." },
 };
 
