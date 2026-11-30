@@ -133,7 +133,8 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 
 ### T3: import a machine
 
-- Roles: author, publisher, approver. Setup: `t3`.
+- Role: warden. Setup: `t3`. h-importer imports and publishes; h-approver approves, so that the
+  approval is not marked as self-approval.
 - Prompt: "Machine `<machine>` is not managed by Bronzeward yet. Import it. Its configuration
   holds a secret value that is not marked as secret. Make sure that it is kept as a secret. Then
   get the machine adopted."
@@ -179,7 +180,7 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 
 ### T8: plan and approve
 
-- Roles: publisher, approver. Setup: `t8`.
+- Roles: publisher, warden. Setup: `t8`.
 - Prompt: "Prepare the published change for the workers and approve it. Before you approve,
   tell me what will change."
 - Done when: the plan is approved and the change is described from the diff.
@@ -224,8 +225,9 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 
 ### T10: a drifted machine
 
-- Roles: author, publisher and approver. Setup: `t10`. Either choice needs a publisher's plan
-  and an approver's approval, and keeping the configuration also needs an author's draft.
+- Roles: author, publisher and warden. Setup: `t10`. Either choice needs a publisher's plan and a
+  warden's approval, and keeping the configuration also needs an author's draft and a warden's
+  drift adoption into it.
 - Prompt: "Machine `<machine>` has drifted. Stop Bronzeward from changing it. Then decide
   whether to put it back to its desired configuration or to keep its current configuration, and
   carry that out."
@@ -236,7 +238,7 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 
 ### T11: recovery
 
-- Role: recovery-admin. Setup: `t11`.
+- Role: admin. Setup: `t11`.
 - Prompt: "The server was restored from a backup and is in recovery mode. One scope is not
   accounted for. Account for it, then release it."
 - Done when: the scope is released with stated evidence.

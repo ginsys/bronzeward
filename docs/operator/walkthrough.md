@@ -41,7 +41,7 @@ call() {
 }
 etag() { sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$H" | tr -d '\r'; }
 
-author=$(mint h-author) publisher=$(mint h-publisher) approver=$(mint h-approver) viewer=$(mint h-viewer)
+author=$(mint h-author) importer=$(mint h-importer) publisher=$(mint h-publisher) approver=$(mint h-approver) viewer=$(mint h-viewer)
 ```
 
 Every write carries an `Idempotency-Key`: sending the same request again with the same key
@@ -78,30 +78,32 @@ nid_cp=$($T -e $TALOS_CONTROLPLANE_IP -n $TALOS_CONTROLPLANE_IP get identity -o 
 nid_w=$($T -e $TALOS_WORKER_IP -n $TALOS_WORKER_IP get identity -o json | jq -r .spec.nodeId)
 ```
 
-**2. Record the cluster and both machines** as `h-author`:
+**2. Record the cluster and both machines** as `h-importer`, a `warden`: inventory, the first key
+and imports need that role. `h-importer` does them and not `h-approver`, who approves later, so
+that no approval is marked self-approval for the imports.
 
 ```sh
-cluster=$(call POST /clusters "$author" "$(jq -nc --arg c "$cid" --arg e "https://$TALOS_CONTROLPLANE_IP:6443" \
+cluster=$(call POST /clusters "$importer" "$(jq -nc --arg c "$cid" --arg e "https://$TALOS_CONTROLPLANE_IP:6443" \
   '{name: "bw-fixture", endpoint: $e, contract: "v1.14", talosClusterId: $c}')" walkthrough-cluster | jq -r .id)
-machine_cp=$(call POST /machines "$author" "$(jq -nc --arg c "$cluster" --arg n "$nid_cp" --arg e "$TALOS_CONTROLPLANE_IP:50000" \
+machine_cp=$(call POST /machines "$importer" "$(jq -nc --arg c "$cluster" --arg n "$nid_cp" --arg e "$TALOS_CONTROLPLANE_IP:50000" \
   '{cluster: $c, talosNodeId: $n, platform: "container", talosEndpoint: $e}')" walkthrough-machine-cp | jq -r .id)
-machine_w=$(call POST /machines "$author" "$(jq -nc --arg c "$cluster" --arg n "$nid_w" --arg e "$TALOS_WORKER_IP:50000" \
+machine_w=$(call POST /machines "$importer" "$(jq -nc --arg c "$cluster" --arg n "$nid_w" --arg e "$TALOS_WORKER_IP:50000" \
   '{cluster: $c, talosNodeId: $n, platform: "container", talosEndpoint: $e}')" walkthrough-machine-w | jq -r .id)
 ```
 
 `talosEndpoint` is an IP address with an optional port, never a DNS name.
 
-**3. Supply the cluster's first key** as `h-author`, a person. The talosconfig is the first key:
+**3. Supply the cluster's first key** as `h-importer`, a person. The talosconfig is the first key:
 Bronzeward reads the cluster's CA key through the control plane, tries it there, and only then
 stores it. The request carries the talosconfig, so `call` keeps it off the command line:
 
 ```sh
-call POST "/clusters/$cluster/first-keys" "$author" "$(jq -nc --rawfile d "$TALOSCONFIG" --arg e "$TALOS_CONTROLPLANE_IP:50000" \
+call POST "/clusters/$cluster/first-keys" "$importer" "$(jq -nc --rawfile d "$TALOSCONFIG" --arg e "$TALOS_CONTROLPLANE_IP:50000" \
   '{kind: "talosconfig", document: $d, endpoint: $e}')" walkthrough-first-key
 ```
 
 The answer is `200` with `caKeyVersion`. From a configured `bronzewardctl` context that signs in as
-`h-author`, `bronzewardctl --context <name> cluster first-key --cluster "$cluster" --kind talosconfig
+`h-importer`, `bronzewardctl --context <name> cluster first-key --cluster "$cluster" --kind talosconfig
 --file "$TALOSCONFIG" --endpoint "$TALOS_CONTROLPLANE_IP:50000"` sends the same request, and
 `cluster onboard --no-import` does steps 2 and 3 in one run (leave `--no-import` out and its imports
 carry no marks, so the worker's planted file secret would stay in the draft: step 4 marks it).
@@ -117,7 +119,7 @@ worker's planted file content:
 ```sh
 draft=$(call POST /drafts "$author" "$(jq -nc --arg c "$cluster" '{cluster: $c, title: "S1 import"}')" walkthrough-draft | jq -r .id)
 etag=$(etag)
-call POST /ingestions "$author" "$(jq -nc --arg m "$machine_cp" --arg d "$draft" \
+call POST /ingestions "$importer" "$(jq -nc --arg m "$machine_cp" --arg d "$draft" \
   '{kind: "import", source: "machine", staging: "transient", machine: $m, draft: $d, marks: []}')" walkthrough-import-cp "$etag"
 ```
 
@@ -131,7 +133,7 @@ same way, with `machine_w`, `marks: ["doc[0]/machine/files/0/content"]` and its 
 Bronzeward never writes to a node during an import. S1 shows this by comparing each node's
 configuration digest and apid log before and after.
 
-**The same import in the web page.** Sign in as an author. Open Drafts and releases, then Imports, then
+**The same import in the web page.** Sign in as a `warden`. Open Drafts and releases, then Imports, then
 Start import. A machine page also links to "Import this machine". Take these steps:
 
 1. Choose the machine, then an open draft of its cluster. The page needs a draft, and it can
@@ -182,7 +184,7 @@ release=$(call GET /machines/$machine_w "$viewer" | jq -r .desired)
 ```
 
 **3. Plan and approve an adoption per machine.** A `publisher` creates the plan; a different human
-holding `approver` approves it:
+holding `warden` approves it:
 
 ```sh
 for m in "$machine_cp" "$machine_w"; do
@@ -269,8 +271,8 @@ call POST /plans/$plan/approvals "$approver" '{}' walkthrough-approval-apply
 
 The approval names the plan, the approver, the role and the installation epoch. `selfApproval`
 marks an approver who contributed to the release, with the reasons. Until the controller commits
-the plan, the `publisher` who created it, an `approver` or a `recovery-admin` can cancel it
-(`POST /plans/<id>/cancellations`), and an `approver` or a `recovery-admin` can revoke the approval
+the plan, the `publisher` who created it or a `warden` can cancel it
+(`POST /plans/<id>/cancellations`), and a `warden` can revoke the approval
 (`POST /approvals/<id>/revocations`). The `s3 run` script holds the plan here by cutting each
 instance's link to the worker; this walkthrough lets it run.
 
@@ -313,8 +315,8 @@ Within a minute `GET /machines/$machine_w` shows `openDrift`: the timeline revis
 the observation that opened it, the latest observation recorded on it and a possible late landing.
 The opening entry is on the timeline.
 
-**2. Freeze the machine** while you decide. Any of `author`, `publisher`, `approver` or
-`recovery-admin` may freeze; only an `approver` unfreezes:
+**2. Freeze the machine** while you decide. An `author`, or any role above it, may freeze; only a
+`warden` or an `admin` unfreezes:
 
 ```sh
 call POST /machines/$machine_w/freezes "$author" '{"reason": "S5 drift"}' walkthrough-freeze
@@ -327,7 +329,7 @@ carries the same value) and the new password. A copy of a marked value left unma
 ```sh
 draft=$(call POST /drafts "$author" "$(jq -nc --arg c "$cluster" '{cluster: $c, title: "S5 adopt"}')" walkthrough-draft-s5 | jq -r .id)
 etag=$(etag)
-call POST /ingestions "$author" "$(jq -nc --arg m "$machine_w" --arg d "$draft" '{kind: "drift-adoption", source: "machine",
+call POST /ingestions "$importer" "$(jq -nc --arg m "$machine_w" --arg d "$draft" '{kind: "drift-adoption", source: "machine",
   staging: "transient", machine: $m, draft: $d, marks: ["doc[0]/machine/files/0/content",
   "doc[10]/labels/bw-s2", "doc[0]/machine/registries/config/registry.s5.invalid/auth/password"]}')" walkthrough-adopt-drift "$etag"
 ```

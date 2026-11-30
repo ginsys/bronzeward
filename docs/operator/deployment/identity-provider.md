@@ -156,7 +156,7 @@ Each line is a #281 observation, with what it means for a deployment.
 3. **Sign-out does not reach the server at once** (check 11). Revocation and end-session end
    Zitadel's session. The server verifies tokens locally, though, so it accepts an access token
    until its `exp` plus 60 s of leeway (`internal/auth/auth.go:95`): up to 6 minutes with 300 s
-   tokens. To lock a person out at once, a `recovery-admin` revokes the identity in Bronzeward
+   tokens. To lock a person out at once, an `admin` revokes the identity in Bronzeward
    ([persistence and API §10.4](../../spec/persistence-api.md#104-revocation)). List the subject in
    `auth.deniedSubjects` before that, so a database restore cannot undo it.
 4. **End-session leaves the refresh token valid**. The web interface's sign-out therefore revokes

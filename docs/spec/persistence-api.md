@@ -122,7 +122,7 @@ It needs from compilation, as cross-contract points:
    approval revocation (which locks the approval row `FOR UPDATE`) and an
    identity revocation (which locks the principal row `FOR UPDATE`) wait for it
    or precede it (T5; DS row 003).
-4. Recovery-mode entry is the `recovery-admin` API act of §12.2, run as one
+4. Recovery-mode entry is the `admin` API act of §12.2, run as one
    transaction (T9) that also performs §12.2's persistence effects, after the
    service was started with the recovery-start flag **(choice §17.26)**.
 5. The post-restore procedure re-records identity revocations made after the
@@ -1054,11 +1054,11 @@ They are held apart **(choice §17.29)**.
   timeline keeps the evidence: the observation-started entry and the failed
   observation or use-time check (execution and recovery §4.1). A restore of the provider
   to an older snapshot can bring back a superseded CA key; if Talos no longer
-  trusts that CA, reads fail the same way until an author supplies the
+  trusts that CA, reads fail the same way until a `warden` supplies the
   cluster's current first key again (§3.4).
-- **Presence.** `GET /clusters/{id}/talos-access` tells an `author` whether
+- **Presence.** `GET /clusters/{id}/talos-access` tells a `warden` whether
   Bronzeward holds the cluster's CA key **(choice §17.42)**: a signed-in human,
-  and since API revision 22 a service that also holds the `first-key` or the
+  and since API revision 22 a service with `author` that also holds the `first-key` or the
   `key-replacement` permission (§10.3, §10.3.1; owner decision of 28 November
   2026 on [ginsys/bronzeward#1223](https://github.com/ginsys/bronzeward/issues/1223)).
   The `inventory` permission does not open it. The answer is the same for both:
@@ -1232,7 +1232,7 @@ there.
   destroyed the read refuses and never falls back to another. Where the
   transaction failed, the request does not say nothing was stored: its problem
   says the key may have been stored without its act, that it is not used until
-  a supply is recorded, and that the author reads
+  a supply is recorded, and that the caller reads
   `GET /clusters/{id}/talos-access` and supplies again; where the server still
   reads a stored key, that retry stores the next version and answers
   `replaced: true`, and its act makes it the one in use (§6.3). **Every problem that says so carries
@@ -1282,16 +1282,16 @@ there.
   path that never held a key, whatever acts the database holds, so a
   `first-key` holder may write it again. Neither is a Bronzeward act: no
   Bronzeward identity deletes the path (§3.3).
-- **Authority.** An `author` supplies and replaces a first key, with no
+- **Authority.** A `warden` supplies and replaces a first key, with no
   approval step: a person (owner decision BW-874-first-key-authority-1,
-  2026-11-18 17:41 CET: "A"), and since API revision 22 automation holding the
+  2026-11-18 17:41 CET: "A"; `warden` since API revision 25, §10.3.4), and since API revision 22 automation holding the
   matching permission (owner decision of 27 November 2026, §10.3.1, choice
   §17.53). The route admits a service that holds `author` and either
   `first-key` or `key-replacement`; one with neither is refused before anything
   is read. After it reads the stored key, it requires of a service `first-key`
   where no key is stored and `key-replacement` where one is, else `403
   forbidden` naming the missing permission, with nothing stored. A human needs
-  `author` only. The write is check-and-set against that same read, so a
+  `warden` only. The write is check-and-set against that same read, so a
   `first-key` supply writes only at version `0`, on a path with no version, and
   a replacement only over the version it read; a replacement therefore refuses
   a cluster with no key. A repeat of a committed request replays its answer
@@ -1505,7 +1505,7 @@ revision 10 (§9.1), which adds `name` on a machine and on `POST /machines`, the
   personal names in it. A principal's `display` is different: it is the identity provider's claim,
   refreshed by each admitted mutating request of the subject and kept apart from every record (§10, choice
   §17.40).
-- **Roles.** `author`, and the inventory permission for a service (§10.3.1; API revision 21, human
+- **Roles.** `warden` for a person (§10.3.4); `author` and the inventory permission for a service (§10.3.1; API revision 21, human
   only before it), as inventory and the endpoint route.
 
 ## 4. Revisions and optimistic concurrency
@@ -1712,7 +1712,7 @@ The transactions this contract defines or constrains:
 | T5d | Token renewal (§10.3.1) | key lock; installation state `FOR SHARE`; the service identity's own principal `FOR UPDATE`, the lock T5c and the token tool take, not revoked and not listed by `deniedSubjects`, by identifier or by name (the name read from the locked row); then the caller's own token row, read under that lock: still unrevoked, unexpired and of the current epoch, else `401`, so a renewal never replaces a token an operator issued after the request authenticated | the caller's token revoked and a new one inserted with its roles, permissions and lifetime (the partial unique index backs one valid token); the idempotency record keeps `409 conflict` "renewed; shown once" and never the token (§15 item 10); act under the service identity, `token.renew`, naming the identity, the new token and the replaced one |
 | T5e | Approval rule writing (§10.3.3) | key lock; installation state `FOR SHARE` (§12.2); the cluster and every named revision and machine, read without a lock (none is deleted, a revision is immutable and a machine's cluster is fixed); the author's principal `FOR SHARE`, not revoked | the rule, timed after the act-order lock (rule 4), idempotency record, act |
 | T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
-| T5g | A lost approver role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
+| T5g | A lost `warden` role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; for an approval by rule, the author's principal in place of the approver's, and in a commitment and an adoption record the rule `FOR SHARE` between that principal and the approval, and the worker restriction (§10.3.3); a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
@@ -2446,7 +2446,7 @@ effect (T1, T2, T4, T5a–T5f, T9 and T11 of §5), and by no other
 refused request commits no effect and no record, so a retry is evaluated afresh
 against current state; since the refusal changed nothing, re-evaluating it
 cannot duplicate anything. Transactions that serve
-no request (T3, T6, T7, T8) write no record, and neither does a lost approver
+no request (T3, T6, T7, T8) write no record, and neither does a lost `warden`
 role's (T5g), which is no part of the effect of the request that showed it.
 
 Before running anything, the handler looks the key up and replays a committed
@@ -2693,7 +2693,7 @@ execution and recovery's comparison 1 refuses such a plan either way. The
 stored reason of a `revoked` plan is `approval-revoked`, `identity-revoked`,
 `rule-revoked`, `rule-expired` or `author-role-lost`; no read answers it.
 An `approved` plan whose approval is from an earlier epoch stays `approved`
-but cannot commit until an `approver` approves it again in the current epoch
+but cannot commit until a `warden` approves it again in the current epoch
 (execution and recovery §2; T5a). After `committed`, the operation carries the
 state; a revocation, cancellation or expiry after it is recorded against the
 plan and reaches the operation through execution and recovery's §3.3.
@@ -2707,11 +2707,11 @@ transaction, under the machine row and operation locks, records the operation
 transaction records it `cancelled` (`unresolved` → `cancelled`), which
 releases its scope. The owner holds no lease on the operation, and no timer
 takes it over. An owner that stops before that keeps the operation until a
-takeover (T8): a controller takes over when it starts, and `recovery-admin` may
+takeover (T8): a controller takes over when it starts, and `admin` may
 request a takeover (execution and recovery §3.4; recovery-mode entry takes over
 too, its §7.2). The takeover records the operation `unresolved`, and a new owner
 that runs an executor performs the same classification. So after an owner stops,
-releasing the scope needs an act: a controller restart or a `recovery-admin`
+releasing the scope needs an act: a controller restart or an `admin`
 request.
 
 ### 8.2 Job states
@@ -2873,8 +2873,8 @@ Design: [§11](../design/Talos_Configuration_and_Machine_Management_Design.md#11
   are added, never removed or changed in meaning. A route due for removal
   answers with a `Deprecation` header for at least one minor release first. A
   breaking change is a new version prefix. The policy binds from the first
-  release (§11 rule 6); before it, the role ladder (§10.3.4) changes `v1` in
-  place **(choice §17.66)**.
+  release (§11 rule 6); before it, the role ladder (§10.3.4) changed `v1` in
+  place, at revision 25 **(choice §17.66)**.
 - **API revision**: a whole number, served by `GET /server` (§9.2). Revision 1
   is `v1` as of the change that added that route. Every later additive change
   within `v1` (a route, a response member, a request field, an enumeration
@@ -2978,6 +2978,7 @@ API revisions:
 | 22 | `POST /clusters/{id}/first-keys` and `GET /clusters/{id}/talos-access` admit a service holding `author` and the `first-key` or the `key-replacement` permission, and are no longer human only; a service with neither is refused `403 forbidden` with the new `permissions` member, and a supply by one that lacks the permission the stored key calls for `403 forbidden` with `permission`. A supply over a deleted or destroyed latest key version answers `503 dependency-unavailable`, where it answered `409 conflict` (a service holding `key-replacement` alone is refused `403` there). A problem that says the key may have been stored without its act carries `keyMayBeStored: true` (§3.4, §9.2, §10.3) |
 | 23 | `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `GET /approval-rules` and `GET /approval-rules/{id}`, with the rule states `revoked`, `earlier-epoch`, `expired` and `active` and the end causes `revocation` and `author-role-lost` (§9.2, §10.3.3). No rule approves a plan yet |
 | 24 | `POST /plans` approves a plan that fits a standing approval rule in its creating transaction and answers it `approved`, and takes `skipStandingRules`, which creates it `proposed` whatever fits. The approval resource's `approver` is `null` for such an approval, and every approval carries `rule`, `null` or the rule's `id` and `author`; the machine's approval entry of one names `rule` and `author` in place of `principal` and `role`. A plan reads `revoked` when its rule or the rule's author ends (§10.3.3). A commitment or adoption record of one refuses a machine that is not a worker with the cause `not-a-worker`. The web client needs this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) (§9.2, §10.3.3) |
+| 25 | The role ladder (§10.3.4), changed in place within `v1` (choice §17.66). The role values `approver` and `recovery-admin` are gone: `warden` and `admin` replace them, in every role enumeration. Each role includes every role below it, so `GET /identity` answers the effective roles, an act records the lowest role that admits it, and each route lists every role that qualifies. The six ingestion routes that were `author`, and for a person the five inventory routes, the first-key supply and the talos-access read, need `warden`. The name `warden` replaces `approver` in words and in role members, not in the approval's `approver` member or `approvalPolicy` `one-approver`. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 
 ### 9.2 Resources and routes
 
@@ -2986,13 +2987,14 @@ grant confers read (design §13.7 item 2). The one exception is `GET /identity`,
 the caller's own identity, served to any authenticated credential, one that
 holds no role included (§10.3). A route marked *EaR* has its
 semantics in execution and recovery; this contract fixes its route, role,
-idempotency and conflict behavior. The table describes the roles the server
-enforces today; §10.3.4 specifies the ladder that replaces them and is not
-built.
+idempotency and conflict behavior. A Roles cell names the route's floor, the
+lowest role it admits; every role above it on the ladder qualifies too
+(§10.3.4).
 
-A route may also name one permission (§10.3.1) in its Roles cell, as "role, and
-the *inventory* permission for a service". A human holding one of the route's
-roles needs no permission; a service needs one of the roles and the permission.
+A route may also name one permission (§10.3.1) in its Roles cell, as "`warden`;
+a service `author` and the *inventory* permission". A human with `warden` needs
+no permission; a service, which never holds `warden`, needs `author` or a role
+above it and the permission.
 The five inventory routes name the *inventory* permission (API revision 21), and
 the first-key supply and the talos-access read name the two key permissions,
 *first-key* and *key-replacement*, of which a service needs one (API revision
@@ -3009,21 +3011,21 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` (a hidden base withholds a plan's diff from most callers, on `POST /plans` too, §3.2.1, decided and not built) | 200 | any role |
 | `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason` and `act`, the last four `null` for `author-role-lost`; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
-| `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, those the credential maps to in design §13.7's order, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
+| `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, its effective roles (§10.3.4), in ladder order from `viewer`, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
-| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
-| `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
-| `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `author`, human only (§10.3) |
-| `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
+| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
+| `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
+| `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
+| `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. Decided and not built: a `hidden` member (§3.2.1) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
 | `GET /import-base-revisions/{id}/document` (the sanitized document of an import base revision, §3.2; no query, no ETag; API revision 7): `id`; `machine`; `document`, the stored text. Nothing else: no declarations, digest, baseline or generation path. Where the claim recorded the source `machine` (an import read from a node, a drift adoption included), any `author` reads it, with or without a review and whoever started or continued it: the author role may read a node's configuration. Where the source is `document` (a file a person provided), the caller must be the revision's `author` and must have continued the import after an operator review, so a second `author`, an import made without review and one continued by another author read nothing; a claim with no recorded source reads nothing for anyone (the check fails closed). The document can still hold a value no one has marked. The read records no act and the server stores and logs nothing of the answer **(choice §17.41)**. Decided and not built: once the revision is hidden, a caller who passes these checks must also be a permitted reader (§3.2.1) | 200, `Cache-Control: no-store`, also on every refusal; `403 forbidden` with `rule: not-the-importer` for another author of a file import or of a claim with no recorded source, whatever the review state; `409 conflict` with `rule: import-not-reviewed` for the importer when the record does not show a file import they continued themselves; `404 not-found` | `author`, human only (§10.3) |
-| `POST /ingestions/{id}/marks`, `/continuations`, `/takeovers` (a further mark on a paused ingestion and its continuation into the draft transaction, compilation §3.6; compilation's explicit operator recovery request, §3.4 there) | 202, the ingestion's `ingest` operation; a mark's also the owner generation it took (§9.3) | `author`, human only (§10.3) |
-| `POST /ingestions/{id}/abandonments` (an operator's abandonment, compilation §3.2, a paused ingestion's included), which fails the ingestion's `ingest` operation (§8.2) | 200 | `author`, human only (§10.3) |
-| `POST /clusters`, `POST /machines` (inventory for an existing cluster; a machine with its Talos endpoint, §3.3, and its `platform`, §3, and an optional `name`, §3.5) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
-| `POST /machines/{id}/talos-endpoints` (replace a machine's Talos endpoint, §3.3) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
-| `POST /machines/{id}/names` (replace a machine's name, §3.5; API revision 10) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
-| `POST /discoveries` (find a cluster's identity and members from a first key, as `bronzewardctl cluster discover` does from a talosconfig; API revision 11). The body is a first key's (§3.4): `kind`, `document`, `endpoint`, where `endpoint` is an IP literal or a DNS name with an optional port: the server resolves a name once, under the call's deadline, and the key read, the signing and the first reads of the cluster (identity, version and member list) all go to that address, the walk then dialling each member at an address the member list gives; the node's certificate is checked against the name for those first connections, and a typed address against itself (§3.3, **choice §17.46**); the document is never stored, logged or returned, and there is no Talos context member, because a talosconfig is read at its current context. The server extracts the CA key, signs an `os:reader` certificate valid for the deadline below plus the two seconds of the signer's rounding slack (never above `talos.maxCertLifetime` less two seconds: a deployment whose maximum is shorter answers `503 dependency-unavailable`), reads the cluster with it, and drops the key, the certificate and the document with the request. It reads and writes no provider path, so it works with no signer identity configured. **It records no act, no idempotency record and no first-key row, and has no replay**: it is the one `POST` that only reads, so it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query (a query is `400 invalid-request`), because a stored act or record would keep what the route promises not to and would replay a stale member list. The server's request log line (request identifier, method, path, principal, outcome, member count) is the only trace of a call and holds no key, document, endpoint or member address. **Bounds:** the whole call has a deadline of 60 s from the start of its handler, so reading the request body and, for a talosconfig, reading its endpoint for the key are inside it, and a cluster that lists more than 128 members is refused before any member is dialled; the server already dials the endpoints an author supplies (§3.4, ingestion), a service holding the inventory permission included (API revision 21), and the owner decided on 25 November 2026 that the addresses it dials stay unrestricted until a second author or a hosted setup exists ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) | 200, `Cache-Control: no-store`, `clusterId`, `version`, `contract`, `supported`, `endpoint` (the address dialled), `kubernetesEndpoint` (the cluster's own control-plane endpoint: `https://` and the first entry of each control-plane member's `KubePrismEndpoints` resource, when at least one control-plane member answered, every one that answered has a value and all the values are equal; a member's value is an entry whose host is an IP literal with no zone that is not the unspecified address, or a DNS name of letters, digits and hyphens with no trailing dot and a last label that is not all digits (a subset of the host grammar `POST /clusters` takes for its `endpoint`, which also takes such a label), not `localhost`, with a port from 1 to 65535, and anything else is no value, a read that fails leaving the member answered; in every other case a proposal from the first control-plane member, at the address that answered or the first one listed, for the operator to replace; empty when the cluster lists no control-plane member), `members` (`nodeId`, `hostname`, `address`, `role`, `smbiosUuid`, `platform`, `answered`, the last three empty or false for a member that did not answer) and `complete`. At the deadline the members read so far are answered and the rest listed `answered: false`, with `complete: false`, so a client does not read an unread member as down; only a cluster identity that was not read fails the call. `422 validation-failed` with the signer's `rule` for an unusable document, no CA key in it, or a talosconfig whose role cannot read the machine configuration (§3.4), and with `rule: too-many-members` and `limit: 128`; `503 talos-access-unavailable` for an endpoint that did not resolve (a name with no address a node can have), did not answer, did not accept the key or, for a name, did not hold the name among its certificate names, or gave no cluster identity (a refused key or name is not told apart from an unreachable endpoint) | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
+| `POST /ingestions/{id}/marks`, `/continuations`, `/takeovers` (a further mark on a paused ingestion and its continuation into the draft transaction, compilation §3.6; compilation's explicit operator recovery request, §3.4 there) | 202, the ingestion's `ingest` operation; a mark's also the owner generation it took (§9.3) | `warden`, human only (§10.3) |
+| `POST /ingestions/{id}/abandonments` (an operator's abandonment, compilation §3.2, a paused ingestion's included), which fails the ingestion's `ingest` operation (§8.2) | 200 | `warden`, human only (§10.3) |
+| `POST /clusters`, `POST /machines` (inventory for an existing cluster; a machine with its Talos endpoint, §3.3, and its `platform`, §3, and an optional `name`, §3.5) | 201 | `warden`; a service `author` and the *inventory* permission (§10.3.1; API revision 21) |
+| `POST /machines/{id}/talos-endpoints` (replace a machine's Talos endpoint, §3.3) | 201 | `warden`; a service `author` and the *inventory* permission (§10.3.1; API revision 21) |
+| `POST /machines/{id}/names` (replace a machine's name, §3.5; API revision 10) | 201 | `warden`; a service `author` and the *inventory* permission (§10.3.1; API revision 21) |
+| `POST /discoveries` (find a cluster's identity and members from a first key, as `bronzewardctl cluster discover` does from a talosconfig; API revision 11). The body is a first key's (§3.4): `kind`, `document`, `endpoint`, where `endpoint` is an IP literal or a DNS name with an optional port: the server resolves a name once, under the call's deadline, and the key read, the signing and the first reads of the cluster (identity, version and member list) all go to that address, the walk then dialling each member at an address the member list gives; the node's certificate is checked against the name for those first connections, and a typed address against itself (§3.3, **choice §17.46**); the document is never stored, logged or returned, and there is no Talos context member, because a talosconfig is read at its current context. The server extracts the CA key, signs an `os:reader` certificate valid for the deadline below plus the two seconds of the signer's rounding slack (never above `talos.maxCertLifetime` less two seconds: a deployment whose maximum is shorter answers `503 dependency-unavailable`), reads the cluster with it, and drops the key, the certificate and the document with the request. It reads and writes no provider path, so it works with no signer identity configured. **It records no act, no idempotency record and no first-key row, and has no replay**: it is the one `POST` that only reads, so it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query (a query is `400 invalid-request`), because a stored act or record would keep what the route promises not to and would replay a stale member list. The server's request log line (request identifier, method, path, principal, outcome, member count) is the only trace of a call and holds no key, document, endpoint or member address. **Bounds:** the whole call has a deadline of 60 s from the start of its handler, so reading the request body and, for a talosconfig, reading its endpoint for the key are inside it, and a cluster that lists more than 128 members is refused before any member is dialled; the server already dials the endpoints a `warden` supplies (§3.4, ingestion), a service holding the inventory permission included (API revision 21), and the owner decided on 25 November 2026 that the addresses it dials stay unrestricted until a second author or a hosted setup exists ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) | 200, `Cache-Control: no-store`, `clusterId`, `version`, `contract`, `supported`, `endpoint` (the address dialled), `kubernetesEndpoint` (the cluster's own control-plane endpoint: `https://` and the first entry of each control-plane member's `KubePrismEndpoints` resource, when at least one control-plane member answered, every one that answered has a value and all the values are equal; a member's value is an entry whose host is an IP literal with no zone that is not the unspecified address, or a DNS name of letters, digits and hyphens with no trailing dot and a last label that is not all digits (a subset of the host grammar `POST /clusters` takes for its `endpoint`, which also takes such a label), not `localhost`, with a port from 1 to 65535, and anything else is no value, a read that fails leaving the member answered; in every other case a proposal from the first control-plane member, at the address that answered or the first one listed, for the operator to replace; empty when the cluster lists no control-plane member), `members` (`nodeId`, `hostname`, `address`, `role`, `smbiosUuid`, `platform`, `answered`, the last three empty or false for a member that did not answer) and `complete`. At the deadline the members read so far are answered and the rest listed `answered: false`, with `complete: false`, so a client does not read an unread member as down; only a cluster identity that was not read fails the call. `422 validation-failed` with the signer's `rule` for an unusable document, no CA key in it, or a talosconfig whose role cannot read the machine configuration (§3.4), and with `rule: too-many-members` and `limit: 128`; `503 talos-access-unavailable` for an endpoint that did not resolve (a name with no address a node can have), did not answer, did not accept the key or, for a name, did not hold the name among its certificate names, or gave no cluster identity (a refused key or name is not told apart from an unreachable endpoint) | `warden`; a service `author` and the *inventory* permission (§10.3.1; API revision 21) |
 | `POST /drafts` | 201, ETag | `author` |
 | `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and nothing else (the entry's `base` is recorded by the server, §3.1.1); `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
@@ -3032,17 +3034,17 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /drafts/{id}/publications` | 202, `publish`, created `queued` (§5.1), or the one already queued or running for the draft revision (§7.3); the body is the operation resource, with its `Location`. `503 dependency-unavailable` from a process without a provider | `publisher`; `If-Match` |
 | `POST /plans` with `operation: apply-config` (a plan that fits a standing approval rule is answered `approved`, unless the body's `skipStandingRules` is `true`; API revision 24, §10.3.3) | 201 | `publisher` (EaR) |
 | `POST /plans` with `operation: adopt` (rules and `skipStandingRules` as above) | 201 | `publisher` (EaR; §10.3) |
-| `POST /plans/{id}/cancellations` | 200 | the creating identity, under the role it created the plan with; `approver`; `recovery-admin` (EaR; design §13.7 item 6) |
-| `POST /plans/{id}/approvals` | 201 | `approver`, human only (EaR) |
-| `POST /approvals/{id}/revocations` | 201 | `approver`, `recovery-admin` (EaR) |
-| `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses, `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `approver`, human only (§10.3.3) |
-| `POST /approval-rules/{id}/revocations` (body `reason`, as an approval revocation's; API revision 23): `rule`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such rule, `409 conflict` for a rule with a recorded end | 201 | `approver`, human only (§10.3.3) |
-| `POST /machines/{id}/freezes` | 201 | `author`, `publisher`, `approver`, `recovery-admin` (EaR) |
-| `POST /machines/{id}/unfreezes` | 201 | `approver` (EaR) |
-| `POST /recovery/entries`, `/recovery/exits`, `/recovery/scopes/{machine}/marks`, `/recovery/scopes/{machine}/releases` | 201 | `recovery-admin`, human only (EaR; §12) |
-| `POST /recovery/accountings` (the post-restore accounting decision, covering one or more scopes) | 201 | `recovery-admin`, human only (EaR) |
-| `POST /operations/{id}/attempts/{attempt}/accountings`, `/operations/{id}/takeovers`, `/operations/{id}/resolutions` | 201 | `recovery-admin`, human only (EaR) |
-| `POST /identity-revocations` | 201 | `recovery-admin`, human only (§10.4) |
+| `POST /plans/{id}/cancellations` | 200 | the creating identity, as `publisher`; any other, `warden` (EaR; design §13.7 item 6) |
+| `POST /plans/{id}/approvals` | 201 | `warden`, human only (EaR) |
+| `POST /approvals/{id}/revocations` | 201 | `warden` (EaR) |
+| `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses, `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `warden`, human only (§10.3.3) |
+| `POST /approval-rules/{id}/revocations` (body `reason`, as an approval revocation's; API revision 23): `rule`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such rule, `409 conflict` for a rule with a recorded end | 201 | `warden`, human only (§10.3.3) |
+| `POST /machines/{id}/freezes` | 201 | `author` (EaR) |
+| `POST /machines/{id}/unfreezes` | 201 | `warden` (EaR) |
+| `POST /recovery/entries`, `/recovery/exits`, `/recovery/scopes/{machine}/marks`, `/recovery/scopes/{machine}/releases` | 201 | `admin`, human only (EaR; §12) |
+| `POST /recovery/accountings` (the post-restore accounting decision, covering one or more scopes) | 201 | `admin`, human only (EaR) |
+| `POST /operations/{id}/attempts/{attempt}/accountings`, `/operations/{id}/takeovers`, `/operations/{id}/resolutions` | 201 | `admin`, human only (EaR) |
+| `POST /identity-revocations` | 201 | `admin`, human only (§10.4) |
 | `POST /identity/token-renewals` (an automation renews its own token, §10.3.1; API revision 20; no body): the new token, shown once, with the caller's roles and permissions and the lifetime of the token it replaces, at most 90 days; the replaced token is revoked in the same transaction. `401 unauthenticated` where the caller's token is no longer the identity's valid token when the transaction reads it, `403 identity-revoked` for a revoked or denied identity. The idempotency record keeps a `409 conflict` "renewed; shown once", which a repeat of the request answers, and never the token | 201 | `viewer`, `author`, `publisher`, service only: a human is refused `403 forbidden` naming `serviceOnly` (§10.3, §10.3.1) |
 
 A list takes only its own filters, each at most once; any other parameter is
@@ -3197,8 +3199,8 @@ the act together:
   and 11).
 
 An adoption approval is requested as a plan with `"operation": "adopt"`, which
-binds what execution and recovery's adoption section lists, is approved by an
-`approver` like any plan, and whose commitment records the adoption, creating
+binds what execution and recovery's adoption section lists, is approved by a
+`warden` like any plan, and whose commitment records the adoption, creating
 the plan's `adopt` operation directly in `completed`, and sends nothing
 **(choice §17.15)**. Its creator is a `publisher`, as for every plan
 **(choice §17.22)**.
@@ -3257,7 +3259,7 @@ Location: /api/v1/approvals/apr_2ztr33rjgnabf5zxbwwf7c47vy
 
 {"id": "apr_2ztr33rjgnabf5zxbwwf7c47vy",
  "plan": "pln_f645lvrsgsehfn6fuboigpcawy",
- "approver": {"principal": "idn_6woutisn7uensexh3kk2qlz6ma", "role": "approver"},
+ "approver": {"principal": "idn_6woutisn7uensexh3kk2qlz6ma", "role": "warden"},
  "rule": null,
  "epoch": "ep_bqeknkmarvikuy7ofil2okekgi",
  "selfApproval": {"marked": true, "reasons": ["authored-change", "owned-automation"]},
@@ -3921,7 +3923,7 @@ Bronzeward-Epoch: ep_53wiltmcac6xxdggvgg7zcoh5y
 Bronzeward-Recovery-Mode: true
 ```
 
-Recording an identity revocation (§10.4) by `recovery-admin`, naming a subject
+Recording an identity revocation (§10.4) by `admin`, naming a subject
 of the configured issuer that never signed in; the operator listed it in
 `deniedSubjects` first:
 
@@ -3935,7 +3937,7 @@ HTTP/1.1 201 Created
 Bronzeward-Epoch: ep_bqeknkmarvikuy7ofil2okekgi
 
 {"identity": "idn_gq5mhfqgf6rkwdkelynnhahifa",
- "revokedBy": "idn_vrvke5r5apullj3n5t3dhiwbpm", "role": "recovery-admin",
+ "revokedBy": "idn_vrvke5r5apullj3n5t3dhiwbpm", "role": "admin",
  "reason": "left the team", "act": "act_e6akeffm47l5knthcpqf4ot6yi",
  "epoch": "ep_bqeknkmarvikuy7ofil2okekgi", "at": "2026-09-29T10:00:00Z",
  "deniedSubjectsListed": true,
@@ -3961,7 +3963,7 @@ Bronzeward-Epoch: ep_bqeknkmarvikuy7ofil2okekgi
 {"approval": "apr_2ztr33rjgnabf5zxbwwf7c47vy",
  "plan": "pln_f645lvrsgsehfn6fuboigpcawy",
  "machine": "mch_tqhcznunhyle4hnxru5hkt35uq",
- "revokedBy": "idn_vrvke5r5apullj3n5t3dhiwbpm", "role": "recovery-admin",
+ "revokedBy": "idn_vrvke5r5apullj3n5t3dhiwbpm", "role": "warden",
  "reason": "wrong release", "act": "act_q3o7vyzlgxk4bhwdj2ma5tnc6e",
  "epoch": "ep_bqeknkmarvikuy7ofil2okekgi", "at": "2026-09-26T20:31:47Z"}
 
@@ -4182,10 +4184,14 @@ auth:
     viewer: [bw-viewers]
     author: [bw-authors]
     publisher: [bw-publishers]
-    approver: [bw-approvers]
-    recovery-admin: [bw-recovery]
+    warden: [bw-approvers]
+    admin: [bw-recovery]
   deniedSubjects: []    # §10.4
 ```
+
+`auth.roles` takes those five names and no others. The server refuses to start
+with `approver` or `recovery-admin`, and its message names the replacement,
+`warden` or `admin`; there is no alias (§10.3.4, choice §17.62).
 
 The server reaches the identity provider over https, over plain http to its
 own host, or over plain http to a host the deployment lists in
@@ -4198,12 +4204,13 @@ goes directly to its host, never through a proxy the environment names
 (`HTTP_PROXY`), which would sit on that protected path; an https request may
 use one, since the proxy only tunnels its TLS.
 
-A human's roles are those the token's groups map to, evaluated per request.
+A human's granted roles are those the token's groups map to, evaluated per
+request; its effective roles add every role below any of them (§10.3.4).
 (Stored grants beside a scoped mapping are decided and not built, §10.6.)
 This answers how an identity-provider change reaches Bronzeward (design §13.7,
 "not settled here"): a disabled account or a removed group takes effect when
 the client's current token expires, within the configured maximum lifetime.
-For immediate effect, `recovery-admin` records an identity revocation (§10.4).
+For immediate effect, `admin` records an identity revocation (§10.4).
 
 ### 10.2 Automation: Bronzeward-issued tokens
 
@@ -4229,7 +4236,8 @@ An identity revocation through the API (§10.4) revokes the identity's token
 with it. It:
 
 - creates a service identity with roles drawn only from `viewer`, `author` and
-  `publisher`, refusing `approver` and `recovery-admin`; a check constraint
+  `publisher`, refusing `warden` and `admin`, and the retired `approver` and
+  `recovery-admin` as unknown roles; a check constraint
   refuses them too (design §13.7 item 2). It names at least one role, and may
   name permissions beside them (§10.3.1): `inventory`, `first-key` and
   `key-replacement`, none by default, each given once; a check constraint
@@ -4280,9 +4288,10 @@ revocation and a plan's cancellation check the same of the acting principal
 When a principal holds several roles that qualify for a route, the act is
 recorded under the first qualifying role in the route's listed order
 **(choice §17.20)**; one person holding several roles still performs each act
-under a single named role (design §13.7 item 2). Today the roles are separate
-and none includes another; the ladder, in which each does, is specified in
-§10.3.4 and not built.
+under a single named role (design §13.7 item 2). The roles form the ladder of
+§10.3.4: each includes every role below it, and a route lists every role that
+qualifies, from its lowest up, so the act records the lowest role that admits
+it.
 
 A route may name one permission beside its roles, or several of which a service
 needs any one (§9.2, §10.3.1). The check finds the first qualifying role as
@@ -4302,28 +4311,28 @@ forbidden`, naming the route's roles and `serviceOnly`.
 Human-only routes refuse automation even where a role would allow it:
 approval, recovery and identity revocation because automation never holds
 those roles (design §13.7 item 2); and ingestion (with its marks, takeover and
-abandonment), which require `author` held by a human **(choice §17.22)**.
+abandonment), which require `warden` held by a human **(choice §17.22)**.
 Inventory creation, the replacement of a machine's Talos endpoint and name, and
 discovery were human only until API revision 21: they now name the inventory
 permission, which admits a service that also holds `author` (§10.3.1), and a
-human with `author` as before. The first key and the read of whether a cluster
+human with `warden` (§10.3.4). The first key and the read of whether a cluster
 holds one (§3.3, §3.4) were human only until API revision 22: they now name
 both key permissions, either of which admits such a service.
 Design §13.7 left "which role performs the privileged
 ingestion that feeds an adoption" to the owner, who decided it on #20, and
 names no role for inventory records. An adoption plan is a plan: a `publisher` creates it, as
-every plan (design §13.7 item 2; owner decision 2a on #14), and an `approver`
+every plan (design §13.7 item 2; owner decision 2a on #14), and a `warden`
 approves it, as design §13.7 item 3 already says.
 
-A plan's cancellation is checked before any transaction against `publisher`,
-`approver` and `recovery-admin`, since every plan's creator is a `publisher`
-(choice §17.22). Whether a `publisher` created the plan is the handler's
+A plan's cancellation is checked before any transaction against `publisher`
+and the roles above it, since every plan's creator is a `publisher`
+(choice §17.22). Whether the caller created the plan is the handler's
 check, inside its transaction: `publisher` qualifies only for the plan's
 creator, and the act is recorded under the first role in the route's order
-that qualifies so (choice §17.20). A principal holding `publisher` and
-`approver` therefore cancels a plan it created as `publisher` and any other as
-`approver`; one that only holds `publisher` and did not create the plan is
-refused `403 forbidden`, naming the plan.
+that qualifies so (choice §17.20). A `warden` therefore cancels a plan it
+created as `publisher` and any other as `warden`; one whose highest role is
+`publisher` and that did not create the plan is refused `403 forbidden`, naming
+the plan.
 
 `GET /identity` needs no role (decision R1 of
 [#277](https://github.com/ginsys/bronzeward/issues/277), by the lead,
@@ -4360,11 +4369,11 @@ revision 24); `bronzewardctl rule` writes, lists and revokes a rule, and no web 
 item is decided and not built. The route table of §9.2 and the
 human-only list above describe what the server does today, and the change that
 builds an item below changes them in the same change. What the decisions leave
-alone: the five roles and their rows (design §13.7), automation never holding
-`approver` or `recovery-admin`, human-only import and its review, human-only
+alone: automation never holding
+`warden` or `admin`, human-only import and its review, human-only
 recovery and identity revocation, and the server-side tool as the only way to
-issue a token to an identity or revoke one. The role ladder (§10.3.4,
-specified and not built) replaces the roles and their rows.
+issue a token to an identity or revoke one. The role ladder (§10.3.4, API
+revision 25) has since replaced the five roles and their rows of that time.
 
 - **Permissions, separate from roles (choice §17.52). Built.** A service identity may
   hold permissions beside its roles, none by default. A permission names one kind
@@ -4381,13 +4390,13 @@ specified and not built) replaces the roles and their rows.
   `author` may create clusters and machines, replace a machine's Talos endpoint and name,
   and discover a cluster's members from a key: `POST /clusters`, `POST /machines`,
   `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names` and `POST /discoveries`
-  name the permission beside `author` and are no longer human only. A human with `author`
-  needs no permission. The handlers did not branch on the caller's kind, so their checks
+  name the permission beside `author` and are no longer human only. A human with `warden`
+  (§10.3.4) needs no permission. The handlers did not branch on the caller's kind, so their checks
   stay as they were. The restriction of the addresses the server dials
   ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) was looked at again
   when this was built: the owner's decision of 25 November 2026 stands (no restriction until a
   second author or a hosted setup exists), so any inventory token can start a dial, as a signed-in
-  author can.
+  `warden` can.
 - **Cluster key (choice §17.53). Built (API revision 22).** Two rights:
   `first-key` supplies a first key and works only for a cluster that has no key;
   `key-replacement` replaces a key, refuses a cluster with none, and is meant
@@ -4415,14 +4424,14 @@ specified and not built) replaces the roles and their rows.
   new token is shown in the answer once; the idempotency record keeps a `409` "renewed; shown once"
   and an automation that loses the reply waits for the operator, who runs the tool. Issuing a token
   to another identity and revoking one stay with the tool.
-- **Standing approval rules (choice §17.55). Built (API revisions 23 and 24).** A person with the `approver`
+- **Standing approval rules (choice §17.55). Built (API revisions 23 and 24).** A person with the `warden`
   role writes a rule in advance, and Bronzeward approves a plan that fits it. A
   rule covers one cluster and one kind of plan, an adoption or an apply without a
   reboot, on a worker, and only where every fragment and profile revision the
   plan composes for the machine is on the rule's list; anything else waits for a
-  person. It expires after at most 30 days, is not renewed, and any `approver`
+  person. It expires after at most 30 days, is not renewed, and any `warden`
   may revoke it. An approval by rule is not an approval by a service identity:
-  automation is still never `approver`. It records the rule, its author, the
+  automation is still never `warden`. It records the rule, its author, the
   plan, the time and the epoch, as an approval record of its own kind. **A rule
   approves a send only under the worker restriction:** no rule approves, and the
   controller does not send under a rule's approval, a plan whose machine is not a
@@ -4461,22 +4470,22 @@ status and "Person?" cells of each row say what an automation can do today.
 | 3 | Record each machine with its Talos endpoint, platform and optional name: `POST /machines`; corrections by `POST /machines/{id}/talos-endpoints` and `/names` | Automation with the inventory permission | The permission | No | Built (API revision 21). Same row change. The checks stay: a machine's hardware identity is fixed in its record, the node must match the record and its cluster, duplicate identities are refused (design §13.9) |
 | 4 | Supply the first key: `POST /clusters/{id}/first-keys` | Automation with the first-key right, never the replacement right | The right; it works only for a cluster that has no key, also under a retry or a duplicate send | No | Built (API revision 22). The route was human only before; it takes either key right and requires the one the stored key calls for (§3.4). Where a key was stored and its act lost (`503`), the retry needs a person or the replacement right |
 | 5 | Open a draft: `POST /drafts` | `author` | The role | No | Built |
-| 6 | Import each machine's configuration into that draft: `POST /ingestions` with `If-Match` the draft's ETag; the optional review pause is `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks` and `/continuations` | A person with `author`, signed in through the identity provider | The role; a person starts it | **Yes, each machine** | Built, and stays as now (owner decision, 27 November 2026, 08:41 CET). Automation does not ingest. Importing an already configured machine is the exception; adoption from maintenance mode (run 3) is the normal route |
+| 6 | Import each machine's configuration into that draft: `POST /ingestions` with `If-Match` the draft's ETag; the optional review pause is `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks` and `/continuations` | A person with `warden`, signed in through the identity provider | The role; a person starts it | **Yes, each machine** | Built, and stays a person's (owner decision, 27 November 2026, 08:41 CET; `warden` since API revision 25). Automation does not ingest. Importing an already configured machine is the exception; adoption from maintenance mode (run 3) is the normal route |
 | 7 | Assign the machines and edit what they use: `PUT /drafts/{id}/assignments/{machine}`, `/fragments/{name}`, `/profiles/{name}` | `author` | The role | No | Built |
 | 8 | Publish: `POST /drafts/{id}/publications`, then follow `GET /operations/{id}` | `publisher` | The role. Publishing sends nothing and authorizes nothing | No | Built |
 | 9 | Ask for the adoption: `POST /plans` with `operation: adopt` | `publisher` | The role | No | Built |
-| 10 | Approve the adoption plan: a standing rule at its creation, or `POST /plans/{id}/approvals` | A standing rule an `approver` wrote in advance, or an `approver`, human only | The rule, for a worker whose composed revisions it all lists; else the approver | No, while the plan fits a rule (a person wrote it); a plan that fits none, a control plane's included, waits for a person | Built (API revision 24, §10.3.3). The rule approves at plan creation, so the route stays a person's; automation is still never `approver` |
+| 10 | Approve the adoption plan: a standing rule at its creation, or `POST /plans/{id}/approvals` | A standing rule a `warden` wrote in advance, or a `warden`, human only | The rule, for a worker whose composed revisions it all lists; else the approver | No, while the plan fits a rule (a person wrote it); a plan that fits none, a control plane's included, waits for a person | Built (API revision 24, §10.3.3). The rule approves at plan creation, so the route stays a person's; automation is still never `warden` |
 | 11 | The controller records the adoption (an `adopt` operation, created `completed`, nothing sent) | The controller | The approved plan and the controller's own checks | No | Built. No client route and no client command |
 | 12 | A routine change to a worker | See run 2 | | | |
-| 13 | A no-reboot apply to a control plane machine, or a revert to an earlier release (a plan made on a drifted machine): `POST /plans`, approval `POST /plans/{id}/approvals` | `publisher` creates; an `approver` approves | The approver's own approval | **Yes** | Built. Stays a person's: no rule covers it (owner decision, 27 November 2026, 08:44 CET) |
+| 13 | A no-reboot apply to a control plane machine, or a revert to an earlier release (a plan made on a drifted machine): `POST /plans`, approval `POST /plans/{id}/approvals` | `publisher` creates; a `warden` approves | The approver's own approval | **Yes** | Built. Stays a person's: no rule covers it (owner decision, 27 November 2026, 08:44 CET) |
 | 13a | Any other apply, such as one that reboots | No plan accepts it today: an `apply-config` plan takes only `mode: no-reboot` | Not applicable | Would be a person's | Not built. Design §12.3 asks for approval of reboots, and no rule covers them |
 | 14 | See drift: `GET /machines/{id}/observations`, `/machines/{id}/position`, `GET /operations` | Any role | The role | No | Built |
-| 15 | Hold a machine while someone decides: `POST /machines/{id}/freezes`; lift it: `POST /machines/{id}/unfreezes` | Freeze: `author`, `publisher`, `approver`, `recovery-admin`. Unfreeze: `approver` | The role | Freeze no; unfreeze **yes** | Built |
-| 16 | Accept a drifted configuration: import it as a drift adoption, `POST /ingestions` into a draft | A person with `author` | The role | **Yes** | Built, and stays (drift keeps today's path because imports stay with people) |
+| 15 | Hold a machine while someone decides: `POST /machines/{id}/freezes`; lift it: `POST /machines/{id}/unfreezes` | Freeze: `author`. Unfreeze: `warden` | The role | Freeze no; unfreeze **yes** | Built |
+| 16 | Accept a drifted configuration: import it as a drift adoption, `POST /ingestions` into a draft | A person with `warden` | The role | **Yes** | Built, and stays (drift keeps today's path because imports stay with people) |
 | 17 | Publish and ask for the adoption, as steps 8 and 9 | `publisher` | The role | No | Built |
-| 18 | Approve the drift adoption plan | `approver`, human only | The approver | **Yes** | Built, and stays a person's: no rule approves a drift adoption, since accepting drift is a judgment about a change nobody planned (owner decision, 29 November 2026) |
+| 18 | Approve the drift adoption plan | `warden`, human only | The approver | **Yes** | Built, and stays a person's: no rule approves a drift adoption, since accepting drift is a judgment about a change nobody planned (owner decision, 29 November 2026) |
 | 19 | Renew the automation's own token: `POST /identity/token-renewals` (no body) | The caller's own token, same roles and permissions, never more; a token that authentication refuses, or that an operator replaced or revoked since, cannot renew | Holding a valid token | No (the operator runs the tool only where the reply was lost) | Built (API revision 20). The new token lives as long as the one it replaces, at most 90 days; no overlap with the old token and no cap on a chain's total age (the lead's choices, 28 November 2026, reversible by the owner) |
-| 20 | Issue a token to another identity, revoke a token, enter or leave recovery mode, release a scope, account for or resolve an operation, record an identity revocation | The server-side tool, or `recovery-admin` | The role | **Yes** | Built. People only; nothing changes (owner decisions, 27 November 2026, 09:25 and 09:32 CET) |
+| 20 | Issue a token to another identity, revoke a token, enter or leave recovery mode, release a scope, account for or resolve an operation, record an identity revocation | The server-side tool, or `admin` | The role | **Yes** | Built. People only; nothing changes (owner decisions, 27 November 2026, 09:25 and 09:32 CET) |
 
 **Run 2: roll a routine change to the workers of an onboarded cluster.**
 
@@ -4486,13 +4495,13 @@ status and "Person?" cells of each row say what an automation can do today.
 | 2 | Publish: `POST /drafts/{id}/publications` | `publisher` | The role | No | Built |
 | 3 | One plan per worker: `POST /plans` with `operation: apply-config` and `mode: no-reboot` | `publisher` | The role | No | Built |
 | 4 | Judge for a rule whether the plan's machine is a worker: when the plan is created and again at its commitment | The server | The restriction | No | Built (API revision 24, §10.3.3). It restricts rule approvals only |
-| 5 | Approve: a standing rule at the plan's creation, or `POST /plans/{id}/approvals` | A standing rule that lists every fragment and profile revision the plan composes for the machine, or an `approver`, human only | The rule, for a no-reboot apply to a worker only; else the approver | No, while the plan fits a rule | Built (API revision 24, §10.3.3). A plan that fits no rule waits for a person: for example one that composes an unlisted revision, or changes the machine's import base |
+| 5 | Approve: a standing rule at the plan's creation, or `POST /plans/{id}/approvals` | A standing rule that lists every fragment and profile revision the plan composes for the machine, or a `warden`, human only | The rule, for a no-reboot apply to a worker only; else the approver | No, while the plan fits a rule | Built (API revision 24, §10.3.3). A plan that fits no rule waits for a person: for example one that composes an unlisted revision, or changes the machine's import base |
 | 6 | The controller commits and sends, then verifies; follow `GET /operations?plan={id}` and `GET /operations/{id}/events` | The controller | The approved plan and its own checks | No | Built. Dispatch is no role's and no client's |
-| 7 | Withdraw a plan or its approval: `POST /plans/{id}/cancellations`; `POST /approvals/{id}/revocations` | Cancel: a `publisher` for a plan it created, or an `approver` or `recovery-admin` for any plan. Revoke an approval: `approver` or `recovery-admin` | The role; authorship of the plan alone authorizes nothing | Cancel by the creator no; every other act **yes** | Built |
+| 7 | Withdraw a plan or its approval: `POST /plans/{id}/cancellations`; `POST /approvals/{id}/revocations` | Cancel: a `publisher` for a plan it created, or a `warden` for any plan. Revoke an approval: `warden` | The role; authorship of the plan alone authorizes nothing | Cancel by the creator no; every other act **yes** | Built |
 
 What stays with a person in run 2: every control plane change, every apply that
 is not a no-reboot apply to a worker, every revert, every plan that fits no
-rule, writing and revoking a rule, and lifting a freeze. Any `approver` may
+rule, writing and revoking a rule, and lifting a freeze. Any `warden` may
 revoke any rule (§10.3.3).
 
 **Run 3: a machine in maintenance mode (not built; Phase 2, design §18.3).**
@@ -4503,7 +4512,7 @@ revoke any rule (§10.3.3).
 | 2 | Admit the machine | A person | The person's decision | **Yes, each machine** | Decided: no unattended admission until a machine has an authenticated channel or hardware attestation (owner decision, 27 November 2026, 08:47 CET). Admission by allowed address ranges is not decided, and is not part of the standing rules' build (owner decision, 29 November 2026) |
 | 3 | Select which admitted machines are configured, using the caller's roles and profiles as input to a draft | Whoever may edit drafts, a service identity included | The `author` role | No | Decided, not built. The draft routes of run 1 exist, but an admitted machine has no record until admission is specified |
 | 4 | Publish and ask for the plan | `publisher` | The role | No | Built for a machine that has a record. Whether it covers a first configuration from maintenance mode is not specified |
-| 5 | Approve the first configuration | An `approver`, a person | The approver | **Yes** | Decided: no rule approves the first configuration of a machine from maintenance mode (owner decisions, 27 and 29 November 2026) |
+| 5 | Approve the first configuration | A `warden`, a person | The approver | **Yes** | Decided: no rule approves the first configuration of a machine from maintenance mode (owner decisions, 27 and 29 November 2026) |
 | 6 | Apply it through the maintenance transport | Not specified | Not specified | Not specified | No contract; design §18.3 |
 
 What is missing for run 3: the call-home or claim route and its record, the
@@ -4554,7 +4563,7 @@ contract settles.
 | `expiresInSeconds` | Required, 1 to 2592000 (30 days). The server stores `expiresAt`. A rule is not renewed: a new rule is written |
 | `reason` | Required, not blank, at most 1024 octets |
 
-The server records the author, the role `approver`, the epoch, the time and the
+The server records the author, the role `warden`, the epoch, the time and the
 writing act. A rule is never edited. Several rules may be active at once.
 Writing a rule refuses `422 validation-failed` a revision or a machine that is
 not of the cluster or, for a revision, of the library, a body that holds
@@ -4568,15 +4577,15 @@ writing a rule, as it refuses an approval, and serves a revocation (§12.2).
 
 | Route | Result | Roles |
 | --- | --- | --- |
-| `POST /approval-rules` | 201, the rule | `approver`, human only |
-| `POST /approval-rules/{id}/revocations`, body `reason` | 201, the revocation | `approver`, human only |
+| `POST /approval-rules` | 201, the rule | `warden`, human only |
+| `POST /approval-rules/{id}/revocations`, body `reason` | 201, the revocation | `warden`, human only |
 | `GET /approval-rules[/{id}]`, filters `cluster` and `state` | 200 | any role |
 
 Both `POST`s take an idempotency key and the expected epoch as every mutating
 request does (§7, §9.1), check the principal under its row lock as an approval
 does (§10.3), and write an act. A rule reads the first of these states that
 holds: `revoked` (a recorded end, or its author's identity revoked or listed in
-`deniedSubjects`), `earlier-epoch`, `expired`, else `active`. Any `approver` may
+`deniedSubjects`), `earlier-epoch`, `expired`, else `active`. Any `warden` may
 revoke any rule, an expired one or one of an earlier epoch included. A rule
 takes one recorded end, a revocation or its author's lost role: a revocation of
 a rule that has one is refused `409 conflict`. The rule resource carries that
@@ -4711,14 +4720,14 @@ transaction that locks the plan's state and commits, as an identity revocation i
 
 | What ends it | The rule | Uncommitted plans | Committed operations |
 | --- | --- | --- | --- |
-| Revocation by an `approver` | `revoked` | `rule-revoked` | not reached |
+| Revocation by a `warden` | `revoked` | `rule-revoked` | not reached |
 | Its expiry | `expired` | `rule-expired` | not reached |
-| The server sees that the author no longer holds `approver` | `revoked` | `author-role-lost` | not reached |
+| The server sees that the author no longer holds `warden` | `revoked` | `author-role-lost` | not reached |
 | The author's identity revocation | `revoked` | `identity-revoked` | every later attempt is refused, as for a person's approval (execution and recovery §3.3) |
 | The author listed in `deniedSubjects`, with no revocation recorded | `revoked` | `identity-revoked` | not reached until the revocation is recorded |
-| Recovery-mode entry | `earlier-epoch` | none: an approval of an earlier epoch authorizes nothing, and an `approver` may approve the plan again (§8.1) | no attempt, as for a person's approval |
+| Recovery-mode entry | `earlier-epoch` | none: an approval of an earlier epoch authorizes nothing, and a `warden` may approve the plan again (§8.1) | no attempt, as for a person's approval |
 
-A rule written in an earlier epoch approves nothing until an `approver` writes it
+A rule written in an earlier epoch approves nothing until a `warden` writes it
 again, as a new rule.
 
 Decided and not built: with stored grants, revoking its author's `warden` or
@@ -4728,7 +4737,7 @@ Decided and not built: with stored grants, revoking its author's `warden` or
 are known only from the token a request presents (§10.4, choice §17.23), so a
 role removed at the identity provider is not seen by itself. A rule ends when the
 server sees the loss: any request of its author that authenticates with a token
-that gives no `approver`, a read or a refused request included. The server
+whose effective roles lack `warden` (§10.3.4), a read or a refused request included. The server
 records the end of each active rule of that author, reason `author-role-lost`, in
 a transaction of its own, naming no revoking person and writing no act. An
 identity revocation, or a listing in `deniedSubjects`, ends the author's rules as
@@ -4742,8 +4751,8 @@ recording holds nothing that an act of the same author waits for (below, "Locks
 and checks"). A process
 in a recovery start records nothing before its entry commits (§12.2).
 **The gap:** until the server sees the loss, the rule keeps approving. An author who sends no further request is not seen, and the rule
-stays active until it expires, at most 30 days after its writing, or an
-`approver` revokes it. To end a rule at once, revoke the rule or its author's
+stays active until it expires, at most 30 days after its writing, or a
+`warden` revokes it. To end a rule at once, revoke the rule or its author's
 identity. Choice §17.23 stands for a person's approvals.
 
 **Locks and checks.** Rule rows come after principals and before approvals in
@@ -4764,7 +4773,7 @@ wait after that lock (rule 5; choice §17.56). Writing a rule holds that
 principal row `FOR SHARE`, so once the recording runs, a rule being written either commits first, and is read and
 ended, or waits and is written afterwards. A rule that the unlocked read did not
 see, because it had not committed, is such a later rule too. A later rule exists
-only on a request whose own token gives `approver`, and stands until a request
+only on a request whose own token holds `warden`, and stands until a request
 without the role is seen. A rule's expiry is judged on the server clock
 read after the transaction's last lock wait (§5 rule 4): at plan creation on the
 reading that gives the plan its creation time, after the act-order lock, where a
@@ -4786,7 +4795,7 @@ No send depends on it.
 
 **Not built:** a command or page that writes, lists or revokes a rule.
 
-### 10.3.4 The role ladder (specified, not built)
+### 10.3.4 The role ladder
 
 The owner decided the ladder and scheduled its build (design
 [§13.7, "Rework of roles and rights"](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy);
@@ -4795,10 +4804,8 @@ The owner decided the ladder and scheduled its build (design
 This section is its contract for installation-wide roles. Scoped grants, grants
 that Bronzeward stores (§10.6) and what else the rework adds are not part of
 it.
-**Nothing here is built.** Until it is, §9.2, §10.1 to §10.5, the OpenAPI
-description and the other contracts describe what the server does. The change
-that builds the ladder changes them, in the same change, the clients and the
-operator documents included.
+It is built, at API revision 25 (§9.1): §9.2, §10.1 to §10.5, the OpenAPI
+description, the clients and the operator documents describe it.
 
 **The ladder.** `viewer` < `author` < `publisher` < `warden` < `admin`. Each
 role includes every role below it. `warden` replaces `approver`.
@@ -4823,8 +4830,8 @@ effective roles hold, which is the lowest role that admits the act. So a
 publishes as `publisher`, and an `admin` that approves or revokes an approval
 as `warden`. The act still records the principal, so who acted is never lost.
 The role field no longer tells an `admin` from a `warden` on these acts, where
-today a revocation of an approval or a cancellation by a `recovery-admin` is
-recorded under that role **(choice §17.60)**. Every freeze records `author`,
+before the ladder a revocation of an approval or a cancellation by a
+`recovery-admin` was recorded under that role **(choice §17.60)**. Every freeze records `author`,
 and every token renewal records `viewer`, whatever higher role the credential
 is granted. A plan's cancellation records `publisher` when the caller created
 the plan, and `warden` otherwise; a `publisher` that did not create the plan is
@@ -4842,10 +4849,11 @@ service. Which of the two key permissions a supply needs is unchanged (§3.4).
 
 **Every route.** The floor is the lowest role that is admitted. The table holds
 every operation of [`api/openapi.yaml`](../../api/openapi.yaml), each once.
-"Human only", "service only", `If-Match` and the start-mode marks of §9.2 do
-not change.
+"Human only", "service only", `If-Match` and the start-mode marks of §9.2 did
+not change with the ladder. The second column is what revision 24, before the
+ladder, required.
 
-| Floor under the ladder | Today | Operations | Count |
+| Floor | At revision 24 | Operations | Count |
 | --- | --- | --- | ---: |
 | `viewer` | any role | `GET /acts`, `GET /approval-rules`, `GET /approval-rules/{id}`, `GET /approvals/{id}`, `GET /assignment-revisions/{id}`, `GET /assignments`, `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /clusters`, `GET /clusters/{id}`, `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/alerts`, `GET /dependencies/{id}/releases`, `GET /dependency-alerts`, `GET /drafts`, `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `GET /fragment-revisions/{id}`, `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/adoptions`, `GET /fragments/{id}/revisions`, `GET /ingestions`, `GET /ingestions/{id}`, `GET /machines`, `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `GET /operations`, `GET /operations/{id}`, `GET /operations/{id}/events`, `GET /plans`, `GET /plans/{id}`, `GET /principals`, `GET /profile-revisions/{id}`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/adoptions`, `GET /profiles/{id}/revisions`, `GET /recovery`, `GET /releases`, `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `GET /server` | 46 |
 | no role | no role | `GET /identity` | 1 |
@@ -4868,7 +4876,7 @@ not change.
 `publisher` is refused; they need `warden`. They include the review of a staged
 import and the read of whether a cluster's key is held, which goes with the
 supply it follows **(choice §17.63)**. A drift adoption is an import, so it
-needs `warden` too. The two import base reads do not move, so under the ladder
+needs `warden` too. The two import base reads did not move, so
 their readers and the review's differ: an `author` that may not read a staged
 import's review still reads the stored document of an import read from a node
 **(choice §17.64)**.
@@ -4904,13 +4912,13 @@ to `warden` or `admin` knowing that `admin` approves, which `recovery-admin`
 did not.
 
 **Tokens.** No token holds an old name: the tool and the `automation_token`
-constraint refuse `approver` and `recovery-admin` today, and refuse `warden`
-and `admin` under the ladder. `bronzeward token` answers the two old names as
-unknown roles. A token's granted roles stay `viewer`, `author` and
+constraint refused `approver` and `recovery-admin` before the ladder, and
+refuse `warden` and `admin` under it. `bronzeward token` answers the two old
+names as unknown roles. A token's granted roles stay `viewer`, `author` and
 `publisher`.
 
-**Stored rows and the schema.** The build edits
-`internal/migrate/migrations/0001_schema.sql` in place and adds no migration
+**Stored rows and the schema.** The ladder edited
+`internal/migrate/migrations/0001_schema.sql` in place and added no migration
 (§11 rule 6). A database made before it fails the checksum and is recreated, so
 no row is converted and no stored row holds an old role name. Each role
 constraint takes the new names, following the rule that an act records the
@@ -4918,26 +4926,26 @@ lowest role that admits it:
 
 | What the constraint holds | Allowed under the ladder |
 | --- | --- |
-| an act's role, and an operation's creator's role, which today take all five | `viewer`, `author`, `publisher`, `warden`, `admin` |
+| an act's role, and an operation's creator's role, which take all five | `viewer`, `author`, `publisher`, `warden`, `admin` |
 | a freeze; an unfreeze | `author`; `warden` |
 | a person's approval, an approval's revocation, a rule, a rule's end | `warden` |
 | a plan's cancellation | `publisher`, `warden` |
-| identity revocation and the recovery records that today hold `recovery-admin` | `admin` |
+| identity revocation and the recovery records, which held `recovery-admin` | `admin` |
 | a publication, a plan's creation | `publisher`, unchanged |
 | an automation token's roles | `viewer`, `author`, `publisher`, unchanged |
 
-The role the server writes into recovery facts and records, `recovery-admin`
-today, becomes `admin`. Names that say who did something, not which role a
+The role the server writes into recovery facts and records is `admin`, where it
+was `recovery-admin`. Names that say who did something, not which role a
 credential holds, stay: the approval's `approver` member and the plan's
 `approvalPolicy` `one-approver` **(choice §17.65)**. The same edit of the schema
-file corrects its comment that says library scope is refused, which it is not
+file corrected its comment that said library scope is refused, which it is not
 (carried from
 [ginsys/bronzeward#1243](https://github.com/ginsys/bronzeward/issues/1243)).
 
-**API revision.** The build raises the revision to 25 and adds its row to
+**API revision.** The revision is 25, with its row in
 §9.1's table. Every role enumeration of the API takes the new names.
 
-**Tests the build owes.** Each with a control that can fail.
+**Tests the contract requires.** Each with a control that can fail.
 
 1. For all 92 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
@@ -4960,7 +4968,7 @@ file corrects its comment that says library scope is refused, which it is not
 
 ### 10.4 Revocation
 
-**Identity revocation** is recorded by `recovery-admin` (design §13.7 item 4):
+**Identity revocation** is recorded by `admin` (design §13.7 item 4):
 an immutable revocation row and the principal's `revoked` flag, in one
 transaction that locks the principal row `FOR UPDATE` (T5c). From its commit:
 
@@ -4970,7 +4978,7 @@ transaction that locks the principal row `FOR UPDATE` (T5c). From its commit:
   refuses it, and reads the principal row `FOR SHARE` so that the revocation
   waits for it or precedes it (§1.2 item 3). An attempt already recorded is not
   reached; an operation left with an attempt in flight becomes `unresolved`
-  and goes to `recovery-admin`'s accounting (execution and recovery, accounting
+  and goes to `admin`'s accounting (execution and recovery, accounting
   a lost response). The uncommitted plans it approved read `revoked` (§8.1);
 - the identity cannot authenticate again: a revoked human subject is refused
   at §10.1, and a service identity's token is revoked with it
@@ -4989,7 +4997,7 @@ subject, leaving no trace of it. The revocation's response restates the rule,
 and its `deniedSubjectsListed` is true for a service identity only if one entry
 names both. A restored database that lost the revocation
 then still refuses the subject before and after entry, so a revoked
-`recovery-admin` can neither enter recovery mode nor act in it, and the tool
+`admin` can neither enter recovery mode nor act in it, and the tool
 issues no token to a listed service identity, even before the lost revocation
 is re-recorded (§10.2). The recovery procedure re-records the lost revocation
 rows (§12.3) **(choice §17.19)**.
@@ -5009,7 +5017,7 @@ admits.
 
 **Losing a role** without an identity revocation is not acted on for an
 approval already given **(choice §17.23)**; a standing approval rule's author is
-the exception, whose rules end when a request of theirs shows the `approver` role
+the exception, whose rules end when a request of theirs shows the `warden` role
 gone (§10.3.3, "A lost role"). A human's roles are known only from the token presented
 with a request, so a role removed at the identity provider is not observable
 for approvals already given. Whether it should invalidate them was a question
@@ -5034,7 +5042,7 @@ are never deleted. Every transaction that writes an act, the token tool's
 included, takes the act-order lock just before it (rule 5), so acts become
 visible in recording order.
 
-One write follows no act: a lost approver role ends its author's approval rules
+One write follows no act: a lost `warden` role ends its author's approval rules
 (T5g, §10.3.3), on any request of theirs, a read or a refused one included. It
 is the server's own record, names no person, and changes nothing a person asked
 for.
@@ -5412,7 +5420,7 @@ it.
 
 Design §7.7 duty 6 has the operator enter recovery mode "before normal
 startup", and design §13.7 item 5 and §14.6 give entering it to
-`recovery-admin`. The two meet in execution and recovery's recovery start
+`admin`. The two meet in execution and recovery's recovery start
 **(choice §17.26)**:
 
 - Before the restore of any backup family begins, the operator stops, or
@@ -5445,7 +5453,7 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   are refused `409 recovery-mode-active` until the service is restarted
   without the flag. The dispatch gates therefore stay closed
   before entry, whatever the restored database says.
-- Entry itself is an API act by `recovery-admin`, human only:
+- Entry itself is an API act by `admin`, human only:
   `POST /recovery/entries`, whose body names each restored backup family with
   the backup's identity and age (§9.3). Only a process started with the flag
   serves it, and at most one entry commits per start (step 1 below). No
@@ -5531,13 +5539,13 @@ For a database restored to a backup taken at time *T*:
 | Staging claims | from before *T*, earlier epoch | abandoned at entry; inputs ingested again (compilation §3.5) |
 | Ingestion generations after *T* | in the provider if its backup is newer | orphans (§6.4); not reattached |
 | Approvals, scope releases | earlier epoch | authorize nothing; a plan needs an approval in the new epoch |
-| Approval rules | earlier epoch | read `earlier-epoch` unless revoked and approve no plan (§10.3.3); an `approver` writes a rule again, as a new one. A rule or an end recorded after *T* is absent, so a rule revoked after *T* reads `earlier-epoch` |
+| Approval rules | earlier epoch | read `earlier-epoch` unless revoked and approve no plan (§10.3.3); a `warden` writes a rule again, as a new one. A rule or an end recorded after *T* is absent, so a rule revoked after *T* reads `earlier-epoch` |
 | Idempotency records after *T* | absent | a retry executes afresh, or is refused `412 epoch-mismatch` if its `Bronzeward-Expected-Epoch` names an earlier epoch (§7.2, §12.4) |
 | Idempotency records from before *T* | earlier epoch once entry commits | a retry is refused `409 conflict` (§7.2) |
 | Display names written after *T* | as at *T*, or none for a row the backup lacks | rewritten by the subject's next admitted mutating request whose token carries the claim (§10) |
 | Machine names written after *T* | as at *T*, or none; the `name-change` timeline entries and acts after *T* are absent | the operator renames again (§3.5) |
 | Principals created after *T* | absent | `GET /principals` answers their identifiers `unknown` (§9.2); a human's row is created again, under a new identifier, by its next admitted mutating request, or, for a human `deniedSubjects` refuses, by its identity revocation, recorded or re-recorded (§10, §10.4) |
-| Identity revocations after *T* | absent | re-recorded by `recovery-admin`; the subject, human or service identity, is already refused by `deniedSubjects`, and the tool reissues no token to a listed service identity (§10.2, §10.4). A service identity also created after *T* has no row to re-record a revocation on: the list keeps it refused, and the tool creates no identity under its listed name, so it is not admitted again under that name (§10.4) |
+| Identity revocations after *T* | absent | re-recorded by `admin`; the subject, human or service identity, is already refused by `deniedSubjects`, and the tool reissues no token to a listed service identity (§10.2, §10.4). A service identity also created after *T* has no row to re-record a revocation on: the list keeps it refused, and the tool creates no identity under its listed name, so it is not admitted again under that name (§10.4) |
 | Automation tokens | earlier epoch | refused; reissued with the tool **(choice §17.27)** |
 | Stored grants (decided, not built) | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
 | Tokens revoked after *T* | valid again in the rows | refused anyway: earlier epoch |
@@ -5609,7 +5617,7 @@ process's own (§5.1) and ends the pre-entry gate, as the entry would have.
 
 ### 13.2 Provider write succeeded, database commit failed
 
-1. An author imports worker `mch_tqhcznunhyle4hnxru5hkt35uq`. `POST
+1. A warden imports worker `mch_tqhcznunhyle4hnxru5hkt35uq`. `POST
    /ingestions` commits claim `ing_4ycffhy7bf4o2w6pz5b4r75hmu` (compilation
    §2.3 step 0) and its `ingest` operation, `running` under the claim's owner
    and generation (§5.1).
@@ -5629,12 +5637,12 @@ process's own (§5.1) and ends the pre-entry gate, as the entry would have.
    §7.8), and a new import mints new names.
 
 A first key is not an orphan in the same sense (§3.4): the key is written
-first, so a failed commit leaves a stored version with no act. The author (a
-person, or a service that holds `key-replacement` for the second supply, §3.4)
+first, so a failed commit leaves a stored version with no act. The caller (a
+`warden`, or a service that holds `key-replacement` for the second supply, §3.4)
 supplies a first key, the provider stores version 2 over version 1, and the
 transaction fails. The request answers a problem that says the key may have been
 stored without its act and is not used until a supply is recorded: signing reads
-version 1, the one the latest act names, and never "latest". The author reads
+version 1, the one the latest act names, and never "latest". The caller reads
 `GET /clusters/{id}/talos-access`, sees version 2 where the last answered supply
 named version 1, and supplies again: the next version is 3, `replaced: true`,
 and its act, which names version 3, makes it the one in use.
@@ -5711,11 +5719,11 @@ After *T*:
 1. A publication commits `rel_e7d7ysg556p667w5aausvvyrne`.
 2. X is taken over by Y (generation 2) and back by X (generation 3); X holds
    token `(ep_bqeknkmarvikuy7ofil2okekgi, 3)`.
-3. `recovery-admin` enters recovery mode for an unrelated reason, minting
+3. `admin` enters recovery mode for an unrelated reason, minting
    `ep_e3t4dznwcjg4uoahvfjk4w6kwy`, and leaves it.
 4. An ingestion creates generations under claim
    `ing_4ycffhy7bf4o2w6pz5b4r75hmu`.
-5. The operator adds human `idn_6woutisn7uensexh3kk2qlz6ma`'s subject to `deniedSubjects`, then `recovery-admin` revokes the identity (§10.4).
+5. The operator adds human `idn_6woutisn7uensexh3kk2qlz6ma`'s subject to `deniedSubjects`, then `admin` revokes the identity (§10.4).
 
 The operator stops every service instance, then restores the database from *T*
 and the provider from a snapshot taken after it. The restored database names
@@ -5724,7 +5732,7 @@ and the provider from a snapshot taken after it. The restored database names
 recovery-start flag, whose dispatch gates stay closed and which refuses every
 request but liveness and entry, and keeps the others stopped until entry
 commits.
-`recovery-admin` then records entry through the API, naming both restored
+`admin` then records entry through the API, naming both restored
 backups. Entry mints `ep_53wiltmcac6xxdggvgg7zcoh5y`, a new random identity: it
 equals neither the restored epoch nor the lost one.
 
@@ -5863,7 +5871,7 @@ create none.
     releases, fences, claims, automation tokens), compared by equality, and
     every issuance of a fence or claim, the first included, also requires the
     issuing process's own epoch to be current (§5.1).
-12. **No automation principal holds `approver` or `recovery-admin`**, and no
+12. **No automation principal holds `warden` or `admin`**, and no
     route issues tokens or grants roles, except that a route lets an
     automation renew its own token with the same rights (§10.3.1, built).
 13. **The server runs only on the schema it was built for.**
@@ -5965,7 +5973,7 @@ each (design §7.7 consequences):
   it and must then fail; an owner heartbeat on a claim set `paused` with a
   live lease refused, with a control that checks the owner but not the state
   and must then fail; the review route
-  answering the document with `no-store` to an `author` only, refused to a
+  answering the document with `no-store` to a `warden` only, refused to a
   service identity and on a claim not `paused`, the sentinel absent from
   every log, problem and the database, with a control that logs the answer
   and must then fail; the review route answering `503` when the staging key
@@ -6149,8 +6157,8 @@ each (design §7.7 consequences):
   use and no more, measured from the signing instant, with a `NotBefore` 300 s
   before it; no Talos connection kept past its certificate's
   `NotAfter`, with a control that holds one open past it and must then fail
-  the test; every supply and replacement recorded as an act by an `author`
-  with no approval step, with a control that requires an approval and must
+  the test; every supply and replacement recorded as an act by a `warden`
+  or by a permitted service, with no approval step, with a control that requires an approval and must
   then fail; the audit act and every response free of the document and the
   key, in compilation §15's scan, with a positive control; and a supply whose
   transaction fails after the provider write, or whose write the provider stored
@@ -6215,7 +6223,7 @@ each (design §7.7 consequences):
   talos-access-unavailable`; a sealed or unreachable provider and a process
   with no identity configured are `503 dependency-unavailable`; a cluster that
   does not exist is `404 not-found`; a viewer, a publisher and a service token
-  are each `403 forbidden`, with an author as the control; every response
+  with no key permission are each `403 forbidden`, with a `warden` as the control; every response
   `no-store`; and in every response the planted marker, the secret's path, the
   provider's token and its raw answer appear nowhere, with a positive control
   that finds the marker where it was planted. Not measured: a path whose
@@ -6450,8 +6458,8 @@ design and evidence do not settle the question. Each is marked in place as
     WebSocket** (§8.3, §9). Alternatives: any other error format or policy;
     unknown fields ignored; cursors that survive a restore; WebSocket, which
     design §11.1 also allows.
-15. **Adoption approval is a plan with `operation: adopt`, approved by an
-    `approver`, whose commitment records the adoption** (§1.2, §9.2).
+15. **Adoption approval is a plan with `operation: adopt`, approved by a
+    `warden`, whose commitment records the adoption** (§1.2, §9.2).
     Alternative: a separate adoption resource.
 16. **OIDC access tokens verified per request, no session, 15-minute maximum
     lifetime; asymmetric signatures only, `iat` required, 60 seconds' skew**
@@ -6485,7 +6493,7 @@ design and evidence do not settle the question. Each is marked in place as
     restore as it holds without one, where the name stays bound by its unique
     index. It only tightens admission and adds no stored state. Rejected:
     (B) re-recording the lost revocation on a re-created revoked row, old
-    identifier and name, which needs a new `recovery-admin` write path for a
+    identifier and name, which needs a new `admin` write path for a
     service with no row and its name, and leaves a window until it is
     re-recorded, while the operator needs the name anyway; (C) stating why it
     is not refused, as a deliberate new identity whose roles the operator
@@ -6503,9 +6511,10 @@ design and evidence do not settle the question. Each is marked in place as
     role performs the privileged ingestion that feeds an adoption"):
     ingestion, with its marks, takeover and abandonment, and inventory
     creation need a human `author`; a `publisher` creates adoption plans, as
-    every plan, and an `approver` approves them** (§9.2, §10.3). Owner
+    every plan, and a `warden` approves them** (§9.2, §10.3). Owner
     decision, 2026-09-27 (ginsys/bronzeward#20): no longer interim; a human
-    `author` ingests and automation does not. Alternatives: `publisher` for
+    `author` ingests and automation does not. The role ladder (§10.3.4) has
+    since moved the ingestion and a person's inventory creation to `warden`. Alternatives: `publisher` for
     ingestion; a dedicated ingestion role; automation allowed. Owner decision,
     2026-11-26 (ginsys/bronzeward#1209): the inventory part is reversed for
     automation holding the inventory permission (choice §17.52); ingestion
@@ -6530,7 +6539,7 @@ design and evidence do not settle the question. Each is marked in place as
     startup, which could detect some restores but adds a dependency that can
     itself be restored.
 26. **A server-side recovery-start flag keeps the dispatch gates closed; entry
-    still needs the `recovery-admin` API act, served only under the flag and
+    still needs the `admin` API act, served only under the flag and
     committed at most once per start** (§12.2). Alternatives: entry by a
     server-side command before the service starts, which performs no role
     check and so sidesteps design §13.7 item 5; for the once-per-start rule, an
@@ -6661,11 +6670,12 @@ design and evidence do not settle the question. Each is marked in place as
     cannot change.
 36. **The review route shows the staged change to the roles that may mark**
     (§9.2, compilation §3.6): `GET /ingestions/{id}/review` answers the
-    sanitized document of a `paused` claim to an `author`, human only, with
+    sanitized document of a `paused` claim to a `warden` (`author` until API
+    revision 25, §10.3.4), human only, with
     `no-store`, and records no act. The document can hold a value nobody has
     marked yet, which is what the review exists to find. Alternatives: show it
     to any role, as other reads are, which hands unmarked values to
-    `publisher`, `approver` and automation; record an act per read, which
+    every role and to automation; record an act per read, which
     adds a write to a read and keeps nothing a log does not; or return it
     only in the `POST /ingestions` response, which a reviewing operator on
     another instance, or after a restart, could not read again.
@@ -6770,10 +6780,10 @@ design and evidence do not settle the question. Each is marked in place as
     the source `machine`, to any `author` with no review, importer or kind
     test, or when the import's source is `document`, the caller is the
     revision's `author` and that same principal continued the import's
-    operator review (compilation §3.6 item 5). The readers are the same as
-    those of `GET /ingestions/{id}/review`, which already shows any `author`
-    the staged document of any paused claim. (Under the role ladder, specified
-    and not built, the review needs `warden` and this read does not: choice
+    operator review (compilation §3.6 item 5). The readers were the same as
+    those of `GET /ingestions/{id}/review`, which then showed any `author`
+    the staged document of any paused claim. (Since API revision 25 the review
+    needs `warden` and this read does not: choice
     §17.64.) The documents and the time are
     wider: the review shows the staged text of a claim that asked for a
     review, while it is paused, and this read shows the stored text of every
@@ -6826,7 +6836,7 @@ design and evidence do not settle the question. Each is marked in place as
     ([design §11.1](../design/Talos_Configuration_and_Machine_Management_Design.md#111-api-style)).
     The contract, with every view of an old import and whether the hide covers
     it, is §3.2.1 and choice §17.67.
-42. **A signed-in `author` may learn whether Bronzeward holds a cluster's
+42. **A signed-in `warden` may learn whether Bronzeward holds a cluster's
     Talos CA key, by a metadata read under an identity of its own, the
     access-presence identity: `read` on `secret/metadata/access/talos-ca/*`
     only, with its own token file** (§3.3, "Presence"). Owner decisions,
@@ -6843,8 +6853,8 @@ design and evidence do not settle the question. Each is marked in place as
     a path or a policy, and "present" means only that a latest version exists
     that is not deleted, not that Talos trusts it now. The route is a
     sub-resource of the cluster, not new fields on `GET /clusters/{id}`,
-    because that read is open to any role with an ETag and this one is for an
-    `author`: a person, and since API revision 22 a service that also holds the
+    because that read is open to any role with an ETag and this one is for a
+    `warden` (`author` until API revision 25, choice §17.63): a person, and since API revision 22 a service with `author` that also holds the
     `first-key` or the `key-replacement` permission (owner decision of 28
     November 2026 on ginsys/bronzeward#1223; `inventory` does not open it.
     Keeping the read for people was not taken: it leaves an automation unable to
@@ -6874,7 +6884,7 @@ design and evidence do not settle the question. Each is marked in place as
     as a collection.
 
 43. **A machine has an optional stored name, unique within its cluster, set at
-    inventory and replaced by an `author`** (§3.5; gap G8 of operator experience
+    inventory and replaced by a `warden`** (§3.5; gap G8 of operator experience
     §11). Owner decision, 2026-11-20 (BW-machine-name-1, ginsys/bronzeward#951;
     Serge, typed 11:33 CET in the bronzeward lead's session, answering the four
     alternatives below): "A. Stored name in the API - can optionally become the
@@ -6895,7 +6905,7 @@ design and evidence do not settle the question. Each is marked in place as
     and compilation §6.1 have since decided: the independence stated here
     holds no longer for a machine whose hostname the configuration leaves
     unset. Design choices, owned by the specification and open to review: the
-    route follows the endpoint replacement (§3.3), so a rename is an `author`
+    route follows the endpoint replacement (§3.3), so a rename is a `warden`'s
     write (human only until API revision 21, then open to a service with the
     inventory permission) that leaves a timeline entry and an act and is accepted in
     recovery mode; the grammar is lowercase only and a name with uppercase is
@@ -7171,7 +7181,7 @@ design and evidence do not settle the question. Each is marked in place as
     require approved content) and 2026-11-27 08:44 CET (the send, only with
     approved content). Alternatives: a person approves every plan; a service
     identity may approve, which reverses the 2026-09-25 decision that automation
-    is never `approver`; one person approves many plans in one action; for
+    is never `warden`; one person approves many plans in one action; for
     sends, rules approve adoption only, or also reverts (rejected because a
     revert overwrites a configuration no reviewer has seen), or whatever a rule
     names (rejected because it reaches operation classes with no recovery
@@ -7180,9 +7190,9 @@ design and evidence do not settle the question. Each is marked in place as
     kind that names a rule. **The rules' contract (§10.3.3)** is the owner's
     decision of 29 November 2026, 13:59 CET ("ginsys/bronzeward#1225 A"),
     accepting twelve proposals as written: a rule's fields; an expiry of at most
-    30 days with no renewal; revocation by any `approver`, reaching the plans it
+    30 days with no renewal; revocation by any `warden`, reaching the plans it
     approved that are not committed; nothing approved by a rule from before a
-    restore; a stop when the author loses `approver` or the identity is revoked;
+    restore; a stop when the author loses `warden` or the identity is revoked;
     what an approval by rule records; every composed fragment and profile
     revision listed, the import base and the name and addresses aside, shared
     revisions and adoptions included; no rule for a drift adoption or a first
@@ -7207,7 +7217,7 @@ design and evidence do not settle the question. Each is marked in place as
 
     **A lost role** is the owner's decision of 29 November 2026, 15:46 CET ("A"
     on ginsys/bronzeward#1225). The proposals say a rule stops at once when its
-    author loses `approver`; the server cannot see a role removed at the identity
+    author loses `warden`; the server cannot see a role removed at the identity
     provider (§10.4). So a rule stops when the server sees the loss, the
     identity revoked or denied or the author's next request without the role, and
     until then keeps approving, at most to its expiry or a revocation (§10.3.3).
@@ -7221,7 +7231,7 @@ design and evidence do not settle the question. Each is marked in place as
       which would leave a lost role, with no act, unexplained);
     - the lost role reads for an active rule without a lock and takes its locks
       only where one exists (alternatives: the locking transaction on every
-      request of a human without `approver`, which serializes such a person's
+      request of a human without `warden`, which serializes such a person's
       requests behind their own writes; the cost of the chosen one is a rule
       committing after the read, which stands until the next such request);
     - a lost role that cannot be recorded refuses the request `503`
@@ -7394,7 +7404,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §8 operations | §11.1, §12.5, §15.2 | [DS §4.2](../design/research/20260925-dispatch-safety.md#42-ownership-loss-and-a-second-executor-criterion-2) row 009; DB §4.5 rows 020, 021 |
 | §9 API | §11.1, §11.2, §13.7 | none: FR §9 item 5; the review route: choice §17.36, compilation §3.6; plan durations and adopt evidence: choices §17.37, §17.38; the principals read: choice §17.40; the import base text read: choice §17.41 |
 | §10 authentication, authorization | §13.1, §13.3, §13.6, §13.7 | none: FR §9 item 5; [DS §4.1](../design/research/20260925-dispatch-safety.md#41-revocation-around-the-commitment-boundary-criterion-1) row 003 for approval revocation and its lock; self-approval reasons: choice §17.39 |
-| §10.3.4 the role ladder (not built) | §13.7 | none: nothing is built; the owner's decision on [ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312); choices §17.60 to §17.66 |
+| §10.3.4 the role ladder | §13.7 | none: the owner's decision on [ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312); choices §17.60 to §17.66 |
 | §11 migrations | §7.2, §14.2 | [DB §4.6](../design/research/20260924-database-semantics.md#46-s6-migrations) rows 022–026; [DB §6.2](../design/research/20260924-database-semantics.md#62-criterion-2-intent-ownership-queue-claims-migrations-restored-state) |
 | §12 restored state, epoch | §7.7, §7.8, §14.6 | DB §4.7 row 027; DB §9 (inferred); [KL §7](../design/research/20260924-key-loss-restoration.md#7-recommendation) items 2, 5; FR §9 item 4 |
 | §16 gaps | §18.1, §18.2 | [FR §9](../design/research/20260925-feasibility-evidence-review.md#9-gaps), FR §10 |

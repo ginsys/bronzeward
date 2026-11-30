@@ -80,7 +80,7 @@ to that work:
 
 The Talos CA key is the one management credential in the provider: each
 cluster's `os` CA key at `secret/data/access/talos-ca/<cluster id>`, held by the
-signer identity and supplied by an author through a first key, never written by
+signer identity and supplied by a `warden`, or a permitted service, through a first key, never written by
 the operator with the provider's tooling ([persistence and API
 §3.3](persistence-api.md#33-talos-access), [§3.4](persistence-api.md#34-first-keys-and-the-talos-signer))
 **(choice §16.29)**. The ingestion and executor identities never read it: each

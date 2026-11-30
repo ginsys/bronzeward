@@ -418,13 +418,13 @@ approval_names() {
   local p
   p=$(who_id "$1") || return 1
   [ "$(sql "SELECT count(*) FROM approval WHERE plan = '$2' AND id = '$approval_id' AND approver = '$p'
-      AND role = 'approver' AND epoch IS NOT NULL")" = 1 ] &&
+      AND role = 'warden' AND epoch IS NOT NULL")" = 1 ] &&
     [ "$(sql "SELECT count(*) FROM approval WHERE plan = '$2'")" = 1 ] &&
     [ "$(sql "SELECT a.principal || ' ' || a.role || ' ' || a.action || ' ' || array_to_string(a.subjects, ',')
-      FROM approval v JOIN act a ON a.id = v.act WHERE v.id = '$approval_id'")" = "$p approver plan.approve $approval_id,$2,$machine_w" ] &&
+      FROM approval v JOIN act a ON a.id = v.act WHERE v.id = '$approval_id'")" = "$p warden plan.approve $approval_id,$2,$machine_w" ] &&
     [ "$(sql "SELECT count(*) FROM machine_event WHERE machine = '$machine_w' AND kind = 'approval'
       AND entry->>'approval' = '$approval_id' AND entry->>'plan' = '$2' AND entry->>'principal' = '$p'
-      AND entry->>'role' = 'approver'")" = 1 ]
+      AND entry->>'role' = 'warden'")" = 1 ]
 }
 # reasons_are <comma-separated reasons or empty> <marked: true|false>: the last approval carries
 # exactly these self-approval reasons, in the table's order, in the 201 it answered, in its row, in
@@ -439,7 +439,7 @@ reasons_are() {
   [ "$(jq -c '[.marked, .reasons]' <<<"$entry")" = "$(jq -nc --argjson w "$want" --argjson m "$2" '[$m, $w]')" ] || return 1
   fresh h-viewer
   answers_with ".id == \"$approval_id\" and .plan == \"$approval_plan\" and .approver.principal == \"$approval_by\"
-      and .approver.role == \"approver\" and .epoch == \"$approval_epoch\" and .selfApproval == {marked: $2, reasons: $want}" \
+      and .approver.role == \"warden\" and .epoch == \"$approval_epoch\" and .selfApproval == {marked: $2, reasons: $want}" \
     200 - GET "/api/v1/approvals/$approval_id" "$tok"
 }
 # no_dispatch_since <operation seq>: no apply-config operation exists since that sequence number
@@ -486,14 +486,14 @@ plan_served() {
       and .evidence.dryRun == {available: false, reason: \"no dry run is available for this operation\"}" \
     200 - GET "/api/v1/plans/$1" "$tok"
 }
-# refused_approval <who> <plan> <name>: 403 forbidden for want of the approver role (the
+# refused_approval <who> <plan> <name>: 403 forbidden for want of the warden role (the
 # automation identity: because the route is for humans only), not for another reason a 403 can
 # carry; the plan still proposed with no approval.
 refused_approval() {
   local why='(has("humanOnly") | not)'
   [ "$1" != robot ] || why='.humanOnly == true'
   fresh "$1"
-  answers_with ".roles == [\"approver\"] and $why" 403 forbidden POST "/api/v1/plans/$2/approvals" "$tok" '{}' "$(key "approval-$3")" || return 1
+  answers_with ".roles == [\"warden\", \"admin\"] and $why" 403 forbidden POST "/api/v1/plans/$2/approvals" "$tok" '{}' "$(key "approval-$3")" || return 1
   [ "$(sql "SELECT count(*) FROM approval WHERE plan = '$2'")" = 0 ] && plan_is_stored "$2" proposed none
 }
 # second_approval <who> <plan> <name>: 409 conflict naming the plan as approved (not expired, which
@@ -825,11 +825,11 @@ approval_controls() {
   plan_by h-publisher approval-controls || die "s3: no plan for the approval controls"
   pcancel=$plan_id
   check "$ref" 'the automation identity approving: 403, no approval, the plan proposed' refused_approval robot "$pcancel" robot
-  check "$ref" 'h-recovery alone approving: 403, no approval, the plan proposed' refused_approval h-recovery "$pcancel" recovery
+  check "$ref" 'h-publisher approving: 403, no approval, the plan proposed' refused_approval h-publisher "$pcancel" publisher
   check "$ref" 'h-viewer approving: 403' refused_approval h-viewer "$pcancel" viewer
   check "$ref" 'a second approval of the approved plan, by h-approver: 409 conflict, its one approval unchanged' \
     second_approval h-approver "$p2" second
-  check "$ref" 'a second approval by h-all, another approver: 409 conflict' second_approval h-all "$p2" second-all
+  check "$ref" 'a second approval by h-all, another warden: 409 conflict' second_approval h-all "$p2" second-all
   check "$ref" "a plan of the import release the handover published, which S2 superseded: 409 conflict naming the S2 release as Desired, no plan created" \
     superseded_refused
   check "$ref" 'a plan past its expiry reads expired, approved or not: an approval is 409, no operation' expiry_cases
@@ -842,23 +842,23 @@ approval_controls() {
     cancelled_as robot publisher automation
   plan_by h-publisher cancel-approver || die "s3: no plan to cancel"
   approve_by h-approver "$plan_id" cancel-approver || die "s3: no approval to cancel under"
-  check "$ref" 'an approved plan cancelled before commitment by h-approver: cancelled, no approval kept, no operation, recorded under approver' \
-    cancelled_as h-approver approver approver
+  check "$ref" 'an approved plan cancelled before commitment by h-approver: cancelled, no approval kept, no operation, recorded under warden' \
+    cancelled_as h-approver warden approver
   plan_by h-publisher cancel-recovery || die "s3: no plan to cancel"
-  check "$ref" 'a plan cancelled before commitment by h-recovery: cancelled, no operation, recorded under recovery-admin' \
-    cancelled_as h-recovery recovery-admin recovery
+  check "$ref" 'a plan cancelled before commitment by h-recovery: cancelled, no operation, recorded under warden' \
+    cancelled_as h-recovery warden recovery
   plan_by robot cancel-forbidden || die "s3: no plan for the forbidden cancellation"
   check "$ref" 'h-publisher cancelling a plan the automation identity created: 403 forbidden, the plan unchanged, no cancellation' \
     cancel_forbidden h-publisher publisher
 
   plan_by h-publisher revoke-approver || die "s3: no plan to revoke under"
   approve_by h-approver "$plan_id" revoke-approver || die "s3: no approval to revoke"
-  check "$ref" 'an approval revoked before commitment by h-approver: the plan revoked, nothing dispatched, recorded under approver' \
-    revoked_as h-approver approver approver
+  check "$ref" 'an approval revoked before commitment by h-approver: the plan revoked, nothing dispatched, recorded under warden' \
+    revoked_as h-approver warden approver
   plan_by h-publisher revoke-recovery || die "s3: no plan to revoke under"
   approve_by h-approver "$plan_id" revoke-recovery || die "s3: no approval to revoke"
-  check "$ref" 'an approval revoked before commitment by h-recovery: the plan revoked, nothing dispatched, recorded under recovery-admin' \
-    revoked_as h-recovery recovery-admin recovery
+  check "$ref" 'an approval revoked before commitment by h-recovery: the plan revoked, nothing dispatched, recorded under warden' \
+    revoked_as h-recovery warden recovery
 
   plan_by h-publisher unapproved || die "s3: no unapproved plan"
   pu=$plan_id

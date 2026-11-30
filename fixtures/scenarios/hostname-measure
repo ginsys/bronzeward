@@ -185,7 +185,7 @@ name_worker() {
   local n
   if [ -n "$(sql "SELECT name FROM machine WHERE id = '$machine_w'")" ]; then return 0; fi
   n=$(node_hostname) && [ -n "$n" ] || return 1
-  name_as h-author "$n"
+  name_as h-importer "$n"
 }
 check "$ref" 'the worker is adopted and has an import base (s1 pass, s3 handover)' \
   test "$(sql "SELECT applied_release = desired FROM machine_state WHERE machine = '$machine_w'")" = t
@@ -258,7 +258,7 @@ fi
 # Step 5: a rename to a dotted name, applied. The nodename read shows whether the Node name follows.
 rename_ok=0
 row_rename() {
-  rowstep "$ref step 5" 'the worker is renamed to a dotted name by an author' name_as h-author hm-renamed.fixture.test &&
+  rowstep "$ref step 5" 'the worker is renamed to a dotted name by a warden' name_as h-importer hm-renamed.fixture.test &&
     rowstep "$ref step 5" 'the worker holds that name' name_is hm-renamed.fixture.test &&
     rowstep "$ref step 5" 'the rename, applied through the product: the operation completes' apply_as_product rename &&
     rowstep "$ref step 5" 'the worker'"'"'s Applied is its Desired after it' applied &&
@@ -268,7 +268,7 @@ if row_rename; then rename_ok=1; else skip_row rename 'a step of the row failed;
 
 # Step 6, under its own name: a rename back to the first name, a third rename and not step 4's case.
 row_back() {
-  rowstep "$ref step 6 rename-back" 'the worker is renamed back to its first name' name_as h-author "$worker_name" &&
+  rowstep "$ref step 6 rename-back" 'the worker is renamed back to its first name' name_as h-importer "$worker_name" &&
     rowstep "$ref step 6 rename-back" 'the worker holds its first name' name_is "$worker_name" &&
     rowstep "$ref step 6 rename-back" 'the rename back, applied through the product: the operation completes' apply_as_product back &&
     rowstep "$ref step 6 rename-back" 'the worker'"'"'s Applied is its Desired after it' applied &&
@@ -287,7 +287,7 @@ fi
 # worker's assignment emptied in the draft and nothing imported. The reads answer whether the new name
 # reaches the node this way, and whether the nodename follows. No restart is read.
 row_stored() {
-  rowstep "$ref step 7 stored" 'the worker is renamed by an author' name_as h-author hm-stored.fixture.test &&
+  rowstep "$ref step 7 stored" 'the worker is renamed by a warden' name_as h-importer hm-stored.fixture.test &&
     rowstep "$ref step 7 stored" 'the worker holds that name' name_is hm-stored.fixture.test &&
     rowstep "$ref step 7 stored" 'a release made from the stored import base, applied through the product: the operation completes' apply_stored stored &&
     rowstep "$ref step 7 stored" 'the worker'"'"'s Applied is its Desired after it' applied &&

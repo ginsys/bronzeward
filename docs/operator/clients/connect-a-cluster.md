@@ -3,7 +3,7 @@
 **You want** to bring a cluster the installation does not know yet under management, by giving its
 talosconfig file.
 
-**You need** the `author` role and a person signed in, not an automation token, and the cluster's
+**You need** the `warden` role and a person signed in, not an automation token, and the cluster's
 talosconfig file.
 
 The installation reads the cluster's members through one endpoint of that file. This first read only reads: it records nothing. Words such as installation, context and role are in [the word list](terms.md).
@@ -45,7 +45,7 @@ A context with no endpoint gives a usage error, "the talosconfig names no endpoi
 
 **Web.** Steps:
 
-1. Press **Connect a cluster** on the Machines or the Clusters page. For a person without `author`
+1. Press **Connect a cluster** on the Machines or the Clusters page. For a person without `warden`
    the button is absent or off, with the reason.
 2. The page has two screens, headed "Step 1 of 2" and "Step 2 of 2". On the first, choose the
    talosconfig file and give the cluster the name it will have in Bronzeward. **Talos context:** is the

@@ -4,7 +4,7 @@
 configuration, whether the machine accepted it, and what the machine's applied configuration is
 now. You also want the history of one machine, including plans that never ran.
 
-**You need** at least one role (viewer, author, publisher, approver or recovery-admin). Every
+**You need** at least one role (viewer, author, publisher, warden or admin). Every
 command and page on this page reads. Plans and approvals are in [plans and
 approval](plan-and-approval.md). Words such as operation, controller, Applied and Observed are in
 [the word list](terms.md).
@@ -66,7 +66,7 @@ line shows the time the server recorded the end.
 
 **`unresolved` is not the end.** The watch goes on past it. If the time given by `--timeout`
 (default `30m`) passes, the watch ends with exit 5 and prints: "Still unresolved after --timeout
-30m0s. Unresolved: completion and retry safety are unknown. A recovery administrator must account
+30m0s. Unresolved: completion and retry safety are unknown. An admin must account
 for attempt 1. No conflicting work on this machine proceeds until then." Accounting for an attempt
 is in [recovery after a restore](recovery-after-restore.md). The watch never changes the operation,
 and ending it does not stop the operation.

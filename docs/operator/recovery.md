@@ -8,7 +8,7 @@ more token:
 recovery=$(mint h-recovery)
 ```
 
-Every write here is `recovery-admin`, human-only, and needs an `Idempotency-Key` of 16 to 128
+Every write here is `admin`, human-only, and needs an `Idempotency-Key` of 16 to 128
 characters of `[A-Za-z0-9_-]`; a shorter key gets `400 invalid-request`. The reads accept any role
 and need no key. The full contracts
 are [execution and recovery](../spec/execution-recovery.md) and
@@ -107,7 +107,7 @@ gen=$(set -o pipefail; items "/machines/$machine_w/timeline" "$viewer" | jq -es 
 A stale generation, or an operation already `completed`, `failed`, `rejected` or `cancelled`, gets
 `409 conflict`.
 
-With `bronzewardctl`, a person signed in as `recovery-admin` runs
+With `bronzewardctl`, a person signed in as `admin` runs
 `recovery takeover <operation> --reason <text>`. The operation body has no owner generation. The
 command reads the operation and its events, and sends the highest `generation` that either shows,
 or 1 if they show none. The server refuses a generation that is not current, so a wrong read sends
@@ -147,7 +147,7 @@ late landing came 26 to 28 s after its send, and no upper bound was adopted
 still is found as drift only if it leaves the node's configuration different from Applied; one that
 reapplies what Applied already records leaves no trace.
 
-With `bronzewardctl`, a person signed in as `recovery-admin` records the same decision with
+With `bronzewardctl`, a person signed in as `admin` records the same decision with
 `recovery account <operation> <attempt> --start <observation> --end <observation>`. The command
 reads the operation, the observations of its machine, and the settle floor from `GET /server`. It
 exits 2 and sends nothing in four cases: the end is not a `recovery` observation, the start has no
@@ -244,7 +244,7 @@ call POST /recovery/entries "$recovery" "$(jq -nc --arg s "$stopped_at" '{
   jq '{previousEpoch, epoch, machines, operations}'
 ```
 
-With `bronzewardctl`, a person signed in as `recovery-admin` records the entry on the recovery
+With `bronzewardctl`, a person signed in as `admin` records the entry on the recovery
 instance. The command states what the entry does, then asks `Enter recovery in <context>? [y/N]` and sends it only when you answer `y` or `yes`. There
 is no `--yes`, and `--no-input` sends nothing. It reads the process as started for recovery or
 normally from the answer.
@@ -391,9 +391,9 @@ earlier epoch`): plan and approve again.
 
 ## The web console
 
-The web interface has a **Recovery** page at `/recovery`. A person with the `recovery-admin` role
+The web interface has a **Recovery** page at `/recovery`. A person with the `admin` role
 sees it in the navigation. Every other role sees it while recovery mode is on, and its controls are
-off with the reason `Needs recovery-admin`.
+off with the reason `Needs admin`.
 
 The page shows the epoch, the mode, the entry, the exit and the start mode. It lists each scope with
 its state, its next step and its decision controls, and it reads the state again every 5 seconds.

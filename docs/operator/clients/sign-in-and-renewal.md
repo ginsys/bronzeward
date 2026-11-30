@@ -104,7 +104,7 @@ therefore say only what they can read themselves, and label it.
 | Command line: "The token is not issued for A; the identity provider needs an audience mapping." | The token's audience is not the one the context names. | Your administrator maps the audience at the identity provider. |
 | Command line: "The token lives longer than this server accepts; the identity provider's access-token lifetime must be shortened." | The token's lifetime is above the server's limit. | Your administrator shortens the lifetime at the identity provider. |
 | Command line: "Not accepted by `<context>`: sign in again." Web: "Not accepted by this installation. Sign in again." | The server refused the token and the client read nothing wrong with it. | Sign in again. If it repeats, give your administrator the time and the message. |
-| "Your access was revoked or is denied by this installation; contact a recovery administrator." | The installation denies this identity. | Do not sign in again: it does not restore access. The command line clears its stored sign-in. Ask a recovery administrator. |
+| "Your access was revoked or is denied by this installation; contact an admin." | The installation denies this identity. | Do not sign in again: it does not restore access. The command line clears its stored sign-in. Ask an admin. |
 | A line ending in `dependency-unavailable` (answer 503) | By the server's account, something it depends on did not answer: the identity provider, its database or a secret store. It says nothing about which. | Try again after a minute. If it stays, tell your administrator. |
 
 Every command-line reading in the first rows begins "bronzewardctl's own reading of the token, not the

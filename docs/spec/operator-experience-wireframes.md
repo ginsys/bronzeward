@@ -20,7 +20,7 @@ detail. Every screen has the [header](#header-on-every-screen) and the state var
 
 ```text
 +------------------------------------------------------------------------------------------+
-| Bronzeward   Context: lab ▾   Signed in as Anna Example.   Roles: author, publisher       |
+| Bronzeward   Context: lab ▾  Signed in as Anna Example.  Roles: viewer, author, publisher |
 |                                                                   [Sign out]              |
 +------------------------------------------------------------------------------------------+
 | RECOVERY MODE since 10:42, epoch ep_r2l…. 4 of 4 scopes not released: none can commit.   |  <- only in recovery mode
@@ -81,7 +81,7 @@ detail links to its plans and operations, and a plan to its operations.
 Refusal variants, each saying only what the server's answer establishes: `401` ("Not accepted
 by this installation. Sign in again."), whatever the cause, since the server does not say
 whether issuer, audience, expiry or signature failed; `403 identity-revoked` ("Your access was
-revoked or is denied by this installation; contact a recovery administrator."); `503` ("Authentication could not reach the identity provider or the database; nothing was
+revoked or is denied by this installation; contact an admin."); `503` ("Authentication could not reach the identity provider or the database; nothing was
 committed"); and, from
 `GET /identity` (gap G1), no roles ("You are signed in but hold no Bronzeward role"). A local
 reading, such as "your token expired at 10:15 by this browser's clock", is labelled as the
@@ -95,7 +95,7 @@ item 2).
 ## W2. Machines
 
 ```text
-Machines                          Cluster: all ▾   State: all ▾   [Add machine] [Enter a cluster by hand]  (author, human)
+Machines                          Cluster: all ▾   State: all ▾   [Add machine] [Enter a cluster by hand]  (warden, human)
 +------------+----------------+-------------+--------------------------+--------------------------+----------------------------------------+
 | Machine    | Endpoint       | Desired     | Applied (source)         | Observed                 | State                                  |
 +------------+----------------+-------------+--------------------------+--------------------------+----------------------------------------+
@@ -132,7 +132,7 @@ Machine mch_w4ze…n3fa   cluster cl_9fd… (lab-a)   10.5.0.4:50000   node 9Zs�
 | (•) Changed on the machine since 09:41: a read differed from what Bronzeward last         |
 |     verified (rel_fgqv…).                                                                 |
 |     Opened by obs_k3d…, last seen 09:46. Late landing: no.                                 |
-| (•) Frozen: no new commitment or attempt until an approver unfreezes. An attempt already  |
+| (•) Frozen: no new commitment or attempt until a warden unfreezes. An attempt already     |
 |     recorded is not stopped; an adoption can still be recorded.                           |
 +-------------------------------------------------------------------------------------------+
 | Desired    rel_fgqv…j6m  ▸ rendered configuration                                         |
@@ -545,7 +545,7 @@ the machine is adopted
 
 ## W7. Plan and approval
 
-Shown signed in as ops-ben (publisher, approver), who created the plan and published the
+Shown signed in as ops-ben (warden), who created the plan and published the
 release, as in [§5.6](operator-experience.md#56-plan-and-approval).
 
 ```text
@@ -570,8 +570,8 @@ Plan pln_f645…cawy   (•) Proposed — not approved, nothing will run   expir
 |     and automation you own are not predicted. The approval records the actual reasons.    |
 |     Allowed and marked.                                                                   |
 | Pressing Approve records your approval of this plan. The controller re-checks the plan    |
-| at use time; it applies it only if every check passes.   [Approve]  (approver, human)     |
-| [Cancel plan] (creator publisher, approver, recovery-admin)                               |
+| at use time; it applies it only if every check passes.   [Approve]  (warden, human)       |
+| [Cancel plan] (creator publisher, else warden)                                            |
 +-------------------------------------------------------------------------------------------+
 ```
 
@@ -593,10 +593,10 @@ machine mch_b3c… · plan pln_f645… · attempt 1 of 3
 | 10:06:02  committed     controller ctl-b, generation 3                                    |
 | 10:06:03  sending       route 10.5.0.5:50000                                              |
 | 10:07:03  no response before the transport deadline                                       |
-| 10:07:03  unresolved    A recovery administrator must account for attempt 1.              |
+| 10:07:03  unresolved    An admin must account for attempt 1.                              |
 |                         No conflicting work on this machine proceeds until then.          |
 +-------------------------------------------------------------------------------------------+
-| Live: connected (resumes after a drop)   [Open in Recovery] (recovery-admin)              |
+| Live: connected (resumes after a drop)   [Open in Recovery] (admin)                       |
 +-------------------------------------------------------------------------------------------+
 ```
 
@@ -615,13 +615,13 @@ What changed is not shown: Bronzeward can show it only by importing it (gap G7).
 | attempts while you decide.  | Applied for a newly published | Overwrites the change.      |
 | Does not stop an attempt    | release. Its compiled bytes   | 1 Plan apply-config         |
 | already recorded.           | may differ: the adopt plan    |   (publisher)               |
-| (•) already frozen          | reports pendingConvergence.   | 2 Approve  (approver)       |
-|                             | 1 Import it for adoption,     | 3 Unfreeze (approver)       |
-|                             |   review and mark  (author)   |                             |
+| (•) already frozen          | reports pendingConvergence.   | 2 Approve  (warden)         |
+|                             | 1 Import it for adoption,     | 3 Unfreeze (warden)         |
+|                             |   review and mark  (warden)   |                             |
 |                             | 2 Publish  (publisher)        |                             |
 |                             | 3 Plan adopt, approve         |                             |
 |                             | Sends nothing to the machine. |                             |
-| [Unfreeze] (approver)       | [Start adoption]              | [Plan revert]               |
+| [Unfreeze] (warden)         | [Start adoption]              | [Plan revert]               |
 +-----------------------------+-------------------------------+-----------------------------+
 ```
 
@@ -632,7 +632,7 @@ from the machine's observations, with its date; an observation the page does not
 so. A late landing names the operation it may be the late result of. A newer read that could not read is told with its
 causes, as the machine page tells it. No identifier is link text or a first column: the machine's identifier is the
 detail line's. The page draws each choice with its steps and the role each step needs; a control without its role is
-disabled with the reason ("Needs approver"), and a send forced past it shows the server's 403 and what the route
+disabled with the reason ("Needs warden"), and a send forced past it shows the server's 403 and what the route
 accepts. [Freeze] and [Unfreeze] take a reason of 1 to 1024 bytes. [Start adoption] opens the import wizard as a drift
 adoption of this machine, and the page goes no further than the wizard's review. [Plan revert] opens the create-plan
 page with the machine's Desired release and apply-config, and the server binds the open drift record to the plan. A
@@ -708,7 +708,7 @@ Account scope mch_k2p…7xqa (pre-restore unaccounted)
 Recovery of the operation: apply-config on worker-1 (unresolved)      /recovery/operations/op_…
 Decides an operation whose outcome is not known. Take over moves it to this server and sends
 nothing to the node. Resolve as cancelled ends an operation with no attempt. Both need the
-recovery-admin role and a reason, which is the record.   [Back to the operation]
+admin role and a reason, which is the record.   [Back to the operation]
 State: unresolved. Machine worker-1. No attempt is recorded. Owner generation read: 3.
 Take over
   Move the operation to this server instance, from the owner generation read from its events
@@ -758,12 +758,12 @@ its text in the accessible name ([§13](operator-experience.md#13-usability-and-
 
 ## W12. Standing approval rules
 
-Built ([journeys §5.10](operator-experience.md#510-standing-approval-rules)). Desktop width. Shown signed in as ops-ben (approver); identifiers are secondary.
+Built ([journeys §5.10](operator-experience.md#510-standing-approval-rules)). Desktop width. Shown signed in as ops-ben (warden); identifiers are secondary.
 
 The list, `/clusters/{id}/rules`:
 
 ```text
-Standing approval rules · cluster lab-a                                      [Write a rule]  (approver, human)
+Standing approval rules · cluster lab-a                                      [Write a rule]  (warden, human)
 A rule approves a fitting plan as it is made, with no person looking at it. The apply page and "Adopt these
 machines" never use one.  ← lab-a                                                        State: all ▾
 +---------------------+----------------------+--------------------+-----------------------------+----------------+----------------+----------------------------+
@@ -777,7 +777,7 @@ machines" never use one.  ← lab-a                                             
 Showing 4 of 4. Empty: "No standing approval rule for this cluster. Every plan waits for a person." [Write a rule]
 ```
 
-▸ opens the rule's page. A person without `approver` sees `[Write a rule]~ needs approver`; on a
+▸ opens the rule's page. A person without `warden` sees `[Write a rule]~ needs warden`; on a
 recovery-start server, `[Write a rule]~` with the reason of
 [§5.10](operator-experience.md#refusals).
 
@@ -809,7 +809,7 @@ Choose what may be approved without you. Nothing is chosen at first except the r
 +-- 5. What this records -------------------------------------------------------------------------------+
 |  This records a standing approval rule written by you. For 7 days from when it is recorded (until    |
 |  about 7 Dec 2026 00:12 UTC), a plan … (the whole text of journeys §5.10 step 8)                     |
-|                                                                        [Write rule]  (approver, human)|
+|                                                                        [Write rule]  (warden, human)  |
 +-------------------------------------------------------------------------------------------------------+
 ```
 
@@ -822,7 +822,7 @@ A rule's page, `/rules/{id}`:
 Standing approval rule · cluster lab-a   (•) Active — approves fitting plans until 7 Dec 00:12      ← Rules
 +---------------------------------------------------------------------------------------------------+
 | Plan kind   Apply without a reboot              Machines   worker-1, worker-2                     |
-| Author      Ben Okafor (approver)               Written    30 Nov 2026 00:12 UTC                  |
+| Author      Ben Okafor (warden)                 Written    30 Nov 2026 00:12 UTC                  |
 | Expires     7 Dec 2026 00:12 UTC                Reason     NTP and labels, this week              |
 | End         none                                Epoch      ep_r2l…                                |
 +-- Approved content -------------------------------------------------------------------------------+
@@ -836,9 +836,9 @@ Standing approval rule · cluster lab-a   (•) Active — approves fitting plan
 | This records the rule's end, by you. The rule approves no further plan. A plan it approved since |
 | the last recovery and not yet committed can no longer run. A committed operation is not stopped,  |
 | and a plan a person approved after a recovery is not affected.                                    |
-|                                                               [Revoke rule]  (approver, human)    |
+|                                                               [Revoke rule]  (warden, human)      |
 +---------------------------------------------------------------------------------------------------+
 ```
 
-With an end recorded, **End** reads who, when and why, or "its author no longer holds approver", and
+With an end recorded, **End** reads who, when and why, or "its author no longer holds warden", and
 the Revoke panel is absent.

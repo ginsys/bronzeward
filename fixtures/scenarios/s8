@@ -99,11 +99,11 @@ linked='.ordered and .eventsAreTimeline and .attemptsLinked and (.textServed | n
   and (.commitment[-1].approval as $a | any(.approved[]; .approval == $a
     and (.by | type == "string" and . != "") and (.role | type == "string" and . != "")))
   and .observationsResolve and .observedIsTimeline and .observedRead'
-# A safe apply's answers: its commitment's approval by an approver; every attempt carries its route,
+# A safe apply's answers: its commitment's approval by a warden; every attempt carries its route,
 # observation and both deadlines, recorded at a time, its sending known; the last one answered
 # accepted; something observed for it; completed.
 # shellcheck disable=SC2016  # a jq program
-applied='(.commitment[-1].approval as $a | any(.approved[]; .approval == $a and .role == "approver"))
+applied='(.commitment[-1].approval as $a | any(.approved[]; .approval == $a and .role == "warden"))
   and (.attempts | length) >= 1
   and all(.attempts[]; .route != null and .observation != null and .transportDeadline != null
     and .verificationDeadline != null and .recordedAt != null and .sending != "unknown")
@@ -230,21 +230,21 @@ run_steps() {
     check 'S8 pass criteria' "control: the $x operation's stored response entries carry a text the served ones withhold" stored_text "${s8_ops[$x]}"
   done
   for x in s4 s5; do
-    check "$ref" "$x: approved by an approver whose approval the commitment names; each attempt's route, observation, deadlines and time, its sending known; accepted; observed; completed" \
+    check "$ref" "$x: approved by a warden whose approval the commitment names; each attempt's route, observation, deadlines and time, its sending known; accepted; observed; completed" \
       answered "$x" "$applied"
   done
   # shellcheck disable=SC2016  # a jq program
   check "$ref" 's5: the committed approval approves an unseen overwrite' \
     answered s5 '.commitment[-1].approval as $a | any(.approved[]; .approval == $a and .unseenOverwrite == true)'
-  check "$ref" "s6: two attempts; the first's sending known from h-recovery's accounting by decision, as recovery-admin, on a start and an end observation; the second answered; held by B's takeover at its start; completed" \
+  check "$ref" "s6: two attempts; the first's sending known from h-recovery's accounting by decision, as admin, on a start and an end observation; the second answered; held by B's takeover at its start; completed" \
     answered s6 '(.attempts | length) == 2 and .attempts[0].sending == "accounting:decision"
-      and .attempts[0].accounting.role == "recovery-admin" and (.attempts[0].accounting.decidedBy | type == "string" and . != "")
+      and .attempts[0].accounting.role == "admin" and (.attempts[0].accounting.decidedBy | type == "string" and . != "")
       and .attempts[0].accounting.start != null and .attempts[0].accounting.end != null
       and .attempts[1].response != null and any(.held[]; .kind == "ownership-transition" and .why == "controller-start")
       and .ended == "completed" and .state == "completed"'
-  check "$ref" "s7: its commitment approved; held by the recovery entry; the scope's post-restore accounting recorded while it was held, by a recovery-admin on a start and an end observation with its facts; no attempt; cancelled" \
+  check "$ref" "s7: its commitment approved; held by the recovery entry; the scope's post-restore accounting recorded while it was held, by an admin on a start and an end observation with its facts; no attempt; cancelled" \
     answered s7 '.commitmentApproved and any(.held[]; .kind == "ownership-transition" and .why == "recovery-entry")
-      and any(.scope[]; .why == "post-restore-accounting" and .role == "recovery-admin"
+      and any(.scope[]; .why == "post-restore-accounting" and .role == "admin"
         and (.decidedBy | type == "string" and . != "") and .start != null and .end != null and .facts != null)
       and (.attempts | length) == 0
       and .ended == "cancelled" and .state == "cancelled"'

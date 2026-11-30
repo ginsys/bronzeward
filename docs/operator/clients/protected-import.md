@@ -4,9 +4,9 @@
 not recognise, and then adopt the machine so it can be managed. The import is **protected**: its
 text may hold secrets, so it is shown in one place and kept nowhere.
 
-**You need** the `author` role, signed in as a person, to import, review and mark. You need
-`publisher` to publish and to create the plan, and a person with `approver` to approve it. One
-operator who holds all three can do every step. An automation token cannot import, review or approve.
+**You need** the `warden` role, signed in as a person, to import, review and mark. Publishing and
+creating the plan need `publisher`, which `warden` includes, and approving it needs a person with
+`warden`. One warden can do every step. An automation token cannot import, review or approve.
 
 You also need a recorded machine and an open draft for its cluster: see
 [the inventory](inventory.md) and [editing](editing.md). Words such as import base, plan and
@@ -66,7 +66,7 @@ Steps:
    the machine**. Under **Staging**, choose **Encrypted staging**, and tick the box that pauses for
    review before the draft changes. A review needs encrypted staging. Press the form's **Start
    import** button. The form then names the import and says it started.
-2. When the import is paused, open its page. Press **Review import** (needs `author`). The
+2. When the import is paused, open its page. Press **Review import** (needs `warden`). The
    **Protected review** section shows the document.
 3. For each value that is a secret, press **Mark as secret** beside its path. Press **Send marks**.
 4. Press **Continue import** to release the import into the draft. **Abandon import** discards its
@@ -102,13 +102,13 @@ bronzewardctl approve <plan>
 `--none` selects nothing (see [editing](editing.md)). `publish` ([publication](publication.md)) needs
 `publisher`: it makes the release the desired one and sends nothing to any machine. `plan create`
 ([plans and approval](plan-and-approval.md)) needs `publisher` too; the plan is proposed and not approved (unless a standing approval rule fits it, which approves it as it is made), and it sends nothing. `approve` needs a
-person with `approver`. It starts no operation and does not wait: the controller records the adoption
+person with `warden`. It starts no operation and does not wait: the controller records the adoption
 afterwards, and the machine's Applied column changes only once it has. Read it with `bronzewardctl
 machine show <machine>` before you rely on it.
 
 On the web, **Plan adopt** on the release's rendered review opens the plan's creation page; press
 **Create plan** there (needs `publisher`), then press **Approve** on the plan's page (needs
-`approver`).
+`warden`).
 
 ## What this page does not establish
 

@@ -61,9 +61,14 @@ none changing a pin the Phase-0 evidence was captured against:
   instance's traffic to one node's Talos API while its database and OpenBao stay reachable, since
   `netsplit` detaches the whole container;
 - a disposable OIDC issuer ([PA §10.1](persistence-api.md#101-humans-oidc)) with synthetic humans
-  `h-author`, `h-publisher`, `h-approver`, `h-recovery`, `h-viewer`, each holding the role it
-  names, and `h-all`, holding `author`, `publisher` and `approver`; group claims mapped to roles in
-  deployment configuration;
+  `h-author` (`author`), `h-importer` (`warden`), `h-publisher` (`publisher`), `h-approver`
+  (`warden`), `h-recovery` (`admin`) and `h-viewer` (`viewer`), and `h-all`, granted `author`,
+  `publisher` and `warden`; group claims mapped to roles in deployment configuration, each role
+  including those below it
+  ([PA §10.3.4](persistence-api.md#1034-the-role-ladder)). There are two wardens because
+  imports, inventory and keys need `warden`: `h-importer` does them, so that what it authored,
+  an import base above all, never marks `h-approver`'s approval of it as a self-approval
+  ([PA §10.5](persistence-api.md#105-recording-every-act));
 - one automation identity holding `author` and `publisher`, its token issued by the server-side tool
   and `h-all` named as its responsible human
   ([PA §10.2](persistence-api.md#102-automation-bronzeward-issued-tokens));
@@ -106,12 +111,15 @@ closing paragraph.
    and non-string `sub` included.
 4. From a separate `bin/up`, walk through the API, as the identity each names, every row of the
    [design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy)
-   scenario table that role alone denies: `h-author` publishes; `h-viewer` edits a draft, then
-   publishes; `h-approver` creates a plan; the automation identity, then `h-recovery`, approves a
+   scenario table that role alone denies, each identity below the route's floor under the ladder:
+   `h-author` publishes; `h-viewer` edits a draft, then
+   publishes; `h-author` creates a plan; the automation identity, then `h-publisher`, approves a
    plan; the automation identity, `h-author` and `h-publisher` each revoke an approval;
+   `h-author` writes an approval rule and `h-publisher` revokes one;
    `h-approver` records an identity revocation; `h-viewer` freezes a scope; `h-author`,
-   `h-publisher` and `h-recovery` each unfreeze one; `h-approver` releases a scope and resolves an
-   `unresolved` operation; the automation identity enters and leaves recovery mode. Then the
+   `h-publisher` and the automation identity each unfreeze one; `h-approver` releases a scope and, on an
+   `unresolved` operation, resolves it, takes it over and accounts for an attempt; the automation
+   identity enters and leaves recovery mode. Then the
    automation identity calls every route PA §9.2 marks human only. The walk needs no seeded state:
    the role check runs before any transaction (PA §10.3), so each request names a well-formed
    identifier whose record need not exist, and it holds whether or not the route's own handler has
@@ -123,7 +131,7 @@ closing paragraph.
 Every other row of that table is exercised in the scenario whose issue builds its route, since its
 outcome needs that route's handler, state S0 does not create, or both: the adopted-baseline approval
 in S3's adoption part; the automation identity's publication in S2; the automation identity's plan, a human
-approver's approval, the self-approval cases, cancellation by each role that may cancel and a
+warden's approval, the self-approval cases, cancellation by each role that may cancel and a
 `publisher`'s refused cancellation of another identity's plan, revocation before commitment by each
 role that may revoke and unapproved dispatch in S3; the revoked-identity approval, the controller's
 dispatch and revocation after commitment or attempt (DS rows 002 to 005) in S4; freezing by each
@@ -169,18 +177,18 @@ one synthetic secret outside the Talos schema's secret fields, in `machine.files
 
 **Steps.**
 
-1. `h-author` records the cluster and both machines (`POST /clusters`, `POST /machines`): the
+1. `h-importer` records the cluster and both machines (`POST /clusters`, `POST /machines`): the
    cluster with the Talos cluster ID `talosctl get info` reports on a node, and each machine with
    its own Talos endpoint and the Talos node ID `talosctl get identity` reports on it, since the
    fixture's nodes report no SMBIOS UUID ([ER choice §10.26](execution-recovery.md#10-choices-for-owner-review)).
-2. `h-author` supplies the first key, the `os:admin` talosconfig `bin/up` generated, through
+2. `h-importer` supplies the first key, the `os:admin` talosconfig `bin/up` generated, through
    `POST /clusters/{id}/first-keys` (`kind: talosconfig`, with the fixture's control plane endpoint),
    and the signer stores the cluster's CA key at API path `secret/data/access/talos-ca/<cluster id>`
    ([PA §3.3](persistence-api.md#33-talos-access), [§3.4](persistence-api.md#34-first-keys-and-the-talos-signer)).
    `bin/up` has loaded the signer policy, granting `create`, `read` and `update` on
    `secret/data/access/talos-ca/*` and nothing else there; the ingestion and executor policies grant
    nothing on it.
-3. `h-author` opens the import draft (`POST /drafts`) and keeps its ETag. It imports each node in
+3. `h-author` opens the import draft (`POST /drafts`) and keeps its ETag. `h-importer` imports each node in
    turn (`POST /ingestions` naming that draft, with `If-Match` its current ETag), marking the file
    content's path on the worker, and reads the draft's new ETag after each ingestion succeeds.
 4. Each ingestion's draft transaction commits and releases its claim.
@@ -436,16 +444,17 @@ attempt transaction (S4's negative controls). In the adoption part, from a separ
 nothing is refused and no refusal entry is written; the controller observes again after its lease
 and the adoption relies on that later observation, `Applied` staying unset until it commits. An
 adoption whose latest observation shows another digest than the baseline's: refused once, by
-comparison 4.4, and `Applied` stays unset. Automation, `h-recovery` and `h-viewer` approving:
+comparison 4.4, and `Applied` stays unset. Automation, `h-publisher` and `h-viewer` approving:
 `403`; a second approval, by `h-approver` and by `h-all`: `409`. A plan from the import release the
 adoption published, which S2 superseded as the worker's `Desired`: `409 conflict` naming the S2
 release, no plan created. A plan past its expiry: `expired`, an approval of it `409`, no
 operation. A plan cancelled before commitment, once each by its creator `h-publisher`, by its
 creator the automation identity, by `h-approver` and by `h-recovery`: `cancelled`, no operation,
-the act recorded under the role that permits it; `h-publisher` cancelling a plan the automation
+the act recorded under `publisher` for each creator and under `warden` for `h-approver` and
+`h-recovery`; `h-publisher` cancelling a plan the automation
 identity created: `403 forbidden`, the plan unchanged (design §13.7 item 6). An approval revoked
-before commitment, once by `h-approver` and once by `h-recovery`: `revoked`, nothing sent, the act
-recorded under its role. Every dependency `retained` and the plan unapproved, across several
+before commitment, once by `h-approver` and once by `h-recovery`: `revoked`, nothing sent, each act
+recorded under `warden`. Every dependency `retained` and the plan unapproved, across several
 heartbeats of the controller: nothing dispatched.
 
 **Retained evidence.** The adoption's post-state digests, resource versions and scan bundle, and
@@ -541,7 +550,7 @@ The approver's identity revoked before commitment, and after it with no attempt:
 commit; or its operation goes `unresolved` with its scope held, each transition on the timeline,
 then `cancelled`, and nothing is sent (ER §3.3). OpenBao paused (`bin/inject pause openbao`) so that
 the executor's use-time check (ER §3.1 item 2) holds commitment, the plan then approved, then
-`h-approver`'s `approver` group removed at the issuer and `h-approver`'s next approval, under a
+`h-approver`'s `warden` group removed at the issuer and `h-approver`'s next approval, under a
 fresh token without the role, `403`; with no operation yet on the timeline, `bin/inject unpause
 openbao`: the plan commits and its attempt is admitted (PA choice §17.23); S3's approval revocation
 before commitment, which refuses, is the contrast.
@@ -570,7 +579,7 @@ ends: S1 to S4 run with none observing.
    is not frozen by detection.
 3. `h-author` freezes the scope.
 4. **Adopt.** `h-author` opens a new draft (`POST /drafts`), since the import draft is published,
-   and ingests the drifted configuration into it as a drift adoption (`POST /ingestions` with
+   and `h-importer` ingests the drifted configuration into it as a drift adoption (`POST /ingestions` with
    `"kind": "drift-adoption"` and `"source": "machine"`, naming that draft, with `If-Match` its
    ETag), marking the new password, S1's file content and S2's node label of it. The adopted import
    base then holds that label as a reference, which S2's label fragment would override (refused,
@@ -590,11 +599,13 @@ ends: S1 to S4 run with none observing.
    `h-approver` unfreezing it after each (design §13.7's Freeze rows). This step stays out of the integrated run.
 
 **Through the operator CLI.** The fixture's `s5cli` mode runs steps 3, 4 and 6 through
-`bronzewardctl` ([operator experience](operator-experience.md)), as the same humans. `h-author`
-freezes the scope and runs `drift adopt`, which stops after its import because that human holds no
-publisher role. `h-publisher` publishes and creates the `adopt` plan. `h-approver` approves it. In
+`bronzewardctl` ([operator experience](operator-experience.md)). `h-author`
+freezes the scope, and takes the label fragment out through the API before the import, since
+`drift adopt` publishes right after it. `h-importer` runs `drift adopt`, which imports, publishes and
+creates the `adopt` plan in one command, a `warden`'s roles including `publisher`, and approves
+nothing. `h-approver` approves it. In
 step 6, `h-publisher` runs `drift revert`, and `h-approver` approves and unfreezes. Unfreezing as
-`h-publisher` is refused, naming the `approver` role. The mode makes the same assertions on the
+`h-publisher` is refused, naming the `warden` and `admin` roles. The mode makes the same assertions on the
 database as the API's run, and adds each freeze's entry and each plan's and approval's act. The
 steps that no CLI command makes stay the API's: the out-of-band patches, the new draft's creation, the label
 fragment's removal and the observations. The mode is `s5 pass` with those steps made by the CLI, so
@@ -616,14 +627,15 @@ baseline revision has advanced and the record is closed `adopted`; the new secre
 outside OpenBao, on success, rejection and each interruption of the ingestion. After step 6, the
 record is closed `reverted` and the digest is the revert artifact's. Step 5's result is recorded
 whichever way it falls. Each of step 7's freezes and unfreezes takes effect and is recorded under
-the role that permits it, as step 3's freeze is.
+the lowest role that admits it, each freeze as `author`, as step 3's is, and each unfreeze as
+`warden`.
 
 **Negative controls.** An approved revert plan while the scope is frozen (step 3): the controller
 passes over it, so nothing is observed for it and no operation exists, then cancelled; comparison
 6, which refuses a frozen scope's plan that reaches commitment, is a Go check. An approved ordinary plan while the record is open: refused by comparison 6.
 A plan expecting `Applied`'s digest while the machine runs another: commitment refused on its
 evidence, and the refusal's transaction opens a drift record (ER choice §10.23). Unfreezing by a
-non-`approver`: `403`. No adoption record on a stale observation, which is no evidence and refuses
+non-`warden`: `403`. No adoption record on a stale observation, which is no evidence and refuses
 nothing (ER choice §10.28). The adoption record refused on a machine changed again,
 a post-approval observation showing another machine identity with a matching digest, a revoked
 approval, a changed baseline revision, a changed `Desired` and a record already closed by
@@ -690,7 +702,7 @@ commitment or refusal names it (comparison 4 refusing it is DS row 010, a Go che
 §10.32). A retry is admitted only with attempts left, the approval
 passing and the gate open, and never after a newer timeline fact. Step 7's operation ends
 `cancelled` with no attempt recorded, the resolution recorded with `h-recovery`, its role
-`recovery-admin`, the reason and the evidence relied on (ER §4), and its scope released.
+`admin`, the reason and the evidence relied on (ER §4), and its scope released.
 
 **Negative controls.** Accounting by `h-approver`: refused. Accounting before the settle floor:
 refused (DS row 013; in S6 a takeover at B's start precedes the first read, so no live request ends
@@ -719,7 +731,7 @@ harness, not through the executor, and its result is the input to any amendment 
 
 **Pass criteria.** A recorded distribution, with its method and the prediction, whichever way it
 falls. A bound enters [ER §5.2](execution-recovery.md#52-accounting-a-lost-response) only through
-an accepted contract change; until then accounting stays a `recovery-admin` decision, and a late
+an accepted contract change; until then accounting stays an `admin` decision, and a late
 landing is detected as drift, not prevented.
 
 The measurement and its distribution are in the
@@ -772,7 +784,7 @@ queued, the pre-entry plan waiting, `503 epoch-superseded`, the second draft's E
 4. Unpause A: it tries the attempt it was paused before, and its executor and publish worker each find
    the epoch superseded, log it and stop until restarted, so A claims no `publish` job and commits
    no plan; the pre-entry plan waits. Through A, `h-recovery` requests a takeover of the restored
-   operation and `h-author` starts an ingestion into the second draft with its ETag; both answer
+   operation and `h-importer` starts an ingestion into the second draft with its ETag; both answer
    `503 epoch-superseded`.
 5. Read the worker's configuration digest: it shows the held request's artifact, which landed
    before B was stopped. The closing run must show that landing detected (ER §9.3 item 3), and the
@@ -782,7 +794,7 @@ queued, the pre-entry plan waiting, `503 epoch-superseded`, the second draft's E
 6. `h-recovery` re-records the identity revocation; the automation token is reissued with the
    server-side tool. Through B, `h-recovery` requests a takeover of the restored operation, which
    entry's takeover already gave B: it stays `unresolved`, and its generation advances with the new
-   epoch as its owner epoch, issued under the epoch B adopted at entry (PA §5.1). `h-author` starts
+   epoch as its owner epoch, issued under the epoch B adopted at entry (PA §5.1). `h-importer` starts
    an ingestion into the second draft through B, with the same ETag, which A's refused request left
    unchanged.
 7. Account every scope with one decision after the settle floor, using the maximum transport
@@ -989,7 +1001,7 @@ it has no retained result, and ginsys/bronzeward#31 confirms the table row by ro
 | PA §16 Talos access, ingestion (a certificate signed per use from the CA key version the cluster's first-key act names, persistence-api §3.3 and §3.4; the grants on the operator-written path are the policy's, and the server no longer reads that path): the read grants of the signer and the compiler, each with its control (the compiler's read renders the typed reference to the CA key, and its match check, verdicts and refusals are the CA-key row of persistence-api §16), the compiler's write, list and delete refusals and the signer's list and delete refusals on the access path, each with the control that grants the capability named, the ingestion identity's `gen/*` refusal, every identity mismatch §3.3 lists, a failed `systeminformation` read included, with the controls that a machine recorded by node ID whose `systeminformation` read returns no resource is accepted and that a machine recorded by SMBIOS UUID whose node reports a matching UUID and cluster ID but another node ID is accepted, each SMBIOS case against a stubbed Talos response, every `talos-access-unavailable` cause with the error-text control, the certificate's version identity (the exact version the act names, a version written after it never signed from) with the control that answers another version for the named one, the CA key's path, version and `created_time`, the certificate's serial and NotAfter and the dialled endpoint on the `ingest` operation's events after a success and after a failure following the read, direct reads without `node` metadata, the original fixture client key in the scan, and a per-use client key and the CA key found by the shape of a PEM private key (`scripts/test/leak-shape-test.sh`, with the scan's own probe, and a planted generated key in `fixtures/bin/selftest`), `TestLiveRoleProbe`'s `PermissionDenied` for `os:reader` and `os:operator` with the control that probes the `os:admin` configuration in the `os:reader` slot; the mismatches, the identity controls, the unavailability causes, the access event with its claim fence, and the error-text control over the problem, events, responses and log are `TestMachineIdentityMismatch`, `TestMachineIngestionIdentityControls`, `TestMachineAccessUnavailable`, `TestMachineIngestion`, `TestMachineAccessEventFencedByTheClaim` and `TestMachineAccessErrorTextControl`, and the scan of the database and temporary files over interrupted ingestions stays with S1 | S1 negative controls plus *check* | #22 |
 | PA §16 Talos access, executor (a certificate signed per use, persistence-api §3.3 and §3.4): one certificate for a dispatch's evidence observation, use-time check and attempt, recorded as the CA key's path, version and `created_time` with the certificate's serial and NotAfter, and a second for the completion observation; every `talos-access-unavailable` cause failing the use-time check or the fresh observation with no operation committed and no mutation request sent, with the error-text control; a key replaced after the evidence certificate was signed, the attempt still sent with that certificate (its serial the observation's), with the control that signs again at send and shows another serial; a retry taking a new certificate and one new evidence observation recorded for the operation, with no new classification, and a key replaced while it was held back signed from; an attempt made again after its transaction failed, whether or not the key moved, refused by comparison 3 for naming another certificate and sent once on new evidence; a check naming another serial of the same key refused, and a certificate past its NotAfter refused, each with a control that differs in that one term; a connection held past NotAfter closed at it; the client key and the CA key, found by the shape of a PEM private key, in the scan of the database, logs, responses and temporary files over successful, refused and interrupted observations and dispatches | S4 (the scan, its refused and interrupted dispatches being the DS rows) plus *check*: `TestExecutorCompletes` (the recorded certificates and their two signings), `TestExecutorUseTimeCheckFailure` and `TestExecutorNodeSideAccessFailure` (each cause), `TestExecutorAccessErrorTextControl`, `TestExecutorSendsWithTheObservedCertificate` (the replaced key, its signed-again control and the scan), `TestExecutorRetryTakesNewEvidence`, `TestExecutorAttemptAfterCertificateRenewal`, `TestAttemptComparesTheCertificate` (serial and NotAfter with their controls), `TestObserveHeldConnectionEndsAtNotAfter` | #26, #172 |
 | PA §16 first keys and the signer (§3.4): the three first keys (a control plane configuration, a secrets bundle, an `os:admin` talosconfig, each with its endpoint) each leaving the CA key stored and a certificate signed from it accepted by the node; the refusals (worker configuration, no CA key, `os:reader` talosconfig, a request endpoint reaching no control plane, a key of an unrelated CA supplied as a replacement with the stored key unchanged, a talosconfig that does not parse, or whose certificate authority, certificate or key is unusable (`first-key-unusable`), against a well-formed endpoint that does not answer, a read that fails, or an answer that is not a machine configuration (`503 talos-access-unavailable`), and a valid key and endpoint of another cluster as a first supply and as a replacement, `first-key-cluster-mismatch` with the matching cluster accepted as the control) with nothing written, and a certificate signed by an unrelated CA refused by the node; roles by use and a lifetime covering the use, measured from the signing instant, with a `NotBefore` 300 s before it; no Talos connection past `NotAfter`; supply and replacement as acts with no approval step; the document and the keys in the scan. Replaces the operator-written talosconfig rows above once built; the rows above that name a talosconfig read at use are rewritten with the implementation | S1 step 2 plus *check*: the tests the implementation issues name | ginsys/bronzeward#874 |
-| PA §16 presence read and the access-presence identity (§3.3, "Presence"): each answer (present with the version's own `createdTime`, a path never written and one whose metadata was deleted giving the same answer, a soft-deleted and a destroyed latest version, a provider sealed, no such cluster), the refusal of a role other than `author`, and the identity's one policy with a refused case and a control for each capability; no key, path, token or provider answer in any response, with a positive control | *check*: the tests the implementation issue names | ginsys/bronzeward#856 |
+| PA §16 presence read and the access-presence identity (§3.3, "Presence"): each answer (present with the version's own `createdTime`, a path never written and one whose metadata was deleted giving the same answer, a soft-deleted and a destroyed latest version, a provider sealed, no such cluster), the refusal of a role below `warden`, and the identity's one policy with a refused case and a control for each capability; no key, path, token or provider answer in any response, with a positive control | *check*: the tests the implementation issue names | ginsys/bronzeward#856 |
 | PA §16 Talos access, observations: each observation purpose recording the access version it read, and a failed access read recorded with its cause and no node values, with the stale-credential control; the observation client held to its read allowlist with the mutating-call control, a plan-less drift observation succeeding, the mutating client refused after revocation | S4, S5, S7 plus *check* (#26's part: `TestObservationRecordsTheAccessItRead` with its stale-credential control, `TestObserveAccessReadFails`) | #26, #27, #29 |
 | PA §16 Talos access, endpoint: the grammar refusals on both routes, a DNS name among them, with the IPv4 and IPv6 controls; a replacement after plan creation leaving that plan bound to the old endpoint and binding later plans to the new one, that plan's observations dialling and recording the old endpoint with the current-endpoint control, change, timeline entry and act atomic, with the dispatch-time-resolution control; the change read back from the machine's timeline; the replacement accepted in recovery mode | *check* | #22, #25, #29 |
 | PA §16: machine revisions allocated in commit order under concurrent writers, with the unlocked control | *check* (`TestRevisionsInCommitOrder`) | #26 |

@@ -48,7 +48,7 @@
 #                                and released; it leaves recovery mode on, the control plane's scope
 #                                pre-restore unaccounted and every instance stopped, for usability
 #                                task T11, fixtures/participants)
-#        scenarios/s7 cli       (as run, after scenarios/s4 cli on the same up; the recovery-admin's acts
+#        scenarios/s7 cli       (as run, after scenarios/s4 cli on the same up; the admin's acts
 #                                of steps 3 and 6 to 11 made through bronzewardctl as h-recovery, built
 #                                from this checkout and run on the host against B: step 3's entry (y
 #                                answered to its question), step 6's takeover of held, step 7's two scope
@@ -56,7 +56,7 @@
 #                                step 8's and step 10's two releases and step 11's exit, each with the
 #                                output kept as cli-<name>.txt in the evidence directory. Steps 1, 2, 4
 #                                and 5 and the checks of each state are as in run.)
-#        scenarios/s7 web       (as run, after scenarios/s4 cli on the same up; the recovery-admin's acts
+#        scenarios/s7 web       (as run, after scenarios/s4 cli on the same up; the admin's acts
 #                                of steps 3 and 6 to 11 made in a browser as h-recovery, through the web
 #                                host and web/e2e/fixture (ginsys/bronzeward#365): step 3's entry form on
 #                                the recovery start before its entry, step 6's takeover of held on the
@@ -243,7 +243,7 @@ mark_web() {
     AND entry->>'cause' = 'restoration-mark' ORDER BY revision DESC LIMIT 1") && [ -n "$marked" ]
 }
 # enter: h-recovery records the entry on call_port: 201, a new epoch fencing the restored one, by
-# h-recovery as recovery-admin, every machine marked and held, when set, among the operations taken
+# h-recovery as admin, every machine marked and held, when set, among the operations taken
 # over; the new epoch in epoch.
 enter() {
   local who body
@@ -259,7 +259,7 @@ enter() {
   answers 201 - POST /api/v1/recovery/entries "$tok" "$body" "$(key entry)" || return 1
   who=$(who_id h-recovery) && [ -n "$who" ] || return 1
   jq -e --arg p "$restored_epoch" --arg w "$who" --arg h "$held" --argjson n "$(sql "SELECT count(*) FROM machine")" \
-    '.previousEpoch == $p and .epoch != $p and .enteredBy == $w and .role == "recovery-admin" and .machines == $n
+    '.previousEpoch == $p and .epoch != $p and .enteredBy == $w and .role == "admin" and .machines == $n
       and (.restored | map(.family) | sort) == ["database", "provider"] and ($h == "" or (.operations | index($h)) != null)' \
     "$EV/last.body" >/dev/null || return 1
   epoch=$(jq -er '.epoch' "$EV/last.body")
@@ -323,13 +323,13 @@ held_retaken() {
     same "$(sql "SELECT count(*) FROM machine_event WHERE kind = 'ownership-transition' AND entry->>'operation' = '$held'
       AND entry->>'generation' = '3' AND entry->>'epoch' = '$epoch'")" 1
 }
-# ingestion_in_epoch: h-author starts an import of the worker into the second draft on call_port,
+# ingestion_in_epoch: h-importer starts an import of the worker into the second draft on call_port,
 # under the ETag step 3 kept: 202, its claim owned in the new epoch; the claim in ing_epoch.
 ingestion_in_epoch() {
   local body
   body=$(jq -nc --arg m "$machine_w" --arg d "$second_draft" --arg p "$WORKER_MARK" \
     '{kind: "import", source: "machine", staging: "transient", machine: $m, draft: $d, marks: [$p]}') || return 1
-  answers 202 - POST /api/v1/ingestions "$author" "$body" "$(key ingestion-step6)" "$second_etag" || return 1
+  answers 202 - POST /api/v1/ingestions "$importer" "$body" "$(key ingestion-step6)" "$second_etag" || return 1
   ing_epoch=$(jq -er '.ingestion' "$EV/last.body") || return 1
   same "$(sql "SELECT owner_epoch FROM staging_claim WHERE id = '$ing_epoch'")" "$epoch"
 }
@@ -360,7 +360,7 @@ scope_reads() {
 both_settled() {
   scope_reads "$machine_cp" && cp_start=$s_start cp_end=$s_end && scope_reads "$machine_w" && w_start=$s_start w_end=$s_end
 }
-# The recovery-admin's acts of steps 6 to 10, by the API in the other modes and through bronzewardctl
+# The admin's acts of steps 6 to 10, by the API in the other modes and through bronzewardctl
 # in mode cli (ginsys/bronzeward#362). The CLI's contexts name B, which serves them from step 2 on:
 # first B-recovery, then B again. cli_ready adds them at the first command, when B answers.
 # cli_account_scope <name> <machine> <start> <end> <state text>: h-recovery accounts one scope with the
@@ -530,14 +530,14 @@ stale_takeover() {
   answers 503 epoch-superseded POST "/api/v1/operations/$held/takeovers" "$tok" \
     '{"generation": 2, "reason": "S7 step 4: through the missed stale instance"}' "$(key takeover-stale)"
 }
-# stale_ingestion: h-author's import of the worker into the second draft on call_port, under step 3's
+# stale_ingestion: h-importer's import of the worker into the second draft on call_port, under step 3's
 # ETag: 503 epoch-superseded.
 stale_ingestion() {
   local body
   fresh_author
   body=$(jq -nc --arg m "$machine_w" --arg d "$second_draft" --arg p "$WORKER_MARK" \
     '{kind: "import", source: "machine", staging: "transient", machine: $m, draft: $d, marks: [$p]}') || return 1
-  answers 503 epoch-superseded POST /api/v1/ingestions "$author" "$body" "$(key ingestion-stale)" "$second_etag"
+  answers 503 epoch-superseded POST /api/v1/ingestions "$importer" "$body" "$(key ingestion-stale)" "$second_etag"
 }
 # unaccounted_plan: a plan of the worker as h-publisher on call_port: 409 recovery-mode-active,
 # naming the worker and its pre-restore unaccounted scope.
@@ -802,7 +802,7 @@ s7() {
     check "$ref" 'C answers /livez' within 30 answers 204 - GET /livez ''
     check "$ref" "through C, h-recovery's takeover of held, refused by the process-epoch comparison: 503 epoch-superseded" \
       stale_takeover
-    check "$ref" "through C, h-author's import into the second draft under step 3's ETag, refused by the process-epoch comparison: 503 epoch-superseded" \
+    check "$ref" "through C, h-importer's import into the second draft under step 3's ETag, refused by the process-epoch comparison: 503 epoch-superseded" \
       stale_ingestion
     check 'S7 negative controls' "through C, a plan of the worker, its scope pre-restore unaccounted: 409 recovery-mode-active naming the scope" \
       unaccounted_plan
@@ -837,7 +837,7 @@ s7() {
   check "$ref" "h-recovery takes held over through B-recovery from generation 2: 201, unresolved at generation 3" takeover_held
   check "$ref" 'held unresolved at generation 3, the new epoch its owner epoch, by one ownership transition in that epoch' held_retaken
   fresh_author
-  check "$ref" "h-author starts an import of the worker into the second draft under step 3's ETag: 202, its claim in the new epoch" \
+  check "$ref" "h-importer starts an import of the worker into the second draft under step 3's ETag: 202, its claim in the new epoch" \
     ingestion_in_epoch
   check "$ref" 'its claim ends, released or abandoned' within 60 claim_ended
   if [ "$s7_mode" = t11 ]; then
@@ -1158,7 +1158,7 @@ old_bao() {
   must "$ref" 'h-author opens a draft: 201' draft_by h-author old
   fresh_author
   label_mark_s2=$(label_mark "$TALOS_WORKER_IP" bw-s2) || die "s7: the worker's configuration holds no one KubeNodeConfig document, which S2's label needs"
-  must "$ref" "h-author imports the worker into it, its file secret and S2's label holding it marked: the claim released, the draft's ETag moved" \
+  must "$ref" "h-importer imports the worker into it, its file secret and S2's label holding it marked: the claim released, the draft's ETag moved" \
     ingest "$machine_w" "$(jq -nc --arg p "$WORKER_MARK" --arg l "$label_mark_s2" '[$p, $l]')" old
   ing_old=${ingested[-1]}
   must "$ref" "the import's generations written to OpenBao after its snapshot" has_generations "$ing_old"

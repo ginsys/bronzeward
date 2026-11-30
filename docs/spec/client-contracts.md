@@ -77,7 +77,9 @@ Kept unchanged, as the issue requires:
 
 - Bronzeward is an OAuth 2.0 resource server that verifies each request on its own and keeps no
   server session ([persistence and API §10.1](persistence-api.md#101-humans-oidc)).
-- Five capability roles, human roles from identity-provider groups, automation limited to
+- Five capability roles (since API revision 25 a ladder, `viewer`, `author`, `publisher`, `warden`,
+  `admin`, each including those below it, [persistence and API
+  §10.3.4](persistence-api.md#1034-the-role-ladder)), human roles from identity-provider groups, automation limited to
   `viewer`, `author` and `publisher`
   ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy);
   `internal/auth/tokens.go:372-391`).
@@ -89,7 +91,7 @@ Kept unchanged, as the issue requires:
   `internal/auth/identity.go:66-69`, reached from `internal/api/revocations.go:113`). The comment
   at `cmd/bronzeward/token.go:36-37` still claims no route revokes a token; it predates that and
   is stale. The revocation is the `identity revoke` action of
-  [§3.2](#32-writes), a recovery-admin act, not token administration. Neither client offers token
+  [§3.2](#32-writes), an `admin` act, not token administration. Neither client offers token
   administration.
 
 Excluded: a server session or backend-for-frontend, direct provider or Talos access from a
@@ -139,11 +141,14 @@ Every route of `internal/api/routes.go:100-173` with the client action that uses
 answers `501` today: each sets a read or an effect (`internal/api/api.go:366-374`). "Human"
 means the route refuses automation with `403 forbidden` and `humanOnly: true`
 (`internal/api/api.go:382-383`); "service only" is the reverse, a route that refuses a human with
-`403 forbidden` and `serviceOnly: true`. A route that names a permission (the five inventory
-routes, API revision 21) is written "author, and `inventory` for a service" in the Roles column and
-is not human only: it refuses a service that holds a role of the route and lacks the permission with
-`403 forbidden`, naming the route's `roles` and the missing `permission`, and admits a person with
-the role as before (`authorize` in `internal/api/api.go`). The first-key supply and the
+`403 forbidden` and `serviceOnly: true`. The Roles column names the route's floor, the lowest role
+it admits; every role above it qualifies too
+([persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)). A route that names a permission (the five inventory
+routes, API revision 21) is written "warden; a service author and `inventory`" in the Roles column and
+is not human only: it refuses a service that holds a role it needs and lacks the permission with
+`403 forbidden`, naming `roles` (`author` and `publisher` to a service, `warden` and `admin` to a
+person) and the missing `permission`, and admits a person with
+`warden` and no permission (`authorize` in `internal/api/api.go`). The first-key supply and the
 talos-access read (API revision 22) name two permissions, of which a service needs either; a service
 with neither is refused with both in `permissions`. The supply then needs `first-key` where the
 cluster has no stored key and `key-replacement` where it has one, and refuses a service without the
@@ -157,7 +162,7 @@ its entry (`internal/api/api.go:350-353`), and "recovery" means a normal start r
 ### 3.1 Reads
 
 Every read takes any role (`internal/api/routes.go:60`, `internal/api/routes.go:65`) except the
-reads whose notes name `author` (the protected reviews and import bases, the Talos access read and
+reads whose notes name `author` or `warden` (the protected reviews and import bases, the Talos access read and
 `POST /discoveries`) and the identity read, which serves any authenticated credential, one that holds
 no role included (`internal/api/api.go:339`).
 
@@ -171,14 +176,14 @@ no role included (`internal/api/api.go:339`).
 | fragment, profile, assignment list / show / history / revision | `GET /{kind}s`, `/{kind}s/{id}`, `/{kind}s/{id}/revisions`, `/{kind}-revisions/{id}` | lists | head item only | `internal/api/routes.go:83-87` |
 | draft list / show | `GET /drafts`, `/drafts/{id}` | list | item | the item's ETag is the one draft writes need |
 | import list / status | `GET /ingestions`, `/ingestions/{id}` | list | no | filters `state`, `machine` (`internal/api/ingestions.go:280-299`) |
-| import review | `GET /ingestions/{id}/review` | no | no | `author`, human; `no-store`; only while `paused` (`internal/api/review.go:30-52`) |
+| import review | `GET /ingestions/{id}/review` | no | no | `warden`, human; `no-store`; only while `paused` (`internal/api/review.go:30-52`) |
 | import base summary | `GET /import-base-revisions/{id}` | no | no | `author`, human; `no-store`; size and counts only, no text, no digest (choice §17.38) |
 | import base text | `GET /import-base-revisions/{id}/document` | no | no | `author`, human; for an import read from a node any `author`, for a file import only its importer who continued the review; `no-store` also on refusals (choice §17.41) |
 | release list / show | `GET /releases`, `/releases/{id}` | list | no | |
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) |
+| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -187,8 +192,8 @@ no role included (`internal/api/api.go:339`).
 | fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | draft impact | `GET /drafts/{id}/impact` | no | no | what an open draft changes and reaches, before publication; `409 conflict` for a draft that is not open (API revision 19) |
 | principal names | `GET /principals?id=…` | no, one batch | no | what identifiers name, for display; takes no pagination (A7) |
-| Talos access held | `GET /clusters/{id}/talos-access` | no | no | `author`, and `first-key` or `key-replacement` for a service (API revision 22; human only before it); `Cache-Control: no-store`; whether the cluster's CA key is held, never the key (API revision 12) |
-| find a cluster from a first key | `POST /discoveries` | no | no | `author`, and `inventory` for a service (API revision 21; human only before it); the one `POST` that only reads: it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
+| Talos access held | `GET /clusters/{id}/talos-access` | no | no | `warden`; a service `author` and `first-key` or `key-replacement` (API revision 22; human only before it); `Cache-Control: no-store`; whether the cluster's CA key is held, never the key (API revision 12) |
+| find a cluster from a first key | `POST /discoveries` | no | no | `warden`; a service `author` and `inventory` (API revision 21; human only before it); the one `POST` that only reads: it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | `whoami`, roles in the web header | `GET /identity` | no | no | the caller's kind, issuer and subject or service, principal, roles, expiry and epoch; takes no query (`internal/api/identity.go:22-59`). The web header shows the roles and says who is signed in by name from the provider's userinfo, not from this answer ([§9.3](#93-browser-sign-in) item 6), and shows no epoch |
 | version check, server settings, start mode | `GET /server` | no | no | the answering process's version, API revision, features, start mode and read-only settings ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)); refused before a recovery start's entry |
 
@@ -196,15 +201,15 @@ no role included (`internal/api/api.go:339`).
 
 | Client action | Route | Roles | Human | `If-Match` | Success | Keyed | Start mode |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `cluster add` | `POST /clusters` | author, and `inventory` for a service | no | | 201 | | |
-| `machine add` | `POST /machines` | author, and `inventory` for a service | no | | 201 | | |
-| `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | author, and `inventory` for a service | no | | 201 | | |
-| `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | author, and `inventory` for a service | no | | 201 | | |
-| `cluster first-key` | `POST /clusters/{id}/first-keys` | author, and `first-key` or `key-replacement` for a service ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | no | | 200 | `document` | |
-| `import start` | `POST /ingestions` | author | yes | draft's | 202 | `document` | |
-| `import mark` | `POST /ingestions/{id}/marks` | author | yes | | 202 | `marks` | |
-| `import continue` / `takeover` | `POST /ingestions/{id}/continuations` / `takeovers` | author | yes | | 202 | | |
-| `import abandon` | `POST /ingestions/{id}/abandonments` | author | yes | | 200 | | |
+| `cluster add` | `POST /clusters` | warden; a service author and `inventory` | no | | 201 | | |
+| `machine add` | `POST /machines` | warden; a service author and `inventory` | no | | 201 | | |
+| `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; a service author and `inventory` | no | | 201 | | |
+| `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; a service author and `inventory` | no | | 201 | | |
+| `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service author and `first-key` or `key-replacement` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | no | | 200 | `document` | |
+| `import start` | `POST /ingestions` | warden | yes | draft's | 202 | `document` | |
+| `import mark` | `POST /ingestions/{id}/marks` | warden | yes | | 202 | `marks` | |
+| `import continue` / `takeover` | `POST /ingestions/{id}/continuations` / `takeovers` | warden | yes | | 202 | | |
+| `import abandon` | `POST /ingestions/{id}/abandonments` | warden | yes | | 200 | | |
 | `draft create` | `POST /drafts` | author | | | 201, ETag | | |
 | `fragment set` / `rm` | `PUT` / `DELETE /drafts/{id}/fragments/{name}` | author | | yes | 200, ETag | `document` (PUT) | |
 | `profile set` / `rm` | `PUT` / `DELETE /drafts/{id}/profiles/{name}` | author | | yes | 200, ETag | | |
@@ -214,20 +219,20 @@ no role included (`internal/api/api.go:339`).
 | `draft discard` | `POST /drafts/{id}/discard` | author | | yes | 200 | | |
 | `publish` | `POST /drafts/{id}/publications` | publisher | | yes | 202 | | |
 | `plan create`, `drift revert` | `POST /plans` | publisher | | | 201 | | normal |
-| `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), approver, recovery-admin | | | 200 | | |
-| `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
-| `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
-| `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:92`) | `POST /approval-rules` | approver | yes | | 201 | | normal |
-| `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
-| `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
-| `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
-| `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | | 201 | | recovery |
-| `recovery exit` | `POST /recovery/exits` | recovery-admin | yes | | 201 | | |
-| `recovery mark` / `release` | `POST /recovery/scopes/{machine}/marks` / `releases` | recovery-admin | yes | | 201 | | |
-| `recovery scope-account` | `POST /recovery/accountings` | recovery-admin | yes | | 201 | | |
-| `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | recovery-admin | yes | | 201 | | |
-| `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | recovery-admin | yes | | 201 | | |
-| `identity revoke` | `POST /identity-revocations` | recovery-admin | yes | | 201 | | |
+| `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), else warden | | | 200 | | |
+| `approve` | `POST /plans/{id}/approvals` | warden | yes | | 201 | | normal |
+| `approval revoke` | `POST /approvals/{id}/revocations` | warden | | | 201 | | |
+| `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:92`) | `POST /approval-rules` | warden | yes | | 201 | | normal |
+| `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` | warden | yes | | 201 | | |
+| `machine freeze` | `POST /machines/{id}/freezes` | author | | | 201 | | |
+| `machine unfreeze` | `POST /machines/{id}/unfreezes` | warden | | | 201 | | normal |
+| `recovery enter` | `POST /recovery/entries` | admin | yes | | 201 | | recovery |
+| `recovery exit` | `POST /recovery/exits` | admin | yes | | 201 | | |
+| `recovery mark` / `release` | `POST /recovery/scopes/{machine}/marks` / `releases` | admin | yes | | 201 | | |
+| `recovery scope-account` | `POST /recovery/accountings` | admin | yes | | 201 | | |
+| `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | admin | yes | | 201 | | |
+| `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | admin | yes | | 201 | | |
+| `identity revoke` | `POST /identity-revocations` | admin | yes | | 201 | | |
 | none: an automation's script calls the route; `bronzewardctl` has no renewal command | `POST /identity/token-renewals` | viewer, author, publisher | service only | | 201 | | |
 
 Sources: `internal/api/routes.go:100-173`; the success status each handler returns (for example
@@ -245,29 +250,26 @@ when its gates allow, with no person's approval. The web apply page and `bronzew
 their plans to show them before they ask the person, and the web "Adopt these machines" button
 ([A11](#14-proposed-api-gap-issues-and-downstream-refinement)) approves its plans as the person, so
 all three send `skipStandingRules` `true`: neither an interactive apply nor that press ever uses a
-rule. The CLI sends it only to a server of revision 24 or later
-([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
+rule. `bronzewardctl apply` always sends it: each client's minimum revision, 25, is above the
+revision that took the field ([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
 approval's `approver` is `null`, and a client takes that and an absent `rule` alike.
 
 **Writing, reading and revoking rules** (the commands and pages are
-[journeys §5.10](operator-experience.md#510-standing-approval-rules)). Built in the CLI: the revision
-gate, `cmd/bronzewardctl/rules.go:50`; names, `cmd/bronzewardctl/rules.go:133`; the content read from a
-release, `cmd/bronzewardctl/rule_create.go:441`; the write and its repeat,
-`cmd/bronzewardctl/rule_create.go:179` and `cmd/bronzewardctl/rule_create.go:247`; the revocation,
-`cmd/bronzewardctl/rules.go:577`. Built in the web client
+[journeys §5.10](operator-experience.md#510-standing-approval-rules)). Built in the CLI:
+names, `cmd/bronzewardctl/rules.go:116`; the content read from a
+release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
+`cmd/bronzewardctl/rule_create.go:179` and `cmd/bronzewardctl/rule_create.go:244`; the revocation,
+`cmd/bronzewardctl/rules.go:540`. Built in the web client
 ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): reading, `web/src/rules.tsx:121` and
 `web/src/rules.tsx:256`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:63`; the content read
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
 request, `web/src/rule-new.tsx:147`; the revocation, `web/src/rules.tsx:209`.
 
-1. The rule routes need API revision 23. The command's `rule` verbs refuse a server below it, with both
-   revisions named, before any request of their own; the minimum of the client as a whole does not rise
-   ([§7](#7-compatibility-and-versioning) item 3). The web client's minimum, 24, is already higher and
-   covers the rule routes, so its pages have no gate or note of their own. On a server of revision 23,
-   where no rule approves a plan yet, `rule create` says so before its question, and `rule list` and
-   `show` say so under their output.
+1. The rule routes need API revision 23. Each client's minimum, 25
+   ([§7](#7-compatibility-and-versioning) item 3), covers them and the approval by rule, so neither
+   the `rule` verbs nor the pages have a gate or a note of their own.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
    (the revision reads, the machine and cluster reads, `GET /principals`) and shows the identifier,
    with the failure, where a read gives none. It never infers a name.
@@ -727,21 +729,14 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in the web client: its minimum, 24, is the highest revision of any
-   route or request field it uses, `skipStandingRules`, `web/src/shell.tsx:25-34`,
-   `web/src/shell.tsx:476`. Built in the CLI: its minimum, 10, is the highest revision of any
-   route it calls, a machine's name (`internal/client/client.go:19-21`); the others it calls are
-   `GET /principals` (4), `GET /machines/{id}/position` (6),
-   `GET /import-base-revisions/{id}/document` (7) and `POST /clusters/{id}/first-keys` (8). A server
-   below 10 is refused once, with both revisions named, before any command's own request
-   (`internal/client/client.go:194-196`). There are two per-command gates. `apply` sends
-   `skipStandingRules` only to a server of revision 24 or later (`cmd/bronzewardctl/apply.go`). The
-   `rule` commands refuse a server below revision 23 (`cmd/bronzewardctl/rules.go:50`,
-   [§3.2](#32-writes), "Writing, reading and revoking rules"). The clause covers request fields and
-   routes: the CLI also reads response members added at revisions 13 to 18 (a
-   machine's `role` and `formOnly`, a release's `hostname`), which a server below them omits, and it
-   shows nothing for an absent member (`cmd/bronzewardctl/hostname_lines.go:33-35`,
-   `cmd/bronzewardctl/reads.go:281`, `cmd/bronzewardctl/reads.go:342`).)
+   served API revision. (Built in both clients: each declares the minimum 25, where the role
+   ladder changed the role values in place ([persistence and API
+   §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
+   is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:25-35`,
+   `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
+   below 25 is refused once, with both revisions named, before any command's own request
+   (`internal/client/client.go:194-196`), so neither client has a per-command or per-page
+   gate.)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
@@ -759,11 +754,11 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; the web client's is 24 and the CLI's is 10. (Built in the CLI: the declared minimum, the read on context use and the refusal
-   naming both revisions, `internal/client/client.go:19-21`, `internal/client/client.go:178-198`;
+   such a use; both clients' is 25 since the role ladder changed role values in place. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   naming both revisions, `internal/client/client.go:18-21`, `internal/client/client.go:178-198`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
-   `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:33-40`,
-   `web/src/shell.tsx:476`, the recovery-start refusal read at `web/src/shell.tsx:519`.)
+   `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:35-41`,
+   `web/src/shell.tsx:493`, the recovery-start refusal read at `web/src/shell.tsx:536`.)
 4. A `Deprecation` header on any response is shown once per command or page load, naming the
    route. (Built: CLI `internal/client/client.go:402-405`; web client `web/src/shell.tsx:40`,
    `web/src/shell.tsx:213`.)
@@ -1704,11 +1699,11 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 24
-   as its minimum, which includes revision 3 (`web/src/shell.tsx:34`). **Current** for the CLI,
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 25
+   as its minimum, which includes revision 3 (`web/src/shell.tsx:35`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
-   then polls forward from `tail` every 5 s; the CLI's minimum, 10, includes revision 3, so a
-   server below it is refused before any request (`internal/client/client.go:19-21`,
+   then polls forward from `tail` every 5 s; the CLI's minimum, 25, includes revision 3, so a
+   server below it is refused before any request (`internal/client/client.go:18-21`,
    `cmd/bronzewardctl/timeline.go:109-139`). What W3 keeps when a read again of the machine or its
    observations fails ([#442](https://github.com/ginsys/bronzeward/issues/442)); each test citation
    asserts the rule it follows:
@@ -2291,7 +2286,7 @@ and the expired-token text, are the CLI's
 | Human-only route with an automation token | `403 forbidden`, `humanOnly: true` | "This needs a person signed in, not an automation token" |
 | Group removed at the provider | takes effect when the current token expires ([persistence and API §10.1](persistence-api.md#101-humans-oidc)) | nothing to detect before; after renewal the next refusal names the roles |
 | Account disabled at the provider | the current token is accepted until it expires; in the #162 experiment a refresh after disablement was refused ([talosctl-oidc live observations](../design/research/20261021-talosctl-oidc.md#live-observations), one provider only) | the failed renewal of [§9.5](#95-renewal) item 3 |
-| Identity revoked in Bronzeward, or listed in `deniedSubjects` | `403 identity-revoked` (`internal/api/api.go:316-317`) for both. A recorded revocation is permanent (`internal/api/revocations.go:122`); a `deniedSubjects` entry is deployment configuration and lasts while the entry does (`internal/auth/auth.go:186-187`, `internal/auth/automation.go:45`) | "Your access was revoked or is denied by this installation; contact a recovery administrator." Clear the stored credential as in [§8.2](#82-errors), never an operator-supplied automation token file; no automatic new sign-in, which would be refused the same way. The client cannot tell the two causes apart |
+| Identity revoked in Bronzeward, or listed in `deniedSubjects` | `403 identity-revoked` (`internal/api/api.go:316-317`) for both. A recorded revocation is permanent (`internal/api/revocations.go:122`); a `deniedSubjects` entry is deployment configuration and lasts while the entry does (`internal/auth/auth.go:186-187`, `internal/auth/automation.go:45`) | "Your access was revoked or is denied by this installation; contact an admin." Clear the stored credential as in [§8.2](#82-errors), never an operator-supplied automation token file; no automatic new sign-in, which would be refused the same way. The client cannot tell the two causes apart |
 | Automation token revoked, rotated or from an earlier epoch | `401` (`internal/auth/automation.go:47-52`) | "The automation token was not accepted: it may be revoked, rotated, expired or from before a restore. The operator reissues it with the server-side command." |
 | Provider or database unreachable from the server | `503 dependency-unavailable`, nothing committed | retry as [§8.2](#82-errors) |
 | Provider unreachable from the client | no request reaches the server | keep using the current token until it is refused; then "Cannot reach the identity provider `<issuer>`", with the cause by its type ([§6](#6-tls-trust) item 4) |
@@ -2525,7 +2520,7 @@ the client's rule wins wherever the two meet.
    rendered configuration page shows its note only where the configuration is drawn, and a page that shows a record
    shows its note once the record is read. A note holds no identifier and no role word, uses the word its own page's
    control shows, and adds a link only where the page has none to that place. The one exception is the recovery page,
-   whose note adds a sentence naming the recovery role to a person who lacks it. The draft page draws its note differently
+   whose note adds a sentence naming the `admin` role to a person who lacks it. The draft page draws its note differently
    ([ginsys/bronzeward#1255](https://github.com/ginsys/bronzeward/issues/1255), the [console layout design](../design/console-layout.md)):
    one visible line under its title, made only of the first sentence of the page's note and, on an open draft, the last
    sentence of its open part, and the whole note, the same parts under the same rules, behind a native "What is this page?"
@@ -2557,7 +2552,7 @@ the client's rule wins wherever the two meet.
    stays whole inside the Approval panel (built above). The recovery console, the state before a recovery start's entry (the
    enter-recovery page) and the recovery page of one operation draw theirs the same way
    ([ginsys/bronzeward#1268](https://github.com/ginsys/bronzeward/issues/1268)): the first sentence of the page's note is the line,
-   and the whole note is behind the disclosure, with the sentence naming the recovery role, for a person who lacks it, and the
+   and the whole note is behind the disclosure, with the sentence naming the `admin` role, for a person who lacks it, and the
    operation page's link back to the operation; a control that is off keeps its own reason beside it. The state alerts of these
    pages (the console's state, the entry page's restriction and its refusal, the operation page's events note) stay between the
    note and the first panel, and the banner, the read state under it and the entry's result stay in the shell header. With them, the
@@ -2642,11 +2637,11 @@ both clients handle it as an ordinary read under the accepted limit that
 (ginsys/bronzeward#974); the web view's display rules are in
 [operator experience §9](operator-experience.md#9-secret-handling-in-the-clients) item 9.
 
-The review is served to any human `author`, not only the one who started the ingestion
-(`internal/api/routes.go:99`), as the contract intends: "only to the roles that may mark"
+The review is served to any human `warden`, not only the one who started the ingestion
+(`internal/api/routes.go:161`), as the contract intends: "only to the roles that may mark"
 ([compilation §3.6](compilation.md#36-operator-review)). A client does not narrow this.
-The import base text of an import read from a node is served to any `author` too (the
-author role may read a node's configuration: choice §17.41). The text of a file import is
+The import base text of an import read from a node is served to a wider set, any human `author` (the
+author role may read a node's configuration: choices §17.41 and §17.64). The text of a file import is
 stricter: the server answers it only to the author who made the import and continued its
 review, and a client offers the action to any `author` and shows the refusal.
 
@@ -3474,8 +3469,8 @@ The web client's draft page offers "Adopt these machines" for a draft that holds
    fails stops alone with the refusal in words, and a later press retries it alone. The same act twice in one press stops
    the machine instead of looping.
 5. The roles are the routes' and the draft page's: `author` for the draft page and the machines' configurations,
-   `publisher` for the publication and the plan, `approver` for the approval. Without any of the three,
-   the button is off and the page names the missing role and the separate steps.
+   `publisher` for the publication and the plan, `warden` for the approval. `warden` includes the other two, so
+   without it the button is off and the page names the missing role and the separate steps.
    A press while the draft editor holds unsaved text sends nothing and says to save or discard it first, because the
    publication sends only what is stored.
 6. After the approval the controller records the adoption unasked
@@ -3643,7 +3638,7 @@ Limits:
   The browser case ONBOARD-01 runs the flow against two stand-in nodes, so what a real node answers
   to the deployment's address policy
   ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) is not proven by it.
-- For a person signed in as recovery-admin
+- For a person signed in as `admin`
   ([#361](https://github.com/ginsys/bronzeward/issues/361)), bronzewardctl reads recovery status
   and sends recovery enter, recovery exit and identity revoke; enter and revoke are sent only after a `y`,
   with nothing typed back. Its tests run REC-02 and REC-04 (a) and (b) against a served

@@ -2,12 +2,12 @@
 
 **You want** to send a published release to one machine, or to several, and to have a person
 approve it first. A **plan** is one proposed action on one machine: apply a release to it, or
-adopt it as it is. An approver reads the plan and approves it. Only then can the controller send
-anything. The one other approval is a **standing approval rule** an approver wrote in advance: a
+adopt it as it is. A warden reads the plan and approves it. Only then can the controller send
+anything. The one other approval is a **standing approval rule** a warden wrote in advance: a
 plan that fits one is approved as it is made (see "Command line, one machine" below).
 
-**You need** the `publisher` role to create a plan and a person with the `approver` role to
-approve it. One operator who holds both can do every step. An automation token can create a plan
+**You need** the `publisher` role to create a plan and a person with the `warden` role to
+approve it. One operator who holds `warden`, which includes `publisher`, can do every step. An automation token can create a plan
 but cannot approve one: an approval is for a human sign-in only. The release comes from
 [publication](publication.md). What happens after the approval is in
 [operation tracking](operation-tracking.md). Words such as plan, approval, evidence and
@@ -39,7 +39,7 @@ The command prints the plan: its state, its expiry, the machine, the release and
 Desired release at creation, the assignment and any drift record, the limits, who created it, and
 the **evidence**. The evidence is the validation result, a dry run (the proof of concept has none:
 "Dry run: not available"), and the **diff**, the whole redacted configuration with the changed
-lines marked. A new plan reads "It is not approved and nothing runs until an approver approves."
+lines marked. A new plan reads "It is not approved and nothing runs until a warden approves."
 Read it with `plan show <plan>`, list plans with `plan list`, and stop an unwanted one with
 `plan cancel <plan> --reason "<why>"`.
 
@@ -128,7 +128,7 @@ The command leaves a machine out, with its reason, and never approves it unseen:
 | "approved already: the controller sends it when its gates allow" | Wait; follow it in [operation tracking](operation-tracking.md). |
 | "This plan waits. The last release applied to machine <a> records the Kubernetes node name <n>, and this release gives the same name to machine <b>. ..." | Nothing was sent. Apply the release for machine <a> first, or give machine <b> another hostname. |
 | "applying: its operation is in progress" | Wait. |
-| "stopped: the machine is frozen; an approver can unfreeze it" | An approver unfreezes the machine first. |
+| "stopped: the machine is frozen; a warden can unfreeze it" | A warden unfreezes the machine first. |
 | "stopped: the machine changed since Bronzeward last verified it; decide on the drift first" | Decide on it in [the drift journey](drift.md). |
 | "stopped: an operation on this machine is unresolved; open it with operation list" | Read the operation. After a restore, [recovery](recovery-after-restore.md) settles it. |
 | "stopped: the plan waiting for this machine is not an apply plan; open it with plan show <plan>" | Decide that plan on its own. |
@@ -145,7 +145,7 @@ one machine of a cluster at a time, in an order it does not promise.
 ## Standing approval rules, command line
 
 A **standing approval rule** approves a fitting plan as it is made, with no person looking at it.
-Writing and revoking one take the `approver` role and a person signed in; any role reads rules. The
+Writing and revoking one take the `warden` role and a person signed in; any role reads rules. The
 web client writes, lists, shows and revokes rules (below).
 
 In the web client, a cluster's page links **Standing approval rules**: the cluster's list, with a
@@ -211,7 +211,7 @@ sends nothing.
    blank to use the default.
 2. Press **Create plan**. It needs `publisher`. The plan page shows the plan, its evidence and the
    diff.
-3. As an approver, read the plan page. Above the one **Approve** button it says: "Pressing
+3. As a warden, read the plan page. Above the one **Approve** button it says: "Pressing
    Approve records your approval of this plan." and what the controller does next, and "Approval is
    for a human sign-in only." No field asks you to type anything back. Press **Approve**.
 4. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
@@ -228,9 +228,9 @@ sends nothing.
    the operation is in progress.", "Applied: this release is what the machine runs." or a
    "Stopped:" line with its reason.
 2. Press **Show apply**. It needs `publisher` and makes one plan for each machine you ticked. The
-   page lists each plan's change. If you are an approver without the publisher role, a publisher
-   prepares the plans and you then press Apply.
-3. Read the changes, then press **Apply**. It needs `approver`. The sentence above it says that
+   page lists each plan's change. A publisher can prepare the plans, and a warden, whose roles
+   include publisher, then presses Apply on the same plans.
+3. Read the changes, then press **Apply**. It needs `warden`. The sentence above it says that
    pressing Apply records your approval of each plan shown, and what the controller does next.
    The page carries on past a machine the server refuses and says so on that machine's line.
 4. **Apply** stays off while any plan's change is unread, bound to a drift record, or withheld by
@@ -252,8 +252,8 @@ for one cluster. Each of those clusters reads the change in its own plan.
 records what each machine runs as its starting point. This adds an assignment that selects nothing
 for each machine that has none, publishes the draft, then creates an adopt plan for each machine
 and approves each plan as you, recorded as your own approval. It sends nothing to any machine. A
-change you apply later keeps its own plan and approval." The button needs the author, publisher
-and approver roles; without them the page says "Needs the <roles> role. The separate steps stay:
+change you apply later keeps its own plan and approval." The button needs the warden role, which
+includes author and publisher; without it the page says "Needs the warden role. The separate steps stay:
 publish this draft, then on each machine's release page plan the adopt, then approve each plan."
 It acts only on a machine with no Applied configuration; a machine that has one is left, and the
 line says "Left as it is: this machine already has an applied configuration, so its changes keep
@@ -269,13 +269,15 @@ in state "committed", with operation "adopt", created 24 Nov 2026, 06:40 and exp
 06:40. Taken on the participant fixture at revision 454b5609, with synthetic names.](images/plan-and-approval-1.png)
 
 This screenshot shows the list with two committed adopt plans. It does not show a plan that waits
-for approval, the **Approve** button or a diff: no screenshot of those states was taken.
+for approval, the **Approve** button or a diff: no screenshot of those states was taken. It was
+taken on 30 November 2026 or earlier, before the role ladder, so its header shows the earlier role
+names; the header now lists `viewer`, `author`, `publisher` and `warden` for such a person.
 
 ## What can go wrong
 
 | What you see | Why, and what to do |
 |---|---|
-| `Needs one of the roles [publisher].` or `[approver]`, and `You are signed in as ...` | You lack the role for that step. Ask for it. |
+| `Needs one of the roles [publisher warden admin].` or `[warden admin]`, and `You are signed in as ...` | You lack the role for that step. Ask for it. |
 | "This needs a person signed in, not an automation token." | An approval needs a human sign-in. Sign in as a person. |
 | "Plan the machine's Desired release instead: bronzewardctl plan create ..." | The release is not the machine's Desired release. Plan the one named. |
 | "The machine has no Desired release: publish a release that covers it first." | Publish first. |
@@ -283,7 +285,7 @@ for approval, the **Approve** button or a diff: no screenshot of those states wa
 | "Add an assignment for the machine to a draft, one that selects nothing is enough: bronzewardctl assignment set <machine> --draft <draft> --none. Publish that draft, then plan the release it makes." | The machine has no assignment. See [editing](editing.md). |
 | "Publish a release from the machine's current assignment, then plan that release." | The assignment moved after the release was made. |
 | "Expired: it can no longer be approved or committed. Create a new plan: ..." | The plan passed its expiry. Create a new one. Likewise after "Cancelled" and "Revoked". |
-| "This approval is from before the last recovery entry and authorizes nothing; an approver may approve again" | The installation was restored after the approval. An approver approves again. |
+| "This approval is from before the last recovery entry and authorizes nothing; a warden may approve again" | The installation was restored after the approval. A warden approves again. |
 | "stopped: the answer is not y or yes; nothing was sent" | You answered something else. Nothing happened; run the command again. |
 | "approve asks for your y, which --no-input forbids; nothing was sent" | Run it without `--no-input`. |
 | "the epoch changed while the plans were read, so nothing was approved; run apply again" | The installation was restored while `apply` read. Run it again. |

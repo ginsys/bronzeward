@@ -181,7 +181,7 @@ silently substitutes a newer artifact. The immutable plan binds:
   attempt, the first no later than the second, and the maximum number of
   attempts;
 - rollout scope and limit, expiry, idempotency key and the approval policy
-  (design §13.7: one approval by an `approver`);
+  (design §13.7: one approval by a `warden`);
 - the creating identity and role.
 
 The plan also carries **plan-time evidence**: the redacted diff, the upstream
@@ -214,12 +214,12 @@ operation's states (§4) carry the outcome **(choice §10.3)**.
 
 An approval whose epoch is not the current recovery epoch authorizes nothing
 (§7.1); an unexpired `approved` plan whose approval carries another epoch
-cannot commit until an `approver` approves it again in the current epoch.
+cannot commit until a `warden` approves it again in the current epoch.
 Revocation, cancellation and expiry after commitment are recorded against the
 plan and reach its operation through §3.3.
 
-**Approval.** One approval by an identity holding `approver` authorizes a plan;
-automation never holds `approver`, and `recovery-admin` carries no approval
+**Approval.** One approval by an identity holding `warden`, which `admin`
+includes, authorizes a plan; automation never holds `warden`
 (design §13.7 items 2 and 3). Or a standing rule such an identity wrote
 approves the plan at its creation
 ([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules),
@@ -250,13 +250,13 @@ verdict and access to a Transit key never authorize dispatch (design §7.4 step
 5, §7.8). The trusted controller enforces authorization; the provider does not
 (design §12.7, §13.2).
 
-**Revocation and cancellation.** Any `approver` or `recovery-admin` may revoke
-an approval; `recovery-admin` records an identity revocation, which invalidates
+**Revocation and cancellation.** Any `warden` may revoke
+an approval; `admin` records an identity revocation, which invalidates
 every approval that identity gave and that no attempt has used yet, including
 approvals already used by a commitment (design §13.7 item 4). This contract
 also lets it refuse every later attempt of an operation that identity
 approved, retries included (§3.3, **choice §10.6**). A plan may be cancelled by
-its creator, any `approver` or `recovery-admin` (item 6). What each reaches is
+its creator or any `warden` (item 6). What each reaches is
 §3.3 and §8.
 
 An approval revocation locks the approval it revokes before recording the
@@ -573,7 +573,7 @@ through comparison 6, which likewise permits no further attempt, and an
 operation with no recorded attempt becomes `unresolved` with its scope held.
 A closed gate can reopen, so it is not grounds for `cancelled`: the operation
 stays `unresolved` until the gate reopens and it is classified under §5, or
-`recovery-admin` resolves it (§4).
+`admin` resolves it (§4).
 
 An identity revocation has the same effect. Design §13.7 item 4 makes it
 invalidate every approval the identity gave that no attempt has used; this
@@ -617,7 +617,7 @@ attempt and send; the rows do not show that either half alone suffices
 exactly one winner (DB §4.4 row 015, PostgreSQL).
 
 The controller takes over, at its start, every non-terminal operation owned by
-another instance, and `recovery-admin` may request a takeover explicitly; no
+another instance, and `admin` may request a takeover explicitly; no
 timer or lease takes an operation over **(choice §10.7)**. A takeover sends
 nothing and never classifies an outcome: it only stops the old owner from
 recording further attempts.
@@ -747,7 +747,7 @@ expires first ends in the plan state of that name (§2; DS row 002).
 | `unresolved` | `failed` | A completion observation contradicts the postconditions (a bound health check only at or after the verification deadline, below), at least one attempt is recorded, every recorded attempt is accounted for, and the operation is not classified safe to retry (§5). | DS row 013, on untrue accounting |
 | `unresolved` | `rejected` | A delayed definitive pre-mutation rejection is recorded, and with it every recorded attempt has one. An attempt that was accepted, or whose outcome is unknown, rules `rejected` out. | none |
 | `unresolved` | `sending` | Classified safe to retry (§5) and the §3.3 attempt transaction succeeds. | DS rows 012, 014, 015, 019 |
-| `unresolved` | `cancelled` | No attempt is recorded for this operation (after a restore, in the restored journal; §7.3 step 5), and either none can (the approval or its identity is revoked, the approval's epoch is not the current one, the plan expired or is cancelled) or `recovery-admin` resolves it so on a recorded reason. | DS rows 003, 004 |
+| `unresolved` | `cancelled` | No attempt is recorded for this operation (after a restore, in the restored journal; §7.3 step 5), and either none can (the approval or its identity is revoked, the approval's epoch is not the current one, the plan expired or is cancelled) or `admin` resolves it so on a recorded reason. | DS rows 003, 004 |
 
 No other transition is valid. A takeover of an `unresolved` operation changes
 its owner and leaves its state. Recovery-mode entry takes over every
@@ -756,7 +756,7 @@ through the takeover rows (§7.2). The machine scope and rollout slot are
 released only on entering a terminal state.
 
 The controller makes each transition that evidence determines. Where evidence
-cannot, only `recovery-admin` decides: it records that an attempt is accounted
+cannot, only `admin` decides: it records that an attempt is accounted
 for (§5.2) and resolves an `unresolved` operation, only into one of the listed
 targets, recorded with the deciding identity, its role and the evidence relied
 on (design §13.7 item 5 and its derived note). No other role does either.
@@ -807,7 +807,7 @@ only when every recorded attempt is **accounted for**, meaning one of:
 
 - a response from the target is recorded on the timeline (DS rows 016, 022);
   a recorded transport outcome is not one (§5.1); or
-- `recovery-admin` has recorded an accounting decision under §5.2.
+- `admin` has recorded an accounting decision under §5.2.
 
 An executor's exit, a killed client or a transport timeout is not accounting
 (DS §4.4, §8). A matching digest is not accounting either, even when the digest
@@ -921,7 +921,7 @@ the controller classifies the outcome:
 | --- | --- |
 | Completed | Record completion, persist the bound release and digest as `Applied`, and release the scope and slot. |
 | Safe to retry | Create a bounded retry within the original plan, expiry and unrevoked approval, admitted only by the §3.3 attempt transaction. |
-| Unresolved | Preserve the assignment and stop dependent or conflicting mutations; observe further or request a specific `recovery-admin` decision. |
+| Unresolved | Preserve the assignment and stop dependent or conflicting mutations; observe further or request a specific `admin` decision. |
 | Rejected | Record the response as proof of non-mutation, release the scope and slot, and require a corrected plan; the unchanged plan is not retried. |
 | Failed | Record the contradicting completion observation, leave `Applied` unchanged, release the scope and slot, and require a corrective plan; if the observed digest differs from `Applied`'s, the same transaction opens a drift record (§4, §6.1), so the corrective plan is a revert or an adoption. |
 | Cancelled | Record what ended it (§5.1) and release the scope and slot; no attempt is recorded, and nothing is undone. |
@@ -973,7 +973,7 @@ this contract adopts it and adds nothing it did not show:
 | Failed | at least one attempt recorded and every attempt accounted for, and a completion observation contradicting a postcondition, a bound health check only at or after the verification deadline (§4). The accounting must be true, not merely recorded (DS row 013) |
 | Safe to retry | every attempt accounted for, or none recorded; no accepted response and no definitive rejection of the Rejected row's class (§5); a completion or recovery observation at the pre-dispatch digest; attempts left, an approval passing comparison 1 and an open scope gate (§5); a new attempt transaction bound to the classification's revision |
 | Unresolved | any attempt with neither a recorded response from the target nor an accounting decision; or no completion observation by the verification deadline that establishes or contradicts the postconditions |
-| Cancelled | after the commitment, with no attempt recorded: a revocation of the approval or of its identity, a cancellation, the plan's expiry, an approval whose epoch is not the current one, or a `recovery-admin` resolution. Before the commitment there is no operation; the plan ends `revoked`, `cancelled` or `expired` (§2) |
+| Cancelled | after the commitment, with no attempt recorded: a revocation of the approval or of its identity, a cancellation, the plan's expiry, an approval whose epoch is not the current one, or an `admin` resolution. Before the commitment there is no operation; the plan ends `revoked`, `cancelled` or `expired` (§2) |
 
 Two response classes are deliberately not rejections. A dial failure
 (`Unavailable`) is an unknown outcome: whether it proves no send was not tested
@@ -1000,11 +1000,11 @@ is a choice, not a bound: nothing shows how long the control plane's proxy can
 hold a request (DS §6.3;
 [FR §9](../design/research/20260925-feasibility-evidence-review.md#9-gaps)
 item 3). Until there is such evidence, an attempt whose response was lost is
-accounted only by a `recovery-admin` decision (DS §8), which may be recorded
+accounted only by an `admin` decision (DS §8), which may be recorded
 only when all of these hold and are recorded with it:
 
 1. the attempt's executor is stopped or taken over, so it can record no further
-   attempt (§3.4). Evidence of a stop is the takeover, which `recovery-admin`
+   attempt (§3.4). Evidence of a stop is the takeover, which `admin`
    may request explicitly; this contract keeps no separate stop record;
 2. at least the **settle floor** has elapsed since the latest of the attempt's
    transport deadline, the executor's stop or takeover, and the first
@@ -1127,11 +1127,11 @@ application approval and is reconciled as drift afterward (design §12.7,
 
 ### 6.2 Freeze
 
-Any `author`, `publisher`, `approver` or `recovery-admin` may freeze a machine
-scope; only an `approver` unfreezes it (design §13.7 item 6). A freeze is a
+Any `author`, or a role above it, may freeze a machine
+scope; only a `warden` or an `admin` unfreezes it (design §13.7 item 6). A freeze is a
 durable fact on the machine scope that closes the scope gate: an approved plan
 fails comparison 6 of §3.2, and no attempt transaction
-succeeds until an `approver` lifts it (§3.3). A freeze does not stop an attempt
+succeeds until a `warden` lifts it (§3.3). A freeze does not stop an attempt
 already recorded, and it is independent of drift: it may be placed without a
 drift record and outlives the record's resolution until lifted.
 
@@ -1157,7 +1157,8 @@ state is being accepted (design §12.1).
    interruption leaves no plaintext in drafts, indexes, staging, database
    writes that a base backup, log archive or storage snapshot can capture,
    responses or logs; sanitizing a record afterwards does not satisfy this
-   (design §7.1; E1 §6). This ingestion is a human `author`'s, as the owner
+   (design §7.1; E1 §6). This ingestion is a human `warden`'s (`author` until
+   the role ladder, persistence contract §10.3.4), as the owner
    decided the question design §13.7 left open (persistence contract choice
    §17.22) **(choice §10.14)**. Ingestion records the baseline's
    configuration digest (§1) over the same input it encrypts (compilation
@@ -1183,7 +1184,7 @@ state is being accepted (design §12.1).
    describes.
 3. **Plan and approve.** An adoption is requested as a plan with operation
    `adopt` **(choice §10.13)**, created by a `publisher` like every plan (§2;
-   design §13.7 item 2) and approved by an `approver`, as design §13.7 item 3
+   design §13.7 item 2) and approved by a `warden`, as design §13.7 item 3
    allows, with the self-approval rule, or at its creation by a standing rule
    that fits it ([persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)). The adopt plan binds the machine and
    its identity (§2), its assignment revision, its baseline revision (none
@@ -1303,8 +1304,8 @@ is recorded as approving the overwrite of configuration that no reviewer has
 seen: the drifted configuration has no sanitized form unless adopted
 **(choice §10.16)**. The approval and its timeline entry carry that mark as
 `unseenOverwrite` (persistence and API §9.3), derived from the immutable plan.
-Normal approval applies, and a freeze must be lifted by an
-`approver` before it can commit. Comparison 6 admits the record the revert
+Normal approval applies, and a freeze must be lifted by a
+`warden` before it can commit. Comparison 6 admits the record the revert
 binds and no other (§3.2). A revert ends through the normal path: it
 advances `Applied` when it reaches `completed`, and the same transaction closes
 the drift record `reverted` with a drift entry after the `Applied` change,
@@ -1335,7 +1336,7 @@ Design: [§14.6](../design/Talos_Configuration_and_Machine_Management_Design.md#
 After restoring the database, OpenBao or the credential store, the operator
 enters recovery mode before normal startup (design §7.7 duty 6, §14.6). In the
 PoC, entering and leaving recovery mode, releasing scopes and resolving
-`unresolved` operations belong to `recovery-admin` (design §13.7 item 5).
+`unresolved` operations belong to `admin` (design §13.7 item 5).
 OpenBao repairs such as unsealing, restoring, and key or policy changes stay
 with the OpenBao administrator, and break-glass access with neither.
 
@@ -1413,7 +1414,7 @@ would pass the comparisons of §3.2 and §3.3 on the approvals and ownership it
 reads: only this stop prevents that. It is an operator step that Bronzeward
 neither enforces nor detects, like the restore itself (design §14.6). After
 the restore, the operator starts
-one controller with recovery start, and `recovery-admin` records recovery-mode entry
+one controller with recovery start, and `admin` records recovery-mode entry
 through the API (design §13.7 item 5, §14.6). The start option only keeps the
 gates closed; no server-side command enters recovery mode by itself
 **(choice §10.18)**. Bronzeward does not claim to detect a rollback (design
@@ -1455,7 +1456,7 @@ which the recovery start does not run (see `persistence-api.md`).
    the restore (§7.2); the time of the stop is recorded. Stopping
    is what prevents a further attempt; after entry, the epoch refuses one from
    any instance that was missed (§7.1). Neither prevents a request already sent from landing. Every
-   scope stays pre-restore unaccounted until `recovery-admin` records the §5.2
+   scope stays pre-restore unaccounted until `admin` records the §5.2
    accounting decision for it. In §5.2 condition 2 the stop of every
    pre-restoration instance takes the place of the executor's stop, and the
    settle floor runs from the latest of the three times that condition names,
@@ -1520,7 +1521,7 @@ which the recovery start does not run (see `persistence-api.md`).
    by a §5.2 decision such as step 1's, and is classified by the §5.1 table:
    `completed` or `failed` by a completion observation taken after that
    accounting, and otherwise `unresolved`, which holds the scope until a later
-   classification or a `recovery-admin` resolution. It is never `rejected`,
+   classification or an `admin` resolution. It is never `rejected`,
    even when every restored attempt has a definitive rejection: the restored
    journal can omit a later attempt (§7.2 item 4), which step 1's decision
    accounts for but no response shows rejected.
@@ -1533,10 +1534,10 @@ which the recovery start does not run (see `persistence-api.md`).
    An observed digest that the restored `Applied` does not explain is drift (§6), not grounds for an apply, even when
    it matches a restored release's artifact (§7.1 item 3): the `restoration`
    observation's own record applies §6.1's drift rules, as a `drift`
-   observation's does. A `recovery-admin`'s mark request takes the scope's
+   observation's does. An `admin`'s mark request takes the scope's
    `restoration` observation and its step 3 check itself, then marks the
    scope from that evidence; it names no state.
-7. **Release.** `recovery-admin` releases eligible scopes explicitly. The
+7. **Release.** `admin` releases eligible scopes explicitly. The
    release is recorded in the current epoch and opens the scope gate for that
    scope only. It is not approval: a plan for the scope still needs an approval
    recorded in the current epoch (design §14.6, §13.7 item 5). A release
@@ -1589,7 +1590,7 @@ Recovery mode is enforced per scope, not by refusing the whole installation
 | Acts | While recovery mode is in effect |
 | --- | --- |
 | Acts that only remove authority: approval and identity revocation, plan cancellation, freeze | always allowed, to the roles design §13.7 gives them |
-| Acts that record recovery: entry, accounting decisions (§5.2), resolutions of `unresolved` operations, scope marking and release, leaving | always allowed, to `recovery-admin` |
+| Acts that record recovery: entry, accounting decisions (§5.2), resolutions of `unresolved` operations, scope marking and release, leaving | always allowed, to `admin` |
 | Drafts, ingestion, compilation and publication | allowed installation-wide: writes are confined to the database and provider; ingestion/publication may perform their read-only node observations |
 | Plan creation and approval, unfreeze, adoption, and anything that could send to a machine | refused on a scope still pre-restore unaccounted |
 | Commitment and attempt transactions, and adoption records | refused on every scope not released in the current epoch (comparison 6; §6.3 requirement 4.5) |
@@ -1603,7 +1604,7 @@ refuses the commitment.
 
 ### 7.6 Leaving recovery mode
 
-`recovery-admin` leaves recovery mode only when every machine scope is
+`admin` leaves recovery mode only when every machine scope is
 released **(choice §10.22)**. A scope that cannot yet be released keeps the
 installation in recovery mode, but blocks only itself and, while a restored
 operation on it is `unresolved`, its rollout scope: that operation keeps its
@@ -1670,7 +1671,7 @@ An implementation and its reviewer can check these directly:
     succeeds for a scope under recovery mode without a release in the current
     epoch.
 11. **Only a stated identity decides.** Every accounting decision and every
-    operator resolution is `recovery-admin`'s, recorded with its basis; the
+    operator resolution is `admin`'s, recorded with its basis; the
     controller decides only what evidence determines.
 12. **One operation per plan, from commitment.** A plan has no operation before
     its commitment transaction and exactly one after it.
@@ -1748,7 +1749,7 @@ O is `committed`; the controller X dies before its attempt transaction (DS row
 A's request goes through the control plane's proxy; the worker is partitioned;
 X's client reaches its transport deadline and is killed; the partition heals.
 
-- A is `unresolved` with an unaccounted attempt. `recovery-admin` may not
+- A is `unresolved` with an unaccounted attempt. `admin` may not
   account it on X's exit. In E4, accounting on exit alone classified row 013
   `failed` 11 s after the heal, the moment another capture's identical request
   landed; nothing landed there, so `failed` happened to be right, on evidence
@@ -1770,7 +1771,7 @@ X's client reaches its transport deadline and is killed; the partition heals.
 ### 8.5 Identity revocation
 
 Approver P approved plans Q1 and Q2. Q1's operation is `committed` with no
-attempt; Q2's has an attempt recorded. `recovery-admin` records an identity
+attempt; Q2's has an attempt recorded. `admin` records an identity
 revocation of P.
 
 - Q1's attempt transaction fails comparison 1: `unresolved`, then `cancelled`.
@@ -1799,15 +1800,15 @@ observation reads d9. No operation holds M's scope, so drift record D opens.
   secrets are extracted and its exact bytes encrypted as the baseline with
   digest d9. Release r5 is published from the new import base. A `publisher`
   creates an adopt plan binding M, its assignment and baseline revisions, its
-  current `Desired` release, D, r5 and d9, and an `approver` approves it. A `drift` observation after the
+  current `Desired` release, D, r5 and d9, and a `warden` approves it. A `drift` observation after the
   approval still reads d9 and D is still open, so the adoption record commits
   (the freeze does not block it, §6.3 requirement 4.5, invariant 10):
   `Applied` is (r5, d9, adopted), `Desired` is r5, the baseline
   revision advances, D closes. P now also fails comparison 2 and must be
-  planned again. The freeze stays until an `approver` lifts it. If r5's artifact
+  planned again. The freeze stays until a `warden` lifts it. If r5's artifact
   digest is not d9, M is pending convergence towards r5.
 - **Revert instead.** A `publisher` plans r3 for M; the plan binds D and
-  pre-dispatch digest d9, and an `approver` approves the overwrite of the unseen
+  pre-dispatch digest d9, and a `warden` approves the overwrite of the unseen
   change, then lifts the freeze. The operation commits, sends and completes:
   `Applied` is (r3, d3), the baseline revision advances, D closes. Had M changed
   again to d10 before commitment, comparison 3 would have refused it.
@@ -1826,7 +1827,7 @@ A, C and P's revocation do not exist.
 
 - **Entry.** Before the restore begins, the operator stops every controller
   instance; after it, the operator starts one in recovery start, and
-  `recovery-admin` records entry. A new epoch E is issued;
+  `admin` records entry. A new epoch E is issued;
   every scope's gate closes; every restored non-terminal operation is taken
   over into E, so S becomes `unresolved`; every scope is pre-restore
   unaccounted; ingestion claims are abandoned. Every approval, P's revived ones
@@ -1835,11 +1836,11 @@ A, C and P's revocation do not exist.
   pre-restore token. The restore reissued its generation (DB §4.7), but its
   token's epoch is not E, so comparison 7 refuses it; comparison 6 would too.
   Before entry nothing would have refused it (§7.2).
-- **Step 2.** `recovery-admin` re-records P's identity revocation from the
+- **Step 2.** `admin` re-records P's identity revocation from the
   operator's records. P has been in the deployment's denied subjects since the
   revocation, so P was refused before entry too; automation tokens are
   reissued (§7.3 step 2).
-- **Steps 1 and 4.** After the settle floor from the stop, `recovery-admin`
+- **Steps 1 and 4.** After the settle floor from the stop, `admin`
   records the accounting decision for M1, M2 and M3, each with its recovery
   observation; for M3 it accounts S's attempt too, whose response the restore
   erased (§5.2). `restoration` observations follow. M1 reads *a*; M1's restored
@@ -1863,7 +1864,7 @@ A, C and P's revocation do not exist.
   whole installation, and released scopes are fully usable (§7.5). A plan for
   M2 needs an approval recorded in E. If C's held request lands after that plan
   completes, the next `drift` observation of M2 shows it (§8.4).
-- **Leave.** Once every scope is released, `recovery-admin` leaves recovery
+- **Leave.** Once every scope is released, `admin` leaves recovery
   mode (§7.6).
 
 ## 9. Verification and evidence limits
@@ -2143,7 +2144,7 @@ conservative option; those that do not say so. Each is marked in place as
    choice §17.19. Alternative:
    let an approval already used by an attempt stay valid for that operation's
    bounded retries, unless the approval itself is revoked.
-7. **Takeover at controller start and on `recovery-admin` request only; no
+7. **Takeover at controller start and on `admin` request only; no
    timer** (§3.4). Alternative: a lease that expires into takeover, which E4
    did not build and which cannot stop a sent request either.
 8. **Machinery Talos client in process, conditional on re-running DS rows; the
@@ -2167,7 +2168,7 @@ conservative option; those that do not say so. Each is marked in place as
     `failed`** (§5). E4 left it to a harness flag. Alternative: always
     `failed`, requiring a new plan; or stay `unresolved` until the gate
     reopens, which keeps the scope held.
-11. **Accounting a lost response needs a `recovery-admin` decision after a
+11. **Accounting a lost response needs an `admin` decision after a
     settle floor of at least 30 s, held outside the database** (§5.2). Owner
     decision, 2026-09-27 (ginsys/bronzeward#20): 30 s, with choice §10.9
     keeping the proxy, the only path seen landing late, out of dispatch; the
@@ -2179,12 +2180,14 @@ conservative option; those that do not say so. Each is marked in place as
     commitment is the adoption record** (§6.3). It reuses the plan binding,
     approval, revocation and epoch rules. Alternative: a separate adoption
     approval resource with its own rules.
-14. **`author` performs the ingestion that feeds an adoption** (§6.3).
+14. **`warden` performs the ingestion that feeds an adoption** (§6.3).
     Design §13.7 left the ingestion role to the owner, who has decided it
     (below). The adopt plan is a
-    `publisher`'s like every plan (design §13.7 item 2), and its approval an
-    `approver`'s. Owner decision, 2026-09-27 (ginsys/bronzeward#20): final,
-    with persistence contract choice §17.22; automation does not ingest.
+    `publisher`'s like every plan (design §13.7 item 2), and its approval a
+    `warden`'s. Owner decision, 2026-09-27 (ginsys/bronzeward#20): final,
+    with persistence contract choice §17.22; automation does not ingest. The
+    role ladder has since moved the ingestion to `warden` (persistence contract
+    §10.3.4).
     Alternative: `publisher`, or a new privileged-ingestion role.
 15. **The adoption record compares with the baseline's digest, not the
     recompiled artifact's** (§6.3). Alternative: require the artifact to
@@ -2196,7 +2199,7 @@ conservative option; those that do not say so. Each is marked in place as
     equality** (§7.1). Alternative: a counter held outside the database, which
     another restore could also rewind.
 18. **Recovery start keeps the gates closed and serves nothing but liveness
-    and entry until entry commits; entry is always the `recovery-admin` API
+    and entry until entry commits; entry is always the `admin` API
     act; no rollback detection** (§7.2). Alternatives:
     entry by a server-side command before the controller starts; or detection
     through a high-water mark held outside the database, which this contract
@@ -2216,7 +2219,7 @@ conservative option; those that do not say so. Each is marked in place as
     lets one scope hold the whole installation.
 22. **Leaving recovery mode needs every scope released** (§7.6). Alternative:
     leave and freeze the unreleased scopes, which would hand their unfreezing
-    to `approver`, outside the recovery role.
+    to `warden`, below the `admin` role that recovery needs.
 23. **An ordinary plan cannot overwrite undetected drift** (§2, §3.2). A plan
     that binds no drift record expects `Applied`'s digest, and a commitment
     whose evidence shows another is refused and opens a drift record, so the

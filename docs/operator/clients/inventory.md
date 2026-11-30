@@ -3,9 +3,9 @@
 **You want** to see which clusters and machines the installation knows, how each machine's
 configuration compares with what was applied, and to record one machine that is missing.
 
-**You need** at least one role to read: `viewer`, `author`, `publisher`, `approver` or
-`recovery-admin`. A credential with none is refused. Recording a machine needs the `author` role; an
-automation token needs the `inventory` permission as well.
+**You need** at least one role to read: `viewer`, `author`, `publisher`, `warden` or
+`admin`. A credential with none is refused. Recording a machine needs the `warden` role; an
+automation token, which never holds it, needs `author` and the `inventory` permission.
 
 A cluster the installation does not know yet comes first: [connect it](connect-a-cluster.md).
 
@@ -55,7 +55,7 @@ the State column when no state applies. The web page uses its own badges, listed
 3. Press a machine's name to open it, and **Clusters** in the navigation to see the clusters: name,
    Kubernetes endpoint, contract and Talos cluster ID. A cluster's page shows those facts under
    **Details**, then its machines (with **Machines in this cluster**, a link to the Machines page
-   filtered to it) and its open drafts. A person with the `author` role also sees the cluster's
+   filtered to it) and its open drafts. A person with the `warden` role also sees the cluster's
    **Talos access** line under **Details**.
 4. The page ends with "Health is not checked."
 
@@ -82,8 +82,8 @@ pages link machines by ID.
 
 ## Record one machine
 
-Use this for a machine that is not recorded yet in a cluster that is. Recording a machine is an
-`author` act. The node's own identity must be read first: `--smbios-uuid` where the node reports
+Use this for a machine that is not recorded yet in a cluster that is. Recording a machine is a
+`warden` act. The node's own identity must be read first: `--smbios-uuid` where the node reports
 one, else `--talos-node-id` (the reference says how to read each from the node, and that a node
 that reports a UUID and is recorded by node ID is refused later).
 
@@ -105,7 +105,7 @@ The endpoint is an IP address, with the port 50000 unless you give one.
 <!-- bw-web-steps: inventory-2 -->
 
 1. Open **Machines** and press **Add machine**. The button is absent or off for a person without
-   `author`, with the reason.
+   `warden`, with the reason.
 2. Choose the cluster. Fill in **Talos node ID:**, **Platform:** and **Talos endpoint:**.
 3. Press the form's **Add machine** button. The form then says "Machine" and the machine's name
    as a link, "recorded in cluster" and its identifier, the endpoint, and the next step; it does
@@ -117,8 +117,8 @@ change the node.
 
 ## Refusals you can meet
 
-- A person without `author` is refused with the roles the route needs: "Needs one of the roles
-  [author]." The command line adds "You are signed in as `<name>`."
+- A person without `warden` is refused with the roles the route needs: "Needs one of the roles
+  [warden admin]." The command line adds "You are signed in as `<name>`."
 - An automation token that holds `author` and lacks the `inventory` permission is refused: "This
   credential lacks the permission inventory this route needs." An operator grants it with the
   server-side token command (`-permissions inventory`).

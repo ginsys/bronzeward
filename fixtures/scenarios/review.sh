@@ -40,7 +40,7 @@ review_import() {
   body=$(jq -nc --arg m "$machine_w" --arg d "$rv_draft" \
     '{kind: "import", source: "machine", staging: "encrypted", review: true, machine: $m, draft: $d, marks: []}')
   [ "$2" = A ] || call_port=$SERVER_C_PORT
-  answers 202 - POST /api/v1/ingestions "$author" "$body" "$(key "import-review-$1")" "$rv_etag" || rc=1
+  answers 202 - POST /api/v1/ingestions "$importer" "$body" "$(key "import-review-$1")" "$rv_etag" || rc=1
   call_port=$SERVER_A_PORT
   [ "$rc" -eq 0 ] || return 1
   tk_ing=$(jq -er '.ingestion' "$EV/last.body") && tk_op=$(jq -er '.operation' "$EV/last.body")
@@ -75,7 +75,7 @@ generations_are() {
   }
 }
 
-# shown present|absent: the author's GET /ingestions/<tk_ing>/review on A answers 200 under
+# shown present|absent: the importer's GET /ingestions/<tk_ing>/review on A answers 200 under
 # Cache-Control: no-store, its document holding the worker's synthetic file secret or not. This is
 # the one route that answers input text (persistence and API §9.1): the answer is held in this
 # shell only and piped to jq, never written to a file (a here-string can be), and its transcript
@@ -83,7 +83,7 @@ generations_are() {
 # looks for it whole in the bundle's diff of an uncommitted fixtures tree.
 shown() {
   local out head body status
-  out=$({ printf 'Authorization: Bearer %s\n' "$author"; } |
+  out=$({ printf 'Authorization: Bearer %s\n' "$importer"; } |
     command curl --disable --noproxy '*' --silent --max-time 10 --include --header @- \
       "http://127.0.0.1:$SERVER_A_PORT/api/v1/ingestions/$tk_ing/review") || return 1
   head=${out%%$'\r\n\r\n'*}
@@ -102,18 +102,18 @@ shown() {
     absent) printf '%s' "$body" | jq -e '(.document | type == "string") and (.document | contains("BWSYNTH" + "-") | not)' >/dev/null ;;
   esac
 }
-# accepted <A|C> <jq filter> <path> <body> <key>: the author's POST to that instance answers 202
+# accepted <A|C> <jq filter> <path> <body> <key>: the importer's POST to that instance answers 202
 # and a body satisfying the filter. C commits its 202 before the run starts, but sends it only
 # once the handler returns, so a kill early in the run can end C between the two; the same request
 # to A then gets the committed answer replayed under its Idempotency-Key, never a second action.
 accepted() {
   local rc=0
   [ "$1" = A ] || call_port=$SERVER_C_PORT
-  answers_with "$2" 202 - POST "$3" "$author" "$4" "$5" || rc=1
+  answers_with "$2" 202 - POST "$3" "$importer" "$4" "$5" || rc=1
   call_port=$SERVER_A_PORT
   if [ "$rc" -ne 0 ] && [ "$1" = C ] && [ "$last_status" = 000 ]; then
     rc=0
-    answers_with "$2" 202 - POST "$3" "$author" "$4" "$5" || rc=1
+    answers_with "$2" 202 - POST "$3" "$importer" "$4" "$5" || rc=1
     [ "$rc" -ne 0 ] || grep --quiet --ignore-case '^Idempotent-Replayed: true' "$EV/last.headers" || {
       say "s1: the request C did not answer was not a replay on A"
       rc=1
@@ -121,13 +121,13 @@ accepted() {
   fi
   return "$rc"
 }
-# mark <marks> <key name> <generation> [A|C]: the author's mark of tk_ing on that instance (A by
+# mark <marks> <key name> <generation> [A|C]: the importer's mark of tk_ing on that instance (A by
 # default): 202, its body naming that owner generation and neither a path nor a synthetic secret.
 mark() {
   accepted "${4:-A}" "(.generation == $3) and (tostring | (contains(\"doc[\") or contains(\"BWSYNTH\" + \"-\")) | not)" \
     "/api/v1/ingestions/$tk_ing/marks" "{\"marks\": $1}" "$(key "mark-$2")"
 }
-# continue_review <key name> [A|C]: the author's continuation of tk_ing on that instance: 202.
+# continue_review <key name> [A|C]: the importer's continuation of tk_ing on that instance: 202.
 continue_review() {
   accepted "${2:-A}" '.ingestion | type == "string"' "/api/v1/ingestions/$tk_ing/continuations" '{}' "$(key "continue-$1")"
 }
@@ -235,7 +235,7 @@ mark_kill_case() {
 }
 
 # renew_short <seconds> <key name>: when tk_ing's absolute expiry is less than that many seconds
-# away, its author abandons it and a new reviewed import of the worker on C, paused at generation 1,
+# away, its importer abandons it and a new reviewed import of the worker on C, paused at generation 1,
 # takes its place for the rows after; returns 1 when the claim had time enough. The fixture's
 # absolute expiry (10 minutes) is shorter than the rows on one claim: the sweep would abandon it in
 # the middle of a case. The abandoned claim's generations go to the orphan report. Leaves the new
@@ -249,8 +249,8 @@ renew_short() {
   say "s1: $left s left before the reviewed claim's absolute expiry; the rows continue on a new one"
   gens=$(claim_generations) || die "s1: cannot list the claim's generations"
   fresh_author
-  check 'S1 review, PA §16' 'near its absolute expiry, the author abandons the paused claim: 200' \
-    answers 200 - POST "/api/v1/ingestions/$tk_ing/abandonments" "$author" '{}' "$(key "abandon-$2")"
+  check 'S1 review, PA §16' 'near its absolute expiry, the importer abandons the paused claim: 200' \
+    answers 200 - POST "/api/v1/ingestions/$tk_ing/abandonments" "$importer" '{}' "$(key "abandon-$2")"
   check 'S1 review, PA §16' 'the claim abandoned without a payload, the operation failed ingestion-abandoned' abandoned_failed
   check 'S1 review, PA §16' "the abandoned claim's $gens generation(s) kept, none deleted" generations_are "$gens"
   interrupted+=("$tk_ing $gens")
@@ -269,7 +269,7 @@ review_rows() {
   redact_automation_token "$robot"
   fresh_author
   check 'S1 review, PA §16' 'review: true with transient staging: 422 validation-failed, rule review-needs-encrypted-staging' \
-    answers_with '.rule == "review-needs-encrypted-staging"' 422 validation-failed POST /api/v1/ingestions "$author" \
+    answers_with '.rule == "review-needs-encrypted-staging"' 422 validation-failed POST /api/v1/ingestions "$importer" \
     "$(jq -nc --arg m "$machine_w" --arg d "$draft" \
       '{kind: "import", source: "machine", staging: "transient", review: true, machine: $m, draft: $d, marks: []}')" \
     "$(key review-transient)" "$etag"
@@ -282,7 +282,7 @@ review_rows() {
   digest=$(digest_now) || die "s1: cannot read the claim's envelope digest"
   gens=$(claim_generations) || die "s1: cannot list the claim's generations"
   check 'S1 review, PA §16' "control: the reviewed import created $gens generation(s) for the schema-listed secrets" differ "$gens" 0
-  check 'S1 review, PA §16' 'the review route, as the author: 200, no-store, the unmarked file secret shown' shown present
+  check 'S1 review, PA §16' 'the review route, as the importer: 200, no-store, the unmarked file secret shown' shown present
   check 'S1 review, PA §16' 'the review route, as the automation identity: 403 forbidden' \
     answers 403 forbidden GET "/api/v1/ingestions/$tk_ing/review" "$robot"
   outcome_bundle 'S1 review, PA §16' review-paused
@@ -379,8 +379,8 @@ review_rows() {
   check 'S1 review, PA §16' 'the third import pauses at generation 1' within 60 paused_at 1
   gens=$(claim_generations) || die "s1: cannot list the claim's generations"
   check 'S1 review, PA §16' "control: the paused claim made $gens generation(s) for the orphan report" differ "$gens" 0
-  check 'S1 review, PA §16' "the author abandons the paused claim: 200" \
-    answers 200 - POST "/api/v1/ingestions/$tk_ing/abandonments" "$author" '{}' "$(key abandon-review)"
+  check 'S1 review, PA §16' "the importer abandons the paused claim: 200" \
+    answers 200 - POST "/api/v1/ingestions/$tk_ing/abandonments" "$importer" '{}' "$(key abandon-review)"
   check 'S1 review, PA §16' 'the claim abandoned without a payload, the operation failed ingestion-abandoned' abandoned_failed
   check 'S1 review, PA §16' "the abandoned claim's $gens generation(s) kept, none deleted" generations_are "$gens"
   interrupted+=("$tk_ing $gens")
