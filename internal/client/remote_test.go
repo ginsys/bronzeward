@@ -73,8 +73,8 @@ func TestRemoteTextIsNotShown(t *testing.T) {
 		}
 		return m
 	}
-	renew := func(x *Context) error { _, err := refresh(x, "BWSYNTH-rt"); return err }
-	revoke := func(x *Context) error { return Revoke(x, "BWSYNTH-rt") }
+	renew := func(x *Context) error { _, err := refresh(x, "BWSYNTH-rt", nil); return err }
+	revoke := func(x *Context) error { return Revoke(x, "BWSYNTH-rt", time.Minute, nil) }
 	type site struct {
 		at   map[string]func(string) string
 		call func(*Context) error

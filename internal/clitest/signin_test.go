@@ -78,6 +78,19 @@ func hold(t *testing.T, path string) func() {
 	return unlock
 }
 
+// unheld reports whether no process holds the renewal lock at path.
+func unheld(path string) bool {
+	l, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		return false
+	}
+	defer l.Close()
+	return syscall.Flock(int(l.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+}
+
+// revocationAccepted is a revocation endpoint's success (RFC 7009).
+func revocationAccepted() (int, any) { return http.StatusOK, map[string]any{} }
+
 func (f *fixture) stored(path string) *client.Tokens {
 	f.t.Helper()
 	t, err := client.ReadTokens(path)
@@ -228,6 +241,14 @@ func TestSignIn(t *testing.T) {
 	})
 
 	t.Run("renewal before expiry", func(t *testing.T) {
+		f.idp.revoking(revocationAccepted)
+		defer f.idp.revoking(nil)
+		// A rotated token is the one kept: nothing is revoked.
+		defer func() {
+			if seen := f.idp.revocations(); len(seen) != 0 {
+				t.Errorf("a rotated renewal sent %d revocations", len(seen))
+			}
+		}()
 		f.store(file, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-1")
 		fresh := f.mint("h-viewer", "")
 		f.idp.set(func(rt string) (int, any) {
@@ -284,12 +305,121 @@ func TestSignIn(t *testing.T) {
 		}
 	})
 
+	// A refresh token the provider did not rotate is dropped and then revoked, once the new access
+	// token is stored and the renewal lock is free (ginsys/bronzeward#1247). An answer without a
+	// refresh token reads the same: oauth2 keeps the redeemed one.
 	t.Run("refresh token not rotated", func(t *testing.T) {
+		defer f.idp.revoking(nil)
+		fresh := f.mint("h-viewer", "")
+		for _, c := range []struct {
+			name   string
+			answer func(rt string) (int, any)
+		}{
+			{"the same one", func(rt string) (int, any) { return issued(fresh, rt) }},
+			{"none", func(string) (int, any) {
+				return http.StatusOK, map[string]any{"access_token": fresh, "token_type": "Bearer", "expires_in": 300}
+			}},
+		} {
+			// What the revocation endpoint found when it was asked.
+			var saved, free atomic.Bool
+			f.idp.revoking(func() (int, any) {
+				s, err := client.ReadTokens(file)
+				saved.Store(err == nil && s != nil && *s == client.Tokens{AccessToken: fresh})
+				free.Store(unheld(file + ".lock"))
+				return revocationAccepted()
+			})
+			f.store(file, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-6")
+			f.idp.set(c.answer)
+			r := whoami()
+			f.want(r, 0, "did not rotate the refresh token, so none is kept")
+			if strings.Contains(r.err, "not revoked") {
+				t.Errorf("%s: a revocation that succeeded is reported as failed:\n%s", c.name, r.err)
+			}
+			if s := f.stored(file); *s != (client.Tokens{AccessToken: fresh}) {
+				t.Errorf("%s: the file does not hold the new access token alone", c.name)
+			}
+			want := url.Values{"token": {"BWSYNTH-rt-6"}, "token_type_hint": {"refresh_token"}, "client_id": {"BWSYNTH-cli"}}
+			if seen := f.idp.revocations(); len(seen) != 1 || seen[0].Encode() != want.Encode() {
+				t.Errorf("%s: the revocation endpoint was sent %d forms, want one with the dropped token, its hint and the client ID", c.name, len(seen))
+			} else if !saved.Load() || !free.Load() {
+				t.Errorf("%s: at the revocation the new pair was stored: %v, and the renewal lock free: %v; want both", c.name, saved.Load(), free.Load())
+			}
+		}
+	})
+
+	// A revocation that fails, cannot be made or is not answered is reported, and the renewal stands.
+	t.Run("unrotated token not revoked", func(t *testing.T) {
+		defer f.idp.revoking(nil)
+		release := make(chan struct{})
+		defer close(release) // before the provider's server closes, which waits for its handlers
+		for _, c := range []struct {
+			name       string
+			revocation func() (int, any)
+			says       string
+		}{
+			{"refused", func() (int, any) {
+				return http.StatusBadRequest, map[string]string{"error": "unsupported_token_type"}
+			}, "refused the revocation: 400 Bad Request unsupported_token_type"},
+			{"no endpoint", nil, "the identity provider offers no revocation endpoint"},
+			{"no answer", func() (int, any) { <-release; return revocationAccepted() }, "revoking at the identity provider " + f.iss.URL},
+		} {
+			f.idp.revoking(c.revocation)
+			fresh := f.mint("h-viewer", "")
+			f.store(file, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-6")
+			f.idp.set(func(rt string) (int, any) { return issued(fresh, rt) })
+			began := time.Now()
+			f.want(whoami(), 0, "subject h-viewer",
+				"the dropped refresh token is not revoked, so it stays usable until the identity provider expires it", c.says)
+			// The revocation is bounded at 10 s; the transport's own limit on an answer is 30 s.
+			if took := time.Since(began); took > 25*time.Second {
+				t.Errorf("%s: the command took %s", c.name, took)
+			}
+			if s := f.stored(file); *s != (client.Tokens{AccessToken: fresh}) {
+				t.Errorf("%s: the file does not hold the new access token alone", c.name)
+			}
+		}
+	})
+
+	// A renewal whose pair cannot be stored leaves the old one in the store, so it is not revoked.
+	t.Run("unrotated renewal not stored", func(t *testing.T) {
+		f.idp.revoking(revocationAccepted)
+		defer f.idp.revoking(nil)
+		defer os.RemoveAll(file)
 		f.store(file, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-6")
-		f.idp.set(func(rt string) (int, any) { return issued(f.mint("h-viewer", ""), rt) })
-		f.want(whoami(), 0, "did not rotate the refresh token, so none is kept")
-		if s := f.stored(file); s.RefreshToken != "" {
-			t.Error("the unrotated refresh token was kept")
+		fresh := f.mint("h-viewer", "")
+		// A directory in the file's place, set while the token is redeemed, fails the write.
+		f.idp.set(func(rt string) (int, any) {
+			if err := errors.Join(os.Remove(file), os.Mkdir(file, 0o700)); err != nil {
+				t.Error(err)
+			}
+			return issued(fresh, rt)
+		})
+		f.want(whoami(), 0, "the current token stays in use until the server refuses it")
+		if n, seen := f.idp.calls.Load(), f.idp.revocations(); n != 1 || len(seen) != 0 {
+			t.Errorf("%d redemptions and %d revocations, want 1 and none", n, len(seen))
+		}
+	})
+
+	// -v names the proxy a request to the identity provider goes through (§6 item 7,
+	// ginsys/bronzeward#1247). Go proxies no loopback host, so this issuer is a name that resolves
+	// nowhere, and nothing listens at the proxy: the line comes before the dial.
+	t.Run("proxy to the identity provider", func(t *testing.T) {
+		tokens := filepath.Join(f.home, "proxied.json")
+		add := []string{"--server", f.base, "--issuer", "https://idp.example.invalid", "--client-id", "BWSYNTH-cli", "--audience", "bronzeward"}
+		f.want(f.ctl(nil, "", append([]string{"context", "add", "proxied", "--oidc-token-file", tokens}, add...)...), 0, "credential oidc")
+		// No token file and no credential store: each command signs in for itself.
+		f.want(f.ctl(nil, "", append([]string{"context", "add", "unkept"}, add...)...), 0, "credential oidc")
+		run := func(args ...string) result {
+			return f.scan(f.exec([]string{"HTTPS_PROXY=http://127.0.0.1:1"}, "", args...), args)
+		}
+		const line = "idp.example.invalid: through the proxy http://127.0.0.1:1"
+		f.want(run("-v", "--context", "proxied", "login"), 1, line)
+		f.store(tokens, f.viewerToken("h-viewer", 270*time.Second, 30*time.Second), "BWSYNTH-rt-6")
+		f.want(run("-v", "--context", "proxied", "whoami"), 0, line)
+		f.want(run("-v", "--context", "proxied", "logout"), 1, line)
+		f.want(run("-v", "--context", "unkept", "whoami"), 1, line)
+		if r := run("--context", "proxied", "login"); r.code != 1 || strings.Contains(r.out+r.err, "through the proxy") {
+			t.Errorf("without -v, exit %d:\n%s%s", r.code, r.out, r.err)
 		}
 	})
 

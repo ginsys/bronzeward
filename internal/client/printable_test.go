@@ -189,7 +189,7 @@ func TestTransportErrorsArePrintable(t *testing.T) {
 
 	t.Run("identity-provider discovery", func(t *testing.T) {
 		x := &Context{Name: "lab", OIDC: &OIDC{Scopes: []string{"openid", "offline_access"}, Audience: "BWSYNTH-aud", Issuer: bad, ClientID: "BWSYNTH-cli", CertificateAuthority: bundleOf(t, badDER)}}
-		_, err := refresh(x, "BWSYNTH-rt")
+		_, err := refresh(x, "BWSYNTH-rt", nil)
 		if err == nil || hostile(err.Error()) || !strings.Contains(err.Error(), "cannot reach the identity provider "+bad) ||
 			!strings.Contains(err.Error(), `BWSYNTH-\x1b[2J.example.invalid`) {
 			t.Errorf("discovery: %q; want the provider unreachable, its certificate's names escaped", err)
@@ -209,12 +209,12 @@ func TestTransportErrorsArePrintable(t *testing.T) {
 		}))
 		defer iss.Close()
 		x := &Context{Name: "lab", OIDC: &OIDC{Scopes: []string{"openid", "offline_access"}, Audience: "BWSYNTH-aud", Issuer: iss.URL, ClientID: "BWSYNTH-cli", CertificateAuthority: bundleOf(t, iss.Certificate().Raw, badDER)}}
-		_, err := refresh(x, "BWSYNTH-rt")
+		_, err := refresh(x, "BWSYNTH-rt", nil)
 		if err == nil || hostile(err.Error()) || !strings.Contains(err.Error(), "renewing at the identity provider "+iss.URL) ||
 			!strings.Contains(err.Error(), `BWSYNTH-\x1b[2J.example.invalid`) {
 			t.Errorf("renewal: %q; want the renewal failed at the token endpoint, its certificate's names escaped", err)
 		}
-		if err := Revoke(x, "BWSYNTH-rt"); err == nil || hostile(err.Error()) || !strings.Contains(err.Error(), "revoking at the identity provider "+iss.URL) ||
+		if err := Revoke(x, "BWSYNTH-rt", time.Minute, nil); err == nil || hostile(err.Error()) || !strings.Contains(err.Error(), "revoking at the identity provider "+iss.URL) ||
 			!strings.Contains(err.Error(), `BWSYNTH-\x1b[2J.example.invalid`) {
 			t.Errorf("revocation: %q; want the revocation failed at its endpoint, its certificate's names escaped", err)
 		}

@@ -554,7 +554,8 @@ say that such a test exists.
    request reached the server. Toward
    the identity provider the CLI follows redirects only to `https` (or loopback) URLs, and none
    on a token revocation ([§9.7](#97-sign-out-and-cache-clearing) item 1). The CLI
-   honours the standard proxy environment variables, says so in verbose output, and never sends
+   honours the standard proxy environment variables, says so in verbose output, toward the server
+   and toward the identity provider, and never sends
    `Authorization` to a proxy in clear text: an `https` URL goes through a proxy only by a
    tunnel. The server's own issuer fetches follow a comparable rule
    ([persistence and API §10.1](persistence-api.md#101-humans-oidc)). (Built in the CLI: no
@@ -562,7 +563,8 @@ say that such a test exists.
    `internal/client/client.go:329-330`; the identity provider's redirects limited to `https` or
    loopback, `internal/client/credentials.go:476-485`, and none on a revocation,
    `internal/client/credentials.go:436`; the proxy variables and the verbose line,
-   `internal/client/transport.go:24`, `internal/client/transport.go:48-50`; an https proxy dialled
+   `internal/client/transport.go:24`, `internal/client/transport.go:48-50`, and toward the identity
+   provider `issuerClient` in `internal/client/credentials.go`; an https proxy dialled
    with TLS, `internal/client/transport.go:51-89`; an `https` URL goes through an http proxy by
    Go's tunnel, which the client leaves to `net/http` (`internal/client/transport.go:20-22`) and
    this section does not read. Built in the web client: `redirect: "error"` on the one send path,
@@ -2213,6 +2215,16 @@ Built in the clients each item names, except the part marked **Proposed**.
 4. Long waits (`operation watch`, `publish` waiting for its operation) renew in-process. (Built:
    `internal/client/watch.go:175`, `internal/client/watch.go:323-332`,
    `cmd/bronzewardctl/publish.go:100`.)
+5. A renewal that answers with the same refresh token, or with none, drops it
+   ([§9.1](#91-identity-provider-requirements) item 3). Once the new tokens are stored and the
+   renewal lock is released, the CLI revokes the dropped token at the provider's revocation
+   endpoint, as logout does ([§9.7](#97-sign-out-and-cache-clearing) item 1), on a best effort and
+   within 10 s, which the command waits for. A revocation that fails, or a provider without a
+   revocation endpoint, is a notice, and the renewal stands. A provider may then also end the
+   grant's access token; the server still accepts it until it expires. A renewal whose tokens
+   cannot be stored revokes nothing. The web client keeps such a token for sign-out's revocation
+   ([§9.7](#97-sign-out-and-cache-clearing) item 2). (Built: CLI `renew` and `replace` in
+   `internal/client/credentials.go`.)
 
 ### 9.6 Failure cases
 

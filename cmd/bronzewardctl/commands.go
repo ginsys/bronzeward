@@ -273,7 +273,7 @@ func (e *env) loginCmd(args []string) error {
 	if e.noInput {
 		return fmt.Errorf("%s: login waits for the operator to sign in, which --no-input forbids", x.Where())
 	}
-	t, kept, err := client.SignIn(x, device, e.err)
+	t, kept, err := client.SignIn(x, device, e.err, e.verboseOut())
 	if err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (e *env) logoutCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	msg, failed := client.SignOut(x, e.noInput)
+	msg, failed := client.SignOut(x, e.noInput, e.verboseOut())
 	if msg == "" {
 		return failed
 	}

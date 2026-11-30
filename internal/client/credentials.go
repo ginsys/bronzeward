@@ -233,7 +233,7 @@ type signIn struct {
 // device grant (decision D4 (a)). With --no-input the credential store shows no unlock prompt
 // either: a locked one is refused. A store that exists and fails, a locked one included, stops the
 // command before any sign-in starts, with or without --no-input (store.load).
-func openSignIn(x *Context, noInput bool, prompts io.Writer) (*signIn, error) {
+func openSignIn(x *Context, noInput bool, prompts, verbose io.Writer) (*signIn, error) {
 	s := &signIn{store: openStore(x, noInput)}
 	t, err := s.store.load()
 	switch {
@@ -244,7 +244,7 @@ func openSignIn(x *Context, noInput bool, prompts io.Writer) (*signIn, error) {
 	case t == nil && noInput:
 		return nil, fmt.Errorf("not signed in: the sign-in is kept in %s, so each command signs in for itself, which --no-input forbids", s.store.kept())
 	case t == nil:
-		if t, err = Login(x, !desktop(), prompts); err != nil {
+		if t, err = Login(x, !desktop(), prompts, verbose); err != nil {
 			return nil, err
 		}
 	}
@@ -258,16 +258,34 @@ func (s *signIn) expiring() bool {
 	return c != nil && time.Until(c.ExpiresAt()) < renewBefore
 }
 
-// renew replaces the access token (§9.5) under the token file's renewal lock (decision T6 of #254):
-// once it holds the lock it reads the stored sign-in again and uses the pair another process
-// stored meanwhile instead of refreshing, since a rotated refresh token works once. A failure
-// leaves the current token in use.
-func (c *Client) renew() (err error) {
+// dropBound bounds the revocation of a dropped refresh token, which the command that renewed waits
+// for (§9.5 item 5).
+const dropBound = 10 * time.Second
+
+// renew replaces the access token (§9.5). A failure leaves the current token in use. A refresh
+// token the provider did not rotate is revoked once the renewal is stored and its lock released
+// (§9.5 item 5); a revocation that fails is a notice and not the renewal's failure.
+func (c *Client) renew() error {
+	dropped, err := c.replace()
+	c.signIn.failed = c.signIn.failed || err != nil
+	if dropped != "" {
+		if rerr := Revoke(c.Context, dropped, dropBound, c.verbose); rerr != nil {
+			fmt.Fprintf(c.Notices, "%s: the dropped refresh token is not revoked, so it stays usable until the identity provider expires it: %s.\n",
+				c.Context.Where(), Shown(rerr))
+		}
+	}
+	return err
+}
+
+// replace is renew under the token file's renewal lock (decision T6 of #254): once it holds the
+// lock it reads the stored sign-in again and uses the pair another process stored meanwhile instead
+// of refreshing, since a rotated refresh token works once. dropped is the unrotated refresh token
+// the stored sign-in no longer holds, "" for none and after any failure.
+func (c *Client) replace() (dropped string, err error) {
 	s := c.signIn
-	defer func() { s.failed = s.failed || err != nil }()
 	unlock, err := s.store.lock()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	old := s.tokens
@@ -275,34 +293,34 @@ func (c *Client) renew() (err error) {
 	// still holds would be redeemed and the rotated one never kept.
 	t, err := s.store.readHeld()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if t == nil && s.store.none == "" {
 		// Logout or an identity-revoked answer removed it meanwhile: never write it back.
 		s.tokens = &Tokens{AccessToken: old.AccessToken}
-		return errors.New("the stored sign-in was removed meanwhile, so it is not renewed")
+		return "", errors.New("the stored sign-in was removed meanwhile, so it is not renewed")
 	}
 	if t != nil && *t != *old {
 		c.adopt(t)
-		return nil
+		return "", nil
 	}
 	if old.RefreshToken == "" {
-		return errors.New("no refresh token is kept, so the sign-in cannot be renewed")
+		return "", errors.New("no refresh token is kept, so the sign-in cannot be renewed")
 	}
-	t, err = refresh(c.Context, old.RefreshToken)
+	t, err = refresh(c.Context, old.RefreshToken, c.verbose)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if t.RefreshToken == old.RefreshToken {
 		// Without rotation no refresh token is kept (§9.1 item 3).
-		t.RefreshToken = ""
+		dropped, t.RefreshToken = t.RefreshToken, ""
 		fmt.Fprintf(c.Notices, "%s: the identity provider did not rotate the refresh token, so none is kept; sign in again when this access token expires.\n", c.Context.Where())
 	}
 	if err := s.store.save(t); err != nil {
-		return err
+		return "", err
 	}
 	c.adopt(t)
-	return nil
+	return dropped, nil
 }
 
 // adopt switches to t, showing a different subject or issuer as a new sign-in (§9.5 item 2).
@@ -362,11 +380,11 @@ var (
 // and a context that carries it, which ends after d. The issuer is checked first, as context add
 // checks it: logout reaches here without Open, and a hand-edited plain http issuer would let an
 // on-path host name the endpoint the refresh token is sent to.
-func discover(x *Context, d time.Duration) (context.Context, context.CancelFunc, *http.Client, *oidc.Provider, error) {
+func discover(x *Context, d time.Duration, verbose io.Writer) (context.Context, context.CancelFunc, *http.Client, *oidc.Provider, error) {
 	if err := endpoint(x.OIDC.Issuer, "oidc.issuer"); err != nil {
 		return nil, nil, nil, nil, err
 	}
-	hc, err := issuerClient(x)
+	hc, err := issuerClient(x, verbose)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -408,9 +426,10 @@ var ErrNoRevocation = errors.New("the identity provider offers no revocation end
 // Revoke revokes a refresh token at the provider's revocation endpoint (RFC 7009, §9.7 item 1), as
 // a public client: its ID in the form, no secret. A redirect is not followed: it would resend the
 // token elsewhere, or turn the POST into a GET whose 200 revokes nothing. Only the status and the
-// provider's error code are shown, never its response body.
-func Revoke(x *Context, rt string) error {
-	ctx, cancel, hc, p, err := discover(x, time.Minute)
+// provider's error code are shown, never its response body. Discovery and revocation together end
+// after bound.
+func Revoke(x *Context, rt string, bound time.Duration, verbose io.Writer) error {
+	ctx, cancel, hc, p, err := discover(x, bound, verbose)
 	if err != nil {
 		return err
 	}
@@ -451,8 +470,8 @@ func Revoke(x *Context, rt string) error {
 }
 
 // refresh redeems the refresh token at the provider's token endpoint, found by its discovery.
-func refresh(x *Context, rt string) (*Tokens, error) {
-	i, cancel, err := openIDP(x, time.Minute)
+func refresh(x *Context, rt string, verbose io.Writer) (*Tokens, error) {
+	i, cancel, err := openIDP(x, time.Minute, verbose)
 	if err != nil {
 		return nil, err
 	}
@@ -466,11 +485,12 @@ func refresh(x *Context, rt string) (*Tokens, error) {
 }
 
 // issuerClient is the http client toward the identity provider: the TLS rules of §6, trust from
-// oidc.certificateAuthority, and redirects followed only to https or loopback (§6 item 7).
-func issuerClient(x *Context) (*http.Client, error) {
+// oidc.certificateAuthority, and redirects followed only to https or loopback (§6 item 7). verbose,
+// when set, is told of a proxy.
+func issuerClient(x *Context, verbose io.Writer) (*http.Client, error) {
 	y := *x
 	y.CertificateAuthority = x.OIDC.CertificateAuthority
-	hc, err := httpClient(&y, nil)
+	hc, err := httpClient(&y, verbose)
 	if err != nil {
 		return nil, err
 	}
