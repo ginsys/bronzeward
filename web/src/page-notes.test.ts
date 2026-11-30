@@ -88,7 +88,7 @@ const reads = (): Reads => ({
 }) as unknown as Reads;
 
 type Roles = Role[];
-const mount = (page: ReactNode, roles: Roles = ["author", "publisher", "approver"]) =>
+const mount = (page: ReactNode, roles: Roles = ["viewer", "author", "publisher", "warden"]) =>
   act(async () => {
     root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page))));
   });
@@ -425,7 +425,7 @@ describe("the plan page's note", () => {
   });
   describe("an approved plan, whose form shows only for an approval from an earlier recovery entry", () => {
     const approved = { ...plan("approved"), approval: "apr_a" };
-    const approval = (epoch: string) => ({ id: "apr_a", plan: PLN, approver: { principal: "p", role: "approver" }, epoch, selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false });
+    const approval = (epoch: string) => ({ id: "apr_a", plan: PLN, approver: { principal: "p", role: "warden" }, epoch, selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false });
     const formShown = () => box.querySelector('section[aria-label="Approval"]') !== null;
     test("an approval from an earlier epoch: the form and the approval part appear together", async () => {
       served[`/plans/${PLN}`] = approved;
@@ -701,10 +701,10 @@ describe("the notes of the other pages", () => {
 
   test("the recovery page adds its role sentence only for a person without the recovery role", async () => {
     served["/recovery"] = { epoch: "e0", recoveryMode: false, entry: null, exit: null, scopes: [] };
-    await pageNote(h(RecoveryConsole, {}), `${RECOVERY_NOTE} ${RECOVERY_ROLE_NOTE}`, ["author"]);
+    await pageNote(h(RecoveryConsole, {}), `${RECOVERY_NOTE} ${RECOVERY_ROLE_NOTE}`, ["viewer", "author", "publisher", "warden"]);
     await act(async () => root.unmount());
     root = createRoot(box);
-    await pageNote(h(RecoveryConsole, {}), RECOVERY_NOTE, ["author", "recovery-admin"]);
+    await pageNote(h(RecoveryConsole, {}), RECOVERY_NOTE, ["viewer", "author", "publisher", "warden", "admin"]);
   });
 
   // The recovery pages (ginsys/bronzeward#1268) draw the note as a line and a disclosure, so the whole note, the role sentence included,
@@ -712,10 +712,10 @@ describe("the notes of the other pages", () => {
   test("the recovery operation page draws its note once, with its role sentence only for a person without the role", async () => {
     served[`/operations/${OP}`] = { ...operation, state: "unresolved" };
     const back = " Back to the operation.";
-    await pageNote(h(RecoveryOperation, { id: OP }), `${RECOVERY_OPERATION_NOTE} ${RECOVERY_OPERATION_ROLE_NOTE}${back}`, ["author"]);
+    await pageNote(h(RecoveryOperation, { id: OP }), `${RECOVERY_OPERATION_NOTE} ${RECOVERY_OPERATION_ROLE_NOTE}${back}`, ["viewer", "author", "publisher", "warden"]);
     await act(async () => root.unmount());
     root = createRoot(box);
-    await pageNote(h(RecoveryOperation, { id: OP }), `${RECOVERY_OPERATION_NOTE}${back}`, ["author", "recovery-admin"]);
+    await pageNote(h(RecoveryOperation, { id: OP }), `${RECOVERY_OPERATION_NOTE}${back}`, ["viewer", "author", "publisher", "warden", "admin"]);
   });
   test("the enter-recovery page draws its note as a line and a disclosure", async () => {
     await pageNote(h(EnterRecovery, {}), ENTER_RECOVERY_NOTE);
@@ -728,7 +728,7 @@ describe("no note carries an identifier or a table reference", () => {
     const all = [ADD_MACHINE_NOTE, DRIFT_ADOPTION_NOTE, ENTER_RECOVERY_NOTE, AUDIT_NOTE, BY_HAND_NOTE, CHANGES_NOTE, CLUSTER_NOTE, CLUSTERS_NOTE, CONNECT_NOTE, CREATE_DRAFT_NOTE, DEPENDENCY_NOTE, IMPORT_NOTE, IMPORTED_NOTE, IMPORTS_NOTE, MACHINES_NOTE, NOT_FOUND_NOTE, RECOVERY_NOTE, SOURCES_NOTE, sourceNote("fragment"), revisionNote("fragment"), START_IMPORT_NOTE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, PUBLISH_NOTE, SENT_NOTHING, MACHINE_NOTE, RELEASE_NOTE, REVIEW_NOTE, PLANS_NOTE, PLANS_NOTE_END, CREATE_PLAN_NOTE, PLAN_NOTE, PLAN_NOTE_APPROVE, OPERATIONS_NOTE, OPERATION_NOTE, DRIFT_NOTE, DRIFT_NOTE_OPEN];
     for (const s of all) {
       expect(s).not.toMatch(/\b(mch|drf|pln|rel|op|cl)_|\bD11\b/);
-      expect(s).not.toMatch(/\b(author|publisher|approver)\b/);
+      expect(s).not.toMatch(/\b(author|publisher|warden)\b/);
     }
   });
 });

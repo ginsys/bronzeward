@@ -70,8 +70,8 @@ func (e *planEnv) cancelAll(t *testing.T) {
 	}
 }
 
-// approve approves plan as h-approver, who did not create it (POST /plans/{id}/approvals, human
-// approver); approve is #353's command, so the test sends the route itself.
+// approve approves plan as h-approver, who did not create it (POST /plans/{id}/approvals, a warden
+// who is a person); approve is #353's command, so the test sends the route itself.
 func (e *planEnv) approve(t *testing.T, plan string) {
 	t.Helper()
 	q, _ := http.NewRequest(http.MethodPost, e.f.base+"/api/v1/plans/"+plan+"/approvals", strings.NewReader("{}"))
@@ -109,7 +109,7 @@ var planCases = map[string]func(*testing.T, *planEnv){
 		before := e.f.actCount()
 		r := e.ctl(e.create("adopt")...)
 		e.f.want(r, 0, "500", "repeat 1 of 3", "POST /api/v1/plans: already done earlier; showing that result.", "Plan pln_",
-			"nothing runs until an approver approves")
+			"nothing runs until a warden approves")
 		s.one(t, 2)
 		if n, p := e.f.actCount(), e.proposed(t); n != before+1 || len(p) != 1 || !strings.Contains(r.out, p[0]) {
 			t.Errorf("%d acts, proposed plans %v; want 1 act and the plan shown", n-before, p)
@@ -326,7 +326,7 @@ func TestPlans(t *testing.T) {
 		p := planID.FindString(r.out)
 		f.want(r, 0, "Plan "+p, "proposed", "adopt: records Applied from the node's own bytes and sends nothing to the machine",
 			"Baseline", "import base ibr_", "Release not applied yet",
-			"It is not approved and nothing runs until an approver approves: bronzewardctl approve '"+p+"'")
+			"It is not approved and nothing runs until a warden approves: bronzewardctl approve '"+p+"'")
 		f.wantMatch(r, "machine Desired: "+titled(e.rel)+" at plan creation, "+titled(e.rel)+" now")
 		f.want(e.ctl(append(h, "plan", "cancel", p)...), 2, "--reason: give a reason of 1 to 1024 bytes; nothing was sent")
 		f.want(e.ctl(append(h, "plan", "cancel", p, "--reason", "BWSYNTH superseded")...), 0,

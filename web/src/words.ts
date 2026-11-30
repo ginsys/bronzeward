@@ -74,7 +74,7 @@ export const AUDIT_NOTE = "Each row is an act Bronzeward recorded: who did what,
 export const DRIFT_ADOPTION_NOTE = "Drift adoption reads the machine's own configuration into a draft, so that you can review what changed on it. Choose the machine and the draft that should receive the configuration. Reading it writes nothing to the machine.";
 export const ENTER_RECOVERY_NOTE = "Enter recovery after a restore, to record which backups were restored. Name each restored backup, when it was taken, and when the restore stopped writes. Times are RFC 3339 with a zone.";
 export const RECOVERY_NOTE = "Recovery mode is for restoring Bronzeward from a backup. This page shows whether it is on and which scopes are still in recovery. On a machine's row, Mark reads the machine and records what it supports, and Release lets a ready scope act again, one machine at a time. You can also leave recovery mode or revoke an identity.";
-export const RECOVERY_ROLE_NOTE = "Marking and releasing a scope, leaving recovery mode and revoking an identity need the recovery-admin role, which you do not have.";
+export const RECOVERY_ROLE_NOTE = "Marking and releasing a scope, leaving recovery mode and revoking an identity need the admin role, which you do not have.";
 // What each item of a mark's `missing` list says (the command's table, cmd/bronzewardctl/recovery_scope.go).
 export const MISSING_MEANING: Readonly<Record<string, string>> = {
   observation: "the restoration observation does not support the scope: it read no identity, does not follow the accounting, an operation changed after it, or it used another access version",
@@ -91,8 +91,8 @@ export const MARK_NEXT: Readonly<Record<string, string>> = {
 };
 export const RELEASE_NOT_APPROVAL = "A release is not an approval: it approves no plan and sends nothing, and a plan still needs its own approval.";
 // The recovery page of one operation (ginsys/bronzeward#365): take over, and resolve as cancelled.
-export const RECOVERY_OPERATION_NOTE = "This page decides an operation whose outcome is not known. Take over moves it to the server you are talking to and sends nothing to the node. Resolve as cancelled ends an operation that has no attempt. Both need the recovery-admin role and a reason, which is the record.";
-export const RECOVERY_OPERATION_ROLE_NOTE = "You do not have the recovery-admin role, so both controls are off.";
+export const RECOVERY_OPERATION_NOTE = "This page decides an operation whose outcome is not known. Take over moves it to the server you are talking to and sends nothing to the node. Resolve as cancelled ends an operation that has no attempt. Both need the admin role and a reason, which is the record.";
+export const RECOVERY_OPERATION_ROLE_NOTE = "You do not have the admin role, so both controls are off.";
 export const TAKE_OVER_TEXT = "Move the operation to this server instance, from the owner generation read from its events and attempts. The server refuses a generation that is not current, and then nothing changed.";
 export const RESOLVE_TEXT = "Cancel an operation that has no attempt. This action sends nothing to the node and records no remote outcome. No recorded attempt does not prove that nothing was ever sent: after a restore the journal can lack an attempt, and nothing shows whether anything landed.";
 export const RESOLVE_NO_OUTCOME = "This records no remote outcome.";
@@ -175,9 +175,9 @@ export const DRIFT_NOTE = "This page shows the change made on this machine, wher
 export const DRIFT_NOTE_OPEN = "To decide the change, adopt it or revert the machine; the machine can be frozen while you decide. Each step says who may take it. A plan sends nothing until it is approved.";
 export const DRIFT_NOT_SHOWN = "What changed is not shown: Bronzeward can show it only by importing the machine's configuration for adoption.";
 export const DRIFT_NONE = "No change made on the machine is open. Only a configuration read that differs from what Bronzeward last verified opens one; a read that matches it, or one that could not be read, opens none. There is nothing to adopt or revert.";
-export const DRIFT_FREEZE = "Freeze the machine while you decide. It gets no new commitment or attempt until an approver unfreezes it. An attempt already recorded is not stopped, and an adoption can still be recorded. Freezing needs an author, publisher, approver or recovery-admin; unfreezing needs an approver.";
-export const DRIFT_ADOPT = "Adopt the change: import the machine's own configuration for adoption (an author), review it, publish it as a release (a publisher), then make and approve an adopt plan (a publisher makes it, an approver approves it). Its compiled configuration may differ from the node's bytes. Starting the import sends nothing to the machine, and this page stops at its review.";
-export const DRIFT_REVERT = "Revert the machine to its Desired release: make an apply-config plan (a publisher), approve it (an approver), and unfreeze the machine first if it is frozen (an approver). Approving overwrites a change nobody has reviewed. The plan records which change it was made on.";
+export const DRIFT_FREEZE = "Freeze the machine while you decide. It gets no new commitment or attempt until a warden unfreezes it. An attempt already recorded is not stopped, and an adoption can still be recorded. Freezing needs an author; unfreezing needs a warden.";
+export const DRIFT_ADOPT = "Adopt the change: import the machine's own configuration for adoption (a warden), review it, publish it as a release (a publisher), then make and approve an adopt plan (a publisher makes it, a warden approves it). Its compiled configuration may differ from the node's bytes. Starting the import sends nothing to the machine, and this page stops at its review.";
+export const DRIFT_REVERT = "Revert the machine to its Desired release: make an apply-config plan (a publisher), approve it (a warden), and unfreeze the machine first if it is frozen (a warden). Approving overwrites a change nobody has reviewed. The plan records which change it was made on.";
 /** The machine page's standing link to the drift page: its words follow the machine's state. */
 export const DECIDE_ON_THE_CHANGE = "Decide on the change made on the machine";
 export const UNFREEZE_OR_DECIDE = "Unfreeze the machine or decide on the change";
@@ -214,7 +214,7 @@ export const SHARED_SAVE_SENTENCE = "Save records a shared revision in this draf
 export const SHARED_REMOVE_SENTENCE = "Remove records, in this draft, that the shared name leaves the library. Clusters that adopted it keep their revision.";
 export const SHARED_PROFILE_PINS = "A shared profile pins shared fragment revisions: the ones this draft saves as shared first, else each shared fragment's current revision.";
 export const ADOPT_PIN_NOTE = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.";
-export const APPLY_NEEDS_PUBLISHER = "Show apply makes the plans, which needs the publisher role. A publisher can prepare them and an approver can then apply them from this page.";
+export const APPLY_NEEDS_PUBLISHER = "Show apply makes the plans, which needs the publisher role. A publisher can prepare them and a warden can then apply them from this page.";
 // Standing approval rules (operator experience §5.10, wireframe W12).
 export const RULES_LINK = "Standing approval rules";
 export const RULES_NOTE = "A rule approves a fitting plan as it is made, with no person looking at it. The apply page and \"Adopt these machines\" never use one.";

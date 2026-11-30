@@ -94,7 +94,7 @@ describe("the apply page's shared block, mounted", () => {
     const writes = new Writes(() => "p");
     const submit = vi.spyOn(writes, "submit");
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
     );
     await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     return { submit, reads };

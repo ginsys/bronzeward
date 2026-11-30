@@ -251,7 +251,7 @@ func (e *watchEnv) held(t *testing.T) (op string, release func()) {
 	return e.operationOf(t, p), release
 }
 
-// recovery sends a recovery-admin's POST to base, h-recovery's, and returns the answer's body.
+// recovery sends an admin's POST to base, h-recovery's, and returns the answer's body.
 func (f *fixture) recovery(base, path, key, body string, status int) []byte {
 	f.t.Helper()
 	q, _ := http.NewRequest(http.MethodPost, base+"/api/v1"+path, strings.NewReader(body))

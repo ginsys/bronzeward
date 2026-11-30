@@ -430,7 +430,7 @@ export function Imports({ query, go }: { query: string; go: (to: string) => void
   return (
     <>
       <ListHead heading="Imports" note={IMPORTS_NOTE}
-        actions={<Action label="Start import" needs={["author"]} onClick={() => go(q.has("machine") ? `/ingestions/new?machine=${q.get("machine")}` : "/ingestions/new")} />} />
+        actions={<Action label="Start import" needs={["warden"]} onClick={() => go(q.has("machine") ? `/ingestions/new?machine=${q.get("machine")}` : "/ingestions/new")} />} />
       <Panel title="Imports" label="The import list">
         <div className="toolbar">
           <Pinned label="Machine" id={q.get("machine")} clear={() => set("machine", "")} />

@@ -27,12 +27,13 @@ type cmdEntry struct {
 }
 
 // inventoryRoles is the roles line of the four inventory writes: an automation token needs the
-// `inventory` permission beside the role (persistence-api.md §10.3.1); a person needs the role only.
-const inventoryRoles = "author (an automation token also needs the inventory permission)"
+// `inventory` permission and author (persistence-api.md §10.3.4); a person needs warden. A role
+// includes every role below it, so a roles line names the floor.
+const inventoryRoles = "warden (an automation token needs author or publisher and the inventory permission)"
 
 // firstKeyRoles is the roles line of the first-key write: an automation token needs the key right
 // for what the supply does (persistence-api.md §3.4); a person needs the role only.
-const firstKeyRoles = "author (an automation token also needs the first-key permission for a cluster with no key, or the key-replacement permission to replace one)"
+const firstKeyRoles = "warden (an automation token needs author or publisher and the first-key permission for a cluster with no key, or the key-replacement permission to replace one)"
 
 // cmdTable lists the groups and leaves in the order of operator-experience.md §4, each group's leaves
 // in the order its dispatcher names its verbs.
@@ -82,7 +83,7 @@ var cmdTable = []cmdEntry{
 			"                  --endpoint <ip[:port]> [--talos-context <name>]",
 		notes: "one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3)."},
 	{path: "cluster onboard", line: "discover a cluster, record it and its machines, supply its first key, import each machine",
-		roles: "author", person: true, not: "no-wait idempotency-key expect-epoch expect-principal",
+		roles: "warden", person: true, not: "no-wait idempotency-key expect-epoch expect-principal",
 		synopsis: "cluster onboard --talosconfig <file> --name <name> --kubernetes-endpoint <https url>|proposed\n" +
 			"                [--first-key-kind machine-config|secrets-bundle --first-key-file <file> | --skip-first-key]\n" +
 			"                [--talos-context <name>] [--endpoint <host|ip[:port]>] [--staging encrypted|transient]\n" +
@@ -116,19 +117,19 @@ var cmdTable = []cmdEntry{
 	{path: "machine rename", line: "name a machine", synopsis: "machine rename <machine> --name <name> [--cluster <cluster>]", roles: inventoryRoles,
 		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed."},
 	{path: "machine freeze", line: "stop new commitments and attempts on a machine", synopsis: "machine freeze <machine> --reason <text> [--cluster <cluster>]",
-		roles: "author, publisher, approver or recovery-admin",
+		roles: "author",
 		notes: machineByNameNote + "\na freeze stops new commitments and attempts, not an attempt already recorded, and an adoption can still be recorded."},
-	{path: "machine unfreeze", line: "lift a machine's freeze", synopsis: "machine unfreeze <machine> --reason <text> [--cluster <cluster>]", roles: "approver",
+	{path: "machine unfreeze", line: "lift a machine's freeze", synopsis: "machine unfreeze <machine> --reason <text> [--cluster <cluster>]", roles: "warden",
 		notes: machineByNameNote + "\na server started for recovery, or a scope still pre-restore unaccounted, refuses an unfreeze."},
 
 	{path: "drift", line: "a machine that no longer reports what Bronzeward applied"},
 	{path: "drift show", line: "the open drift of a machine", synopsis: "drift show <machine> [--cluster <cluster>]", roles: "any",
 		notes: machineByNameNote + "\nshows its observations, late landing and the choices; the time shown is that of the observation, the API serves no\n" +
 			"opening time. There is no ignore command."},
-	{path: "drift adopt", line: "adopt the drift into a release", roles: "author, then publisher, then approver", person: true, ifMatch: true,
+	{path: "drift adopt", line: "adopt the drift into a release", roles: "warden", person: true, ifMatch: true,
 		synopsis: "drift adopt <machine> --draft <draft> [--cluster <cluster>] [--review] [--staging encrypted|transient] [--marks]",
-		notes: machineByNameNote + "\nimports the machine's configuration as a drift adoption (author, a person), publishes it (publisher), then creates an\n" +
-			"adopt plan (publisher). It stops at a missing role or a pause and prints the rest; it never approves. Its repeat flags\n" +
+		notes: machineByNameNote + "\nimports the machine's configuration as a drift adoption (a warden, a person), publishes it, then creates an\n" +
+			"adopt plan. It stops at a pause and prints the rest; it never approves. Its repeat flags\n" +
 			"repeat the import; -o json and yaml print one object with the state of each step instead of the API resources."},
 	{path: "drift revert", line: "revert a machine to Desired", synopsis: "drift revert <machine> [--cluster <cluster>]", roles: "publisher", not: "idempotency-key expect-epoch expect-principal",
 		notes: machineByNameNote + "\ncreates an apply-config plan of Desired, bound to the open drift record. It reads the machine first and takes no repeat\n" +
@@ -197,7 +198,7 @@ var cmdTable = []cmdEntry{
 		notes: "lists, for each fragment or profile entry of the draft, the machines of the draft's cluster that gain, lose or keep a revision,\n" +
 			"and the other clusters that stay unchanged. It renders nothing: the configuration appears only after publication."},
 	{path: "import", line: "imports of a machine's configuration into a draft"},
-	{path: "import start", line: "import a machine's configuration into a draft", roles: "author", person: true, ifMatch: true,
+	{path: "import start", line: "import a machine's configuration into a draft", roles: "warden", person: true, ifMatch: true,
 		synopsis: "import start --machine <machine> --draft <draft> [--cluster <cluster>] [--file <path or ->] [--staging encrypted|transient]\n" +
 			"             [--review] [--marks] [--no-wait]",
 		notes: "--machine is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.\n" +
@@ -206,16 +207,16 @@ var cmdTable = []cmdEntry{
 	{path: "import status", line: "one import's state, or a list", roles: "any",
 		synopsis: "import status [<ingestion>]\nimport status [--state <s>] [--machine <machine>] [--cluster <cluster>]",
 		notes:    "--machine is a machine's name or its ID (mch_...); --cluster narrows a name two clusters hold.\none import's state, lease and next steps, or a list: --state paused or held finds imports to continue or take over."},
-	{path: "import review", line: "read a paused import's staged document", synopsis: "import review <ingestion>", roles: "author", person: true,
+	{path: "import review", line: "read a paused import's staged document", synopsis: "import review <ingestion>", roles: "warden", person: true,
 		notes: "only on a terminal, in a pager (space or f forward, b back, q quit) that writes nothing else; then marks from the prompt."},
-	{path: "import mark", line: "mark values as secret", synopsis: "import mark <ingestion> [--no-wait]", roles: "author", person: true,
+	{path: "import mark", line: "mark values as secret", synopsis: "import mark <ingestion> [--no-wait]", roles: "warden", person: true,
 		notes: "marks values as secret by their paths, one per line from the prompt or standard input, never an argument. It waits until the\n" +
 			"import pauses again."},
-	{path: "import continue", line: "continue an import paused for review", synopsis: "import continue <ingestion> [--no-wait]", roles: "author", person: true,
+	{path: "import continue", line: "continue an import paused for review", synopsis: "import continue <ingestion> [--no-wait]", roles: "warden", person: true,
 		notes: "waits until the import pauses again or ends."},
-	{path: "import takeover", line: "take over an import whose lease lapsed", synopsis: "import takeover <ingestion> [--no-wait]", roles: "author", person: true,
+	{path: "import takeover", line: "take over an import whose lease lapsed", synopsis: "import takeover <ingestion> [--no-wait]", roles: "warden", person: true,
 		notes: "waits until the import pauses again or ends."},
-	{path: "import abandon", line: "abandon an import", synopsis: "import abandon <ingestion>", roles: "author", person: true},
+	{path: "import abandon", line: "abandon an import", synopsis: "import abandon <ingestion>", roles: "warden", person: true},
 	{path: "import-base", line: "the stored configuration an import started from"},
 	{path: "import-base document", line: "the stored document of an import base", synopsis: "import-base document <import base revision>",
 		roles: "author", person: true,
@@ -241,12 +242,12 @@ var cmdTable = []cmdEntry{
 			"            [--transport-deadline <d>] [--verification-deadline <d>] [--max-attempts <n>]",
 		notes: machineByNameNote + "\n" +
 			"a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no\n" +
-			"mode, deadline or attempt limit. The plan is not approved and nothing runs until an approver approves, unless a\n" +
+			"mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves, unless a\n" +
 			"standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow."},
-	{path: "plan cancel", line: "cancel a plan", synopsis: "plan cancel <plan> --reason <text>", roles: "publisher (its own plan), approver or recovery-admin",
+	{path: "plan cancel", line: "cancel a plan", synopsis: "plan cancel <plan> --reason <text>", roles: "publisher (its own plan), else warden",
 		notes: "a cancelled plan cannot be committed; a committed plan's operation ends only while no attempt is recorded, and an attempt\n" +
 			"already recorded is not stopped."},
-	{path: "apply", line: "apply a release to the machines you choose", synopsis: "apply <release> (--machine <a,b> | --all) [--diff]", roles: "publisher, then approver", person: true,
+	{path: "apply", line: "apply a release to the machines you choose", synopsis: "apply <release> (--machine <a,b> | --all) [--diff]", roles: "warden", person: true,
 		notes: "makes one apply-config plan for each machine chosen, by name or ID, or --all of the release's machines, prints each machine with\n" +
 			"its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve them? [y/N] and approves\n" +
 			"every plan listed only on y or yes. A plan whose change cannot be read, that is withheld, or that overwrites a drifted configuration is left out. Enter, n and the end of input send no approval\n" +
@@ -254,21 +255,21 @@ var cmdTable = []cmdEntry{
 			"the question leaves the plans to expire at the time each shows. A machine already applied, frozen, in drift, in an operation or with\n" +
 			"another operation's plan waiting is left out with its reason.\n" +
 			"There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations."},
-	{path: "approve", line: "approve a plan", synopsis: "approve <plan>", roles: "approver", person: true,
+	{path: "approve", line: "approve a plan", synopsis: "approve <plan>", roles: "warden", person: true,
 		notes: "prints the plan and the predicted self-approval on standard error, then asks Approve it? [y/N] and sends only on y or yes,\n" +
 			"on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and\n" +
 			"--no-input refuses. An approval starts no operation, so approve does not wait."},
 	{path: "approval", line: "approvals of plans"},
 	{path: "approval show", line: "show an approval", synopsis: "approval show <approval>", roles: "any"},
-	{path: "approval revoke", line: "revoke an approval", synopsis: "approval revoke <approval> --reason <text>", roles: "approver or recovery-admin",
+	{path: "approval revoke", line: "revoke an approval", synopsis: "approval revoke <approval> --reason <text>", roles: "warden",
 		notes: "a revocation ends an uncommitted approval and undoes no commitment; an attempt already recorded is not stopped."},
 	{path: "rule", line: "standing approval rules: what may be approved with no person looking"},
 	{path: "rule list", line: "list the standing approval rules", synopsis: "rule list [--cluster <cluster>] [--state active|expired|revoked|earlier-epoch]",
 		roles: "any",
-		notes: "--cluster is a cluster's name or ID. One page unless --all. Needs API revision 23 or later."},
+		notes: "--cluster is a cluster's name or ID. One page unless --all."},
 	{path: "rule show", line: "show a standing approval rule", synopsis: "rule show <rule>", roles: "any",
-		notes: "<rule> is a rule's ID (rul_...), which rule list prints. Needs API revision 23 or later."},
-	{path: "rule create", line: "write a standing approval rule", roles: "approver", person: true,
+		notes: "<rule> is a rule's ID (rul_...), which rule list prints."},
+	{path: "rule create", line: "write a standing approval rule", roles: "warden", person: true,
 		synopsis: "rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)\n" +
 			"                 (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)\n" +
 			"                 [--release <release>] [--expires-in <d>] --reason <text>",
@@ -278,10 +279,10 @@ var cmdTable = []cmdEntry{
 			"--profile adds no pins. The release is the cluster's newest unless --release. --expires-in is 168h unless given, at most\n" +
 			"720h. Prints the content and what the rule will approve on standard error, then asks Write it? [y/N] and writes only on\n" +
 			"y or yes. There is no --yes, and --no-input refuses. A repeat of an unknown outcome gives everything by identifier, as\n" +
-			"printed. Needs API revision 23 or later; at 23 no rule approves a plan yet."},
-	{path: "rule revoke", line: "revoke a standing approval rule", synopsis: "rule revoke <rule> --reason <text>", roles: "approver", person: true,
+			"printed."},
+	{path: "rule revoke", line: "revoke a standing approval rule", synopsis: "rule revoke <rule> --reason <text>", roles: "warden", person: true,
 		notes: "shows the rule and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or yes. There\n" +
-			"is no --yes, and --no-input refuses. A rule that already has an end is not revoked again. Needs API revision 23 or later."},
+			"is no --yes, and --no-input refuses. A rule that already has an end is not revoked again."},
 
 	{path: "operation", line: "operations: what a plan did"},
 	{path: "operation list", line: "list the operations", synopsis: "operation list [--plan <id>] [--machine <machine>] [--cluster <cluster>] [--state <s>] [--kind <k>]", roles: "any",
@@ -295,33 +296,33 @@ var cmdTable = []cmdEntry{
 
 	{path: "recovery", line: "recovery after a restore"},
 	{path: "recovery status", line: "the epoch, recovery mode, entry and exit, and each scope's next step", synopsis: "recovery status", roles: "any"},
-	{path: "recovery enter", line: "enter recovery", roles: "recovery-admin", person: true, not: "expect-epoch",
+	{path: "recovery enter", line: "enter recovery", roles: "admin", person: true, not: "expect-epoch",
 		synopsis: "recovery enter --restored family=<f>,backup=<id>,taken-at=<time> [--restored ...]\n" +
 			"               --stopped-at <time> --reason <text>",
 		notes: "on a server started for recovery; sent only after a y. A repeat of an unknown outcome takes --idempotency-key\n" +
 			"and --expect-principal, no epoch. Times are RFC 3339."},
-	{path: "recovery exit", line: "leave recovery", synopsis: "recovery exit [--fact name=value]...", roles: "recovery-admin", person: true,
+	{path: "recovery exit", line: "leave recovery", synopsis: "recovery exit [--fact name=value]...", roles: "admin", person: true,
 		notes: "once every scope is released."},
-	{path: "recovery scope-account", line: "account every unaccounted attempt of a machine after a restore", roles: "recovery-admin", person: true,
+	{path: "recovery scope-account", line: "account every unaccounted attempt of a machine after a restore", roles: "admin", person: true,
 		synopsis: "recovery scope-account <machine> --start <observation> --end <observation> [--explanation <text>] [--cluster <cluster>]",
 		notes:    machineByNameNote + "\nshows the window and the risk, and is sent only when y is answered to the question that names the machine."},
-	{path: "recovery account", line: "account one attempt whose response was lost", roles: "recovery-admin", person: true,
+	{path: "recovery account", line: "account one attempt whose response was lost", roles: "admin", person: true,
 		synopsis: "recovery account <operation> <attempt> --start <observation> --end <observation> [--explanation <text>]",
 		notes:    "the same window, risk and question as scope-account."},
 	{path: "recovery takeover", line: "make the serving controller own an operation", synopsis: "recovery takeover <operation> --reason <text>",
-		roles: "recovery-admin", person: true,
+		roles: "admin", person: true,
 		notes: "makes the serving controller the owner of a non-terminal operation; sends nothing to the node. A repeat of an unknown\n" +
 			"outcome also takes --generation as printed."},
 	{path: "recovery resolve", line: "end an unresolved operation that has no attempt", synopsis: "recovery resolve <operation> --reason <text>",
-		roles: "recovery-admin", person: true,
+		roles: "admin", person: true,
 		notes: "ends an unresolved operation with no attempt as cancelled and records no remote outcome. A repeat of an unknown outcome\n" +
 			"sends the same body without the state checks."},
 	{path: "recovery mark", line: "record what the evidence supports for a machine", synopsis: "recovery mark <machine> [--fact name=value]... [--cluster <cluster>]",
-		roles: "recovery-admin", person: true, notes: machineByNameNote + "\nrecords the state the evidence supports: ready, blocked or unresolved."},
+		roles: "admin", person: true, notes: machineByNameNote + "\nrecords the state the evidence supports: ready, blocked or unresolved."},
 	{path: "recovery release", line: "release a ready scope", synopsis: "recovery release <machine> [--fact name=value]... [--cluster <cluster>]",
-		roles: "recovery-admin", person: true, notes: machineByNameNote + "\na release is not an approval."},
+		roles: "admin", person: true, notes: machineByNameNote + "\na release is not an approval."},
 	{path: "identity", line: "identities of people and services"},
-	{path: "identity revoke", line: "revoke an identity", roles: "recovery-admin", person: true,
+	{path: "identity revoke", line: "revoke an identity", roles: "admin", person: true,
 		synopsis: "identity revoke (--identity <id> | --iss <iss> --sub <sub>) --reason <text>",
 		notes:    "permanent; names the identity (or the subject and its issuer), then sends only after a y."},
 }

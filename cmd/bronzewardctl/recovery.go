@@ -259,7 +259,7 @@ func (r *repeatFlags) entryRepeat() (*client.Repeat, error) {
 	return &client.Repeat{Key: r.key.v, Principal: r.principal.v}, nil
 }
 
-// recoveryEnter is T32's entry (POST /recovery/entries, recovery-admin, human only, served by a
+// recoveryEnter is T32's entry (POST /recovery/entries, admin, human only, served by a
 // recovery start only). It states the entry's effects, then sends it only on a y; there is no --yes.
 func (e *env) recoveryEnter(args []string) error {
 	var in apitypes.EntryRequest
@@ -336,7 +336,7 @@ func readRecovery(c *client.Client, epoch bool) (string, error) {
 	return s, err
 }
 
-// recoveryExit is T32's exit (POST /recovery/exits, recovery-admin, human only). The server
+// recoveryExit is T32's exit (POST /recovery/exits, admin, human only). The server
 // refuses it while a scope is not released and names the first one.
 func (e *env) recoveryExit(args []string) error {
 	var facts factsFlag
@@ -388,7 +388,7 @@ func unconfirmable(identity, iss, sub string) string {
 	return ""
 }
 
-// identityCmd is identity revoke, T36 (POST /identity-revocations, recovery-admin, human only).
+// identityCmd is identity revoke, T36 (POST /identity-revocations, admin, human only).
 func (e *env) identityCmd(args []string) error {
 	_, rest, err := e.verb("identity", args, verbsOf("identity")...)
 	if err != nil {

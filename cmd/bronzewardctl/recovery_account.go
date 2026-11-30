@@ -233,7 +233,7 @@ func factsOf(explanation string) *map[string]string {
 	return &map[string]string{"explanation": explanation}
 }
 
-// recoveryScopeAccount is T33's scope accounting (POST /recovery/accountings, recovery-admin,
+// recoveryScopeAccount is T33's scope accounting (POST /recovery/accountings, admin,
 // human only, one scope): it accounts every unaccounted attempt on the machine at once, and is
 // refused on a scope that is not pre-restore unaccounted.
 func (e *env) recoveryScopeAccount(args []string) error {
@@ -345,7 +345,7 @@ func (e *env) recoveryScopeAccount(args []string) error {
 }
 
 // recoveryAccount is T33's accounting of one attempt (POST /operations/{id}/attempts/{attempt}/
-// accountings, recovery-admin, human only). It changes no state: it records that the attempt is
+// accountings, admin, human only). It changes no state: it records that the attempt is
 // accounted for, so the controller or an operator can go on.
 func (e *env) recoveryAccount(args []string) error {
 	var start, end, explanation string

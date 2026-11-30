@@ -59,7 +59,7 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
-const ALL: Role[] = ["author", "publisher", "approver"];
+const ALL: Role[] = ["viewer", "author", "publisher", "warden"];
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
 const shown = async (page: ReactNode, roles: Role[] = ALL) => {
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));

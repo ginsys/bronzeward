@@ -16,7 +16,7 @@ import { SIGN_IN_CHANGED, SIGN_IN_DUE_ASIDE, Writes } from "./write.ts";
 
 // §9.6 texts. The server says only `401`, so the page never names a cause it cannot read.
 export { NOT_ACCEPTED };
-export const REVOKED = "Your access was revoked or is denied by this installation; contact a recovery administrator.";
+export const REVOKED = "Your access was revoked or is denied by this installation; contact an admin.";
 export const SIGNED_OUT = "You are signed out of Bronzeward.";
 export const PRINCIPAL_CHANGED = "The identity provider renewed the sign-in for another account. Sign in again to continue.";
 export const SIGNING_OUT = "Signing out";

@@ -6,9 +6,9 @@ Choose: freeze while you decide; adopt it into a release; or revert to Desired (
 [exit 0]
 
 $ bronzewardctl --context publisher machine freeze mch_… --reason BWSYNTH: decide first
-Frozen. No new commitment or attempt for this machine until an approver unfreezes it.
+Frozen. No new commitment or attempt for this machine until a warden unfreezes it.
 An attempt already recorded is not stopped, and an adoption can still be recorded.
-Recorded by h-publisher at http://127.0.0.1:<port> (publisher): machine mch_…, timeline revision <n>, act act_….
+Recorded by h-publisher at http://127.0.0.1:<port> (author): machine mch_…, timeline revision <n>, act act_….
 [exit 0]
 
 $ bronzewardctl --context human drift show mch_…
@@ -16,7 +16,7 @@ Drift opened by observation obs_… at <local time>, last seen in observation ob
 A configuration read differed from what Bronzeward last verified: Applied rel_….
 Bronzeward cannot show what changed until it is imported for adoption.
 Choose: freeze while you decide; adopt it into a release; or revert to Desired (rel_…).
-Frozen: no new commitment or attempt until an approver unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.
+Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.
 [exit 0]
 
 $ bronzewardctl --context publisher drift revert mch_…
@@ -32,16 +32,16 @@ Evidence
   Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run     not available: no dry run is available for this operation
   Diff        Diff withheld: the change cannot be shown (rel_… (plans, published <local time>) -> rel_… (plans, published <local time>))
-It is not approved and nothing runs until an approver approves: bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_…'
 Revert of drift record <n> to Desired rel_…. The plan expects the drifted digest before dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no reviewer has seen.
-The machine is frozen: the plan cannot commit until an approver approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze 'mch_…' --reason <text>
+The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze 'mch_…' --reason <text>
 [exit 0]
 
 $ bronzewardctl --context approver machine unfreeze mch_… --reason BWSYNTH: decided to revert
 Unfrozen. The freeze no longer stops a commitment or an attempt for this machine.
 Unfreezing approves and commits nothing. An attempt already recorded was not stopped by the freeze, and an adoption could still be recorded.
-Recorded by h-approver at http://127.0.0.1:<port> (approver): machine mch_…, timeline revision <n>, act act_….
+Recorded by h-approver at http://127.0.0.1:<port> (warden): machine mch_…, timeline revision <n>, act act_….
 [exit 0]
 
 $ bronzewardctl --context approver approve pln_…
@@ -102,8 +102,8 @@ Evidence
   Dry run                  not available: no dry run is available for this operation
   Baseline                 import base ibr_…, the node's own bytes
   Release not applied yet  yes: the release's compiled configuration differs from the node's, which the adoption records; a later apply-config plan withholds its diff
-It is not approved and nothing runs until an approver approves: bronzewardctl approve 'pln_…'
-This plan binds drift record <n>. drift adopt never approves: an approver runs bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_…'
+This plan binds drift record <n>. drift adopt never approves: a warden runs bronzewardctl approve 'pln_…'
 Approval leads the controller to record the adoption without sending anything, even while the machine is frozen.
 The adopted base holds each marked value as a reference: a fragment that overrides such a value refuses publication, so stop selecting it.
 [exit 0]

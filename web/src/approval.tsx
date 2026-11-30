@@ -1,5 +1,5 @@
 // Approval and its revocation on the plan page (ginsys/bronzeward#358; decisions B21, B22 and B26 of
-// ginsys/bronzeward#259; journeys §5.6 and the approver role; W7). Before approval the page predicts the
+// ginsys/bronzeward#259; journeys §5.6 and the warden role; W7). Before approval the page predicts the
 // self-approval reasons its reads can show, in W7's words; the returned approval owns the actual
 // reasons. Approval is one press under the sentence that says what it records.
 
@@ -154,7 +154,7 @@ export function ApproveControl({ p, reread }: { p: Plan; reread: () => void }) {
       {over !== undefined && <Status testid="unseen-overwrite">{over}</Status>}
       <form onSubmit={submit} aria-label="Approve plan">
         <p>Pressing Approve records your approval of this plan. {afterApproval(p, releaseName)} Approval is for a human sign-in only.</p>
-        <p><Action label="Approve" needs={["approver"]} submit busy={busy} /></p>
+        <p><Action label="Approve" needs={["warden"]} submit busy={busy} /></p>
       </form>
     </Panel>
   );
@@ -174,7 +174,7 @@ function EarlierEpoch({ approval, children }: { approval: string; children: (ear
   return <>{children(a.kind === "ok" && me.kind === "ok" && a.data.epoch !== me.data.epoch)}</>;
 }
 
-// [Revoke approval] (B22): approver or recovery-admin, for an approved or committed plan's approval.
+// [Revoke approval] (B22): warden or admin, for an approved or committed plan's approval.
 export function RevokeControl({ p, reread }: { p: Plan; reread: () => void }) {
   const writes = useWrites()!;
   const [note, setNote] = useState<string | undefined>();
@@ -203,7 +203,7 @@ export function RevokeControl({ p, reread }: { p: Plan; reread: () => void }) {
     <Panel title="Revoke approval" label="Revocation">
       <form onSubmit={submit} aria-label="Revoke approval">
         <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label="Revoke approval" variant="destructive" needs={["approver", "recovery-admin"]} submit busy={busy} /> <span data-testid="revoke-limit">{REVOKE_LIMIT}</span></p>
+        <p><Action label="Revoke approval" variant="destructive" needs={["warden"]} submit busy={busy} /> <span data-testid="revoke-limit">{REVOKE_LIMIT}</span></p>
         {note !== undefined && <p role="alert" data-testid="revoke-input">{note}</p>}
       </form>
     </Panel>
@@ -257,4 +257,4 @@ function Reason({ machine, approval }: { machine: string; approval: string }) {
   const r = e.data;
   return <Status testid="revocation-reason">{r?.reason === undefined ? "The machine's timeline holds no reason for this revocation." : <RevokedBy principal={r.principal} reason={r.reason} />}</Status>;
 }
-export const RevokedBy = ({ principal, reason }: { principal: string | undefined; reason: string }) => <>Revoked by <Who id={principal} none="an approver" />{`: ${safeWord(reason)}`}</>;
+export const RevokedBy = ({ principal, reason }: { principal: string | undefined; reason: string }) => <>Revoked by <Who id={principal} none="a warden" />{`: ${safeWord(reason)}`}</>;

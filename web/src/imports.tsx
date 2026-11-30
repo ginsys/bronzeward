@@ -695,7 +695,7 @@ export function StartImport({ query }: { query: string }) {
       <Note line={firstSentence(startNote)} parts={[startNote]} />
       {params.refusal !== undefined && <Status testid="start-refused">{params.refusal}</Status>}
       <Panel title={label}>
-        <Form label={label} onSubmit={(d) => void submit(d)} w={w} done={(data) => <><Named id={(data as { ingestion: string }).ingestion} /> started.</>}>
+        <Form label={label} needs={["warden"]} onSubmit={(d) => void submit(d)} w={w} done={(data) => <><Named id={(data as { ingestion: string }).ingestion} /> started.</>}>
           <p>
             <label>Machine:{" "}
               <select name="machine" required value={machine} onChange={(e) => setMachine(e.target.value)}>

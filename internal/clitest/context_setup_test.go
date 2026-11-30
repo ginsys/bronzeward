@@ -81,10 +81,10 @@ func TestContextAddStoresScopesAndNeedsAnAudience(t *testing.T) {
 		"give --server, --issuer, --client-id and --audience by hand instead of --from")
 }
 
-// TestMinimumRevisionIsTheHighestRouteTheCLICalls: the CLI declares the highest revision of any
-// route it calls, 10 (a machine's name), and refuses a server below it with both revisions named
-// before the command's own request (§7 items 1 and 3).
-func TestMinimumRevisionIsTheHighestRouteTheCLICalls(t *testing.T) {
+// TestMinimumRevision: the CLI declares its minimum revision, 25, at which the role values changed
+// in place (persistence-api.md §10.3.4, choice §17.66), and refuses a server below it with both
+// revisions named before the command's own request (§7 items 1 and 3).
+func TestMinimumRevision(t *testing.T) {
 	f := start(t, "viewer")
 	in := newInjector(t, f.base)
 	f.want(f.ctl(nil, "", "context", "add", "inj", "--server", in.URL, "--certificate-authority", in.ca, "--automation-token-file", f.tokenFile), 0)
@@ -95,11 +95,11 @@ func TestMinimumRevisionIsTheHighestRouteTheCLICalls(t *testing.T) {
 			}
 		})
 	}
-	serve(9)
-	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 9", "needs revision 10 or later")
+	serve(24)
+	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 24", "needs revision 25 or later")
 	if slices.Contains(in.requests(), "GET /api/v1/identity") {
 		t.Error("the identity read was sent after the refusal")
 	}
-	serve(10)
+	serve(25)
 	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 0)
 }

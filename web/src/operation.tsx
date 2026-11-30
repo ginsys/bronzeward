@@ -115,8 +115,8 @@ export function Outcome({ o, cause: why }: { o: Operation; cause?: string | unde
     case "unresolved":
       return (
         <Status testid="outcome">
-          Outcome unknown{why === undefined ? "" : ` (${why})`}. A recovery administrator must account for {attempts.length === 0 ? "this operation: no attempt is recorded" : `attempt ${attempts[attempts.length - 1]!.number}`}. No conflicting work on this machine proceeds until then.
-          {" "}<Ref to={recoveryOperationPath(o.id)} id={o.id}>Open in Recovery</Ref> (recovery-admin). This page keeps following the operation.
+          Outcome unknown{why === undefined ? "" : ` (${why})`}. An admin must account for {attempts.length === 0 ? "this operation: no attempt is recorded" : `attempt ${attempts[attempts.length - 1]!.number}`}. No conflicting work on this machine proceeds until then.
+          {" "}<Ref to={recoveryOperationPath(o.id)} id={o.id}>Open in Recovery</Ref> (admin). This page keeps following the operation.
         </Status>
       );
     default: return <Status testid="outcome">In progress: {safeWord(o.state)}.</Status>;

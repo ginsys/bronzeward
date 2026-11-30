@@ -94,7 +94,7 @@ const writes = () => {
   return w;
 };
 
-const mount = (page: ReactNode, roles: Role[] = ["author", "publisher", "approver"]) =>
+const mount = (page: ReactNode, roles: Role[] = ["viewer", "author", "publisher", "warden"]) =>
   act(async () => {
     root.render(h(WritesProvider, { value: writes() }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page))));
   });
@@ -247,25 +247,33 @@ describe("the roles each control needs", () => {
     await shown(["viewer" as Role]);
     const unfreeze = button("Unfreeze") as HTMLButtonElement;
     expect(unfreeze.disabled).toBe(true);
-    expect(unfreeze.parentElement!.textContent).toContain("Needs approver");
+    expect(unfreeze.parentElement!.textContent).toContain("Needs warden");
     for (const label of ["Start adoption", "Plan revert"]) expect((button(label) as HTMLButtonElement).disabled, label).toBe(true);
-    expect(button("Start adoption")!.parentElement!.textContent).toContain("Needs author");
+    expect(button("Start adoption")!.parentElement!.textContent).toContain("Needs warden");
     expect(button("Plan revert")!.parentElement!.textContent).toContain("Needs publisher");
     expect(box.querySelector('a[href^="/ingestions/new"], a[href^="/plans/new"]')).toBeNull();
   });
 
-  test("a publisher can freeze but not unfreeze; an author can adopt but not revert", async () => {
-    await shown(["publisher"]);
+  test("a publisher can freeze and revert but not adopt; an author can freeze but neither revert nor unfreeze; a warden can adopt and unfreeze", async () => {
+    await shown(["viewer", "author", "publisher"]);
     expect((button("Freeze") as HTMLButtonElement).disabled).toBe(false);
     expect(box.querySelector('a[href^="/plans/new"]')).not.toBeNull();
-    expect(button("Start adoption")).toBeDefined();
+    expect((button("Start adoption") as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await shown(["viewer", "author"]);
+    expect((button("Freeze") as HTMLButtonElement).disabled).toBe(false);
+    expect((button("Plan revert") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => root.unmount());
     root = createRoot(box);
     served[`/machines/${MCH}`] = machine({ frozen: true });
-    await shown(["author"]);
+    await shown(["viewer", "author"]);
     expect((button("Unfreeze") as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await shown(["viewer", "author", "publisher", "warden"]);
+    expect((button("Unfreeze") as HTMLButtonElement).disabled).toBe(false);
     expect(box.querySelector('a[href^="/ingestions/new"]')).not.toBeNull();
-    expect(button("Plan revert")).toBeDefined();
   });
 });
 
@@ -287,11 +295,11 @@ describe("freeze and unfreeze", () => {
 
   test("a forced send without the role shows the server's 403 and what the route accepts", async () => {
     served[`/machines/${MCH}`] = machine({ frozen: true });
-    answers = [problem(403, "forbidden", { roles: ["approver"] })];
-    await shown(["author"]);
+    answers = [problem(403, "forbidden", { roles: ["warden"] })];
+    await shown(["viewer", "author"]);
     await submit("Unfreeze", "done deciding");
     expect(sent).toEqual([{ method: "POST", path: `/machines/${MCH}/unfreezes`, body: { reason: "done deciding" } }]);
-    expect(text("unfreeze-answer")).toContain("Needs approver");
+    expect(text("unfreeze-answer")).toContain("Needs warden");
   });
 
   test("a scope's refusal and the process's refusal are worded differently, and only the scope's says it is about one part", async () => {
@@ -324,7 +332,7 @@ describe("freeze and unfreeze", () => {
   });
 
   test("a freeze, an unfreeze and a freeze again in one visit: three writes sent, one answer shown, the newest", async () => {
-    const recorded = (frozen: boolean, act: string) => created({ machine: MCH, revision: 41, frozen, principal: "https://idp.invalid SYNTH-sub-1", role: "approver", reason: "r", act, epoch: EPOCH, at: LAST });
+    const recorded = (frozen: boolean, act: string) => created({ machine: MCH, revision: 41, frozen, principal: "https://idp.invalid SYNTH-sub-1", role: "warden", reason: "r", act, epoch: EPOCH, at: LAST });
     answers = [recorded(true, "act_p2dk2pq3rstuvwxyz234567aaa"), recorded(false, "act_p2dk2pq3rstuvwxyz234567bbb"), recorded(true, "act_p2dk2pq3rstuvwxyz234567ccc")];
     await shown();
     served[`/machines/${MCH}`] = machine({ frozen: true });
@@ -349,7 +357,7 @@ describe("freeze and unfreeze", () => {
 });
 
 describe("a change made by someone else", () => {
-  const recorded = (frozen: boolean) => created({ machine: MCH, revision: 41, frozen, principal: "https://idp.invalid SYNTH-sub-1", role: "approver", reason: "r", act: "act_p2dk2pq3rstuvwxyz234567aaa", epoch: EPOCH, at: LAST });
+  const recorded = (frozen: boolean) => created({ machine: MCH, revision: 41, frozen, principal: "https://idp.invalid SYNTH-sub-1", role: "warden", reason: "r", act: "act_p2dk2pq3rstuvwxyz234567aaa", epoch: EPOCH, at: LAST });
   const input = (form: string) => box.querySelector(`form[aria-label="${form}"] input`) as HTMLInputElement | null;
 
   test("an unfreeze by someone else after this page froze the machine draws a Freeze form that works", async () => {

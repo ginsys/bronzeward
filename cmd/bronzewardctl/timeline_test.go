@@ -27,8 +27,8 @@ func entry(rev int, kind, record string) string {
 func TestMachineTimeline(t *testing.T) {
 	kinds := []string{
 		entry(1, "plan", `{"plan":"pln_a","operation":"apply-config","release":"rel_a","principal":"h-all","role":"publisher"}`),
-		entry(2, "approval", `{"plan":"pln_a","approval":"apr_a","principal":"h-all","role":"approver","selfApproval":{"marked":true,"reasons":["created-plan","published"]},"unseenOverwrite":false}`),
-		entry(3, "approval-revocation", `{"approval":"apr_a","plan":"pln_a","principal":"h-approver","role":"approver","reason":"wrong release"}`),
+		entry(2, "approval", `{"plan":"pln_a","approval":"apr_a","principal":"h-all","role":"warden","selfApproval":{"marked":true,"reasons":["created-plan","published"]},"unseenOverwrite":false}`),
+		entry(3, "approval-revocation", `{"approval":"apr_a","plan":"pln_a","principal":"h-approver","role":"warden","reason":"wrong release"}`),
 		entry(4, "plan-cancellation", `{"plan":"pln_a","principal":"h-all","role":"publisher","reason":"superseded"}`),
 		entry(5, "refusal", `{"transaction":"T6","comparison":"6","plan":"pln_b","operation":"op_b","cause":"the machine's Desired moved","controller":"ctl_b","generation":1}`),
 		entry(6, "commitment", `{"plan":"pln_c","operation":"op_c","approval":"apr_c","observation":"obs_c","controller":"ctl_b","generation":9007199254740993}`),
@@ -48,7 +48,7 @@ func TestMachineTimeline(t *testing.T) {
 		q := r.URL.Query()
 		switch r.URL.Path {
 		case "/api/v1/server":
-			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 			return
 		case "/api/v1/machines/mch_a/timeline":
 		default:
@@ -96,8 +96,8 @@ func TestMachineTimeline(t *testing.T) {
 	}
 	for _, want := range []string{
 		"plan                 plan pln_a, operation apply-config, release rel_a, by h-all (publisher)",
-		"approval             approval apr_a, plan pln_a, by h-all (approver), self-approval: created-plan, published",
-		"approval-revocation  approval apr_a, plan pln_a, by h-approver (approver), reason wrong release",
+		"approval             approval apr_a, plan pln_a, by h-all (warden), self-approval: created-plan, published",
+		"approval-revocation  approval apr_a, plan pln_a, by h-approver (warden), reason wrong release",
 		"plan-cancellation    plan pln_a, by h-all (publisher), reason superseded",
 		"refusal              operation op_b, plan pln_b, comparison 6, cause the machine's Desired moved",
 		"commitment           operation op_c, plan pln_c, approval apr_c, observation obs_c, controller ctl_b, generation 9007199254740993",
@@ -166,7 +166,7 @@ func TestMachineTimelineInterruptedRead(t *testing.T) {
 		q := r.URL.Query()
 		switch r.URL.Path {
 		case "/api/v1/server":
-			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 		case "/api/v1/machines/mch_a/timeline":
 			if q.Get("order") == "newest" {
 				fmt.Fprintf(w, `{"items":[%s],"tail":"t1"}`, entry(1, "plan", `{"plan":"pln_1"}`))
@@ -237,7 +237,7 @@ func TestMachineTimelineFollowWriteError(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/server":
-			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 		case "/api/v1/machines/mch_a/timeline":
 			q := r.URL.Query()
 			seen = append(seen, q.Get("order")+" "+q.Get("cursor"))

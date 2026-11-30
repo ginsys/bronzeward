@@ -56,8 +56,8 @@ func (w Watch) stop() bool {
 // long: the connection is taken as cut and the watch reads the operation (§8.6 item 5).
 var streamIdle = 45 * time.Second
 
-// Terminal reports that no event follows an operation's state. Unresolved is not terminal: a
-// recovery administrator resolves it.
+// Terminal reports that no event follows an operation's state. Unresolved is not terminal: an
+// admin resolves it.
 func Terminal(state string) bool {
 	switch state {
 	case "succeeded", "failed", "completed", "rejected", "cancelled":

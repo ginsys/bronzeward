@@ -51,7 +51,7 @@ func scopeNext(err error, machine string) error {
 	return &client.Blocked{Err: err, More: []string{next}}
 }
 
-// recoveryMark is T35's mark (POST /recovery/scopes/{machine}/marks, recovery-admin, human only).
+// recoveryMark is T35's mark (POST /recovery/scopes/{machine}/marks, admin, human only).
 func (e *env) recoveryMark(args []string) error {
 	var facts factsFlag
 	var rf repeatFlags
@@ -102,7 +102,7 @@ func (e *env) recoveryMark(args []string) error {
 	return scopeNext(err, machine)
 }
 
-// recoveryRelease is T35's release (POST /recovery/scopes/{machine}/releases, recovery-admin, human
+// recoveryRelease is T35's release (POST /recovery/scopes/{machine}/releases, admin, human
 // only). It is not an approval and sends nothing.
 func (e *env) recoveryRelease(args []string) error {
 	var facts factsFlag

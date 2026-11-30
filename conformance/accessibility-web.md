@@ -140,7 +140,7 @@ wording and the results of the recorded run; they are re-recorded when the brows
 
 Not run here: the screen-reader half of T8, owed by [#447](https://github.com/ginsys/bronzeward/issues/447)
 (see the table below), and the keyboard path of the refusal cases (a forced submit by a user without
-`approver`, the 409 and 412 answers), which the same file checks by pointer and by the server's answer.
+`warden`, the 409 and 412 answers), which the same file checks by pointer and by the server's answer.
 
 ### Apply page (ginsys/bronzeward#1096)
 

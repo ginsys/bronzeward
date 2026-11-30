@@ -17,7 +17,7 @@ import (
 // These are #258's approval commands (ginsys/bronzeward#353): approve (decision T21), approval
 // show, and approval revoke (T22).
 
-// approve approves a plan (T21; POST /plans/{id}/approvals, approver, human only, normal start
+// approve approves a plan (T21; POST /plans/{id}/approvals, warden, human only, normal start
 // only). The plan display, the self-approval prediction and, for a revert, the overwrite line go to
 // standard error with the confirmation prompt; standard output holds only the approval. Only the
 // y or yes at the question sends it; there is no --yes. The display and the prediction are one epoch
@@ -297,8 +297,8 @@ func (e *env) approvedBy(a *apitypes.ApprovalBody) string {
 	return "nobody the answer names"
 }
 
-// approvalRevoke records an approval's revocation (T22; POST /approvals/{id}/revocations, approver or
-// recovery-admin). The reason is not protected, so it is a flag; 1 to 1024 bytes (ReasonInput). The
+// approvalRevoke records an approval's revocation (T22; POST /approvals/{id}/revocations, warden or
+// admin). The reason is not protected, so it is a flag; 1 to 1024 bytes (ReasonInput). The
 // plan is read after the answer, which does not say what the revocation ended.
 func (e *env) approvalRevoke(args []string) error {
 	var reason given

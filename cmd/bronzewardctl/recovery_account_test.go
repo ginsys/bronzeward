@@ -43,11 +43,11 @@ func accAnswers(post string) map[string]string {
 	return a
 }
 
-const accScopeAnswer = `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","decidedBy":"prn_BWSYNTH","epoch":"ep_BWSYNTH-1","role":"recovery-admin",` +
+const accScopeAnswer = `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","decidedBy":"prn_BWSYNTH","epoch":"ep_BWSYNTH-1","role":"admin",` +
 	`"scopes":[{"machine":"mch_a","state":"blocked","revision":9,"start":"obs_s","end":"obs_e","attempts":["att_1"]}]}`
 
 const accAttemptAnswer = `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","attempt":"att_1","decidedBy":"prn_BWSYNTH","end":"obs_e","epoch":"ep_BWSYNTH-1",` +
-	`"operation":"op_1","revision":4,"role":"recovery-admin","start":"obs_s"}`
+	`"operation":"op_1","revision":4,"role":"admin","start":"obs_s"}`
 
 func conflict(detail string) string {
 	return `409 {"type":"urn:bronzeward:problem:conflict","title":"conflict","status":409,"detail":"` + detail + `","instance":"req_BWSYNTH"}`
@@ -275,7 +275,7 @@ func TestAccountEpochChange(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			resetPosted()
-			setServerFacts(t, 10, map[string]string{c.moves: "ep_BWSYNTH-2"})
+			setServerFacts(t, 25, map[string]string{c.moves: "ep_BWSYNTH-2"})
 			recoveryRefreshEpoch = c.refresh
 			seen := recoveryServer(t, accAnswers(c.post), c.post)
 			code, out, errb := account(t, "y\n", c.args...)
@@ -306,7 +306,7 @@ func TestAccountPreflightEpochBack(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			resetPosted()
-			setServerFacts(t, 10, map[string]string{"/api/v1/identity": "ep_BWSYNTH-2"})
+			setServerFacts(t, 25, map[string]string{"/api/v1/identity": "ep_BWSYNTH-2"})
 			recoveryRefreshEpoch = "ep_BWSYNTH-1"
 			seen := recoveryServer(t, accAnswers(c.post), c.post)
 			code, out, errb := account(t, "y\n", c.args...)

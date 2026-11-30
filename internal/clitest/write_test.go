@@ -475,7 +475,8 @@ func TestWarnedBeforeAnswer(t *testing.T) {
 
 // TestWrites runs the four inventory writes through the CLI: success, the refusal of an automation token
 // without the inventory permission (no human-only warning: ginsys/bronzeward#1223 part B), the success of
-// one with it, and the roles a human without author is shown.
+// one with it, and the roles a human below warden is shown, an author among them (persistence-api.md
+// §10.3.4).
 func TestWrites(t *testing.T) {
 	f := start(t, "viewer,author")
 	s := f.seed()
@@ -496,20 +497,20 @@ func TestWrites(t *testing.T) {
 	for route, args := range routes {
 		in.set(nil, nil)
 		r := ctl(append([]string{"--context", "lab"}, args...)...)
-		f.want(r, 1, "403", "(forbidden)", "Needs one of the roles [author", "This credential lacks the permission inventory this route needs.")
+		f.want(r, 1, "403", "(forbidden)", "Needs one of the roles [author publisher].", "This credential lacks the permission inventory this route needs.")
 		if strings.Contains(r.err, "person signed in") || r.out != "" {
 			t.Errorf("%s: a refusal for a missing permission warns of a person, or standard output holds %q:\n%s", route, r.out, r.err)
 		}
 		if seen := in.requests(); !slices.Contains(seen, route) {
 			t.Errorf("%s was not sent: %v", route, seen)
 		}
-		f.store(f.humanFile(), f.mint("h-viewer", ""), "")
-		f.want(ctl(append([]string{"--context", "human"}, args...)...), 1, "403", "Needs one of the roles [author", "You are signed in as h-viewer.")
+		f.store(f.humanFile(), f.mint("h-author", ""), "")
+		f.want(ctl(append([]string{"--context", "human"}, args...)...), 1, "403", "Needs one of the roles [warden admin].", "You are signed in as h-author.")
 	}
 	if n := f.actCount(); n != before {
 		t.Errorf("%d acts recorded by refused writes", n-before)
 	}
-	// An automation token that holds the permission beside author is admitted, as a person with author is:
+	// An automation token that holds the permission beside author is admitted, as a person who is warden is:
 	// the rename the token without it was refused is recorded, one act, and the CLI warned of no person.
 	invToken := tokenPattern.FindString(f.server("token", "issue", "-config", f.srv.cfg, "-name", "ci-inventory", "-roles", "author",
 		"-permissions", "inventory", "-responsible", "h-all", "-operator", "h-operator"))

@@ -157,12 +157,12 @@ export async function api(at: string, human: string, method: string, path: strin
   return { status: r.status, etag: r.headers.get("ETag") ?? "", body: (await r.json().catch(() => undefined)) as Record<string, unknown> | undefined };
 }
 
-// A synthetic cluster and one machine on it, made as h-author; returns the machine's id.
+// A synthetic cluster and one machine on it, made as h-importer (a warden); returns the machine's id.
 export async function syntheticMachine(at: string): Promise<string> {
   const name = `synthetic-${hex()}`;
-  const c = await api(at, "h-author", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
+  const c = await api(at, "h-importer", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
   expect(c.status).toBe(201);
-  const m = await api(at, "h-author", "POST", "/machines", { cluster: c.body!["id"], talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: `192.0.2.${1 + (randomBytes(1)[0]! % 254)}` });
+  const m = await api(at, "h-importer", "POST", "/machines", { cluster: c.body!["id"], talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: `192.0.2.${1 + (randomBytes(1)[0]! % 254)}` });
   expect(m.status).toBe(201);
   return m.body!["id"] as string;
 }

@@ -395,12 +395,12 @@ describe("the act a position calls for", () => {
 
 describe("the page: the sentence, and the roles", () => {
   const noReads: Reads = { client: { read: () => new Promise(() => {}) }, settle: () => true, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null };
-  const page = (roles: readonly ("author" | "publisher" | "approver")[]) =>
+  const page = (roles: readonly ("viewer" | "author" | "publisher" | "warden")[]) =>
     renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: noReads }, h(Handover, { draft: "drf_1", machines: [A], etag: () => SHOWN, seeChange: () => undefined, written: () => {} })))));
   const button = (markup: string) => /<button[^>]*>Adopt these machines<\/button>/.exec(markup)![0];
 
-  test("with all three roles the button is on and the sentence says what the press does in order, and that nothing is sent to a machine", () => {
-    const markup = page(["author", "publisher", "approver"]);
+  test("for a warden the button is on and the sentence says what the press does in order, and that nothing is sent to a machine", () => {
+    const markup = page(["viewer", "author", "publisher", "warden"]);
     expect(button(markup)).not.toContain("disabled");
     expect(markup).toContain(HANDOVER_SENTENCE);
     expect(HANDOVER_SENTENCE).toMatch(/publishes the draft, then creates an adopt plan for each machine and approves each plan as you/);
@@ -409,11 +409,11 @@ describe("the page: the sentence, and the roles", () => {
     expect(HANDOVER_SENTENCE).not.toMatch(/read|reviewed/);
   });
 
-  test("a missing role turns the button off and names the role and the separate steps", () => {
-    expect(missingRoles(["publisher", "approver"])).toEqual(["author"]);
-    expect(missingRoles(["author", "approver"])).toEqual(["publisher"]);
-    // Publisher and approver without author: the button is off and the separate steps are shown.
-    for (const roles of [["publisher", "approver"], ["author", "approver"], ["author", "publisher"], ["publisher"], ["approver"], ["author"]] as const) {
+  test("below warden the button is off and names the role and the separate steps", () => {
+    // Handover needs only warden: the roles below it come with it.
+    expect(missingRoles(["warden"])).toEqual([]);
+    expect(missingRoles(["viewer", "author", "publisher"])).toEqual(["warden"]);
+    for (const roles of [["viewer"], ["viewer", "author"], ["viewer", "author", "publisher"]] as const) {
       const markup = page(roles);
       expect(button(markup), roles.join()).toContain("disabled");
       expect(markup).toContain(MISSING(missingRoles(roles)).replace(/'/g, "&#x27;"));

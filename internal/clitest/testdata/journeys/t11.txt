@@ -27,7 +27,7 @@ Record accounting for machine mch_… (cluster lab-a)? [y/N]:
 Recorded. Scope mch_… is now blocked until it is marked.
 Attempts accounted: none.
 Settle floor 30s, counted from <time>.
-Recorded by h-recovery at http://127.0.0.1:<port> (recovery-admin): act act_….
+Recorded by h-recovery at http://127.0.0.1:<port> (admin): act act_….
 Next: recovery mark 'mch_…'.
 [exit 0]
 

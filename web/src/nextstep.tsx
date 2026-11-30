@@ -84,7 +84,7 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
       return { text: `An operation is changing this machine (${p.operation == null ? "in flight" : safeWord(p.operation.state)}). Next: wait for it to end.`, links: op };
     case "operation-unresolved":
       return {
-        text: "An operation on this machine is unresolved: its outcome is not yet established. The controller keeps examining it and may settle it or classify it safe to retry on its own. This page offers no retry action; a recovery admin decides only an operation that stays unresolved.",
+        text: "An operation on this machine is unresolved: its outcome is not yet established. The controller keeps examining it and may settle it or classify it safe to retry on its own. This page offers no retry action; an admin decides only an operation that stays unresolved.",
         links: op,
       };
     case "drift-open":

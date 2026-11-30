@@ -59,7 +59,8 @@ let reads: Reads;
 const settle = async () => {
   for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 };
-const mount = async (roles: Role[] = ["approver"], mode: StartMode = "normal") => {
+const WARDEN: Role[] = ["viewer", "author", "publisher", "warden"];
+const mount = async (roles: Role[] = WARDEN, mode: StartMode = "normal") => {
   await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode } }, h(ReadsProvider, { value: reads }, h(RuleNew, { id: CL }))))));
   await settle();
 };
@@ -371,22 +372,22 @@ describe("the choices and the press", () => {
     expect(writes.open[0]!.spec.body).toMatchObject({ reason: "NTP and labels" });
   });
 
-  test("without approver the press is disabled with the reason", async () => {
+  test("without warden the press is disabled with the reason", async () => {
     await mount(["viewer"]);
     await ready();
     expect(button("Write rule").disabled).toBe(true);
-    expect(box.textContent).toContain("Needs approver");
+    expect(box.textContent).toContain("Needs warden");
   });
 
   test("a server started for recovery keeps the press off with its sentence", async () => {
-    await mount(["approver"], "recovery");
+    await mount(WARDEN, "recovery");
     await ready();
     expect(button("Write rule").disabled).toBe(true);
     expect(off()).toBe("This server was started for recovery: no rule can be written until it is restarted normally.");
   });
 
   test.each([
-    [403, "forbidden", { roles: ["approver"] }, "Needs approver."],
+    [403, "forbidden", { roles: ["warden"] }, "Needs warden."],
     [403, "forbidden", { humanOnly: true }, "This action needs a person signed in"],
     [404, "not-found", {}, "No such cluster, or no such rule."],
     [422, "validation-failed", { detail: `machine ${W2} is not of the cluster` }, "Not written."],

@@ -140,7 +140,7 @@ describe("the recovery page of one operation (#365)", () => {
     await absent(async () => (await posts("takeovers")).length > 0, "a take over sent with no reason");
   });
 
-  it("a signed-in operator without recovery-admin sees both controls off with the reason, and the page note says who can act", async function () {
+  it("a signed-in operator without admin sees both controls off with the reason, and the page note says who can act", async function () {
     this.timeout(120_000);
     await start("seed=noattempt");
     await open("h-viewer");
@@ -150,8 +150,8 @@ describe("the recovery page of one operation (#365)", () => {
     expect(await $('form[aria-label="Resolve as cancelled"] button').isEnabled()).toBe(false);
     // The whole note, the role sentence included, is behind "What is this page?" (ginsys/bronzeward#1268): open it first.
     await $("details.about > summary").click();
-    await expect($('[data-testid="page-note"]')).toHaveText(expect.stringContaining("recovery-admin"));
-    expect(await $("main").getText()).toContain("Needs recovery-admin");
+    await expect($('[data-testid="page-note"]')).toHaveText(expect.stringContaining("You do not have the admin role"));
+    expect(await $("main").getText()).toContain("Needs admin");
     await absent(async () => (await posts("takeovers")).length + (await posts("resolutions")).length > 0, "a write by a role that cannot decide");
   });
 

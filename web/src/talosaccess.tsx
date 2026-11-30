@@ -1,5 +1,5 @@
 // The Talos access sign on the cluster page (ginsys/bronzeward#856): whether Bronzeward holds the
-// cluster's Talos CA key, from GET /clusters/{id}/talos-access, for an author only. It says "held"
+// cluster's Talos CA key, from GET /clusters/{id}/talos-access, for a warden only. It says "held"
 // and never "working": a held key is one a node accepted when it was supplied, and a later CA
 // replacement can make it stale. The words are for a person: no status token, no path, no policy.
 
@@ -52,14 +52,14 @@ export function TalosAccessView({ load }: { load: Load<TalosAccess> }) {
   return <div data-testid="talos-access">{words.map((w) => <p key={w}><Words text={w} /></p>)}</div>;
 }
 
-// The read runs only where this component is mounted, and it is mounted only for an author: a hook
+// The read runs only where this component is mounted, and it is mounted only for a warden: a hook
 // cannot be conditional, so the gate is the parent's.
 function TalosAccessRead({ cluster }: { cluster: string }) {
   return <TalosAccessView load={useItem<TalosAccess>(`/clusters/${encodeURIComponent(cluster)}/talos-access`)} />;
 }
 
-// The sign for a cluster: nothing, and no request, unless the roles hold author. The server's refusal
-// stays authoritative; this only keeps the page from asking what it will be refused.
+// The sign for a cluster: nothing, and no request, unless the roles hold warden, a person's floor for the read. The
+// server's refusal stays authoritative; this only keeps the page from asking what it will be refused.
 export function TalosAccessSign({ cluster }: { cluster: string }) {
-  return useRoles().includes("author") ? <TalosAccessRead cluster={cluster} /> : null;
+  return useRoles().includes("warden") ? <TalosAccessRead cluster={cluster} /> : null;
 }

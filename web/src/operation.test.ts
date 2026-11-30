@@ -315,7 +315,7 @@ describe("the outcome lines", () => {
     ["failed", { state: "failed", error: { outcome: "failed", cause: "verification-timeout", observation: "obs_a", attempts: 2 } }, /^Failed: verification-timeout \(2 attempts\)\.$/],
     ["rejected", { state: "rejected", error: { outcome: "rejected", cause: "invalid-config", attempts: 1 } }, /^Rejected: the node refused every attempt as invalid \(invalid-config\), 1 attempt\.$/],
     ["cancelled", { state: "cancelled" }, /^Cancelled\.$/],
-    ["unresolved", { state: "unresolved", attempts: [{ number: 1 } as components["schemas"]["AttemptBody"]] }, /^Outcome unknown\. A recovery administrator must account for attempt 1\. No conflicting work on this machine proceeds until then\. Open in Recovery \(recovery-admin\)\. This page keeps following the operation\.$/],
+    ["unresolved", { state: "unresolved", attempts: [{ number: 1 } as components["schemas"]["AttemptBody"]] }, /^Outcome unknown\. An admin must account for attempt 1\. No conflicting work on this machine proceeds until then\. Open in Recovery \(admin\)\. This page keeps following the operation\.$/],
     ["running", { state: "sending" }, /^In progress: sending\.$/],
   ];
   for (const [name, o, line] of states) {
@@ -347,13 +347,13 @@ describe("the outcome lines", () => {
   });
 
   test("an unresolved operation names the cause of the change into it when an event gave one", () => {
-    expect(text(h(Outcome, { o: op({ state: "unresolved" }), cause: "takeover" }))).toMatch(/^Outcome unknown \(takeover\)\. A recovery administrator must account for /);
-    expect(text(h(Outcome, { o: op({ state: "unresolved" }) }))).toMatch(/^Outcome unknown\. A recovery administrator/);
+    expect(text(h(Outcome, { o: op({ state: "unresolved" }), cause: "takeover" }))).toMatch(/^Outcome unknown \(takeover\)\. An admin must account for /);
+    expect(text(h(Outcome, { o: op({ state: "unresolved" }) }))).toMatch(/^Outcome unknown\. An admin/);
   });
 
   test("an unresolved operation with no attempt does not name one", () => {
     const flat = text(h(Outcome, { o: op({ state: "unresolved", attempts: [] }) }));
-    expect(flat).toContain("A recovery administrator must account for this operation: no attempt is recorded.");
+    expect(flat).toContain("An admin must account for this operation: no attempt is recorded.");
     expect(flat).not.toMatch(/attempt \./);
   });
 

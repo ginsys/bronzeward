@@ -34,7 +34,7 @@ const LIST = `/approval-rules?cluster=${CL}`;
 
 const rule = (more: Record<string, unknown> = {}) => ({
   id: RUL, cluster: CL, operation: "apply-config", content: [PRF, FRG], allWorkers: false, machines: [M1, M2], expiresAt: "2026-12-07T00:12:00Z",
-  reason: "NTP and labels, this week", author: BEN, role: "approver", epoch: "ep_synthetic", at: "2026-11-30T00:12:00Z", act: id("act", "t"), state: "active", end: null, ...more,
+  reason: "NTP and labels, this week", author: BEN, role: "warden", epoch: "ep_synthetic", at: "2026-11-30T00:12:00Z", act: id("act", "t"), state: "active", end: null, ...more,
 });
 const ended = (cause: string, more: Record<string, unknown> = {}) => ({ cause, at: "2026-11-29T09:00:00Z", revokedBy: null, role: null, reason: null, act: null, ...more });
 const person = (pid: string, display: string) => ({ id: pid, kind: "human", display, subject: "s", issuer: "https://idp.example.test", service: null });
@@ -80,7 +80,8 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
 };
 let held: Reads;
-const mount = async (n: ReactNode, roles: Role[] = ["approver"], mode: "normal" | "recovery" = "normal") => {
+const WARDEN: Role[] = ["viewer", "author", "publisher", "warden"];
+const mount = async (n: ReactNode, roles: Role[] = WARDEN, mode: "normal" | "recovery" = "normal") => {
   held ??= reads();
   await act(async () => root.render(frame(n, roles, held, mode)));
   await settle();
@@ -180,7 +181,7 @@ describe("a cluster's rule list", () => {
   test("each state is shown with its end", async () => {
     const many = [
       rule({ id: id("rul", "e"), state: "expired", operation: "adopt", allWorkers: true, machines: null, expiresAt: "2026-11-20T17:30:00Z" }),
-      rule({ id: id("rul", "f"), state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "approver", reason: "done with it" }) }),
+      rule({ id: id("rul", "f"), state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "warden", reason: "done with it" }) }),
       rule({ id: id("rul", "g"), state: "revoked", end: ended("author-role-lost") }),
       rule({ id: id("rul", "h"), state: "revoked" }),
       rule({ id: id("rul", "i"), state: "earlier-epoch" }),
@@ -192,8 +193,8 @@ describe("a cluster's rule list", () => {
     expect(got[0]![1]).toBe("Adopt a machine");
     expect(got[0]![2]).toBe("every worker");
     expect(got[0]![6]).toMatch(/^expired .*20 Nov 2026/);
-    expect(got[1]![6]).toMatch(/^by Anna Example \(approver\), .*29 Nov 2026.*: done with it$/);
-    expect(got[2]![6]).toMatch(/^its author no longer holds approver, .*29 Nov 2026/);
+    expect(got[1]![6]).toMatch(/^by Anna Example \(warden\), .*29 Nov 2026.*: done with it$/);
+    expect(got[2]![6]).toMatch(/^its author no longer holds warden, .*29 Nov 2026/);
     expect(got[3]![6]).toBe("its author's access was revoked or is denied");
     expect(got[4]![6]).toBe("written before the recovery; write a new rule");
   });
@@ -293,24 +294,24 @@ describe("a cluster's rule list", () => {
     expect(box.querySelector("table")).toBeNull();
   });
 
-  test("it offers Write a rule, in the header and where the list is empty, to an approver", async () => {
+  test("it offers Write a rule, in the header and where the list is empty, to a warden", async () => {
     served[LIST] = { items: [] };
     await list();
     const links = [...box.querySelectorAll("a")].filter((a) => a.textContent === "Write a rule");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([`/clusters/${CL}/rules/new`, `/clusters/${CL}/rules/new`]);
   });
 
-  test("without approver, and on a server started for recovery, Write a rule is disabled with the reason", async () => {
+  test("without warden, and on a server started for recovery, Write a rule is disabled with the reason", async () => {
     await mount(h(RuleList, { id: CL, query: "", go: () => {} }), ["viewer"]);
     expect(button("Write a rule")!.disabled).toBe(true);
-    expect(box.textContent).toContain("Needs approver");
-    await mount(h(RuleList, { id: CL, query: "", go: () => {} }), ["approver"], "recovery");
+    expect(box.textContent).toContain("Needs warden");
+    await mount(h(RuleList, { id: CL, query: "", go: () => {} }), WARDEN, "recovery");
     expect(button("Write a rule")!.disabled).toBe(true);
     expect(box.textContent).toContain("This server was started for recovery: no rule can be written until it is restarted normally.");
   });
 
   test("a server started for recovery keeps Revoke rule on", async () => {
-    await mount(h(RuleItem, { id: RUL }), ["approver"], "recovery");
+    await mount(h(RuleItem, { id: RUL }), WARDEN, "recovery");
     expect(button("Revoke rule")!.disabled).toBe(false);
   });
 
@@ -332,7 +333,7 @@ describe("one rule's page", () => {
     expect(field("Machines")).toBe("worker-1, 192.0.2.12");
     expect(field("Expires")).toMatch(/7 Dec 2026/);
     expect(field("Reason")).toBe("NTP and labels, this week");
-    expect(field("Author")).toBe("Ben Okafor (approver)");
+    expect(field("Author")).toBe("Ben Okafor (warden)");
     expect(field("Written")).toMatch(/30 Nov 2026/);
     expect(field("Epoch")).toBe("ep_synthetic");
     expect(field("End")).toBe("none");
@@ -360,7 +361,7 @@ describe("one rule's page", () => {
 
   test("a recorded revocation's identifiers are with the other identifiers", async () => {
     const act2 = id("act", "u");
-    served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "approver", reason: "done", act: act2 }) });
+    served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "warden", reason: "done", act: act2 }) });
     await item();
     const more = box.querySelector("details.identifiers")!;
     const value = (label: string) => [...more.querySelectorAll("dt")].find((d) => d.textContent === label)?.nextElementSibling?.textContent;
@@ -387,25 +388,25 @@ describe("one rule's page", () => {
   test("with an end recorded, End says it and nothing is offered", async () => {
     served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("author-role-lost") });
     await item();
-    expect(field("End")).toMatch(/^its author no longer holds approver, /);
+    expect(field("End")).toMatch(/^its author no longer holds warden, /);
     expect(button("Revoke rule")).toBeUndefined();
     expect(box.querySelector("form")).toBeNull();
   });
 
-  test("a person without approver sees Revoke rule disabled, with the reason", async () => {
+  test("a person without warden sees Revoke rule disabled, with the reason", async () => {
     await item(["viewer"]);
     expect(button("Revoke rule")!.disabled).toBe(true);
-    expect(box.textContent).toContain("Needs approver");
+    expect(box.textContent).toContain("Needs warden");
   });
 
   test("one press sends the reason alone, says what was recorded and reads the rule again", async () => {
-    answers.push(json(201, { rule: RUL, revokedBy: ANNA, role: "approver", reason: "done", act: id("act", "u"), epoch: "e1", at: "2026-11-30T08:00:00Z" }));
+    answers.push(json(201, { rule: RUL, revokedBy: ANNA, role: "warden", reason: "done", act: id("act", "u"), epoch: "e1", at: "2026-11-30T08:00:00Z" }));
     await item();
-    served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "approver", reason: "done" }) });
+    served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "warden", reason: "done" }) });
     await revoke("done");
     expect(sent).toEqual([{ method: "POST", path: `/approval-rules/${RUL}/revocations`, body: { reason: "done" } }]);
-    expect(box.querySelector('[data-testid="write-result"]')!.textContent).toContain("Revocation recorded by Anna Example (approver).");
-    expect(field("End")).toMatch(/^by Anna Example \(approver\)/);
+    expect(box.querySelector('[data-testid="write-result"]')!.textContent).toContain("Revocation recorded by Anna Example (warden).");
+    expect(field("End")).toMatch(/^by Anna Example \(warden\)/);
     expect(button("Revoke rule")).toBeUndefined();
   });
 
@@ -424,7 +425,7 @@ describe("one rule's page", () => {
     served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("author-role-lost") });
     await revoke("done");
     expect(box.querySelector('[data-testid="revoke-ended"]')!.textContent).toBe(RULE_ENDED);
-    expect(field("End")).toMatch(/^its author no longer holds approver, /);
+    expect(field("End")).toMatch(/^its author no longer holds warden, /);
   });
 
   test("a 409 that names a request is the write layer's own, not an ended rule", async () => {
@@ -436,7 +437,7 @@ describe("one rule's page", () => {
   });
 
   test.each([
-    [403, "forbidden", { roles: ["approver"] }, "Needs approver."],
+    [403, "forbidden", { roles: ["warden"] }, "Needs warden."],
     [403, "forbidden", { humanOnly: true }, "This action needs a person signed in"],
     [404, "not-found", {}, "No such cluster, or no such rule."],
     [422, "validation-failed", { detail: "reason is blank" }, "Not written."],

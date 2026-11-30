@@ -39,7 +39,7 @@ const reading = (res: ReadResult<unknown>, epoch: string | undefined = "e1") => 
   };
 };
 const page = (query: string) =>
-  renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } },
+  renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } },
     h(ReadsProvider, { value: noReads }, h(StartImport, { query })))));
 
 afterEach(() => {

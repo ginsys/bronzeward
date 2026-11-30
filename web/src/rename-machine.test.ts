@@ -42,7 +42,7 @@ const reads = { client: { read: async (path: string) => (path in served ? { kind
 const mount = async (machine: never) => {
   if (writes === undefined) writes = made();
   await act(async () => {
-    root.render(h(WritesProvider, { value: writes! }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(RenameMachine, { machine, onChanged })))));
+    root.render(h(WritesProvider, { value: writes! }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(RenameMachine, { machine, onChanged })))));
   });
 };
 const made = () => {

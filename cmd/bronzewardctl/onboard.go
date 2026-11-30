@@ -268,8 +268,8 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	}); err != nil {
 		return err
 	}
-	if id.Kind != "human" || !slices.Contains(id.Roles, apitypes.IdentityBodyRoles("author")) {
-		return errors.New("cluster onboard needs an author signed in as a person: it records a cluster, machines and imports. Nothing was sent")
+	if id.Kind != "human" || !slices.Contains(id.Roles, apitypes.IdentityBodyRolesWarden) {
+		return errors.New("cluster onboard needs a warden signed in as a person: it records a cluster, machines and imports. Nothing was sent")
 	}
 	if e.runEpoch == nil {
 		return errors.New("cluster onboard needs the installation's epoch to send its writes under, and the server showed none. Nothing was sent")

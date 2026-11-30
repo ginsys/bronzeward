@@ -24,11 +24,11 @@ describe("the connect page's member table shows a server word only when it is sa
 
 describe("the header's role list shows each role only when it is safe text", () => {
   test("safe roles read as received, none reads none", () => {
-    expect(rolesLine(["author", "approver"])).toBe("Roles: author, approver");
+    expect(rolesLine(["viewer", "author", "publisher", "warden"])).toBe("Roles: viewer, author, publisher, warden");
     expect(rolesLine([])).toBe("Roles: none");
   });
 
   test.each([["a bidirectional control", BAD], ["301 code points", LONG]])("a role with %s is not shown, and the others keep their names", (_what, word) => {
-    expect(rolesLine([word, "approver"])).toBe("Roles: (not shown), approver");
+    expect(rolesLine([word, "warden"])).toBe("Roles: (not shown), warden");
   });
 });

@@ -51,7 +51,7 @@ func TestContextsTokensAndOutput(t *testing.T) {
 		t.Errorf("GET /identity %v; -o json %v; -o yaml %v", direct, viaJSON, viaYAML)
 	}
 	f.want(f.ctl(nil, "", "whoami", "-o", "wide"), 2, "give table, json or yaml")
-	f.want(f.ctl(nil, "", "version"), 0, "needs API revision 10 or later", "API revision 24, start mode normal")
+	f.want(f.ctl(nil, "", "version"), 0, "needs API revision 25 or later", "API revision 25, start mode normal")
 
 	// Selection: --context, then BRONZEWARD_CONTEXT, then the current context.
 	other := []string{"BRONZEWARD_TOKEN_FILE=" + f.tokenFile}
@@ -364,7 +364,7 @@ func TestRequestCore(t *testing.T) {
 			rewrite(r, `"startMode":"normal"`, `"startMode":"recovery"`)
 		}
 	})
-	f.want(f.ctl(nil, "", "version"), 1, "needs revision 10 or later", "(start mode: recovery)")
+	f.want(f.ctl(nil, "", "version"), 1, "needs revision 25 or later", "(start mode: recovery)")
 	in.set(nil, nil)
 	f.want(f.ctl(nil, "", "version"), 0, "start mode normal")
 
@@ -403,8 +403,8 @@ func TestRequestCore(t *testing.T) {
 	}, nil)
 	f.want(f.ctl(nil, "", "whoami"), 1, "418 Injected refusal (BWSYNTH-unknown): an unknown code (instance req_injected)")
 	// Both hints of a forbidden read are shown.
-	in.set(refuse("/identity", http.StatusForbidden, "forbidden", `,"humanOnly":true,"roles":["approver"]`), nil)
-	f.want(f.ctl(nil, "", "whoami"), 1, "This needs a person signed in", "Needs one of the roles [approver]")
+	in.set(refuse("/identity", http.StatusForbidden, "forbidden", `,"humanOnly":true,"roles":["warden","admin"]`), nil)
+	f.want(f.ctl(nil, "", "whoami"), 1, "This needs a person signed in", "Needs one of the roles [warden admin]")
 	if after := f.acts(); after != before {
 		t.Errorf("acts changed around the read commands:\nbefore %s\nafter  %s", before, after)
 	}

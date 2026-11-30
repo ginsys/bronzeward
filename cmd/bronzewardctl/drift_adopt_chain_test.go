@@ -25,7 +25,7 @@ type adoptChain struct {
 	read, moved bool
 	// machines, when set, is the GET /machines answer, for a machine given by name.
 	machines string
-	// identity, when set, is the GET /identity answer instead of a person who is author and publisher.
+	// identity, when set, is the GET /identity answer instead of a person who is a warden.
 	identity string
 	// identityEpoch, when set, is the epoch of the GET /identity answer, so a client whose context
 	// keeps another epoch has something to save after that read.
@@ -114,7 +114,7 @@ func (f *adoptChain) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, f.identity)
 			return
 		}
-		fmt.Fprint(w, `{"kind":"human","principal":"h_BWSYNTH","roles":["author","publisher"]}`)
+		fmt.Fprint(w, `{"kind":"human","principal":"h_BWSYNTH","roles":["viewer","author","publisher","warden"]}`)
 	case path == "/machines" && f.machines != "":
 		w.Header().Set("Bronzeward-Epoch", "ep_BWSYNTH-1")
 		fmt.Fprint(w, f.machines)
@@ -190,7 +190,7 @@ func TestDriftAdoptSendsItsPlanWhenTheEpochHolds(t *testing.T) {
 	if got := f.plan.took(); code != 0 || len(got) != 1 || !strings.Contains(got[0], `"operation":"adopt"`) || !strings.Contains(got[0], `"releaseId":"rel_BWSYNTH"`) {
 		t.Errorf("exit %d, plan sent %q, stdout %q, stderr %q; want exit 0 and one adopt plan of rel_BWSYNTH", code, got, out, errOut)
 	}
-	if !strings.Contains(out, "drift adopt never approves: an approver runs bronzewardctl approve 'pln_BWSYNTH'") {
+	if !strings.Contains(out, "drift adopt never approves: a warden runs bronzewardctl approve 'pln_BWSYNTH'") {
 		t.Errorf("stdout %q does not give the adoption guidance", out)
 	}
 	if got := savedEpoch(t); got != "ep_BWSYNTH-1" {

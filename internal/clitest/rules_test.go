@@ -44,7 +44,7 @@ func (e *planEnv) rules(t *testing.T) (n int) {
 
 // TestRules runs rule list, show, create and revoke (ginsys/bronzeward#1318) through the CLI against a
 // server with a provider and a Talos stand-in: operator-experience.md §5.10 and client contracts §3.2,
-// every refusal row of §5.10, the revision gate, and an unknown outcome repeated exactly. The recovery
+// every refusal row of §5.10, the client's minimum revision, and an unknown outcome repeated exactly. The recovery
 // start runs last: its entry leaves the machine's scope unaccounted.
 func TestRules(t *testing.T) {
 	e := newPlanEnv(t)
@@ -107,7 +107,7 @@ func TestRules(t *testing.T) {
 		f.want(e.ctl(append(h, "rule", "list", "--cluster", "lab-a")...), 0, "STATE", "Active", "Apply without a reboot", "worker-1", "workers, labels", rule)
 		f.want(e.ctl(append(h, "rule", "list")...), 0, "CLUSTER", "lab-a", rule)
 		f.want(e.ctl(append(h, "rule", "list", "--cluster", e.s.cluster, "--state", "revoked")...), 0, "None found.")
-		f.want(e.ctl("--context", "publisher", "rule", "show", rule), 0, "Rule "+rule, "BWSYNTH labels", "(approver)", "Approved content",
+		f.want(e.ctl("--context", "publisher", "rule", "show", rule), 0, "Rule "+rule, "BWSYNTH labels", "(warden)", "Approved content",
 			"the cluster's own", "Identifiers", e.s.cluster)
 		r := e.ctl(append(h, "rule", "list", "-o", "json", "--all")...)
 		var page struct{ Items []struct{ ID string } }
@@ -124,8 +124,8 @@ func TestRules(t *testing.T) {
 	t.Run("refusals", func(t *testing.T) {
 		in.set(nil, workerRole)
 		before := e.rules(t)
-		// 403: a person without approver, and an automation token.
-		f.want(e.ctlIn("y\n", create("publisher")...), 1, "403", "(forbidden)", "Needs one of the roles [approver].")
+		// 403: a person below warden, and an automation token.
+		f.want(e.ctlIn("y\n", create("publisher")...), 1, "403", "(forbidden)", "Needs one of the roles [warden admin].")
 		f.want(e.ctlIn("y\n", create("auto")...), 1, "is for a person signed in, not an automation token", "403", "This needs a person signed in, not an automation token.")
 		// 422: a revision that is neither the cluster's nor the library's, given by identifier.
 		foreign := "frv_" + strings.Repeat("a", 26)
@@ -141,26 +141,20 @@ func TestRules(t *testing.T) {
 		}
 	})
 
-	t.Run("the revision gate", func(t *testing.T) {
+	t.Run("a server below the minimum revision", func(t *testing.T) {
 		in.set(nil, func(r *http.Response) {
 			if strings.HasSuffix(r.Request.URL.Path, "/server") {
-				revisionAt(r, 22)
+				revisionAt(r, 24)
 			}
 		})
 		for _, args := range [][]string{append(h, "rule", "list"), append(h, "rule", "show", rule), create("human"), append(h, "rule", "revoke", rule, "--reason", "r")} {
-			f.want(e.ctlIn("y\n", args...), 1, "serves API revision 22", "needs revision 23 or later")
+			f.want(e.ctlIn("y\n", args...), 1, "API revision 24", "needs revision 25 or later")
 		}
 		for _, q := range in.requests() {
 			if q != "GET /api/v1/server" && q != "GET /api/v1/identity" {
-				t.Errorf("below the gate: %s", q)
+				t.Errorf("below the minimum: %s", q)
 			}
 		}
-		in.set(nil, func(r *http.Response) {
-			if strings.HasSuffix(r.Request.URL.Path, "/server") {
-				revisionAt(r, 23)
-			}
-		})
-		f.want(e.ctl(append(h, "rule", "list")...), 0, "No rule approves a plan yet on this server (API revision 23).")
 	})
 
 	t.Run("an unknown outcome of create is repeated exactly", func(t *testing.T) {
@@ -189,7 +183,7 @@ func TestRules(t *testing.T) {
 		in.set(nil, nil)
 		f.want(e.ctlIn("n\n", append(h, "rule", "revoke", rule, "--reason", "BWSYNTH done")...), 2, "Rule "+rule, "This records the rule's end, by you.",
 			"Revoke it? [y/N]: ", "nothing was sent")
-		f.want(e.ctlIn("y\n", "--context", "publisher", "rule", "revoke", rule, "--reason", "BWSYNTH"), 1, "403", "Needs one of the roles [approver].")
+		f.want(e.ctlIn("y\n", "--context", "publisher", "rule", "revoke", rule, "--reason", "BWSYNTH"), 1, "403", "Needs one of the roles [warden admin].")
 		// 409 conflict: another revocation between the question and this write.
 		var s sent
 		in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) {

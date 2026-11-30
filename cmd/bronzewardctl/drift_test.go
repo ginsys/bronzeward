@@ -14,7 +14,7 @@ const (
 		`"openDrift":{"observation":"obs_open","lastObservation":"obs_last","lateLanding":%s,"revision":7},"frozen":%s,"scopeState":"normal"}`
 	driftObservations = `{"items":[{"id":"obs_open","at":"2026-11-01T09:41:07Z"},{"id":"obs_last","at":"2026-11-01T09:46:12Z"}]}`
 	noDriftMachine    = `{"id":"mch_a","cluster":"cls_a","desired":"rel_b","applied":{"release":"rel_a","source":"apply"},"openDrift":null,"frozen":false,"scopeState":"normal"}`
-	freezeAnswer      = `{"machine":"mch_a","revision":41,"frozen":%s,"principal":"svc_BWSYNTH","role":"approver","reason":"incident 4711",` +
+	freezeAnswer      = `{"machine":"mch_a","revision":41,"frozen":%s,"principal":"svc_BWSYNTH","role":"warden","reason":"incident 4711",` +
 		`"act":"act_BWSYNTH","epoch":"ep_BWSYNTH-1","at":"2026-11-01T09:50:00Z"}`
 	problemHead = `{"type":"urn:bronzeward:problem:`
 	problemTail = `,"instance":"urn:bronzeward:act:BWSYNTH"}`
@@ -47,7 +47,7 @@ func TestDriftShow(t *testing.T) {
 			"Drift opened by observation obs_open (its time was not read), last seen in observation obs_last at 2026-11-01 09:46:12 UTC. Late landing: no.\n" + tail},
 		{"frozen", driftJSON("null", "true"), driftObservations,
 			"Drift opened by observation obs_open at 2026-11-01 09:41:07 UTC, last seen in observation obs_last at 2026-11-01 09:46:12 UTC. Late landing: no.\n" + tail +
-				"Frozen: no new commitment or attempt until an approver unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.\n"},
+				"Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.\n"},
 		{"no drift", noDriftMachine, driftObservations,
 			"No open drift on machine mch_a.\n" +
 				"Why: only a configuration read that differs from Applied opens a drift record; a read that matches it, or one that could not be read, opens none. See: machine observations 'mch_a'\n"},
@@ -90,7 +90,7 @@ func TestDriftShowEpoch(t *testing.T) {
 		{"the move comes with the machine answer", map[string]string{"/api/v1/machines/mch_a": "ep_BWSYNTH-2"}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			setServerFacts(t, 10, c.moves)
+			setServerFacts(t, 25, c.moves)
 			recoveryRefreshEpoch = c.refresh
 			recoveryServer(t, answers, "")
 			code, out, errOut := runDrift(t, "drift", "show", "mch_a")
@@ -134,9 +134,9 @@ func TestMachineFreeze(t *testing.T) {
 		t.Errorf("sent %v", seen())
 	}
 	code, out, errOut := runDrift(t, "machine", "freeze", "mch_a", "--reason", "incident 4711")
-	want := "Frozen. No new commitment or attempt for this machine until an approver unfreezes it.\n" +
+	want := "Frozen. No new commitment or attempt for this machine until a warden unfreezes it.\n" +
 		"An attempt already recorded is not stopped, and an adoption can still be recorded.\n" +
-		"Recorded by svc_BWSYNTH (approver): machine mch_a, timeline revision 41, act act_BWSYNTH.\n"
+		"Recorded by svc_BWSYNTH (warden): machine mch_a, timeline revision 41, act act_BWSYNTH.\n"
 	if code != 0 || out != want || !slices.Contains(seen(), "POST /api/v1/machines/mch_a/freezes") {
 		t.Errorf("freeze: exit %d, stdout %q, stderr %q, sent %v; want %q", code, out, errOut, seen(), want)
 	}
@@ -145,7 +145,7 @@ func TestMachineFreeze(t *testing.T) {
 	code, out, errOut = runDrift(t, "machine", "unfreeze", "mch_a", "--reason", "decided")
 	want = "Unfrozen. The freeze no longer stops a commitment or an attempt for this machine.\n" +
 		"Unfreezing approves and commits nothing. An attempt already recorded was not stopped by the freeze, and an adoption could still be recorded.\n" +
-		"Recorded by svc_BWSYNTH (approver): machine mch_a, timeline revision 41, act act_BWSYNTH.\n"
+		"Recorded by svc_BWSYNTH (warden): machine mch_a, timeline revision 41, act act_BWSYNTH.\n"
 	if code != 0 || out != want || !slices.Contains(seen(), "POST /api/v1/machines/mch_a/unfreezes") {
 		t.Errorf("unfreeze: exit %d, stdout %q, stderr %q, sent %v; want %q", code, out, errOut, seen(), want)
 	}
@@ -170,7 +170,7 @@ func TestMachineFreezeSentenceMatchesShow(t *testing.T) {
 func TestUnfreezeWhyBlocked(t *testing.T) {
 	const (
 		scopeWhy = "Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. " +
-			"Until a recovery administrator accounts for the scope, unfreezing is refused.\n" +
+			"Until an admin accounts for the scope, unfreezing is refused.\n" +
 			"Next: recovery status names the next step of each scope."
 		// The scope-less refusal is the same before and after the recovery entry, so the text covers both.
 		processWhy = "Why: a server started for recovery refuses every request but the recovery entry until the entry is recorded. After the entry it still refuses unfreezing, plan creation and approval.\n" +
@@ -218,9 +218,9 @@ func TestUnfreezeWhyBlocked(t *testing.T) {
 
 // TestUnfreezeRoleRefused: the 403 names the roles the server named; nothing else is added.
 func TestUnfreezeRoleRefused(t *testing.T) {
-	recoveryServer(t, map[string]string{"POST /api/v1/machines/mch_a/unfreezes": "403 " + problemHead + `forbidden","title":"Forbidden","status":403,"roles":["approver"]` + problemTail}, "")
+	recoveryServer(t, map[string]string{"POST /api/v1/machines/mch_a/unfreezes": "403 " + problemHead + `forbidden","title":"Forbidden","status":403,"roles":["warden","admin"]` + problemTail}, "")
 	code, out, errOut := runDrift(t, "machine", "unfreeze", "mch_a", "--reason", "decided")
-	if code != 1 || out != "" || !strings.Contains(errOut, "Needs one of the roles [approver].") || strings.Contains(errOut, "Why:") {
+	if code != 1 || out != "" || !strings.Contains(errOut, "Needs one of the roles [warden admin].") || strings.Contains(errOut, "Why:") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }
@@ -369,19 +369,20 @@ func TestDriftRevertViewIsOneSnapshot(t *testing.T) {
 	}
 }
 
-// TestDriftAdoptNeedsAnAuthorAndADraft: drift adopt without --draft is a usage error. Signed in as a
-// service (the fake server's identity), it runs no step and prints the three, each with its role.
-func TestDriftAdoptNeedsAnAuthorAndADraft(t *testing.T) {
+// TestDriftAdoptNeedsAWardenAndADraft: drift adopt without --draft is a usage error. Signed in as a
+// service (the fake server's identity), which is neither a warden nor a person, it runs no step, says
+// that step 1 needs a warden who is a person, and prints the three, each with its role.
+func TestDriftAdoptNeedsAWardenAndADraft(t *testing.T) {
 	seen := recoveryServer(t, nil, "")
 	if code, out, errOut := runDrift(t, "drift", "adopt", "mch_a"); code != 2 || out != "" || !strings.Contains(errOut, "drift adopt needs --draft") {
 		t.Errorf("no draft: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	const want = "Not run: step 1 needs an author signed in as a person. The steps:\n" +
-		"Step 1/3  import (drift-adoption): an author, signed in as a person.\n" +
+	const want = "Not run: step 1 needs a warden signed in as a person. The steps:\n" +
+		"Step 1/3  import (drift-adoption): a warden, signed in as a person.\n" +
 		"          bronzewardctl drift adopt 'mch_a' --draft 'drf_a' --review\n" +
 		"Step 2/3  publish, which publishes the whole draft: a publisher.\n" +
 		"          bronzewardctl publish 'drf_a'\n" +
-		"Step 3/3  plan an adoption: a publisher, then an approver.\n" +
+		"Step 3/3  plan an adoption: a publisher, then a warden.\n" +
 		"          bronzewardctl plan create --release <release> --machine 'mch_a' --operation 'adopt'\n" +
 		"          bronzewardctl approve <plan>\n"
 	if code, out, errOut := runDrift(t, "drift", "adopt", "mch_a", "--draft", "drf_a"); code != 0 || out != want {
@@ -391,7 +392,7 @@ func TestDriftAdoptNeedsAnAuthorAndADraft(t *testing.T) {
 	if code, out, errOut := runDrift(t, "drift", "adopt", "mch_a", "--draft", "drf_a", "--idempotency-key="); code != 2 || out != "" {
 		t.Errorf("an empty key: exit %d, stdout %q, stderr %q; want exit 2 and no guidance", code, out, errOut)
 	}
-	// The staging and review rules of the import step are refused the same way for a caller without the author role.
+	// The staging and review rules of the import step are refused the same way for a caller without the warden role.
 	for _, c := range []struct {
 		name, want string
 		flags      []string

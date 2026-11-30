@@ -1,7 +1,7 @@
 # Shared conformance case records (docs/spec/client-contracts.md §12) of plan creation (#352),
 # run by plans_test.go TestPlans against a disposable bronzeward serve with an OpenBao provider
 # (the test's, through baotest), behind the in-process TLS injector. Data is synthetic:
-# fixture-issuer tokens for the human h-all, who holds author, publisher and approver; a Talos
+# fixture-issuer tokens for the human h-all, who holds author, publisher and warden; a Talos
 # stand-in (talostest) on loopback for the seeded machine. The machine is published with an
 # assignment and has no Applied release, so each case sends plan create --operation adopt,
 # POST /api/v1/plans, a route without If-Match. Before each case every proposed plan of the
@@ -20,7 +20,7 @@
   expect:
     client: repeats with the same key; shows the replayed plan as its own, through the plan display
     server: answers the repeat 201 with Idempotent-Replayed true; one act, one proposed plan
-    shown: '"already done earlier; showing that result", "Plan pln_...", "nothing runs until an approver approves"; exit 0'
+    shown: '"already done earlier; showing that result", "Plan pln_...", "nothing runs until a warden approves"; exit 0'
     absent: [token in stdout, stderr, argv]
 
 - id: AMB-10

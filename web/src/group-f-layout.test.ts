@@ -48,7 +48,7 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
-const ADMIN: Role[] = ["viewer", "recovery-admin"];
+const ADMIN: Role[] = ["viewer", "author", "publisher", "warden", "admin"];
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))));
 const shown = async (page: ReactNode, roles: Role[] = ADMIN) => {
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
@@ -179,7 +179,7 @@ describe("the recovery console", () => {
     served["/recovery"] = recovery();
     await shown(h(RecoveryConsole), ["viewer"]);
     noteOf(RECOVERY_NOTE, `${RECOVERY_NOTE} ${RECOVERY_ROLE_NOTE}`);
-    for (const form of box.querySelectorAll("form[aria-label='Exit recovery'], form[aria-label='Revoke identity']")) expect(text(form)).toContain("Needs recovery-admin");
+    for (const form of box.querySelectorAll("form[aria-label='Exit recovery'], form[aria-label='Revoke identity']")) expect(text(form)).toContain("Needs admin");
   });
 });
 
@@ -257,8 +257,8 @@ describe("the recovery page of one operation", () => {
     await shown(h(RecoveryOperation, { id: OP }), ["viewer"]);
     expect(text(box.querySelector('details.about [data-testid="page-note"]'))).toContain(RECOVERY_OPERATION_ROLE_NOTE);
     expect(box.querySelectorAll('[data-testid="page-note"]')).toHaveLength(1);
-    expect(text(box.querySelector('form[aria-label="Take over"]'))).toContain("Needs recovery-admin");
-    expect(text(box.querySelector('form[aria-label="Resolve as cancelled"]'))).toContain("Needs recovery-admin");
+    expect(text(box.querySelector('form[aria-label="Take over"]'))).toContain("Needs admin");
+    expect(text(box.querySelector('form[aria-label="Resolve as cancelled"]'))).toContain("Needs admin");
   });
   test("the header's controls come first, the machine link then the outlined Copy, then the disclosure's summary", async () => {
     served[`/operations/${OP}`] = operation({ attempts: [] });

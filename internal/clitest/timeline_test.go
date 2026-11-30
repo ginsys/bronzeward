@@ -163,7 +163,7 @@ func TestTimeline(t *testing.T) {
 		for _, want := range []string{
 			`refusal +plan ` + p + `, comparison \S+, cause [^,]+`,
 			`plan-cancellation +plan ` + p + `, by h-[a-z]+ at http://127\.0\.0\.1:\d+ \(publisher\), reason BWSYNTH stale: Desired moved$`,
-			`approval +approval apr_[a-z2-7]{26}, plan ` + p + `, by h-[a-z]+ at http://127\.0\.0\.1:\d+ \(approver\), no self-approval reason$`,
+			`approval +approval apr_[a-z2-7]{26}, plan ` + p + `, by h-[a-z]+ at http://127\.0\.0\.1:\d+ \(warden\), no self-approval reason$`,
 		} {
 			if !regexp.MustCompile(`(?m)^\d+ +.+  ` + want).MatchString(r.out) {
 				t.Errorf("machine timeline: no line %s in\n%s", want, r.out)

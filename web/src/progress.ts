@@ -121,7 +121,7 @@ const PACE: Pace = {
   idle: 45_000,
 };
 
-// No event follows these states. `unresolved` is not terminal: a recovery administrator resolves it.
+// No event follows these states. `unresolved` is not terminal: an admin resolves it.
 export const terminal = (state: string) => ["succeeded", "failed", "completed", "rejected", "cancelled"].includes(state);
 
 const epochOf = (id: string) => id.split(":", 1)[0]!;

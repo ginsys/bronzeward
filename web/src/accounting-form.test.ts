@@ -29,7 +29,7 @@ const observation = (id: string, basis: number, startedAt: string, at: string, r
 });
 const answerBody = {
   scopes: [{ machine: MCH, state: "blocked", revision: 9, start: START, end: END, attempts: [] }],
-  decidedBy: "idn_k2pq3rstuvwxyz234567abcdea", role: "recovery-admin", act: "act_k2pq3rstuvwxyz234567abcdef", epoch: EPOCH, at: "2026-11-01T10:00:00Z",
+  decidedBy: "idn_k2pq3rstuvwxyz234567abcdea", role: "admin", act: "act_k2pq3rstuvwxyz234567abcdef", epoch: EPOCH, at: "2026-11-01T10:00:00Z",
 };
 
 let root: Root;
@@ -86,7 +86,8 @@ const writes = () => {
 
 // One writes layer for the whole test, as the page has one: a remount with a new one would drop the answer under test.
 let layer: Writes;
-const mount = (page: ReactNode, roles: Role[] = ["recovery-admin"], again = 0) =>
+const ADMIN: Role[] = ["viewer", "author", "publisher", "warden", "admin"];
+const mount = (page: ReactNode, roles: Role[] = ADMIN, again = 0) =>
   act(async () => {
     root.render(h(WritesProvider, { value: layer }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads(again) }, page))));
   });
@@ -157,7 +158,7 @@ describe("a scope's accounting form on the console's row", () => {
     // The machine and the person are named, never a cut identifier.
     await settled();
     expect(text("settle-answer")).toContain("Scope cp1 is now");
-    expect(text("settle-answer")).toContain("Recorded by Ada Synth (recovery-admin)");
+    expect(text("settle-answer")).toContain("Recorded by Ada Synth (admin)");
   });
 
   test("a moved resource version with no explanation sends nothing", async () => {
@@ -289,7 +290,7 @@ describe("a scope's accounting form on the console's row", () => {
     await explain("the operator re-applied the restored configuration");
     await press();
     delete served[`/machines/${MCH}/observations`];
-    await mount(row("pre-restore-unaccounted"), ["recovery-admin"], 1);
+    await mount(row("pre-restore-unaccounted"), ADMIN, 1);
     await settled();
     expect(text("settle-answer")).toMatch(/^Recorded\./);
   });
@@ -392,7 +393,7 @@ describe("the Start choice of a scope reads the machine's unaccounted attempts",
     await settled();
     expect(startInput(START).disabled).toBe(true);
     served["/operations/op_a"] = operation("op_a", "2026-11-01T09:02:00Z", true);
-    await mount(scopeRow(), ["recovery-admin"], 1);
+    await mount(scopeRow(), ADMIN, 1);
     await settled();
     expect(startInput(START).disabled).toBe(false);
     expect(startInput(START).closest("li")!.textContent).toContain("(the first read after the deadline)");

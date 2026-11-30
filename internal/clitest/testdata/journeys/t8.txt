@@ -86,7 +86,7 @@ Evidence
        issuerURL: https://cp.example.test:6443
      ---
      apiVersion: v1alpha1
-It is not approved and nothing runs until an approver approves: bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_…'
 [exit 0]
 
 $ bronzewardctl --context approver approve pln_…

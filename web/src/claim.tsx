@@ -70,7 +70,7 @@ export function rereadOnce(w: Write | undefined, last: Write | undefined, again:
 export function ClaimView({ verb, offered, w, send }: { verb: Verb; offered: boolean; w: Write | undefined; send: () => void }) {
   return (
     <>
-      {offered && <Action label={LABEL[verb]} needs={["author"]} variant={verb === "abandon" ? "destructive" : "secondary"} onClick={send} busy={w !== undefined && w.outcome === undefined} />}
+      {offered && <Action label={LABEL[verb]} needs={["warden"]} variant={verb === "abandon" ? "destructive" : "secondary"} onClick={send} busy={w !== undefined && w.outcome === undefined} />}
       <Result w={w} done={(d) => WHAT[verb](d as { operation?: string })} />
     </>
   );
@@ -198,7 +198,7 @@ function Review({ b, marking }: { b: Ingestion; marking: { send: (marks: string[
   const { section, close } = useCloser(drop);
   return (
     <section ref={section} tabIndex={-1} aria-label="Protected review">
-      {text === undefined ? <Action label="Review import" needs={["author"]} variant="secondary" onClick={() => void open()} busy={reading} /> : <Shown id={b.id} text={text} close={close} marking={marking} />}
+      {text === undefined ? <Action label="Review import" needs={["warden"]} variant="secondary" onClick={() => void open()} busy={reading} /> : <Shown id={b.id} text={text} close={close} marking={marking} />}
       {why}
     </section>
   );

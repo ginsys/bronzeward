@@ -1,7 +1,7 @@
 // The plan creation page (ginsys/bronzeward#357; decision B19 of #259; journeys §5.6; CLI row T19 of
 // #258). /plans/new?release=&machine=&operation= sends POST /plans with the publisher's optional values,
 // each left out when blank so the configured default applies, and goes to the new plan. It sends no
-// approval and no apply: "Plan proposed. It is not approved, and nothing runs until an approver approves.", or
+// approval and no apply: "Plan proposed. It is not approved, and nothing runs until a warden approves.", or
 // says that a standing rule approved the plan.
 
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -22,7 +22,7 @@ type Plan = components["schemas"]["PlanBody"];
 
 const enc = encodeURIComponent;
 
-export const PROPOSED = "Plan proposed. It is not approved, and nothing runs until an approver approves.";
+export const PROPOSED = "Plan proposed. It is not approved, and nothing runs until a warden approves.";
 export const RULE_APPROVED = "Plan created. A standing approval rule approved it, and the controller acts on it when its gates allow.";
 export const NO_TARGET = "Not read: the address names no release and machine. Open the release and choose a plan.";
 
@@ -171,7 +171,7 @@ export function PlanNew({ query }: { query: string }) {
 
 // The plan page's lines about the plan's state (decisions B20 and B22 of ginsys/bronzeward#259, journeys §5.6).
 // None of them sends anything: a link opens the creation page, which sends nothing until the operator submits it.
-export const STALE_AFTER_RECOVERY = "This approval is from before the last recovery entry and authorizes nothing. An approver may approve again.";
+export const STALE_AFTER_RECOVERY = "This approval is from before the last recovery entry and authorizes nothing. A warden may approve again.";
 export const CANCEL_NOTE = "Cancelling after the controller commits ends the operation only while no attempt is recorded.";
 export const OWN_PLANS_ONLY = "A publisher cancels only the plans it created.";
 export const REASON_MAX = 1024;
@@ -272,7 +272,7 @@ export function PlanState({ p, reread, answers = 0, onMachine }: { p: Plan; rere
 // A freeze holds every apply-config plan at commitment, a revert included. The line is the plan page's, for a plan that is
 // still waiting: it says so and names the step that releases it. An approved plan reads its machine already (`machine`,
 // the body its `Approved` reads), and a proposed one reads it here, so each plan state reads the machine once.
-export const PLAN_FROZEN = "The machine is frozen: this plan cannot commit until an approver unfreezes the machine.";
+export const PLAN_FROZEN = "The machine is frozen: this plan cannot commit until a warden unfreezes the machine.";
 function FrozenSaid({ p, machine }: { p: Plan; machine: Machine | null | undefined }) {
   if (machine?.id !== p.machine || !machine.frozen) return null;
   return <Status testid="plan-frozen">{PLAN_FROZEN} <Ref to={driftPath(p.machine)} id={p.machine}>{UNFREEZE_THE_MACHINE}</Ref>.</Status>;
@@ -297,7 +297,8 @@ export function CancelPlan({ id, creator, reread }: { id: string; creator: strin
   const writes = useWrites()!;
   const own = usePrincipal() === creator;
   const roles = useRoles();
-  const needs: readonly Role[] = own ? ["publisher", "approver", "recovery-admin"] : ["approver", "recovery-admin"];
+  // The creator needs publisher; anyone else needs warden (persistence and API §10.3.4).
+  const needs: readonly Role[] = own ? ["publisher"] : ["warden"];
   // A publisher the control is off for because the plan is another's: the missing roles alone do not say that.
   const anothers = !own && roles.includes("publisher") && !needs.some((r) => roles.includes(r));
   const [note, setNote] = useState<string | undefined>();

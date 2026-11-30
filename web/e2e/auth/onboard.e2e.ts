@@ -22,8 +22,8 @@ async function nodes() {
   expect(r.status).toBe(200);
 }
 
-// Signs in as `human` (h-author, or h-all for the handover) and opens the page from the machine list.
-async function open(human = "h-author") {
+// Signs in as `human` (h-importer, or h-all for the handover) and opens the page from the machine list.
+async function open(human = "h-importer") {
   expect(await fixtureSignIn(human, {}, { upstream: at })).toMatch(SERVER);
   await $('nav[aria-label="Main"]').$("a=Machines").click();
   await $("main").$("button=Connect a cluster").click();

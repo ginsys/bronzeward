@@ -148,7 +148,7 @@ describe("the accounting forms of the recovery decisions (#365)", () => {
     await absent(async () => (await posts("/recovery/accountings")).length > 2, "an accounting sent again after the reload");
   });
 
-  it("a signed-in operator without recovery-admin sees the accounting off with the reason and sends nothing", async function () {
+  it("a signed-in operator without admin sees the accounting off with the reason and sends nothing", async function () {
     this.timeout(180_000);
     await start();
     await openConsole("h-viewer");
@@ -156,7 +156,7 @@ describe("the accounting forms of the recovery decisions (#365)", () => {
     await expect(form).toBeExisting({ wait: 30_000 });
     // once: disabled by role in the same Action element as its reason (web/src/shell.tsx)
     expect(await form.$("button=Record accounting").isEnabled()).toBe(false);
-    expect(await form.getText()).toContain("Needs recovery-admin");
+    expect(await form.getText()).toContain("Needs admin");
     await absent(async () => (await posts("/recovery/accountings")).length > 0, "an accounting by a role that cannot decide");
   });
 

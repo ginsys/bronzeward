@@ -253,7 +253,7 @@ describe("Who (G23): the name, with the identifier in the title, else the shorte
     expect(show(h(Who, { id: "h-publisher" }))).toBe(show(h(Id, { id: "h-publisher" })));
     expect(show(h(Who, { id: "h-publisher" }))).toBe('<span title="h-publisher">h-pu…sher</span>');
     expect(show(h(Who, { id: null }))).toBe("none");
-    expect(show(h(Who, { id: undefined, none: "an approver" }))).toBe("an approver");
+    expect(show(h(Who, { id: undefined, none: "a warden" }))).toBe("a warden");
   });
 
   test("markup in a name is shown as text", async () => {
@@ -284,10 +284,10 @@ describe("the sites that show a principal (G23): each shows the name, and the sh
     expect(make().show(by({ principal: id(1), role: "publisher" }))).toBe(`${shortened} (publisher)`);
   });
 
-  test("a revocation's author, an approver when it is not known", async () => {
+  test("a revocation's author, a warden when it is not known", async () => {
     const { show } = await seeded();
     expect(show(h(RevokedBy, { principal: id(1), reason: "seeded" }))).toBe(`Revoked by <span title="${id(1)}">${named}</span>: seeded`);
-    expect(show(h(RevokedBy, { principal: undefined, reason: "seeded" }))).toBe("Revoked by an approver: seeded");
+    expect(show(h(RevokedBy, { principal: undefined, reason: "seeded" }))).toBe("Revoked by a warden: seeded");
   });
 
   test("the recovery console's entry and exit", async () => {

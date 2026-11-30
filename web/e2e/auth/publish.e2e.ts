@@ -52,10 +52,10 @@ describe("the publication page (#342)", () => {
     expect(res.status).toBe(200);
     at = await res.text();
     const name = `synthetic-${hex()}`;
-    const c = await api("h-author", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
+    const c = await api("h-importer", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
     expect(c.status).toBe(201);
     cluster = c.body!["id"] as string;
-    const m = await api("h-author", "POST", "/machines", { cluster, talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: `192.0.2.${1 + randomBytes(1)[0]! % 254}` });
+    const m = await api("h-importer", "POST", "/machines", { cluster, talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: `192.0.2.${1 + randomBytes(1)[0]! % 254}` });
     expect(m.status).toBe(201);
     machine = m.body!["id"] as string;
   });

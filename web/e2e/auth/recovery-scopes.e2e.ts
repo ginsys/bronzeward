@@ -182,12 +182,12 @@ describe("the scope decisions of the recovery console (#365)", () => {
     for (const s of sentences) expect(s).toMatch(/not an approval/i);
   });
 
-  it("a signed-in operator without recovery-admin sees the controls off with the reason, and the page sends nothing", async function () {
+  it("a signed-in operator without admin sees the controls off with the reason, and the page sends nothing", async function () {
     this.timeout(120_000);
     await open([[m, "ready"]], "h-viewer");
     // once: disabled by role in the same Action element as its reason (web/src/shell.tsx:64-73), so it cannot pass early
     expect(await row(m).$("button=Release").isEnabled()).toBe(false);
-    expect(await row(m).getText()).toContain("Needs recovery-admin");
+    expect(await row(m).getText()).toContain("Needs admin");
     await absent(async () => (await writes()).some((w) => w.startsWith("POST /recovery/scopes/")), "a scope write by a role that cannot decide");
     await absent(async () => (await $("main").getText()).includes("Scope released"), "a release answer for a role that cannot release");
   });

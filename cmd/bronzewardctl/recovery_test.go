@@ -88,7 +88,7 @@ func setEpochHeader(t *testing.T, epoch string) {
 // recoveryRevision is the API revision GET /server shows; a test sets them with setServerFacts.
 var (
 	recoveryEpochByPath map[string]string
-	recoveryRevision    = 10
+	recoveryRevision    = 25
 	// recoveryRefreshEpoch, when not empty, is the epoch of the first GET /server read after the epoch
 	// moved: the epoch moves a second time before the client refreshes its server facts.
 	recoveryRefreshEpoch = ""
@@ -96,7 +96,7 @@ var (
 
 func setServerFacts(t *testing.T, revision int, epochByPath map[string]string) {
 	t.Cleanup(func() {
-		recoveryEpochByPath, recoveryRevision, recoveryRefreshEpoch = nil, 10, ""
+		recoveryEpochByPath, recoveryRevision, recoveryRefreshEpoch = nil, 25, ""
 	})
 	recoveryEpochByPath, recoveryRevision = epochByPath, revision
 }
@@ -446,7 +446,7 @@ func TestRecoveryStatusRefusesAStaleSnapshot(t *testing.T) {
 		"GET /api/v1/machines/mch_c/timeline": `{"items":[{"kind":"scope-state","revision":9,"entry":{"to":"blocked","cause":"restoration-mark","missing":["provider"]}}]}`,
 	}
 	t.Run("the epoch moves during the timeline read", func(t *testing.T) {
-		setServerFacts(t, 10, map[string]string{"/api/v1/machines/mch_c/timeline": "ep_BWSYNTH-2"})
+		setServerFacts(t, 25, map[string]string{"/api/v1/machines/mch_c/timeline": "ep_BWSYNTH-2"})
 		recoveryServer(t, answers, "")
 		var out, errb bytes.Buffer
 		rc := run([]string{"recovery", "status"}, &out, &errb)
@@ -480,7 +480,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 		"the second observation page": "/api/v1/machines/mch_a/observations?cursor=p2",
 	} {
 		t.Run("the epoch moves with "+name, func(t *testing.T) {
-			setServerFacts(t, 10, map[string]string{moves: "ep_BWSYNTH-2"})
+			setServerFacts(t, 25, map[string]string{moves: "ep_BWSYNTH-2"})
 			recoveryServer(t, answers, "")
 			var out, errb bytes.Buffer
 			rc := run([]string{"machine", "show", "mch_a"}, &out, &errb)
@@ -491,7 +491,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 		})
 	}
 	t.Run("the epoch moves with the machine read", func(t *testing.T) {
-		setServerFacts(t, 10, map[string]string{"/api/v1/machines/mch_a": "ep_BWSYNTH-2"})
+		setServerFacts(t, 25, map[string]string{"/api/v1/machines/mch_a": "ep_BWSYNTH-2"})
 		recoveryServer(t, answers, "")
 		var out, errb bytes.Buffer
 		if rc := run([]string{"machine", "show", "mch_a"}, &out, &errb); rc != 0 || !strings.Contains(out.String(), "mch_a") {
@@ -500,7 +500,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 	})
 	t.Run("the epoch moves again before the server refresh", func(t *testing.T) {
 		// The machine answer shows epoch 2; the refresh of GET /server, and then the observations, show epoch 3.
-		setServerFacts(t, 10, map[string]string{"/api/v1/machines/mch_a": "ep_BWSYNTH-2"})
+		setServerFacts(t, 25, map[string]string{"/api/v1/machines/mch_a": "ep_BWSYNTH-2"})
 		recoveryRefreshEpoch = "ep_BWSYNTH-3"
 		recoveryServer(t, answers, "")
 		var out, errb bytes.Buffer
@@ -512,7 +512,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 	t.Run("the epoch moves with an observation page and the refresh moves it back", func(t *testing.T) {
 		// The observations answer epoch 2 and the refresh of GET /server answers epoch 1 again: the
 		// epoch of the last answer equals the first, and only the count of moves tells (§8.5, §8.6 item 3).
-		setServerFacts(t, 10, map[string]string{"/api/v1/machines/mch_a/observations": "ep_BWSYNTH-2"})
+		setServerFacts(t, 25, map[string]string{"/api/v1/machines/mch_a/observations": "ep_BWSYNTH-2"})
 		recoveryRefreshEpoch = "ep_BWSYNTH-1"
 		recoveryServer(t, answers, "")
 		var out, errb bytes.Buffer
@@ -530,7 +530,7 @@ func TestMachineShowRefusesAMixedSnapshot(t *testing.T) {
 		}
 	})
 	t.Run("-o json reads the machine alone", func(t *testing.T) {
-		setServerFacts(t, 10, map[string]string{"/api/v1/machines/mch_a/observations": "ep_BWSYNTH-2"})
+		setServerFacts(t, 25, map[string]string{"/api/v1/machines/mch_a/observations": "ep_BWSYNTH-2"})
 		seen := recoveryServer(t, answers, "")
 		var out, errb bytes.Buffer
 		if rc := run([]string{"machine", "show", "mch_a", "-o", "json"}, &out, &errb); rc != 0 || !strings.Contains(out.String(), `"id":"mch_a"`) {
@@ -556,7 +556,7 @@ func TestStatusRefusesAStaleSnapshot(t *testing.T) {
 	for _, form := range [][]string{{"status"}, {"status", "-o", "json"}} {
 		for _, moves := range []string{"/api/v1/recovery", "/api/v1/machines", "/api/v1/operations"} {
 			t.Run(strings.Join(form, " ")+" "+moves, func(t *testing.T) {
-				setServerFacts(t, 10, map[string]string{moves: "ep_BWSYNTH-2"})
+				setServerFacts(t, 25, map[string]string{moves: "ep_BWSYNTH-2"})
 				recoveryServer(t, answers, "")
 				var out, errb bytes.Buffer
 				rc := run(form, &out, &errb)
@@ -568,7 +568,7 @@ func TestStatusRefusesAStaleSnapshot(t *testing.T) {
 			t.Run(strings.Join(form, " ")+" "+moves+" moves and the refresh moves it back", func(t *testing.T) {
 				// A later read answers epoch 2 and the refresh of GET /server answers epoch 1 again: the
 				// epoch of the last answer equals the first, and only the count of moves tells (§8.5, §8.6 item 3).
-				setServerFacts(t, 10, map[string]string{moves: "ep_BWSYNTH-2"})
+				setServerFacts(t, 25, map[string]string{moves: "ep_BWSYNTH-2"})
 				recoveryRefreshEpoch = "ep_BWSYNTH-1"
 				recoveryServer(t, answers, "")
 				var out, errb bytes.Buffer
@@ -815,7 +815,7 @@ func TestMachineAddNamesTheClusterFromTheSameEpoch(t *testing.T) {
 		{"the epoch holds", nil, "Machine mch_new recorded in cluster cl_c (lab-a). Endpoint 10.0.0.5:50000."},
 		{"the epoch moves before the cluster read", map[string]string{"/api/v1/clusters/cl_c": "ep_BWSYNTH-2"}, "Machine mch_new recorded in cluster cl_c. Endpoint 10.0.0.5:50000."},
 	} {
-		setServerFacts(t, 10, c.moved)
+		setServerFacts(t, 25, c.moved)
 		recoveryServer(t, map[string]string{
 			"GET /api/v1/recovery":      `{"epoch":"ep_BWSYNTH-1","recoveryMode":false}`,
 			"GET /api/v1/clusters/cl_c": `{"id":"cl_c","name":"lab-a"}`,

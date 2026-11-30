@@ -117,7 +117,7 @@ describe("the revocation's reason on the machine's timeline (ginsys/bronzeward#3
 
 describe("the answers of the approval and the revocation (ginsys/bronzeward#358, T8, 2.4.3)", () => {
   const noReads: Reads = { client: { read: () => new Promise(() => {}) }, settle: () => true, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null };
-  const page = (n: ReactNode) => renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["approver"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
+  const page = (n: ReactNode) => renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
   const at = (markup: string, testid: string) => [...markup.matchAll(new RegExp(`<div[^>]*data-testid="${testid}"[^>]*>`, "g"))];
   const noop = () => {};
 

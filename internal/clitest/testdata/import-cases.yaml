@@ -3,7 +3,7 @@
 # provider (the test's, through baotest and a proxy that can hold a staging decrypt), behind the
 # in-process TLS injector, with short claim timers (heartbeat 300 ms, lease 1.5 s, absolute expiry
 # 3 min, sweep 1 s). Data is synthetic: fixture-issuer tokens for the human h-all, who holds
-# author; documents whose token is a sentinel; a Talos stand-in (talostest) on loopback for the
+# warden; documents whose token is a sentinel; a Talos stand-in (talostest) on loopback for the
 # machine source, whose configuration and talosconfig the test generates.
 #
 # Every run's argv, standard output and standard error are scanned for the token, the sentinels

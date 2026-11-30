@@ -2,7 +2,7 @@
 # scope-account as the dropped write (decision T33 of #256, ginsys/bronzeward#362), run by
 # recovery_scope_test.go TestRecoveryScopeAmbiguity: exactly the cases recorded here, in this order,
 # each on a server of its own, behind the in-process TLS injector.
-# Each server runs with -recovery-start and holds the entry of h-recovery, who holds recovery-admin,
+# Each server runs with -recovery-start and holds the entry of h-recovery, who holds admin,
 # one seeded cluster and machine, and two seeded observations of that machine: a routine read as the
 # start and a recovery observation as the end, both at resource version 7 and both long enough ago for
 # the settle. The synthetic server has no Talos stand-in, so the observations are rows in the database.

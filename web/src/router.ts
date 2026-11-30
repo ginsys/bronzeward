@@ -5,7 +5,7 @@ import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react
 import { DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES } from "./words.ts";
 
 // The navigation of the header wireframe. Recovery is the recovery console's (#261, #364): the shell
-// shows it to a recovery-admin, and to every role while recovery mode is on.
+// shows it to an admin, and to every role while recovery mode is on.
 export const PAGES = [
   ["/machines", "Machines"],
   ["/clusters", "Clusters"],

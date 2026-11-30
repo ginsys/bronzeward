@@ -76,7 +76,7 @@ function Reasoned({ id, kind, show, finished }: { id: string; kind: "freeze" | "
       {show && (
         <form onSubmit={submit} aria-label={label}>
           <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-          <p><Action label={label} variant="secondary" needs={kind === "freeze" ? ["author", "publisher", "approver", "recovery-admin"] : ["approver"]} submit busy={busy} /></p>
+          <p><Action label={label} variant="secondary" needs={kind === "freeze" ? ["author"] : ["warden"]} submit busy={busy} /></p>
           {note !== undefined && <p role="alert" data-testid={`${kind}-input`}>{note}</p>}
         </form>
       )}
@@ -147,7 +147,7 @@ export function DriftItem({ id }: { id: string }) {
           <Reasoned key={`unfreeze-${seen.froze}`} id={d.id} kind="unfreeze" show={d.frozen} finished={reread} />
         </>
       ))}
-      {open && choice("Adopt", DRIFT_ADOPT, <p><LinkAction label="Start adoption" to={`/ingestions/new?${new URLSearchParams({ machine: d.id, kind: "drift-adoption", source: "machine" })}`} id={d.id} needs={["author"]} /></p>)}
+      {open && choice("Adopt", DRIFT_ADOPT, <p><LinkAction label="Start adoption" to={`/ingestions/new?${new URLSearchParams({ machine: d.id, kind: "drift-adoption", source: "machine" })}`} id={d.id} needs={["warden"]} /></p>)}
       {open && choice("Revert", DRIFT_REVERT, d.desired === null
         ? <p>No release is selected for this machine, so there is nothing to revert it to.</p>
         : <p><LinkAction label="Plan revert" to={planPath(d.desired, d.id, "apply-config")} id={d.id} needs={["publisher"]} /></p>)}

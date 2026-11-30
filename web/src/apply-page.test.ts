@@ -62,7 +62,7 @@ describe("the apply page's refused approval", () => {
     });
     const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
     );
     await settled();
     const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
@@ -105,7 +105,7 @@ describe("the apply page's refused approval", () => {
     });
     const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
     );
     await settled();
     const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
@@ -166,7 +166,7 @@ function mount(served: Record<string, unknown>, answer: (path: string) => unknow
   const render = async (w: Writes, again = 0) => {
     if (w !== writes) wire(w);
     await act(async () =>
-      root.render(h(WritesProvider, { value: w }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: { ...reads, again } }, h(ApplyForm, { release: REL, r: release as never }))))),
+      root.render(h(WritesProvider, { value: w }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: { ...reads, again } }, h(ApplyForm, { release: REL, r: release as never }))))),
     );
     await settled();
   };

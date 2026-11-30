@@ -83,6 +83,40 @@ func TestCommandTableHoldsEveryLeaf(t *testing.T) {
 	}
 }
 
+// TestCommandTableNamesTheLadderRoles: the roles lines name the roles of the ladder
+// (persistence-api.md §10.3.4), each the floor of its command, and no table text keeps a replaced
+// role name. "approver" is looked for in the roles lines only: a note may name who approved.
+func TestCommandTableNamesTheLadderRoles(t *testing.T) {
+	for path, want := range map[string]string{
+		"approve": "warden", "approval revoke": "warden", "apply": "warden", "machine unfreeze": "warden",
+		"rule create": "warden", "rule revoke": "warden", "drift adopt": "warden", "cluster onboard": "warden",
+		"import start": "warden", "import review": "warden", "import mark": "warden", "import continue": "warden",
+		"import takeover": "warden", "import abandon": "warden", "machine freeze": "author",
+		"plan create": "publisher", "plan cancel": "publisher (its own plan), else warden",
+		"recovery enter": "admin", "recovery exit": "admin", "recovery release": "admin", "identity revoke": "admin",
+		"machine add": inventoryRoles, "cluster first-key": firstKeyRoles,
+	} {
+		x := lookup(path)
+		if x == nil || x.roles != want {
+			t.Errorf("%s: table entry %+v; want the roles %q", path, x, want)
+			continue
+		}
+		if _, out, _ := runDrift(t, append(strings.Fields(path), "--help")...); !strings.Contains(out, "Roles: "+want) {
+			t.Errorf("%s --help does not say %q:\n%s", path, "Roles: "+want, out)
+		}
+	}
+	for _, line := range []string{inventoryRoles, firstKeyRoles} {
+		if !strings.HasPrefix(line, "warden (an automation token needs author or publisher and the ") {
+			t.Errorf("the roles line %q does not say what a person and an automation token each need", line)
+		}
+	}
+	for _, x := range cmdTable {
+		if strings.Contains(x.roles, "approver") || strings.Contains(x.roles+x.notes, "recovery-admin") {
+			t.Errorf("%s keeps a replaced role name: roles %q, notes %q", x.path, x.roles, x.notes)
+		}
+	}
+}
+
 // TestTopLevelHandlersAreTheTable: the first words the client dispatches are the table's top-level names.
 func TestTopLevelHandlersAreTheTable(t *testing.T) {
 	var keys []string

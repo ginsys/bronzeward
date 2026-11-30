@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const approvalJSON = `{"id":"apr_BWSYNTH","plan":"pln_BWSYNTH","epoch":"ep_BWSYNTH-2","approver":{"principal":"svc_BWSYNTH","role":"approver"},` +
+const approvalJSON = `{"id":"apr_BWSYNTH","plan":"pln_BWSYNTH","epoch":"ep_BWSYNTH-2","approver":{"principal":"svc_BWSYNTH","role":"warden"},` +
 	`"selfApproval":{"marked":true,"reasons":["created-plan","published","authored-change"]},"unseenOverwrite":%t}`
 
 // TestApprove checks T21: the display, the labelled prediction and the overwrite line come before
@@ -93,7 +93,7 @@ func TestApprove(t *testing.T) {
 	}
 	if code != 0 || out != "Approved (apr_BWSYNTH). Recorded self-approval reasons: created-plan, published, authored-change.\n"+
 		"The controller re-checks the plan at use time; it applies it only if every check passes.\n" || strings.Contains(errOut, "Overwrites") ||
-		strings.Contains(errOut, "until an approver approves") {
+		strings.Contains(errOut, "until a warden approves") {
 		t.Errorf("approved: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	if b := f.took(); len(b) != 1 || b[0] != "/plans/pln_BWSYNTH/approvals {}" {
@@ -185,12 +185,12 @@ func TestApprovalShowRevoke(t *testing.T) {
 			if f.state != "committed" {
 				f.state = "revoked"
 			}
-			fmt.Fprint(w, `{"approval":"apr_BWSYNTH","plan":"pln_BWSYNTH","machine":"mch_a","revokedBy":"h-approver","role":"approver",`+
+			fmt.Fprint(w, `{"approval":"apr_BWSYNTH","plan":"pln_BWSYNTH","machine":"mch_a","revokedBy":"h-approver","role":"warden",`+
 				`"reason":"BWSYNTH","act":"act_BWSYNTH","epoch":"ep_BWSYNTH-2","at":"2026-11-01T06:10:00Z"}`)
 		}
 	})
 	code, out, errOut := runCtl(t, "approval", "show", "apr_BWSYNTH")
-	for _, w := range []string{"Approval apr_BWSYNTH of plan pln_BWSYNTH, epoch ep_BWSYNTH-1", "Approver       h-approver (approver)",
+	for _, w := range []string{"Approval apr_BWSYNTH of plan pln_BWSYNTH, epoch ep_BWSYNTH-1", "Approver       h-approver (warden)",
 		"Self-approval  recorded reasons: none", "Overwrites     nothing unseen", "From before the last recovery entry: it authorizes nothing.",
 		"Whether it was revoked, and the plan's state: bronzewardctl plan show 'pln_BWSYNTH'"} {
 		if code != 0 || !strings.Contains(out, w) {
@@ -209,7 +209,7 @@ func TestApprovalShowRevoke(t *testing.T) {
 	}
 	f.set(func(f *planFake) { f.state, f.approval = "approved", "apr_BWSYNTH" })
 	code, out, _ = runCtl(t, append(revoke, "--reason", "BWSYNTH withdrawn")...)
-	if code != 0 || out != "Revocation of approval apr_BWSYNTH recorded by h-approver (approver), act act_BWSYNTH.\n"+
+	if code != 0 || out != "Revocation of approval apr_BWSYNTH recorded by h-approver (warden), act act_BWSYNTH.\n"+
 		"The plan pln_BWSYNTH is revoked: it cannot be committed. "+revokeLimits+"\n" {
 		t.Errorf("an uncommitted approval: exit %d, stdout %q", code, out)
 	}
@@ -237,7 +237,7 @@ func TestApprovalEpochs(t *testing.T) {
 				fmt.Fprintf(w, approvalJSON, false)
 				return
 			}
-			fmt.Fprint(w, `{"approval":"apr_BWSYNTH","plan":"pln_BWSYNTH","machine":"mch_a","revokedBy":"h-approver","role":"approver",`+
+			fmt.Fprint(w, `{"approval":"apr_BWSYNTH","plan":"pln_BWSYNTH","machine":"mch_a","revokedBy":"h-approver","role":"warden",`+
 				`"reason":"BWSYNTH","act":"act_BWSYNTH","epoch":"ep_BWSYNTH-2","at":"2026-11-01T06:10:00Z"}`)
 		}
 	})
@@ -353,7 +353,7 @@ func TestApprovalEscapes(t *testing.T) {
 		f.post = func(w http.ResponseWriter, path string) {
 			if strings.HasSuffix(path, "/approvals") {
 				w.WriteHeader(http.StatusCreated)
-				fmt.Fprint(w, `{"id":`+js(bad)+`,"plan":"pln_BWSYNTH","epoch":"ep_BWSYNTH-2","approver":{"principal":"h-approver","role":"approver"},`+
+				fmt.Fprint(w, `{"id":`+js(bad)+`,"plan":"pln_BWSYNTH","epoch":"ep_BWSYNTH-2","approver":{"principal":"h-approver","role":"warden"},`+
 					`"selfApproval":{"marked":true,"reasons":[`+js(bad)+`]},"unseenOverwrite":false}`)
 				return
 			}

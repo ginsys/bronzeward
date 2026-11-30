@@ -7,7 +7,7 @@ exchange:
 fault: none
 expect:
   server: 403 forbidden with the route's roles
-  shown: "Needs viewer or author or publisher or approver or recovery-admin; you are signed in as h-viewer"
+  shown: "Needs viewer or author or publisher or warden or admin; you are signed in as h-viewer"
   absent: [token in the harness log, retained artifacts or browser storage]
 runs:
   web:

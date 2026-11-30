@@ -81,6 +81,7 @@ describe("the recovery banner", () => {
 describe("the console's parts (#364)", () => {
   const writes = new Writes(() => "https://idp.invalid SYNTH-sub-1");
   const shell = (roles: Role[], e: ReactElement, offline = false) => html(h(ShellContext, { value: { roles, offline } }, h(WritesProvider, { value: writes }, e)));
+  const ADMIN: Role[] = ["viewer", "author", "publisher", "warden", "admin"];
 
   test("each state's next step is text, and a scope outside recovery is not counted", () => {
     expect(nextStep("pre-restore-unaccounted")).toMatch(/^Account the scope/);
@@ -113,13 +114,13 @@ describe("the console's parts (#364)", () => {
     expect(html(h(EnterRecovery))).toBe("");
   });
 
-  test("the exit is off for a role without recovery-admin, and while a scope is not released", () => {
+  test("the exit is off for a role without admin, and while a scope is not released", () => {
     const exit = (roles: Role[], held: number, recoveryMode = true) => shell(roles, h(ExitRecovery, { held, recoveryMode, onChanged: () => {} }));
-    expect(exit(["author"], 0)).toContain("Needs recovery-admin");
-    expect(exit(["recovery-admin"], 2)).toContain("2 scopes not released (ready is not released)");
-    expect(exit(["recovery-admin"], 1)).toContain("1 scope not released (ready is not released)");
-    expect(exit(["recovery-admin"], 0, false)).toContain("Recovery mode is off");
-    const open = exit(["recovery-admin"], 0);
+    expect(exit(["viewer", "author", "publisher", "warden"], 0)).toContain("Needs admin");
+    expect(exit(ADMIN, 2)).toContain("2 scopes not released (ready is not released)");
+    expect(exit(ADMIN, 1)).toContain("1 scope not released (ready is not released)");
+    expect(exit(ADMIN, 0, false)).toContain("Recovery mode is off");
+    const open = exit(ADMIN, 0);
     expect(open).toMatch(/<button type="submit" class="outline">Exit recovery<\/button>/);
     expect(open).not.toContain("not released");
   });
@@ -168,15 +169,15 @@ describe("the console's parts (#364)", () => {
     }
   });
 
-  test("the revocation states its limits, and stays off without recovery-admin or a named identity", () => {
-    for (const roles of [["author"], ["recovery-admin"]] as Role[][]) {
+  test("the revocation states its limits, and stays off without admin or a named identity", () => {
+    for (const roles of [["viewer", "author"], ADMIN] as Role[][]) {
       const form = shell(roles, h(Revocation));
       for (const limit of REVOCATION_LIMITS) expect(form).toContain(limit);
       expect(form).toMatch(/<button type="submit" class="outline" disabled="">Revoke identity<\/button>/);
     }
-    expect(shell(["author"], h(Revocation))).toContain("Needs recovery-admin");
-    expect(shell(["recovery-admin"], h(Revocation))).toContain("Name the identity, or the issuer and subject, and give a reason");
-    expect(shell(["recovery-admin"], h(Revocation))).not.toContain("type the identity back");
+    expect(shell(["viewer", "author", "publisher", "warden"], h(Revocation))).toContain("Needs admin");
+    expect(shell(ADMIN, h(Revocation))).toContain("Name the identity, or the issuer and subject, and give a reason");
+    expect(shell(ADMIN, h(Revocation))).not.toContain("type the identity back");
   });
 
   // One press confirms a permanent act, so the line that names its target is the only check. A target is confirmed only

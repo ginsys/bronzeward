@@ -97,12 +97,14 @@ func TestDriftAdoptObject_YAML(t *testing.T) {
 	}
 }
 
-// TestDriftAdoptObject_NotAuthorOrNotPerson: contract lines 914-915 and 950-951: a caller who is not an
-// author, or not a person, gets three not-run steps with their commands, exit 0, and nothing is sent.
-func TestDriftAdoptObject_NotAuthorOrNotPerson(t *testing.T) {
+// TestDriftAdoptObject_NotWardenOrNotPerson: contract lines 914-915 and 950-951: a caller who is not a
+// warden, or not a person, gets three not-run steps with their commands, exit 0, and nothing is sent.
+// A publisher is below warden, so it runs no step either (persistence-api.md §10.3.4).
+func TestDriftAdoptObject_NotWardenOrNotPerson(t *testing.T) {
 	for _, c := range []struct{ name, identity string }{
-		{"a publisher, not an author", `{"kind":"human","principal":"h_BWSYNTH","roles":["publisher"]}`},
-		{"an author who is not a person", `{"kind":"service","principal":"svc_BWSYNTH","roles":["author","publisher"]}`},
+		{"a publisher, not a warden", `{"kind":"human","principal":"h_BWSYNTH","roles":["viewer","author","publisher"]}`},
+		// No server gives a service warden; the command asks for a person on its own all the same.
+		{"a warden who is not a person", `{"kind":"service","principal":"svc_BWSYNTH","roles":["viewer","author","publisher","warden"]}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := adoptChainServer(t)
@@ -124,18 +126,6 @@ func TestDriftAdoptObject_NotAuthorOrNotPerson(t *testing.T) {
 				t.Errorf("exit %d, stderr %q; want 0", code, errOut)
 			}
 		})
-	}
-}
-
-// TestDriftAdoptObject_NoPublisher: contract lines 914-915: an author who is not a publisher runs step 1
-// and leaves steps 2 and 3 not-run, exit 0.
-func TestDriftAdoptObject_NoPublisher(t *testing.T) {
-	f := adoptChainServer(t)
-	f.identity = `{"kind":"human","principal":"h_BWSYNTH","roles":["author"]}`
-	code, obj, _, errOut := adoptObject(t)
-	wantStates(t, obj, stateDone, stateNotRun, stateNotRun)
-	if code != 0 || obj.Steps[1].Command != "bronzewardctl publish 'drf_BWSYNTH'" {
-		t.Errorf("exit %d, step 2 %+v, stderr %q; want 0 and the publish command", code, obj.Steps[1], errOut)
 	}
 }
 
@@ -490,7 +480,7 @@ func TestDriftAdoptObject_OperationNotRead(t *testing.T) {
 // rejects DEL and most C1 characters, and folds U+0085 into a space, so the escapes have to reach it.
 func TestDriftAdoptObject_YAMLControlCharacters(t *testing.T) {
 	f := adoptChainServer(t)
-	f.identity = `{"kind":"human","principal":"h_BWSYNTH","roles":["publisher"]}`
+	f.identity = `{"kind":"human","principal":"h_BWSYNTH","roles":["viewer","author","publisher"]}`
 	machine := "mch_\u007f\u0085\u0091x"
 	for _, o := range []string{"json", "yaml"} {
 		code, out, errOut := runDrift(t, "-o", o, "drift", "adopt", machine, "--draft", "drf_BWSYNTH")

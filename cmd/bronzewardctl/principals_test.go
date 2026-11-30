@@ -74,7 +74,7 @@ func (f *principalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.moved && len(f.calls) > 0 {
 			w.Header().Set("Bronzeward-Epoch", "ep_BWSYNTH-2")
 		}
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 	case "/acts":
 		var items []string
 		for i, p := range f.acts {
@@ -297,15 +297,15 @@ func TestPrincipalNamesInTimeline(t *testing.T) {
 	f := principalServer(t, nil)
 	f.timeline = fmt.Sprintf(`{"items":[`+
 		`{"revision":1,"at":"2026-11-20T04:00:00Z","kind":"plan","entry":{"plan":"pln_a","operation":"apply-config","release":"rel_a","principal":%q,"role":"publisher"}},`+
-		`{"revision":2,"at":"2026-11-20T04:01:00Z","kind":"approval","entry":{"approval":"apr_a","plan":"pln_a","principal":%q,"role":"approver","selfApproval":{"marked":false,"reasons":[]},"unseenOverwrite":false}},`+
-		`{"revision":3,"at":"2026-11-20T04:02:00Z","kind":"accounting","entry":{"operation":"op_a","attempt":"att_a","decidedBy":%q,"role":"recovery-admin"}},`+
-		`{"revision":4,"at":"2026-11-20T04:03:00Z","kind":"freeze","entry":{"principal":%q,"role":"approver","reason":"r"}},`+
+		`{"revision":2,"at":"2026-11-20T04:01:00Z","kind":"approval","entry":{"approval":"apr_a","plan":"pln_a","principal":%q,"role":"warden","selfApproval":{"marked":false,"reasons":[]},"unseenOverwrite":false}},`+
+		`{"revision":3,"at":"2026-11-20T04:02:00Z","kind":"accounting","entry":{"operation":"op_a","attempt":"att_a","decidedBy":%q,"role":"admin"}},`+
+		`{"revision":4,"at":"2026-11-20T04:03:00Z","kind":"freeze","entry":{"principal":%q,"role":"author","reason":"r"}},`+
 		`{"revision":5,"at":"2026-11-20T04:04:00Z","kind":"scope-state","entry":{"from":"normal","to":"pre-restore-unaccounted","cause":"recovery-entry","enteredBy":%q}}]}`, pid(1), pid(0), pid(1), pid(0), pid(1))
 	code, out, errOut := runCtl(t, "machine", "timeline", "mch_a")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	for _, want := range []string{"by sub-1 at https://idp.example (publisher)", "by Name 0 (approver)", "decided by sub-1 at https://idp.example",
+	for _, want := range []string{"by sub-1 at https://idp.example (publisher)", "by Name 0 (warden)", "decided by sub-1 at https://idp.example",
 		`"principal":"Name 0"`, `"enteredBy":"sub-1 at https://idp.example"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)

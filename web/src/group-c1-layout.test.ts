@@ -42,7 +42,7 @@ const plan = (state: string, over: Record<string, unknown> = {}) => ({
 // An approved plan whose approval is from before the last recovery entry: the Approval form shows beside Revoke and Cancel.
 const earlier = (): Record<string, unknown> => ({
   [`/plans/${PLN}`]: plan("approved", { approval: "apr_a" }),
-  "/approvals/apr_a": { id: "apr_a", plan: PLN, approver: { principal: "p", role: "approver" }, epoch: "ep_before", selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false },
+  "/approvals/apr_a": { id: "apr_a", plan: PLN, approver: { principal: "p", role: "warden" }, epoch: "ep_before", selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false },
   "/identity": { principal: "p", epoch: "ep_now" },
 });
 const attempt = { id: "att_a", number: 1, at: AT, route: "talos", controller: "c", generation: 1, transportDeadline: AT, verificationDeadline: AT, response: null, accounting: null };
@@ -77,7 +77,7 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
-const ALL: Role[] = ["author", "publisher", "approver"];
+const ALL: Role[] = ["viewer", "author", "publisher", "warden"];
 const shown = async (page: ReactNode, roles: Role[] = ALL, principal: string | null = null) => {
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, principal } }, h(ReadsProvider, { value: reads() }, page)))));
   await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
@@ -184,14 +184,14 @@ describe("the plan page", () => {
     served[`/plans/${PLN}`] = plan("proposed");
     await shown(h(PlanItem, { id: PLN }), ["viewer"]);
     expect(button(box, "Approve").hasAttribute("disabled")).toBe(true);
-    expect(text(box.querySelector('form[aria-label="Approve plan"]'))).toContain("Needs approver");
+    expect(text(box.querySelector('form[aria-label="Approve plan"]'))).toContain("Needs warden");
     expect(button(box, "Cancel plan").hasAttribute("disabled")).toBe(true);
   });
   test("Cancel plan is on for the publisher who created this plan and off for another one", async () => {
     served[`/plans/${PLN}`] = plan("proposed");
-    await shown(h(PlanItem, { id: PLN }), ["publisher"], "p0");
+    await shown(h(PlanItem, { id: PLN }), ["viewer", "author", "publisher"], "p0");
     expect(button(box, "Cancel plan").hasAttribute("disabled")).toBe(false);
-    await shown(h(PlanItem, { id: PLN }), ["publisher"], "p1");
+    await shown(h(PlanItem, { id: PLN }), ["viewer", "author", "publisher"], "p1");
     expect(button(box, "Cancel plan").hasAttribute("disabled")).toBe(true);
   });
 });
@@ -317,7 +317,7 @@ describe("the drift page", () => {
     const start = button(panel("Adopt"), "Start adoption");
     expect(start.hasAttribute("disabled")).toBe(true);
     expect(start.className).toBe("outline");
-    expect(text(panel("Adopt"))).toContain("Needs author");
+    expect(text(panel("Adopt"))).toContain("Needs warden");
   });
 });
 

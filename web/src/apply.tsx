@@ -259,7 +259,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
           {[...plans].map(([m, id]) => <PlanChange key={id} id={id} machine={m} mine={made.current.has(id)} onRead={markRead} onWithheld={handOff} />)}
           <p data-testid="apply-sentence">{APPLY_SENTENCE}</p>
           {unreadOnly && <p data-testid="apply-unread">{LINES.unreadPlan}</p>}
-          <p><Action label="Apply" needs={["approver"]} onClick={() => void apply()} busy={busy || held || unread} /></p>
+          <p><Action label="Apply" needs={["warden"]} onClick={() => void apply()} busy={busy || held || unread} /></p>
         </Panel>
       )}
     </>

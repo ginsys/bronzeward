@@ -290,7 +290,7 @@ record a cluster.
 --endpoint is the cluster's endpoint, an https URL. --talos-cluster-id is the Talos cluster ID the nodes report, not
 Bronzeward's cluster ID (cl_...), which this command prints.
 
-Roles: author (an automation token also needs the inventory permission).
+Roles: warden (an automation token needs author or publisher and the inventory permission).
 
 Flags: --contract, --endpoint, --expect-epoch, --expect-principal, --idempotency-key, --name, --talos-cluster-id
 
@@ -325,7 +325,7 @@ supply or replace a cluster's first key.
 
 one request, tried at the endpoint before anything is stored; a Ctrl-C while it runs leaves the outcome unknown (exit 3).
 
-Roles: author (an automation token also needs the first-key permission for a cluster with no key, or the key-replacement permission to replace one).
+Roles: warden (an automation token needs author or publisher and the first-key permission for a cluster with no key, or the key-replacement permission to replace one).
 
 Flags: --cluster, --endpoint, --expect-epoch, --expect-principal, --file, --idempotency-key, --kind, --talos-context
 
@@ -348,7 +348,7 @@ first key is supplied again (replacing it), and --skip-first-key skips it.
 with no --endpoint, the context's endpoints are tried in order until one gives the cluster; a silent one costs up to
 about 15 seconds, so three silent endpoints about 45. --endpoint is the only one tried.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --endpoint, --first-key-file, --first-key-kind, --kubernetes-endpoint, --name, --no-import, --review, --skip-first-key, --staging, --talos-context, --talosconfig
 
@@ -455,7 +455,7 @@ node ID is refused later with machine-identity-mismatch. `bronzewardctl cluster 
 machine it reads.
 A write repeats with --idempotency-key, --expect-epoch and --expect-principal exactly as printed when its outcome was unknown.
 
-Roles: author (an automation token also needs the inventory permission).
+Roles: warden (an automation token needs author or publisher and the inventory permission).
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --name, --platform, --serial, --smbios-uuid, --talos-endpoint, --talos-node-id
 
@@ -472,7 +472,7 @@ change a machine's Talos endpoint.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 repeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed.
 
-Roles: author (an automation token also needs the inventory permission).
+Roles: warden (an automation token needs author or publisher and the inventory permission).
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --talos-endpoint
 
@@ -489,7 +489,7 @@ name a machine.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 repeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed.
 
-Roles: author (an automation token also needs the inventory permission).
+Roles: warden (an automation token needs author or publisher and the inventory permission).
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --name
 
@@ -506,7 +506,7 @@ stop new commitments and attempts on a machine.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 a freeze stops new commitments and attempts, not an attempt already recorded, and an adoption can still be recorded.
 
-Roles: author, publisher, approver or recovery-admin.
+Roles: author.
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --reason
 
@@ -523,7 +523,7 @@ lift a machine's freeze.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 a server started for recovery, or a scope still pre-restore unaccounted, refuses an unfreeze.
 
-Roles: approver.
+Roles: warden.
 
 Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --reason
 
@@ -570,11 +570,11 @@ usage: bronzewardctl drift adopt <machine> --draft <draft> [--cluster <cluster>]
 adopt the drift into a release.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
-imports the machine's configuration as a drift adoption (author, a person), publishes it (publisher), then creates an
-adopt plan (publisher). It stops at a missing role or a pause and prints the rest; it never approves. Its repeat flags
+imports the machine's configuration as a drift adoption (a warden, a person), publishes it, then creates an
+adopt plan. It stops at a pause and prints the rest; it never approves. Its repeat flags
 repeat the import; -o json and yaml print one object with the state of each step instead of the API resources.
 
-Roles: author, then publisher, then approver. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --cluster, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --marks, --review, --staging
 
@@ -1087,7 +1087,7 @@ import a machine's configuration into a draft.
 imports the machine's configuration, or with --file a document, into the draft, sending its kept ETag or --if-match. It
 waits until the import pauses for review or ends.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --cluster, --draft, --expect-epoch, --expect-principal, --file, --idempotency-key, --if-match, --machine, --marks, --no-wait, --review, --staging
 
@@ -1121,7 +1121,7 @@ read a paused import's staged document.
 
 only on a terminal, in a pager (space or f forward, b back, q quit) that writes nothing else; then marks from the prompt.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -1136,7 +1136,7 @@ mark values as secret.
 marks values as secret by their paths, one per line from the prompt or standard input, never an argument. It waits until the
 import pauses again.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --no-wait
 
@@ -1152,7 +1152,7 @@ continue an import paused for review.
 
 waits until the import pauses again or ends.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --no-wait
 
@@ -1168,7 +1168,7 @@ take over an import whose lease lapsed.
 
 waits until the import pauses again or ends.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --no-wait
 
@@ -1182,7 +1182,7 @@ usage: bronzewardctl import abandon <ingestion>
 
 abandon an import.
 
-Roles: author. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key
 
@@ -1360,7 +1360,7 @@ create a plan for a machine.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no
-mode, deadline or attempt limit. The plan is not approved and nothing runs until an approver approves, unless a
+mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves, unless a
 standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow.
 
 Roles: publisher.
@@ -1380,7 +1380,7 @@ cancel a plan.
 a cancelled plan cannot be committed; a committed plan's operation ends only while no attempt is recorded, and an attempt
 already recorded is not stopped.
 
-Roles: publisher (its own plan), approver or recovery-admin.
+Roles: publisher (its own plan), else warden.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 
@@ -1402,7 +1402,7 @@ the question leaves the plans to expire at the time each shows. A machine alread
 another operation's plan waiting is left out with its reason.
 There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations.
 
-Roles: publisher, then approver. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --all, --diff, --machine
 
@@ -1420,7 +1420,7 @@ prints the plan and the predicted self-approval on standard error, then asks App
 on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and
 --no-input refuses. An approval starts no operation, so approve does not wait.
 
-Roles: approver. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key
 
@@ -1461,7 +1461,7 @@ revoke an approval.
 
 a revocation ends an uncommitted approval and undoes no commitment; an attempt already recorded is not stopped.
 
-Roles: approver or recovery-admin.
+Roles: warden.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 
@@ -1490,7 +1490,7 @@ usage: bronzewardctl rule list [--cluster <cluster>] [--state active|expired|rev
 
 list the standing approval rules.
 
---cluster is a cluster's name or ID. One page unless --all. Needs API revision 23 or later.
+--cluster is a cluster's name or ID. One page unless --all.
 
 Roles: any.
 
@@ -1506,7 +1506,7 @@ usage: bronzewardctl rule show <rule>
 
 show a standing approval rule.
 
-<rule> is a rule's ID (rul_...), which rule list prints. Needs API revision 23 or later.
+<rule> is a rule's ID (rul_...), which rule list prints.
 
 Roles: any.
 
@@ -1528,9 +1528,9 @@ rule is for. --profile and --fragment take the name the release composes for the
 --profile adds no pins. The release is the cluster's newest unless --release. --expires-in is 168h unless given, at most
 720h. Prints the content and what the rule will approve on standard error, then asks Write it? [y/N] and writes only on
 y or yes. There is no --yes, and --no-input refuses. A repeat of an unknown outcome gives everything by identifier, as
-printed. Needs API revision 23 or later; at 23 no rule approves a plan yet.
+printed.
 
-Roles: approver. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --all-workers, --cluster, --composed-by, --expect-epoch, --expect-principal, --expires-in, --fragment, --idempotency-key, --machine, --operation, --profile, --reason, --release
 
@@ -1545,9 +1545,9 @@ usage: bronzewardctl rule revoke <rule> --reason <text>
 revoke a standing approval rule.
 
 shows the rule and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or yes. There
-is no --yes, and --no-input refuses. A rule that already has an end is not revoked again. Needs API revision 23 or later.
+is no --yes, and --no-input refuses. A rule that already has an end is not revoked again.
 
-Roles: approver. Needs a person signed in, not an automation token.
+Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 
@@ -1682,7 +1682,7 @@ enter recovery.
 on a server started for recovery; sent only after a y. A repeat of an unknown outcome takes --idempotency-key
 and --expect-principal, no epoch. Times are RFC 3339.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-principal, --idempotency-key, --reason, --restored, --stopped-at
 
@@ -1698,7 +1698,7 @@ leave recovery.
 
 once every scope is released.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --fact, --idempotency-key
 
@@ -1715,7 +1715,7 @@ account every unaccounted attempt of a machine after a restore.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 shows the window and the risk, and is sent only when y is answered to the question that names the machine.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --cluster, --end, --expect-epoch, --expect-principal, --explanation, --idempotency-key, --start
 
@@ -1731,7 +1731,7 @@ account one attempt whose response was lost.
 
 the same window, risk and question as scope-account.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --end, --expect-epoch, --expect-principal, --explanation, --idempotency-key, --start
 
@@ -1748,7 +1748,7 @@ make the serving controller own an operation.
 makes the serving controller the owner of a non-terminal operation; sends nothing to the node. A repeat of an unknown
 outcome also takes --generation as printed.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --generation, --idempotency-key, --reason
 
@@ -1765,7 +1765,7 @@ end an unresolved operation that has no attempt.
 ends an unresolved operation with no attempt as cancelled and records no remote outcome. A repeat of an unknown outcome
 sends the same body without the state checks.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 
@@ -1782,7 +1782,7 @@ record what the evidence supports for a machine.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 records the state the evidence supports: ready, blocked or unresolved.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --cluster, --expect-epoch, --expect-principal, --fact, --idempotency-key
 
@@ -1799,7 +1799,7 @@ release a ready scope.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 a release is not an approval.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --cluster, --expect-epoch, --expect-principal, --fact, --idempotency-key
 
@@ -1827,7 +1827,7 @@ revoke an identity.
 
 permanent; names the identity (or the subject and its issuer), then sends only after a y.
 
-Roles: recovery-admin. Needs a person signed in, not an automation token.
+Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --identity, --iss, --reason, --sub
 

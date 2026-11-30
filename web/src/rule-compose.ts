@@ -159,5 +159,5 @@ export function ruleSentence(c: { days: number; until: Date; operation: "adopt" 
     + `${c.operation === "adopt" ? "a plan to adopt a machine" : "a plan to apply without a reboot"} made for ${who}, by anyone who can make one, is approved as it is made, with no person looking at it, ${fits}`
     + " The imported configuration and the hostname filled from the machine's name are not part of the list, and a release that drops some of the chosen revisions, or reorders the machine's own fragments, still fits."
     + " No rule approves a plan that already exists, a revert, a reboot, a control plane machine's plan, or the plans of the apply page, \"Adopt these machines\" and bronzewardctl apply."
-    + " The rule ends when it expires, when an approver revokes it, or when the server sees that you no longer hold approver or your access is revoked; after a recovery it approves nothing.";
+    + " The rule ends when it expires, when a warden revokes it, or when the server sees that you no longer hold warden or your access is revoked; after a recovery it approves nothing.";
 }

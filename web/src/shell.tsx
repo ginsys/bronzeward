@@ -29,9 +29,10 @@ export type Role = Identity["roles"][number];
 // experience §2.3); revision 7 GET /import-base-revisions/{id}/document, which the imported-configuration
 // page reads; revision 11 POST /discoveries, which the Connect page sends; revision 12 GET
 // /clusters/{id}/talos-access, which the cluster page reads; revision 24 POST /plans'
-// skipStandingRules, which the apply page and the adopt button send. The minimum is the highest revision of any route
-// or request field the client uses, raised in the same pull request that adds such a use.
-export const MIN_API_REVISION = 24;
+// skipStandingRules, which the apply page and the adopt button send; revision 25 the role ladder's names and effective
+// roles (persistence and API §10.3.4). The minimum is the highest revision of any route or request field the client
+// uses, raised in the same pull request that adds such a use.
+export const MIN_API_REVISION = 25;
 
 declare const __BW_VERSION__: string;
 export const clientVersion = () => __BW_VERSION__;
@@ -580,7 +581,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
           {GROUPS.map(([label, tos]) => (
             <div key={label} role="group" aria-label={label}>
               <p className="group">{label}</p>
-              {PAGES.filter(([to]) => (tos as readonly string[]).includes(to) && (to !== "/recovery" || recoveryMode || id.roles.includes("recovery-admin"))).map(([to, title]) => (
+              {PAGES.filter(([to]) => (tos as readonly string[]).includes(to) && (to !== "/recovery" || recoveryMode || id.roles.includes("admin"))).map(([to, title]) => (
                 <a key={to} href={to} aria-current={current(path) === to ? "page" : undefined} onClick={(e) => follow(e, go, to)}><Icon name={to.slice(1) as IconName} />{title}</a>
               ))}
             </div>

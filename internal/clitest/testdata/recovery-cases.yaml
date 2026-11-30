@@ -3,7 +3,7 @@
 # the cases recorded here, in this order, against a disposable bronzeward serve behind the
 # in-process TLS injector. Both run on one database: first a normal start, then a recovery start of
 # it (serve -recovery-start), as after a restore.
-# Data is synthetic: fixture-issuer tokens for h-recovery, which holds recovery-admin, and one
+# Data is synthetic: fixture-issuer tokens for h-recovery, which holds admin, and one
 # seeded cluster and machine. The server's provider block names an address that answers nothing
 # and token files holding BWSYNTH values: the entry needs ingestion's owner identity, which the
 # server takes from that configuration, and contacts no provider.

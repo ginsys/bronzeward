@@ -28,10 +28,10 @@ var operationWords = map[string]map[string]operationText{
 	"ingest": {
 		"running": {
 			"The import is reading its source into the draft, waits for review, or has stalled with its runner gone.",
-			"Open the import to see which; an author reviews a paused one and takes a stalled one over or abandons it.",
+			"Open the import to see which; a warden reviews a paused one and takes a stalled one over or abandons it.",
 		},
 		"succeeded": {"The imported configuration is stored in the draft. Nothing was written to any machine.", "Publish the draft (publisher)."},
-		"failed":    {"No configuration was stored from the import's source, and nothing was written to any machine.", "Start the import again (author)."},
+		"failed":    {"No configuration was stored from the import's source, and nothing was written to any machine.", "Start the import again (warden)."},
 	},
 	"apply-config": {
 		"committed": {"The controller committed the plan and holds the machine; no request is sent yet.", "Wait for the controller."},

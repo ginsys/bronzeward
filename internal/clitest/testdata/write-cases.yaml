@@ -1,9 +1,9 @@
 # Shared conformance case records (docs/spec/client-contracts.md §12) of the CLI's write layer
 # (decisions T9, T10 and T11 of #256), run by write_test.go TestWriteCases: exactly the cases
 # recorded here, in this order, against a disposable bronzeward serve behind the in-process TLS
-# injector. Data is synthetic: fixture-issuer tokens for the humans h-all and h-author, both
-# holding author. Each case is signed in as h-all through the oidc context "human", whose epoch a
-# whoami read sets first. Each sends cluster add, POST /api/v1/clusters, a route without If-Match,
+# injector. Data is synthetic: fixture-issuer tokens for the humans h-all, a warden, whom the
+# cluster writes need, and h-author, who only ever stands for another principal. Each case is signed
+# in as h-all through the oidc context "human", whose epoch a whoami read sets first. Each sends cluster add, POST /api/v1/clusters, a route without If-Match,
 # except ETAG-01, which writes to a draft.
 #
 # A recovery entry needs a configured provider, which this server lacks, so the cases that need
