@@ -4,13 +4,16 @@
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { Id, useReads } from "./list.tsx";
-import { namesOf, principalId, principalText } from "./principals.ts";
+import { namesOf, principalId, principalText, unsafeName } from "./principals.ts";
 import { usePrincipal } from "./shell.tsx";
+import { NAME_NOT_READ, NAME_NOT_SHOWN } from "./words.ts";
 
 // The signed-in person is "you" wherever a principal is shown; the identifier stays the title.
 const YOU = "you";
 
-export function Who({ id, none }: { id: string | null | undefined; none?: string }): ReactNode {
+// `said` is for a page that must say when no name could be shown (a rule page, operator experience §5.10): once the
+// read has ended without one, the identifier is followed by why.
+export function Who({ id, none, said = false }: { id: string | null | undefined; none?: string; said?: boolean }): ReactNode {
   const { client, view, again, settle, undropped } = useReads();
   const me = usePrincipal();
   const names = namesOf(client);
@@ -28,6 +31,9 @@ export function Who({ id, none }: { id: string | null | undefined; none?: string
   }, [names, gen, id, ask, settle, undropped]);
   const snapshot = () => (ask ? names.get(gen, id) : undefined);
   const name = useSyncExternalStore(names.subscribe, snapshot, snapshot);
+  const answered = useSyncExternalStore(names.subscribe, () => ask && names.answered(gen, id), () => false);
   const text = you ? YOU : principalText(name);
-  return text === undefined || id == null ? <Id id={id} {...(none !== undefined && { none })} /> : <span title={id}>{text}</span>;
+  if (text !== undefined && id != null) return <span title={id}>{text}</span>;
+  const shown = <Id id={id} {...(none !== undefined && { none })} />;
+  return said && answered ? <>{shown} {name !== undefined && unsafeName(name) ? NAME_NOT_SHOWN : NAME_NOT_READ}</> : shown;
 }

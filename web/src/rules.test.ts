@@ -44,20 +44,31 @@ let box: HTMLElement;
 // What the page's reads answer, by path; a path not served is a 404.
 let served: Record<string, unknown>;
 let people: Record<string, unknown>;
+let principalsUp: boolean;
 let asked: string[];
 let sent: { method: string; path: string; body: unknown }[];
 let answers: Response[];
 let writes: Writes;
 let moved: string[];
 
+// A read served with HOLD waits until `release` fails it.
+const HOLD = Symbol("held");
+let waiting: Map<string, () => void>;
+const release = async (path: string) => {
+  await act(async () => waiting.get(path)!());
+  await settle();
+};
+const gone = { kind: "refused", status: 404, problem: null };
 const read = async (path: string) => {
   asked.push(path);
   if (path.startsWith("/principals?")) {
+    if (!principalsUp) return gone;
+    // As the server answers: one entry for each identifier asked, "unknown" for one no row holds.
     const want = new URL(path, "http://x").searchParams.getAll("id");
-    if (want.some((w) => !(w in people))) return { kind: "refused", status: 404, problem: null };
-    return { kind: "ok", data: { items: want.map((w) => people[w]) } };
+    return { kind: "ok", data: { items: want.map((w) => people[w] ?? { id: w, kind: "unknown", display: null, subject: null, issuer: null, service: null }) } };
   }
-  return path in served ? { kind: "ok", data: served[path] } : { kind: "refused", status: 404, problem: null };
+  if (served[path] === HOLD) return new Promise((r) => waiting.set(path, () => r(gone)));
+  return path in served ? { kind: "ok", data: served[path] } : gone;
 };
 const reads = (): Reads => ({
   client: { read } as unknown as Reads["client"],
@@ -97,7 +108,8 @@ beforeEach(() => {
   root = createRoot(box);
   [asked, sent, answers, moved] = [[], [], [], []];
   held = undefined as unknown as Reads;
-  people = { [BEN]: person(BEN, "Ben Okafor"), [ANNA]: person(ANNA, "Anna Example") };
+  [waiting, principalsUp] = [new Map(), true];
+  people ={ [BEN]: person(BEN, "Ben Okafor"), [ANNA]: person(ANNA, "Anna Example") };
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a", endpoint: "https://lab-a.example.test:6443", contract: "v1.14", talosClusterId: "x" },
     [`/machines/${M1}`]: { id: M1, cluster: CL, name: "worker-1", talosEndpoint: "192.0.2.11:50000",hardware: { talosNodeId: "n1", smbiosUuid: null } },
@@ -237,6 +249,42 @@ describe("a cluster's rule list", () => {
     expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not read)");
   });
 
+  test("a failed names read, and a name that is not safe to show, are said too", async () => {
+    principalsUp = false;
+    await list();
+    expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not read)");
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    [held, principalsUp] = [undefined as unknown as Reads, true];
+    people[BEN] = person(BEN, "Ben‮Okafor");
+    await list();
+    expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not shown)");
+    expect(box.textContent).not.toContain("‮");
+  });
+
+  test("a machine's or revision's link that holds the focus keeps it when its read fails", async () => {
+    served[`/machines/${M1}`] = HOLD;
+    served[`/fragment-revisions/${FRG}`] = HOLD;
+    await list();
+    for (const href of [`/machines/${M1}`, `/fragment-revisions/${FRG}`]) {
+      const link = box.querySelector<HTMLAnchorElement>(`table a[href="${href}"]`)!;
+      link.focus();
+      await release(href);
+      expect(document.activeElement, href).toBe(link);
+      expect(link.parentElement!.textContent, href).toContain("(name not read)");
+    }
+  });
+
+  test("the names of many authors are read in one request", async () => {
+    const third = id("idn", "g");
+    served[LIST] = { items: [rule(), rule({ id: id("rul", "e"), author: ANNA }), rule({ id: id("rul", "f"), author: third })] };
+    served[`/profile-revisions/${PRF}`] = HOLD;
+    await list();
+    const names = asked.filter((p) => p.startsWith("/principals?"));
+    expect(names).toHaveLength(1);
+    for (const who of [BEN, ANNA, third]) expect(names[0]).toContain(who);
+  });
+
   test("a list that was not read shows the failure, and a 404 says what was not found", async () => {
     delete served[LIST];
     await list();
@@ -276,6 +324,27 @@ describe("one rule's page", () => {
     expect(box.querySelector(`a[href="/clusters/${CL}/rules"]`)!.textContent).toBe("Rules of this cluster");
     expect(box.querySelector("pre")).toBeNull();
     expect(box.textContent).not.toContain("synthetic: true");
+  });
+
+  test("a content revision's link that holds the focus keeps it when its read fails", async () => {
+    served[`/profile-revisions/${PRF}`] = HOLD;
+    await item();
+    const link = box.querySelector<HTMLAnchorElement>(`table a[href="/profile-revisions/${PRF}"]`)!;
+    link.focus();
+    await release(`/profile-revisions/${PRF}`);
+    expect(document.activeElement).toBe(link);
+    expect(rows()[0]![1]).toBe("prv_pppp…pppa (name not read)");
+  });
+
+  test("a recorded revocation's identifiers are with the other identifiers", async () => {
+    const act2 = id("act", "u");
+    served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "approver", reason: "done", act: act2 }) });
+    await item();
+    const more = box.querySelector("details.identifiers")!;
+    const value = (label: string) => [...more.querySelectorAll("dt")].find((d) => d.textContent === label)?.nextElementSibling?.textContent;
+    expect(value("Author")).toBe(BEN);
+    expect(value("Revoked by")).toBe(ANNA);
+    expect(value("Revocation act")).toBe(act2);
   });
 
   test("a content revision that was not read says so in its row", async () => {

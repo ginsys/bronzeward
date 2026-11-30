@@ -20,13 +20,15 @@ export const principalId = (id: string) => /^idn_[a-z2-7]{25}[aeimquy4]$/.test(i
 // `preferred_username` (or the claim `auth.oidc.displayClaim` names), so the subject is all there is.
 export const NO_NAME = "an operator with no name on record";
 
+// Whether any text a record carries is not safe to show.
+export const unsafeName = (p: Principal): boolean =>
+  ![p.display, p.subject, p.issuer, p.service].every((v) => v == null || v === "" || SAFE.test(v));
+
 // A human's display name, else "an operator with no name on record, subject <subject> at <issuer>"; a service's name. Nothing (the caller shows
 // the shortened identifier) for an identifier no row holds, a read that did not answer, a record that
 // names nobody, and text any member of which is not safe.
 export function principalText(p: Principal | undefined): string | undefined {
-  if (p === undefined) return undefined;
-  const given = [p.display, p.subject, p.issuer, p.service].filter((v): v is string => v != null && v !== "");
-  if (!given.every((v) => SAFE.test(v))) return undefined;
+  if (p === undefined || unsafeName(p)) return undefined;
   if (p.kind === "service") return p.service || undefined;
   if (p.kind !== "human") return undefined;
   return p.display || (p.subject && p.issuer ? `${NO_NAME}, subject ${p.subject} at ${p.issuer}` : undefined);
@@ -41,6 +43,8 @@ export interface Names {
   // The name read for `id` under `gen`; undefined while pending, when the read failed, and for any
   // other generation.
   get(gen: string, id: string): Principal | undefined;
+  // Whether the read that asked for `id` under `gen` has ended, whatever it answered.
+  answered(gen: string, id: string): boolean;
   subscribe(listener: () => void): () => void;
   // Resolves when every read started so far has answered (for tests).
   idle(): Promise<void>;
@@ -50,6 +54,8 @@ export function createNames(read: (path: string) => Promise<ReadResult<{ items: 
   let current = "";
   // An identifier is asked for once: its key is present, its value is the answer or undefined.
   let known = new Map<string, Principal | undefined>();
+  // The identifiers whose read has ended, kept per map so a new generation forgets them too.
+  const ended = new WeakMap<object, Set<string>>();
   let queued: string[] = [];
   let tail: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
@@ -58,9 +64,16 @@ export function createNames(read: (path: string) => Promise<ReadResult<{ items: 
   // of one generation settles the same page's reads the same way, so the latest is as good as any.
   let settle: ((res: ReadResult<unknown>) => void) | undefined;
 
+  const end = (map: object, ids: readonly string[]) => {
+    const set = ended.get(map) ?? new Set<string>();
+    ids.forEach((i) => set.add(i));
+    ended.set(map, set);
+    tell();
+  };
+
   // An answer belongs to the map that was current when its read went out: the same generation can come
   // back (a return to a view) with a map of its own.
-  const send = (ids: string[]) => {
+  const send =(ids: string[]) => {
     const mine = known;
     const settleHere = settle;
     return read(`/principals?${new URLSearchParams(ids.map((i) => ["id", i]))}`).then(
@@ -72,9 +85,11 @@ export function createNames(read: (path: string) => Promise<ReadResult<{ items: 
         // An identifier the answer leaves out, a failed read or a refusal show the identifier.
         const items = res.kind === "ok" ? res.data.items : [];
         for (const i of ids) known.set(i, items.find((p) => p.id === i));
-        tell();
+        end(mine, ids);
       },
-      () => {},
+      () => {
+        if (mine === known) end(mine, ids);
+      },
     );
   };
   const flush = () => {
@@ -100,6 +115,7 @@ export function createNames(read: (path: string) => Promise<ReadResult<{ items: 
       queued.push(...fresh);
     },
     get: (gen, id) => (gen === current ? known.get(id) : undefined),
+    answered: (gen, id) => gen === current && ended.get(known)?.has(id) === true,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
