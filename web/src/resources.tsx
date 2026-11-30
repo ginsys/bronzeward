@@ -26,7 +26,8 @@ import { ClusterItem, Clusters, Filter, Machines } from "./machines.tsx";
 import { OperationTimeline } from "./operation.tsx";
 import { RecoveryConsole } from "./recovery.tsx";
 import { ReviewItem, reviewIds, reviewPath } from "./review.tsx";
-import { ruleListId } from "./rule-paths.ts";
+import { ruleListId, ruleNewId } from "./rule-paths.ts";
+import { RuleNew } from "./rule-new.tsx";
 import { RuleItem, RuleList } from "./rules.tsx";
 import { scopeWords, SharedClusters } from "./shared.tsx";
 import { Action } from "./shell.tsx";
@@ -745,6 +746,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (drift !== undefined) return <DriftItem key={path} id={drift} />;
   const recovering = recoveryOperationId(path);
   if (recovering !== undefined) return <RecoveryOperation key={path} id={recovering} />;
+  const writing = ruleNewId(path);
+  if (writing !== undefined) return <RuleNew key={path} id={writing} />;
   const rules = ruleListId(path);
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
   const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/machines" : path) ?? [];
