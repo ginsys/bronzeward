@@ -220,7 +220,7 @@ func (f *filler) routes() []route {
 	add := func(re, body, last string) { rs = append(rs, route{regexp.MustCompile("^" + re + "$"), body, last}) }
 	one := func(re string, v any) { b := f.answer(v); add(re, b, b) }
 	list := func(re string, v any) { b, last := f.page(v); add(re, b, last) }
-	// The sweep's server serves API revision 10, which machine rename needs (client contracts §7.1 item 1);
+	// The sweep's server serves API revision 25, the CLI's minimum (client contracts §7.1 item 3);
 	// the filler would write 2 for every integer.
 	server := strings.Replace(f.answer(apitypes.ServerBody{}), `"apiRevision":2`, `"apiRevision":25`, 1)
 	add(`GET /server`, server, server)
