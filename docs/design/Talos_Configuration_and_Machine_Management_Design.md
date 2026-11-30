@@ -1203,7 +1203,9 @@ The last three rows are of 30 November. Their options not chosen and reasons are
 
 **Not decided:** when any of this is built. A build order is proposed in the options put to the owner; nothing is scheduled.
 
-*Derived:* the storage, routes, audit, first-admin setup and restore rules of stored grants are not designed. Nothing here is built or tested.
+**A revoked grant and the person's standing rules** (the lead's decision under the lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may reverse it; decided, not built). Revoking a stored `warden` or `admin` grant also ends that person's standing rules (§13.9) on the clusters the grant covered, even where a mapped group or another stored grant still gives the role, and the person writes them again. It only tightens, and ending too much costs writing a rule again.
+
+*Derived:* the records, routes, audit, restore rules and role computation of stored grants are designed in [persistence and API §10.6](../spec/persistence-api.md#106-stored-grants-decided-not-built); a stored grant ends at recovery-mode entry, so a restore followed by entry brings no revoked grant back. How the first `admin` is made where no mapped group gives one is an open point of the owner's there, and until it is answered the first `admin` comes from the mapping. How each route finds the cluster it checks a role on is not designed. Nothing here is built or tested.
 
 ### 13.8 Direct operator Talos access
 
@@ -1249,6 +1251,10 @@ Reconsideration needs a stated direct-access use case the current model cannot s
 - No automation token receives a talosconfig: automation gets access through a person, outside Bronzeward (16:20 CET: "2 as described: NO").
 - The talosconfig carries the Talos admin role only (16:26 CET).
 - The SSO companion stays deferred.
+
+**The handout maximum with no setting** (the lead's decision under the lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may reverse it; decided, not built): a deployment that sets no maximum has one of 24 hours. It fails closed on a credential that cannot be revoked, and a longer one is a deliberate setting.
+
+*Derived:* the deployment's maximum for handouts is a setting apart from the one that bounds the certificates Bronzeward signs for its own use, and a request above it is refused, never shortened. A cluster keyed before the change is shown as such, and a handout it cannot be given is refused naming the cause ([persistence and API §3.4](../spec/persistence-api.md#34-first-keys-and-the-talos-signer)). Whether such a cluster gets a talosconfig, which the CA key it holds could sign, is an open point of the owner's there; until it is answered it gets neither handout.
 
 | Question | Chosen (owner decision) | Not chosen | Why (the owner's words are quoted; the rest is *derived* from the session) |
 |---|---|---|---|
@@ -1301,6 +1307,8 @@ Reconsideration needs a stated direct-access use case the current model cannot s
 **Standing rules, decided on 29 November 2026** (owner, 13:59 CET, [ginsys/bronzeward#1225](https://github.com/ginsys/bronzeward/issues/1225): twelve proposals accepted as written, "ginsys/bronzeward#1225 A"). A rule covers one cluster and one kind of plan, an adoption or a no-reboot apply to a worker; it lists the approved fragment and profile revisions and the machines, expires after at most 30 days and is not renewed. Any `approver` may revoke it. It stops when the identity is revoked or denied, or when the server sees that its author lost `approver`, at the author's next request without the role; until then it keeps approving, at most to its expiry or a revocation (owner decision, 29 November 2026, 15:46 CET, "A"). A rule from before a restore approves nothing until written again. An approval by rule records the rule, its author, the plan, the time and the epoch. Every revision the plan composes for the machine must be listed, a shared revision included; the import base and the machine's name and addresses are exempt; an adoption's composition is judged the same way. A drift adoption and a first configuration from maintenance mode stay a person's. The contract, with the points the proposals leave open (choices §17.55 to §17.57 there), is [persistence and API §10.3.3](../spec/persistence-api.md#1033-standing-approval-rules).
 
 **Rules and the apply queue** (owner, 30 November 2026, 09:23 CET, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, not built). In the queue of §12.7 an approval by rule means "apply now". Rules gain apply windows later, not now.
+
+Decided, not built: with stored grants, revoking its author's `warden` or `admin` grant also ends a rule on a cluster the grant covered (the lead's decision of 30 November 2026, §13.7).
 
 **Not decided.** The address restriction of [ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009). **Not part of the standing rules' build:** per-cluster limits and admission by allowed IP ranges.
 
