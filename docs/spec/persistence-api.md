@@ -5094,10 +5094,11 @@ idenmtity should remain". The roles are the ladder of that rework, each role
 including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
-**Nothing in this section is built.** §9.2, §10 (its opening paragraph, by
-which a human's row stores no roles), §10.1, §10.3, §12.2 and §15 items 11 and
-12 describe what the server does today, and the change that builds this section
-changes them in the same change. §12.2's statement that the command-line tool
+**Nothing in this section is built.** §3.1.1, §9.2, §10 (its opening paragraph,
+by which a human's row stores no roles), §10.1, §10.3, §12.2 and §15 items 11
+and 12 describe what the server does today, and each change that builds a part
+of this section changes, in the same change, what they say about that part
+(choice §17.68). §12.2's statement that the command-line tool
 handles automation tokens only gives way to the grant subcommand below, and its
 "nothing is then recorded in the restored epoch" speaks only of the process
 under the recovery-start flag (below). Item 11 then counts stored grants among what
@@ -5130,7 +5131,7 @@ listing would bring them back.
 | --- | --- | --- |
 | `POST /grants`, body `subject` (`issuer` and `subject`), `role`, `installation` or `clusters`, `reason` | 201, the grant, with its `Location` | `admin`, human only |
 | `POST /grants/{id}/revocations`, body `reason` | 201, the revocation | `admin`, human only |
-| `GET /grants[/{id}]`, filters `principal` and `state`, the list paged | 200 | any role |
+| `GET /grants[/{id}]`, filters `principal` and `state`, the list paged | 200 | `viewer`, installation-wide |
 
 Both `POST`s take an idempotency key and the expected epoch as every mutating
 request does (§7, §9.1). A grant names its subject by issuer and subject, so
@@ -5142,9 +5143,23 @@ than the configured one, an empty subject, an unknown cluster, a body with both
 scopes or neither, and `admin` with `clusters` are `422 validation-failed`. A
 revocation of a grant that does not exist is `404 not-found`, and of one that
 reads `revoked` or `earlier-epoch` is `409 conflict`. A person who holds no role reads their own
-issuer and subject from `GET /identity` and gives them to an `admin`; that read
-also answers, for each role it reports, the scope. `subject` is an object so
-that a later way of signing in can name a person in another form.
+issuer and subject from `GET /identity` and gives them to an `admin`. `subject`
+is an object so that a later way of signing in can name a person in another
+form.
+
+**Reading grants** (the lead's decision under the lead's mandate, 30 November
+2026, not the owner's, and the owner may reverse it) needs `viewer`
+installation-wide. This replaces "any role" in this section's first text: the
+list names people and the clusters they hold roles on, other clusters than the
+reader's included. A person reads their own roles from `GET /identity`. Not
+chosen: a role on any one cluster.
+
+**`GET /identity`** (the lead's decision, as above). `roles` stays the effective
+roles (§10.3.4) held installation-wide, `[]` for none. A new member,
+`clusterRoles`, lists each cluster on which the person holds a role beyond
+those: `cluster`, and `roles`, the effective roles there; `[]` where there is
+none, and for a service. Reason: `roles` keeps its meaning for a client that
+reads it. Not chosen: a scope beside each role in `roles`.
 
 **Audit.** Each change is an act (§10.5), in the transaction that makes it:
 `grant.create` and `grant.revoke`, recorded under `admin` (the tool's grant
@@ -5307,13 +5322,110 @@ therefore does not come back through a restore and entry.
   reissued. Not chosen: grants that survive entry, for the operator to review,
   which would revive removed authority until somebody read the list.
 
-**Not designed:** how each route finds the cluster it checks a role on (the
-library routes, creating a cluster, and lists and reads for a person whose
-roles cover some clusters only); pages and commands for grants. Which role of
-the ladder an act is recorded under is designed in §10.3.4 for
-installation-wide roles, and is not designed for scoped roles. **Not covered:**
-a scope of an organisation or tenant, or a project, which waits for a design
-discussion with the owner (design §17.2).
+**Checking a scoped role.** The paragraphs from here to "Pages and commands"
+are the lead's decisions under the lead's mandate, 30 November 2026, not the
+owner's, and the owner may reverse them, except where one names the owner.
+
+**Where the check happens** (choice §17.69). The check before any transaction
+(§10.3) first admits a principal that holds a role of the route installation-wide
+or on some cluster, and refuses any other `403 forbidden` as today. Where the
+route has a cluster (table below), the handler then reads it from the path or the
+body and checks the role there: before the idempotency lookup (§7.2), before a
+human's principal row is created (§10) and before any other check that reads the
+resource. So a retry by a person who has lost the role on that cluster answers
+`403`, not the stored answer; for an installation-wide role that is so today, and
+for a scoped role it is new. A resource that does not exist is answered as today.
+A route whose row below reads "none" needs its role installation-wide, `GET
+/identity` and the reads under "Reads for a role on any cluster" excepted. A
+transaction that reads its actor's grants again (above) judges the role on the
+same cluster. A refusal on a
+cluster is `403 forbidden` naming the route's roles (§9.4), which tells a person
+with a role elsewhere that the identifier exists. Reason: a replay answers
+without running the request's transaction body, so a check made there would
+answer a person who lost the role. Not chosen: the check inside each
+transaction; `404` for another cluster's resource.
+
+**Where each of the 92 operations of §10.3.4 finds its cluster.** The route's
+floor does not change; it is checked on the cluster named here.
+
+| Cluster read from | Operations | Count |
+| --- | --- | ---: |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 3 |
+| the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document` | 10 |
+| the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications` | 13 |
+| the ingestion | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
+| the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review` | 2 |
+| the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 5 |
+| the rule | `GET /approval-rules/{id}`, `POST /approval-rules/{id}/revocations` | 2 |
+| the operation: its draft for a `publish` or `ingest`, its own cluster for a plan's | `GET /operations/{id}`, `GET /operations/{id}/events` | 2 |
+| the assignment | `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /assignment-revisions/{id}` | 3 |
+| the body's `cluster` | `POST /drafts`, `POST /machines`, `POST /approval-rules` | 3 |
+| the body's `machine` (an ingestion's draft is of that cluster, or `422` as today) | `POST /plans`, `POST /ingestions` | 2 |
+| each row listed | `GET /clusters`, `GET /machines`, `GET /drafts`, `GET /assignments`, `GET /ingestions`, `GET /releases`, `GET /plans`, `GET /operations`, `GET /approval-rules` | 9 |
+| the fragment or profile; a library one has none | `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/revisions`, `GET /fragment-revisions/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/revisions`, `GET /profile-revisions/{id}`, `GET /profiles/{id}/adoptions` | 10 |
+| none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
+| none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries` | 8 |
+| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
+| **All** | | **92** |
+
+`GET /identity` needs no role, as today. A service's roles are
+installation-wide, so nothing here changes what a service may do.
+
+**Reads and lists** (choice §17.70). A read of one cluster's resource needs the
+route's floor on that cluster, whatever "any role" in §9.2 says today. A list
+holds only the items the reader may read, each page filled from those; a filter
+that names a cluster or a machine the reader may not read gives an empty page. A
+list under one resource (its revisions, observations, timeline or events) is
+refused with the resource. `GET /acts`, `GET /recovery` and the five dependency
+reads need `viewer` installation-wide. Reason: a scope that did not limit reading
+would show a person of one cluster every other. Not chosen: reads that ignore the
+scope; filtering the dependency and alert reads row by row.
+
+**Reads for a role on any cluster** (owner decision, 30 November 2026, 22:16
+CET,
+[record](https://github.com/ginsys/bronzeward/issues/1346#issuecomment-7292243872)):
+a role on any one cluster reads `GET /server`, `GET /principals`, which answers
+the identifiers it is given and lists nothing, and the shared fragment and
+profile library, its adoption reads included. Writing a library entry still
+needs an installation-wide `author`. Not chosen: the server and the library
+without the names, which would show only identifiers to a person with a role on
+one cluster; installation-wide roles only, under which such a person could not
+edit a draft that uses shared fragments.
+
+**Other clusters' names** (choice §17.70). A draft impact's `otherClusters` and
+an adoption read's items leave out each cluster the reader may not read, and
+everything the answer says about it. The refusal of a duplicate machine identity
+key (§9.4) leaves out the `machine` member where that machine's cluster is one
+the caller may not read. Reason: these answers about the reader's own cluster
+would otherwise describe another. Not chosen: naming them without detail.
+
+**Creating a cluster and discovery** (choice §17.71) have no cluster yet:
+`POST /clusters` and `POST /discoveries` need `warden` installation-wide from a
+person (a service: as §10.3.4 says). Cost: a `warden` of one cluster cannot
+discover. Not chosen: `warden` on any cluster.
+
+**The library** (choice §17.72). A library entry, a write or a removal, needs
+`author` installation-wide: it moves what every cluster may adopt. An adoption
+entry, an adoption removal and a detachment need `author` on the draft's cluster
+(§3.1.1). Publication moves the shared head, so a draft that holds a library
+entry is published with `publisher` installation-wide; any other draft needs
+`publisher` on its cluster. Not chosen: any `author` writing a library entry in
+any draft, as today; `publisher` on the draft's cluster for such a draft, on the
+ground that an installation-wide `author` wrote the entry.
+
+**The role an act records** (choice §17.69). §10.3.4's rule holds on the cluster
+the check used: the act records the lowest role that admits it there. A
+cancellation records `publisher` where the caller created the plan and holds it
+on the plan's cluster, else `warden` there. Reason: one rule, with scopes or
+without. Not chosen: recording the highest role held.
+
+**Pages and commands** (choice §17.68). `bronzewardctl grant
+create|list|show|revoke`, and a Grants page for `admin`. These are names only:
+their forms belong to the change that builds them. Reason: one command for each
+thing the grant routes do. Not chosen: leaving the names to the build.
+
+**Not designed:** a scope of an organisation or tenant, or a project, which
+waits for a design discussion with the owner (design §17.2).
 
 ## 11. Migrations
 
@@ -7382,6 +7494,35 @@ design and evidence do not settle the question. Each is marked in place as
     (alternative: a list of releases made at the hide, which misses every later
     one); no route removes a hide; the route is human only, and the reason is
     served to permitted readers alone.
+
+68. **A change that builds a part of stored grants updates what the contract
+    says about that part, and the commands and page for grants are named
+    here** (§10.6; decided, not built; the lead's decision, 30 November 2026,
+    reversible by the owner, as are §17.69 to §17.72 except where they name the
+    owner). Alternative: one change updates everything at the end, which leaves
+    the contract wrong in between.
+
+69. **A scoped role is checked on the resource's cluster before the idempotency
+    lookup, and an act records the lowest role that admits it there** (§10.6;
+    decided, not built). Alternatives: check inside each transaction, which a
+    replay skips; answer `404` for another cluster's resource; record the
+    highest role held.
+
+70. **A person with roles on some clusters reads those clusters** (§10.6;
+    decided, not built). Lists leave the rest out, and the audit, recovery,
+    dependency and grant reads need `viewer` installation-wide. The owner
+    decided on 30 November 2026, 22:16 CET, that a role on any one cluster reads
+    the server information, the names behind identifiers and the shared
+    library. Alternatives: reads that ignore the scope; grant reads for any
+    role; naming other clusters without detail.
+
+71. **Creating a cluster and discovery need `warden` installation-wide** (§10.6;
+    decided, not built). Alternative: `warden` on any cluster.
+
+72. **A library entry needs `author`, and the publication of a draft that holds
+    one needs `publisher`, installation-wide** (§3.1.1, §10.6; decided, not
+    built). Alternatives: any `author` in any draft, as today; `publisher` on
+    the draft's cluster for the publication.
 
 ## 18. Traceability
 
