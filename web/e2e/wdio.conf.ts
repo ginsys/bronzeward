@@ -127,7 +127,10 @@ function startPackagedHost(bundle: string, clientConfig: string): ChildProcess {
   if (pin === undefined || !pin.includes("@sha256:")) throw new SevereServiceError("packaging/versions.env has no digest-pinned CADDY_IMAGE");
   // Pulled before docker run, so that the readiness wait does not also cover the image pull (ginsys/bronzeward#1121).
   const pull = spawnSync("docker", ["pull", pin], { stdio: "inherit" });
-  if (pull.status !== 0) throw new SevereServiceError(`docker pull ${pin} failed: exit status ${pull.status ?? pull.signal ?? pull.error}`);
+  if (pull.status !== 0) {
+    const how = pull.error !== undefined ? `spawn error: ${pull.error.message}` : pull.signal !== null ? `signal ${pull.signal}` : `exit status ${pull.status}`;
+    throw new SevereServiceError(`docker pull ${pin} failed: ${how}`);
+  }
   api = spawnChild(binPath(root, "webhost"), [
     "-listen", PACKAGED_API, "-dist", `${web}dist`, "-headers", `${web}headers.json`, "-client-config", clientConfig,
     "-issuer", FAKE_ISSUER, "-provider-origins", TARGET_ORIGIN, "-redirect-api", TARGET_ORIGIN,
