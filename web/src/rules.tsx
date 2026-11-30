@@ -1,9 +1,9 @@
 // A cluster's standing approval rules and one rule's page (operator experience §5.10, wireframe W12; client contracts
 // §3.2, "Writing, reading and revoking rules"). Everything a person reads is by name; where a read gives no name, the
 // identifier is shown and the failure said. A state, plan kind or end cause the client does not know is shown as
-// received. Writing a rule is not offered here.
+// received. Writing a rule is its own page (rule-new.tsx), which the list opens.
 
-import { type FormEvent, Fragment as Group, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment as Group, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PageHead, Panel } from "./layout.tsx";
@@ -13,13 +13,13 @@ import { Filter, Restarted } from "./machines.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { codeOf } from "./problems.tsx";
-import { rulePath, ruleListPath } from "./rule-paths.ts";
+import { rulePath, ruleListPath, ruleNewPath } from "./rule-paths.ts";
 import { safeSentence, safeText, safeWord } from "./safe.ts";
-import { Action, useFocusOn } from "./shell.tsx";
+import { Action, useFocusOn, useGate, useRecoveryState } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { savedTitle } from "./titles.ts";
 import { MachineById, useBody } from "./titles.tsx";
-import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULES_NOTE } from "./words.ts";
+import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULES_NOTE, WRITE_A_RULE } from "./words.ts";
 
 type S = components["schemas"];
 type Rule = S["ApprovalRuleBody"];
@@ -82,12 +82,26 @@ function RuleEnd({ r }: { r: Rule }) {
   return "none";
 }
 
+// Only an active rule approves a plan: every other state, one not known included, is drawn apart from it.
+const StateBadge = ({ state }: { state: string }) => <span className={state === "active" ? "badge" : "badge ended"}>{stateText(state)}</span>;
+
+// [Write a rule]: a link to the form, or, where the role or the server's start does not allow it, the same words as a
+// disabled button with the reason. The server's refusal stays authoritative.
+function WriteRule({ cluster }: { cluster: string }) {
+  const gate = useGate(["approver"]);
+  const { mode } = useRecoveryState();
+  const reason = mode === "recovery" ? RULE_RECOVERY_START : gate;
+  const why = useId();
+  if (reason === undefined) return <Ref to={ruleNewPath(cluster)} id={cluster} button="filled">{WRITE_A_RULE}</Ref>;
+  return <span><button type="button" disabled aria-describedby={why}>{WRITE_A_RULE}</button><span id={why}> {reason}</span></span>;
+}
+
 const COLUMNS = ["State", "Plan kind", "Machines", "Approved content", "Author", "Expires", "End"];
 
 function RuleRow({ r }: { r: Rule }) {
   return (
     <tr>
-      <th scope="row"><span className="badge">{stateText(r.state)}</span></th>
+      <th scope="row"><StateBadge state={r.state} /></th>
       <td>{planKind(r.operation)}</td>
       <td><MachineNames r={r} /></td>
       <td>
@@ -111,7 +125,7 @@ export function RuleList({ id, query, go }: { id: string; query: string; go: (to
   if (list.kind === "ok") {
     const all = list.data.items;
     const shown = state === "" ? all : all.filter((r) => r.state === state);
-    body = all.length === 0 ? <EmptyList list={list.data} text={NO_RULE} /> : (
+    body = all.length === 0 ? <><EmptyList list={list.data} text={NO_RULE} /><p><WriteRule cluster={id} /></p></> : (
       <>
         <Restarted list={list.data} />
         {shown.length === 0 ? <Status>{NO_RULE_MATCHES}</Status> : (
@@ -126,7 +140,7 @@ export function RuleList({ id, query, go }: { id: string; query: string; go: (to
   }
   return (
     <>
-      <PageHead heading={<>Standing approval rules · cluster <ClusterName id={id} /></>} />
+      <PageHead heading={<>Standing approval rules · cluster <ClusterName id={id} /></>} actions={<WriteRule cluster={id} />} />
       {/* Shown whole: both of its sentences are what the page must say (§5.10), so neither goes behind a disclosure. */}
       <PageNote parts={[RULES_NOTE]} />
       <p><Ref to={`/clusters/${enc(id)}`} id={id}>Back to the cluster</Ref></p>
@@ -249,7 +263,7 @@ export function RuleItem({ id }: { id: string }) {
     <>
       <PageHead heading={r === undefined ? `Standing approval rule ${short(id)}` : <>Standing approval rule · cluster <ClusterName id={r.cluster} /></>}>
         {r !== undefined && (
-          <p><span className="badge">{stateText(r.state)}</span>{r.state === "active" && <> approves fitting plans until {when(r.expiresAt)}</>}</p>
+          <p><StateBadge state={r.state} />{r.state === "active" && <> approves fitting plans until {when(r.expiresAt)}</>}</p>
         )}
         <Detail id={id} secondary />
       </PageHead>

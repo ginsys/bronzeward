@@ -75,14 +75,14 @@ const reads = (): Reads => ({
   settle: (res, set) => (set(res as never), false),
   undropped: () => () => true, view: "v", again: 0, regained: 0, go: (to) => void moved.push(to), failure: (res) => `FAILED ${"status" in res ? res.status : res.kind}`,
 });
-const frame = (n: ReactNode, roles: Role[], r: Reads) => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: r }, n)));
+const frame = (n: ReactNode, roles: Role[], r: Reads, mode: "normal" | "recovery" = "normal") => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode } }, h(ReadsProvider, { value: r }, n)));
 const settle = async () => {
   for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
 };
 let held: Reads;
-const mount = async (n: ReactNode, roles: Role[] = ["approver"]) => {
+const mount = async (n: ReactNode, roles: Role[] = ["approver"], mode: "normal" | "recovery" = "normal") => {
   held ??= reads();
-  await act(async () => root.render(frame(n, roles, held)));
+  await act(async () => root.render(frame(n, roles, held, mode)));
   await settle();
 };
 const list = (query = "") => mount(h(RuleList, { id: CL, query, go: (to: string) => void moved.push(to) }));
@@ -293,9 +293,31 @@ describe("a cluster's rule list", () => {
     expect(box.querySelector("table")).toBeNull();
   });
 
-  test("the list offers no Write a rule control until its page exists", async () => {
+  test("it offers Write a rule, in the header and where the list is empty, to an approver", async () => {
+    served[LIST] = { items: [] };
     await list();
-    expect(box.textContent).not.toContain("Write a rule");
+    const links = [...box.querySelectorAll("a")].filter((a) => a.textContent === "Write a rule");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([`/clusters/${CL}/rules/new`, `/clusters/${CL}/rules/new`]);
+  });
+
+  test("without approver, and on a server started for recovery, Write a rule is disabled with the reason", async () => {
+    await mount(h(RuleList, { id: CL, query: "", go: () => {} }), ["viewer"]);
+    expect(button("Write a rule")!.disabled).toBe(true);
+    expect(box.textContent).toContain("Needs approver");
+    await mount(h(RuleList, { id: CL, query: "", go: () => {} }), ["approver"], "recovery");
+    expect(button("Write a rule")!.disabled).toBe(true);
+    expect(box.textContent).toContain("This server was started for recovery: no rule can be written until it is restarted normally.");
+  });
+
+  test("a server started for recovery keeps Revoke rule on", async () => {
+    await mount(h(RuleItem, { id: RUL }), ["approver"], "recovery");
+    expect(button("Revoke rule")!.disabled).toBe(false);
+  });
+
+  test("an ended or unknown state's badge differs from an active one", async () => {
+    served[LIST] = { items: [rule(), rule({ id: id("rul", "e"), state: "expired" }), rule({ id: id("rul", "f"), state: "revoked" }), rule({ id: id("rul", "g"), state: "earlier-epoch" }), rule({ id: id("rul", "h"), state: "paused" })] };
+    await list();
+    expect([...box.querySelectorAll("table tbody .badge")].map((b) => b.className)).toEqual(["badge", "badge ended", "badge ended", "badge ended", "badge ended"]);
   });
 });
 

@@ -132,6 +132,8 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr { transition: none; }
 tbody tr:hover { background-color: var(--muted); }
 .badge { border: 1px solid var(--primary); border-radius: 0.25rem; padding: 0 0.25rem; background-color: var(--muted); font-weight: bold; }
+/* A state that is over, or not known: the same badge without the accent, with a dashed edge, so it never reads as the live one. */
+.badge.ended { border-style: dashed; border-color: var(--muted-foreground); background-color: transparent; color: var(--muted-foreground); font-weight: normal; }
 pre.diff { overflow: auto; max-width: 100%; }
 
 /* Console layout blocks (docs/design/console-layout.md §2.9, ginsys/bronzeward#1255): the page header, the panel band with actions,

@@ -11,9 +11,9 @@ import { NAME_NOT_READ, NAME_NOT_SHOWN } from "./words.ts";
 // The signed-in person is "you" wherever a principal is shown; the identifier stays the title.
 const YOU = "you";
 
-// `said` is for a page that must say when no name could be shown (a rule page, operator experience §5.10): once the
-// read has ended without one, the identifier is followed by why.
-export function Who({ id, none, said = false }: { id: string | null | undefined; none?: string; said?: boolean }): ReactNode {
+// What the shared names store knows of `id`: the text that shows the principal ("you", or its name), whether the read
+// has ended, and whether the name it gave is not safe to show.
+export function useName(id: string | null | undefined): { text: string | undefined; answered: boolean; unsafe: boolean } {
   const { client, view, again, settle, undropped } = useReads();
   const me = usePrincipal();
   const names = namesOf(client);
@@ -32,8 +32,14 @@ export function Who({ id, none, said = false }: { id: string | null | undefined;
   const snapshot = () => (ask ? names.get(gen, id) : undefined);
   const name = useSyncExternalStore(names.subscribe, snapshot, snapshot);
   const answered = useSyncExternalStore(names.subscribe, () => ask && names.answered(gen, id), () => false);
-  const text = you ? YOU : principalText(name);
+  return { text: you ? YOU : principalText(name), answered, unsafe: name !== undefined && unsafeName(name) };
+}
+
+// `said` is for a page that must say when no name could be shown (a rule page, operator experience §5.10): once the
+// read has ended without one, the identifier is followed by why.
+export function Who({ id, none, said = false }: { id: string | null | undefined; none?: string; said?: boolean }): ReactNode {
+  const { text, answered, unsafe } = useName(id);
   if (text !== undefined && id != null) return <span title={id}>{text}</span>;
   const shown = <Id id={id} {...(none !== undefined && { none })} />;
-  return said && answered ? <>{shown} {name !== undefined && unsafeName(name) ? NAME_NOT_SHOWN : NAME_NOT_READ}</> : shown;
+  return said && answered ? <>{shown} {unsafe ? NAME_NOT_SHOWN : NAME_NOT_READ}</> : shown;
 }
