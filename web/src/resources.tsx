@@ -18,6 +18,7 @@ import { RequestRef, storedProblem } from "./problems.tsx";
 import { PublishDraft } from "./publish.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
 import { OnboardCluster } from "./onboard.tsx";
+import { HideCopy } from "./hidden.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
 import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
@@ -408,7 +409,7 @@ function ImportBaseHeading({ id, r }: { id: string; r: S["ImportBaseSummary"] | 
 export const ImportBaseItem = ({ id }: { id: string }) => (
   <ItemOf<S["ImportBaseSummary"]> path={`/import-base-revisions/${encodeURIComponent(id)}`} what="the imported configuration"
     head title={(r) => <ImportBaseHeading id={id} r={r} />} lines={(r) => <Detail id={r.id} quiet secondary />}>
-    {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /></>}
+    {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} hidden={r.hidden} /></>}
   </ItemOf>
 );
 

@@ -9,6 +9,8 @@ import { codeOf, refusedAt, RequestRef, sentence, visibleDetail } from "./proble
 import { type Problem, type ReadResult, TRANSPORT_FAILURE, WRITE_TRANSPORT_FAILURE } from "./request.ts";
 
 export const WITHHELD = "Configuration not shown: it could not be redacted.";
+// Wherever a hidden answer is shown or refused (persistence and API §3.2.1).
+export const HIDDEN = "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked.";
 export const unknown = (why: string) => `Unknown whether this was saved: ${why}.`;
 export const UNKNOWN = unknown(WRITE_TRANSPORT_FAILURE);
 // A write set aside after an attempt that may have committed: the reason it was set aside, then

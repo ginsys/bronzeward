@@ -32,7 +32,7 @@ export type Role = Identity["roles"][number];
 // skipStandingRules, which the apply page and the adopt button send; revision 25 the role ladder's names and effective
 // roles (persistence and API §10.3.4). The minimum is the highest revision of any route or request field the client
 // uses, raised in the same pull request that adds such a use.
-export const MIN_API_REVISION = 25;
+export const MIN_API_REVISION = 26;
 
 declare const __BW_VERSION__: string;
 export const clientVersion = () => __BW_VERSION__;

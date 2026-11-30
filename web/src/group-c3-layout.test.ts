@@ -305,7 +305,7 @@ describe("the imported configuration page", () => {
     noteOf(IMPORTED_NOTE);
     expect(box.querySelector(".page-head small span[title]")!.getAttribute("title")).toBe(IBR);
     expect(box.querySelector(".page-head small button")!.className).toBe("outline");
-    expect(titles()).toEqual(["Details", "Protected document"]);
+    expect(titles()).toEqual(["Details", "Protected document", "Hide this copy"]);
     expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Machine", "Author", "Imported", "Document size", "References", "Embedded documents"]);
     expect(text(panel("Details").querySelector(":scope > p"))).toContain("No digest is shown. The configuration is read on request and shows the names of the references it holds.");
   });
