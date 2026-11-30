@@ -391,10 +391,11 @@ they name, at publication and, for an update-time rule, when the entry is
 written; a cell lists them where it adds one or a reader of the row would
 otherwise skip it.
 
-Only the draft's own cluster is ever moved. Any `author` may write a library
-entry in any cluster's draft, since roles are not scoped to a cluster (§10): the
-per-tenant model is out of scope, and the rule that no cluster changes without
-its own adoption is what makes that safe.
+Only the draft's own cluster is ever moved: no cluster changes without its own
+adoption. A library entry, a write or a removal, needs `author`
+installation-wide, in whichever cluster's draft it is written, and an adoption
+entry needs `author` on the draft's cluster (§10.6; decided and not built: today
+every role is installation-wide, so any `author` writes either).
 
 **One slot per name.** A draft holds one entry per kind and name among the
 library entries (an edit or a removal), the adoption entries, the adoption
