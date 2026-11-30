@@ -49,8 +49,14 @@ func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	case err != nil:
 		return result{}, err
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
+		return result{}, err
+	}
+	if err := holdActor(ctx, tx, q); err != nil {
+		return result{}, err
+	}
 	// §10.3, choice §17.20: the first qualifying role in the route's order, where publisher
-	// qualifies only for the plan's creator.
+	// qualifies only for the plan's creator, judged on the roles read after the actor's lock.
 	q.role = ""
 	for _, r := range q.route.roles {
 		if slices.Contains(q.principal.Roles, r) && (r != auth.Publisher || q.principal.ID == creator) {
@@ -64,16 +70,6 @@ func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	}
 	b := cancellationBody{Plan: plan, Machine: machine, CancelledBy: q.principal.ID, Role: string(q.role), Reason: in.Reason,
 		Act: q.actID, Epoch: q.epoch}
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
-		return result{}, err
-	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
-		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
-	}
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM plan_state WHERE plan = $1 FOR UPDATE`, plan); err != nil {
 		return result{}, err
 	}

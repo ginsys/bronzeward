@@ -70,12 +70,8 @@ func revokeApproval(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, b.Machine); err != nil {
 		return result{}, err
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	var again bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM approval_revocation WHERE approval = a.id)

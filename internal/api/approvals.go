@@ -112,6 +112,9 @@ func approvePlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, e
 			return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 		}
 	}
+	if err := reread(ctx, tx, q); err != nil {
+		return result{}, err
+	}
 	// The state as selectPlan reads it, so a refusal names the state a read names; the expiry is
 	// judged again after the act-order wait. An approval of an earlier epoch is void
 	// (execution-recovery.md §2).

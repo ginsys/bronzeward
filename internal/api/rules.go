@@ -133,6 +133,36 @@ func holdPrincipal(ctx context.Context, tx *sql.Tx, principal string) error {
 	return nil
 }
 
+// holdActor is holdPrincipal for a route's actor: it locks the principal and reads its grants again
+// (reread).
+func holdActor(ctx context.Context, tx *sql.Tx, q *request) error {
+	if err := holdPrincipal(ctx, tx, q.principal.ID); err != nil {
+		return err
+	}
+	return reread(ctx, tx, q)
+}
+
+// reread reads a human actor's stored grants by a statement of its own, after the transaction locked
+// the actor's principal, and judges the route's role on them and the token's mapped roles (§10.6
+// "One lock covers a principal's grants"): a revocation, which locks that row FOR NO KEY UPDATE,
+// either committed before this statement, which sees it, or waits for the transaction. It takes no
+// lock. The transaction holds the installation state, so the epoch stands. A service's roles are its
+// token row's, which no grant changes.
+func reread(ctx context.Context, tx *sql.Tx, q *request) error {
+	if q.principal.Kind != auth.Human {
+		return nil
+	}
+	var stored string
+	if err := tx.QueryRowContext(ctx, `SELECT `+auth.StoredRolesSQL+` FROM installation_state i`, q.principal.ID).Scan(&stored); err != nil {
+		return err
+	}
+	q.principal.Roles = auth.WithStored(q.mapped, stored)
+	if ref := authorize(q); ref != nil {
+		return ref
+	}
+	return nil
+}
+
 // writeRule records a rule: the author's principal FOR SHARE, so that the lost role, which locks
 // it FOR NO KEY UPDATE, either waits for this rule and ends it or precedes it (§10.3.3 "Locks and
 // checks"). The cluster, its revisions and its machines are read without a lock: none is deleted,
@@ -142,7 +172,7 @@ func writeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, err
 	if err := clusterExists(ctx, tx, in.Cluster); err != nil {
 		return result{}, err
 	}
-	if err := holdPrincipal(ctx, tx, q.principal.ID); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
 	}
 	content := strings.Join(in.Content, ",") // identifiers, which hold no comma
@@ -199,7 +229,7 @@ func revokeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, er
 	if id.MustHave(rule, id.ApprovalRule) != nil {
 		return result{}, missing
 	}
-	if err := holdPrincipal(ctx, tx, q.principal.ID); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
 	}
 	var held int
