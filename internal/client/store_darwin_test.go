@@ -394,7 +394,7 @@ func TestRefusedNameAndUnreadableEntryDoNotBlockRemoval(t *testing.T) {
 			t.Errorf("context remove of %q: entry removed %v, want %v", c.name, deleted, c.removed)
 		}
 		deleted = false
-		if _, err := SignOut(&x, true); err != nil {
+		if _, err := SignOut(&x, true, nil); err != nil {
 			t.Errorf("logout of %q: %v, want it to go on", c.name, err)
 		}
 		if deleted != c.removed {
@@ -637,7 +637,7 @@ func TestSignInRefusedWhenKeychainFailsAfterAnswering(t *testing.T) {
 	x := Context{Name: "store", Server: "https://bw.example.invalid", Credential: "oidc",
 		OIDC: &OIDC{Scopes: []string{"openid", "offline_access"}, Audience: "BWSYNTH-aud", Issuer: "https://idp.example.invalid", ClientID: "BWSYNTH-cli"}}
 	var prompts strings.Builder
-	tokens, _, err := SignIn(&x, false, &prompts)
+	tokens, _, err := SignIn(&x, false, &prompts, nil)
 	if err == nil || !strings.Contains(err.Error(), "the system credential store is locked") {
 		t.Errorf("a sign-in on a locked keychain: %v, want it refused, naming the locked store", err)
 	}

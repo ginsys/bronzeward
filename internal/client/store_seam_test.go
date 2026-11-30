@@ -203,12 +203,12 @@ func TestNoInputNeverPrompts(t *testing.T) {
 	}
 	prompting.Store(0)
 	refused.Store(0)
-	if _, err := openSignIn(&x, true, io.Discard); !errors.Is(err, errStoreLocked) ||
+	if _, err := openSignIn(&x, true, io.Discard, nil); !errors.Is(err, errStoreLocked) ||
 		!strings.Contains(err.Error(), "the system credential store failed, so no sign-in was started: the system credential store is locked") ||
 		strings.Contains(err.Error(), "--no-input forbids") {
 		t.Errorf("a command with --no-input on a locked store: %v, want it refused as a failed store, naming the locked store", err)
 	}
-	if _, err := SignOut(&x, true); !errors.Is(err, errStoreLocked) {
+	if _, err := SignOut(&x, true, nil); !errors.Is(err, errStoreLocked) {
 		t.Errorf("logout --no-input on a locked store: %v, want errStoreLocked", err)
 	}
 	if _, err := ClearStored(&x, true); !errors.Is(err, errStoreLocked) {
@@ -282,7 +282,7 @@ func TestStoreFailureStopsBeforeSignIn(t *testing.T) {
 	} {
 		for _, noInput := range []bool{false, true} {
 			answer("", c.err)
-			_, err := openSignIn(&x, noInput, io.Discard)
+			_, err := openSignIn(&x, noInput, io.Discard, nil)
 			switch {
 			case err == nil, !errors.Is(err, c.err), !strings.HasPrefix(err.Error(), stopped+c.err.Error()):
 				t.Errorf("a store that is %s (--no-input %v): %v; want %q and its cause", c.name, noInput, err, stopped)
@@ -298,15 +298,15 @@ func TestStoreFailureStopsBeforeSignIn(t *testing.T) {
 	before := requests.Load()
 	for _, noInput := range []bool{false, true} {
 		answer(stored(Tokens{AccessToken: "BWSYNTH-at", RefreshToken: "BWSYNTH-rt"}), nil)
-		if s, err := openSignIn(&x, noInput, io.Discard); err != nil || s.tokens.AccessToken != "BWSYNTH-at" {
+		if s, err := openSignIn(&x, noInput, io.Discard, nil); err != nil || s.tokens.AccessToken != "BWSYNTH-at" {
 			t.Errorf("a store that holds the sign-in (--no-input %v): %v, want it opened", noInput, err)
 		}
 		answer("", keyring.ErrNotFound)
-		if _, err := openSignIn(&x, noInput, io.Discard); err == nil || !strings.Contains(err.Error(), "not signed in: nothing is stored in the system credential store") {
+		if _, err := openSignIn(&x, noInput, io.Discard, nil); err == nil || !strings.Contains(err.Error(), "not signed in: nothing is stored in the system credential store") {
 			t.Errorf("an empty store (--no-input %v): %v, want it said that nothing is stored", noInput, err)
 		}
 		answer(stored(Tokens{RefreshToken: "BWSYNTH-rt"}), nil)
-		if _, err := openSignIn(&x, noInput, io.Discard); !errors.Is(err, ErrNotTokenFile) || strings.Contains(err.Error(), stopped) {
+		if _, err := openSignIn(&x, noInput, io.Discard, nil); !errors.Is(err, ErrNotTokenFile) || strings.Contains(err.Error(), stopped) {
 			t.Errorf("an entry with no access token (--no-input %v): %v, want its own refusal, not a failed store", noInput, err)
 		}
 	}

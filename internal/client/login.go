@@ -32,8 +32,8 @@ type idp struct {
 
 // openIDP reads the discovery document (discover), within d. Every endpoint it uses must be https
 // or loopback (§6 item 1), and the client, being public, sends its ID in the form.
-func openIDP(x *Context, d time.Duration) (*idp, context.CancelFunc, error) {
-	ctx, cancel, hc, p, err := discover(x, d)
+func openIDP(x *Context, d time.Duration, verbose io.Writer) (*idp, context.CancelFunc, error) {
+	ctx, cancel, hc, p, err := discover(x, d, verbose)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -80,13 +80,13 @@ func (i *idp) refusal(x *Context, what, doing string, err error) error {
 
 // Login signs in to x's identity provider (§9.2 items 1-2): the authorization-code grant with
 // PKCE S256, state and nonce on a loopback redirect, or with device the device-authorization
-// grant. What the operator must do goes to prompts. Its errors do not name the context; the caller
-// does.
-func Login(x *Context, device bool, prompts io.Writer) (*Tokens, error) {
+// grant. What the operator must do goes to prompts, and -v output to verbose. Its errors do not
+// name the context; the caller does.
+func Login(x *Context, device bool, prompts, verbose io.Writer) (*Tokens, error) {
 	if x.Credential != "oidc" || x.OIDC == nil {
 		return nil, errors.New("an automation context has no sign-in")
 	}
-	i, cancel, err := openIDP(x, 10*time.Minute)
+	i, cancel, err := openIDP(x, 10*time.Minute, verbose)
 	if err != nil {
 		return nil, err
 	}
@@ -307,8 +307,8 @@ func openBrowser(u string) bool {
 // kept. A credential store that answers and then fails, and a token file that is not this
 // client's (ownTokenFile), are refused before the sign-in, so nothing is issued that cannot be
 // kept; a sign-in whose write still fails, or whose context was removed or changed while it ran,
-// has its refresh token revoked.
-func SignIn(x *Context, device bool, prompts io.Writer) (*Tokens, string, error) {
+// has its refresh token revoked. -v output goes to verbose.
+func SignIn(x *Context, device bool, prompts, verbose io.Writer) (*Tokens, string, error) {
 	if err := x.Check(); err != nil {
 		return nil, "", x.fail(err)
 	}
@@ -328,7 +328,7 @@ func SignIn(x *Context, device bool, prompts io.Writer) (*Tokens, string, error)
 			return nil, "", x.fail(fmt.Errorf("the system credential store failed, so a sign-in could not be kept there: %w", err))
 		}
 	}
-	t, err := Login(x, device, prompts)
+	t, err := Login(x, device, prompts, verbose)
 	if err != nil {
 		return nil, "", x.fail(err)
 	}
@@ -362,7 +362,7 @@ func SignIn(x *Context, device bool, prompts io.Writer) (*Tokens, string, error)
 		if t.RefreshToken == "" {
 			return nil, "", x.fail(fmt.Errorf("%w; the identity provider issued no refresh token", err))
 		}
-		switch rerr := Revoke(x, t.RefreshToken); {
+		switch rerr := Revoke(x, t.RefreshToken, time.Minute, verbose); {
 		case rerr == nil:
 			err = fmt.Errorf("%w; its refresh token is revoked at the identity provider", err)
 		case errors.Is(rerr, ErrNoRevocation):
@@ -402,8 +402,9 @@ func (x *Context) sameSignIn(y *Context) bool {
 // token at the provider's revocation endpoint where discovery names one (RFC 7009, §9.7 item 1).
 // An access token already issued stays valid at the server until it expires, plus its leeway. It
 // returns what it did, for the operator; a failed revocation still signs out, and is returned
-// beside that text. With noInput a locked credential store is refused, not prompted.
-func SignOut(x *Context, noInput bool) (string, error) {
+// beside that text. With noInput a locked credential store is refused, not prompted. -v output goes
+// to verbose.
+func SignOut(x *Context, noInput bool, verbose io.Writer) (string, error) {
 	// Only what reaching the store needs: a refused server or issuer still has its sign-in removed.
 	if err := x.checkName(); err != nil {
 		return "", x.fail(err)
@@ -440,7 +441,7 @@ func SignOut(x *Context, noInput bool) (string, error) {
 	var failed error
 	revoked := ""
 	if t.RefreshToken != "" {
-		switch err := Revoke(x, t.RefreshToken); {
+		switch err := Revoke(x, t.RefreshToken, time.Minute, verbose); {
 		case err == nil:
 			revoked = " The refresh token is revoked at the identity provider."
 		case errors.Is(err, ErrNoRevocation):

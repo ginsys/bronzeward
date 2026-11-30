@@ -212,7 +212,7 @@ func TestDeviceSignInWithClient(t *testing.T) {
 	iss.DeviceHuman = "h-viewer"
 	h = iss.Handler()
 	got, err := client.Login(&client.Context{Name: "docs", Server: srv.URL, Credential: "oidc",
-		OIDC: &client.OIDC{Issuer: srv.URL, ClientID: "bw-docs", Scopes: client.DefaultScopes(), Audience: "bronzeward"}}, true, io.Discard)
+		OIDC: &client.OIDC{Issuer: srv.URL, ClientID: "bw-docs", Scopes: client.DefaultScopes(), Audience: "bronzeward"}}, true, io.Discard, nil)
 	if err != nil || got.AccessToken == "" || got.RefreshToken != "" {
 		t.Fatalf("login: %v", err)
 	}

@@ -32,6 +32,7 @@ type Client struct {
 	signIn  *signIn // an OIDC context's; nil for automation
 	service string  // the automation principal GET /identity served, once read
 	warned  map[string]bool
+	verbose io.Writer // -v output, nil for none: a renewal's requests to the identity provider report to it
 
 	// Arm, when set, takes the Ctrl-C for each read (interrupt.go). Cut records the Ctrl-C a read took
 	// and answers the first one the run took (nil asks without recording). sending: a write is in flight.
@@ -108,12 +109,12 @@ func Open(x *Context, in TokenInput, notices, verbose io.Writer) (*Client, error
 	if err != nil {
 		return nil, x.fail(err)
 	}
-	c := &Client{Context: x, Notices: notices, hc: hc, warned: map[string]bool{}}
+	c := &Client{Context: x, Notices: notices, hc: hc, warned: map[string]bool{}, verbose: verbose}
 	if x.Credential == "oidc" {
 		if in.File != "" || in.Stdin {
 			return nil, x.fail(errors.New("--token-file and --token-stdin take an automation token; this context signs in"))
 		}
-		if c.signIn, err = openSignIn(x, in.NoInput, notices); err != nil {
+		if c.signIn, err = openSignIn(x, in.NoInput, notices, verbose); err != nil {
 			return nil, x.fail(err)
 		}
 		c.token = c.signIn.tokens.AccessToken
