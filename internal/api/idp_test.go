@@ -477,7 +477,7 @@ func TestIdentityProviderDevice(t *testing.T) {
 		if tk.Access == "" || tk.Refresh == "" {
 			t.Fatalf("approved device code: %q; want an access and a refresh token", tk.Error)
 		}
-		e.accepted(p, tk.Access, "h-publisher", []auth.Role{auth.Publisher})
+		e.accepted(p, tk.Access, "h-publisher", idpRoles["h-publisher"])
 	})
 	t.Run("denied", func(t *testing.T) {
 		t.Parallel()
