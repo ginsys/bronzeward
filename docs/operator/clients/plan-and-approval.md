@@ -146,13 +146,23 @@ one machine of a cluster at a time, in an order it does not promise.
 
 A **standing approval rule** approves a fitting plan as it is made, with no person looking at it.
 Writing and revoking one take the `approver` role and a person signed in; any role reads rules. The
-web client lists, shows and revokes rules (below), and has no page to write one yet.
+web client writes, lists, shows and revokes rules (below).
 
 In the web client, a cluster's page links **Standing approval rules**: the cluster's list, with a
 filter by state. A row's ▸ opens the rule's page, which shows the approved content by name and, while
 the rule has no recorded end, a reason field and **Revoke rule** under the sentence that says what
 the revocation records. Where a plan or a machine's timeline says "approved by rule …", the word
 "rule" opens that page.
+
+**Write a rule**, on the list, opens the form. Choose the plan kind, and the machines: every worker,
+or ticked workers by hostname. The page offers what the cluster's newest release, or another you
+pick, composes for those machines, with nothing ticked. Tick the profile and fragment revisions one
+by one, or with **Tick all that** *machine* **composes** or **Tick all listed**; a profile's tick
+does not tick the fragments it pins. Under the list the page says for each machine whether this
+release composes only ticked revisions for it. Set the number of days (7 unless changed, at most 30)
+and a reason, read the sentence of what the rule records, and press **Write rule**. Only revisions
+that are listed and ticked are sent. While a read of what the release composes has failed, the press
+stays off.
 
 On the command line:
 

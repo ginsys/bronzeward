@@ -178,7 +178,7 @@ no role included (`internal/api/api.go:339`).
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
-| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:107`) and the rule page (`web/src/rules.tsx:242`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) |
+| `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
@@ -217,8 +217,8 @@ no role included (`internal/api/api.go:339`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), approver, recovery-admin | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | | | 201 | | |
-| `rule create`; the **Write a rule** page (the page **Proposed**) | `POST /approval-rules` | approver | yes | | 201 | | normal |
-| `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:195`) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
+| `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:83`) | `POST /approval-rules` | approver | yes | | 201 | | normal |
+| `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` | approver | yes | | 201 | | |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | | | 201 | | |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | | | 201 | | normal |
 | `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | | 201 | | recovery |
@@ -256,11 +256,11 @@ approval's `approver` is `null`, and a client takes that and an absent `rule` al
 gate, `cmd/bronzewardctl/rules.go:50`; names, `cmd/bronzewardctl/rules.go:133`; the content read from a
 release, `cmd/bronzewardctl/rule_create.go:441`; the write and its repeat,
 `cmd/bronzewardctl/rule_create.go:179` and `cmd/bronzewardctl/rule_create.go:247`; the revocation,
-`cmd/bronzewardctl/rules.go:577`. Built in the web client: reading, `web/src/rules.tsx:107` and
-`web/src/rules.tsx:242`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:63`; the revocation,
-`web/src/rules.tsx:195`. **Proposed** for the web client
-([#1318](https://github.com/ginsys/bronzeward/issues/1318)): writing a rule, so item 3 and item 4's
-`rule create` half.
+`cmd/bronzewardctl/rules.go:577`. Built in the web client
+([#1318](https://github.com/ginsys/bronzeward/issues/1318)): reading, `web/src/rules.tsx:121` and
+`web/src/rules.tsx:256`; the names, `web/src/rules.tsx:38` to `web/src/rules.tsx:63`; the content read
+from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
+request, `web/src/rule-new.tsx:139`; the revocation, `web/src/rules.tsx:209`.
 
 1. The rule routes need API revision 23. The command's `rule` verbs refuse a server below it, with both
    revisions named, before any request of their own; the minimum of the client as a whole does not rise

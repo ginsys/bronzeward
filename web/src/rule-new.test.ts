@@ -48,7 +48,9 @@ const read = async (path: string) => {
   if (path.startsWith("/principals?")) return { kind: "ok", data: { items: [{ id: BEN, kind: "human", display: "Ben Okafor", subject: "s", issuer: "i", service: null }] } };
   return path in served ? { kind: "ok", data: served[path] } : gone;
 };
-const reads = { client: { read }, settle: (res: unknown, set: (r: unknown) => void) => (set(res), false), undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED" } as unknown as Reads;
+// One client for each test: the page's store of bodies belongs to its client.
+const pageReads = () => ({ client: { read }, settle: (res: unknown, set: (r: unknown) => void) => (set(res), false), undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
+let reads: Reads;
 const settle = async () => {
   for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 };
@@ -100,6 +102,7 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   [sent, answers] = [[], []];
+  reads = pageReads();
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a" },
     [`/machines?cluster=${CL}`]: { items: [machine(W1, "worker-1", "worker"), machine(W2, "worker-2", "worker"), machine(CP, "cp-1", "controlplane"), machine(NEW, "worker-9", "worker")] },
