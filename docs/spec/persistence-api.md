@@ -333,6 +333,17 @@ reaches no cluster by itself: each cluster adopts it in a draft of its own and
 its approver sees it in the plan's redacted whole-configuration diff
 (execution and recovery, plan binding) **(choice §17.28)**.
 
+**Decided, not built** (owner, 29 and 30 November 2026,
+[role rework](https://github.com/ginsys/bronzeward/issues/1312)): one approval
+act may name plans of several clusters. It names the exact plans shown and
+records one approval per plan (30 November 2026, 09:28 CET, typed "A"). A
+draft and a release still cover one cluster and a plan one machine, each cluster
+keeps its own publication, and a plan made later is not covered. It reverses one
+part of "one apply, one cluster" (choice §17.28): that no confirmation spans
+clusters. The reasons and the options not chosen are in
+[design §12.7](../design/Talos_Configuration_and_Machine_Management_Design.md#127-application-approval-and-dispatch-boundary).
+The server does none of this: this contract describes what it does today.
+
 ### 3.1.1 Shared fragments and profiles (the library scope)
 
 A **library** fragment or profile is shared by the clusters that adopt it. Its
@@ -573,9 +584,9 @@ cases the implementing issues carry:
    its adopted revision; once the draft is published, `adoptions?behind=true`
    lists every cluster still on an older revision. Both lists equal what a
    publication of each cluster would then compile.
-3. *One apply, one cluster.* Unchanged: a draft, a release, a plan and an
-   approval each cover one cluster (choice §17.28), so no confirmation spans
-   clusters.
+3. *One apply, one cluster.* Unchanged as built: a draft, a release, a plan and
+   an approval each cover one cluster (choice §17.28), so no confirmation spans
+   clusters (§3.1 states what is decided and not built).
 
 ### 3.2 The import base
 
@@ -5897,8 +5908,11 @@ design and evidence do not settle the question. Each is marked in place as
     (ginsys/bronzeward#1312), decided and not built: one approval may cover one
     cluster, a set or all
     ([design §12.7](../design/Talos_Configuration_and_Machine_Management_Design.md#127-application-approval-and-dispatch-boundary)).
-    This contract still describes what the server does; whether a draft, a
-    release and a plan stay with one cluster is open.
+    The owner's answer of 30 November 2026, 09:28 CET (typed "A"), settles what
+    it names: one act names the exact plans shown and records one approval per
+    plan. Drafts, releases and plans stay as above, so what is reversed is only
+    that no confirmation spans clusters (§3.1). This contract still describes
+    what the server does.
 29. **Talos access: the endpoint per machine in the database, the cluster's
     Talos CA key per cluster in the provider at a path derived from the
     cluster's id, held by the signer identity, which signs a short-lived
@@ -6111,7 +6125,18 @@ design and evidence do not settle the question. Each is marked in place as
     import read from a node, reviewed or not, for as long as the revision
     exists, which the owner accepted as built by decision
     BW-node-config-stored-versions-1 (21 November 2026, 23:32 CET, answer A:
-    "Every stored copy, at any time"), beside BW-node-config-readers-1. The
+    "Every stored copy, at any time"), beside BW-node-config-readers-1. On
+    25 November 2026, 12:18 CET, typed "A"
+    (ginsys/bronzeward#1084), the owner kept that for a value found after an
+    import was released: the machine is imported again with the path marked, and
+    authors can still read the old copy. **Reversed in part, decided and not
+    built** (owner, 30 November 2026, 09:03 CET, typed "B: a warden hides the
+    old copy", same issue): a `warden` may hide an old stored copy in which a
+    secret value was found; the act is audited, and after it only a `warden` or
+    an `admin` reads that copy; the value stays stored, so it must still be
+    rotated
+    ([design §11.1](../design/Talos_Configuration_and_Machine_Management_Design.md#111-api-style)).
+    Other views of old releases were not checked. The
     change takes no API revision (§9.1): the table's
     "Adds" column names a route, a field, a header or a problem code, and this
     adds none, only who the existing route answers; the narrowing of the same
