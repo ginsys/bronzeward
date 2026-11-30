@@ -16,14 +16,14 @@
 # operation, state, classifications, scope, outcome.
 # Each check writes PASS, FAIL or SKIP, its acceptance-plan reference and what it checked to s6.tsv
 # in the evidence directory and to stdout. Exit 1 on any FAIL.
-# Mode cli (ginsys/bronzeward#362): the same run with the recovery-admin's three acts made through
+# Mode cli (ginsys/bronzeward#362): the same run with the admin's three acts made through
 # bronzewardctl as h-recovery and h-approver, built from this checkout and run on the host against
 # B: the accounting of point 020 and of the lost response (recovery account, y answered to the
 # question that names the machine), h-approver's refused accounting, and the step 7 resolution (recovery resolve). The takeover
 # stays the server's, made at B's start (ER 3.4). The kept output is cli-<name>.txt in the evidence
 # directory s6-cli-<utc>, which s8 does not read. The DS rows are S4's and are not read in this mode:
 # each is a SKIP naming that.
-# Mode web (ginsys/bronzeward#365): the same run with two of the recovery-admin's acts made in a headless browser as h-recovery,
+# Mode web (ginsys/bronzeward#365): the same run with two of the admin's acts made in a headless browser as h-recovery,
 # through the web pages: the accounting of point 020 and of the lost response (the accounting form of the operation's recovery
 # page) and the step 7 resolution (its resolve form). The page signs in through the synthetic provider (web/e2e/fixture.conf.ts),
 # which hands it a fixture token minted for h-recovery, and a web host serves it on B's own port: the page's role is the server's
@@ -108,7 +108,7 @@ unclassified() {
     || (SELECT count(*) FROM operation_classification WHERE operation = o.id) FROM operation o WHERE o.id = '$held'")" = 'unresolved 0 0' ]
 }
 # resolve <reason>: h-recovery asks B to resolve held cancelled: 201, cancelled, by h-recovery as
-# recovery-admin on the reason.
+# admin on the reason.
 resolve() {
   local who
   fresh h-recovery
@@ -116,10 +116,10 @@ resolve() {
     "$(jq -nc --arg r "$1" '{to: "cancelled", reason: $r}')" "$(key resolution)" || return 1
   who=$(who_id h-recovery) && [ -n "$who" ] || return 1
   jq -e --arg o "$held" --arg w "$who" --arg r "$1" \
-    '.operation == $o and .state == "cancelled" and .resolvedBy == $w and .role == "recovery-admin" and .reason == $r' \
+    '.operation == $o and .state == "cancelled" and .resolvedBy == $w and .role == "admin" and .reason == $r' \
     "$EV/last.body" >/dev/null
 }
-# The recovery-admin's acts, by the API in mode run and through bronzewardctl in mode cli. The CLI
+# The admin's acts, by the API in mode run and through bronzewardctl in mode cli. The CLI
 # accounts for op's first attempt on start and end with y answered on standard input to the question
 # that names the machine.
 cli_account() {
@@ -145,7 +145,7 @@ account_refused() {
   local rc=0
   if [ "$s6_mode" = cli ]; then
     cli_account "$1" h-approver || rc=$?
-    [ "$rc" = 1 ] && cli_kept "$1" 'Needs one of the roles' && cli_kept "$1" 'recovery-admin' && cli_kept "$1" 'You are signed in as h-approver\.'
+    [ "$rc" = 1 ] && cli_kept "$1" 'Needs one of the roles \[admin\]\.' && cli_kept "$1" 'You are signed in as h-approver\.'
   else
     account "$1" 403 forbidden true h-approver
   fi
@@ -162,7 +162,7 @@ resolve_held() {
   fi
 }
 # resolution_recorded <reason>: held cancelled with no attempt; its entry to cancelled names the
-# resolution by h-recovery as recovery-admin, the reason, and the evidence relied on: no attempt,
+# resolution by h-recovery as admin, the reason, and the evidence relied on: no attempt,
 # and the worker's latest observation.
 resolution_recorded() {
   [ "$(sql "SELECT o.state || ' ' || (SELECT count(*) FROM attempt WHERE operation = o.id) FROM operation o
@@ -170,7 +170,7 @@ resolution_recorded() {
     [ "$(sql "SELECT count(*) FROM machine_event e WHERE e.machine = '$machine_w' AND e.kind = 'operation-state'
       AND e.entry->>'operation' = '$held' AND e.entry->>'from' = 'unresolved' AND e.entry->>'to' = 'cancelled'
       AND e.entry->>'cause' = 'resolution' AND e.entry->>'resolvedBy' = (SELECT id FROM principal WHERE kind = 'human' AND sub = 'h-recovery')
-      AND e.entry->>'role' = 'recovery-admin' AND e.entry->>'reason' = '$1'
+      AND e.entry->>'role' = 'admin' AND e.entry->>'reason' = '$1'
       AND e.entry->'evidence'->>'attempts' = '0' AND e.entry->'evidence' ? 'observation'")" = 1 ]
 }
 # start_b_detached: B started with the worker detached, so that no route reaches the worker before
@@ -402,8 +402,8 @@ s6() {
   sleep 16
   check "$ref" 'three heartbeats on, B has not classified it: unresolved, no attempt, no classification' unclassified
   reason='S6.1 step 7: the worker cannot be read, and the release is not needed'
-  check "$ref" 'h-recovery resolves it cancelled on a recorded reason: 201, by h-recovery as recovery-admin' resolve_held "$reason"
-  check "$ref" "cancelled with no attempt; the entry names h-recovery, recovery-admin, the reason and the evidence relied on" \
+  check "$ref" 'h-recovery resolves it cancelled on a recorded reason: 201, by h-recovery as admin' resolve_held "$reason"
+  check "$ref" "cancelled with no attempt; the entry names h-recovery, admin, the reason and the evidence relied on" \
     resolution_recorded "$reason"
   check "$ref" 'the scope released' scope_released
   check "$ref" 'nothing sent: no mutating request in the worker'"'"'s apid log since the row began' none_sent

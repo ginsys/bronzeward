@@ -238,7 +238,7 @@ retried_by_taker() {
       AND c.operation = a.operation
     WHERE a.operation = '$op'")" = '1 true' ]
 }
-# The transport and kill rows: attempts no response accounts for, settled by a recovery-admin's
+# The transport and kill rows: attempts no response accounts for, settled by an admin's
 # accounting decision (ER §5.2), and faults at the response and the completion. start and end: the
 # decision's observations. The plans bind a 30 s transport deadline.
 start='' end='' fast='{"transportDeadlineSeconds": 30}'

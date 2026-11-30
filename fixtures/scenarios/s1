@@ -48,13 +48,13 @@ run_key=$(date -u +%s%N)
 
 # Step 1's records. Globals: a command substitution would lose them.
 cluster='' machine_cp='' machine_w=''
-# record <reference> <what> <path> <body> <key name>: a 201 for h-author's POST, its id in
+# record <reference> <what> <path> <body> <key name>: a 201 for h-importer's POST, its id in
 # $recorded.
 recorded=''
 record() {
   local ref=$1 what=$2 path=$3 body=$4
   recorded=
-  check "$ref" "$what" answers 201 - POST "$path" "$author" "$body" "$(key "${path##*/}-$5")"
+  check "$ref" "$what" answers 201 - POST "$path" "$importer" "$body" "$(key "${path##*/}-$5")"
   recorded=$(jq -er '.id' "$EV/last.body" 2>/dev/null) || recorded=
   [ -n "$recorded" ] || die "s1: $what: no id in the response; nothing after it can run"
 }
@@ -211,7 +211,7 @@ import_refused() {
 refusal_observed() {
   local name=$1 body=$2 filter=$3 cause=$4 revisions ing op state n
   revisions=$(sql 'SELECT count(*) FROM import_base_revision') || return 1
-  answers 202 - POST /api/v1/ingestions "$author" "$body" "$(key "refusal-$name")" "$etag" || return 1
+  answers 202 - POST /api/v1/ingestions "$importer" "$body" "$(key "refusal-$name")" "$etag" || return 1
   if ! ing=$(jq -er '.ingestion' "$EV/last.body") || ! op=$(jq -er '.operation' "$EV/last.body"); then
     say "s1: refusal $name: no ingestion or operation in the 202"
     return 1
@@ -334,7 +334,7 @@ sealed_refused() {
     say "s1: OpenBao could not be sealed"
     return 1
   fi
-  answers 503 dependency-unavailable POST /api/v1/ingestions "$author" "$(machine_body "$machine_w")" \
+  answers 503 dependency-unavailable POST /api/v1/ingestions "$importer" "$(machine_body "$machine_w")" \
     "$(key refusal-sealed)" "$etag" || rc=1
   "$bin/inject" unseal openbao >/dev/null || die "s1: OpenBao could not be unsealed"
   [ "$rc" -eq 0 ] || return 1
@@ -400,14 +400,14 @@ c_import() {
   body=$(jq -nc --arg m "$machine_w" --arg d "$draft" --arg p "$WORKER_MARK" --arg s "$2" \
     '{kind: "import", source: "machine", staging: $s, machine: $m, draft: $d, marks: [$p]}')
   call_port=$SERVER_C_PORT
-  answers 202 - POST /api/v1/ingestions "$author" "$body" "$(key "ingestion-$1")" "$etag" || rc=1
+  answers 202 - POST /api/v1/ingestions "$importer" "$body" "$(key "ingestion-$1")" "$etag" || rc=1
   call_port=$SERVER_A_PORT
   # C writes its 202 before it starts the run, but the answer is sent only once the handler returns,
   # so a kill at the claim point can end C between its COMMIT and the send. The same request to A
   # then gets the committed answer, replayed under its Idempotency-Key, never a second import.
   if [ "$rc" -ne 0 ] && [ "$last_status" = 000 ]; then
     rc=0
-    answers 202 - POST /api/v1/ingestions "$author" "$body" "$(key "ingestion-$1")" "$etag" || rc=1
+    answers 202 - POST /api/v1/ingestions "$importer" "$body" "$(key "ingestion-$1")" "$etag" || rc=1
     [ "$rc" -ne 0 ] || grep --quiet --ignore-case '^Idempotent-Replayed: true' "$EV/last.headers" || {
       say "s1: the import $1 C did not answer was not a replay on A"
       rc=1
@@ -416,12 +416,12 @@ c_import() {
   [ "$rc" -eq 0 ] || return 1
   tk_ing=$(jq -er '.ingestion' "$EV/last.body") && tk_op=$(jq -er '.operation' "$EV/last.body")
 }
-# takeover <A|B> <status> <problem code or -> <key name>: an author's takeover of tk_ing on that
+# takeover <A|B> <status> <problem code or -> <key name>: the importer's takeover of tk_ing on that
 # instance gets that status (and problem).
 takeover() {
   local rc=0
   [ "$1" = A ] || call_port=$SERVER_B_PORT
-  answers "$2" "$3" POST "/api/v1/ingestions/$tk_ing/takeovers" "$author" '{}' "$(key "takeover-$4")" || rc=1
+  answers "$2" "$3" POST "/api/v1/ingestions/$tk_ing/takeovers" "$importer" '{}' "$(key "takeover-$4")" || rc=1
   call_port=$SERVER_A_PORT
   return "$rc"
 }
@@ -436,7 +436,7 @@ refused_live() {
   ! lapsed || { say "s1: the lease had already lapsed before $1's takeover"; return 1; }
   [ "$1" = A ] || call_port=$SERVER_B_PORT
   answers_with '.detail == "the claim'"'"'s lease has not lapsed"' 409 conflict \
-    POST "/api/v1/ingestions/$tk_ing/takeovers" "$author" '{}' "$(key "takeover-$2")" || rc=1
+    POST "/api/v1/ingestions/$tk_ing/takeovers" "$importer" '{}' "$(key "takeover-$2")" || rc=1
   call_port=$SERVER_A_PORT
   return "$rc"
 }
@@ -720,7 +720,7 @@ cluster_register() {
   wrong_cid=$(head -c 32 /dev/urandom | base64 -w 0) || die "cannot make a cluster ID"
   check 'S1 step 1' 'both nodes report one cluster ID' same "$cid" "$cid_w"
   check 'S1 step 1' 'the nodes report two node IDs' differ "$nid_cp" "$nid_w"
-  record 'S1 step 1' 'POST /clusters as h-author with the Talos cluster ID: 201' /api/v1/clusters \
+  record 'S1 step 1' 'POST /clusters as h-importer with the Talos cluster ID: 201' /api/v1/clusters \
     "$(jq -nc --arg c "$cid" --arg e "https://$TALOS_CONTROLPLANE_IP:6443" --arg v "${TALOS_VERSION%.*}" \
       '{name: "bw-fixture", endpoint: $e, contract: $v, talosClusterId: $c}')" cluster
   cluster=$recorded
@@ -835,7 +835,7 @@ fk_post() {
   doc=$(jq -Rs . <"$file") || return 1
   withheld+=("${doc:1:${#doc}-2}")
   body=$(jq -nc --arg k "$kind" --rawfile d "$file" --arg e "$endpoint" '{kind: $k, document: $d, endpoint: $e}') || return 1
-  answers "$5" "$6" POST "/api/v1/clusters/$cluster/first-keys" "$author" "$body" "$(key "first-key-$name")"
+  answers "$5" "$6" POST "/api/v1/clusters/$cluster/first-keys" "$importer" "$body" "$(key "first-key-$name")"
 }
 # fk_supply <kind> <file> <name> <replaced> <version>: a 200 that stores that version, with one act each.
 fk_supply() {
@@ -911,25 +911,26 @@ first-keys() {
 
 # onboard: ginsys/bronzeward#900 against the fixture's own Talos and server, on an up of its own:
 # bronzewardctl cluster onboard sends the first key to the server like any other request. The client
-# runs with an empty environment (no OpenBao address or token, and no PATH, so no bao) as h-author.
+# runs with an empty environment (no OpenBao address or token, and no PATH, so no bao) as h-importer,
+# a warden.
 # The first key is the talosconfig, whose CA key is read through the control plane. The checks: the
 # records, the stored key, a rerun that replaces it, a run that skips it, the client's own environment
 # and arguments, and the key's value in no evidence file.
 ob_env=''
-# ob_run <name> <args>...: bronzewardctl --context h-author <args> with env -i, its output and exit
+# ob_run <name> <args>...: bronzewardctl --context h-importer <args> with env -i, its output and exit
 # status kept as cli-<name>.txt, the status the function's. The environment it ran with is ob_env.
 ob_run() {
   local name=$1 tok rc=0
   shift
-  tok=$(mint h-author) || return 1
+  tok=$(mint h-importer) || return 1
   keep_secret "$tok"
-  printf '{"accessToken":"%s"}' "$tok" >"$cli_dir/h-author.json"
+  printf '{"accessToken":"%s"}' "$tok" >"$cli_dir/h-importer.json"
   ob_env=$(printf '%s\n' "XDG_CONFIG_HOME=$cli_dir/config" "XDG_STATE_HOME=$cli_dir/state" "XDG_CACHE_HOME=$cli_dir/cache" \
     'DBUS_SESSION_BUS_ADDRESS=disabled:' "PATH=$cli_dir/nopath") || return 1
   printf '%s\n' "$ob_env" >"$EV/onboard-client-env.txt"
   env -i "XDG_CONFIG_HOME=$cli_dir/config" "XDG_STATE_HOME=$cli_dir/state" "XDG_CACHE_HOME=$cli_dir/cache" \
-    'DBUS_SESSION_BUS_ADDRESS=disabled:' "PATH=$cli_dir/nopath" "$ctl_bin" --context h-author "$@" >"$EV/cli-$name.txt" 2>&1 || rc=$?
-  printf '[bronzewardctl --context h-author %s, exit %d]\n' "$*" "$rc" >>"$EV/cli-$name.txt"
+    'DBUS_SESSION_BUS_ADDRESS=disabled:' "PATH=$cli_dir/nopath" "$ctl_bin" --context h-importer "$@" >"$EV/cli-$name.txt" 2>&1 || rc=$?
+  printf '[bronzewardctl --context h-importer %s, exit %d]\n' "$*" "$rc" >>"$EV/cli-$name.txt"
   return "$rc"
 }
 # bao_traces <file>: how many lines name an OpenBao address, token or flag.
@@ -973,7 +974,7 @@ ob_discovery() {
   doc=$(jq -Rs . <"$TALOSCONFIG") || return 1
   withheld+=("${doc:1:${#doc}-2}")
   body=$(jq -nc --rawfile d "$TALOSCONFIG" --arg e "$TALOS_CONTROLPLANE_IP:50000" '{kind: "talosconfig", document: $d, endpoint: $e}') || return 1
-  answers_with ".kubernetesEndpoint == \"$want\" and (.members | length) == 2" 200 - POST /api/v1/discoveries "$author" "$body" || return 1
+  answers_with ".kubernetesEndpoint == \"$want\" and (.members | length) == 2" 200 - POST /api/v1/discoveries "$importer" "$body" || return 1
   printf '%s\n' "$want" >"$EV/onboard-cluster-endpoint.txt"
   jq -r '[.members[] | select(.role == "controlplane")][0].address' "$EV/last.body" >"$EV/onboard-first-controlplane.txt"
 }
@@ -1007,7 +1008,7 @@ ob_machine_name() {
 onboard() {
   local ctl_file args cp_full w_short
   preconditions
-  cli_prepare 'S1 onboard' h-author
+  cli_prepare 'S1 onboard' h-importer
   check 'S1 onboard' "POST /discoveries with the talosconfig: 200, two members and the control plane's cluster endpoint as kubernetesEndpoint" ob_discovery
   mkdir -p -- "$cli_dir/nopath"
   cp_full=$(ob_full_hostname) || die "s1: the control plane did not take a full hostname"

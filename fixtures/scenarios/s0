@@ -270,9 +270,10 @@ walk() {
   principals=$(count_principals) || die "cannot count principals"
   # The roles each identity holds: the fixture issuer's groups (fixtures/oidc/issuer Humans) as
   # examples/bronzeward.yaml maps them, and the automation token bin/seed issues.
-  declare -A held=([h-author]=author [h-publisher]=publisher [h-approver]=approver [h-recovery]=recovery-admin
-    [h-viewer]=viewer [h-all]='author,publisher,approver' [automation]='author,publisher')
-  # The rows design §13.7 says role alone denies, then automation without the inventory permission on
+  declare -A held=([h-author]=author [h-publisher]=publisher [h-approver]=warden [h-recovery]=admin
+    [h-viewer]=viewer [h-all]='author,publisher,warden' [automation]='author,publisher')
+  # The rows role alone denies under the ladder (persistence-api.md §10.3.4), each identity below the
+  # route's floor, then automation without the inventory permission on
   # the inventory routes (3) and without either key permission on the two key routes (2), then
   # automation on human-only routes (16).
   # Each row keeps the roles held, and the qualifying roles and human-only flag the refusal names.
@@ -307,19 +308,19 @@ walk() {
 h-author POST /drafts/{id}/publications
 h-viewer PUT /drafts/{id}/fragments/{name}
 h-viewer POST /drafts/{id}/publications
-h-approver POST /plans
+h-author POST /plans
 automation POST /plans/{id}/approvals
-h-recovery POST /plans/{id}/approvals
+h-publisher POST /plans/{id}/approvals
 automation POST /approvals/{id}/revocations
 h-author POST /approvals/{id}/revocations
 h-publisher POST /approvals/{id}/revocations
-h-recovery POST /approval-rules
+h-author POST /approval-rules
 h-publisher POST /approval-rules/{id}/revocations
 h-approver POST /identity-revocations
 h-viewer POST /machines/{id}/freezes
 h-author POST /machines/{id}/unfreezes
 h-publisher POST /machines/{id}/unfreezes
-h-recovery POST /machines/{id}/unfreezes
+automation POST /machines/{id}/unfreezes
 h-approver POST /recovery/scopes/{machine}/releases
 h-approver POST /operations/{id}/resolutions
 automation POST /recovery/entries
@@ -363,15 +364,15 @@ EOF
     answers_with '.deniedSubjectsListed == true' 201 - POST /api/v1/identity-revocations "${t[h-recovery]}" \
     '{"iss":"http://issuer:5556","sub":"h-all","reason":"S0 step 4"}' s0-walk-revoke-h-all
   cp -- "$EV/last.body" "$EV/revocation.json"
-  # The revocation is recorded, by h-recovery under recovery-admin, with its act.
+  # The revocation is recorded, by h-recovery under admin, with its act.
   local recorded
   recorded=$(pg psql -U bronzeward -d bronzeward -Atc "select count(*) from identity_revocation r
     join principal t on t.id = r.identity and t.sub = 'h-all' and t.revoked
     join principal b on b.id = r.revoked_by and b.sub = 'h-recovery'
-    join act a on a.id = r.act and a.principal = b.id and a.role = 'recovery-admin' and a.action = 'identity.revoke'
+    join act a on a.id = r.act and a.principal = b.id and a.role = 'admin' and a.action = 'identity.revoke'
       and a.via = 'api' and a.subjects = array[t.id]
-    where r.role = 'recovery-admin'") || die "cannot read the identity revocation"
-  check 'S0 step 4, PA §10.4' 'the revocation of h-all is recorded, by h-recovery as recovery-admin, with its act' test "$recorded" = 1
+    where r.role = 'admin'") || die "cannot read the identity revocation"
+  check 'S0 step 4, PA §10.4' 'the revocation of h-all is recorded, by h-recovery as admin, with its act' test "$recorded" = 1
   check 'S0 step 4' 'h-all after its revocation: 403 identity-revoked' answers 403 identity-revoked GET /api/v1/acts "${t[h-all]}"
   # deniedSubjects refuses h-all before the database is asked (internal/auth): with the list
   # emptied, the refusal is the recorded revocation's alone.

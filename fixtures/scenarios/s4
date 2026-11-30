@@ -25,14 +25,14 @@
 # the operation is committed with no attempt: the attempt is refused, the operation goes unresolved,
 # then cancelled. The identity revoked after the evidence and before the commitment: comparison 1
 # refuses it. OpenBao paused while C checks the plan, h-approver's next approval under a token
-# without the approver group 403, then OpenBao unpaused: the plan commits and its attempt is
+# without the warden group 403, then OpenBao unpaused: the plan commits and its attempt is
 # admitted. The run ends restored to the s3-step3 snapshots, as controls does.
 # `ds`: the dispatch-safety rows S4's preconditions name, re-run after `run` on C alone (A and B
 # paused), each completing row on a release of its own that changes the worker's configuration. 001
 # completes. The approval revoked once the evidence is recorded (002): comparison 1 refuses the
 # commitment; once committed with no attempt (004): the attempt is refused, the operation cancelled;
 # once the attempt is recorded (005): it is sent anyway and completes. Taken over by A on a
-# recovery-admin's request while C holds it committed (007): C's attempt is refused by comparison 7,
+# admin's request while C holds it committed (007): C's attempt is refused by comparison 7,
 # and A retries and completes. C killed once its evidence is recorded (018): no operation, and C
 # started again runs the plan; killed after the commitment (019): C started again takes it over,
 # retries and completes. The worker detached (012), paused (014) or cut from C (015) while the
@@ -320,7 +320,7 @@ cli_apply() {
   # (cmd/bronzewardctl/names.go), a human by its display name, or by subject and issuer when its token
   # has no name claim, and the fixture issuer's tokens carry none. So the line names the subject and the
   # issuer, and shows the principal's ID only for a principal whose name was not read.
-  check "$ref" "the timeline's approval line names the plan and the approver's principal" cli_kept timeline "  approval +approval apr_[a-z2-7]{26}, plan $plan, by h-approver at http://issuer:5556 \(approver\)"
+  check "$ref" "the timeline's approval line names the plan and the approver's principal" cli_kept timeline "  approval +approval apr_[a-z2-7]{26}, plan $plan, by h-approver at http://issuer:5556 \(warden\)"
   check "$ref" 'operation show as h-viewer prints the same completion' ctl show h-viewer operation show "$op"
   check "$ref" "operation show's completion line names the release, without the server's time" cli_kept show "^Completed: applied $rel, "
   rm -f -- "$cli_dir"/h-*.json

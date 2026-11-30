@@ -214,14 +214,17 @@ etag_of_last() { sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$EV/last.headers" | tr -d '
 # sql <statement>: one psql answer, unaligned, as Bronzeward's owner role.
 sql() { pg psql -U bronzeward -d bronzeward -Atc "$1"; }
 
-# h-author's token. The issuer's tokens live five minutes (its Lifetime) and the run is longer, so
-# each phase asks for one with most of its life left: minted again once the last is three minutes
-# old, longer than any phase between two calls runs.
-author='' author_at=0
+# h-author's token and h-importer's: h-author edits drafts, h-importer, a warden, imports, records
+# inventory and supplies keys (persistence-api.md §10.3.4). The issuer's tokens live five minutes
+# (its Lifetime) and the run is longer, so each phase asks for them with most of their life left:
+# minted again once the last are three minutes old, longer than any phase between two calls runs.
+author='' importer='' author_at=0
 fresh_author() {
   [ -z "$author" ] || [ $((SECONDS - author_at)) -ge 180 ] || return 0
   author=$(mint h-author) || die "cannot mint an author token"
   keep_secret "$author"
+  importer=$(mint h-importer) || die "cannot mint an importer token"
+  keep_secret "$importer"
   author_at=$SECONDS
 }
 
@@ -381,7 +384,7 @@ ingest() {
   local m=$1 marks=$2 body ing op claim n next
   body=$(jq -nc --arg k "$ingest_kind" --arg m "$m" --arg d "$draft" --argjson marks "$marks" \
     '{kind: $k, source: "machine", staging: "transient", machine: $m, draft: $d, marks: $marks}')
-  answers 202 - POST /api/v1/ingestions "$author" "$body" "$(key "ingestion-$m${3:+-$3}")" "$etag" || return 1
+  answers 202 - POST /api/v1/ingestions "$importer" "$body" "$(key "ingestion-$m${3:+-$3}")" "$etag" || return 1
   if ! ing=$(jq -er '.ingestion' "$EV/last.body") || ! op=$(jq -er '.operation' "$EV/last.body"); then
     say "$scenario: POST /ingestions: no ingestion or operation in the 202"
     return 1
@@ -586,7 +589,7 @@ approve_by() {
   approval_epoch=$(sql "SELECT epoch FROM installation_state") && [ -n "$approval_epoch" ] || return 1
   approval_plan=$2
   jq -e --arg p "$approval_plan" --arg a "$approval_by" --arg e "$approval_epoch" \
-    '.plan == $p and .approver.principal == $a and .approver.role == "approver" and .epoch == $e
+    '.plan == $p and .approver.principal == $a and .approver.role == "warden" and .epoch == $e
       and .selfApproval.marked == ((.selfApproval.reasons | length) > 0)' "$EV/last.body" >/dev/null || {
     echo "$scenario: $2: the approval answered does not name the plan, the approver, its role and the current epoch" >&2
     return 1

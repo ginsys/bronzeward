@@ -7,7 +7,7 @@ restore may still land on a machine. Bronzeward therefore holds each machine in 
 person has accounted for it, checked it and released it. Words such as epoch, scope and operation
 are in [the word list](terms.md).
 
-**You need** the `recovery-admin` role, as a person signed in. An automation token is refused. Any
+**You need** the `admin` role, as a person signed in. An automation token is refused. Any
 role can read the state. The server side of a restore (stopping the instances, restoring the
 backups, `auth.deniedSubjects`, the restarts and the token rotation) is in the [server
 recovery guide](../recovery.md). The clients do none of that.
@@ -223,7 +223,7 @@ approval](plan-and-approval.md)).
 A control you may not use is shown off with the reason beside it. The server's answer stays the
 authority: a refusal is shown in place with its next step.
 
-![The Recovery page of the web client after the entry, signed in as a recovery administrator. The
+![The Recovery page of the web client after the entry, signed in as an admin. The
 banner reads "Recovery mode since 06:50, epoch" and an epoch name, and "1 of 2 scopes not
 released: those cannot commit. Drafts can be edited." The navigation shows Recovery. The page
 shows the entry that was recorded, with the two restored backups and their digests, and the table
@@ -236,7 +236,8 @@ This screenshot shows the top of the page in steps 2 and 3. It does not show the
 **Record accounting**, **Mark**, **Release**, **Exit recovery** or **Revoke identity**, which lie
 below it. The fixture's own setup had recorded the entry and brought one scope to "released" before
 the capture; the capture only read the page, and nothing on it was filled in or pressed. Step 1, the
-press of **Enter recovery**, is not shown.
+press of **Enter recovery**, is not shown. The screenshot was taken on 30 November 2026 or earlier,
+before the role ladder, so its header shows the earlier role name, `recovery-admin`, now `admin`.
 
 ## What can go wrong
 

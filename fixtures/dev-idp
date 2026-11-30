@@ -45,8 +45,8 @@ devicelife=60
 [ -n "$participants" ] && devicelife=300
 # Each synthetic human with fixtures/oidc/issuer.Humans' groups, as project-role keys, and h-none
 # with no grant. The self-test compares the roles the server reads back against issuer.Humans.
-humans=(h-author:bw-authors h-publisher:bw-publishers h-approver:bw-approvers h-recovery:bw-recovery
-  h-viewer:bw-viewers h-all:bw-authors+bw-publishers+bw-approvers h-none:)
+humans=(h-author:bw-authors h-importer:bw-approvers h-publisher:bw-publishers h-approver:bw-approvers
+  h-recovery:bw-recovery h-viewer:bw-viewers h-all:bw-authors+bw-publishers+bw-approvers h-none:)
 
 die() {
   echo "dev-idp: $*" >&2

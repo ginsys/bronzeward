@@ -4,13 +4,14 @@
 applied to it. Bronzeward calls that **drift**: a read of the machine differs from its **Applied**
 release (the release Bronzeward last verified on it; see [the inventory](inventory.md)), and it
 opens a **drift record**. You can **freeze** the machine while you decide, **adopt** the change into
-a release, or **revert** the machine to its **Desired** release. Words such as epoch and approver
+a release, or **revert** the machine to its **Desired** release. Words such as epoch and approval
 are in [the word list](terms.md).
 
-**You need** any one role to read a drift record. Freezing needs `author`, `publisher`, `approver`
-or `recovery-admin`. Unfreezing needs `approver`. Adopting needs an `author` who is a person, then a
-`publisher`, then an `approver` to approve the plan. Reverting needs a `publisher` to make the plan
-and an `approver` to approve it and to unfreeze the machine first if it is frozen.
+**You need** any one role to read a drift record. Freezing needs `author` or a role above it.
+Unfreezing needs `warden`. Adopting needs a `warden` who is a person for the import, a
+`publisher` to publish and to make the plan, which a `warden` includes, and a `warden` to approve
+the plan. Reverting needs a `publisher` to make the plan
+and a `warden` to approve it and to unfreeze the machine first if it is frozen.
 
 The `text` blocks on this page show the shape of the output, read from the source. This page does
 not claim that a run printed them.
@@ -38,7 +39,7 @@ Choose: freeze while you decide; adopt it into a release; or revert to Desired (
 The API serves no opening time, so the times are those of the two observations the record names. An
 observation that was not read shows "(its time was not read)". "Late landing" says whether the last
 read may be the late result of an operation. A frozen machine adds "Frozen: no new commitment or
-attempt until an approver unfreezes; an attempt already recorded is not stopped, and an adoption
+attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption
 can still be recorded."
 
 With no open drift the command says "No open drift on machine <machine>." and why: only a read that
@@ -52,14 +53,14 @@ bronzewardctl machine freeze <machine> --reason "<why>"
 ```
 
 ```text
-Frozen. No new commitment or attempt for this machine until an approver unfreezes it.
+Frozen. No new commitment or attempt for this machine until a warden unfreezes it.
 An attempt already recorded is not stopped, and an adoption can still be recorded.
 Recorded by <person> (<role>): machine <machine>, timeline revision <n>, act <act>.
 ```
 
 The reason is 1 to 1024 bytes. A freeze stops new commitments and attempts. It does not stop an
 attempt that is already recorded, and an adoption can still be recorded. It stays after the drift is
-resolved. Only an `approver` lifts it:
+resolved. Only a `warden` or an `admin` lifts it:
 
 ```bash {.bw-run .bw-db}
 bronzewardctl machine unfreeze <machine> --reason "<why>"
@@ -70,8 +71,8 @@ Unfreezing approves and commits nothing.
 ### Adopt the change into a release
 
 Adoption reads the machine's own configuration into a draft, so you can review it, then publishes the
-draft and makes an adopt plan. `drift adopt` runs the steps in order for as long as your roles hold,
-and prints the rest.
+draft and makes an adopt plan. `drift adopt` runs the steps in order for a `warden` signed in as a
+person, and for anyone else prints them.
 
 ```bash {.bw-run .bw-db}
 bronzewardctl drift adopt <machine> --draft <draft> --review
@@ -81,19 +82,20 @@ bronzewardctl drift adopt <machine> --draft <draft> --review
 Step 1/3  import (drift-adoption) of machine <machine> into draft <draft>
 Step 2/3  publish draft <draft>: it publishes the whole draft
 Step 3/3  plan an adoption of release <release>
-This plan binds drift record <n>. drift adopt never approves: an approver runs bronzewardctl approve <plan>
+This plan binds drift record <n>. drift adopt never approves: a warden runs bronzewardctl approve <plan>
 Approval leads the controller to record the adoption without sending anything, even while the machine is frozen.
 ```
 
-- Step 1 needs an `author` signed in as a person. With `--review` the import pauses so you can
+- Step 1 needs a `warden` signed in as a person. With `--review` the import pauses so you can
   review and mark values (see [protected import](protected-import.md)); the later steps are then
   printed and not run.
-- Step 2 needs a `publisher` and publishes the whole draft (see [publication](publication.md)).
-- Step 3 needs a `publisher`. The command never approves: an `approver` runs `approve` (see [plans
+- Step 2 needs a `publisher`, which a `warden` includes, and publishes the whole draft (see
+  [publication](publication.md)).
+- Step 3 needs a `publisher`. The command never approves: a `warden` runs `approve` (see [plans
   and approval](plan-and-approval.md)).
 
-A missing role stops the command at that step with "Not run: step 1 needs an author signed in as a
-person. The steps:" (or "step 2 needs a publisher") and each step as the command to run, with its
+For anyone but a `warden` signed in as a person, the command says "Not run: step 1 needs a warden
+signed in as a person. The steps:" and prints each step as the command to run, with its
 role. With `-o json` or `-o yaml` the command prints one object with the state of each step; its
 exit codes are those of the step that stopped it (see the [reference](cli-reference.md#drift-adopt)).
 An adopted base holds each marked value as a reference, so a fragment that overrides such a value
@@ -111,11 +113,11 @@ Plan <plan>  proposed  expires <time> (in <duration> by this client's clock)
   ... (the plan, as `plan show` prints it, with its evidence)
 Revert of drift record <n> to Desired <release>. The plan expects the drifted digest before dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no reviewer has seen.
-The machine is frozen: the plan cannot commit until an approver approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze <machine> --reason <text>
+The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze <machine> --reason <text>
 ```
 
 The command makes an `apply-config` plan of the machine's Desired release, bound to the open drift
-record. It needs a `publisher`. When an approver runs `approve`, the plan view has the line "Overwrites the
+record. It needs a `publisher`. When a warden runs `approve`, the plan view has the line "Overwrites the
 drifted configuration of drift record <n>, which no reviewer has seen", and approving records that
 you approve overwriting it. The last line appears only while the machine is frozen.
 
@@ -146,6 +148,9 @@ names.](images/drift-1.png)
 
 This screenshot shows the page with no open change, which offers only **Freeze**. It does not show
 an open change, **Start adoption** or **Plan revert**: no screenshot of an open change was taken.
+It was taken on 30 November 2026 or earlier, before the role ladder, so its header and the text
+under "Freeze" show the earlier role names: the page now says that freezing needs an author and
+unfreezing a warden.
 
 ## What can go wrong
 
@@ -158,7 +163,7 @@ an open change, **Start adoption** or **Plan revert**: no screenshot of an open 
 | "--reason: give a reason of 1 to 1024 bytes; nothing was sent" | The reason is empty or too long. |
 | "drift revert reads the machine's Desired release again, and it may have changed, so it cannot repeat a write; nothing was sent." | `drift revert` takes no repeat flags. Repeat with `plan create`, using the release and flags the outcome-unknown block printed. |
 | "This plan binds no drift record: the drift closed before it was created, so it is an ordinary apply-config, not a revert." | The machine stopped drifting while the plan was made. Read it again with `drift show`. |
-| An unfreeze refused: "Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. Until a recovery administrator accounts for the scope, unfreezing is refused." | The machine's scope is waiting for accounting after a restore. See [recovery after a restore](recovery-after-restore.md). A freeze is never refused for a scope. |
+| An unfreeze refused: "Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. Until an admin accounts for the scope, unfreezing is refused." | The machine's scope is waiting for accounting after a restore. See [recovery after a restore](recovery-after-restore.md). A freeze is never refused for a scope. |
 | An unfreeze refused: "Why: a server started for recovery refuses every request but the recovery entry until the entry is recorded..." | If the entry is not recorded yet, record it with `recovery enter`. Then restart the server without the recovery flag, and repeat. |
 | "the epoch changed from <a> to <b> while the drift was read; nothing is shown. Read it again with: drift show <machine>" | The installation was restored while the command read. Read again. |
 

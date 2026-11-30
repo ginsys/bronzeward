@@ -7,7 +7,7 @@ read what was built, machine by machine, before anybody plans to send it. Words 
 epoch are in [the word list](terms.md).
 
 **You need** the `publisher` role to publish. Reading a release, a rendered configuration and its
-provenance needs at least one role (viewer, author, publisher, approver or recovery-admin). A draft
+provenance needs at least one role (viewer, author, publisher, warden or admin). A draft
 you have just finished is in [editing](editing.md); sending a release to a machine is in [plans and
 approval](plan-and-approval.md).
 
@@ -100,7 +100,7 @@ bronzewardctl release provenance <release> <machine>
 
 | What you see | Why, and what to do |
 |---|---|
-| `Needs one of the roles [publisher].` and `You are signed in as ...` | You lack the role. The text is the one in [the inventory page](inventory.md); ask for `publisher`. |
+| `Needs one of the roles [publisher warden admin].` and `You are signed in as ...` | You lack the role. The text is the one in [the inventory page](inventory.md); ask for `publisher`. |
 | "The draft changed since you last read it (you saw revision N, it is now revision M). Nothing was saved. Review the change before writing again:" | Somebody changed the draft after you read it. Read it with the command printed under the message, then publish again. The web page says "Not published: someone changed this draft since this page read it." with **Read the draft again**. |
 | "Not sent: this page has not read the draft under the current epoch. Read it again first." | The page holds no ETag of the draft that is valid in this installation's current epoch, so it sends nothing. Press **Read the draft again**. |
 | "publication operation <operation> failed: <reason>; nothing was sent to any machine" | The publication failed and left the draft open. Exit code 4. Fix what the reason names and publish again. The server checks the observation behind each covered machine before it makes the release, so a publication whose evidence for one machine does not hold fails in this way and makes no release, so no Desired release moves. |

@@ -10,21 +10,23 @@ which page shows it at work. Nothing here is a command; the command pages are li
 - **Context**: one installation that `bronzewardctl` knows, with the way you sign in to it. See
   [contexts](contexts.md).
 - **Role**: what the installation lets you do. The server reports your roles; you cannot choose
-  them. `viewer` reads. `author` records clusters and machines, imports, and edits drafts.
-  `publisher` publishes drafts and creates plans. `approver` approves plans and unfreezes machines.
-  `recovery-admin` handles recovery after a restore. An automation token holds only `viewer`,
+  them. The roles are a ladder, and each includes every role below it, so the server lists them all
+  from `viewer` up. `viewer` reads. `author` edits drafts and freezes machines.
+  `publisher` publishes drafts and creates plans. `warden` records clusters and machines, imports,
+  approves plans and unfreezes machines. `admin` also handles recovery after a restore. An
+  automation token holds only `viewer`,
   `author` and `publisher`, and some actions are for a person only. See
   [sign in](sign-in-and-renewal.md).
 - **Permission**: a right of an automation token beside its roles, given by the operator. With
-  `author`, `inventory` lets it discover and record clusters and machines; `first-key` lets it
+  `author` or `publisher`, `inventory` lets it discover and record clusters and machines; `first-key` lets it
   supply the first key of a cluster that has none, and `key-replacement` lets it replace a stored
   key; either of the two lets it read whether a cluster's key is stored. A person needs none.
 - **What stays with a person**: no role or permission lets an automation token
   - import a machine's configuration, a drift adoption included: starting it, reading its review,
     marking, continuing, taking over and abandoning it, and reading an import base. So
     `cluster onboard`, which imports, needs a person too;
-  - approve a plan, revoke an approval or unfreeze a machine (these need `approver` or
-    `recovery-admin`, which a token never holds);
+  - approve a plan, revoke an approval or unfreeze a machine (these need `warden` or
+    `admin`, which a token never holds);
   - do any recovery act after a restore, or revoke an identity.
 
   Issuing a token to another identity and revoking one are not API actions for anyone: the
@@ -55,7 +57,7 @@ which page shows it at work. Nothing here is a command; the command pages are li
 - **Drift**: a read of the machine that differs from Applied while no operation holds the machine.
   It opens a **drift record**.
 - **Frozen**: a machine whose apply plans cannot commit, and on which no new attempt starts, until
-  an approver unfreezes it. An adopt plan still commits, since an adoption sends nothing.
+  a warden unfreezes it. An adopt plan still commits, since an adoption sends nothing.
 - **Import base**: the sanitized configuration read from a machine and kept in a draft as that
   machine's starting point. See [protected import](protected-import.md).
 - **Adopt**: record what a machine runs as its Applied configuration, by observation. Adopting
@@ -65,9 +67,9 @@ which page shows it at work. Nothing here is a command; the command pages are li
 
 - **Plan**: one proposed action on one machine: apply a release to it, or adopt it. Creating a plan
   sends nothing. See [plans and approval](plan-and-approval.md).
-- **Approval**: a person with the `approver` role records that they approve one plan. An approval
+- **Approval**: a person with the `warden` role records that they approve one plan. An approval
   made by an automation token is refused.
-- **Standing approval rule**: a person with the `approver` role writes, with `bronzewardctl rule
+- **Standing approval rule**: a person with the `warden` role writes, with `bronzewardctl rule
   create`, in the web client or over the API, which plans Bronzeward may approve as they are made: an adoption, or an
   apply without a reboot, of a worker whose content the rule lists. A plan such a rule approves shows
   "approved by rule …, written by …", and the controller sends it without a person's approval. `apply`

@@ -44,7 +44,7 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
 ## Behaviour to know
 
 - **Losing a role does not withdraw approvals.** An approval stays valid after its approver leaves
-  the `approver` group. Revoke the approval (`POST /approvals/{id}/revocations`) or the identity
+  the group that gave them `warden`. Revoke the approval (`POST /approvals/{id}/revocations`) or the identity
   (`POST /identity-revocations`) when someone loses the role. A standing approval rule is the
   exception: it ends, with the plans it approved that are not committed, when a request of its author
   shows the role gone; until then it keeps approving, so revoke the rule to end it at once
@@ -58,7 +58,7 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
   assessed further.
 - **No late-landing bound.** A request that was sent but whose response was lost may still land
   later; a measured one landed 26 to 28 s after its send. No upper bound was adopted, so accounting
-  for such an attempt stays a `recovery-admin` decision after the settle floor. A later landing is
+  for such an attempt stays an `admin` decision after the settle floor. A later landing is
   found as drift only if it leaves the configuration different from Applied
   ([recovery](recovery.md#account-for-an-attempt-with-no-response)).
 - **Leak scanning is exact-copy.** The checks that no secret value leaked look for exact copies of

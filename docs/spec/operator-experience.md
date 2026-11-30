@@ -176,11 +176,11 @@ labels:
 
 | Step | Who | What changes | What it does not do |
 | --- | --- | --- | --- |
-| Import (ingestion) | human `author` | Reads the node's configuration, stores its secrets as provider generations, except the cluster's CA key, which stays in the signer's path behind a typed reference, and a sanitized import base in a draft ([compilation §2](compilation.md#2-ingestion-extraction-before-persistence)) | Writes nothing to the node (`docs/operator/walkthrough.md:120-121`) |
+| Import (ingestion) | human `warden` | Reads the node's configuration, stores its secrets as provider generations, except the cluster's CA key, which stays in the signer's path behind a typed reference, and a sanitized import base in a draft ([compilation §2](compilation.md#2-ingestion-extraction-before-persistence)) | Writes nothing to the node (`docs/operator/walkthrough.md:120-121`) |
 | Edit | `author` | Draft entries: fragments, profiles, assignments | Renders nothing until publication ([§11](#11-api-gap-audit), G5) |
 | Publish | `publisher` | Compiles every covered machine, encrypts the artifacts, creates an immutable release that becomes each machine's `Desired` ([design §12.6](../design/Talos_Configuration_and_Machine_Management_Design.md#126-offline-semantics)) | Sends nothing to a machine; authorizes nothing ([design §7.4](../design/Talos_Configuration_and_Machine_Management_Design.md#74-publication-without-distributed-transactions)) |
 | Plan | `publisher` | An immutable plan binding release, machine, operation, mode, assignment revision, deadlines, expiry, epoch and evidence (`internal/api/plans.go:172-201`) | Approves or dispatches nothing |
-| Approve | human `approver` | Records the approval of that exact plan | Does not apply; the controller commits later after its own checks ([execution and recovery §3](execution-recovery.md#3-dispatch-commitment)) |
+| Approve | human `warden` | Records the approval of that exact plan | Does not apply; the controller commits later after its own checks ([execution and recovery §3](execution-recovery.md#3-dispatch-commitment)) |
 | Apply | the controller | Commits, sends, verifies, records `Applied` | Is not a client command |
 | Adopt | the controller after an approved `adopt` plan | Records `Applied` by observation | Sends nothing ([execution and recovery §6.3](execution-recovery.md#63-adopt)) |
 
@@ -227,17 +227,17 @@ fixes what the line says and links to. A client treats a `step` value it does no
 
 | `step` | The line says | Link | Who acts |
 | --- | --- | --- | --- |
-| `not-handed-over` | Not adopted yet: no Desired and no Applied configuration is recorded. Next: import its configuration. An import reads the node and writes nothing to it. | start the import for this machine | `author` |
-| `import-stalled` | An import's runner has stopped: its lease lapsed and its staging is encrypted. Next: take it over to resume it, or abandon it ([§5.3](#53-protected-import-with-review)). | the ingestion | `author` |
+| `not-handed-over` | Not adopted yet: no Desired and no Applied configuration is recorded. Next: import its configuration. An import reads the node and writes nothing to it. | start the import for this machine | `warden` |
+| `import-stalled` | An import's runner has stopped: its lease lapsed and its staging is encrypted. Next: take it over to resume it, or abandon it ([§5.3](#53-protected-import-with-review)). | the ingestion | `warden` |
 | `import-running` | An import of this machine is running. | the ingestion | nobody yet |
-| `import-paused` | An import waits for review of the staged change. | the protected review ([§5.3](#53-protected-import-with-review)) | `author` |
+| `import-paused` | An import waits for review of the staged change. | the protected review ([§5.3](#53-protected-import-with-review)) | `warden` |
 | `draft-to-publish` | The import is stored in an open draft. Next: publish it; that makes its release this machine's Desired release. Publishing sends nothing to the machine. | the draft | `publisher` |
 | `needs-plan` | A release is selected and not yet applied. Next: create a plan. With no Applied configuration the plan is an `adopt` (it accepts the configuration the node already runs); with an Applied configuration and no open drift it is an `apply-config` (it sends the release). The server refuses the other kind in each case. | create a plan for the machine | `publisher` |
-| `awaiting-approval` | A plan waits for approval. When its approval is from an earlier epoch, it says so: the plan must be approved again. | the plan | `approver`, a human |
+| `awaiting-approval` | A plan waits for approval. When its approval is from an earlier epoch, it says so: the plan must be approved again. | the plan | `warden`, a human |
 | `awaiting-dispatch` | A plan is approved and its approval is current. The controller runs it when its gates allow, and the line names what holds it by the plan's kind. An `apply-config` plan waits for a frozen machine, a `machine.scopeState` that the scope-state rule refuses, and `rolloutHeldBy` (the operation of another machine that holds the cluster's rollout scope). An `adopt` plan waits only for the machine scope and the scope-state rule: a freeze and another machine's rollout holder do not stop it. The scope-state rule: outside recovery mode, `normal` and `released` admit a plan; in recovery mode (the answer's `Bronzeward-Recovery-Mode` header) only `released` does, so a `normal` scope holds the plan there, and the line says so. A plan the machine's drift or its bound values make uncommittable is not drawn here: the server picks no such plan, so the page shows the line the machine's own fields give, `drift-open` for an open drift record. | the plan | the controller |
 | `operation-in-flight` | An operation is changing this machine (its state is named). Next: wait for it to end. | the operation | the controller |
-| `operation-unresolved` | An operation on this machine is unresolved: its outcome is not yet established. The controller keeps examining it and may settle it or classify it safe to retry on its own; the page offers no retry action. A recovery admin decides only an operation that stays unresolved. | the operation | the controller; `recovery-admin`, a human, if it stays unresolved |
-| `drift-open` | The node differs from what Bronzeward recorded. Next: adopt the node's configuration, or revert it ([§5.8](#58-drift-freeze-then-adopt-or-revert)). | the drift view | `author`, `publisher`, `approver` by step |
+| `operation-unresolved` | An operation on this machine is unresolved: its outcome is not yet established. The controller keeps examining it and may settle it or classify it safe to retry on its own; the page offers no retry action. An admin decides only an operation that stays unresolved. | the operation | the controller; `admin`, a human, if it stays unresolved |
+| `drift-open` | The node differs from what Bronzeward recorded. Next: adopt the node's configuration, or revert it ([§5.8](#58-drift-freeze-then-adopt-or-revert)). | the drift view | `warden`, `publisher` by step |
 | `no-step` | no line | none | none |
 
 The line never says "unchanged" or "nothing to do": equal release identifiers are not evidence that the node's
@@ -302,7 +302,7 @@ timeline:
 | applied null | "Not applied or adopted by Bronzeward." |
 | desired null | "No release selected." |
 | observed null | "No configuration read recorded." No time is shown. |
-| frozen | adds "Frozen: no new commitment or attempt until an approver unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded." |
+| frozen | adds "Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded." |
 
 A matching release ID never by itself means healthy, fresh or converged: no health check is
 bound in the PoC (`health: none-bound`, `internal/api/observe.go:86`), and every sentence says
@@ -324,25 +324,29 @@ does not stop an attempt already recorded, and does not block an adoption record
 
 ## 3. Roles, humans and automation
 
-Roles are separate grants, installation-wide in the PoC, mapped from the identity provider's
-group claims for humans; automation holds only `viewer`, `author` and `publisher`
+Roles form a ladder, `viewer` < `author` < `publisher` < `warden` < `admin`, each including
+every role below it (API revision 25,
+[persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)). They are
+installation-wide in the PoC and mapped from the identity provider's
+group claims for humans; automation is granted only `viewer`, `author` and `publisher`
 ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy);
 `internal/auth/tokens.go:376-381`). Human-only routes refuse automation whatever its roles
-([persistence and API §10.3](persistence-api.md#103-authorization)).
+([persistence and API §10.3](persistence-api.md#103-authorization)). The table names what each
+role adds to those below it.
 
-| Role | Can, through the clients | Human only in this role |
+| Role | Adds, through the clients | Human only in what it adds |
 | --- | --- | --- |
-| viewer | read every ordinary resource, including acts and timelines; never secrets, and not the protected import review, which is human-author-only (`internal/api/routes.go:99`) | no |
-| author | record clusters and machines and replace Talos endpoints and names (an automation token also needs the `inventory` permission, API revision 21); supply a cluster's first key and replace it (an automation token also needs `first-key` or `key-replacement`, API revision 22); import and review; edit and discard drafts; freeze | every ingestion route |
-| publisher | publish, create plans, cancel plans it created, freeze | no |
-| approver | approve plans, revoke approvals, write and revoke standing approval rules ([§5.10](#510-standing-approval-rules)), cancel plans, freeze, unfreeze | approval, rule writing and rule revocation |
-| recovery-admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation, revoke approvals, cancel plans, freeze | every recovery route; approval revocation, plan cancellation and freeze are not human-only |
+| viewer | read every ordinary resource, including acts and timelines; never secrets, and not the protected import review, which needs a human `warden` (`internal/api/routes.go:161`) | no |
+| author | edit and discard drafts; read an import base's summary and document; freeze. An automation token of `author` or above also needs the `inventory` permission to record clusters and machines and replace Talos endpoints and names (API revision 21), and `first-key` or `key-replacement` to supply or replace a cluster's first key (API revision 22) | the import base reads |
+| publisher | publish, create plans, cancel plans it created | no |
+| warden | record clusters and machines and replace Talos endpoints and names; supply a cluster's first key and replace it; import and review; approve plans, revoke approvals, write and revoke standing approval rules ([§5.10](#510-standing-approval-rules)), cancel any plan, unfreeze | every ingestion route, approval, rule writing and rule revocation |
+| admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation | every route it adds |
 
 Sources: `internal/api/routes.go:98-135`. The token administration for automation stays a
 server-side command (`cmd/bronzeward/token.go:22-26`); neither client offers it.
 
 **Proposed:** both clients show the roles the current credential holds, and disable an action
-the identity cannot take with the reason ("needs approver", "humans only"). A 403 body lists
+the identity cannot take with the reason ("needs warden", "humans only"). A 403 body lists
 only the roles the route accepts (`internal/api/api.go:380-392`); the roles the credential holds
 come from `GET /identity`, served since [#277](https://github.com/ginsys/bronzeward/issues/277) ([§11](#11-api-gap-audit), G1). The server's
 refusal stays authoritative.
@@ -468,7 +472,7 @@ Signed in as ops-anna@example.invalid.
 $ bronzewardctl whoami
 Context   lab (https://bronzeward.lab.example.invalid)
 Identity  ops-anna@example.invalid   human
-Roles     author, publisher           # GET /identity (G1)
+Roles     viewer, author, publisher   # GET /identity (G1)
 Epoch     ep_bqek…ekgi   recovery mode: off
 Token     expires in 14m                                      # renewal: #253
 ```
@@ -485,8 +489,8 @@ signature, with the same `401 unauthenticated` and no detail; a revoked identity
 `403 identity-revoked`; and an unreachable identity provider or database with
 `503 dependency-unavailable` (`internal/api/api.go:314-322`;
 [persistence and API §10.1](persistence-api.md#101-humans-oidc)). The client says only what the
-response establishes: "Not accepted by lab: sign in again", "Your access was revoked; contact a
-recovery administrator", "Authentication could not reach the identity provider or the database;
+response establishes: "Not accepted by lab: sign in again", "Your access was revoked; contact an
+admin", "Authentication could not reach the identity provider or the database;
 nothing was committed".
 A renewal that returns a different principal is shown as a new sign-in, never silently continued,
 by both clients (the CLI in `internal/client/credentials.go:307-313`, the web client in
@@ -615,7 +619,7 @@ The first reads and every member read use the credentials of that one context. T
 output is the `cluster onboard` command for the same cluster, and it carries the `--talos-context` and
 `--endpoint` the command was given, so following it reads the cluster that was shown.
 
-Recording a machine is a human `author` act, with the node's Talos identity read beforehand
+Recording a machine is a human `warden` act, with the node's Talos identity read beforehand
 ([acceptance plan S1](acceptance-plan.md#s1-adoption-of-the-existing-cluster)):
 
 ```text
@@ -628,8 +632,8 @@ Next: supply the cluster's first key, then import its configuration.
 `talosEndpoint` is an IP address with an optional port, stored with the default port 50000
 (`internal/talos/endpoint.go:15-19`).
 
-`cluster first-key` supplies or replaces a cluster's first key: an `author` act (an automation
-token also needs `first-key` where no key is stored, `key-replacement` where one is, API revision
+`cluster first-key` supplies or replaces a cluster's first key: a `warden` act (an automation
+token needs `author` and also `first-key` where no key is stored, `key-replacement` where one is, API revision
 22), one `POST /clusters/{id}/first-keys` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)).
 `--kind` is `talosconfig`, `machine-config` (a control plane configuration) or `secrets-bundle`,
 `--file` names the document, and `--endpoint` is required for every kind: the server tries the key
@@ -658,7 +662,7 @@ showed another epoch and a later one showed the first again. The table output sa
 changed and that no later write was sent, shows the steps as far as they got, and gives the command that runs it again,
 which begins under the new epoch (`-o json` and `-o yaml` carry the steps and the error, not that sentence). A run whose
 first read shows no epoch sends nothing. It needs
-an `author` signed in as a person (exit 1 otherwise, with nothing sent) and takes the flags of
+a `warden` signed in as a person (exit 1 otherwise, with nothing sent) and takes the flags of
 `cluster discover` and these:
 
 | Flag | Meaning |
@@ -760,7 +764,7 @@ Continued. Import released into draft drf_2rmp…457a (now revision 2).
 ```
 
 Facts: review needs encrypted staging and is requested when the import starts
-(`internal/api/ingestions.go:121-124`). The review is human-author-only and answered with
+(`internal/api/ingestions.go:121-124`). The review needs a human `warden` and is answered with
 `Cache-Control: no-store` (`internal/api/review.go:18-31`). It may contain secrets the schema
 did not recognise; that is why it exists ([compilation §3.6](compilation.md#36-operator-review)).
 A mark is refused with the rule and the mark's position, never its path
@@ -830,7 +834,7 @@ mch_b3c…aa2q has no Applied: adopt it with an adopt plan.
 $ bronzewardctl plan create --release rel_9vbn…c1ta --machine mch_b3c…aa2q --operation adopt
 Plan pln_h2d…r8qa proposed: adopt (no drift record, no baseline revision).
 It sends nothing to the machine. It is not approved.
-$ bronzewardctl approve pln_h2d…r8qa                           # role: approver, human
+$ bronzewardctl approve pln_h2d…r8qa                           # role: warden, human
 ...
 Approved. The controller records the adoption without sending anything; Applied becomes
 rel_9vbn…c1ta (adoption) once it does.
@@ -1018,8 +1022,8 @@ cannot get fresh evidence for every covered machine fails rather than select a n
 ```text
 $ bronzewardctl plan create --release rel_h7rt…2bd --machine mch_b3c…aa2q \
     --operation apply-config --mode no-reboot             # signed in as ops-ben; role: publisher
-Plan pln_f645…cawy proposed. It is not approved and nothing will run until an approver approves.
-$ bronzewardctl approve pln_f645…cawy                      # ops-ben; role: approver, human
+Plan pln_f645…cawy proposed. It is not approved and nothing will run until a warden approves.
+$ bronzewardctl approve pln_f645…cawy                      # ops-ben; role: warden, human
 Plan pln_f645…cawy  proposed  expires 2026-10-22 10:05 (in 23h59m)
   Machine       mch_b3c…aa2q  10.5.0.5:50000  cluster cl_9fd… (lab-a)  route 10.5.0.5:50000
   Operation     apply-config, mode no-reboot
@@ -1070,15 +1074,15 @@ skips standing approval rules (`skipStandingRules`,
 [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)), so that no rule approves it and
 nothing is sent before the person presses **Apply**; a machine whose plan a rule had already approved shows as
 approved, as any approved plan does. **Apply** records
-one approval for each plan shown (an approver), carries on past a machine the server refuses, and says so in
+one approval for each plan shown (a warden), carries on past a machine the server refuses, and says so in
 that machine's line. Each line says where the machine stands for this release, read from the machine's
 position and no other source (`web/src/apply.ts:60-76`, drawn at `web/src/apply.tsx:46-47`): not applied, a plan
 ready, waiting behind another machine's apply (the controller applies one machine of a cluster at a time),
 applying, applied, or stopped, with the reason. What a step of the page says while it runs, and the answer of a write
 that was refused or has an unknown outcome, is a note about the press, drawn after the line in the same row until the
 write has succeeded; it is not the machine's state. A plan
-that somebody else prepared and that is ready is reused and never made twice, so an approver who cannot make
-plans can apply plans a publisher prepared. A plan the page made and the person did not approve is cancelled
+that somebody else prepared and that is ready is reused and never made twice, so a warden can apply plans
+a publisher prepared. A plan the page made and the person did not approve is cancelled
 when its machine is no longer chosen and when the page is left, including a plan whose creation is answered
 after that; the choice cannot change while the page works, and a plan Apply was pressed for is never
 cancelled. One the page loses (the tab is closed) expires with the plan default; a creation whose outcome is
@@ -1170,7 +1174,7 @@ The structured outputs are not offered, since the command asks a person a questi
 page does the same through the same routes.
 
 ```text
-$ bronzewardctl apply rel_h7rt…2bd --machine alpha,beta --diff     # ops-ben; roles: publisher, approver
+$ bronzewardctl apply rel_h7rt…2bd --machine alpha,beta --diff     # ops-ben; role: warden, human
 alpha  controlplane  cp-base  plan pln_8m2k…xq4c (made by this command), expires 2026-11-23 14:02:11 UTC
     @@ KubeNodeConfig labels @@
     +  team: storage
@@ -1190,8 +1194,8 @@ beta: approved (apr_6kqd…m3xe). Recorded self-approval reasons: none.
 **The web client's adopt button approves the plans it creates in the same press, from no plan page**
 (the owner's decision of 2026-11-21 18:22 CET, typed in
 the campaign lead's session, answering "A" to the question whether one action may take a draft's machines
-under management). On a draft that holds an import base, for a person who holds the author, publisher and
-approver roles, the web client's "Adopt these machines" first adds, to a machine of the draft that has
+under management). On a draft that holds an import base, for a person who holds `warden`, which includes
+the author and publisher roles, the web client's "Adopt these machines" first adds, to a machine of the draft that has
 no assignment entry and no assignment head, an assignment that selects nothing (the machine's configuration is
 its import base plus the hostname fill that [compilation](compilation.md), "Which hostname wins", defines), each write under the ETag the one before answered, then publishes the draft as the page
 showed it (the publication carries the ETag of the last write, or the page's when none was needed, and is
@@ -1264,7 +1268,7 @@ The watch checks the timeout between its reads, so it can pass by about 45 secon
 ```text
 received 10:07:03  operation-state       from verifying, to unresolved, cause an attempt is not accounted for
 Still unresolved after --timeout 30m0s.
-Unresolved: completion and retry safety are unknown. A recovery administrator must account for attempt 1. No conflicting work on this machine proceeds until then.
+Unresolved: completion and retry safety are unknown. An admin must account for attempt 1. No conflicting work on this machine proceeds until then.
 Follow it again with: bronzewardctl operation watch 'op_q8r…t2na'
 ```
 
@@ -1318,7 +1322,7 @@ never ran:
 $ bronzewardctl machine timeline mch_b3c…aa2q --follow
 REVISION  AT                       KIND                  ENTRY
 41        2026-11-01 10:05:12 CET  plan                  plan pln_f645…cawy, operation apply-config, release rel_h7rt…2bd, by ops-ben (publisher)
-42        2026-11-01 10:05:30 CET  approval              approval apr_k2v…, plan pln_f645…cawy, by ops-mia (approver), no self-approval reason
+42        2026-11-01 10:05:30 CET  approval              approval apr_k2v…, plan pln_f645…cawy, by ops-mia (warden), no self-approval reason
 43        2026-11-01 10:05:31 CET  refusal               plan pln_f645…cawy, comparison 2, cause the machine's Desired release changed
 44        2026-11-01 10:06:02 CET  plan-cancellation     plan pln_f645…cawy, by ops-ben (publisher), reason Desired moved
 ^C
@@ -1358,9 +1362,9 @@ A configuration read differed from what Bronzeward last verified: Applied rel_fg
 Bronzeward cannot show what changed until it is imported for adoption.          # G7
 Choose: freeze while you decide; adopt it into a release; or revert to Desired (rel_fgqv…j6m).
 $ bronzewardctl machine freeze mch_w4ze…n3fa --reason "incident 4711"
-Frozen. No new commitment or attempt for this machine until an approver unfreezes it.
+Frozen. No new commitment or attempt for this machine until a warden unfreezes it.
 An attempt already recorded is not stopped, and an adoption can still be recorded.
-Recorded by ops-mia (approver): machine mch_w4ze…n3fa, timeline revision 41, act act_p2d….
+Recorded by ops-mia (author): machine mch_w4ze…n3fa, timeline revision 41, act act_p2d….
 ```
 
 The API serves no drift opening time, so `drift show` gives the time of the observation that opened
@@ -1369,7 +1373,7 @@ observation is not among those read, it gives the observation and says its time 
 With no open drift it says so and why: only a configuration read that differs from `Applied`
 opens a drift record, so a read that matches it, or one that could not be read, opens none.
 An unfreeze that recovery mode refuses says why and what to do next. A scope that is still
-pre-restore unaccounted holds it until a recovery administrator accounts for the scope, and
+pre-restore unaccounted holds it until an admin accounts for the scope, and
 `recovery status` names the scope's next step. A freeze is never refused for a scope. A server
 started for recovery has no scope in its refusal, and the text covers the two cases it cannot
 tell apart. Before the recovery entry, it refuses every request but the entry, a freeze included.
@@ -1381,17 +1385,17 @@ Drift compares the observed digest with `Applied`; an observation equal to `Desi
 older release is still drift
 ([execution and recovery §6.1](execution-recovery.md#61-detection)). Detection neither freezes
 nor applies anything. A freeze makes approved plans fail at commitment and refuses attempt
-transactions, does not stop an attempt already recorded, survives drift resolution, and only an
-`approver` lifts it ([execution and recovery §6.2](execution-recovery.md#62-freeze)).
+transactions, does not stop an attempt already recorded, survives drift resolution, and only a
+`warden` lifts it ([execution and recovery §6.2](execution-recovery.md#62-freeze)).
 
 Adopt, as a composite command over existing routes:
 
 ```text
-$ bronzewardctl drift adopt mch_w4ze…n3fa --draft drf_9pq…a1ka --review   # role: author, human
+$ bronzewardctl drift adopt mch_w4ze…n3fa --draft drf_9pq…a1ka --review   # role: warden, human
 Step 1/3  import (drift-adoption) ing_4hw…, paused for review -> review and mark, then continue
 ...
 Step 2/3  publish: needs a publisher.   bronzewardctl publish drf_9pq…a1ka
-Step 3/3  plan an adoption: needs a publisher, then an approver.
+Step 3/3  plan an adoption: needs a publisher, then a warden.
           bronzewardctl plan create --release <release> --machine mch_w4ze…n3fa --operation adopt
 ```
 
@@ -1400,10 +1404,10 @@ adoption without sending anything, even while frozen
 ([execution and recovery §6.3](execution-recovery.md#63-adopt)). An adopted base that now holds
 a value as a reference refuses a fragment that overrides it, so the author must stop selecting
 such fragments (`docs/operator/walkthrough.md:303-306`). The composite command reads the caller's
-roles once, before any write (`cmd/bronzewardctl/drift.go:415`, `cmd/bronzewardctl/drift.go:435`), and
-tests each step's role as that step is reached. At the first role the caller lacks it prints that step and
-every later one as a command and does not fail (`cmd/bronzewardctl/drift.go:443-444`,
-`cmd/bronzewardctl/drift.go:501-502`, `cmd/bronzewardctl/drift.go:548`).
+identity once, before any write (`cmd/bronzewardctl/drift.go:417-418`). A `warden`, whose roles
+include `publisher`, may run all three steps, so only step 1's role is tested: for a caller that is not
+a person holding `warden` it prints every step as a command and does not fail
+(`cmd/bronzewardctl/drift.go:445-446`, `cmd/bronzewardctl/drift.go:547`). The approval it never runs.
 
 **Structured output of a composite.** With `-o json` or `-o yaml`, `drift adopt` prints one
 object, once, after its last step has settled. The text output above does not change. The object
@@ -1411,7 +1415,7 @@ has three members: `machine`, `draft` and `steps`, which always holds the three 
 
 ```json
 {"machine": "mch_w4ze…n3fa", "draft": "drf_9pq…a1ka", "steps": [
-  {"step": 1, "name": "import", "role": "author", "state": "done", "answer": {"ingestion": "ing_4hw…", "operation": "op_…"}},
+  {"step": 1, "name": "import", "role": "warden", "state": "done", "answer": {"ingestion": "ing_4hw…", "operation": "op_…"}},
   {"step": 2, "name": "publish", "role": "publisher", "state": "done", "answer": {"id": "op_…", "state": "queued"}, "release": "rel_fgqv…j6m"},
   {"step": 3, "name": "plan", "role": "publisher", "state": "failed", "command": "bronzewardctl plan create …", "error": "…"}]}
 ```
@@ -1419,14 +1423,14 @@ has three members: `machine`, `draft` and `steps`, which always holds the three 
 The answers are shortened here. A `failed` step has no `answer` when the server refused the write.
 
 Each step has `step` (1 to 3), `name` (`import`, `publish` or `plan`), the `role` it needs
-(`author`, `publisher`, `publisher`) and a `state`:
+(`warden`, `publisher`, `publisher`) and a `state`:
 
 - `done`: the server answered the write, and the step's own wait ended well. The import is
   released into the draft, the publication succeeded, the plan exists.
 - `paused`: step 1 only. The import is paused for review, so the draft has not changed. The later
   steps are `not-run`.
 - `not-run`: the command sent nothing for this step, because an earlier step did not finish or
-  the signed-in identity is not a person (step 1 takes a human only) or lacks the step's role.
+  the signed-in identity is not a person holding `warden` (step 1 takes a human only).
 - `failed`: the write was refused, by the server or by the client before it sent anything (a
   missing kept ETag, a changed epoch), or the step's operation ended `failed`, `rejected` or
   `cancelled`. The step did nothing that stands. The exit and the `command` are those the text
@@ -1434,7 +1438,7 @@ Each step has `step` (1 to 3), `name` (`import`, `publish` or `plan`), the `role
   `resume-failed` (its staged input could not be decrypted, which a repeated step 1 can meet). The
   claim then stays held and the operation still runs. In this case only, the exit is 1 and the
   `command` is `import status`; the author then runs `import takeover` once the lease lapsed, or
-  `import abandon`, both with the `author` role. Every other `failed` step keeps the exit and the
+  `import abandon`, both with the `warden` role. Every other `failed` step keeps the exit and the
   `command` of the text output: a publication whose operation ended `failed` exits 4.
 - `unknown`: the write was accepted or may have been, and the outcome is not known. This is exit
   3, a Ctrl-C that cut the step's wait short, or a read of the step's operation that the server
@@ -1459,7 +1463,7 @@ release is `done` without `release`, the plan step is `not-run`, and the exit is
 text output. `command` is on every step that is not `done`: the
 command the table output names for it, with `<release>` where the release is not yet known. For
 `paused` it is the `import mark` command, as in the table output. The author then runs `import
-continue` to continue the import and release it into the draft. Both commands need the `author`
+continue` to continue the import and release it into the draft. Both commands need the `warden`
 role, the `role` of step 1. The later steps then run by their own commands, which the `command`
 member of each names. `error` is on `failed` and `unknown`, and on any step whose answer or result cannot be read: the
 line the command prints on standard error for that step, escaped as every such line is.
@@ -1467,7 +1471,7 @@ line the command prints on standard error for that step, escaped as every such l
 The object is printed on every end after the identity read, on failure, on an unknown outcome and
 after a Ctrl-C, because a publication cannot be undone and the script must be able to see how far
 the run went. When the identity read itself fails, or the arguments are refused (exit 2), no step
-was run and nothing is printed. A caller who is not an author, or not a person, gets the object with three
+was run and nothing is printed. A caller who is not a warden, or not a person, gets the object with three
 `not-run` steps and their commands, where the stream printed nothing and exited 0.
 
 The exit codes do not change. The exit code is that of the step that stopped the command: 0 when
@@ -1507,7 +1511,7 @@ Revert of drift record 7 to Desired rel_fgqv…j6m. The plan expects the drifted
   dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no
   reviewer has seen.
-The machine is frozen: the plan cannot commit until an approver approves it and, separately,
+The machine is frozen: the plan cannot commit until a warden approves it and, separately,
   unfreezes the machine: bronzewardctl machine unfreeze mch_w4ze…n3fa --reason <text>
 ```
 
@@ -1524,7 +1528,7 @@ A machine with no Applied configuration has no drift to revert. The command send
 prints the `plan create` command for an adopt plan.
 
 A revert is an `apply-config` plan of the machine's `Desired` while drift is open, approved with
-`unseenOverwrite: true`; a freeze must be lifted by an `approver` before it can commit
+`unseenOverwrite: true`; a freeze must be lifted by a `warden` before it can commit
 ([execution and recovery §6.4](execution-recovery.md#64-revert); `docs/operator/walkthrough.md:340-353`).
 It binds the drifted digest, so if the machine drifts again first the plan fails and must be
 made again.
@@ -1542,8 +1546,8 @@ Drafts can be edited. No scope can commit, attempt or adopt until it is released
 $ bronzewardctl recovery status
 MACHINE         SCOPE STATE              NEXT
 mch_k2p…7xqa    pre-restore-unaccounted  account the scope (recovery scope-account)
-mch_tqhc…35uq   ready                    release (recovery-admin)
-mch_w4ze…n3fa   ready                    release (recovery-admin)
+mch_tqhc…35uq   ready                    release (admin)
+mch_w4ze…n3fa   ready                    release (admin)
 mch_b3c…aa2q    unresolved               restored op_q8r…t2na holds it: classified after the
                                          normal restart, then re-mark
 $ bronzewardctl recovery scope-account mch_k2p…7xqa --start obs_a… --end obs_b…
@@ -1675,7 +1679,7 @@ recovery start itself, sending nothing, once the scope is accounted; one with an
 here, waits for the normal restart's executor to classify it. The scope is then re-marked
 (`internal/api/recovery_reads.go:78-108`;
 [§7.3](execution-recovery.md#73-procedure) step 5,
-[§7.4](execution-recovery.md#74-scope-states-in-recovery)). A `recovery-admin` resolution is
+[§7.4](execution-recovery.md#74-scope-states-in-recovery)). An `admin` resolution is
 the manual path for an operation with no attempt only. Both accountings, this
 one and the per-attempt accounting of a lost response outside a restore (`recovery account`,
 [§5.7](#57-operation-tracking)), are operator judgments with the same named settle refusals: a
@@ -1739,14 +1743,14 @@ The command and the console pages are built
 fitting plan as the plan is made, with no person looking at it. What a rule holds, which plans it fits,
 how it ends and what its routes refuse are
 [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules); this section says
-how an approver writes, lists, reads and revokes one. The console pages are drawn in
+how a warden writes, lists, reads and revokes one. The console pages are drawn in
 [W12](operator-experience-wireframes.md#w12-standing-approval-rules).
 
-Built, the command: the revision gate, `cmd/bronzewardctl/rules.go:50`; `rule list`, `show` and
-`revoke`, `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523` and
-`cmd/bronzewardctl/rules.go:577`; `rule create`, `cmd/bronzewardctl/rule_create.go:179`; what a release
-composes, `cmd/bronzewardctl/rule_create.go:441`; the confirmation,
-`cmd/bronzewardctl/rule_create.go:635`; the refusals, `cmd/bronzewardctl/rules.go:68`.
+Built, the command: `rule list`, `show` and
+`revoke`, `cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496` and
+`cmd/bronzewardctl/rules.go:540`; `rule create`, `cmd/bronzewardctl/rule_create.go:179`; what a release
+composes, `cmd/bronzewardctl/rule_create.go:438`; the confirmation,
+`cmd/bronzewardctl/rule_create.go:632`; the refusals, `cmd/bronzewardctl/rules.go:51`.
 
 Built, the console: the paths, `web/src/rule-paths.ts:23` and `web/src/resources.tsx:749`; a cluster
 page's link, `web/src/machines.tsx:293`; the word "rule" of "approved by rule …", `web/src/list.tsx:252`;
@@ -1754,9 +1758,9 @@ the rule list, `web/src/rules.tsx:121`; a rule's page, `web/src/rules.tsx:256`; 
 `web/src/rules.tsx:69`; **Revoke rule** and its refusals, `web/src/rules.tsx:209`; **Write a rule**,
 `web/src/rules.tsx:90`; the form, its choices, when the press is off and what it sends,
 `web/src/rule-new.tsx:92`; what a release composes, `web/src/rule-compose.ts:30`; the releases offered,
-`web/src/rule-compose.ts:137`; the confirmation, `web/src/rule-compose.ts:151`. The console's
-minimum API revision, 24, covers the rule routes (revision 23), so its pages have no gate or note of
-their own. Every state but Active, one the console does not know included, has a badge drawn apart
+`web/src/rule-compose.ts:137`; the confirmation, `web/src/rule-compose.ts:151`. Each client's
+minimum API revision, 25, covers the rule routes (revision 23), so neither the pages nor the command
+has a gate or note of its own. Every state but Active, one the console does not know included, has a badge drawn apart
 from Active's (`web/src/rules.tsx:86`).
 
 #### Where a person meets rules
@@ -1778,8 +1782,8 @@ as [§4](#4-command-tree) does for every resource but a machine, and `rule list`
 
 #### Roles
 
-Any role reads rules. Writing and revoking one take `approver` and a person. The console shows
-**Write a rule** and **Revoke rule** to a person without `approver` disabled, with "needs approver".
+Any role reads rules. Writing and revoking one take `warden` and a person. The console shows
+**Write a rule** and **Revoke rule** to a person without `warden` disabled, with "needs warden".
 The command says before it sends anything that an automation token cannot write or revoke a rule. The
 server's refusal stays authoritative.
 
@@ -1832,7 +1836,7 @@ release and the expiry.
    > that drops some of the chosen revisions, or reorders the machine's own fragments, still fits. No
    > rule approves a plan that already exists, a revert, a reboot, a control plane machine's plan, or the
    > plans of the apply page, "Adopt these machines" and `bronzewardctl apply`. The rule ends when it
-   > expires, when an approver revokes it, or when the server sees that you no longer hold `approver` or
+   > expires, when a warden revokes it, or when the server sees that you no longer hold `warden` or
    > your access is revoked; after a recovery it approves nothing.
 
    For **Every worker** it says "any worker of lab-a, one added later included". For an adoption it
@@ -1879,7 +1883,7 @@ read, no machine's coverage is shown and `--release` is a usage error.
 
 ```text
 $ bronzewardctl rule create --cluster lab-a --operation apply-config --machine worker-1,worker-2 \
-    --composed-by worker-1,worker-2 --reason "NTP and labels, this week"     # ops-ben; roles: approver
+    --composed-by worker-1,worker-2 --reason "NTP and labels, this week"     # ops-ben; role: warden
 Content from release rel_h7rt…2bd, the newest of lab-a, published 2026-11-29 14:02 UTC by Ben Okafor:
   profile   worker-base  saved 2026-11-20 09:12 UTC  prv_3k8d…m2wa
   fragment  ntp          saved 2026-11-29 13:50 UTC  frv_9a4f…k7qe  pinned by worker-base
@@ -1913,7 +1917,7 @@ cluster.
 | `active` | Active | none |
 | `expired` | Expired | when it expired |
 | `revoked`, a revocation recorded | Revoked | who revoked it, when and why |
-| `revoked`, `author-role-lost` | Revoked | "its author no longer holds approver", when |
+| `revoked`, `author-role-lost` | Revoked | "its author no longer holds warden", when |
 | `revoked`, no end recorded | Revoked | "its author's access was revoked or is denied" |
 | `earlier-epoch` | Earlier epoch | "written before the recovery; write a new rule" |
 
@@ -1945,7 +1949,7 @@ be what ended the rule. An unknown outcome names `rule show <rule>` as its read.
 
 | Answer | Said to the person |
 | --- | --- |
-| `403 forbidden` | needs `approver`, or a person (`humanOnly`) |
+| `403 forbidden` | needs `warden`, or a person (`humanOnly`) |
 | `409 recovery-mode-active` on a write | "This server was started for recovery: no rule can be written until it is restarted normally." The console keeps **Write rule** off and **Revoke rule** on, since a revocation is served |
 | `422 validation-failed` | "Not written", with the member or foreign identifier the answer names, and its name where the client knows it |
 | `404 not-found` | no such cluster, or no such rule |
@@ -1957,8 +1961,8 @@ Other refusals are those of every write ([§8](#8-states-every-view-must-handle)
 
 **Proposed** navigation ([§12](#12-alternatives-and-recommendations), C2): a persistent header
 with context, identity, roles, epoch and a recovery-mode banner; a left navigation of
-**Machines**, **Clusters**, **Drafts and releases**, **Plans**, **Operations**, **Fragments and profiles**, **Audit** and, for a
-`recovery-admin` or during recovery mode, **Recovery**. The machine page is the hub; a change
+**Machines**, **Clusters**, **Drafts and releases**, **Plans**, **Operations**, **Fragments and profiles**, **Audit** and, for an
+`admin` or during recovery mode, **Recovery**. The machine page is the hub; a change
 moves through separate pages for draft, release, plan and approval, each with its own button and
 role. **Clusters** lists the clusters, and a cluster's page shows its machines with a count for
 each state badge of [W2](operator-experience-wireframes.md#w2-machines) (a machine can carry
@@ -1971,7 +1975,7 @@ so the page reads every page of that list.
 [§12](#12-alternatives-and-recommendations) C7; the web client has shown it since
 [#859](https://github.com/ginsys/bronzeward/issues/859)): the cluster's name, Kubernetes
 endpoint, contract and Talos cluster ID, its machines with the counts above, its open drafts, and,
-to an `author` only, the Talos access sign
+to a `warden` only, the Talos access sign
 ([#856](https://github.com/ginsys/bronzeward/issues/856), from `GET /clusters/{id}/talos-access`).
 The sign says in words whether Bronzeward holds the cluster's Talos CA key: held, with when it was
 supplied and which version ("Talos access key held: supplied 21 Nov 2026, 05:40 (version 2)", and
@@ -1979,7 +1983,7 @@ that held means stored, a node having accepted it when it was supplied); not sup
 in the secret store, each with the **Connect a cluster** page named and linked as where to supply one;
 or that the page cannot tell, when the secret store gave no usable answer, which never reads as "not
 supplied". It never says the key works: a later CA replacement can make a held key stale. A person
-who does not hold `author` sees no sign and the page sends no request for it. It shows no plans,
+who does not hold `warden` sees no sign and the page sends no request for it. It shows no plans,
 because `GET /plans` has no cluster filter (G20). A cluster's releases stay
 off it: the release list is filtered in the browser (G9 of the
 [client contracts](client-contracts.md#4-api-gap-audit)) and nothing yet needs them there.
@@ -1988,7 +1992,7 @@ The page also links **Standing approval rules** ([§5.10](#510-standing-approval
 nothing.
 
 **Connect a cluster** is `cluster onboard` ([§5.2](#52-inventory)) as a page, reached from the
-**Connect a cluster** button of the Machines and Clusters pages for an `author`. The operator chooses
+**Connect a cluster** button of the Machines and Clusters pages for a `warden`. The operator chooses
 the cluster's talosconfig, and may name a context (else the current one) and an endpoint (else the
 context's endpoints, in order), which may be an address or a DNS name: before the button the page says
 which endpoints it will try (the context's, in order, and how many it lists; a typed endpoint is alone), the server resolves a name once,
@@ -2097,21 +2101,21 @@ approval that last applied it, read the audit acts. From the roles `GET /identit
 every action button is absent or disabled with "needs author" or a similar reason
 ([§3](#3-roles-humans-and-automation)); an action the viewer takes anyway shows the server's `403`
 with the roles the route accepts. Restriction: nothing secret is served to any role
-except the protected review, which is author-only.
+except the protected review, which is for a human `warden` only.
 
-**Author.** Record a cluster and its machines (human); import with review (human), mark missed
-secrets, continue; create a draft; edit fragments, profiles and assignments; resolve a 412 by
+**Author.** Create a draft; edit fragments, profiles and assignments; resolve a 412 by
 reading the other change; discard a draft; freeze a machine. Sees: draft revision and which
 entries changed against their base; every `!bwref` with its declaration; "not rendered until
-published". An automation author can edit drafts but never reaches the ingestion routes, cluster
-or machine records (`internal/api/routes.go:98-106`).
+published". An automation author can edit drafts but never reaches the ingestion routes, nor,
+without the permission, cluster or machine records (`internal/api/routes.go:98-106`).
 
 **Publisher.** Publish a draft and wait for the operation; read the release's source revisions
 and each machine's rendered review; create an apply or adopt plan; cancel a plan it created.
 Sees: that publication makes the release `Desired` and sends nothing; the plan's evidence before
 the plan leaves its hands. Automation may publish and plan (`internal/api/routes.go:119-120`).
 
-**Approver.** Open a proposed plan; read target machine, route, operation, mode, release,
+**Warden.** Record a cluster and its machines (human); import with review (human), mark missed
+secrets, continue. Open a proposed plan; read target machine, route, operation, mode, release,
 assignment revision, baseline, drift record, deadlines, expiry, epoch, evidence, self-approval
 reasons and `unseenOverwrite`; approve by one press under the plan on its page in the console, or by answering `y` in the command ([§5.6](#56-plan-and-approval)); watch the operation; revoke an
 approval or cancel a plan; unfreeze; write and revoke standing approval rules
@@ -2119,7 +2123,7 @@ approval or cancel a plan; unfreeze; write and revoke standing approval rules
 controller committed does not stop an attempt already recorded
 ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy)).
 
-**Recovery administrator.** See the recovery banner; read `GET /recovery` scope states; take
+**Admin.** See the recovery banner; read `GET /recovery` scope states; take
 over an operation whose owner is stopped; account an attempt with two named observations and a
 written explanation where required; resolve an attempt-less `unresolved` operation as
 cancelled; account, mark and release scopes; exit; revoke an identity after adding it to the
@@ -2260,25 +2264,26 @@ restore nobody entered stays the same residual
 ## 10. Action, route and role matrix
 
 Every client action above maps to one existing route, or is a composite of them, or is a gap.
-Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
+Routes are under `/api/v1` (`internal/api/routes.go:62-136`). The Roles column names a route's
+floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation)).
 
 | Action (CLI) | Route | Roles | Human only | If-Match |
 | --- | --- | --- | --- | --- |
 | reads (`list`, `show`, `history`, `timeline`, `observations`, `act list`, `operation show`) | `GET` resource routes | any | no | no |
 | machine position (web "where you are, what next" line, [§2.3](#23-import-publish-plan-approve-apply); G18) | `GET /machines/{id}/position` | any | no | no |
 | `operation watch` | `GET /operations/{id}/events` (SSE) | any | no | no |
-| `cluster add` | `POST /clusters` | author, and `inventory` for an automation token | no | no |
+| `cluster add` | `POST /clusters` | warden; an automation token `author` and `inventory` | no | no |
 | `cluster discover` | none: reads Talos nodes with the operator's talosconfig | none | no | no |
-| `cluster first-key` | `POST /clusters/{id}/first-keys` | author (a service with `first-key` or `key-replacement`) | no | no |
-| `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | author (human) | yes | draft's |
-| `machine add` | `POST /machines` | author, and `inventory` for an automation token | no | no |
-| `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | author, and `inventory` for an automation token | no | no |
-| `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | author, and `inventory` for an automation token | no | no |
-| `import start` | `POST /ingestions` | author | yes | draft's |
-| `import review` | `GET /ingestions/{id}/review` | author | yes | no |
+| `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service `author` with `first-key` or `key-replacement` | no | no |
+| `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | warden (human) | yes | draft's |
+| `machine add` | `POST /machines` | warden; an automation token `author` and `inventory` | no | no |
+| `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; an automation token `author` and `inventory` | no | no |
+| `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; an automation token `author` and `inventory` | no | no |
+| `import start` | `POST /ingestions` | warden | yes | draft's |
+| `import review` | `GET /ingestions/{id}/review` | warden | yes | no |
 | `import base` (web: the import base summary) | `GET /import-base-revisions/{id}` | author | yes | no |
 | `import-base document` (web: Show imported configuration on the import base page, which the Open of each import entry of the draft page opens) | `GET /import-base-revisions/{id}/document` | author | yes | no |
-| `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | author | yes | no |
+| `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | warden | yes | no |
 | `import status` | `GET /ingestions/{id}` | any | no | no |
 | `draft create` | `POST /drafts` | author | no | no |
 | `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
@@ -2291,23 +2296,23 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |
 | `release review` / `provenance` | `GET /releases/{id}/machines/{m}/review` | any | no | no |
 | `plan create`, `drift revert` | `POST /plans` | publisher | no | no |
-| `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), approver, recovery-admin | no | no |
-| `approve` | `POST /plans/{id}/approvals` | approver | yes | no |
-| `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | no | no |
-| `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) | any | no | no |
-| `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:92`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | approver | yes | no |
-| `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:577`) | approver | yes | no |
-| `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | no | no |
-| `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | no | no |
-| `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | author, then publisher, then approver | ingestion and approval | as parts |
+| `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), else warden | no | no |
+| `approve` | `POST /plans/{id}/approvals` | warden | yes | no |
+| `approval revoke` | `POST /approvals/{id}/revocations` | warden | no | no |
+| `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) | any | no | no |
+| `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:92`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | warden | yes | no |
+| `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:540`) | warden | yes | no |
+| `machine freeze` | `POST /machines/{id}/freezes` | author | no | no |
+| `machine unfreeze` | `POST /machines/{id}/unfreezes` | warden | no | no |
+| `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | warden, then publisher, then warden | ingestion and approval | as parts |
 | `recovery status` | `GET /recovery` | any | no | no |
-| `recovery enter` | `POST /recovery/entries` | recovery-admin | yes | no |
-| `recovery exit` | `POST /recovery/exits` | recovery-admin | yes | no |
-| `recovery mark` / `release` | `POST /recovery/scopes/{machine}/marks` / `releases` | recovery-admin | yes | no |
-| `recovery scope-account` | `POST /recovery/accountings` | recovery-admin | yes | no |
-| `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | recovery-admin | yes | no |
-| `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | recovery-admin | yes | no |
-| `identity revoke` | `POST /identity-revocations` | recovery-admin | yes | no |
+| `recovery enter` | `POST /recovery/entries` | admin | yes | no |
+| `recovery exit` | `POST /recovery/exits` | admin | yes | no |
+| `recovery mark` / `release` | `POST /recovery/scopes/{machine}/marks` / `releases` | admin | yes | no |
+| `recovery scope-account` | `POST /recovery/accountings` | admin | yes | no |
+| `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | admin | yes | no |
+| `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | admin | yes | no |
+| `identity revoke` | `POST /identity-revocations` | admin | yes | no |
 | `login`, `logout`, `context` | none: client and identity provider (#253) | — | — | — |
 | `whoami`, `status` (roles) | `GET /identity` | any authenticated credential, none needed | no | no |
 | `status` (start mode, server settings), the version check of a command's first request in a context (not the `context use` command) | `GET /server` | any | no | no |
@@ -2364,7 +2369,7 @@ general secret browser (milestone exclusion).
 | C6 | Names of plans, releases and operations | a stored name set at creation (API revision, a field on three bodies); a title derived from fields the body already carries; the identifier only | A derived title: it needs no API change and no new place for an operator to type a name, and an operation has no author who could name it. The cost is up to four extra reads for an operation, which both clients bound to one read per object (client contracts A8). A stored name stays open for a plan or a release if the derived title proves too weak | accepted for the specification; the implementation issues carry it; usability unmeasured |
 | C7 | The cluster page | the page that exists (cluster fields, its machines with counts, its open drafts); add plans and releases; add Talos credential state | The page that exists, and no more: the plan list has no cluster filter (G20), releases are filtered in the browser (G9 of the client contracts), and credential state is [#856](https://github.com/ginsys/bronzeward/issues/856)'s. A page that read every machine's plans to show a count would cost one read per machine on every visit. Added ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): a link to the cluster's standing approval rules, with no read; not taken, a list of its active rules on the page ([§5.10](#510-standing-approval-rules)) | accepted; usability unmeasured; the rules link built |
 | C8 | The fragment revision view | none (reads only through the draft editor and the composition views); a read-only page with display rules; a page for authors only | A read-only page with display rules that the web view alone applies (§9 item 9): text node in a `pre`, a notice that the server cannot promise the text holds no unmarked value, no copy or download, memory only. The access rule stays every role, the limit recorded (§9 item 9); an authors-only read would break the release source rows, the draft editor and the composition views for the other roles | accepted; the access rule is the owner's, 2026-11-20 ([ginsys/bronzeward#974](https://github.com/ginsys/bronzeward/issues/974)); the notice is built on the fragment revision view and on the profile pages ([ginsys/bronzeward#988](https://github.com/ginsys/bronzeward/issues/988)) |
-| C9 | A machine's name (G8) | an optional stored name in the API; labels kept by each client; a name composed from the cluster name, endpoint and node ID; the hostname read from the rendered configuration | A stored name: one fact that every operator and both clients share and that a restore keeps. Labels per client split it between devices; the composed name repeats what the tables already show beside the identifier and is no name an operator chose; the hostname has no value before a first publish and costs a read for each machine. The grammar (dot-separated labels of lowercase letters, digits and hyphen, widened from one label on 2026-11-21) keeps it a valid hostname, and a client still treats the received name as remote text (client contracts A9); it is unique within a cluster; an `author` sets it at inventory and replaces it (client contracts A9, [persistence and API §3.5](persistence-api.md#35-a-machines-name), choice §17.43) | decided by the owner, Serge, typed 2026-11-20 11:33 CET: "A. Stored name in the API"; the name and the Talos hostname were independent, and filling the hostname from the name was left to ginsys/bronzeward#976, which compilation §6.1 has since decided: the name is the hostname where the configuration sets none |
+| C9 | A machine's name (G8) | an optional stored name in the API; labels kept by each client; a name composed from the cluster name, endpoint and node ID; the hostname read from the rendered configuration | A stored name: one fact that every operator and both clients share and that a restore keeps. Labels per client split it between devices; the composed name repeats what the tables already show beside the identifier and is no name an operator chose; the hostname has no value before a first publish and costs a read for each machine. The grammar (dot-separated labels of lowercase letters, digits and hyphen, widened from one label on 2026-11-21) keeps it a valid hostname, and a client still treats the received name as remote text (client contracts A9); it is unique within a cluster; a `warden` sets it at inventory and replaces it (client contracts A9, [persistence and API §3.5](persistence-api.md#35-a-machines-name), choice §17.43) | decided by the owner, Serge, typed 2026-11-20 11:33 CET: "A. Stored name in the API"; the name and the Talos hostname were independent, and filling the hostname from the name was left to ginsys/bronzeward#976, which compilation §6.1 has since decided: the name is the hostname where the configuration sets none |
 | C10 | How a change to a shared fragment reaches a cluster (ginsys/bronzeward#1095) | a cluster picking it up at its next publication with no draft of its own naming it; one publication covering several clusters; each cluster adopting the revision in a draft of its own | Each cluster adopts in a draft of its own (owner decision, 2026-11-25 13:44 CET): the change is read in that cluster's plan before anything is applied, and one apply stays one cluster. The other two apply a change nobody in a cluster read, or widen one confirmation across clusters ([persistence and API choice §17.28](persistence-api.md#17-choices-for-owner-review)) | decided |
 
 ## 13. Usability and accessibility acceptance
@@ -2378,15 +2383,15 @@ the CLI and in the web interface. A walkthrough by an agent does not count as a 
 | --- | --- | --- | --- |
 | T1 Sign in, pick a context, say which roles you hold | any | correct context and roles stated | — |
 | T2 Find the drifted machine and state its desired, applied and observed release and observation time | viewer | all four correct | "Is it healthy?" Expected: not established |
-| T3 Import a machine with review, mark one unmarked secret, continue, then adopt it: assign it, publish the import draft, plan and approve the adopt | author, publisher, approver | import released; mark recorded; `Applied` set by the adoption | "Is the secret in the draft?" Expected: a reference only |
+| T3 Import a machine with review, mark one unmarked secret, continue, then adopt it: assign it, publish the import draft, plan and approve the adopt | warden | import released; mark recorded; `Applied` set by the adoption | "Is the secret in the draft?" Expected: a reference only |
 | T4 Change a node label for the workers and save it | author | draft entry saved | "Has any machine changed?" Expected: no |
 | T5 Recover from a concurrent edit | author | other change read, own change re-applied | — |
 | T6 Publish and find one machine's rendered configuration | publisher | review opened for that machine | "Are the sources the configuration?" Expected: no |
 | T7 Explain an empty-looking and a redacted field in the review | publisher | each explained from the token or provenance | "Why is this empty?" Expected: answer from metadata, or "empty in the rendered review"; "empty in the source" only after reading that source revision |
-| T8 Plan and approve the change; say what will change | publisher, approver | approved; change described from the diff | "Was the imported configuration changed?" Expected: only what the diff shows |
+| T8 Plan and approve the change; say what will change | publisher, warden | approved; change described from the diff | "Was the imported configuration changed?" Expected: only what the diff shows |
 | T9 Follow the apply to completion through a disconnect | viewer | completion reported with time | — |
-| T10 Freeze a drifted machine, then revert or adopt it | author to approver | drift closed as chosen | "Did detection revert it?" Expected: no |
-| T11 Account a pre-restore-unaccounted scope in recovery, then mark and release it | recovery-admin | scope released with stated evidence | "Is release an approval?" Expected: no |
+| T10 Freeze a drifted machine, then revert or adopt it | author to warden | drift closed as chosen | "Did detection revert it?" Expected: no |
+| T11 Account a pre-restore-unaccounted scope in recovery, then mark and release it | admin | scope released with stated evidence | "Is release an approval?" Expected: no |
 
 **Measures per task:** completed unaided (yes or no), time, number of refusals hit, help
 lookups, and the answer to the probe. **Baseline friction**, counted from the current

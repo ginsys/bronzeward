@@ -93,7 +93,7 @@ The blocks:
 | `listen` | The address to serve on. Plain HTTP: terminate TLS in front of it. Port `0` takes a free port, which `serve` reports when it starts (see [Migrate, then serve](#migrate-then-serve)). |
 | `database.dsn` | Your PostgreSQL DSN, with credentials. |
 | `auth.oidc` | Your identity provider's issuer, the audience, the groups claim, the claim a person's display name is read from (default `name`, else `preferred_username`), the longest token lifetime accepted (default 15 minutes). |
-| `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `approver` and `recovery-admin`. |
+| `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `warden` and `admin` ([Identities and roles](#identities-and-roles)). |
 | `auth.deniedSubjects` | Subjects refused from configuration, which survives a database restore; list a subject here before revoking it: a human as `{iss: ..., sub: ...}`, a service identity as `{identity: idn_..., name: ...}`, both in one entry (persistence API §10.4). |
 | `execution` | `maxTransportDeadline` (required), and the defaults a plan binds when its request leaves a value out. |
 | `provider` | OpenBao's address, the four Transit key names and one token file per identity. Without it, ingestion and publication answer `503`. |
@@ -105,8 +105,8 @@ under its own policy. The fixture's policies are the reference:
 [OpenBao keys and policies](../../fixtures/README.md#openbao-keys-and-policies). Each token file is
 mode 0600 and named by an absolute path.
 
-Each cluster's Talos CA key reaches OpenBao through Bronzeward, never by your own write: an author
-(a person, or automation holding a key permission, below) supplies the cluster's first key, and the
+Each cluster's Talos CA key reaches OpenBao through Bronzeward, never by your own write: a person
+with the `warden` role, or automation holding a key permission (below), supplies the cluster's first key, and the
 signer identity stores it (persistence API §3.4). A person onboards a cluster with one command:
 
 ```sh
@@ -149,7 +149,23 @@ covered with recovery, not here.
 
 **Humans** authenticate with a JWT from your identity provider, sent as
 `Authorization: Bearer <token>` on every request. Their roles come from the groups claim through
-`auth.roles`. `approver` and `recovery-admin` are held only by humans.
+`auth.roles`. `warden` and `admin` are held only by humans.
+
+The five roles are a ladder, `viewer` < `author` < `publisher` < `warden` < `admin`, and each
+includes every role below it, so a group is mapped to the highest role it needs. `viewer` reads.
+`author` edits drafts, freezes a machine and reads an import base. `publisher` publishes, creates
+plans and cancels its own. `warden` records clusters and machines, supplies cluster keys, imports,
+approves, writes standing approval rules, cancels any plan and unfreezes. `admin` does the
+recovery acts and revokes identities, and everything a `warden` does
+([persistence and API §10.3.4](../spec/persistence-api.md#1034-the-role-ladder)).
+
+**From an installation with the earlier role names.** `auth.roles` no longer takes `approver` or
+`recovery-admin`: the server refuses to start with either, and its message names the replacement.
+Move the groups of `approver` to `warden`, and those of `recovery-admin` to `admin`, knowing that
+`admin` also approves, which `recovery-admin` did not. A person who imported, recorded inventory or
+supplied keys as `author` now needs `warden`. The schema was edited in place, so a database made by
+an earlier build is refused and has to be created again; its contents are lost
+([upgrade](deployment/upgrade.md#upgrade-the-server)).
 
 **Automation** uses a token Bronzeward issues. The token tool talks to the database directly, so
 run it on the server host:
@@ -169,7 +185,7 @@ A token may also hold permissions, which no role grants and none of which a toke
 you give it: `inventory`, `first-key` and `key-replacement`. Add `-permissions inventory,first-key`
 to `issue` or `rotate`; every token still needs a role. `rotate` keeps the roles and permissions
 it is not given, and `-permissions none` clears them. `list` shows them in its `PERMISSIONS`
-column, a dash for none. Each takes effect beside `author`: `inventory` opens discovery and the
+column, a dash for none. Each takes effect beside `author`, which `publisher` includes: `inventory` opens discovery and the
 cluster and machine records, `first-key` the supply of a cluster's first key, and
 `key-replacement` its replacement (persistence API §3.4); either key permission also opens the
 read of whether a cluster's key is stored. Give `key-replacement` to a rotation job, not to the
@@ -200,9 +216,11 @@ What `up` makes, from [`fixtures/versions.env`](../../fixtures/versions.env):
 | Talos control plane, worker | `10.55.0.2`, `10.55.0.3` (on the Docker network) |
 
 The OIDC issuer is not published. Tokens are minted offline from its key with the image's `oidc`
-binary, as the walkthrough shows. Its synthetic humans are `h-author`, `h-publisher`,
-`h-approver`, `h-recovery` and `h-viewer`, each holding the role it names, and `h-all`, holding
-`author`, `publisher` and `approver`. A minted token lives five minutes.
+binary, as the walkthrough shows. Its synthetic humans are `h-author`, `h-publisher` and
+`h-viewer`, each holding the role it names, `h-importer` and `h-approver`, both `warden`,
+`h-recovery`, `admin`, and `h-all`, granted `author`, `publisher` and `warden`. There are two
+wardens so that what `h-importer` imports never marks `h-approver`'s approval of it as a
+self-approval. A minted token lives five minutes.
 
 `fixtures/bin/down` removes everything, including `fixtures/.state/`. Copy out what you want to
 keep first.

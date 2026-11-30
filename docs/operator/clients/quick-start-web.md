@@ -37,9 +37,12 @@ The steps are numbered. Each one names what you do and what you should see.
    applied yet". The footer reads "Client (devel). Server (devel), API revision 17". Taken on the
    participant fixture at revision 454b5609, with synthetic names.](images/quick-start-web-1.png)
 
+   The screenshot was taken on 30 November 2026 or earlier, before the role ladder, so it shows the
+   earlier role names: the buttons that read "Needs author" in it now read "Needs warden".
+
 5. **Look around.** The left navigation has three groups. Inventory holds Machines, Clusters and
    Fragments and profiles. Delivery holds Drafts and releases, Plans and Operations. Governance
-   holds Audit and, for a recovery administrator or while the installation is in recovery mode,
+   holds Audit and, for an `admin` or while the installation is in recovery mode,
    Recovery. Seeing a link does not mean you may change anything there. Press a name to open it.
    This page only asks you to read: stop at any page that shows a button for a change.
 6. **Read the versions.** At the bottom of every page the footer reads "Server" with the server's

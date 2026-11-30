@@ -15,8 +15,8 @@ auth:
     viewer: [bw-viewers]
     author: [bw-authors]
     publisher: [bw-publishers]
-    approver: [bw-approvers]
-    recovery-admin: [bw-recovery]
+    warden: [bw-approvers]
+    admin: [bw-recovery]
   deniedSubjects: []
 execution:
   settleFloor: 30s

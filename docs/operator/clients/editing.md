@@ -6,7 +6,7 @@ until it is published or discarded. Publishing is [another journey](publication.
 [a third](plan-and-approval.md). Other words of the guide are in [the word list](terms.md).
 
 **You need** the `author` role for every write on this page. Reading a draft needs at least one role
-(`viewer`, `author`, `publisher`, `approver` or `recovery-admin`). An automation token may edit a
+(`viewer`, `author`, `publisher`, `warden` or `admin`). An automation token may edit a
 draft, but it cannot record a cluster or a machine.
 
 Three kinds of thing make up a machine's configuration, and a name for each helps:

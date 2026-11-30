@@ -52,7 +52,7 @@ Other lists, such as observations, page the same way but are in id order, not ti
 and operation-event responses carry no configuration text or secrets. Other reads can: source reads
 (fragments, profiles, assignments) carry sanitized documents, and an ingestion's review carries the
 staged document, which can hold a value nobody marked. That review is `no-store` and answers any
-human with the `author` role, not only the ingestion's creator.
+human with the `warden` role, not only the ingestion's creator.
 
 From it, for any operation, you can answer:
 
@@ -93,8 +93,8 @@ new recovery epoch: read the events again from the start.
 - **A plan is approved but nothing happens.** Look on the timeline for a `refusal` entry, which names
   the transaction and the comparison that failed, or a `use-time-check` entry, which gives each
   dependency's result.
-- **A machine is frozen.** Its last `freeze` entry says who froze it, in which role and why. An
-  approver unfreezes it with `POST /machines/$machine/unfreezes` and a body `{"reason": "..."}`.
+- **A machine is frozen.** Its last `freeze` entry says who froze it, in which role and why. A
+  warden unfreezes it with `POST /machines/$machine/unfreezes` and a body `{"reason": "..."}`.
 - **Every call answers `409 recovery-mode-active`.** The instance was started with
   `-recovery-start` and no entry is recorded. Until [the entry](recovery.md#3-record-the-entry)
   commits it serves only `/livez` and `POST /recovery/entries`, `GET /recovery` included; the
