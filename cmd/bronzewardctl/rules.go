@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
+	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // These are the standing approval rule commands (ginsys/bronzeward#1318; operator-experience.md
@@ -129,10 +131,10 @@ func ruleCluster(c *client.Client, ref string) (apitypes.ClusterBody, error) {
 // ruleNames reads what the identifiers of a rule stand for (client-contracts.md §3.2 item 2), each
 // once. Where a read gives no name, the identifier is shown with the failure; no name is inferred.
 type ruleNames struct {
-	e                  *env
 	c                  *client.Client
 	read               func(path string) (*client.Response, error)
 	machines, clusters map[string]ruleName
+	principals         map[string]ruleName
 	revisions          map[string]*ruleRevisionRead
 }
 
@@ -182,7 +184,8 @@ func (r *ruleRevisionRead) savedAt() string {
 // newRuleNames reads names on c with read: c.Get where the command acts on the answer, c.GetOnce
 // where it only shows a name.
 func (e *env) newRuleNames(c *client.Client, read func(string) (*client.Response, error)) *ruleNames {
-	return &ruleNames{e: e, c: c, read: read, machines: map[string]ruleName{}, clusters: map[string]ruleName{}, revisions: map[string]*ruleRevisionRead{}}
+	return &ruleNames{c: c, read: read, machines: map[string]ruleName{}, clusters: map[string]ruleName{}, principals: map[string]ruleName{},
+		revisions: map[string]*ruleRevisionRead{}}
 }
 
 func (n *ruleNames) get(path string, v any) error {
@@ -246,12 +249,50 @@ func (n *ruleNames) cluster(id string) string {
 	return x.of(id)
 }
 
-// person is who the principal s is, after preload.
-func (n *ruleNames) person(s string) string {
-	if n.e.names[s] == nil {
-		return s + " (name not read: GET /api/v1/principals gave none)"
+// people reads who each of ids is, those not read yet, in requests of at most principalReads. Unlike
+// preload it reads in every output format, since a question goes to standard error in each, and it
+// keeps why a name was not given.
+func (n *ruleNames) people(ids ...string) {
+	var want []string
+	for _, s := range ids {
+		if _, read := n.principals[s]; read || slices.Contains(want, s) {
+			continue
+		}
+		if err := id.MustHave(s, id.Principal); err != nil { // the route would refuse it, and the whole read with it
+			n.principals[s] = ruleName{err: err}
+			continue
+		}
+		want = append(want, s)
 	}
-	return n.e.who(s)
+	for chunk := range slices.Chunk(want, principalReads) {
+		var got struct {
+			Items []apitypes.PrincipalBody `json:"items"`
+		}
+		path := "/principals?" + url.Values{"id": chunk}.Encode()
+		r, err := n.c.GetOnce(path)
+		if err == nil {
+			err = json.Unmarshal(r.Body, &got)
+		}
+		none := errors.New("GET /api/v1/principals gives no name for it")
+		if err != nil {
+			none = fmt.Errorf("GET /api/v1/principals: %w", err)
+		}
+		for _, s := range chunk {
+			n.principals[s] = ruleName{err: none}
+		}
+		for i := range got.Items {
+			p := &got.Items[i]
+			if text := principalText(p, p.Id); err == nil && text != p.Id && slices.Contains(chunk, p.Id) {
+				n.principals[p.Id] = ruleName{name: text}
+			}
+		}
+	}
+}
+
+// person is who the principal s is.
+func (n *ruleNames) person(s string) string {
+	n.people(s)
+	return n.principals[s].of(s)
 }
 
 // knownIn names each identifier text holds that was read with a name.
@@ -357,7 +398,7 @@ func ruleLines(n *ruleNames, r *apitypes.ApprovalRuleBody) []string {
 			people = append(people, x.author)
 		}
 	}
-	n.e.preload(n.c, people...)
+	n.people(people...)
 	lines := []string{
 		sf("Rule %s", r.Id),
 		sf("  State\t%s", ruleState(r.State)),
@@ -439,7 +480,7 @@ func (e *env) ruleList(args []string) error {
 			for i := range rules {
 				people = append(people, rulePeople(&rules[i])...)
 			}
-			e.preload(c, people...)
+			n.people(people...)
 			for i := range rules {
 				r := &rules[i]
 				var content []string
@@ -611,8 +652,8 @@ func (e *env) ruleRevoke(args []string) (err error) {
 		if err := json.Unmarshal(r.Body, &x); err != nil || e.output != "table" {
 			return nil, err
 		}
-		e.preload(c, x.RevokedBy)
-		return []string{sf("Revocation of rule %s recorded by %s (%s), act %s.", x.Rule, e.who(x.RevokedBy), x.Role, x.Act)}, nil
+		by := e.newRuleNames(c, c.GetOnce).person(x.RevokedBy)
+		return []string{sf("Revocation of rule %s recorded by %s (%s), act %s.", x.Rule, by, x.Role, x.Act)}, nil
 	})
 	var p *client.Problem
 	if !errors.As(err, new(*client.Unknown)) && errors.As(err, &p) && p.Code() == "conflict" && p.Doc["request"] == nil {

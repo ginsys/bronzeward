@@ -268,6 +268,10 @@ func TestRuleCreateUsage(t *testing.T) {
 		{"profile with a fragment ID", "--profile takes a name or a prv_ ID", append(without("--composed-by"), "--profile", "frv_ntp")},
 		{"fragment with a profile ID", "--fragment takes a name or a frv_ ID", append(without("--composed-by"), "--fragment", "prv_base")},
 		{"release with identifiers alone", "no release is read", append(without("--composed-by"), "--profile", "prv_base", "--release", "rel_new")},
+		// A printed repeat input escapes such a character, so it could not give the same request again.
+		{"a control character in an identifier", "a control character", append(without("--composed-by"), "--fragment", "frv_a\nb")},
+		{"a control character in a machine", "a control character", append(without("--machine"), "--machine", "mch_a\tb")},
+		{"a control character in a cluster", "a control character", append(without("--cluster"), "--cluster", "cl_a\x1b")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newRuleFake()
@@ -826,6 +830,45 @@ func TestRuleRevoke(t *testing.T) {
 		t.Errorf("unknown: exit %d", code)
 	}
 	holds(t, "unknown", errOut, "rule show 'rul_a'", "shows state active", "--idempotency-key ")
+}
+
+// TestRulePeople: what goes to standard error before a question names its people in every output
+// format, and a name that cannot be read is shown by identifier with that read's failure.
+func TestRulePeople(t *testing.T) {
+	revoke := []string{"rule", "revoke", "rul_a", "--reason", "done"}
+	for _, format := range []string{"table", "json", "yaml"} {
+		for _, c := range []struct {
+			args []string
+			want []string
+		}{
+			{createArgs("--composed-by", "all"), []string{"published 2026-11-29 14:02 UTC by Ben Okafor:\n"}},
+			{revoke, []string{"Ben Okafor (approver)", "2026-11-20 09:12 UTC by Anna Example"}},
+		} {
+			f := newRuleFake()
+			f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
+			f.start(t)
+			_, _, errOut := ruleRun(t, "n\n", append(slices.Clone(c.args), "-o", format)...)
+			holds(t, format+" "+c.args[1], errOut, c.want...)
+			if strings.Contains(errOut, "name not read") {
+				t.Errorf("%s %s: a name is said to be unread:\n%s", format, c.args[1], errOut)
+			}
+		}
+		for _, args := range [][]string{createArgs("--composed-by", "all"), revoke} {
+			f := newRuleFake()
+			f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
+			f.answers["/principals"] = `404 {"type":"urn:bronzeward:problem:not-found","title":"Not Found","status":404}`
+			f.start(t)
+			_, _, errOut := ruleRun(t, "n\n", append(slices.Clone(args), "-o", format)...)
+			holds(t, format+" "+args[1]+" unread", errOut, rulePrn+" (name not read: GET /api/v1/principals", "404")
+		}
+	}
+	// An identifier the read answers with no name for is shown as unnamed, and says so.
+	f := newRuleFake()
+	f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
+	f.answers["/principals"] = `{"items":[{"id":"` + rulePrn + `","kind":"unknown"}]}`
+	f.start(t)
+	_, out, errOut := ruleRun(t, "", "rule", "show", "rul_a")
+	holds(t, "no name given", out+errOut, rulePrn+" (name not read: GET /api/v1/principals gives no name for it)")
 }
 
 // TestRuleRefusals: each row of §5.10 "Refusals" as the command says it.
