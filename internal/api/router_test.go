@@ -39,6 +39,7 @@ var specRoutes = []string{
 	"POST /ingestions" + fromWarden + " human if-match", "GET /ingestions/{id}/review" + fromWarden + " human",
 	"GET /clusters/{id}/talos-access" + fromWarden + " permission:first-key,key-replacement",
 	"GET /import-base-revisions/{id}" + fromAuthor + " human", "GET /import-base-revisions/{id}/document" + fromAuthor + " human",
+	"POST /import-base-revisions/{id}/hides" + fromWarden + " human",
 	"POST /ingestions/{id}/marks" + fromWarden + " human", "POST /ingestions/{id}/continuations" + fromWarden + " human",
 	"POST /ingestions/{id}/takeovers" + fromWarden + " human",
 	"POST /ingestions/{id}/abandonments" + fromWarden + " human",

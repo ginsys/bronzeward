@@ -1804,6 +1804,18 @@ type ClusterInput struct {
 // ContinuationInput defines model for ContinuationInput.
 type ContinuationInput = map[string]interface{}
 
+// CopyHideBody defines model for CopyHideBody.
+type CopyHideBody struct {
+	Act           string    `json:"act"`
+	At            time.Time `json:"at"`
+	Epoch         string    `json:"epoch"`
+	Principal     string    `json:"principal"`
+	PrincipalKind string    `json:"principalKind"`
+	Reason        string    `json:"reason"`
+	Revision      string    `json:"revision"`
+	Role          string    `json:"role"`
+}
+
 // CreatedBy defines model for CreatedBy.
 type CreatedBy struct {
 	Principal string `json:"principal"`
@@ -2129,6 +2141,13 @@ type Hardware struct {
 	TalosNodeId *string `json:"talosNodeId"`
 }
 
+// HiddenBody A hide as the summary shows it; the reason only to a person who holds warden.
+type HiddenBody struct {
+	At     time.Time `json:"at"`
+	By     string    `json:"by"`
+	Reason *string   `json:"reason,omitempty"`
+}
+
 // HostnameBody Where a release machine's hostname came from, a fact about the release and never read again from the machine (persistence-api.md §9.2, choice §17.44).
 type HostnameBody struct {
 	// Name The name used; present for machine-name alone.
@@ -2236,9 +2255,12 @@ type ImportBaseSummary struct {
 	DocumentBytes int `json:"documentBytes"`
 
 	// Embedded The number of embedded documents the import identified.
-	Embedded int    `json:"embedded"`
-	Id       string `json:"id"`
-	Machine  string `json:"machine"`
+	Embedded int `json:"embedded"`
+
+	// Hidden The hide of this copy, or null (persistence and API §3.2.1, API revision 26).
+	Hidden  *HiddenBody `json:"hidden"`
+	Id      string      `json:"id"`
+	Machine string      `json:"machine"`
 
 	// References The number of reference declarations the revision holds.
 	References int `json:"references"`
@@ -2510,10 +2532,13 @@ type PlanDiff struct {
 	From string `json:"from"`
 
 	// FromFormOnly True when the diff is shown although the machine's Applied digest is its import base's and not the from release's artifact, because the two differ in comments and encoding only (API revision 13).
-	FromFormOnly bool   `json:"fromFormOnly"`
-	To           string `json:"to"`
-	Unified      string `json:"unified"`
-	Withheld     bool   `json:"withheld"`
+	FromFormOnly bool `json:"fromFormOnly"`
+
+	// Hidden True when a hide withholds the diff from this caller (persistence and API §3.2.1, API revision 26).
+	Hidden   *bool  `json:"hidden,omitempty"`
+	To       string `json:"to"`
+	Unified  string `json:"unified"`
+	Withheld bool   `json:"withheld"`
 }
 
 // PlanDryRun defines model for PlanDryRun.
@@ -2937,6 +2962,9 @@ type RestoredBackupFamily string
 // ReviewBody defines model for ReviewBody.
 type ReviewBody struct {
 	Configuration *string `json:"configuration"`
+
+	// Hidden True when a hide withholds the configuration from this caller (persistence and API §3.2.1, API revision 26).
+	Hidden *bool `json:"hidden,omitempty"`
 
 	// Hostname Where a release machine's hostname came from, a fact about the release and never read again from the machine (persistence-api.md §9.2, choice §17.44).
 	Hostname   HostnameBody       `json:"hostname"`
@@ -3575,6 +3603,15 @@ type PostIdentityTokenRenewalsParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// PostImportBaseRevisionsIdHidesParams defines parameters for PostImportBaseRevisionsIdHides.
+type PostImportBaseRevisionsIdHidesParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // GetIngestionsParams defines parameters for GetIngestions.
 type GetIngestionsParams struct {
 	// Limit 1 to 500; 50 when absent.
@@ -3948,6 +3985,9 @@ type PostDraftsIdPublicationsJSONRequestBody = PublicationInput
 
 // PostIdentityRevocationsJSONRequestBody defines body for PostIdentityRevocations for application/json ContentType.
 type PostIdentityRevocationsJSONRequestBody = RevocationInput
+
+// PostImportBaseRevisionsIdHidesJSONRequestBody defines body for PostImportBaseRevisionsIdHides for application/json ContentType.
+type PostImportBaseRevisionsIdHidesJSONRequestBody = ReasonInput
 
 // PostIngestionsJSONRequestBody defines body for PostIngestions for application/json ContentType.
 type PostIngestionsJSONRequestBody = IngestionInput

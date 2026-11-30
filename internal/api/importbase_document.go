@@ -18,6 +18,12 @@ type importBaseDocumentBody struct {
 	Document string `json:"document"`
 }
 
+// selectImportBaseDocument reads the stored text of revision $1 for a caller who is ($2) or is not a
+// permitted reader. For a caller who is not, a hidden copy gives no row, so the text of a refused
+// request is never selected (§3.2.1).
+const selectImportBaseDocument = `SELECT document FROM import_base_revision
+	WHERE id = $1 AND ($2::boolean OR NOT EXISTS (SELECT FROM import_copy_hide h WHERE h.revision = $1))`
+
 // getImportBaseDocument is GET /import-base-revisions/{id}/document (§9.2, choice §17.41): the
 // sanitized document of an import base revision, to any `author` when the claim recorded the source
 // machine (the owner's decision of 2026-11-21: the author role may read a node's configuration), a
@@ -68,7 +74,12 @@ func getImportBaseDocument(a *API, w http.ResponseWriter, q *request) {
 				with("rule", "import-not-reviewed")
 		}
 		body.ID = rev
-		return tx.QueryRowContext(ctx, `SELECT document FROM import_base_revision WHERE id = $1`, rev).Scan(&body.Document)
+		// The hide only adds a refusal, after every check above (§3.2.1).
+		err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q)).Scan(&body.Document)
+		if errors.Is(err, sql.ErrNoRows) {
+			return refuse(http.StatusForbidden, "forbidden", "a warden hid this stored copy").with("rule", "copy-hidden")
+		}
+		return err
 	})
 	setEpoch(w, q) // the epoch the read held; a 401 drops it again
 	if err != nil {

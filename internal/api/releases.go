@@ -110,13 +110,15 @@ type releaseBody struct {
 // publication stored it: the redacted configuration and the provenance records. A configuration
 // that could not be redacted shows nothing and says so.
 type reviewBody struct {
-	Release       string             `json:"release"`
-	Machine       string             `json:"machine"`
-	Mode          string             `json:"mode"`
-	Configuration *string            `json:"configuration"`
-	Notice        string             `json:"notice,omitempty"`
-	Hostname      hostnameBody       `json:"hostname"`
-	Provenance    []provenanceRecord `json:"provenance"`
+	Release       string  `json:"release"`
+	Machine       string  `json:"machine"`
+	Mode          string  `json:"mode"`
+	Configuration *string `json:"configuration"`
+	Notice        string  `json:"notice,omitempty"`
+	// Hidden is true when a hide withholds the configuration from this caller (§3.2.1).
+	Hidden     bool               `json:"hidden,omitempty"`
+	Hostname   hostnameBody       `json:"hostname"`
+	Provenance []provenanceRecord `json:"provenance"`
 }
 
 // provenanceRecord is one row of the provenance record (compilation.md §8.2), as T3 stores it and
@@ -237,6 +239,9 @@ func sha256Hex(s string) bool {
 // withheldNotice says that a configuration is not shown (compilation.md §8.3).
 const withheldNotice = "the configuration could not be redacted, so it is not shown"
 
+// hiddenNotice says that a hide withholds it (persistence-api.md §3.2.1).
+const hiddenNotice = "a warden hid the stored copy this release was compiled from, so the configuration is not shown"
+
 const selectRelease = `SELECT id, cluster, draft, draft_revision, operation, published_by, published_role, published_at,
 		contract, machinery_version, machinery_checksum, kubernetes_version
 	FROM release`
@@ -339,12 +344,17 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 		var importBase, fragments, source string
 		var hostname, node sql.NullString
 		var recorded bool
-		err := tx.QueryRowContext(ctx, `SELECT release, machine, mode, redacted, provenance::text, import_base_revision,
+		// A hidden base's configuration and provenance never leave the database for a caller who is
+		// not a permitted reader (persistence and API §3.2.1).
+		err := tx.QueryRowContext(ctx, `SELECT release, machine, mode, CASE WHEN NOT w.hidden THEN redacted END,
+				CASE WHEN w.hidden THEN '[]' ELSE provenance::text END, import_base_revision,
 				COALESCE((SELECT string_agg(fragment_revision, ',') FROM release_source s
 					WHERE s.release = m.release AND fragment_revision IS NOT NULL), ''), hostname_source, hostname_name,
-				node_name_recorded, node_name
-			FROM release_machine m WHERE release = $1 AND machine = $2`, rel, m).Scan(&b.Release, &b.Machine, &b.Mode,
-			&b.Configuration, &provenance, &importBase, &fragments, &source, &hostname, &recorded, &node)
+				node_name_recorded, node_name, w.hidden
+			FROM release_machine m, LATERAL (SELECT NOT $3::boolean AND EXISTS (SELECT FROM import_copy_hide h
+				WHERE h.revision = m.import_base_revision) AS hidden) w
+			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q)).Scan(&b.Release, &b.Machine, &b.Mode,
+			&b.Configuration, &provenance, &importBase, &fragments, &source, &hostname, &recorded, &node, &b.Hidden)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil, refuse(http.StatusNotFound, "not-found", "no such resource")
 		}
@@ -354,7 +364,10 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 		if b.Hostname, err = projectHostname(source, hostname, recorded, node); err != nil {
 			return "", nil, err
 		}
-		if b.Configuration == nil {
+		switch {
+		case b.Hidden:
+			b.Notice = hiddenNotice
+		case b.Configuration == nil:
 			b.Notice = withheldNotice
 		}
 		var frv []string // no fragment revision splits to none, never to one empty revision

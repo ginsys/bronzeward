@@ -162,6 +162,7 @@ func routes() []*route {
 		read(keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", warden)), getTalosAccess),
 		read(human(m(http.MethodGet, "/import-base-revisions/{id}", author)), getImportBase),
 		read(human(m(http.MethodGet, "/import-base-revisions/{id}/document", author)), getImportBaseDocument),
+		copyHide().on(human(m(post, "/import-base-revisions/{id}/hides", warden))),
 		ingestionMark().on(human(m(post, "/ingestions/{id}/marks", warden))),
 		ingestionContinuation().on(human(m(post, "/ingestions/{id}/continuations", warden))),
 		ingestionTakeover().on(human(m(post, "/ingestions/{id}/takeovers", warden))),

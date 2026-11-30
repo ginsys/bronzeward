@@ -77,6 +77,19 @@ func (a *API) answer(w http.ResponseWriter, q *request, rec *record, replayed bo
 		a.problem(w, q, ref)
 		return
 	}
+	// POST /plans answers a diff that a hide can withhold, from the committing request or later, so
+	// it is checked here, when it is sent (§3.2.1). A check that cannot run sends nothing of it.
+	body := rec.body
+	if q.route.action == "plan.create" && rec.status == http.StatusCreated {
+		checked, err := withholdStoredPlan(q.r.Context(), a.db, q, rec.body)
+		if err != nil {
+			a.o.logf("%s: hide check of the plan answer: %v", q.id, err)
+			a.problem(w, q, refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+				"the request committed, but its answer could not be checked; retry under the same key").with("request", rec.requestID))
+			return
+		}
+		body = checked
+	}
 	if rec.location.Valid {
 		w.Header().Set("Location", rec.location.String)
 	}
@@ -94,7 +107,7 @@ func (a *API) answer(w http.ResponseWriter, q *request, rec *record, replayed bo
 		a.o.logf("%s %s %s: %d, the stored problem of %s (replayed: %t)",
 			q.id, q.r.Method, q.r.URL.EscapedPath(), rec.status, rec.requestID, replayed)
 	}
-	writeBytes(w, contentType, rec.status, rec.body)
+	writeBytes(w, contentType, rec.status, body)
 }
 
 // same refuses q unless it is the request rec records (§7.1). A keyed record computed under

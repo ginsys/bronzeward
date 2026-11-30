@@ -172,7 +172,7 @@ func TestEveryTableClassified(t *testing.T) {
 		"attempt_accounting", "attempt_response", "operation_classification",
 		"assignment_revision_fragment", "assignment_revision_profile", "dependency_alert",
 		"dependency", "first_key_act", "fragment_reference", "fragment_revision", "identity_revocation", "idempotency_record",
-		"import_base_reference", "import_base_revision", "machine_endpoint_change", "machine_event", "machine_freeze", "observation",
+		"import_base_reference", "import_base_revision", "import_copy_hide", "machine_endpoint_change", "machine_event", "machine_freeze", "observation",
 		"observation_start", "operation_event", "plan", "plan_cancellation",
 		"profile_revision", "profile_revision_fragment", "recovery_epoch", "recovery_exit", "recovery_restore", "release", "release_machine", "release_source",
 		"schema_migrations", "scope_accounting", "scope_release"}

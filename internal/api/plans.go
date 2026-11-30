@@ -148,6 +148,8 @@ type planDiff struct {
 	// FromFormOnly is true when the diff was shown although the machine's Applied digest is its import
 	// base's and not the from-release's artifact's, because the two differ in form only.
 	FromFormOnly bool `json:"fromFormOnly"`
+	// Hidden is true when a hide withholds it from this caller; never stored (persistence and API §3.2.1).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // planBaseline is an adopt plan's evidence (execution-recovery.md §6.3): the import base revision
@@ -499,7 +501,10 @@ func listPlans(a *API, w http.ResponseWriter, q *request) {
 				}
 				return b, b.ID, nil
 			}, state, machine, denied)
-		return "", out, err
+		if err != nil {
+			return "", nil, err
+		}
+		return "", out, withholdHiddenDiffs(ctx, tx, q, out.Items)
 	})
 }
 
@@ -510,7 +515,10 @@ func getPlan(a *API, w http.ResponseWriter, q *request) {
 			return "", nil, err
 		}
 		b, err := scanPlan(tx.QueryRowContext(ctx, selectPlan("$2")+` WHERE p.id = $1`, v, denied))
-		return "", b, err
+		if err != nil {
+			return "", nil, err
+		}
+		return "", b, withholdHiddenDiffs(ctx, tx, q, []*planBody{b})
 	})(a, w, q)
 }
 
