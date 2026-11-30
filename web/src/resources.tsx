@@ -603,7 +603,7 @@ export function PlanItem({ id }: { id: string }) {
             <ApprovalRecord p={p} />
             {p.state === "revoked" && <RevocationReason p={p} />}
             <RevokeControl p={p} reread={reread} />
-            {(p.state === "proposed" || p.state === "approved" || p.state === "committed") && <CancelPlan id={p.id} reread={reread} />}
+            {(p.state === "proposed" || p.state === "approved" || p.state === "committed") && <CancelPlan id={p.id} creator={p.createdBy?.principal} reread={reread} />}
           </>
         );
       }}

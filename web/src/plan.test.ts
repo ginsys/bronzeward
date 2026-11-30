@@ -2,8 +2,11 @@ import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { CANCEL_NOTE, createdLine, nextAfter, NO_TARGET, PlanNew, PlanState, planBody, planFor, planPath, poll, PROPOSED, reasonProblem, REASON_MAX, RULE_APPROVED, staleReasons, STALE_AFTER_RECOVERY, takeFresh } from "./plan.tsx";
+import { CANCEL_NOTE, CancelPlan, createdLine, nextAfter, NO_TARGET, PlanNew, PlanState, planBody, planFor, planPath, poll, PROPOSED, reasonProblem, REASON_MAX, RULE_APPROVED, staleReasons, STALE_AFTER_RECOVERY, takeFresh } from "./plan.tsx";
 import { Change } from "./change.tsx";
+import { WritesProvider } from "./forms.tsx";
+import { type Role, ShellContext } from "./shell.tsx";
+import { Writes } from "./write.ts";
 
 const go = () => {};
 // A client that never answers: the objects a plan names by identifier are read for their titles, and a
@@ -179,6 +182,49 @@ describe("the plan page's state lines (ginsys/bronzeward#357, B20, B22)", () => 
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// The server counts `publisher` only for the plan's creator (internal/api/cancellations.go).
+describe("who may cancel a plan (ginsys/bronzeward#1247)", () => {
+  const ONLY_OWN = "A publisher cancels only the plans it created.";
+  const cancel = (roles: Role[], principal: string | null) =>
+    html(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, principal } },
+      h(CancelPlan, { id: "pln_a", creator: "prn_creator", reread: () => {} }))));
+  const off = (out: string) => /<button[^>]* disabled=""[^>]*>Cancel plan<\/button>/.test(out);
+
+  test("the publisher who created the plan has the control, with no reason beside it", () => {
+    const out = cancel(["publisher"], "prn_creator");
+    expect(out).toContain(">Cancel plan</button>");
+    expect(off(out)).toBe(false);
+    expect(out).not.toContain("Needs ");
+    expect(out).not.toContain(ONLY_OWN);
+  });
+
+  test("a publisher who did not create the plan, or has no principal, sees it unavailable with the reason", () => {
+    for (const principal of ["prn_other", null]) {
+      const out = cancel(["publisher"], principal);
+      expect(off(out), String(principal)).toBe(true);
+      expect(out).toContain("Needs approver or recovery-admin");
+      expect(out).toContain(ONLY_OWN);
+    }
+  });
+
+  test("an approver and a recovery-admin have the control on another's plan, a publisher among them too", () => {
+    const held: Role[][] = [["approver"], ["recovery-admin"], ["publisher", "approver"], ["publisher", "recovery-admin"]];
+    for (const roles of held) {
+      const out = cancel(roles, "prn_other");
+      expect(off(out), roles.join()).toBe(false);
+      expect(out).not.toContain("Needs ");
+      expect(out).not.toContain(ONLY_OWN);
+    }
+  });
+
+  test("a person with no role that cancels sees the missing roles and no line about publishers", () => {
+    const out = cancel(["viewer"], "prn_other");
+    expect(off(out)).toBe(true);
+    expect(out).toContain("Needs approver or recovery-admin");
+    expect(out).not.toContain(ONLY_OWN);
   });
 });
 
