@@ -264,7 +264,7 @@ func testAuth(issuerURL string) config.Auth {
 		OIDC: config.OIDC{Issuer: issuerURL, Audience: "bronzeward", GroupsClaim: "groups", MaxTokenLifetime: 15 * time.Minute},
 		Roles: config.Roles{
 			Viewer: []string{"bw-viewers"}, Author: []string{"bw-authors"}, Publisher: []string{"bw-publishers"},
-			Approver: []string{"bw-approvers"}, RecoveryAdmin: []string{"bw-recovery"},
+			Warden: []string{"bw-approvers"}, Admin: []string{"bw-recovery"},
 		},
 	}
 }

@@ -110,7 +110,7 @@ func TestRuleEndsReachUncommittedPlans(t *testing.T) {
 	}{
 		{"revocation", (*ruledEnv).revokeIt, "rule-revoked", "the approval rule is revoked"},
 		{"expiry", (*ruledEnv).expireIt, "rule-expired", "the approval rule has expired"},
-		{"lost role", (*ruledEnv).loseRole, "author-role-lost", "the approval rule's author no longer holds approver"},
+		{"lost role", (*ruledEnv).loseRole, "author-role-lost", "the approval rule's author no longer holds warden"},
 		{"identity revocation", (*ruledEnv).revokeAuthor, "identity-revoked", "the approver's identity is revoked"},
 		{"listed author", (*ruledEnv).listAuthor, "identity-revoked", "the approver's identity is revoked"},
 	} {
@@ -227,7 +227,7 @@ func TestRuleEndsAndCommittedOperations(t *testing.T) {
 }
 
 // An approval by rule of an earlier epoch is not reached by an end: the plan stays approved, authorizes
-// nothing, and an approver may approve it again (§8.1).
+// nothing, and a warden may approve it again (§8.1).
 func TestRuleApprovalOfEarlierEpoch(t *testing.T) {
 	t.Parallel()
 	r := newRuled(t)
@@ -259,10 +259,10 @@ func TestApprovalByRuleSchema(t *testing.T) {
 	other, earlier := r.principalOf("h-all"), id.New(id.Epoch)
 	mustExec(t, r.db, `INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now())`, earlier)
 	for name, set := range map[string]string{
-		"both":           `approver = rule_author, role = 'approver', act = (SELECT min(id) FROM act)`,
+		"both":           `approver = rule_author, role = 'warden', act = (SELECT min(id) FROM act)`,
 		"neither":        `rule = NULL, rule_author = NULL`,
 		"an act":         `act = (SELECT min(id) FROM act)`,
-		"a role":         `role = 'approver'`,
+		"a role":         `role = 'warden'`,
 		"another author": `rule_author = '` + other + `'`,
 		"another epoch":  `epoch = '` + earlier + `'`,
 	} {

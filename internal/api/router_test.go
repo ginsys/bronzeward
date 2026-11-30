@@ -36,40 +36,47 @@ var specRoutes = []string{
 	"GET /dependencies any", "GET /dependencies/{id} any", "GET /dependencies/{id}/releases any",
 	"GET /dependencies/{id}/alerts any", "GET /dependency-alerts any", "GET /identity credential", "GET /principals any",
 	"GET /server any",
-	"POST /ingestions author human if-match", "GET /ingestions/{id}/review author human",
-	"GET /clusters/{id}/talos-access author permission:first-key,key-replacement",
-	"GET /import-base-revisions/{id} author human", "GET /import-base-revisions/{id}/document author human",
-	"POST /ingestions/{id}/marks author human", "POST /ingestions/{id}/continuations author human",
-	"POST /ingestions/{id}/takeovers author human",
-	"POST /ingestions/{id}/abandonments author human",
-	"POST /clusters author permission:inventory", "POST /machines author permission:inventory",
-	"POST /machines/{id}/talos-endpoints author permission:inventory",
-	"POST /machines/{id}/names author permission:inventory",
-	"POST /clusters/{id}/first-keys author permission:first-key,key-replacement",
-	"POST /discoveries author permission:inventory",
-	"POST /drafts author",
-	"PUT /drafts/{id}/fragments/{name} author if-match", "DELETE /drafts/{id}/fragments/{name} author if-match",
-	"PUT /drafts/{id}/profiles/{name} author if-match", "DELETE /drafts/{id}/profiles/{name} author if-match",
-	"PUT /drafts/{id}/assignments/{machine} author if-match", "DELETE /drafts/{id}/assignments/{machine} author if-match",
-	"PUT /drafts/{id}/adoptions/{kind}/{name} author if-match", "DELETE /drafts/{id}/adoptions/{kind}/{name} author if-match",
-	"POST /drafts/{id}/adoptions/{kind}/{name}/detachments author if-match",
-	"POST /drafts/{id}/discard author if-match",
-	"POST /drafts/{id}/publications publisher if-match",
-	"POST /plans publisher",
-	"POST /plans/{id}/cancellations publisher,approver,recovery-admin",
-	"POST /plans/{id}/approvals approver human",
-	"POST /approvals/{id}/revocations approver,recovery-admin",
-	"POST /approval-rules approver human", "POST /approval-rules/{id}/revocations approver human",
-	"POST /machines/{id}/freezes author,publisher,approver,recovery-admin",
-	"POST /machines/{id}/unfreezes approver",
-	"POST /recovery/entries recovery-admin human", "POST /recovery/exits recovery-admin human",
-	"POST /recovery/scopes/{machine}/marks recovery-admin human", "POST /recovery/scopes/{machine}/releases recovery-admin human",
-	"POST /recovery/accountings recovery-admin human",
-	"POST /operations/{id}/attempts/{attempt}/accountings recovery-admin human",
-	"POST /operations/{id}/takeovers recovery-admin human", "POST /operations/{id}/resolutions recovery-admin human",
-	"POST /identity-revocations recovery-admin human",
+	"POST /ingestions" + fromWarden + " human if-match", "GET /ingestions/{id}/review" + fromWarden + " human",
+	"GET /clusters/{id}/talos-access" + fromWarden + " permission:first-key,key-replacement",
+	"GET /import-base-revisions/{id}" + fromAuthor + " human", "GET /import-base-revisions/{id}/document" + fromAuthor + " human",
+	"POST /ingestions/{id}/marks" + fromWarden + " human", "POST /ingestions/{id}/continuations" + fromWarden + " human",
+	"POST /ingestions/{id}/takeovers" + fromWarden + " human",
+	"POST /ingestions/{id}/abandonments" + fromWarden + " human",
+	"POST /clusters" + fromWarden + " permission:inventory", "POST /machines" + fromWarden + " permission:inventory",
+	"POST /machines/{id}/talos-endpoints" + fromWarden + " permission:inventory",
+	"POST /machines/{id}/names" + fromWarden + " permission:inventory",
+	"POST /clusters/{id}/first-keys" + fromWarden + " permission:first-key,key-replacement",
+	"POST /discoveries" + fromWarden + " permission:inventory",
+	"POST /drafts" + fromAuthor,
+	"PUT /drafts/{id}/fragments/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/fragments/{name}" + fromAuthor + " if-match",
+	"PUT /drafts/{id}/profiles/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/profiles/{name}" + fromAuthor + " if-match",
+	"PUT /drafts/{id}/assignments/{machine}" + fromAuthor + " if-match", "DELETE /drafts/{id}/assignments/{machine}" + fromAuthor + " if-match",
+	"PUT /drafts/{id}/adoptions/{kind}/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/adoptions/{kind}/{name}" + fromAuthor + " if-match",
+	"POST /drafts/{id}/adoptions/{kind}/{name}/detachments" + fromAuthor + " if-match",
+	"POST /drafts/{id}/discard" + fromAuthor + " if-match",
+	"POST /drafts/{id}/publications" + fromPublisher + " if-match",
+	"POST /plans" + fromPublisher,
+	"POST /plans/{id}/cancellations" + fromPublisher,
+	"POST /plans/{id}/approvals" + fromWarden + " human",
+	"POST /approvals/{id}/revocations" + fromWarden,
+	"POST /approval-rules" + fromWarden + " human", "POST /approval-rules/{id}/revocations" + fromWarden + " human",
+	"POST /machines/{id}/freezes" + fromAuthor,
+	"POST /machines/{id}/unfreezes" + fromWarden,
+	"POST /recovery/entries admin human", "POST /recovery/exits admin human",
+	"POST /recovery/scopes/{machine}/marks admin human", "POST /recovery/scopes/{machine}/releases admin human",
+	"POST /recovery/accountings admin human",
+	"POST /operations/{id}/attempts/{attempt}/accountings admin human",
+	"POST /operations/{id}/takeovers admin human", "POST /operations/{id}/resolutions admin human",
+	"POST /identity-revocations admin human",
 	"POST /identity/token-renewals viewer,author,publisher service",
 }
+
+// The role lists of a route by its floor (§10.3.4), as describe writes them.
+const (
+	fromAuthor    = " author,publisher,warden,admin"
+	fromPublisher = " publisher,warden,admin"
+	fromWarden    = " warden,admin"
+)
 
 // permissionList is the route's permissions, comma-separated in the route's order; "" for none.
 func permissionList(rt *route) string {
@@ -252,8 +259,8 @@ func TestForbidden(t *testing.T) {
 	e := newEnv(t, options{})
 	rec := e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: e.human("h-viewer"), key: "k0123456789abcdef", body: `{}`})
 	doc := wantProblem(t, rec, http.StatusForbidden, "forbidden")
-	if roles, _ := doc["roles"].([]any); len(roles) != 1 || roles[0] != "author" {
-		t.Errorf("roles %v; want [author]", doc["roles"])
+	if got := fmt.Sprint(doc["roles"]); got != "[author publisher warden admin]" {
+		t.Errorf("roles %v; want [author publisher warden admin]", doc["roles"])
 	}
 	rec = e.do(e.api, call{method: "POST", path: prefix + "/identity-revocations", token: e.robot, key: "k-forbidden-human-only-route", body: `{}`})
 	if doc := wantProblem(t, rec, http.StatusForbidden, "forbidden"); doc["humanOnly"] != true {
@@ -282,7 +289,7 @@ func TestForbidden(t *testing.T) {
 // one checks its headers first. Nothing is written. Every §9.2 route has landed, so two unbuilt
 // routes stand in.
 func TestNotImplemented(t *testing.T) {
-	e := newEnv(t, options{extra: []*route{{method: http.MethodPost, pattern: "/unbuilt", roles: []auth.Role{auth.RecoveryAdmin}},
+	e := newEnv(t, options{extra: []*route{{method: http.MethodPost, pattern: "/unbuilt", roles: []auth.Role{auth.Admin}},
 		{method: http.MethodGet, pattern: "/unbuilt", roles: anyRole}}})
 	pub := e.human("h-publisher")
 	rec := e.human("h-recovery")

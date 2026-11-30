@@ -149,7 +149,7 @@ func TestProcessEpochControl(t *testing.T) {
 				ie := newIngestEnv(t, o)
 				old := epoch(t, ie.db)
 				newEpoch(t, ie.db)
-				rec := ie.do(ie.api, ingestCall(ie.human("h-author"), key, ie.etag, ie.body(nil)))
+				rec := ie.do(ie.api, ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(nil)))
 				if !control {
 					wantProblem(t, rec, http.StatusServiceUnavailable, "epoch-superseded")
 					return

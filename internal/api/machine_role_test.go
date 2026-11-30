@@ -15,7 +15,7 @@ import (
 // can only answer one of the two names or null.
 func TestMachineRoleRead(t *testing.T) {
 	e := newEnv(t, options{})
-	author, viewer := e.human("h-author"), e.human("h-viewer")
+	author, viewer := e.human("h-importer"), e.human("h-viewer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	uuids := []string{uuidA, "1c6b7d2f-3a4e-4f6a-9b0c-1d2e3f4a5b6c", "2d7c8e30-4b5f-4a7b-8c1d-2e3f4a5b6c7d", "3e8d9f41-5c60-4b8c-9d2e-3f4a5b6c7d8e"}
 	machines := make([]string, len(uuids))

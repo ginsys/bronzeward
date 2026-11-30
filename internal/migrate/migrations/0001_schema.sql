@@ -89,8 +89,8 @@ CREATE TABLE installation_state (
   schema_version integer NOT NULL
 );
 
--- Only SHA-256 of the secret is stored (§10.2). Automation never holds approver or
--- recovery-admin (design §13.7 item 2). Expiry is at most 90 days: 2160 hours, not '90 days',
+-- Only SHA-256 of the secret is stored (§10.2). Automation never holds warden or admin (§10.3.4;
+-- design §13.7 item 2). Expiry is at most 90 days: 2160 hours, not '90 days',
 -- so a DST change cannot make the bound differ from the tool's. permissions are the separate
 -- rights of §10.3.1: none by default, never a role, and a token still names at least one role.
 CREATE TABLE automation_token (
@@ -128,7 +128,7 @@ CREATE TABLE act (
   principal       text NOT NULL,
   principal_kind  text NOT NULL,
   via             text NOT NULL CHECK (via IN ('api', 'tool')),
-  role            text CHECK (role IN ('viewer', 'author', 'publisher', 'approver', 'recovery-admin')),
+  role            text CHECK (role IN ('viewer', 'author', 'publisher', 'warden', 'admin')),
   action          text NOT NULL CHECK (action <> ''),
   subjects        text[] NOT NULL,
   idempotency_key text,
@@ -439,7 +439,7 @@ CREATE TABLE operation (
   ingestion       text UNIQUE REFERENCES staging_claim (id),
   created_by      text,
   created_by_kind text,
-  created_role    text CHECK (created_role IN ('viewer', 'author', 'publisher', 'approver', 'recovery-admin')),
+  created_role    text CHECK (created_role IN ('viewer', 'author', 'publisher', 'warden', 'admin')),
   created_at      timestamptz NOT NULL,
   result          jsonb,
   error           jsonb,
@@ -556,7 +556,7 @@ CREATE TABLE identity_revocation (
   identity text PRIMARY KEY REFERENCES principal (id),
   revoked_by text NOT NULL,
   revoked_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role text NOT NULL CHECK (role = 'recovery-admin'),
+  role text NOT NULL CHECK (role = 'admin'),
   reason text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
   act text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch text NOT NULL REFERENCES recovery_epoch (epoch),
@@ -696,8 +696,8 @@ CREATE TABLE machine_freeze (
   entry_kind text NOT NULL CHECK (entry_kind IN ('freeze', 'unfreeze')),
   frozen     boolean NOT NULL CHECK (frozen = (entry_kind = 'freeze')),
   principal  text NOT NULL REFERENCES principal (id),
-  role       text NOT NULL CHECK (role IN ('author', 'publisher', 'approver', 'recovery-admin')
-               AND (frozen OR role = 'approver')),
+  -- Every freeze records author and every unfreeze warden, the lowest role that admits each.
+  role       text NOT NULL CHECK (role = CASE WHEN frozen THEN 'author' ELSE 'warden' END),
   reason     text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
   act        text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch      text NOT NULL REFERENCES recovery_epoch (epoch),
@@ -711,8 +711,8 @@ CALL make_immutable('machine_freeze');
 
 -- Fragment, profile and assignment revisions and their heads, and a draft's entries for them.
 -- Heads are inserted and advanced only by the publication commit (§6.2, T3); a draft update
--- inserts revisions and sets entries (T1). The PoC accepts cluster scope only: library scope
--- (choice §17.28) is refused here.
+-- inserts revisions and sets entries (T1). A fragment or profile belongs to one cluster or is
+-- shared in the library (choice §17.28); an assignment is always a cluster's.
 
 -- A fragment or profile name.
 CREATE DOMAIN source_name AS text
@@ -1304,7 +1304,7 @@ CREATE FUNCTION self_approval_reasons(r text[]) RETURNS boolean LANGUAGE sql IMM
 $$;
 
 -- An approval: one per plan and epoch, with every self-approval reason that held (§8.1). It is
--- either a person's (T5a), by a human in the approver role under an act, or a standing rule's (T4,
+-- either a person's (T5a), by a human warden under an act, or a standing rule's (T4,
 -- §10.3.3), naming the rule and its author, of the rule's epoch, with no approver, role or act.
 -- `authority` is the principal whose standing the approval depends on, either one. It is one
 -- approval entry on the plan's machine's timeline. The act is written after the effect in the same
@@ -1315,7 +1315,7 @@ CREATE TABLE approval (
   machine       text NOT NULL,
   approver      text,
   approver_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role          text CHECK (role = 'approver'),
+  role          text CHECK (role = 'warden'),
   rule          text,
   rule_author   text,
   authority     text NOT NULL GENERATED ALWAYS AS (coalesce(approver, rule_author)) STORED,
@@ -1408,7 +1408,7 @@ $$;
 CREATE CONSTRAINT TRIGGER plan_state_required AFTER INSERT ON plan DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION require_plan_state();
 
--- An approval's revocation (T5b), by an approver or a recovery admin, with its reason; allowed
+-- An approval's revocation (T5b), by a warden or an admin, recorded as warden, with its reason; allowed
 -- after the plan was committed. It is one approval-revocation entry on the machine's timeline.
 CREATE TABLE approval_revocation (
   approval        text PRIMARY KEY,
@@ -1416,7 +1416,7 @@ CREATE TABLE approval_revocation (
   machine         text NOT NULL,
   revoked_by      text NOT NULL,
   revoked_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role            text NOT NULL CHECK (role IN ('approver', 'recovery-admin')),
+  role            text NOT NULL CHECK (role = 'warden'),
   reason          text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
   act             text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
@@ -1441,7 +1441,7 @@ CREATE DOMAIN approval_rule_reason AS text
     VALUE ~ '[^\t\n\v\f\r \u0085   -     　]'
     AND octet_length(VALUE) <= 1024);
 
--- A standing approval rule (persistence-api.md §10.3.3), written by a human in the approver role.
+-- A standing approval rule (persistence-api.md §10.3.3), written by a human warden.
 -- Plan creation approves a plan that fits it. The API checks its content and its machines, which
 -- holds for the rule's life: a revision is immutable, no machine is deleted and a machine's cluster
 -- is fixed. It names every worker or its machines, never both. It expires at most 30 days after its
@@ -1458,7 +1458,7 @@ CREATE TABLE approval_rule (
   reason      approval_rule_reason NOT NULL,
   author      text NOT NULL,
   author_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role        text NOT NULL CHECK (role = 'approver'),
+  role        text NOT NULL CHECK (role = 'warden'),
   epoch       text NOT NULL REFERENCES recovery_epoch (epoch),
   act         text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   at          timestamptz NOT NULL,
@@ -1472,14 +1472,14 @@ CALL make_immutable('approval_rule');
 ALTER TABLE approval ADD CONSTRAINT approval_rule_binding FOREIGN KEY (rule, rule_author, epoch)
   REFERENCES approval_rule (id, author, epoch);
 
--- A rule's one recorded end (§10.3.3): an approver's revocation, with its reason and act, or its
+-- A rule's one recorded end (§10.3.3): a warden's revocation, with its reason and act, or its
 -- author's lost role, which names no revoking person and writes no act.
 CREATE TABLE approval_rule_end (
   rule            text PRIMARY KEY REFERENCES approval_rule (id),
   cause           text NOT NULL CHECK (cause IN ('revocation', 'author-role-lost')),
   revoked_by      text,
   revoked_by_kind text GENERATED ALWAYS AS (CASE WHEN revoked_by IS NOT NULL THEN 'human' END) STORED,
-  role            text CHECK (role = 'approver'),
+  role            text CHECK (role = 'warden'),
   reason          approval_rule_reason,
   act             text UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
@@ -1490,14 +1490,14 @@ CREATE TABLE approval_rule_end (
 );
 CALL make_immutable('approval_rule_end');
 
--- A plan's cancellation (T11): by its creator as publisher, or by a human approver or recovery
--- admin, with its reason. It is one plan-cancellation entry on the machine's timeline.
+-- A plan's cancellation (T11): by its creator as publisher, or by a human warden or admin,
+-- recorded as warden, with its reason. It is one plan-cancellation entry on the machine's timeline.
 CREATE TABLE plan_cancellation (
   plan              text PRIMARY KEY,
   machine           text NOT NULL,
   cancelled_by      text NOT NULL,
   cancelled_by_kind text NOT NULL,
-  role              text NOT NULL CHECK (role IN ('publisher', 'approver', 'recovery-admin')),
+  role              text NOT NULL CHECK (role IN ('publisher', 'warden')),
   -- A publisher cancels only the plan it created: the key below names the creator.
   creator           text GENERATED ALWAYS AS (CASE WHEN role = 'publisher' THEN cancelled_by END) STORED,
   reason            text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
@@ -1871,7 +1871,7 @@ CREATE TABLE attempt_response (
 CALL make_immutable('attempt_response');
 
 -- What accounts for an attempt (execution and recovery §4, §5.1, §5.2), once: a response from the
--- target, or a recovery-admin's decision with the facts it holds (§5.2): the observation read at
+-- target, or an admin's decision with the facts it holds (§5.2): the observation read at
 -- the start and at the end of the settle, and the settle floor, its instants and how a change of
 -- the machine-configuration resource version is explained. The act is written after the effect in
 -- the same transaction, so its reference is checked at commit. It is one accounting entry on the
@@ -1884,7 +1884,7 @@ CREATE TABLE attempt_accounting (
   response_from_target boolean CHECK (response_from_target),
   decided_by           text,
   decided_by_kind      text GENERATED ALWAYS AS (CASE WHEN decided_by IS NOT NULL THEN 'human' END) STORED,
-  role                 text CHECK (role = 'recovery-admin'),
+  role                 text CHECK (role = 'admin'),
   act                  text REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   start_observation    text,
   end_observation      text,
@@ -1909,7 +1909,7 @@ CREATE TABLE attempt_accounting (
 CALL make_immutable('attempt_accounting');
 
 -- The post-restore accounting decision for one scope (execution and recovery §7.3 step 1, §5.2), once
--- per epoch: the recovery-admin who decided it under its act, the observations read at the start and
+-- per epoch: the admin who decided it under its act, the observations read at the start and
 -- at the end of the settle, and its facts. It is the scope state entry that moves the scope out of
 -- pre-restore unaccounted.
 CREATE TABLE scope_accounting (
@@ -1917,7 +1917,7 @@ CREATE TABLE scope_accounting (
   epoch             text NOT NULL REFERENCES recovery_epoch (epoch),
   decided_by        text NOT NULL,
   decided_by_kind   text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role              text NOT NULL CHECK (role = 'recovery-admin'),
+  role              text NOT NULL CHECK (role = 'admin'),
   act               text NOT NULL REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   start_observation text NOT NULL,
   end_observation   text NOT NULL,
@@ -1934,7 +1934,7 @@ CREATE TABLE scope_accounting (
 );
 CALL make_immutable('scope_accounting');
 
--- A scope's release in one epoch (execution and recovery §7.3 step 7, §7.4): the recovery-admin who
+-- A scope's release in one epoch (execution and recovery §7.3 step 7, §7.4): the admin who
 -- released it under its act, the restoration mark it rests on, and its facts. It is the scope state
 -- entry that opens comparison 6 for that scope in the epoch; an earlier epoch's authorizes nothing.
 CREATE TABLE scope_release (
@@ -1942,7 +1942,7 @@ CREATE TABLE scope_release (
   epoch            text NOT NULL REFERENCES recovery_epoch (epoch),
   released_by      text NOT NULL,
   released_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role             text NOT NULL CHECK (role = 'recovery-admin'),
+  role             text NOT NULL CHECK (role = 'admin'),
   act              text NOT NULL REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   mark_revision    bigint NOT NULL,
   facts            jsonb NOT NULL CHECK (jsonb_typeof(facts) = 'object'),
@@ -1959,13 +1959,13 @@ CREATE TABLE scope_release (
 CALL make_immutable('scope_release');
 
 -- The exit from recovery mode (execution and recovery §7.6): at most one per epoch, by the
--- recovery-admin who left it under its act, with its facts. Leaving ends the recovery timeline; the
+-- admin who left it under its act, with its facts. Leaving ends the recovery timeline; the
 -- epoch stays current until the next entry.
 CREATE TABLE recovery_exit (
   epoch          text PRIMARY KEY REFERENCES recovery_epoch (epoch),
   exited_by      text NOT NULL,
   exited_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
-  role           text NOT NULL CHECK (role = 'recovery-admin'),
+  role           text NOT NULL CHECK (role = 'admin'),
   act            text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   facts          jsonb NOT NULL CHECK (jsonb_typeof(facts) = 'object'),
   at             timestamptz NOT NULL,

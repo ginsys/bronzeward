@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Leaving recovery mode (execution-recovery.md §7.6; persistence-api.md §9.2, §12.2): a
-// recovery-admin's act, refused until every machine scope is released in the current epoch. Its
+// Leaving recovery mode (execution-recovery.md §7.6; persistence-api.md §9.2, §12.2): an
+// admin's act, refused until every machine scope is released in the current epoch. Its
 // transaction takes the installation state FOR UPDATE before it checks the scopes (T11), so it waits
 // for an inventory request, which holds that row FOR SHARE, and then sees the machine that request
 // inserted; then every machine FOR UPDATE in id order and the leaving identity's principal FOR SHARE,
@@ -105,7 +105,7 @@ func leaveRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 			}
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO recovery_exit (epoch, exited_by, role, act, facts, at)
-			VALUES ($1, $2, 'recovery-admin', $3, $4::jsonb, clock_timestamp()) RETURNING at`, q.epoch, b.ExitedBy, b.Act,
+			VALUES ($1, $2, 'admin', $3, $4::jsonb, clock_timestamp()) RETURNING at`, q.epoch, b.ExitedBy, b.Act,
 			string(doc)).Scan(&b.At); err != nil {
 			return err
 		}

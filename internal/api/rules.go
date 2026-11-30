@@ -331,7 +331,7 @@ func getRule(a *API, w http.ResponseWriter, q *request) {
 const activeRules = `SELECT FROM approval_rule r WHERE r.author = $1 AND r.epoch = (SELECT epoch FROM installation_state)
 	AND r.expires_at > clock_timestamp() AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`
 
-// lostRole ends the active rules of a human whose token gives no approver (§10.3.3 "A lost role"),
+// lostRole ends the active rules of a human whose effective roles lack warden (§10.3.3 "A lost role"),
 // before the request is routed or role-checked, so that a read and a refused request count too. It
 // first looks without a lock: with no active rule committed there is nothing to end, and the
 // request takes no lock. A rule that commits after that look stands until the author's next such
@@ -339,7 +339,7 @@ const activeRules = `SELECT FROM approval_rule r WHERE r.author = $1 AND r.epoch
 // Before a recovery start's entry nothing is recorded (§12.2).
 func (a *API) lostRole(ctx context.Context, q *request) *refusal {
 	p := q.principal
-	if p.Kind != auth.Human || p.ID == "" || slices.Contains(p.Roles, auth.Approver) || a.d.preEntry.Load() {
+	if p.Kind != auth.Human || p.ID == "" || slices.Contains(p.Roles, auth.Warden) || a.d.preEntry.Load() {
 		return nil
 	}
 	var active bool
@@ -348,9 +348,9 @@ func (a *API) lostRole(ctx context.Context, q *request) *refusal {
 		err = a.inTx(ctx, func(tx *sql.Tx) error { return a.endLostRole(ctx, tx, p.ID) })
 	}
 	if err != nil {
-		a.o.logf("%s: the lost approver role of %s: %v", q.id, p.ID, err)
+		a.o.logf("%s: the lost warden role of %s: %v", q.id, p.ID, err)
 		return refuse(http.StatusServiceUnavailable, "dependency-unavailable",
-			"the database could not end the approval rules of an author who no longer holds approver; nothing of the request was done")
+			"the database could not end the approval rules of an author who no longer holds warden; nothing of the request was done")
 	}
 	return nil
 }

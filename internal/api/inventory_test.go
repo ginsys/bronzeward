@@ -60,7 +60,7 @@ func (e *env) createCluster(h http.Handler, tok, k string) string {
 // alphabets is refused.
 func TestClusterIDTalosAlphabet(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	urlSafe, standard := "", ""
 	for i := 0; urlSafe == ""; i++ {
 		s := sha256.Sum256([]byte("alphabet-" + strconv.Itoa(i)))
@@ -142,7 +142,7 @@ func nodeMachineCall(tok, k, cluster, node string) call {
 // it as host:port, the port 50000 when absent; GET answers the stored form.
 func TestInventoryTalosEndpoint(t *testing.T) {
 	e := newEnv(t, options{})
-	author, viewer := e.human("h-author"), e.human("h-viewer")
+	author, viewer := e.human("h-importer"), e.human("h-viewer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	for i, c := range []struct{ in, want string }{
 		{"10.55.0.3", "10.55.0.3:50000"},
@@ -168,7 +168,7 @@ func TestInventoryTalosEndpoint(t *testing.T) {
 // in (compilation §6 step 8); the resource and GET answer it.
 func TestInventoryPlatform(t *testing.T) {
 	e := newEnv(t, options{})
-	author, viewer := e.human("h-author"), e.human("h-viewer")
+	author, viewer := e.human("h-importer"), e.human("h-viewer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	for i, p := range []string{"metal", "container", "cloud"} {
 		uuid := fmt.Sprintf("6d2e3f4a-5b6c-4d7e-8f9a-%012x", i)
@@ -184,12 +184,12 @@ func TestInventoryPlatform(t *testing.T) {
 	}
 }
 
-// §10.3, §9.2: inventory is author, and the inventory permission for a service. Automation with
-// author and no permission is refused for the permission, a human without author by role, and
-// neither refusal writes an act; a human author succeeds.
+// §10.3, §10.3.4, §9.2: inventory is warden for a human, and author with the inventory permission
+// for a service. Automation with author and no permission is refused for the permission, a human
+// viewer or author by role, and neither refusal writes an act; a human warden succeeds.
 func TestInventoryNeedsAuthorAndForAServiceThePermission(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	for _, c := range []call{
 		clusterCall(e.robot, key),
@@ -201,19 +201,20 @@ func TestInventoryNeedsAuthorAndForAServiceThePermission(t *testing.T) {
 		}
 	}
 	wantProblem(t, e.do(e.api, machineCall(e.human("h-viewer"), key, cl, uuidA)), http.StatusForbidden, "forbidden")
+	wantProblem(t, e.do(e.api, machineCall(e.human("h-author"), key, cl, uuidA)), http.StatusForbidden, "forbidden")
 	if n := count(t, e.db, "SELECT count(*) FROM act WHERE via = 'api'"); n != 1 {
 		t.Fatalf("%d acts; want only the cluster's", n)
 	}
 	rec := e.do(e.api, machineCall(author, key, cl, uuidA))
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("human author: %d %s", rec.Code, rec.Body)
+		t.Fatalf("human warden: %d %s", rec.Code, rec.Body)
 	}
 	m := decode[machineBody](t, rec, http.StatusCreated)
 	if rec.Header().Get("Location") != prefix+"/machines/"+m.ID || m.Cluster != cl || m.Hardware.SMBIOSUUID == nil ||
 		*m.Hardware.SMBIOSUUID != uuidA || m.Hardware.TalosNodeID != nil || m.ScopeState != "normal" || m.Frozen || m.Applied != nil || m.Desired != nil {
 		t.Fatalf("machine %+v, Location %s", m, rec.Header().Get("Location"))
 	}
-	if n := count(t, e.db, "SELECT count(*) FROM act WHERE action = 'machine.inventory' AND role = 'author' AND $1 = ANY (subjects)", m.ID); n != 1 {
+	if n := count(t, e.db, "SELECT count(*) FROM act WHERE action = 'machine.inventory' AND role = 'warden' AND $1 = ANY (subjects)", m.ID); n != 1 {
 		t.Fatalf("%d inventory acts naming the machine", n)
 	}
 	if n := count(t, e.db, "SELECT count(*) FROM machine_state WHERE machine = $1", m.ID); n != 1 {
@@ -225,7 +226,7 @@ func TestInventoryNeedsAuthorAndForAServiceThePermission(t *testing.T) {
 // or two, commit one machine; the others are 409 conflict naming it, and commit nothing.
 func TestSMBIOSUUIDIsOneMachine(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	first := e.do(e.api, machineCall(author, "k-first-0123456789", cl, uuidA))
 	if first.Code != http.StatusCreated {
@@ -258,7 +259,7 @@ func TestSMBIOSUUIDIsOneMachine(t *testing.T) {
 // machine, so it is the index that refuses it.
 func TestSMBIOSUUIDControl(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	mustExec(t, e.db, "DROP INDEX machine_smbios_uuid")
 	for _, k := range []string{"k-first-0123456789", "k-second-012345678"} {
@@ -289,7 +290,7 @@ func TestIdentityKeyConcurrent(t *testing.T) {
 	} {
 		for _, control := range []bool{false, true} {
 			e := newEnv(t, options{})
-			author := e.human("h-author")
+			author := e.human("h-importer")
 			cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 			before := count(t, e.db, "SELECT count(*) FROM "+k.table)
 			if control {
@@ -338,7 +339,7 @@ func TestIdentityKeyConcurrent(t *testing.T) {
 // once; and a cluster answers its Talos cluster ID.
 func TestInventoryIdentityKeys(t *testing.T) {
 	e := newEnv(t, options{})
-	author, viewer := e.human("h-author"), e.human("h-viewer")
+	author, viewer := e.human("h-importer"), e.human("h-viewer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	if got := decode[clusterBody](t, e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + cl, token: viewer}), http.StatusOK); got.TalosClusterID != talosClusterID("k-cluster-0123456789") {
 		t.Fatalf("cluster talosClusterId %q", got.TalosClusterID)
@@ -392,7 +393,7 @@ func TestClusterContractIsOnTheList(t *testing.T) {
 
 func TestInventoryRefusals(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	const marker = "zq-marker-7f3a"
 	tc := `,"talosClusterId":"` + talosClusterID("k-refused") + `"`
@@ -479,7 +480,7 @@ func TestInventoryRefusals(t *testing.T) {
 // starts pre-restore unaccounted.
 func TestInventoryInRecoveryMode(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	newEpoch(t, e.db)
 	mustExec(t, e.db, "UPDATE installation_state SET recovery_mode = true")
@@ -495,7 +496,7 @@ var etagShape = regexp.MustCompile(`^"1-[a-z2-7]{26}"$`)
 // which GET /drafts/{id} repeats.
 func TestCreateDraft(t *testing.T) {
 	e := newEnv(t, options{})
-	cl := e.createCluster(e.api, e.human("h-author"), "k-cluster-0123456789")
+	cl := e.createCluster(e.api, e.human("h-importer"), "k-cluster-0123456789")
 	body := `{"cluster":"` + cl + `","title":"registry mirror"}`
 	wantProblem(t, e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: e.human("h-viewer"), key: key, body: body}),
 		http.StatusForbidden, "forbidden")
@@ -527,7 +528,7 @@ func TestCreateDraft(t *testing.T) {
 func TestDraftReadsLockTheDraft(t *testing.T) {
 	for _, control := range []bool{false, true} {
 		e := newEnv(t, options{})
-		author, viewer := e.human("h-author"), e.human("h-viewer")
+		author, viewer := e.human("h-importer"), e.human("h-viewer")
 		cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 		d := decode[draftBody](t, e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: author, key: key,
 			body: `{"cluster":"` + cl + `","title":"import"}`}), http.StatusCreated)
@@ -606,7 +607,7 @@ func TestDraftReadsLockTheDraft(t *testing.T) {
 // item that is not there, or an identifier of another entity, is 404.
 func TestInventoryReads(t *testing.T) {
 	e := newEnv(t, options{})
-	author, viewer := e.human("h-author"), e.human("h-viewer")
+	author, viewer := e.human("h-importer"), e.human("h-viewer")
 	var clusters []string
 	for _, k := range []string{"k-cluster-a-012345678", "k-cluster-b-012345678", "k-cluster-c-012345678"} {
 		clusters = append(clusters, e.createCluster(e.api, author, k))
@@ -672,12 +673,12 @@ func TestInventoryReads(t *testing.T) {
 // so the test inserts the ingest operation POST /ingestions will create.
 func TestGetOperation(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	d := decode[draftBody](t, e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: author, key: key,
 		body: `{"cluster":"` + cl + `","title":"import"}`}), http.StatusCreated)
 	var human string
-	if err := e.db.QueryRow("SELECT id FROM principal WHERE sub = 'h-author'").Scan(&human); err != nil {
+	if err := e.db.QueryRow("SELECT id FROM principal WHERE sub = 'h-importer'").Scan(&human); err != nil {
 		t.Fatal(err)
 	}
 	m := decode[machineBody](t, e.do(e.api, machineCall(author, "k-machine-0123456789", cl, uuidA)), http.StatusCreated)

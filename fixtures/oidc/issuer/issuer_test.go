@@ -272,7 +272,7 @@ func TestExampleConfigMapsEveryGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := c.Auth.Roles
-	mapped := slices.Concat(r.Viewer, r.Author, r.Publisher, r.Approver, r.RecoveryAdmin)
+	mapped := slices.Concat(r.Viewer, r.Author, r.Publisher, r.Warden, r.Admin)
 	for human, groups := range Humans {
 		for _, g := range groups {
 			if !slices.Contains(mapped, g) {

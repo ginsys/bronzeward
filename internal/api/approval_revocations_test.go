@@ -18,8 +18,8 @@ func (p *planEnv) revokeApproval(token, k, approval, body string) *httptest.Resp
 	return p.do(p.api, call{method: "POST", path: prefix + "/approvals/" + approval + "/revocations", token: token, key: k, body: body})
 }
 
-// T5b (persistence-api.md §5, §9.2; execution-recovery.md §2): a recovery admin's revocation of
-// the approval authorizing an approved plan is one approval-revocation entry on the plan's
+// T5b (persistence-api.md §5, §9.2; execution-recovery.md §2): an admin's revocation, recorded as
+// warden (§10.3.4), of the approval authorizing an approved plan is one approval-revocation entry on the plan's
 // machine's timeline, recorded with its reason under the current epoch; the plan reads revoked,
 // still naming the approval, at its next revision, and the act names the approval, the plan and
 // the machine. A replay answers the same revocation.
@@ -35,7 +35,7 @@ func TestApprovalRevocation(t *testing.T) {
 		t.Fatalf("Location %q, act %q", loc, b.Act)
 	}
 	recovery, ep := p.principalOf("h-recovery"), epoch(t, p.db)
-	want := approvalRevocationBody{Approval: apr.ID, Plan: plan.ID, Machine: p.machine, RevokedBy: recovery, Role: "recovery-admin",
+	want := approvalRevocationBody{Approval: apr.ID, Plan: plan.ID, Machine: p.machine, RevokedBy: recovery, Role: "warden",
 		Reason: "wrong release", Act: b.Act, Epoch: ep, At: b.At}
 	if !reflect.DeepEqual(b, want) {
 		t.Fatalf("revocation %+v, want %+v", b, want)
@@ -49,7 +49,7 @@ func TestApprovalRevocation(t *testing.T) {
 		FROM approval_revocation r JOIN approval a ON a.id = r.approval
 			JOIN machine_event e ON e.machine = r.machine AND e.revision = r.revision AND e.kind = 'approval-revocation'
 			JOIN plan_state s ON s.plan = r.plan
-		WHERE r.approval = $1 AND r.plan = $2 AND r.machine = $3 AND r.revoked_by = $4 AND r.role = 'recovery-admin'
+		WHERE r.approval = $1 AND r.plan = $2 AND r.machine = $3 AND r.revoked_by = $4 AND r.role = 'warden'
 			AND r.reason = 'wrong release' AND r.act = $5 AND r.epoch = $6 AND r.at = $7 AND e.epoch = $6
 			AND s.state = 'revoked' AND s.reason = 'approval-revoked' AND s.approval = $1 AND s.revision = 3`,
 		apr.ID, plan.ID, p.machine, recovery, b.Act, ep, b.At).Scan(&rev, &approved, &entryAt, &entry, &updated); err != nil {
@@ -62,13 +62,13 @@ func TestApprovalRevocation(t *testing.T) {
 	if err := json.Unmarshal([]byte(entry), &got); err != nil {
 		t.Fatal(err)
 	}
-	wantEntry := map[string]any{"approval": apr.ID, "plan": plan.ID, "principal": recovery, "role": "recovery-admin",
+	wantEntry := map[string]any{"approval": apr.ID, "plan": plan.ID, "principal": recovery, "role": "warden",
 		"reason": "wrong release"}
 	if !reflect.DeepEqual(got, wantEntry) {
 		t.Fatalf("timeline entry %v, want %v", got, wantEntry)
 	}
 	if n := count(t, p.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'approval.revoke' AND principal = $2
-		AND role = 'recovery-admin' AND subjects = ARRAY[$3, $4, $5]`, b.Act, recovery, apr.ID, plan.ID, p.machine); n != 1 {
+		AND role = 'warden' AND subjects = ARRAY[$3, $4, $5]`, b.Act, recovery, apr.ID, plan.ID, p.machine); n != 1 {
 		t.Fatalf("%d revocation acts", n)
 	}
 	read := decode[planBody](t, p.do(p.api, call{method: "GET", path: prefix + "/plans/" + plan.ID, token: p.human("h-viewer")}),
@@ -105,7 +105,7 @@ func (p *planEnv) wantReason(t *testing.T, plan, reason string) {
 }
 
 // T5b's refusals (§9.4): an approval that does not exist; a reason missing, blank or longer than
-// 1024 bytes; a role other than approver or recovery admin; a second revocation of one approval.
+// 1024 bytes; a role below warden, or automation; a second revocation of one approval.
 // None writes anything.
 func TestApprovalRevocationRefusals(t *testing.T) {
 	t.Parallel()

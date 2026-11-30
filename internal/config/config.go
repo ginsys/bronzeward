@@ -258,11 +258,15 @@ func (p *PlanDefaults) validate(maxTransport time.Duration) error {
 
 // Roles lists, per role, the groups that grant it (design §13.7 item 2).
 type Roles struct {
-	Viewer        []string `yaml:"viewer"`
-	Author        []string `yaml:"author"`
-	Publisher     []string `yaml:"publisher"`
-	Approver      []string `yaml:"approver"`
-	RecoveryAdmin []string `yaml:"recovery-admin"`
+	Viewer    []string `yaml:"viewer"`
+	Author    []string `yaml:"author"`
+	Publisher []string `yaml:"publisher"`
+	Warden    []string `yaml:"warden"`
+	Admin     []string `yaml:"admin"`
+	// The names the ladder replaced (persistence-api.md §10.3.4, choice §17.62), held only so
+	// that validate refuses them by naming the replacement: nothing reads them as a role.
+	Approver      yaml.Node `yaml:"approver"`
+	RecoveryAdmin yaml.Node `yaml:"recovery-admin"`
 }
 
 // DeniedSubject names a human by issuer and subject, or a service identity by its idn identifier
@@ -390,6 +394,12 @@ func (p *Provider) validate() error {
 }
 
 func (a *Auth) validate() error {
+	if a.Roles.Approver.Kind != 0 {
+		return errors.New("config: auth.roles.approver is no longer a role: use auth.roles.warden")
+	}
+	if a.Roles.RecoveryAdmin.Kind != 0 {
+		return errors.New("config: auth.roles.recovery-admin is no longer a role: use auth.roles.admin, which also approves")
+	}
 	o := &a.OIDC
 	if o.Issuer == "" {
 		return errors.New("config: auth.oidc.issuer is required")

@@ -167,7 +167,7 @@ func TestRecoveryScopeMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		b := decode[scopeMarkBody](t, me.mark(ctl, m2, c.name), http.StatusCreated)
-		if b.Machine != m2 || b.From != from || b.State != c.state || b.MarkedBy != human || b.Role != "recovery-admin" ||
+		if b.Machine != m2 || b.From != from || b.State != c.state || b.MarkedBy != human || b.Role != "admin" ||
 			b.Epoch != epoch(t, ae.db) || len(b.Missing) != len(c.missing) {
 			t.Fatalf("%s: answered %+v; want %s missing %v", c.name, b, c.state, c.missing)
 		}
@@ -185,7 +185,7 @@ func TestRecoveryScopeMark(t *testing.T) {
 			m2, c.state, b.Revision, b.Observation, from, b.Act, len(c.missing), accounted); n != 1 {
 			t.Fatalf("%s: no scope state entry, last, on the mark's restoration observation", c.name)
 		}
-		if n := count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'recovery.mark' AND role = 'recovery-admin'
+		if n := count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'recovery.mark' AND role = 'admin'
 				AND subjects = ARRAY[$2]`, b.Act, m2); n != 1 {
 			t.Fatalf("%s: no act of the mark", c.name)
 		}

@@ -9,8 +9,8 @@ import (
 
 // Execution and recovery §3.4, §4.1, §5.1, §5.2: what follows a recorded attempt is a response, an
 // accounting, a classification or an ownership transition, each one entry on the machine's timeline
-// that names its operation, and an accounting rests either on a response from the target or on a
-// recovery-admin's decision with its facts.
+// that names its operation, and an accounting rests either on a response from the target or on an
+// admin's decision with its facts.
 func TestOutcomeRecords(t *testing.T) {
 	db, _ := installed(t)
 	a := attemptRows(t, db)
@@ -56,17 +56,17 @@ func TestOutcomeRecords(t *testing.T) {
 
 	actID := id.New(id.Act)
 	decision := newRecord("attempt_accounting", "attempt", att, "machine", a.machine, "basis", "decision",
-		"response_from_target", nil, "decided_by", a.human, "role", "recovery-admin", "act", actID,
+		"response_from_target", nil, "decided_by", a.human, "role", "admin", "act", actID,
 		"start_observation", a.obs, "end_observation", a.obs, "facts", `{"floor": "30s"}`, "epoch", a.epoch,
 		"at", time.Now(), "revision", 8)
 	refused(t, db, "decision accounting citing a response", "23514/attempt_accounting_basis",
-		entry(8), decision.with("response_from_target", true).stmt(), a.act(actID, a.human, "recovery-admin"))
-	refused(t, db, "decision accounting by a role other than recovery-admin", "23514",
-		entry(8), decision.with("role", "approver").stmt(), a.act(actID, a.human, "approver"))
+		entry(8), decision.with("response_from_target", true).stmt(), a.act(actID, a.human, "admin"))
+	refused(t, db, "decision accounting by a role other than admin", "23514",
+		entry(8), decision.with("role", "warden").stmt(), a.act(actID, a.human, "warden"))
 	refused(t, db, "decision accounting citing no act", "23503", entry(8), decision.stmt())
-	accepted(t, db, "decision accounting", entry(8), decision.stmt(), a.act(actID, a.human, "recovery-admin"))
+	accepted(t, db, "decision accounting", entry(8), decision.stmt(), a.act(actID, a.human, "admin"))
 	// A decision stays the one account of its attempt.
-	commitRows(t, db, entry(8), decision.stmt(), a.act(actID, a.human, "recovery-admin"))
+	commitRows(t, db, entry(8), decision.stmt(), a.act(actID, a.human, "admin"))
 	refused(t, db, "second accounting of the attempt", "23505", entry(9), decision.with("revision", 9, "act", id.New(id.Act)).stmt())
 
 	// A classification names its operation; every outcome but a rejection rests on an observation

@@ -163,8 +163,8 @@ func (p *publishEnv) otherCluster() *publishEnv {
 	p.t.Helper()
 	e := p.env
 	d := &draftEnv{env: e, seed: p.seed}
-	d.cluster = e.createCluster(e.api, e.human("h-author"), "k-cluster-other-0123456")
-	rec := e.do(e.api, call{method: "POST", path: prefix + "/machines", token: e.human("h-author"), key: "k-machine-other-0123456",
+	d.cluster = e.createCluster(e.api, e.human("h-importer"), "k-cluster-other-0123456")
+	rec := e.do(e.api, call{method: "POST", path: prefix + "/machines", token: e.human("h-importer"), key: "k-machine-other-0123456",
 		body: `{"cluster":"` + d.cluster + `","smbiosUuid":"2d7c8e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f","serial":"SN-2",` +
 			`"platform":"container","talosEndpoint":"10.55.0.4"}`})
 	d.machine = decode[machineBody](p.t, rec, http.StatusCreated).ID

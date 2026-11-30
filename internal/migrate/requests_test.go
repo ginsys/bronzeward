@@ -19,7 +19,7 @@ func TestRequestConstraints(t *testing.T) {
 	mustExec(t, db, `INSERT INTO principal (id, kind, name, responsible, created_at) VALUES ($1, 'service', 'ci', $2, now())`, service, human)
 	act := id.New(id.Act)
 	mustExec(t, db, `INSERT INTO act (id, principal, principal_kind, via, role, action, subjects, idempotency_key, request_id, epoch, at)
-		SELECT $1, $2, 'human', 'api', 'recovery-admin', 'identity.revoke', '{}', 'k0123456789abcdef', $3, epoch, now()
+		SELECT $1, $2, 'human', 'api', 'admin', 'identity.revoke', '{}', 'k0123456789abcdef', $3, epoch, now()
 		FROM installation_state`, act, human, id.New(id.Request))
 
 	const key = "k0123456789abcdef"
@@ -29,7 +29,7 @@ func TestRequestConstraints(t *testing.T) {
 	mustExec(t, db, insertRecord, human, key, fp, id.New(id.Request), 201)
 	insertRevocation := `INSERT INTO identity_revocation (identity, revoked_by, role, reason, act, epoch, at)
 		SELECT $1, $2, $3, $4, $5, epoch, now() FROM installation_state`
-	mustExec(t, db, insertRevocation, service, human, "recovery-admin", "left", act)
+	mustExec(t, db, insertRevocation, service, human, "admin", "left", act)
 
 	for _, c := range []struct {
 		name, q string
@@ -42,12 +42,12 @@ func TestRequestConstraints(t *testing.T) {
 		{"status 99", insertRecord, []any{human, "k0123456789abcdeX", fp, id.New(id.Request), 99}, "23514"},
 		{"second record for a key", insertRecord, []any{human, key, fp, id.New(id.Request), 201}, "23505"},
 		{"record of no principal", insertRecord, []any{id.New(id.Principal), key, fp, id.New(id.Request), 201}, "23503"},
-		{"revocation by a service", insertRevocation, []any{other, service, "recovery-admin", "x", id.New(id.Act)}, "23503"},
-		{"revocation under approver", insertRevocation, []any{other, human, "approver", "x", id.New(id.Act)}, "23514"},
-		{"blank reason", insertRevocation, []any{other, human, "recovery-admin", "  ", id.New(id.Act)}, "23514"},
-		{"revocation citing no act", insertRevocation, []any{other, human, "recovery-admin", "x", id.New(id.Act)}, "23503"},
-		{"second revocation of an identity", insertRevocation, []any{service, human, "recovery-admin", "x", id.New(id.Act)}, "23505"},
-		{"two revocations citing one act", insertRevocation, []any{other, human, "recovery-admin", "x", act}, "23505"},
+		{"revocation by a service", insertRevocation, []any{other, service, "admin", "x", id.New(id.Act)}, "23503"},
+		{"revocation under warden", insertRevocation, []any{other, human, "warden", "x", id.New(id.Act)}, "23514"},
+		{"blank reason", insertRevocation, []any{other, human, "admin", "  ", id.New(id.Act)}, "23514"},
+		{"revocation citing no act", insertRevocation, []any{other, human, "admin", "x", id.New(id.Act)}, "23503"},
+		{"second revocation of an identity", insertRevocation, []any{service, human, "admin", "x", id.New(id.Act)}, "23505"},
+		{"two revocations citing one act", insertRevocation, []any{other, human, "admin", "x", act}, "23505"},
 	} {
 		if _, err := db.Exec(c.q, c.args...); sqlState(err) != c.want {
 			t.Errorf("%s: %v; want SQLSTATE %s", c.name, err, c.want)

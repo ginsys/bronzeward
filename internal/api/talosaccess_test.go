@@ -102,7 +102,7 @@ func newTalosAccessEnv(t *testing.T, withPresence bool) *talosAccessEnv {
 		d.presence = stub
 	}
 	e := newEnvWith(t, d, options{})
-	f := &talosAccessEnv{env: e, stub: stub, author: e.human("h-author")}
+	f := &talosAccessEnv{env: e, stub: stub, author: e.human("h-importer")}
 	f.cluster = e.createCluster(e.api, f.author, "k-ta-cluster-0123456789")
 	return f
 }
@@ -311,22 +311,23 @@ func TestTalosAccessUnknownCluster(t *testing.T) {
 	wantHeld(t, f.get(f.author, f.cluster), 1, taCreated) // the control: a real cluster is read
 }
 
-// §3.3 Presence: the read is for an author: a human, or a service that also holds a key right
-// (TestTalosAccessKeyRights). A viewer and a service token that holds the author role and no key
-// right are 403, each with its control, and the provider is not asked for either. The read takes
-// no query and records no act.
+// §3.3 Presence, §10.3.4: the read is for a warden human, or an author service that also holds a
+// key right (TestTalosAccessKeyRights). A viewer, an author, a publisher and a service token that
+// holds no key right are 403, each with its control, and the provider is not asked for any. The
+// read takes no query and records no act.
 func TestTalosAccessRefusals(t *testing.T) {
 	f := newTalosAccessEnv(t, true)
 	f.stub.set(taMeta(1, 0, map[string]any{"1": taVersion(taCreated, "", false)}))
 	acts := f.acts(t)
 	wantProblem(t, f.get(f.human("h-viewer"), f.cluster), http.StatusForbidden, "forbidden")
+	wantProblem(t, f.get(f.human("h-author"), f.cluster), http.StatusForbidden, "forbidden")
 	wantProblem(t, f.get(f.human("h-publisher"), f.cluster), http.StatusForbidden, "forbidden")
 	wantProblem(t, f.get(f.robot, f.cluster), http.StatusForbidden, "forbidden")
 	wantProblem(t, f.get("", f.cluster), http.StatusUnauthorized, "unauthenticated")
 	if got := f.stub.asked(); len(got) != 0 {
 		t.Fatalf("the provider was asked for %q on behalf of a refused caller", got)
 	}
-	wantHeld(t, f.get(f.author, f.cluster), 1, taCreated) // the control: an author human is served
+	wantHeld(t, f.get(f.author, f.cluster), 1, taCreated) // the control: a warden human is served
 	wantHeld(t, f.get(f.human("h-all"), f.cluster), 1, taCreated)
 	wantProblem(t, f.do(f.api, call{method: "GET", path: prefix + "/clusters/" + f.cluster + "/talos-access?x=1", token: f.author}),
 		http.StatusBadRequest, "invalid-request")

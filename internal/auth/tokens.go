@@ -460,7 +460,7 @@ func checkGrant(roles []Role, expiry time.Duration) error {
 	for _, r := range roles {
 		switch r {
 		case Viewer, Author, Publisher:
-		case Approver, RecoveryAdmin:
+		case Warden, Admin:
 			return fmt.Errorf("token: automation never holds %s", r)
 		default:
 			return fmt.Errorf("token: unknown role %q", r)

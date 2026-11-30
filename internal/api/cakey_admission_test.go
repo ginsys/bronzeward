@@ -64,7 +64,7 @@ func TestFragmentPutCannotDeclareTheCAKey(t *testing.T) {
 // Guard: an ingestion takes no declared reference, and neither do a profile or an assignment.
 func TestRequestsTakeNoCAKeyDeclaration(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	wantProblem(t, ie.do(ie.api, ingestCall(author, "k-ca-key-declared-0001", ie.etag,
 		ie.body(map[string]any{"declarations": caKeyDeclaration(), "document": taggedNodeConfig}))),
 		http.StatusBadRequest, "invalid-request")

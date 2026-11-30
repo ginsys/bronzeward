@@ -14,7 +14,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
-// Recovery-mode entry (persistence-api.md §12.2, T9; execution-recovery.md §7.2): a recovery-admin's
+// Recovery-mode entry (persistence-api.md §12.2, T9; execution-recovery.md §7.2): an admin's
 // act, served only by a process started with the recovery-start flag, at most once per start. Its
 // transaction takes the key lock, the installation state FOR UPDATE (the route is exclusive, so every
 // request holding it FOR SHARE has committed and none starts before this one does), every machine
@@ -22,7 +22,7 @@ import (
 // apply-config operation FOR UPDATE in id order. The writes run once the act-order lock is held.
 
 func recoveryEntry() *route {
-	return &route{method: http.MethodPost, pattern: entryPattern, roles: []auth.Role{auth.RecoveryAdmin}, humanOnly: true,
+	return &route{method: http.MethodPost, pattern: entryPattern, roles: []auth.Role{auth.Admin}, humanOnly: true,
 		exclusive: true, action: "recovery.enter", input: func() input { return &entryRequest{} }, effect: enterRecovery}
 }
 

@@ -53,7 +53,10 @@ func TestTokenCommand(t *testing.T) {
 		t.Fatalf("revoke: %q, %v", errb.String(), err)
 	}
 	for name, args := range map[string][]string{
-		"approver role":    {"issue", "-config", cfg, "-name", "x", "-roles", "approver", "-responsible", "h-all", "-operator", "h-operator"},
+		"warden role":      {"issue", "-config", cfg, "-name", "x", "-roles", "warden", "-responsible", "h-all", "-operator", "h-operator"},
+		"admin role":       {"issue", "-config", cfg, "-name", "x", "-roles", "admin", "-responsible", "h-all", "-operator", "h-operator"},
+		"the old approver": {"issue", "-config", cfg, "-name", "x", "-roles", "approver", "-responsible", "h-all", "-operator", "h-operator"},
+		"old recovery":     {"issue", "-config", cfg, "-name", "x", "-roles", "recovery-admin", "-responsible", "h-all", "-operator", "h-operator"},
 		"missing operator": {"issue", "-config", cfg, "-name", "x", "-roles", "author", "-responsible", "h-all"},
 		"flag of another":  {"revoke", "-config", cfg, "-identity", idn, "-operator", "h-operator", "-name", "x"},
 		"unknown command":  {"grant", "-config", cfg},

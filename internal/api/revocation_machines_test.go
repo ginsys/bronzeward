@@ -33,7 +33,7 @@ func (p *planEnv) wantIdentityEntries(t *testing.T, machine, identity, revoker s
 		WHERE v.machine = $1 AND v.kind = 'identity-revocation' AND v.at = r.at AND v.epoch = r.epoch
 		AND v.revision = (SELECT revision_counter FROM machine WHERE id = $1)
 		AND v.entry = jsonb_build_object('identity', $2::text, 'plans', $3::jsonb, 'principal', $4::text,
-			'role', 'recovery-admin', 'reason', 'left')`, machine, identity, string(named), revoker); n != 1 {
+			'role', 'admin', 'reason', 'left')`, machine, identity, string(named), revoker); n != 1 {
 		var got string
 		_ = p.db.QueryRow(`SELECT entry::text FROM machine_event WHERE machine = $1 AND kind = 'identity-revocation'`, machine).Scan(&got)
 		t.Fatalf("identity revocation entry on %s is %s, want plans %s by %s", machine, got, named, revoker)
@@ -48,7 +48,7 @@ func (p *planEnv) wantIdentityEntries(t *testing.T, machine, identity, revoker s
 func TestIdentityRevocationMachineEntries(t *testing.T) {
 	t.Parallel()
 	p := newPlanEnv(t)
-	other := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-author"), "k-machine-other-012345", p.cluster,
+	other := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-importer"), "k-machine-other-012345", p.cluster,
 		"0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5c")), http.StatusCreated).ID
 	approver, all := p.human("h-approver"), p.human("h-all")
 	plan := func(k, extra string) planBody {
@@ -115,7 +115,7 @@ func TestIdentityRevocationHoldsInventory(t *testing.T) {
 			if _, err := hold.Exec(`SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, p.machine); err != nil {
 				t.Fatal(err)
 			}
-			recovery, author := p.human("h-recovery"), p.human("h-author")
+			recovery, author := p.human("h-recovery"), p.human("h-importer")
 			revokedID := p.principalOf("h-approver")
 			revoked := make(chan *httptest.ResponseRecorder, 1)
 			go func() {

@@ -21,7 +21,7 @@ func TestNestedMemberRefusals(t *testing.T) {
 	ie := setupIngestEnv(t)
 	var entered atomic.Int32
 	r := recoveryStart(t, ie.env, &entered)
-	author, recovery := ie.human("h-author"), ie.human("h-recovery")
+	author, recovery := ie.human("h-importer"), ie.human("h-recovery")
 	doc := `"document":"machine:\n  nodeLabels:\n    tier: a\n"`
 	frag := prefix + "/drafts/" + ie.draft + "/fragments/base"
 	fragment := func(decl string) string {

@@ -38,7 +38,7 @@ func (ie *ingestEnv) pausedForContinue(t *testing.T) (string, job, pausedRow) {
 func (ie *ingestEnv) continueReview(t *testing.T, k, claim, op string, gen int64) job {
 	t.Helper()
 	before := len(ie.runs())
-	rec := ie.do(ie.api, continueCall(ie.human("h-author"), k, claim))
+	rec := ie.do(ie.api, continueCall(ie.human("h-importer"), k, claim))
 	b := decode[map[string]any](t, rec, http.StatusAccepted)
 	if want := (map[string]any{"operation": op, "ingestion": claim}); fmt.Sprint(b) != fmt.Sprint(want) ||
 		rec.Header().Get("Location") != prefix+"/operations/"+op {
@@ -104,7 +104,7 @@ func TestContinuationRunsDraftTransaction(t *testing.T) {
 // changes. Control: the same claim, paused and unexpired, is taken.
 func TestContinuationRefusals(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	op, j, first := ie.pausedForContinue(t)
 	unchanged := func(label string) {
 		t.Helper()
@@ -143,7 +143,7 @@ func TestContinuationEarlierEpoch(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	op, j, first := ie.pausedForContinue(t)
 	newEpoch(t, ie.db)
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	wantProblem(t, ie.do(ie.api, continueCall(author, "k-continue-supersede", j.claim.ID)), http.StatusServiceUnavailable, "epoch-superseded")
 	d := ie.d
 	d.owner = staging.Owner{ID: "c/3/" + rand.Text(), Epoch: epoch(t, ie.db)}
@@ -336,7 +336,7 @@ func TestContinuationActOrderWait(t *testing.T) {
 		d := ie.d
 		d.timers.Lease = time.Second
 		b := ie.buildWith(d, options{onRunner: func(job) {}})
-		c := continueCall(ie.human("h-author"), "k-continue-order-01", j.claim.ID)
+		c := continueCall(ie.human("h-importer"), "k-continue-order-01", j.claim.ID)
 		lock := holdActOrder(t, ie.db)
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() { done <- ie.do(b, c) }()
@@ -357,7 +357,7 @@ func TestContinuationActOrderWait(t *testing.T) {
 		mustExec(t, ie.db, `UPDATE staging_claim SET expires_at = clock_timestamp() + interval '1 second' WHERE id = $1`, j.claim.ID)
 		started := make(chan job, 1)
 		b := ie.buildWith(ie.d, options{onRunner: func(j job) { started <- j }})
-		c := continueCall(ie.human("h-author"), "k-continue-expiry-0", j.claim.ID)
+		c := continueCall(ie.human("h-importer"), "k-continue-expiry-0", j.claim.ID)
 		lock := holdActOrder(t, ie.db)
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() { done <- ie.do(b, c) }()

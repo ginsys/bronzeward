@@ -34,12 +34,12 @@ func getAsync(e *env, path, token string) <-chan *httptest.ResponseRecorder {
 // it answers while another transaction holds the operation's row, and shows the row as committed.
 func TestGetIngestOperationAnswersWhileRowHeld(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	d := decode[draftBody](t, e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: author, key: key,
 		body: `{"cluster":"` + cl + `","title":"import"}`}), http.StatusCreated)
 	var human string
-	if err := e.db.QueryRow("SELECT id FROM principal WHERE sub = 'h-author'").Scan(&human); err != nil {
+	if err := e.db.QueryRow("SELECT id FROM principal WHERE sub = 'h-importer'").Scan(&human); err != nil {
 		t.Fatal(err)
 	}
 	m := decode[machineBody](t, e.do(e.api, machineCall(author, "k-machine-0123456789", cl, uuidA)), http.StatusCreated)

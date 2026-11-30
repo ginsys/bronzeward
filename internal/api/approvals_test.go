@@ -111,7 +111,7 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-// T5a (persistence-api.md §5, §9.2): a human approver's approval of a proposed plan is one approval
+// T5a (persistence-api.md §5, §9.2): a human warden's approval of a proposed plan is one approval
 // entry on the plan's machine's timeline, recorded under the current epoch with its self-approval
 // mark; the plan reads approved, naming it, at its next revision, and the act names the approval,
 // the plan and the machine. A replay answers the same approval.
@@ -126,7 +126,7 @@ func TestApproval(t *testing.T) {
 		t.Fatalf("Location %q, id %q", loc, b.ID)
 	}
 	approver, ep := p.principalOf("h-approver"), epoch(t, p.db)
-	want := approvalBody{ID: b.ID, Plan: plan.ID, Approver: &approvalBy{Principal: approver, Role: "approver"}, Epoch: ep,
+	want := approvalBody{ID: b.ID, Plan: plan.ID, Approver: &approvalBy{Principal: approver, Role: "warden"}, Epoch: ep,
 		SelfApproval: selfApproval{Marked: false, Reasons: []string{}}}
 	if !reflect.DeepEqual(b, want) {
 		t.Fatalf("approval %+v, want %+v", b, want)
@@ -139,7 +139,7 @@ func TestApproval(t *testing.T) {
 	if err := p.db.QueryRow(`SELECT a.at, a.revision, a.act, e.at, e.entry::text, s.updated_at
 		FROM approval a JOIN machine_event e ON e.machine = a.machine AND e.revision = a.revision AND e.kind = 'approval'
 			JOIN plan_state s ON s.plan = a.plan
-		WHERE a.id = $1 AND a.plan = $2 AND a.machine = $3 AND a.approver = $4 AND a.role = 'approver' AND a.epoch = $5
+		WHERE a.id = $1 AND a.plan = $2 AND a.machine = $3 AND a.approver = $4 AND a.role = 'warden' AND a.epoch = $5
 			AND a.self_approval = '{}' AND e.epoch = $5`, b.ID, plan.ID, p.machine, approver, ep).Scan(&at, &rev, &act, &entryAt,
 		&entry, &updated); err != nil {
 		t.Fatal(err)
@@ -151,12 +151,12 @@ func TestApproval(t *testing.T) {
 	if err := json.Unmarshal([]byte(entry), &got); err != nil {
 		t.Fatal(err)
 	}
-	wantEntry := map[string]any{"plan": plan.ID, "approval": b.ID, "principal": approver, "role": "approver",
+	wantEntry := map[string]any{"plan": plan.ID, "approval": b.ID, "principal": approver, "role": "warden",
 		"selfApproval": map[string]any{"marked": false, "reasons": []any{}}, "unseenOverwrite": false}
 	if !reflect.DeepEqual(got, wantEntry) {
 		t.Fatalf("timeline entry %v, want %v", got, wantEntry)
 	}
-	if n := count(t, p.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'plan.approve' AND principal = $2 AND role = 'approver'
+	if n := count(t, p.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'plan.approve' AND principal = $2 AND role = 'warden'
 		AND subjects = ARRAY[$3, $4, $5]`, act, approver, b.ID, plan.ID, p.machine); n != 1 {
 		t.Fatalf("%d approval acts", n)
 	}

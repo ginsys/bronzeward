@@ -28,9 +28,12 @@ import (
 )
 
 // Humans maps each synthetic human, who is also the token's sub, to its groups. The groups are
-// examples/bronzeward.yaml's.
+// examples/bronzeward.yaml's. h-importer and h-approver are both wardens: h-importer imports,
+// records inventory and supplies keys, so that what it authored never marks h-approver's approval
+// of it as a self-approval.
 var Humans = map[string][]string{
 	"h-author":    {"bw-authors"},
+	"h-importer":  {"bw-approvers"},
 	"h-publisher": {"bw-publishers"},
 	"h-approver":  {"bw-approvers"},
 	"h-recovery":  {"bw-recovery"},

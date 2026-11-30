@@ -566,7 +566,7 @@ func TestPlanCreationRefusals(t *testing.T) {
 			body := c.body
 			switch c.setup {
 			case "uncovered":
-				rec := p.do(p.api, machineCall(p.human("h-author"), "k-machine-unc-012345", p.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-00000000fe01"))
+				rec := p.do(p.api, machineCall(p.human("h-importer"), "k-machine-unc-012345", p.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-00000000fe01"))
 				body = applyBody(p.target.rel, decode[machineBody](t, rec, http.StatusCreated).ID, "")
 			case "desire-other":
 				mustExec(t, p.db, `UPDATE machine_state SET desired = $2 WHERE machine = $1`, other, p.target.rel)
@@ -873,10 +873,10 @@ func (p *planEnv) approveAs(t *testing.T, plan, approver string) {
 		{`INSERT INTO machine_event (machine, revision, epoch, kind, entry, at)
 			SELECT $1, $2, epoch, 'approval', '{}', now() FROM installation_state`, []any{p.machine, rev}},
 		{`INSERT INTO act (id, principal, principal_kind, via, role, action, subjects, request_id, epoch, at)
-			SELECT $1, $2, 'human', 'api', 'approver', 'plan', ARRAY[$3], $4, epoch, now() FROM installation_state`,
+			SELECT $1, $2, 'human', 'api', 'warden', 'plan', ARRAY[$3], $4, epoch, now() FROM installation_state`,
 			[]any{act, approver, plan, id.New(id.Request)}},
 		{`INSERT INTO approval (id, plan, machine, approver, role, epoch, self_approval, act, at, revision)
-			SELECT $1, $2, $3, $4, 'approver', epoch, '{}', $5, now(), $6 FROM installation_state`,
+			SELECT $1, $2, $3, $4, 'warden', epoch, '{}', $5, now(), $6 FROM installation_state`,
 			[]any{apr, plan, p.machine, approver, act, rev}},
 		{`UPDATE plan_state SET state = 'approved', approval = $2, revision = revision + 1 WHERE plan = $1`, []any{plan, apr}},
 	} {

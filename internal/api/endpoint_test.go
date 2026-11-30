@@ -36,12 +36,12 @@ func endpointRows(t *testing.T, e *env, machine string) (events, changes, acts, 
 // the new endpoint. A replay answers the same change and writes nothing more.
 func TestTalosEndpointReplacement(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	m := e.endpointMachine(author)
 	rec := e.do(e.api, replaceEndpoint(author, "k-replace-1-0123456789", m, `{"talosEndpoint":"[FD00::4]"}`))
 	b := decode[endpointChangeBody](t, rec, http.StatusCreated)
 	if b.Machine != m || b.Revision != 1 || b.PreviousEndpoint != "10.55.0.3:50000" || b.TalosEndpoint != "[fd00::4]:50000" ||
-		b.Role != "author" || id.MustHave(b.ChangedBy, id.Principal) != nil || id.MustHave(b.Act, id.Act) != nil ||
+		b.Role != "warden" || id.MustHave(b.ChangedBy, id.Principal) != nil || id.MustHave(b.Act, id.Act) != nil ||
 		b.Epoch != epoch(t, e.db) || b.At.IsZero() || rec.Header().Get("Location") != prefix+"/machines/"+m {
 		t.Fatalf("change %+v, Location %q", b, rec.Header().Get("Location"))
 	}
@@ -52,9 +52,9 @@ func TestTalosEndpointReplacement(t *testing.T) {
 	if n := count(t, e.db, `SELECT count(*) FROM machine_event v JOIN machine_endpoint_change c USING (machine, revision)
 		JOIN act a ON a.id = c.act
 		WHERE v.machine = $1 AND v.revision = 1 AND v.kind = 'endpoint-change' AND v.epoch = $2
-		AND v.entry = jsonb_build_object('previous', '10.55.0.3:50000', 'new', '[fd00::4]:50000', 'principal', $3::text, 'role', 'author')
+		AND v.entry = jsonb_build_object('previous', '10.55.0.3:50000', 'new', '[fd00::4]:50000', 'principal', $3::text, 'role', 'warden')
 		AND c.previous_endpoint = '10.55.0.3:50000' AND c.new_endpoint = '[fd00::4]:50000' AND c.act = $4
-		AND a.principal = $3 AND a.role = 'author' AND a.subjects = ARRAY[$1]`, m, b.Epoch, b.ChangedBy, b.Act); n != 1 {
+		AND a.principal = $3 AND a.role = 'warden' AND a.subjects = ARRAY[$1]`, m, b.Epoch, b.ChangedBy, b.Act); n != 1 {
 		t.Fatalf("%d matching entry, change and act", n)
 	}
 	replay := e.do(e.api, replaceEndpoint(author, "k-replace-1-0123456789", m, `{"talosEndpoint":"[FD00::4]"}`))
@@ -72,12 +72,12 @@ func TestTalosEndpointReplacement(t *testing.T) {
 	}
 }
 
-// §9.2, §10.3: the replacement is author, human only. A malformed endpoint is 400 invalid-request
+// §9.2, §10.3.4: the replacement is warden for a human. A malformed endpoint is 400 invalid-request
 // without the value, an unknown machine 404, the endpoint the machine already has 409; none
 // commits anything.
 func TestTalosEndpointRefusals(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	m := e.endpointMachine(author)
 	const marker = "zq-marker-7f3a"
 	for name, c := range map[string]struct {
@@ -86,6 +86,7 @@ func TestTalosEndpointRefusals(t *testing.T) {
 		code               string
 	}{
 		"viewer":             {e.human("h-viewer"), m, `{"talosEndpoint":"10.55.0.4"}`, 403, "forbidden"},
+		"author":             {e.human("h-author"), m, `{"talosEndpoint":"10.55.0.4"}`, 403, "forbidden"},
 		"automation":         {e.robot, m, `{"talosEndpoint":"10.55.0.4"}`, 403, "forbidden"},
 		"no endpoint":        {author, m, `{}`, 400, "invalid-request"},
 		"DNS endpoint":       {author, m, `{"talosEndpoint":"` + marker + `.test"}`, 400, "invalid-request"},
@@ -129,7 +130,7 @@ func TestTalosEndpointAtomic(t *testing.T) {
 			}
 			return nil
 		}})
-		author := e.human("h-author")
+		author := e.human("h-importer")
 		m := e.endpointMachine(author)
 		fail = failing
 		rec := e.do(e.api, replaceEndpoint(author, "k-atomic-0123456789", m, `{"talosEndpoint":"10.55.0.4"}`))
@@ -153,7 +154,7 @@ func TestTalosEndpointAtomic(t *testing.T) {
 // endpoint from before the first.
 func TestTalosEndpointConcurrent(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	m := e.endpointMachine(author)
 	hook, held, release := holdFirst()
 	t.Cleanup(release)
@@ -179,7 +180,7 @@ func TestTalosEndpointConcurrent(t *testing.T) {
 // the recovery epoch.
 func TestTalosEndpointInRecoveryMode(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	m := e.endpointMachine(author)
 	ep := newEpoch(t, e.db)
 	mustExec(t, e.db, "UPDATE installation_state SET recovery_mode = true")

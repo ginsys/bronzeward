@@ -316,25 +316,25 @@ func (e IdentityBodyKind) Valid() bool {
 
 // Defines values for IdentityBodyRoles.
 const (
-	IdentityBodyRolesApprover      IdentityBodyRoles = "approver"
-	IdentityBodyRolesAuthor        IdentityBodyRoles = "author"
-	IdentityBodyRolesPublisher     IdentityBodyRoles = "publisher"
-	IdentityBodyRolesRecoveryAdmin IdentityBodyRoles = "recovery-admin"
-	IdentityBodyRolesViewer        IdentityBodyRoles = "viewer"
+	IdentityBodyRolesAdmin     IdentityBodyRoles = "admin"
+	IdentityBodyRolesAuthor    IdentityBodyRoles = "author"
+	IdentityBodyRolesPublisher IdentityBodyRoles = "publisher"
+	IdentityBodyRolesViewer    IdentityBodyRoles = "viewer"
+	IdentityBodyRolesWarden    IdentityBodyRoles = "warden"
 )
 
 // Valid indicates whether the value is a known member of the IdentityBodyRoles enum.
 func (e IdentityBodyRoles) Valid() bool {
 	switch e {
-	case IdentityBodyRolesApprover:
+	case IdentityBodyRolesAdmin:
 		return true
 	case IdentityBodyRolesAuthor:
 		return true
 	case IdentityBodyRolesPublisher:
 		return true
-	case IdentityBodyRolesRecoveryAdmin:
-		return true
 	case IdentityBodyRolesViewer:
+		return true
+	case IdentityBodyRolesWarden:
 		return true
 	default:
 		return false
@@ -946,25 +946,25 @@ func (e RestoredBackupFamily) Valid() bool {
 
 // Defines values for Role.
 const (
-	RoleApprover      Role = "approver"
-	RoleAuthor        Role = "author"
-	RolePublisher     Role = "publisher"
-	RoleRecoveryAdmin Role = "recovery-admin"
-	RoleViewer        Role = "viewer"
+	RoleAdmin     Role = "admin"
+	RoleAuthor    Role = "author"
+	RolePublisher Role = "publisher"
+	RoleViewer    Role = "viewer"
+	RoleWarden    Role = "warden"
 )
 
 // Valid indicates whether the value is a known member of the Role enum.
 func (e Role) Valid() bool {
 	switch e {
-	case RoleApprover:
+	case RoleAdmin:
 		return true
 	case RoleAuthor:
 		return true
 	case RolePublisher:
 		return true
-	case RoleRecoveryAdmin:
-		return true
 	case RoleViewer:
+		return true
+	case RoleWarden:
 		return true
 	default:
 		return false
@@ -2155,7 +2155,7 @@ type IdentityBody struct {
 	// Principal The principal's identifier; null for a human with no row yet, which the read does not create.
 	Principal *string `json:"principal"`
 
-	// Roles The roles the credential maps to, in design §13.7's order; empty for none.
+	// Roles The credential's effective roles, those it maps to and every role below any of them, lowest first (persistence and API §10.3.4); empty for none.
 	Roles []IdentityBodyRoles `json:"roles"`
 
 	// Service The service identity's name; null for a human.

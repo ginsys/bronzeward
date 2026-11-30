@@ -11,7 +11,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/talos"
 )
 
-// post is a recovery-admin's request, h-recovery, to one of an operation's recovery routes on a.
+// post is an admin's request, h-recovery, to one of an operation's recovery routes on a.
 func (ae *attemptEnv) post(a *API, key, path, body string) *httptest.ResponseRecorder {
 	return ae.do(a, call{method: "POST", path: prefix + "/operations/" + ae.op + path, token: ae.human("h-recovery"),
 		key: "k-recovery-" + key + "-0123456789", body: body})
@@ -20,11 +20,11 @@ func (ae *attemptEnv) post(a *API, key, path, body string) *httptest.ResponseRec
 // actRow counts the act of an API request: its action, its role and the subjects it names.
 func (ae *attemptEnv) actRow(t *testing.T, act, action string, subjects ...string) int {
 	t.Helper()
-	return count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = $2 AND role = 'recovery-admin' AND via = 'api'
+	return count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = $2 AND role = 'admin' AND via = 'api'
 		AND principal = $3 AND subjects = $4`, act, action, ae.principalOf("h-recovery"), subjects)
 }
 
-// A recovery-admin's takeover request (execution-recovery.md §3.4, persistence-api.md §9.2): the
+// An admin's takeover request (execution-recovery.md §3.4, persistence-api.md §9.2): the
 // serving controller becomes the owner at the next generation and the operation is unresolved, with
 // one ownership transition entry that names the requester and the act. A generation that moved, or
 // an operation that ended, is refused and records nothing.
@@ -35,7 +35,7 @@ func TestTakeoverRequest(t *testing.T) {
 	rec := ae.post(next, "take-1", "/takeovers", `{"generation":1,"reason":"the controller was lost"}`)
 	b := decode[takeoverBody](t, rec, http.StatusCreated)
 	if b.Operation != ae.op || b.State != "unresolved" || b.Generation != 2 || b.RequestedBy != ae.principalOf("h-recovery") ||
-		b.Role != "recovery-admin" || b.Reason != "the controller was lost" {
+		b.Role != "admin" || b.Reason != "the controller was lost" {
 		t.Fatalf("answered %+v", b)
 	}
 	if state, gen, owner := ae.state(t); state != "unresolved" || gen != 2 || owner != next.d.owner.ID {
@@ -43,7 +43,7 @@ func TestTakeoverRequest(t *testing.T) {
 	}
 	if n := count(t, ae.db, `SELECT count(*) FROM machine_event WHERE machine = $1 AND revision = $2 AND kind = 'ownership-transition'
 			AND entry->>'operation' = $3 AND entry->>'to' = $4 AND (entry->>'generation')::bigint = 2
-			AND entry->>'requestedBy' = $5 AND entry->>'role' = 'recovery-admin' AND entry->>'act' = $6
+			AND entry->>'requestedBy' = $5 AND entry->>'role' = 'admin' AND entry->>'act' = $6
 			AND entry->>'reason' = 'the controller was lost'`,
 		ae.machine, b.Revision, ae.op, next.d.owner.ID, b.RequestedBy, b.Act); n != 1 {
 		t.Fatal("no ownership transition entry naming the request")
@@ -63,7 +63,7 @@ func TestTakeoverRequest(t *testing.T) {
 }
 
 // An accounting decision by request (execution-recovery.md §5.2): the attempt whose response was
-// lost is accounted by the recovery-admin once its executor is taken over, the floor elapsed and a
+// lost is accounted by the admin once its executor is taken over, the floor elapsed and a
 // recovery observation ended the settle. The route passes the facts, so an explained version change
 // is accepted and an unexplained one is a conflict; a second decision, another operation's attempt
 // and an observation of another machine's are refused.
@@ -99,13 +99,13 @@ func TestAccountingRequest(t *testing.T) {
 		t.Fatal("a refused cross-object request was accounted")
 	}
 	b := decode[accountingBody](t, ae.post(next, "acc-2", path, body(`{"explanation":"the abandoned apply landed"}`)), http.StatusCreated)
-	if b.Operation != ae.op || b.Attempt != att.Attempt || b.DecidedBy != ae.principalOf("h-recovery") || b.Role != "recovery-admin" ||
+	if b.Operation != ae.op || b.Attempt != att.Attempt || b.DecidedBy != ae.principalOf("h-recovery") || b.Role != "admin" ||
 		b.Start != start || b.End != end {
 		t.Fatalf("answered %+v", b)
 	}
 	if n := count(t, ae.db, `SELECT count(*) FROM attempt_accounting c JOIN machine_event e ON e.machine = c.machine
 			AND e.revision = c.revision AND e.kind = 'accounting'
-		WHERE c.attempt = $1 AND c.basis = 'decision' AND c.decided_by = $2 AND c.role = 'recovery-admin' AND c.act = $3
+		WHERE c.attempt = $1 AND c.basis = 'decision' AND c.decided_by = $2 AND c.role = 'admin' AND c.act = $3
 			AND c.revision = $4 AND c.facts->>'explanation' = 'the abandoned apply landed' AND c.facts->>'judgement' = 'true'
 			AND e.entry->>'decidedBy' = $2`, att.Attempt, b.DecidedBy, b.Act, b.Revision); n != 1 {
 		t.Fatal("no decision accounting by the requester")
@@ -172,7 +172,7 @@ func TestResolutionRequest(t *testing.T) {
 	}
 	b := decode[resolutionBody](t, ae.post(next, "res-3", "/resolutions", `{"to":"cancelled","reason":"the plan was withdrawn"}`),
 		http.StatusCreated)
-	if b.Operation != ae.op || b.State != "cancelled" || b.ResolvedBy != ae.principalOf("h-recovery") || b.Role != "recovery-admin" {
+	if b.Operation != ae.op || b.State != "cancelled" || b.ResolvedBy != ae.principalOf("h-recovery") || b.Role != "admin" {
 		t.Fatalf("answered %+v", b)
 	}
 	if state, gen, owner := ae.state(t); state != "cancelled" || gen != 2 || owner != next.d.owner.ID {
@@ -180,7 +180,7 @@ func TestResolutionRequest(t *testing.T) {
 	}
 	if n := count(t, ae.db, `SELECT count(*) FROM machine_event WHERE machine = $1 AND revision = $2 AND kind = 'operation-state'
 			AND entry->>'operation' = $3 AND entry->>'from' = 'unresolved' AND entry->>'to' = 'cancelled'
-			AND entry->>'cause' = 'resolution' AND entry->>'resolvedBy' = $4 AND entry->>'role' = 'recovery-admin'
+			AND entry->>'cause' = 'resolution' AND entry->>'resolvedBy' = $4 AND entry->>'role' = 'admin'
 			AND entry->>'reason' = 'the plan was withdrawn' AND entry->>'act' = $5`,
 		ae.machine, b.Revision, ae.op, b.ResolvedBy, b.Act); n != 1 {
 		t.Fatal("no operation state entry naming the resolution")

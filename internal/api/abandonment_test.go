@@ -71,10 +71,10 @@ func TestGetIngestionEffectiveState(t *testing.T) {
 // PA §9.2, T11, §8.2: an operator abandons a claim live as read: the claim is abandoned with no
 // payload and its running operation fails ingestion-abandoned with its terminal event, 200 with
 // the resource. A claim that has ended, stored or as read (compilation §3.5), refuses 409.
-// The route is for human authors only.
+// The route is for human wardens only.
 func TestAbandonmentRoute(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	op, j := ie.startJob(t, map[string]any{"staging": "encrypted"})
 	mustExec(t, ie.db, `UPDATE staging_claim SET payload = 'vault:v1:sealed', payload_digest = sha256('envelope') WHERE id = $1`, j.claim.ID)
 	wantProblem(t, ie.do(ie.api, abandonCall(ie.robot, "k-abandon-robot-0123", j.claim.ID)), http.StatusForbidden, "forbidden")
@@ -111,7 +111,7 @@ func TestAbandonmentRoute(t *testing.T) {
 // lapsed judges it once it holds the row: 409, and the claim is left for the sweep.
 func TestAbandonmentRefusesALapseInTheLockWait(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	op, j := ie.startJob(t, nil)
 	mustExec(t, ie.db, `UPDATE staging_claim SET lease_until = clock_timestamp() + interval '3 seconds' WHERE id = $1`, j.claim.ID)
 	holder, err := ie.db.Begin()
@@ -150,7 +150,7 @@ func TestAbandonmentStopsRunner(t *testing.T) {
 	before := ie.currentETag(t)
 	op, j := ie.startJob(t, nil)
 	ie.runWith(t, options{afterStage: func() {
-		if rec := ie.do(ie.api, abandonCall(ie.human("h-author"), "k-abandon-mid-01234", j.claim.ID)); rec.Code != http.StatusOK {
+		if rec := ie.do(ie.api, abandonCall(ie.human("h-importer"), "k-abandon-mid-01234", j.claim.ID)); rec.Code != http.StatusOK {
 			t.Errorf("abandonment: %d %s", rec.Code, rec.Body)
 		}
 	}}, j)

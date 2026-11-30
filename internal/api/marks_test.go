@@ -57,7 +57,7 @@ func (ie *ingestEnv) pausedWith(t *testing.T, over map[string]any) (string, job,
 func (ie *ingestEnv) mark(t *testing.T, k, claim, op string, gen int64, marks ...string) job {
 	t.Helper()
 	before := len(ie.runs())
-	rec := ie.do(ie.api, markCall(ie.human("h-author"), k, claim, marks...))
+	rec := ie.do(ie.api, markCall(ie.human("h-importer"), k, claim, marks...))
 	ie.bodies = append(ie.bodies, rec.Body.String())
 	b := decode[map[string]any](t, rec, http.StatusAccepted)
 	want := map[string]any{"operation": op, "ingestion": claim, "generation": float64(gen)}
@@ -388,7 +388,7 @@ func TestMarkPartWayFailureAbandons(t *testing.T) {
 // paused and unexpired, is taken.
 func TestMarkRefusals(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	op, j, first := ie.pausedForMark(t)
 	unchanged := func(label string) {
 		t.Helper()
@@ -428,7 +428,7 @@ func TestMarkEarlierEpoch(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	op, j, first := ie.pausedForMark(t)
 	newEpoch(t, ie.db)
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	wantProblem(t, ie.do(ie.api, markCall(author, "k-mark-superseded-0", j.claim.ID, zoneMark)), http.StatusServiceUnavailable, "epoch-superseded")
 	d := ie.d
 	d.owner = staging.Owner{ID: "c/3/" + rand.Text(), Epoch: epoch(t, ie.db)}
@@ -445,7 +445,7 @@ func TestMarkEarlierEpoch(t *testing.T) {
 func TestMarkRace(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	_, j, _ := ie.pausedForMark(t)
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	codes := make([]int, 2)
 	var wg sync.WaitGroup
 	for i := range codes {
@@ -579,7 +579,9 @@ func TestMarkActOrderWait(t *testing.T) {
 		b := ie.buildWith(d, options{onRunner: func(job) {}})
 		lock := holdActOrder(t, ie.db)
 		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { done <- ie.do(b, markCall(ie.human("h-author"), "k-mark-order-012345", j.claim.ID, zoneMark)) }()
+		go func() {
+			done <- ie.do(b, markCall(ie.human("h-importer"), "k-mark-order-012345", j.claim.ID, zoneMark))
+		}()
 		dbtest.WaitForLockWait(t, ie.db)
 		time.Sleep(1200 * time.Millisecond)
 		released := time.Now()
@@ -599,7 +601,9 @@ func TestMarkActOrderWait(t *testing.T) {
 		b := ie.buildWith(ie.d, options{onRunner: func(j job) { started <- j }})
 		lock := holdActOrder(t, ie.db)
 		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { done <- ie.do(b, markCall(ie.human("h-author"), "k-mark-expiry-01234", j.claim.ID, zoneMark)) }()
+		go func() {
+			done <- ie.do(b, markCall(ie.human("h-importer"), "k-mark-expiry-01234", j.claim.ID, zoneMark))
+		}()
 		dbtest.WaitForLockWait(t, ie.db)
 		time.Sleep(1200 * time.Millisecond)
 		if err := lock.Rollback(); err != nil {

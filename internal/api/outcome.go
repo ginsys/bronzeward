@@ -196,7 +196,7 @@ func (a *API) takeOver(ctx context.Context, operation string, generation int64, 
 	return r, err
 }
 
-// takeOverTx is takeOver's transaction body, which a recovery-admin's request runs as its effect
+// takeOverTx is takeOver's transaction body, which an admin's request runs as its effect
 // (persistence-api.md §9.2); by names that request's identity, role and act in the transition entry.
 func (a *API) takeOverTx(ctx context.Context, tx *sql.Tx, operation string, generation int64, reason string,
 	by map[string]any) (takenOver, error) {

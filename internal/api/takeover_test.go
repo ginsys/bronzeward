@@ -85,7 +85,7 @@ func (ie *ingestEnv) stagedJob(t *testing.T) (string, job) {
 func (ie *ingestEnv) takeOver(t *testing.T, tk *taker, k, claim, op string, gen int64) job {
 	t.Helper()
 	before := len(tk.taken(t))
-	rec := ie.do(tk, takeoverCall(ie.human("h-author"), k, claim))
+	rec := ie.do(tk, takeoverCall(ie.human("h-importer"), k, claim))
 	ie.bodies = append(ie.bodies, rec.Body.String())
 	b := decode[map[string]string](t, rec, http.StatusAccepted)
 	if !maps.Equal(b, map[string]string{"operation": op, "ingestion": claim}) || rec.Header().Get("Location") != prefix+"/operations/"+op {
@@ -176,7 +176,7 @@ func TestTakeoverResumesToT1(t *testing.T) {
 		t.Fatalf("the resume created %d generations, asked %d digests, decrypted %d times", c-creates, len(ie.f.asked())-digests, ie.f.decrypts)
 	}
 	// A replay of the takeover hands over nothing.
-	rec := ie.do(b, takeoverCall(ie.human("h-author"), "k-takeover-0123456789", j.claim.ID))
+	rec := ie.do(b, takeoverCall(ie.human("h-importer"), "k-takeover-0123456789", j.claim.ID))
 	if rec.Code != http.StatusAccepted || len(b.taken(t)) != 1 {
 		t.Fatalf("replay: %d, %d jobs", rec.Code, len(b.taken(t)))
 	}
@@ -193,7 +193,7 @@ func TestTakeoverAfterActOrderWait(t *testing.T) {
 	b := ie.buildWith(d, options{onRunner: func(job) {}})
 	lock := holdActOrder(t, ie.db)
 	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- ie.do(b, takeoverCall(ie.human("h-author"), "k-takeover-order-0123", j.claim.ID)) }()
+	go func() { done <- ie.do(b, takeoverCall(ie.human("h-importer"), "k-takeover-order-0123", j.claim.ID)) }()
 	dbtest.WaitForLockWait(t, ie.db)
 	time.Sleep(1200 * time.Millisecond)
 	released := time.Now()
@@ -220,7 +220,7 @@ func TestTakeoverExpiredInActOrderWait(t *testing.T) {
 	b := ie.buildWith(d, options{onRunner: func(j job) { started <- j }})
 	lock := holdActOrder(t, ie.db)
 	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- ie.do(b, takeoverCall(ie.human("h-author"), "k-takeover-expiry-012", j.claim.ID)) }()
+	go func() { done <- ie.do(b, takeoverCall(ie.human("h-importer"), "k-takeover-expiry-012", j.claim.ID)) }()
 	dbtest.WaitForLockWait(t, ie.db)
 	time.Sleep(1200 * time.Millisecond)
 	if err := lock.Rollback(); err != nil {
@@ -250,7 +250,7 @@ func TestTakeoverExpiredInActOrderWait(t *testing.T) {
 // were. The route is for human authors only.
 func TestTakeoverRefusals(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	b := ie.newTaker(options{})
 	_, staged := ie.stagedJob(t)
 	ie.bump(t)
@@ -319,7 +319,7 @@ func (ie *ingestEnv) wantTakeoverRefused(t *testing.T, h http.Handler, claim str
 	t.Helper()
 	before := ingestionRow(t, ie.db, claim)
 	ie.n++
-	doc := wantProblem(t, ie.do(h, takeoverCall(ie.human("h-author"), fmt.Sprintf("k-take-refused-%06d", ie.n), claim)), status, code)
+	doc := wantProblem(t, ie.do(h, takeoverCall(ie.human("h-importer"), fmt.Sprintf("k-take-refused-%06d", ie.n), claim)), status, code)
 	if detail != "" && doc["detail"] != detail {
 		t.Errorf("detail %q, want %q", doc["detail"], detail)
 	}
@@ -356,7 +356,7 @@ func TestTakeoverNothingToDecrypt(t *testing.T) {
 	op, j := ie.startJob(t, map[string]any{"staging": "encrypted"}) // never run: no payload
 	ie.lapse(t, j.claim.ID)
 	b := ie.newTaker(options{})
-	rec := ie.do(b, takeoverCall(ie.human("h-author"), "k-take-nothing-0123", j.claim.ID))
+	rec := ie.do(b, takeoverCall(ie.human("h-importer"), "k-take-nothing-0123", j.claim.ID))
 	if body := decode[map[string]string](t, rec, http.StatusAccepted); body["operation"] != op {
 		t.Fatalf("body %v", body)
 	}
@@ -462,7 +462,7 @@ func TestTakeoverRacesT1(t *testing.T) {
 		op, j := ie.startJob(t, map[string]any{"staging": "encrypted"})
 		ie.d.timers.Heartbeat = time.Hour // no heartbeat waits on the claim during the race
 		b := ie.newTaker(options{})
-		tok := ie.human("h-author")
+		tok := ie.human("h-importer")
 		inT1 := false
 		var lapsed time.Time
 		done := make(chan *httptest.ResponseRecorder, 1)
@@ -508,7 +508,7 @@ func TestTakeoverRacesT1(t *testing.T) {
 		b := ie.newTaker(options{})
 		ie.runWith(t, options{beforeT1: func() {
 			ie.lapse(t, j.claim.ID)
-			if rec := ie.do(b, takeoverCall(ie.human("h-author"), "k-take-race-first-0", j.claim.ID)); rec.Code != http.StatusAccepted {
+			if rec := ie.do(b, takeoverCall(ie.human("h-importer"), "k-take-race-first-0", j.claim.ID)); rec.Code != http.StatusAccepted {
 				t.Errorf("takeover %d %s", rec.Code, rec.Body)
 			}
 		}}, j)
@@ -545,7 +545,7 @@ func TestTakeoverConcurrentTakers(t *testing.T) {
 	codes := make(chan int, 2)
 	for i, tk := range []*taker{b, c} {
 		go func() {
-			codes <- ie.do(tk, takeoverCall(ie.human("h-author"), "k-take-concurrent-"+string(rune('a'+i)), j.claim.ID)).Code
+			codes <- ie.do(tk, takeoverCall(ie.human("h-importer"), "k-take-concurrent-"+string(rune('a'+i)), j.claim.ID)).Code
 		}()
 	}
 	got := []int{<-codes, <-codes}

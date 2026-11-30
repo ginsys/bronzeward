@@ -271,7 +271,7 @@ func TestReleaseConstraints(t *testing.T) {
 		// The publisher is the principal that requested the publish operation, in its role.
 		{"release published by another principal than its operation's", nil, insertRelease, newRelease(10, bob), "23503"},
 		{"release of a publish operation requested in another role", []stmt{{insertOperationRole, []any{op3, "publish", "failed",
-			nil, 0, r.draft2, 1, nil, r.human, nil, `{"code": "conflict"}`, "approver"}}}, insertRelease, newRelease(9, op3), "23503"},
+			nil, 0, r.draft2, 1, nil, r.human, nil, `{"code": "conflict"}`, "warden"}}}, insertRelease, newRelease(9, op3), "23503"},
 		{"release published under the author role", nil, insertRelease, newRelease(11, "author"), "release_published_role_check"},
 		{"release with an id of another kind", nil, insertRelease, newRelease(0, id.New(id.Draft)), "release_id_check"},
 		// release_machine

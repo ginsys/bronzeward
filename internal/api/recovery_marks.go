@@ -11,8 +11,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
-// The scope mark (execution-recovery.md §7.3 steps 3, 4 and 6, §7.4; persistence-api.md §9.2): a
-// recovery-admin's act that marks one accounted scope ready, blocked or unresolved from evidence the
+// The scope mark (execution-recovery.md §7.3 steps 3, 4 and 6, §7.4; persistence-api.md §9.2): an
+// admin's act that marks one accounted scope ready, blocked or unresolved from evidence the
 // request itself takes (ruling M1). Before its transaction it takes a restoration observation of the
 // machine and checks the dependencies dispatch would check at use time for its Desired release
 // (choice §10.20). Its transaction takes the key lock, the installation state FOR SHARE, the machine

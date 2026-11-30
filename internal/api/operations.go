@@ -141,8 +141,8 @@ func readHead(ctx context.Context, tx *sql.Tx, v string) (opHead, error) {
 	return h, err
 }
 
-// terminal reports that no entry will follow the state: unresolved is not terminal, a recovery
-// administrator resolves it (execution-recovery.md §5.2).
+// terminal reports that no entry will follow the state: unresolved is not terminal, an
+// admin resolves it (execution-recovery.md §5.2).
 func (h opHead) terminal() bool {
 	switch h.state {
 	case "succeeded", "failed", "completed", "rejected", "cancelled":

@@ -72,7 +72,7 @@ func TestFirstKeyRights(t *testing.T) {
 		human          bool
 		keyless, keyed string // "" admitted; else the refusal's permission or permissions member
 	}{
-		{caller: "a human author", human: true},
+		{caller: "a human warden", human: true},
 		{caller: "first-key", rights: []auth.Permission{auth.FirstKey}, keyed: string(auth.KeyReplacement)},
 		{caller: "key-replacement", rights: []auth.Permission{auth.KeyReplacement}, keyless: string(auth.FirstKey)},
 		{caller: "both rights", rights: []auth.Permission{auth.FirstKey, auth.KeyReplacement}},

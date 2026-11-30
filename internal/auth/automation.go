@@ -56,7 +56,7 @@ func (v *Verifier) automation(ctx context.Context, raw string) (Principal, error
 	for _, r := range ParseRoles(roles) {
 		has[r] = true
 	}
-	return Principal{Kind: Service, ID: owner, TokenID: tok, Epoch: epoch, Roles: ordered(has), Permissions: ParsePermissions(permissions),
+	return Principal{Kind: Service, ID: owner, TokenID: tok, Epoch: epoch, Roles: effective(has), Permissions: ParsePermissions(permissions),
 		Expiry: expires, Checked: checked, CheckedLocal: local}, nil
 }
 

@@ -85,7 +85,7 @@ func TestAnswerHeaderCheckReadsTheSentHeaders(t *testing.T) {
 // stream's refusals.
 func TestAnswerHeadersOnEveryAnswer(t *testing.T) {
 	e := newEnv(t, options{})
-	viewer, author := e.human("h-viewer"), e.human("h-author")
+	viewer, author := e.human("h-viewer"), e.human("h-importer")
 	for _, c := range []struct {
 		name string
 		c    call

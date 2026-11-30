@@ -60,7 +60,7 @@ func (p *publishEnv) classified(object string, version int64) {
 // alone, declaring and using registry/pass like the first, and returns it.
 func (p *publishEnv) secondMachine() *unitMachine {
 	p.t.Helper()
-	rec := p.do(p.api, machineCall(p.human("h-author"), "k-machine-2-0123456789", p.cluster, "1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c"))
+	rec := p.do(p.api, machineCall(p.human("h-importer"), "k-machine-2-0123456789", p.cluster, "1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c"))
 	machine := decode[machineBody](p.t, rec, http.StatusCreated).ID
 	ibr := id.New(id.ImportBase)
 	storeImportBase(p.t, p.db, ibr, machine, "string", nil, p.kvPath)

@@ -67,14 +67,14 @@ func setupIngestEnv(t *testing.T) *ingestEnv {
 	ie.env = newEnvWith(t, deps{ing: ie.f, timers: testTimers, runs: &sync.WaitGroup{}}, options{})
 	t.Cleanup(ie.d.runs.Wait)
 	ie.d.owner = staging.Owner{ID: "a/1/" + rand.Text(), Epoch: epoch(t, ie.db)}
-	author := ie.human("h-author")
-	ie.cluster = ie.createCluster(ie.api, author, "k-cluster-0123456789")
-	ie.machine = decode[machineBody](t, ie.do(ie.api, machineCall(author, "k-machine-0123456789", ie.cluster, uuidA)), http.StatusCreated).ID
-	other := decode[clusterBody](t, ie.do(ie.api, call{method: "POST", path: prefix + "/clusters", token: author, key: "k-cluster-other-0123",
+	importer := ie.human("h-importer")
+	ie.cluster = ie.createCluster(ie.api, importer, "k-cluster-0123456789")
+	ie.machine = decode[machineBody](t, ie.do(ie.api, machineCall(importer, "k-machine-0123456789", ie.cluster, uuidA)), http.StatusCreated).ID
+	other := decode[clusterBody](t, ie.do(ie.api, call{method: "POST", path: prefix + "/clusters", token: importer, key: "k-cluster-other-0123",
 		body: `{"name":"lab","endpoint":"https://cp.lab.example.test:6443","contract":"v1.14","talosClusterId":"` + talosClusterID("lab") + `"}`}), http.StatusCreated).ID
-	ie.otherMachine = decode[machineBody](t, ie.do(ie.api, machineCall(author, "k-machine-other-0123", other,
+	ie.otherMachine = decode[machineBody](t, ie.do(ie.api, machineCall(importer, "k-machine-other-0123", other,
 		"1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c")), http.StatusCreated).ID
-	rec := ie.do(ie.api, call{method: "POST", path: prefix + "/drafts", token: author, key: "k-draft-0123456789ab",
+	rec := ie.do(ie.api, call{method: "POST", path: prefix + "/drafts", token: ie.human("h-author"), key: "k-draft-0123456789ab",
 		body: `{"cluster":"` + ie.cluster + `","title":"import"}`})
 	ie.draft, ie.etag = decode[draftBody](t, rec, http.StatusCreated).ID, rec.Header().Get("ETag")
 	return ie
@@ -119,7 +119,7 @@ func (ie *ingestEnv) rowCounts(t *testing.T) (claims, ops int) {
 // over nothing.
 func TestIngestionStart(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	rec := ie.do(ie.api, ingestCall(author, key, ie.etag, ie.body(nil)))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -207,7 +207,7 @@ func TestIngestionStartAfterActOrderWait(t *testing.T) {
 	ie := setupIngestEnv(t)
 	ie.d.timers.Lease = time.Second
 	ie.api = ie.build(options{onRunner: func(job) {}})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	lock := holdActOrder(t, ie.db)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- ie.do(ie.api, ingestCall(author, key, ie.etag, ie.body(nil))) }()
@@ -234,7 +234,7 @@ func TestIngestionStartAfterActOrderWait(t *testing.T) {
 // The refusals before and inside T11 write no claim and no operation, and start nothing.
 func TestIngestionStartRefusals(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	for i, tc := range []struct {
 		name, body, ifMatch, token string
 		status                     int
@@ -271,11 +271,11 @@ func TestIngestionStartRefusals(t *testing.T) {
 func TestIngestionStartClosedDraftAndNoOwner(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	mustExec(t, ie.db, `UPDATE draft SET state = 'discarded' WHERE id = $1`, ie.draft)
-	wantProblem(t, ie.do(ie.api, ingestCall(ie.human("h-author"), key, ie.etag, ie.body(nil))), http.StatusConflict, "conflict")
+	wantProblem(t, ie.do(ie.api, ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(nil))), http.StatusConflict, "conflict")
 	mustExec(t, ie.db, `UPDATE draft SET state = 'open' WHERE id = $1`, ie.draft)
 	ie.d.owner = staging.Owner{}
 	ie.api = ie.build(options{})
-	wantProblem(t, ie.do(ie.api, ingestCall(ie.human("h-author"), "k-no-owner-0123456789", ie.etag, ie.body(nil))),
+	wantProblem(t, ie.do(ie.api, ingestCall(ie.human("h-importer"), "k-no-owner-0123456789", ie.etag, ie.body(nil))),
 		http.StatusServiceUnavailable, "dependency-unavailable")
 	if claims, ops := ie.rowCounts(t); claims != 0 || ops != 0 {
 		t.Fatalf("%d claims, %d operations", claims, ops)
@@ -286,7 +286,7 @@ func TestIngestionStartClosedDraftAndNoOwner(t *testing.T) {
 // first's operation is running, and the refusal names it.
 func TestIngestionNaturalKey(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	rec := ie.do(ie.api, ingestCall(author, key, ie.etag, ie.body(nil)))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -306,7 +306,7 @@ func TestIngestionNaturalKey(t *testing.T) {
 // operation, then starts; an encrypted claim whose lease lapsed is not due and still refuses.
 func TestIngestionNaturalKeyAfterLapse(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	start := func(k, mode string) *httptest.ResponseRecorder {
 		return ie.do(ie.api, ingestCall(author, k, ie.etag, ie.body(map[string]any{"staging": mode})))
 	}
@@ -347,7 +347,7 @@ func TestIngestionNaturalKeyAfterLapse(t *testing.T) {
 // row: one another transaction holds is refused 409 at once, not deadlocked.
 func TestIngestionStartSkipsAHeldClaim(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	if rec := ie.do(ie.api, ingestCall(author, key, ie.etag, ie.body(nil))); rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -378,7 +378,7 @@ func TestIngestionStartSkipsAHeldClaim(t *testing.T) {
 func TestIngestionStartEpochSuperseded(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	newEpoch(t, ie.db)
-	wantProblem(t, ie.do(ie.api, ingestCall(ie.human("h-author"), key, ie.etag, ie.body(nil))), http.StatusServiceUnavailable, "epoch-superseded")
+	wantProblem(t, ie.do(ie.api, ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(nil))), http.StatusServiceUnavailable, "epoch-superseded")
 	if claims, ops := ie.rowCounts(t); claims != 0 || ops != 0 || len(ie.runs()) != 0 {
 		t.Fatalf("%d claims, %d operations, %d jobs", claims, ops, len(ie.runs()))
 	}
@@ -391,7 +391,7 @@ func TestIngestionStartWritesTogether(t *testing.T) {
 		_ = tx.Rollback()
 		return &pgconn.PgError{Code: "23503", Message: "deferred foreign key violated at COMMIT (test)"}
 	}})
-	rec := ie.do(ie.api, ingestCall(ie.human("h-author"), key, ie.etag, ie.body(nil)))
+	rec := ie.do(ie.api, ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(nil)))
 	if rec.Code < http.StatusInternalServerError {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -405,7 +405,7 @@ func TestIngestionStartWritesTogether(t *testing.T) {
 func TestDecodeErrorNoEcho(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	canary := "bw-canary-" + rand.Text()
-	rec := ie.do(ie.api, ingestCall(ie.human("h-author"), key, ie.etag, ie.body(map[string]any{"document": map[string]string{"token": canary}})))
+	rec := ie.do(ie.api, ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(map[string]any{"document": map[string]string{"token": canary}})))
 	wantProblem(t, rec, http.StatusBadRequest, "invalid-request")
 	if strings.Contains(rec.Body.String(), canary) || ie.logged(canary) {
 		t.Fatal("the refusal echoed the document")

@@ -118,7 +118,7 @@ func TestObservationsRead(t *testing.T) {
 	}
 
 	// Another machine's observations are not this one's; a machine with none answers an empty page.
-	other := decode[machineBody](t, oe.do(oe.api, machineCall(oe.human("h-author"), "k-machine-none-01234", oe.cluster,
+	other := decode[machineBody](t, oe.do(oe.api, machineCall(oe.human("h-importer"), "k-machine-none-01234", oe.cluster,
 		"1c6b7d2f-5a9e-4c3b-8f21-6d0e9a7b4c13")), http.StatusCreated).ID
 	if none := decode[listPage[observationBody]](t, get(other+"/observations"), http.StatusOK); none.Items == nil || len(none.Items) != 0 {
 		t.Fatalf("other machine %+v", none)

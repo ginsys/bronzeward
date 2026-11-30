@@ -54,7 +54,7 @@ func (ie *ingestEnv) pausedRow(t *testing.T, claim string) pausedRow {
 // any claim exists. Control: the same request under encrypted staging is accepted.
 func TestReviewNeedsEncryptedStaging(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	rec := ie.do(ie.api, ingestCall(author, "k-review-transient-01", ie.etag, ie.body(map[string]any{"review": true})))
 	if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != "review-needs-encrypted-staging" {
 		t.Fatalf("problem %v", p)
@@ -96,7 +96,7 @@ func TestReviewPausesAfterStage(t *testing.T) {
 		t.Fatalf("events %v", evs)
 	}
 	b := decode[map[string]any](t, ie.do(ie.api, call{method: "GET", path: prefix + "/ingestions/" + j.claim.ID,
-		token: ie.human("h-author")}), http.StatusOK)
+		token: ie.human("h-importer")}), http.StatusOK)
 	if b["state"] != "paused" || b["review"] != "pending" {
 		t.Fatalf("resource %v", b)
 	}
@@ -120,7 +120,7 @@ func TestTakeoverOfPausedRefused(t *testing.T) {
 	op, j := ie.reviewedJob(t)
 	ie.runWith(t, options{}, j)
 	tk := ie.newTaker(options{})
-	rec := ie.do(tk, takeoverCall(ie.human("h-author"), "k-take-paused-0123", j.claim.ID))
+	rec := ie.do(tk, takeoverCall(ie.human("h-importer"), "k-take-paused-0123", j.claim.ID))
 	if p := wantProblem(t, rec, http.StatusConflict, "conflict"); p["detail"] != "the ingestion is paused for the operator's review" {
 		t.Fatalf("problem %v", p)
 	}
@@ -173,7 +173,7 @@ func TestAbandonPaused(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	op, j := ie.reviewedJob(t)
 	ie.runWith(t, options{}, j)
-	rec := ie.do(ie.api, call{method: "POST", path: prefix + "/ingestions/" + j.claim.ID + "/abandonments", token: ie.human("h-author"),
+	rec := ie.do(ie.api, call{method: "POST", path: prefix + "/ingestions/" + j.claim.ID + "/abandonments", token: ie.human("h-importer"),
 		key: "k-abandon-paused-012", body: `{}`})
 	if b := decode[map[string]any](t, rec, http.StatusOK); b["state"] != "abandoned" {
 		t.Fatalf("resource %v", b)

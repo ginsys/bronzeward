@@ -26,8 +26,8 @@ type fleet struct {
 
 func newFleet(t *testing.T) *fleet {
 	d := newDraftEnv(t)
-	other := d.createCluster(d.api, d.human("h-author"), "k-cluster-other-012345")
-	rec := d.do(d.api, machineCall(d.human("h-author"), "k-machine-other-012345", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
+	other := d.createCluster(d.api, d.human("h-importer"), "k-cluster-other-012345")
+	rec := d.do(d.api, machineCall(d.human("h-importer"), "k-machine-other-012345", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
 	return &fleet{draftEnv: d, a: clusterEnv{d.cluster, d.machine},
 		b: clusterEnv{other, decode[machineBody](t, rec, http.StatusCreated).ID}}
 }
@@ -280,7 +280,7 @@ func TestLibraryAdoptionsRead(t *testing.T) {
 
 	// A machine whose assignment selects the name but has no import base is covered by no
 	// publication, so it is listed nowhere.
-	rec := fl.do(fl.api, machineCall(fl.human("h-author"), "k-machine-nobase-01234", fl.a.cluster,
+	rec := fl.do(fl.api, machineCall(fl.human("h-importer"), "k-machine-nobase-01234", fl.a.cluster,
 		"2c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c"))
 	nobase := decode[machineBody](t, rec, http.StatusCreated).ID
 	other := &publishEnv{draftEnv: &draftEnv{env: fl.env, cluster: fl.a.cluster, machine: nobase, seed: fl.seed}}
@@ -592,7 +592,7 @@ func TestLibraryImpactDraft(t *testing.T) {
 	f := newImpactFleet(t)
 	p := f.next(f.a)
 	p.adoptionEntry("fragment", "ntp", f.ntp.newer, 1)
-	rec := f.do(f.api, machineCall(f.human("h-author"), "k-machine-nobase-01234", f.a.cluster,
+	rec := f.do(f.api, machineCall(f.human("h-importer"), "k-machine-nobase-01234", f.a.cluster,
 		"2c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c"))
 	nobase := decode[machineBody](t, rec, http.StatusCreated).ID
 	other := &publishEnv{draftEnv: &draftEnv{env: f.env, cluster: f.a.cluster, machine: nobase, seed: f.seed}}

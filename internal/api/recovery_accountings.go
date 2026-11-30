@@ -15,7 +15,7 @@ import (
 )
 
 // The post-restore accounting decision (execution-recovery.md §7.3 step 1, persistence-api.md §9.2):
-// a recovery-admin's act that accounts one or more pre-restore unaccounted scopes by §5.2, each with
+// an admin's act that accounts one or more pre-restore unaccounted scopes by §5.2, each with
 // its own recovery observations. Its transaction takes the key lock, the installation state FOR
 // SHARE, every named machine FOR UPDATE in id order, the deciding identity's principal FOR SHARE, not
 // revoked, and every non-terminal apply-config operation on them FOR UPDATE in id order (rule 5); the
@@ -214,7 +214,7 @@ func (a *API) accountScope(ctx context.Context, tx *sql.Tx, epoch string, s scop
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO attempt_accounting (attempt, machine, basis, decided_by, role, act,
 				start_observation, end_observation, facts, epoch, at, revision)
-			VALUES ($1, $2, 'decision', $3, 'recovery-admin', $4, $5, $6, $7::jsonb, $8, $9, $10)`,
+			VALUES ($1, $2, 'decision', $3, 'admin', $4, $5, $6, $7::jsonb, $8, $9, $10)`,
 			at.id, s.Machine, b.DecidedBy, b.Act, s.Start, s.End, string(doc), epoch, when, rev); err != nil {
 			return r, err
 		}
@@ -238,7 +238,7 @@ func (a *API) accountScope(ctx context.Context, tx *sql.Tx, epoch string, s scop
 	}
 	r.Revision, b.At = rev, when
 	_, err = tx.ExecContext(ctx, `INSERT INTO scope_accounting (machine, epoch, decided_by, role, act, start_observation,
-			end_observation, facts, at, revision) VALUES ($1, $2, $3, 'recovery-admin', $4, $5, $6, $7::jsonb, $8, $9)`,
+			end_observation, facts, at, revision) VALUES ($1, $2, $3, 'admin', $4, $5, $6, $7::jsonb, $8, $9)`,
 		s.Machine, epoch, b.DecidedBy, b.Act, s.Start, s.End, string(doc), when, rev)
 	return r, err
 }

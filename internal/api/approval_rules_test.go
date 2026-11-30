@@ -119,12 +119,12 @@ func (r *ruleEnv) mapped(o options, edit func(*config.Roles)) *API {
 	return a
 }
 
-// demoteApprovers maps the approvers' group to viewer alone.
+// demoteApprovers maps the wardens' group to viewer alone.
 func demoteApprovers(m *config.Roles) {
-	m.Approver, m.Viewer = []string{"bw-nobody"}, []string{"bw-viewers", "bw-approvers"}
+	m.Warden, m.Viewer = []string{"bw-nobody"}, []string{"bw-viewers", "bw-approvers"}
 }
 
-// roleless is an API where a token of an approver authenticates without the role, as a viewer
+// roleless is an API where a token of a warden authenticates without the role, as a viewer
 // (§10.3.3 "A lost role").
 func (r *ruleEnv) roleless(o options) *API { return r.mapped(o, demoteApprovers) }
 
@@ -148,7 +148,7 @@ func TestApprovalRuleWriteAndRead(t *testing.T) {
 	author := r.principalOf("h-approver")
 	if got.Cluster != r.cluster || got.Operation != "apply-config" || !slices.Equal(got.Content, []string{r.frv, r.library}) ||
 		got.AllWorkers || !slices.Equal(got.Machines, []string{r.machine}) || got.Reason != "routine" || got.Author != author ||
-		got.Role != "approver" || got.Epoch != epoch(t, r.db) || got.State != "active" || got.End != nil ||
+		got.Role != "warden" || got.Epoch != epoch(t, r.db) || got.State != "active" || got.End != nil ||
 		got.ExpiresAt.Sub(got.At) != time.Hour {
 		t.Fatalf("%s", rec.Body)
 	}
@@ -157,7 +157,7 @@ func TestApprovalRuleWriteAndRead(t *testing.T) {
 			t.Errorf("the answer lacks %s: %s", member, rec.Body)
 		}
 	}
-	if n := count(t, r.db, `SELECT count(*) FROM act WHERE id = $1 AND principal = $2 AND role = 'approver'
+	if n := count(t, r.db, `SELECT count(*) FROM act WHERE id = $1 AND principal = $2 AND role = 'warden'
 		AND action = 'approval-rule.write' AND subjects = ARRAY[$3]`, got.Act, author, got.ID); n != 1 {
 		t.Fatalf("%d acts for the writing", n)
 	}
@@ -184,9 +184,9 @@ func TestApprovalRuleWriteAndRead(t *testing.T) {
 func TestApprovalRuleWriteRefusals(t *testing.T) {
 	t.Parallel()
 	r := newRuleEnv(t)
-	other := r.createCluster(r.api, r.human("h-author"), "k-cluster-other-0123456")
+	other := r.createCluster(r.api, r.human("h-importer"), "k-cluster-other-0123456")
 	foreign := r.fragmentRevision(other, "other", "cluster")
-	rec := r.do(r.api, machineCall(r.human("h-author"), "k-machine-other-0123456", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
+	rec := r.do(r.api, machineCall(r.human("h-importer"), "k-machine-other-0123456", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
 	foreignMachine := decode[machineBody](t, rec, http.StatusCreated).ID
 	many := func(n int, p id.Prefix) string {
 		ids := make([]string, n)
@@ -230,7 +230,7 @@ func TestApprovalRuleWriteRefusals(t *testing.T) {
 	}
 	wantProblem(t, r.write(r.api, r.human("h-approver"), r.key(), r.body(map[string]string{"cluster": `"` + id.New(id.Cluster) + `"`})),
 		http.StatusNotFound, "not-found")
-	for name, tok := range map[string]string{"automation": r.robot, "h-author": r.human("h-author"), "h-recovery": r.human("h-recovery")} {
+	for name, tok := range map[string]string{"automation": r.robot, "h-author": r.human("h-author"), "h-publisher": r.human("h-publisher")} {
 		wantProblem(t, r.write(r.api, tok, r.key(), r.body(nil)), http.StatusForbidden, "forbidden")
 		if t.Failed() {
 			t.Fatalf("refused as %s", name)
@@ -262,12 +262,12 @@ func TestApprovalRuleRevocationAndStates(t *testing.T) {
 		Rule, RevokedBy, Role, Reason, Act, Epoch string
 		At                                        time.Time
 	}](t, rec, http.StatusCreated)
-	if b.Rule != revoked.ID || b.RevokedBy != revoker || b.Role != "approver" || b.Reason != "no longer wanted" || b.Epoch != epoch(t, r.db) {
+	if b.Rule != revoked.ID || b.RevokedBy != revoker || b.Role != "warden" || b.Reason != "no longer wanted" || b.Epoch != epoch(t, r.db) {
 		t.Fatalf("%s", rec.Body)
 	}
 	got := r.read(r.api, r.human("h-viewer"), revoked.ID)
 	if got.State != "revoked" || got.End == nil || got.End.Cause != "revocation" || *got.End.RevokedBy != revoker ||
-		*got.End.Role != "approver" || *got.End.Reason != "no longer wanted" || *got.End.Act != b.Act || !got.End.At.Equal(b.At) {
+		*got.End.Role != "warden" || *got.End.Reason != "no longer wanted" || *got.End.Act != b.Act || !got.End.At.Equal(b.At) {
 		t.Fatalf("%+v %+v", got, got.End)
 	}
 	if n := count(t, r.db, `SELECT count(*) FROM act WHERE id = $1 AND principal = $2 AND action = 'approval-rule.revoke'
@@ -280,7 +280,7 @@ func TestApprovalRuleRevocationAndStates(t *testing.T) {
 	wantProblem(t, r.revokeRule(r.api, r.human("h-approver"), r.key(), revoked.ID), http.StatusConflict, "conflict")
 	wantProblem(t, r.revokeRule(r.api, r.human("h-approver"), r.key(), id.New("rul")), http.StatusNotFound, "not-found")
 	wantProblem(t, r.revokeRule(r.api, r.robot, r.key(), active.ID), http.StatusForbidden, "forbidden")
-	wantProblem(t, r.revokeRule(r.api, r.human("h-recovery"), r.key(), active.ID), http.StatusForbidden, "forbidden")
+	wantProblem(t, r.revokeRule(r.api, r.human("h-publisher"), r.key(), active.ID), http.StatusForbidden, "forbidden")
 	wantProblem(t, r.do(r.api, call{method: "POST", path: prefix + "/approval-rules/" + active.ID + "/revocations",
 		token: r.human("h-approver"), key: r.key(), body: `{"reason":" "}`}), http.StatusBadRequest, "invalid-request")
 
@@ -352,12 +352,12 @@ func TestApprovalRuleAuthorRevokedOrDenied(t *testing.T) {
 	if len(out.Items) != 2 {
 		t.Fatalf("%d rules read revoked; want 2", len(out.Items))
 	}
-	// Either may still be revoked by hand, by an approver who is neither.
-	third := r.mapped(options{}, func(m *config.Roles) { m.Approver = []string{"bw-approvers", "bw-recovery"} })
+	// Either may still be revoked by hand, by a warden who is neither.
+	third := r.mapped(options{}, func(m *config.Roles) { m.Warden = []string{"bw-approvers", "bw-recovery"} })
 	decode[struct{}](t, r.revokeRule(third, r.human("h-recovery"), r.key(), byDenied.ID), http.StatusCreated)
 }
 
-// §10.3.3 "A lost role": a request of the author without approver ends the author's active rules of
+// §10.3.3 "A lost role": a request of the author without warden ends the author's active rules of
 // the current epoch, a read or a refused request included; nothing else does.
 func TestApprovalRuleLostRole(t *testing.T) {
 	t.Parallel()
@@ -368,7 +368,7 @@ func TestApprovalRuleLostRole(t *testing.T) {
 	acts := func() int { return count(t, r.db, `SELECT count(*) FROM act`) }
 	wantProblem(t, r.do(lost, call{method: "GET", path: prefix + "/nowhere", token: r.human("h-viewer")}), http.StatusNotFound, "not-found")
 	r.read(lost, r.human("h-viewer"), other.ID)
-	r.read(lost, r.human("h-approver"), other.ID) // an approver with a row to come and no rule
+	r.read(lost, r.human("h-approver"), other.ID) // a warden with a row to come and no rule
 	r.read(lost, r.robot, other.ID)
 	if n := taken.Load(); n != 0 {
 		t.Fatalf("%d locking transactions for callers with no rule", n)
@@ -415,6 +415,31 @@ func TestApprovalRuleLostRole(t *testing.T) {
 	}
 	if s := r.state(other.ID); s != "active" {
 		t.Fatalf("another author's rule reads %s", s)
+	}
+}
+
+// §10.3.3 and §10.3.4: the role is lost when the effective roles lack warden. A token granted only
+// admin keeps its rules, since admin includes warden; one granted only publisher ends them.
+func TestApprovalRuleLostRoleUnderTheLadder(t *testing.T) {
+	t.Parallel()
+	r := newRuleEnv(t)
+	rule := r.rule("h-approver", nil)
+	granted := func(only func(*config.Roles)) {
+		t.Helper()
+		a := r.mapped(options{}, only)
+		if rec := r.do(a, call{method: "GET", path: prefix + "/acts", token: r.human("h-approver")}); rec.Code != http.StatusOK {
+			t.Fatalf("the author's read: %d %s", rec.Code, rec.Body)
+		}
+	}
+	granted(func(m *config.Roles) { m.Warden, m.Admin = []string{"bw-nobody"}, []string{"bw-approvers"} })
+	if s := r.state(rule.ID); s != "active" {
+		t.Fatalf("after a request granted only admin, the rule reads %s; want active", s)
+	}
+	granted(func(m *config.Roles) {
+		m.Warden, m.Publisher = []string{"bw-nobody"}, []string{"bw-publishers", "bw-approvers"}
+	})
+	if n := r.ends(rule.ID, "author-role-lost"); n != 1 {
+		t.Fatalf("after a request granted only publisher: %d ends; want 1", n)
 	}
 }
 

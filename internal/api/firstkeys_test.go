@@ -179,7 +179,7 @@ func newFirstKeyEnv(t *testing.T, withSigner bool) *firstKeyEnv {
 		d.sg = newSignerOver(t, kv)
 	}
 	e := newEnvWith(t, d, options{})
-	f := &firstKeyEnv{env: e, kv: kv, author: e.human("h-author")}
+	f := &firstKeyEnv{env: e, kv: kv, author: e.human("h-importer")}
 	f.cluster = e.createCluster(e.api, f.author, firstKeyClusterKey)
 	f.path = "access/talos-ca/" + f.cluster
 	return f
@@ -246,7 +246,7 @@ func firstKeyRows(t *testing.T, f *firstKeyEnv) (acts, rows int) {
 }
 
 // PA §3.4: each of the three first keys, tried at the endpoint, stores the cluster's CA key and
-// records one act with its FirstKeyAct row (author, the cluster, the kind, not a replacement, the
+// records one act with its FirstKeyAct row (warden for a human, the cluster, the kind, not a replacement, the
 // CA certificate's fingerprint and the key's version identity), and answers the version. The answer,
 // the act's rows and the log hold no byte of the document or the key.
 func TestFirstKeyKinds(t *testing.T) {
@@ -281,7 +281,7 @@ func TestFirstKeyKinds(t *testing.T) {
 			}
 			if n := count(t, f.db, `SELECT count(*) FROM first_key_act k JOIN act a ON a.id = k.act
 				WHERE k.cluster = $1 AND k.kind = $2 AND NOT k.replaced AND k.ca_fingerprint = $3 AND k.key_path = $4
-				AND k.key_version = 1 AND k.key_created_time = $5 AND a.role = 'author' AND a.via = 'api'
+				AND k.key_version = 1 AND k.key_created_time = $5 AND a.role = 'warden' AND a.via = 'api'
 				AND a.subjects = ARRAY[$1] AND a.principal_kind = 'human'`,
 				f.cluster, kind, fp, f.path, stored.created); n != 1 {
 				t.Fatalf("%d matching act and row", n)

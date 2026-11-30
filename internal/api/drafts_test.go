@@ -52,8 +52,8 @@ func newDraftEnv(t *testing.T) *draftEnv {
 	t.Helper()
 	e := newEnv(t, options{})
 	d := &draftEnv{env: e, seed: id.New(id.Principal)}
-	d.cluster = e.createCluster(e.api, e.human("h-author"), "k-cluster-0123456789")
-	rec := e.do(e.api, machineCall(e.human("h-author"), "k-machine-0123456789", d.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
+	d.cluster = e.createCluster(e.api, e.human("h-importer"), "k-cluster-0123456789")
+	rec := e.do(e.api, machineCall(e.human("h-importer"), "k-machine-0123456789", d.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
 	d.machine = decode[machineBody](t, rec, http.StatusCreated).ID
 	rec = e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: e.human("h-author"), key: "k-draft-0123456789",
 		body: `{"cluster":"` + d.cluster + `","title":"workers"}`})
@@ -469,8 +469,8 @@ func TestAssignmentUpdate(t *testing.T) {
 	}
 
 	// A machine of another cluster, or none, is not found in the draft's cluster.
-	other := d.createCluster(d.api, d.human("h-author"), "k-cluster-other-0123456789")
-	rec := d.do(d.api, machineCall(d.human("h-author"), "k-machine-other-0123456789", other, "1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c"))
+	other := d.createCluster(d.api, d.human("h-importer"), "k-cluster-other-0123456789")
+	rec := d.do(d.api, machineCall(d.human("h-importer"), "k-machine-other-0123456789", other, "1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c"))
 	foreign := decode[machineBody](t, rec, http.StatusCreated).ID
 	for _, m := range []string{foreign, id.New(id.Machine)} {
 		wantProblem(t, d.put("/assignments/"+m, `{"profiles":["workers"]}`, d.etag, d.key()), http.StatusNotFound, "not-found")

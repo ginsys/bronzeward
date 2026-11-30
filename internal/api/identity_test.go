@@ -52,9 +52,14 @@ func (e *env) identity(tok string) (identityBody, string) {
 func TestIdentityServesEachPrincipal(t *testing.T) {
 	e := newEnv(t, options{})
 	acts, principals := count(t, e.db, "SELECT count(*) FROM act"), count(t, e.db, "SELECT count(*) FROM principal")
+	// The effective roles in ladder order (§10.3.4): the granted ones and every role below any.
+	viewer := []auth.Role{auth.Viewer}
+	author := []auth.Role{auth.Viewer, auth.Author}
+	publisher := []auth.Role{auth.Viewer, auth.Author, auth.Publisher}
+	warden := []auth.Role{auth.Viewer, auth.Author, auth.Publisher, auth.Warden}
 	want := map[string][]auth.Role{
-		"h-author": {auth.Author}, "h-publisher": {auth.Publisher}, "h-approver": {auth.Approver},
-		"h-recovery": {auth.RecoveryAdmin}, "h-viewer": {auth.Viewer}, "h-all": {auth.Author, auth.Publisher, auth.Approver},
+		"h-author": author, "h-importer": warden, "h-publisher": publisher, "h-approver": warden,
+		"h-recovery": anyRole, "h-viewer": viewer, "h-all": warden,
 	}
 	if len(want) != len(issuer.Humans) {
 		t.Fatalf("the test knows %d humans, the issuer %d", len(want), len(issuer.Humans))
@@ -93,7 +98,7 @@ func TestIdentityServesEachPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.Kind != auth.Service || b.Issuer != nil || b.Subject != nil || b.Service == nil || *b.Service != "ci" ||
-		b.Principal == nil || *b.Principal != e.robotID || !slices.Equal(b.Roles, []auth.Role{auth.Author, auth.Publisher}) ||
+		b.Principal == nil || *b.Principal != e.robotID || !slices.Equal(b.Roles, publisher) ||
 		!b.ExpiresAt.Equal(expires) || b.ExpiresAt.Location() != time.UTC {
 		t.Errorf("automation: %s", body)
 	}

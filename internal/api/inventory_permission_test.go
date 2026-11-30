@@ -12,8 +12,8 @@ import (
 )
 
 // ginsys/bronzeward#1223 part B: persistence-api.md §9.2, §10.3.1. The five inventory routes admit
-// a human holding `author` and a service holding `author` and the `inventory` permission. The
-// handlers do not read the caller's kind, so these cases run the real handlers.
+// a human holding `warden` and a service holding `author` and the `inventory` permission
+// (§10.3.4). The handlers do not read the caller's kind, so these cases run the real handlers.
 
 // inventoryRoutes are the five routes that name the inventory permission, as "METHOD pattern".
 var inventoryRoutes = []string{
@@ -21,7 +21,7 @@ var inventoryRoutes = []string{
 	"POST /machines/{id}/talos-endpoints", "POST /machines/{id}/names",
 }
 
-// inventoryEnv is a discovery environment with a recorded cluster and machine of a human author,
+// inventoryEnv is a discovery environment with a recorded cluster and machine of a human warden,
 // which the endpoint and name routes act on, and a Talos stand-in for a discovery.
 type inventoryEnv struct {
 	*discoveryEnv
@@ -75,13 +75,13 @@ func wantFive(t *testing.T, who string, recs []*httptest.ResponseRecorder) {
 }
 
 // A service holding `author` and `inventory` is admitted on each of the five routes, as a human
-// author is: the same statuses, and the act of each recording route under the role `author` with
-// the caller's kind. A discovery records no act.
+// warden is: the same statuses, and the act of each recording route of the service under the role
+// `author` with the caller's kind. A discovery records no act.
 func TestInventoryRoutesAdmitTheInventoryPermission(t *testing.T) {
 	e := newInventoryEnv(t)
 	svc := e.service(t, "ci-inventory", []auth.Role{auth.Author}, auth.Inventory)
 	acts := count(t, e.db, "SELECT count(*) FROM act")
-	wantFive(t, "a human author", e.five(e.author, 1))
+	wantFive(t, "a human warden", e.five(e.author, 1))
 	humanActs := count(t, e.db, "SELECT count(*) FROM act")
 	if humanActs != acts+4 {
 		t.Fatalf("a human's five calls recorded %d acts, want 4", humanActs-acts)
@@ -104,7 +104,7 @@ func TestInventoryRoutesAdmitTheInventoryPermission(t *testing.T) {
 
 // A caller the route does not admit is refused 403 `forbidden`, with no row written: a service with
 // the role and no permission, with the role and other permissions, with the permission and no
-// `author` role, and a human without the role. The refusal of a missing permission names it, and a
+// `author` role, and a human below `warden`. The refusal of a missing permission names it, and a
 // refusal for a missing role does not.
 func TestInventoryRoutesRefuseWithoutTheInventoryPermission(t *testing.T) {
 	e := newInventoryEnv(t)
@@ -118,6 +118,8 @@ func TestInventoryRoutesRefuseWithoutTheInventoryPermission(t *testing.T) {
 		{"the author and publisher service of the fixture", e.robot, string(auth.Inventory)},
 		{"the permission without the role", e.service(t, "ci-permission-only", []auth.Role{auth.Viewer}, auth.Inventory), nil},
 		{"a human without the role", e.human("h-viewer"), nil},
+		{"a human author", e.human("h-author"), nil},
+		{"a human publisher", e.human("h-publisher"), nil},
 	} {
 		before := authorityState(t, e.db)
 		for i, rec := range e.five(c.tok, 9) {
@@ -200,8 +202,8 @@ func TestPermissionRoutesAndTheirPermissions(t *testing.T) {
 		if rt.humanOnly || rt.serviceOnly {
 			t.Errorf("%s %s names a permission and is marked for one kind of caller", rt.method, rt.pattern)
 		}
-		if !slices.Equal(rt.roles, []auth.Role{auth.Author}) {
-			t.Errorf("%s %s: roles %v, want [author]", rt.method, rt.pattern, rt.roles)
+		if !slices.Equal(rt.roles, atLeast(auth.Warden)) || !slices.Equal(rt.rolesFor(auth.Service), []auth.Role{auth.Author, auth.Publisher}) {
+			t.Errorf("%s %s: human roles %v, service roles %v; want [warden admin] and [author publisher]", rt.method, rt.pattern, rt.roles, rt.rolesFor(auth.Service))
 		}
 	}
 	slices.Sort(got)

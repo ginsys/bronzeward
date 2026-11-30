@@ -58,7 +58,7 @@ func TestLoadAuth(t *testing.T) {
     maxTokenLifetime: 10m
   roles:
     viewer: [bw-viewers]
-    recovery-admin: [bw-recovery]
+    admin: [bw-recovery]
   deniedSubjects:
     - {iss: https://idp.example.test/realms/ops, sub: alice}
     - {identity: idn_fgqvcvz3ck7h7234ljgdbzsj6m, name: ci}
@@ -71,7 +71,7 @@ func TestLoadAuth(t *testing.T) {
 		a.OIDC.GroupsClaim != "roles" || a.OIDC.MaxTokenLifetime != 10*time.Minute {
 		t.Fatalf("oidc: %+v", a.OIDC)
 	}
-	if !slices.Equal(a.Roles.Viewer, []string{"bw-viewers"}) || !slices.Equal(a.Roles.RecoveryAdmin, []string{"bw-recovery"}) || a.Roles.Author != nil {
+	if !slices.Equal(a.Roles.Viewer, []string{"bw-viewers"}) || !slices.Equal(a.Roles.Admin, []string{"bw-recovery"}) || a.Roles.Author != nil {
 		t.Fatalf("roles: %+v", a.Roles)
 	}
 	want := []DeniedSubject{{Iss: "https://idp.example.test/realms/ops", Sub: "alice"}, {Identity: "idn_fgqvcvz3ck7h7234ljgdbzsj6m", Name: "ci"}}
@@ -86,6 +86,23 @@ func TestLoadAcceptsLoopbackHTTPIssuer(t *testing.T) {
 	for _, iss := range []string{"http://127.0.0.1:5556", "http://[::1]:5556", "http://localhost:5556"} {
 		if _, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: " + iss + "\n    audience: bronzeward\n")); err != nil {
 			t.Errorf("%s: %v", iss, err)
+		}
+	}
+}
+
+// persistence-api.md §10.3.4, choice §17.62: the two names the ladder replaces are not read under
+// another name, and the refusal names the replacement. The control is that the replacements load.
+func TestLoadRefusesOldRoleNames(t *testing.T) {
+	load := func(role string) error {
+		_, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: https://idp.example.test\n    audience: bronzeward\n  roles:\n    " + role + ": [x]\n"))
+		return err
+	}
+	for old, replacement := range map[string]string{"approver": "warden", "recovery-admin": "admin"} {
+		if err := load(old); err == nil || !strings.Contains(err.Error(), "auth.roles."+old) || !strings.Contains(err.Error(), "auth.roles."+replacement) {
+			t.Errorf("%s: %v; want a refusal naming auth.roles.%s", old, err, replacement)
+		}
+		if err := load(replacement); err != nil {
+			t.Errorf("%s: %v; want loaded", replacement, err)
 		}
 	}
 }
@@ -105,7 +122,7 @@ func TestLoadRefusesAuth(t *testing.T) {
 		"unknown oidc field": oidc("    clientSecret: x\n"),
 		"integer lifetime":   oidc("    maxTokenLifetime: 900\n"),
 		"negative lifetime":  oidc("    maxTokenLifetime: -5m\n"),
-		"unknown role":       oidc("  roles:\n    admin: [x]\n"),
+		"unknown role":       oidc("  roles:\n    root: [x]\n"),
 		"both forms":         oidc("  deniedSubjects:\n    - {iss: https://idp.example.test, sub: a, identity: idn_fgqvcvz3ck7h7234ljgdbzsj6m, name: ci}\n"),
 		"human with a name":  oidc("  deniedSubjects:\n    - {iss: https://idp.example.test, sub: a, name: ci}\n"),
 		"iss without sub":    oidc("  deniedSubjects:\n    - {iss: https://idp.example.test}\n"),

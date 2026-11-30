@@ -74,7 +74,7 @@ func sorted(s ...string) []string {
 // operation names its ingestion.
 func TestIngestionsList(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	get := func(p string) *httptest.ResponseRecorder {
 		return ie.do(ie.api, call{method: "GET", path: prefix + p, token: author})
 	}
@@ -194,7 +194,7 @@ func TestPlansListFilters(t *testing.T) {
 // §9.2 (A4, G9): GET /machines filters by cluster, exactly the cluster's machines across pages.
 func TestMachinesListCluster(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	third := decode[machineBody](t, ie.do(ie.api, machineCall(author, "k-machine-third-0123", ie.cluster,
 		"2d7c8e3a-4b5f-4a71-8cbd-2e3f4a5b6c7d")), http.StatusCreated).ID
 	var other string

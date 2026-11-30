@@ -20,7 +20,7 @@ func TestTimelineOrderAndTail(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
 	author, approver, viewer := e.human("h-author"), e.human("h-approver"), e.human("h-viewer")
-	m := e.endpointMachine(author)
+	m := e.endpointMachine(e.human("h-importer"))
 	get := func(query string) *httptest.ResponseRecorder {
 		return e.do(e.api, call{method: "GET", path: prefix + "/machines/" + m + "/timeline" + query, token: viewer})
 	}

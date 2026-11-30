@@ -448,7 +448,7 @@ func TestIngestionReadDraftUpdate(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	ab := decode[map[string]any](t, ie.do(ie.api, abandonCall(ie.human("h-author"), "k-abandon-draft-0001", c.ID)), http.StatusOK)
+	ab := decode[map[string]any](t, ie.do(ie.api, abandonCall(ie.human("h-importer"), "k-abandon-draft-0001", c.ID)), http.StatusOK)
 	if ab["state"] != "abandoned" || ab["draft"] != ie.draft || ab["machine"] != nil || ab["operation"] != nil {
 		t.Fatalf("abandonment answer %v", ab)
 	}

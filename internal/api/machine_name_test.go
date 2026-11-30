@@ -54,7 +54,7 @@ func storedName(t *testing.T, e *env, machine string) *string {
 // there is none.
 func TestMachineNameAtInventory(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	named := decode[machineBody](t, e.do(e.api, namedMachineCall(author, "k-named-0123456789", cl, uuidA, `"web-1"`)), http.StatusCreated)
 	if named.Name == nil || *named.Name != "web-1" {
@@ -88,7 +88,7 @@ func TestMachineNameAtInventory(t *testing.T) {
 // Uppercase is refused, never folded.
 func TestMachineNameGrammar(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 	const marker = "zq-marker-7f3a"
@@ -147,7 +147,7 @@ func TestMachineNameGrammar(t *testing.T) {
 // shape of nameCases, so no route can store a name the API would refuse.
 func TestMachineNameCheckMatchesAPI(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 	for _, c := range nameCases {
@@ -168,7 +168,7 @@ func TestMachineNameCheckMatchesAPI(t *testing.T) {
 // conflict is answered first.
 func TestMachineNameInUse(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	other := e.createCluster(e.api, author, "k-cluster-second-0123")
 	holder := e.nameMachine(author, "k-holder-0123456789", cl, uuidA, "web-1")
@@ -217,12 +217,12 @@ func TestMachineNameInUse(t *testing.T) {
 // machine's own current name under a new key is 409 conflict naming the machine itself.
 func TestMachineNameRename(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 	rec := e.do(e.api, renameCall(author, "k-rename-1-0123456789", m, `{"name":"web-1"}`))
 	b := decode[nameChangeBody](t, rec, http.StatusCreated)
-	if b.Machine != m || b.Revision != 1 || b.PreviousName != nil || b.Name != "web-1" || b.Role != "author" ||
+	if b.Machine != m || b.Revision != 1 || b.PreviousName != nil || b.Name != "web-1" || b.Role != "warden" ||
 		id.MustHave(b.ChangedBy, id.Principal) != nil || id.MustHave(b.Act, id.Act) != nil || b.Epoch != epoch(t, e.db) || b.At.IsZero() ||
 		rec.Header().Get("Location") != prefix+"/machines/"+m {
 		t.Fatalf("change %+v, Location %q", b, rec.Header().Get("Location"))
@@ -233,8 +233,8 @@ func TestMachineNameRename(t *testing.T) {
 	}
 	if n := count(t, e.db, `SELECT count(*) FROM machine_event v JOIN act a ON a.id = $3
 		WHERE v.machine = $1 AND v.revision = 1 AND v.kind = 'name-change' AND v.epoch = $2
-		AND v.entry = jsonb_build_object('previous', NULL::text, 'new', 'web-1', 'principal', $4::text, 'role', 'author')
-		AND a.principal = $4 AND a.role = 'author' AND a.action = 'machine.name' AND a.subjects = ARRAY[$1]`, m, b.Epoch, b.Act, b.ChangedBy); n != 1 {
+		AND v.entry = jsonb_build_object('previous', NULL::text, 'new', 'web-1', 'principal', $4::text, 'role', 'warden')
+		AND a.principal = $4 AND a.role = 'warden' AND a.action = 'machine.name' AND a.subjects = ARRAY[$1]`, m, b.Epoch, b.Act, b.ChangedBy); n != 1 {
 		t.Fatalf("%d matching entry and act", n)
 	}
 	// The timeline read serves the entry as a kind of its own.
@@ -271,7 +271,7 @@ func TestMachineNameRename(t *testing.T) {
 // PA §7.2: a replay from an earlier epoch is 409 conflict, not the stored answer.
 func TestMachineNameReplayFromEarlierEpoch(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 	decode[nameChangeBody](t, e.do(e.api, renameCall(author, "k-rename-epoch-01234", m, `{"name":"web-1"}`)), http.StatusCreated)
@@ -282,15 +282,15 @@ func TestMachineNameReplayFromEarlierEpoch(t *testing.T) {
 	}
 }
 
-// PA §9.2, §10.3: the route is author, and the inventory permission for a service. Nothing is
-// committed on a refusal.
+// PA §9.2, §10.3.4: the route is warden for a human, and author with the inventory permission for
+// a service. Nothing is committed on a refusal.
 func TestMachineNameRoles(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
-	for name, tok := range map[string]string{"viewer": e.human("h-viewer"), "publisher": e.human("h-publisher"), "approver": e.human("h-approver"),
-		"recovery-admin": e.human("h-recovery"), "automation": e.robot} {
+	for name, tok := range map[string]string{"viewer": e.human("h-viewer"), "author": e.human("h-author"), "publisher": e.human("h-publisher"),
+		"automation": e.robot} {
 		doc := wantProblem(t, e.do(e.api, renameCall(tok, "k-role-"+name+"-0123456", m, `{"name":"web-1"}`)), http.StatusForbidden, "forbidden")
 		if name == "automation" && (doc["permission"] != "inventory" || doc["humanOnly"] != nil) {
 			t.Errorf("automation: %v; want the inventory permission named", doc)
@@ -307,7 +307,7 @@ func TestMachineNameRoles(t *testing.T) {
 // recovery epoch.
 func TestMachineNameInRecoveryMode(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 	ep := newEpoch(t, e.db)
@@ -337,7 +337,7 @@ func TestMachineNameAtomic(t *testing.T) {
 			}
 			return nil
 		}})
-		author := e.human("h-author")
+		author := e.human("h-importer")
 		cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 		m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 		fail = failing
@@ -358,7 +358,7 @@ func TestMachineNameAtomic(t *testing.T) {
 // commits, is refused name-in-use naming the first: never a 500, and one holder.
 func TestMachineNameConcurrent(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	a := e.nameMachine(author, "k-machine-a-0123456", cl, uuidA, "")
 	b := e.nameMachine(author, "k-machine-b-0123456", cl, uuidName2, "")
@@ -395,7 +395,7 @@ func TestMachineNameConcurrent(t *testing.T) {
 // epoch it expects.
 func TestMachineNameAfterRestore(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cl := e.createCluster(e.api, author, "k-cluster-0123456789")
 	m := e.nameMachine(author, "k-machine-0123456789", cl, uuidA, "")
 	before := epoch(t, e.db)
@@ -419,7 +419,7 @@ func TestMachineNameAfterRestore(t *testing.T) {
 	mustExec(t, e.db, "UPDATE machine SET name = 'web-1', revision_counter = 1 WHERE id = $1", m)
 	after := newEpoch(t, e.db)
 
-	author = e.human("h-author")
+	author = e.human("h-importer")
 	got := decode[machineBody](t, e.do(e.api, call{method: "GET", path: prefix + "/machines/" + m, token: e.human("h-viewer")}), http.StatusOK)
 	if got.Name == nil || *got.Name != "web-1" {
 		t.Fatalf("after the restore: name %v; want web-1", got.Name)

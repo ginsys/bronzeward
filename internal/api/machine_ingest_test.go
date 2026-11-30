@@ -70,7 +70,7 @@ func (me *machineEnv) setEndpoint(t *testing.T, machine, endpoint string) {
 // nodeMachine inventories a machine of me's cluster recorded by Talos node ID id, at me's node.
 func (me *machineEnv) nodeMachine(t *testing.T, id string) string {
 	t.Helper()
-	m := decode[machineBody](t, me.do(me.api, nodeMachineCall(me.human("h-author"), "k-node-machine-0123", me.cluster, id)), http.StatusCreated).ID
+	m := decode[machineBody](t, me.do(me.api, nodeMachineCall(me.human("h-importer"), "k-node-machine-0123", me.cluster, id)), http.StatusCreated).ID
 	me.setEndpoint(t, m, me.node.Endpoint)
 	return m
 }
