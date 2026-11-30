@@ -303,6 +303,7 @@ func TestAttemptRefusals(t *testing.T) {
 		{name: "another controller at the owner's generation", comparison: "7", cause: stale,
 			setup: func(t *testing.T, ae *attemptEnv) string {
 				ae.a = observer(t, ae.env, &fakeExecutor{}, options{})
+				ae.checked(t, ae.pid, ae.a.d.owner.ID) // comparison 3 passes, so the owner token alone decides
 				return ""
 			}},
 		{name: "unresolved", from: "unresolved", comparison: "7", cause: "the operation is unresolved",
