@@ -184,6 +184,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `dep` | monitored dependency ([dependency monitor §2](dependency-monitor.md#2-what-is-monitored)) | `dal` | dependency alert |
 | `ep` | recovery epoch | `act` | act record |
 | `req` | API request | `rul` | standing approval rule (§10.3.3) |
+| `grt` | stored grant (§10.6; decided, not built) | | |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
@@ -263,6 +264,7 @@ statement.
 | Scope state mark, scope release, freeze, unfreeze | immutable | per machine, with epoch, identity and role | execution and recovery §6, §7 |
 | Principal | mutable | human (`iss`, `sub`) or service identity (its name and responsible human); creation time; revoked flag | §10 |
 | AutomationToken | mutable | token id, SHA-256 of the secret, roles, owner, expiry, epoch, revoked time | §10.2 |
+| RoleGrant, RoleGrantEnd (decided, not built) | immutable | a human's stored role and its scope; at most one end per grant | §10.6 |
 | Act | immutable | every mutating act: principal, role, action, subject, epoch, time | §10.5 |
 | IdempotencyRecord | immutable | key, fingerprint, stored response | §7 |
 | InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups | §12 |
@@ -1190,7 +1192,10 @@ there.
   `os:admin` for the configuration read of an ingestion or a drift, restoration
   or recovery observation, and for dispatch), for a lifetime that covers the use
   and no more, below a configured maximum (the value belongs to the
-  implementation, not to this contract). The certificate's `NotBefore` is the
+  implementation, which names it `talos.maxCertLifetime`, not to this
+  contract). That maximum bounds the certificates signed for Bronzeward's own
+  uses; a certificate handed to a person has a maximum of its own (below,
+  decided, not built). The certificate's `NotBefore` is the
   signer's clock at signing minus a fixed allowance of 300 seconds; the node's
   clock is not read, and the allowance covers its drift. A node refused a
   certificate presented 4.1 s before its `NotBefore`, and one signed with
@@ -1204,6 +1209,51 @@ there.
   `NotAfter` minus `NotBefore`, so back-dating adds no valid time after
   signing and a leaked certificate is usable for no longer than before. The
   value is fixed and is not a setting.
+- **Handed-out certificates (decided, not built; choice §17.59).** Design
+  [§13.8](../design/Talos_Configuration_and_Machine_Management_Design.md#138-direct-operator-talos-access):
+  Bronzeward hands a person an admin talosconfig and a kubeconfig. A
+  handed-out certificate lives 24 hours by default and up to 1 year on request,
+  within a deployment's maximum (owner decisions of 29 and 30 November 2026,
+  [ginsys/bronzeward#1289](https://github.com/ginsys/bronzeward/issues/1289)
+  and [ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).
+  The rest of this bullet is *derived*, except where it names a decision.
+  - **Two maximums.** A deployment setting of its own,
+    `handouts.maxLifetime`, bounds the certificates of both handouts and
+    nothing else. `talos.maxCertLifetime` keeps bounding every certificate
+    signed for a use of Bronzeward's own (a discovery, a first-key supply's try,
+    an ingestion, an observation, a dispatch) and bounds no handout. Neither
+    setting raises the other. Not chosen: one setting, which would have to
+    allow up to a year for every use certificate and so loosen the bound on how
+    long a leaked one opens new connections.
+  - **The setting** is a whole number of seconds, above zero and at most 8760
+    hours (365 days, this contract's reading of "1 year"); the server refuses to
+    start with any other value. **With no setting it is 24 hours** (the lead's
+    decision under the lead's mandate, 30 November 2026, 11:10 CET, not the
+    owner's, and the owner may reverse it). Reason: it fails closed on a
+    credential that cannot be revoked, and a longer one is a deliberate
+    setting. Not chosen: 1 year, the owner's outer bound.
+  - **The request** carries an optional `lifetimeSeconds`, in whole seconds as
+    a plan's durations are (choice §17.37). Left out, the lifetime is 24 hours,
+    or the deployment's maximum where that is lower. A value outside 1 to
+    31536000 is `400 invalid-request`. A value above the deployment's maximum
+    is `422 validation-failed` with a `rule` of
+    `handout-lifetime-above-maximum` and a `maximumSeconds` member: nothing is
+    signed and no act is recorded. A requested lifetime is never shortened.
+  - **The certificate's span.** A request equal to the maximum is accepted.
+    `NotAfter` is the signing instant plus the lifetime, rounded up to the next
+    whole second, so it exceeds the lifetime by under one second. The two
+    seconds a use must leave below `talos.maxCertLifetime` are therefore added
+    to the bound the signer is given for a handout, not taken from what was
+    asked. `NotBefore` is set back by the same 300 seconds as a use
+    certificate's.
+  - **After the handout** the credential is used outside Bronzeward: it opens no
+    connection with it and closes none, and it keeps neither the certificate
+    nor its key. Nothing revokes it (below). The lifetime bounds how long a
+    leaked file itself opens new connections, not a holder of an `os:admin`
+    certificate who signs a longer one with it (design §13.2).
+  - **Not designed:** the handout route, its body, its act and its idempotency;
+    what a kubeconfig certificate carries; a lifetime that outlasts the signing
+    certificate authority's own certificate, which was not examined.
 - **Expiry is the only revocation, and a connection closes with it.** Nothing
   revokes one certificate: Talos has no per-certificate revocation evidenced
   (design §13.2) and a held connection answered a request after `NotAfter` in
@@ -1224,6 +1274,62 @@ there.
   limit (an operator setting, ten by default in OpenBao) prune the oldest,
   including one a release records; publication then refuses and a regeneration
   fails visibly, and this specification states no recovery procedure.
+- **Clusters keyed before the whole secrets set (decided, not built; choice
+  §17.60).** Owner decision, 30 November 2026, 09:14 CET
+  ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)):
+  Bronzeward stores each cluster's whole Talos secrets set when the cluster is
+  first keyed, and a cluster keyed before this change must have its key
+  supplied again. The rest of this bullet is *derived*.
+  - **Found from the records.** Once the change is built, a first-key supply's
+    `FirstKeyAct` row also records the identity (path, version and
+    `created_time`) of the secrets set that supply stored. An earlier row
+    records none. The cluster resource (`GET /clusters` and
+    `/clusters/{id}`) carries `secretsSet`: `none`, the cluster has no
+    first-key act; `ca-key-only`, its latest first-key act records no set;
+    `held`, its latest act records one. It is read from the latest act, as
+    signing reads the version that act names, and no flag is stored, so a
+    restored database answers from its restored acts. The member holds no
+    value, path or version; every role already reads that a first key was
+    supplied (`GET /acts`). The list therefore shows every cluster that needs
+    a key supplied. `held` states what a supply recorded, not that the provider
+    still holds it, which fails at use. `GET /clusters/{id}/talos-access` is
+    unchanged: it answers about the `os` CA key (§3.3).
+  - **What the operator does:** supplies the cluster's key again on the same
+    route. A key is stored, so the supply is a replacement: it is made by a
+    person the route admits, or by a service holding `author` and
+    `key-replacement`, and a service holding `first-key` alone is refused. The
+    checks of every supply apply, and it writes a new CA key version.
+    Ingestion and dispatch keep working on the stored `os` CA key until then.
+  - **No automatic migration.** Bronzeward builds no secrets set from anything
+    it already holds (the stored CA key, an imported baseline, a rendered
+    configuration) and reads no node to build one.
+  - Once built, a supply that does not yield the whole set is refused and
+    stores nothing, so `ca-key-only` arises only from earlier acts.
+  - **A handout that needs the set is refused** with `409 conflict` and a
+    `rule` of `secrets-set-not-held`, naming the cluster and saying that its key
+    must be supplied again; nothing is signed. A cluster that reads `none` is
+    refused the same way.
+  - **Open point, the owner's: a talosconfig for a `ca-key-only` cluster.** The
+    `os` CA key such a cluster holds can sign one.
+    - A, **recommended:** serve the talosconfig and refuse only the kubeconfig.
+      On 29 November the owner wrote "whjat never m,ay happen: loosing full
+      access to a cluster". The key is already held to sign `os:admin`
+      certificates; handing one to a person is what the handout adds, so the
+      choice is the owner's.
+    - B: refuse both until the key is supplied again. One rule, and it presses
+      for the new supply.
+
+    **Until it is answered, B stands:** both handouts are refused.
+  - **Before the first release** a database migrated from an earlier schema is
+    recreated (§11 rule 6). A cluster therefore reads `ca-key-only` only where
+    this change is built after the first release, when a migration adds the
+    record and earlier rows hold none (§11 rule 4). Built before it, no
+    database holds an earlier act. The state is designed for the later case.
+  - **Not designed:** the set's provider path, shape and parts; whether each of
+    the three first keys yields the whole set, which the options put to the
+    owner state from Talos documentation and no test here has shown; and any
+    check of a supplied set's Kubernetes CA against the cluster, since the try
+    of a supply tests the `os` CA key and the node's cluster ID only.
 
 ### 3.5 A machine's name
 
@@ -3982,6 +4088,7 @@ goes directly to its host, never through a proxy the environment names
 use one, since the proxy only tunnels its TLS.
 
 A human's roles are those the token's groups map to, evaluated per request.
+(Stored grants beside a scoped mapping are decided and not built, §10.6.)
 This answers how an identity-provider change reaches Bronzeward (design §13.7,
 "not settled here"): a disabled account or a removed group takes effect when
 the client's current token expires, within the configured maximum lifetime.
@@ -4500,6 +4607,9 @@ transaction that locks the plan's state and commits, as an identity revocation i
 A rule written in an earlier epoch approves nothing until an `approver` writes it
 again, as a new rule.
 
+Decided and not built: with stored grants, revoking its author's `warden` or
+`admin` grant also ends a rule on a cluster the grant covered (§10.6).
+
 **A lost role** (owner decision, 29 November 2026, 15:46 CET). A human's roles
 are known only from the token a request presents (§10.4, choice §17.23), so a
 role removed at the identity provider is not seen by itself. A rule ends when the
@@ -4677,6 +4787,204 @@ entry.
 Both unsettled cases are marked as self-approval, the conservative reading: a
 mark never blocks an approval (design §13.7 item 3 allows self-approval), and
 an unmarked self-approval would hide it from the audit.
+
+### 10.6 Stored grants (decided, not built)
+
+Design
+[§13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy),
+"Rework of roles and rights". Owner decision, 30 November 2026, 09:47 CET
+([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)):
+"B: Bronzeward stores grants, but the option for extra mapping from groups from
+idenmtity should remain". The roles are the ladder of that rework, each role
+including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
+A scope is the whole installation or a set of clusters.
+
+**Nothing in this section is built.** §9.2, §10.1 and §10.3 describe the roles
+the server enforces today, and the change that builds this section changes them
+in the same change. Everything below is *derived*, except where it names a
+decision (choice §17.58).
+
+**Records.** Both are immutable (§3).
+
+| Record | Holds and constraints |
+| --- | --- |
+| RoleGrant (identifier prefix `grt`) | The subject, a human principal: a service's roles stay on its token row, which the tool writes (§10.2). The role, one of the five. The scope, exactly one of `installation` `true` and `clusters`, 1 to 256 clusters, each existing when the grant is written (no cluster is deleted, §3); `admin` takes `installation` only. A reason, as an approval revocation's. Who granted it and in which role, the epoch, the time and the act |
+| RoleGrantEnd | At most one per grant: who revoked it and in which role, the reason, the epoch, the time and the act |
+
+A grant has no expiry and is never edited: a change of scope is a new grant and
+a revocation of the old one. Two grants may hold the same subject, role and
+scope, and each is revoked on its own. A grant reads the first of these states
+that holds: `revoked` (a recorded end), `subject-revoked` (its subject's
+identity revoked or listed in `deniedSubjects`), `earlier-epoch`, else
+`active`. Only an `active` grant gives a role.
+
+**Routes.** They join §9.2's table when they are built.
+
+| Route | Result | Roles |
+| --- | --- | --- |
+| `POST /grants`, body `subject` (`issuer` and `subject`), `role`, `installation` or `clusters`, `reason` | 201, the grant, with its `Location` | `admin`, human only |
+| `POST /grants/{id}/revocations`, body `reason` | 201, the revocation | `admin`, human only |
+| `GET /grants[/{id}]`, filters `principal` and `state`, the list paged | 200 | any role |
+
+Both `POST`s take an idempotency key and the expected epoch as every mutating
+request does (§7, §9.1). A grant names its subject by issuer and subject, so
+that a person can be granted a role before their first sign-in: the principal
+row is created as an identity revocation creates one (§10), except that a
+subject `deniedSubjects` lists gets no row. A subject that is revoked or listed
+is refused `409 conflict` with a `rule` of `subject-revoked`. An issuer other
+than the configured one, an empty subject, an unknown cluster, a body with both
+scopes or neither, and `admin` with `clusters` are `422 validation-failed`. A
+revocation of a grant that does not exist is `404 not-found`, and of one that is
+not `active` is `409 conflict`. A person who holds no role reads their own
+issuer and subject from `GET /identity` and gives them to an `admin`; that read
+also answers, for each role it reports, the scope. `subject` is an object so
+that a later way of signing in can name a person in another form.
+
+**Audit.** Each change is an act (§10.5), in the transaction that makes it:
+`grant.create` and `grant.revoke`, recorded under `admin`, with the grant and
+the subject's principal as subjects (owner: each change is recorded). A change
+of the group mapping is a change of deployment configuration: it writes no act,
+and the server records nothing about it.
+
+**A request's roles.** For a human, evaluated on each request:
+
+1. the **stored** set: the principal's `active` grants, none for a subject with
+   no principal row;
+2. the **mapped** set: the entries of the configuration's mapping whose group
+   the request's token names;
+3. the principal holds a role on a cluster where an entry of either set gives
+   that role, or one above it, with a scope that covers the cluster. It holds a
+   role installation-wide only through an entry whose scope is the
+   installation.
+
+**Taking both sets together is *derived*, a proposal for the owner to
+correct:** neither source removes what the other grants. A service's roles are
+its token row's, installation-wide as built, and its permissions are
+unchanged. **Revoking a person ends both:** after an identity revocation
+(§10.4) the subject cannot authenticate, whatever either set holds; no grant
+end is written, and the person's grants read `subject-revoked`. A revoked grant
+stops giving its role at the next request after the revocation commits, where a
+removed group waits for the token to expire (§10.1); an event stream already
+open still ends no later than its token (§8.3). Approvals already given stand
+(choice §17.23). The end of a rule whose author lost the approving role
+(§10.3.3, "A lost role"), `warden` on the ladder, is judged for the rule's own
+cluster.
+
+**The mapping.** Each mapping from a group to a role carries a scope (owner
+decision, 30 November 2026, 09:32 CET, kept by the 09:47 one). Under
+`auth.roles`, each entry of a role names a `group` and exactly one of
+`installation: true` and `clusters`:
+
+```yaml
+auth:
+  roles:
+    admin:
+      - {group: bw-admins, installation: true}
+    warden:
+      - {group: bw-site-a, clusters: [cl_aaaaaaaaaaaaaaaaaaaaaaaaaa]}
+```
+
+`admin` takes `installation` only, and the server refuses to start with any
+other shape. A cluster identifier that no row holds covers nothing.
+
+**Transactions**, in §5 rule 5's order. A transaction here that reads "still
+`admin`" reads the actor's grants by a statement after it locks the actor's
+principal, or takes the role from the request's token through the mapping.
+
+| # | Transaction | Locks and checks | Writes |
+| --- | --- | --- | --- |
+| T5h | Grant writing | key lock; installation state `FOR SHARE`; the actor's and the subject's principals `FOR SHARE` in id order, neither revoked, the actor still `admin`; the named clusters, read without a lock | the grant, timed after the act-order lock, idempotency record, act |
+| T5i | Grant revocation | key lock; installation state `FOR SHARE`; in id order, the actor's principal `FOR SHARE` and the subject's `FOR NO KEY UPDATE` (the stronger alone where they are one), the actor not revoked and still `admin`; the grant `active`, read after those locks; for a `warden` or `admin` grant, the subject's rules of the current epoch on the clusters it covered `FOR UPDATE` in id order, then, by a statement after those locks, those unexpired with no recorded end | the grant's end and the rules' ends, timed after the act-order lock, idempotency record, act |
+
+**One lock covers a principal's grants.** Every revocation locks the subject's
+principal `FOR NO KEY UPDATE`. The transactions that already hold their actor's
+principal `FOR SHARE` (approval, approval revocation and a plan's cancellation,
+§10.3; writing and revoking a rule, §10.3.3; T5h and T5i) read the actor's
+grants again by a statement after that lock. A revocation therefore either
+committed before that read, which sees it, or waits for the transaction. No
+grant row is locked, and §5 rule 5's order gains no place. The lock is not
+`FOR UPDATE`, for the reason §10.3.3 gives for a lost role. **Two `admin`s
+revoking each other** do not deadlock: both take the two principal rows in id
+order, so the second waits on the first of them before it holds either; after
+the first commits, the second reads its own grant ended and, with no mapped
+`admin`, is refused `403 forbidden`. A route that does not read its actor again
+today can complete after a revocation committed during the request, as after
+any change of role. Neither case is tested.
+
+**A revoked grant ends the subject's rules** (the lead's decision under the
+lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may
+reverse it). Revoking a stored `warden` or `admin` grant ends, in the same
+transaction, each standing approval rule the subject wrote, of the current
+epoch, unexpired and with no recorded end, on a cluster the grant covered
+(every cluster for `admin`). It does so **also where a mapping or another
+stored grant still gives the role**, so replacing a grant ends the rules too,
+and their author writes them again. Reason: it only tightens, and ending too
+much costs writing a rule again. Not chosen: leaving the rules until the
+server sees their author without the role, they expire or somebody revokes
+them; a removed person may send no further request. The end at such a request
+(owner decision, 29 November 2026) stays for a role lost another way. *Derived:*
+the end's `cause` is `author-grant-revoked`; the rule resource's `end` names
+the grant, and its `revokedBy`, `role`, `reason` and `act` are `null`, since the
+grant's end holds them. It acts as any recorded end (§10.3.3): an uncommitted
+plan the rule approved reads `revoked` with the reason `author-grant-revoked`,
+and a committed operation is not reached.
+
+**The first `admin`: an open point, the owner's.** With an identity provider, a
+group mapped to `admin` gives the first one and needs nothing new. What is open
+is a deployment that uses stored grants alone, and the way back when no `admin`
+can act. Any new way is a new trust path.
+
+- A, **recommended:** the server-side tool, run by the operator with database
+  access (§10.2), may grant `admin` and no other role, at any time. It checks
+  the subject as `POST /grants` does, names the operator and writes an act
+  `via` the tool. One way serves a new installation and a lost one.
+- B: the tool grants `admin` only while no `active` stored `admin` grant
+  exists. No way back where the one who holds it cannot sign in.
+- C: a configuration list of issuer and subject pairs that are `admin`. A
+  second source of grants, whose changes write no act.
+- D: no such way. The first `admin` comes from the mapping alone, so no
+  deployment can run on stored grants only.
+
+**Until it is answered, D stands:** no tool writes a grant. Making the first
+person to sign in `admin` is excluded: no role is given automatically (owner
+decision, the rework). Without an identity provider there is no sign-in at all:
+that is the small installation, a future setup option
+([ginsys/bronzeward#1332](https://github.com/ginsys/bronzeward/issues/1332)),
+not designed. This section does not close it off, since a grant names a
+principal and no group or token. A human principal today requires an issuer
+and a subject, so that design brings its own sign-in and first `admin`.
+
+**Recovery mode and restore.** A grant gives its role only in the epoch it was
+written in, as an approval, a rule and an automation token do (§15 item 11).
+After recovery-mode entry every earlier grant reads `earlier-epoch` and is
+written again, as a new grant. A grant revoked after the backup was taken
+therefore does not come back through a restore and entry.
+
+- **Before entry** a recovery start serves the liveness probe and
+  `POST /recovery/entries` only (§12.2). The restored grants are of the epoch
+  then current, so a restored `admin` grant, one revoked after the backup
+  included, can make the entry. That is all it can do: the entry closes every
+  scope's gate and moves the grant to an earlier epoch. Only `deniedSubjects`
+  keeps such a person out.
+- **After entry** an `admin` comes from the mapping, or by whatever the open
+  point above decides. While D stands, a deployment needs a mapped `admin` to
+  account for scopes and leave recovery mode.
+- In recovery mode a revocation is accepted as every act that only removes
+  authority is, and writing a grant is accepted installation-wide: it changes
+  nothing on a machine, and scopes are accounted for by people who hold roles
+  (§12.2).
+- **Residual:** a restore with no entry brings back revoked grants and loses
+  later ones (§12.1).
+- Cost: every grant is written again after each restore, as tokens are
+  reissued. Not chosen: grants that survive entry, for the operator to review,
+  which would revive removed authority until somebody read the list.
+
+**Not designed:** how each route finds the cluster it checks a role on (the
+library routes, creating a cluster, and lists and reads for a person whose
+roles cover some clusters only), and which role of the ladder an act is
+recorded under; pages and commands for grants. **Not covered:** a scope of an
+organisation or tenant, or a project, which waits for a design discussion with
+the owner (design §17.2).
 
 ## 11. Migrations
 
@@ -4911,6 +5219,7 @@ For a database restored to a backup taken at time *T*:
 | Principals created after *T* | absent | `GET /principals` answers their identifiers `unknown` (§9.2); a human's row is created again, under a new identifier, by its next admitted mutating request, or, for a human `deniedSubjects` refuses, by its identity revocation, recorded or re-recorded (§10, §10.4) |
 | Identity revocations after *T* | absent | re-recorded by `recovery-admin`; the subject, human or service identity, is already refused by `deniedSubjects`, and the tool reissues no token to a listed service identity (§10.2, §10.4). A service identity also created after *T* has no row to re-record a revocation on: the list keeps it refused, and the tool creates no identity under its listed name, so it is not admitted again under that name (§10.4) |
 | Automation tokens | earlier epoch | refused; reissued with the tool **(choice §17.27)** |
+| Stored grants (decided, not built) | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
 | Tokens revoked after *T* | valid again in the rows | refused anyway: earlier epoch |
 | `DependencyStatus` | as at *T* | a dependency recorded `retained` and now answering 404 alerts at once as a regression (§6.3) |
 | `DependencyAlert` after *T* | absent | their log lines remain ([dependency monitor §9](dependency-monitor.md#9-restored-state)) |
@@ -6596,6 +6905,37 @@ design and evidence do not settle the question. Each is marked in place as
       an adoption record's requirement 4.2;
     - a revocation of an approval and a cancellation take no lock on the rule for
       their reading (§10.3.3).
+
+58. **Stored grants are immutable records with at most one end, valid in their
+    epoch only, and a request's roles take them together with the mapped
+    groups** (§10.6; decided, not built; the owner decided that Bronzeward
+    stores grants and keeps the mapping). All of this is *derived*, and taking
+    both sources together is a proposal for the owner to correct:
+    - a grant is never edited or deleted (alternative: one mutable row per
+      subject and role, which loses what was held before);
+    - a grant ends at recovery-mode entry (alternative: it survives for the
+      operator to review, which revives removed authority after a restore);
+    - every revocation locks the subject's principal, the lock the actor
+      re-reads already take (alternative: lock grant rows, a second mechanism
+      with a new place in the lock order);
+    - there is no guard on the last `admin` grant (alternative: refuse that
+      revocation, which a mapped `admin` makes needless and a restore passes by).
+
+    Revoking a `warden` or `admin` grant ending the subject's rules is the
+    lead's decision there, and the first `admin` is an open point of the
+    owner's.
+59. **A handed-out certificate has a deployment maximum of its own** (§3.4;
+    decided, not built), so the maximum for use certificates is not raised to
+    allow a year (alternative: one setting). A request above it is refused and
+    never shortened (alternative: sign the maximum instead, which gives the
+    person a file that lapses before they expect). With no setting the maximum
+    is 24 hours, the lead's decision there.
+60. **A cluster keyed before the whole secrets set is recognised from its latest
+    first-key act** (§3.4; decided, not built) and served as `secretsSet` on the
+    cluster (alternatives: a stored flag, which a restore or a later supply must
+    keep true; the member on the presence read alone, which lists no cluster).
+    Nothing is migrated into a set. Whether such a cluster gets a talosconfig is
+    an open point of the owner's.
 
 ## 18. Traceability
 
