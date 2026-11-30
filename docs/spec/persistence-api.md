@@ -7181,7 +7181,7 @@ design and evidence do not settle the question. Each is marked in place as
     require approved content) and 2026-11-27 08:44 CET (the send, only with
     approved content). Alternatives: a person approves every plan; a service
     identity may approve, which reverses the 2026-09-25 decision that automation
-    is never `warden`; one person approves many plans in one action; for
+    is never `warden` (then `approver`); one person approves many plans in one action; for
     sends, rules approve adoption only, or also reverts (rejected because a
     revert overwrites a configuration no reviewer has seen), or whatever a rule
     names (rejected because it reaches operation classes with no recovery
