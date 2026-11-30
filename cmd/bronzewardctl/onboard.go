@@ -85,49 +85,41 @@ type onboarding struct {
 	again, ctx string
 }
 
-// runPin is the epoch a cluster onboard run began under, and the clients the run opened since it read it (openTo).
+// runPin is the epoch a cluster onboard run began under, the one the run's latest answer showed, and whether any
+// answer since the one that began it showed another.
 type runPin struct {
-	began   string
-	clients []*client.Client
+	began, now string
+	changed    bool
 }
+
+// saw takes the epoch of one answer of the run (client.Client.Answered, set by openTo).
+func (p *runPin) saw(epoch string) { p.now, p.changed = epoch, p.changed || epoch != p.began }
 
 // epochMoved is the move count a write is bound to once an answer of the run showed another epoch. It is never a real
 // count, so Send refuses the write with its own words, also where the epoch has come back.
 const epochMoved = -1
 
-// moved says whether any answer to the run showed another epoch than the one it began under, one that a later answer
-// set back included, and the epoch the run's latest client shows.
-func (p *runPin) moved() (now string, changed bool) {
-	now = p.began
-	for _, c := range p.clients {
-		if ep := c.Context.LastEpoch; ep != "" {
-			now = ep
-		}
-		changed = changed || now != p.began || c.EpochMoves() > 0
-	}
-	return now, changed
-}
-
 // bind binds w, about to be sent on c, to the epoch the run began under.
 func (p *runPin) bind(w *client.Write, c *client.Client) {
 	moves := c.EpochMoves()
-	if _, changed := p.moved(); changed {
+	if p.changed {
 		moves = epochMoved
 	}
 	w.ReadsAt(p.began, moves)
 }
 
-// cause is the sentence a stopped run says when an answer showed another epoch than its own, "" when none did.
+// cause is the sentence a stopped run says when an answer showed another epoch than its own, "" when none did. A write
+// that saw one can still have been repeated (client contract section 8.4), so it claims nothing of that write.
 func (p *runPin) cause() string {
-	switch now, changed := p.moved(); {
-	case !changed:
+	switch {
+	case !p.changed:
 		return ""
-	case now == p.began:
-		return sf("The server's epoch changed from %s and back since this run began; nothing more was sent. Run it again to carry on.",
+	case p.now == p.began:
+		return sf("The server's epoch changed from %s and back since this run began; no later write was sent. Run it again to carry on.",
 			client.ShellWord(p.began))
 	default:
-		return sf("The server's epoch changed from %s to %s since this run began; nothing more was sent. Run it again to carry on under the new epoch.",
-			client.ShellWord(p.began), client.ShellWord(now))
+		return sf("The server's epoch changed from %s to %s since this run began; no later write was sent. Run it again to carry on under the new epoch.",
+			client.ShellWord(p.began), client.ShellWord(p.now))
 	}
 }
 
@@ -265,7 +257,12 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		// The run's first read: every write of the run is sent under the epoch this answer showed (writeWith), not a
 		// cached one the context kept from an earlier command.
 		if ep := r.Header.Get("Bronzeward-Epoch"); ep != "" {
-			e.runEpoch = &runPin{began: ep}
+			e.runEpoch = &runPin{began: ep, now: ep}
+			// This client was opened before the pin, so what it was answered after this answer (Get reads GET /server
+			// again after a new epoch) shows in its move count alone.
+			if c.EpochMoves() != r.Moves {
+				e.runEpoch.now, e.runEpoch.changed = c.Context.LastEpoch, true
+			}
 		}
 		return json.Unmarshal(r.Body, &id)
 	}); err != nil {

@@ -56,6 +56,10 @@ type Client struct {
 	// that a later answer set back is still seen (§8.5, §8.6 item 3). EpochHolds reads it.
 	moves int
 
+	// Answered, when set, is told the epoch of every answer that carries one, and of a stream event whose epoch is not
+	// its stream's, as they arrive. Only the epoch pin of a cluster onboard run sets it; it is nil otherwise.
+	Answered func(epoch string)
+
 	// watchRefusal is live only while WatchBody runs: the refusal it ends with, if one was met (§8.6 item 2).
 	// Every read passes the choke points that write it, an Until that reads the server included: it is the same
 	// server. Outside a watch it is nil and nothing is kept. It is used from the watch's goroutine only.
@@ -381,6 +385,9 @@ func (p *Problem) unavailable() bool {
 // query, so the pages of one list warn once.
 func (c *Client) observe(route string, r *http.Response) {
 	route, _, _ = strings.Cut(route, "?")
+	if e := r.Header.Get("Bronzeward-Epoch"); e != "" && c.Answered != nil {
+		c.Answered(e)
+	}
 	if e := r.Header.Get("Bronzeward-Epoch"); e != "" && e != c.Context.LastEpoch {
 		if c.Context.LastEpoch != "" {
 			fmt.Fprintf(c.Notices, "%s: The installation entered recovery mode or was restored; what was read before may no longer hold.\n", c.Context.Where())

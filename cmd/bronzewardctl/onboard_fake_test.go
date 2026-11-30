@@ -99,6 +99,9 @@ type apiFake struct {
 	onPost func(path string, w http.ResponseWriter)
 	// onGet is onPost for a read.
 	onGet func(path string, w http.ResponseWriter)
+	// busyPost is a POST route whose first request is answered 503 under the epoch ep_OB-2 with nothing stored, an
+	// answer a write repeats.
+	busyPost string
 	// machineRefusal, when set, is the code of a 409 that answers every POST /machines, naming the
 	// machine mch_holder as the server's `conflict` and `name-in-use` both do.
 	machineRefusal string
@@ -195,6 +198,11 @@ func (f *apiFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if n := f.failPost[path]; n > 0 && f.counts[path] >= n {
 			f.problem(w, http.StatusUnprocessableEntity, "validation-failed", "")
+			return
+		}
+		if path == f.busyPost && f.counts[path] == 1 {
+			w.Header().Set("Bronzeward-Epoch", "ep_OB-2")
+			f.problem(w, http.StatusServiceUnavailable, "transient-conflict", "")
 			return
 		}
 	}

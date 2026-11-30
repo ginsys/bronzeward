@@ -404,7 +404,7 @@ func (e *env) openTo(notices, verbose io.Writer) (*client.Client, error) {
 		// term.IsTerminal, not isTerminal: that is false outside Linux, where a person is still at a terminal.
 		c.Interactive = !e.noInput && !e.tokenStdin && term.IsTerminal(int(stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
 		if p := e.runEpoch; p != nil {
-			p.clients = append(p.clients, c) // every answer to the run is watched for another epoch (onboard.go)
+			c.Answered = p.saw // every answer of the run is watched for another epoch (onboard.go)
 		}
 	}
 	return c, err
