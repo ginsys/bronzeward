@@ -6125,18 +6125,7 @@ design and evidence do not settle the question. Each is marked in place as
     import read from a node, reviewed or not, for as long as the revision
     exists, which the owner accepted as built by decision
     BW-node-config-stored-versions-1 (21 November 2026, 23:32 CET, answer A:
-    "Every stored copy, at any time"), beside BW-node-config-readers-1. On
-    25 November 2026, 12:18 CET, typed "A"
-    (ginsys/bronzeward#1084), the owner kept that for a value found after an
-    import was released: the machine is imported again with the path marked, and
-    authors can still read the old copy. **Reversed in part, decided and not
-    built** (owner, 30 November 2026, 09:03 CET, typed "B: a warden hides the
-    old copy", same issue): a `warden` may hide an old stored copy in which a
-    secret value was found; the act is audited, and after it only a `warden` or
-    an `admin` reads that copy; the value stays stored, so it must still be
-    rotated
-    ([design §11.1](../design/Talos_Configuration_and_Machine_Management_Design.md#111-api-style)).
-    Other views of old releases were not checked. The
+    "Every stored copy, at any time"), beside BW-node-config-readers-1. The
     change takes no API revision (§9.1): the table's
     "Adds" column names a route, a field, a header or a problem code, and this
     adds none, only who the existing route answers; the narrowing of the same
@@ -6171,6 +6160,16 @@ design and evidence do not settle the question. Each is marked in place as
     `act` log, which is not an authorization source and has no index for it;
     refusing a continuation by anyone but the importer, which narrows who may
     continue another author's import and is the owner's call.
+    **A value found after an import was released.** On 25 November 2026,
+    12:18 CET, typed "A" (ginsys/bronzeward#1084), the owner chose no change:
+    the machine is imported again with the path marked, and authors can still
+    read the old copy. **Reversed in part, decided and not built** (owner,
+    30 November 2026, 09:03 CET, typed "B: a warden hides the old copy", same
+    issue): a `warden` may hide an old stored copy in which a secret value was
+    found; the act is audited, and after it only a `warden` or an `admin` reads
+    that copy; the value stays stored, so it must still be rotated
+    ([design §11.1](../design/Talos_Configuration_and_Machine_Management_Design.md#111-api-style)).
+    Other views of old releases were not checked.
 42. **A signed-in `author` may learn whether Bronzeward holds a cluster's
     Talos CA key, by a metadata read under an identity of its own, the
     access-presence identity: `read` on `secret/metadata/access/talos-ca/*`
