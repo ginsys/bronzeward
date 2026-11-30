@@ -844,7 +844,7 @@ func TestPublishCommitAppliedImportBaseChanged(t *testing.T) {
 // coverage takes the same way), changing the machine's state row as a transition does.
 func (p *publishEnv) coveredMachine() (string, string, string) {
 	p.t.Helper()
-	rec := p.do(p.api, machineCall(p.human("h-author"), "k-machine-two-0123456", p.cluster, "1c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c"))
+	rec := p.do(p.api, machineCall(p.human("h-importer"), "k-machine-two-0123456", p.cluster, "1c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c"))
 	m := decode[machineBody](p.t, rec, http.StatusCreated).ID
 	ibr := id.New(id.ImportBase)
 	mustExec(p.t, p.db, `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,

@@ -36,7 +36,7 @@ func TestRecoveryExit(t *testing.T) {
 	human := ae.principalOf("h-recovery")
 	rec := ae.exit(r, "left")
 	b := decode[exitBody](t, rec, http.StatusCreated)
-	if b.Epoch != epoch(t, ae.db) || b.ExitedBy != human || b.Role != "recovery-admin" ||
+	if b.Epoch != epoch(t, ae.db) || b.ExitedBy != human || b.Role != "admin" ||
 		len(b.Scopes) != count(t, ae.db, `SELECT count(*) FROM machine`) ||
 		rec.Header().Get("Bronzeward-Recovery-Mode") != "" {
 		t.Fatalf("answered %+v with headers %v", b, rec.Header())
@@ -51,7 +51,7 @@ func TestRecoveryExit(t *testing.T) {
 		t.Fatalf("%d scopes are not returned to normal by the exit", n)
 	}
 	if n := count(t, ae.db, `SELECT count(*) FROM recovery_exit x JOIN act a ON a.id = x.act WHERE x.epoch = $1 AND x.act = $2
-			AND x.exited_by = $3 AND x.facts->>'note' IS NOT NULL AND a.action = 'recovery.exit' AND a.role = 'recovery-admin'
+			AND x.exited_by = $3 AND x.facts->>'note' IS NOT NULL AND a.action = 'recovery.exit' AND a.role = 'admin'
 			AND a.epoch = $1`, b.Epoch, b.Act, human); n != 1 {
 		t.Fatal("no exit record and act in the epoch")
 	}
@@ -95,7 +95,7 @@ func TestRecoveryExitRacesInventory(t *testing.T) {
 			}
 			inventoried := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
-				inventoried <- ae.do(r, machineCall(ae.human("h-author"), "k-machine-exit-race-01", ae.cluster,
+				inventoried <- ae.do(r, machineCall(ae.human("h-importer"), "k-machine-exit-race-01", ae.cluster,
 					"0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5e"))
 			}()
 			waitForLockWaits(t, ae.db, 1)

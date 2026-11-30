@@ -262,7 +262,7 @@ func TestRuleApprovesAtCreation(t *testing.T) {
 	person := m.create(t, m.api, "apply-config", `,"skipStandingRules":true`)
 	apr := decode[approvalBody](t, m.approve(m.human("h-approver"), m.key(), person.ID), http.StatusCreated)
 	read = m.do(m.api, call{method: "GET", path: prefix + "/approvals/" + apr.ID, token: m.human("h-viewer")})
-	if !strings.Contains(read.Body.String(), `"rule":null`) || !strings.Contains(read.Body.String(), `"role":"approver"`) {
+	if !strings.Contains(read.Body.String(), `"rule":null`) || !strings.Contains(read.Body.String(), `"role":"warden"`) {
 		t.Fatalf("a person's approval %s", read.Body)
 	}
 }
@@ -404,7 +404,7 @@ func TestRuleAdoption(t *testing.T) {
 		t.Parallel()
 		m := newMatchEnv(t, false)
 		m.adoptable(t)
-		other := m.createCluster(m.api, m.human("h-author"), m.key())
+		other := m.createCluster(m.api, m.human("h-importer"), m.key())
 		m.rule(t, "h-approver", "adopt", nil, map[string]string{"cluster": strconv.Quote(other)})
 		m.wantProposed(t, m.create(t, m.api, "adopt", ""))
 	})

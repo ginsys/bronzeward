@@ -8,7 +8,7 @@ import (
 )
 
 // AP S0 step 4 and its pass criteria, through the real router: each row design §13.7 says role alone
-// denies answers 403 forbidden and writes no act and no principal row, whether or not the route's
+// denies, with a role below the route's floor (PA §10.3.4), answers 403 forbidden and writes no act and no principal row, whether or not the route's
 // handler has landed; then the automation identity calls every human-only route; last, the operator
 // lists h-all in deniedSubjects and h-recovery records its revocation.
 func TestS0DeniedWalk(t *testing.T) {
@@ -26,19 +26,19 @@ func TestS0DeniedWalk(t *testing.T) {
 		{"h-author", h["h-author"], "POST", "/drafts/{id}/publications"},
 		{"h-viewer", h["h-viewer"], "PUT", "/drafts/{id}/fragments/{name}"},
 		{"h-viewer", h["h-viewer"], "POST", "/drafts/{id}/publications"},
-		{"h-approver", h["h-approver"], "POST", "/plans"},
+		{"h-author", h["h-author"], "POST", "/plans"},
 		{"automation", robot, "POST", "/plans/{id}/approvals"},
-		{"h-recovery", h["h-recovery"], "POST", "/plans/{id}/approvals"},
+		{"h-publisher", h["h-publisher"], "POST", "/plans/{id}/approvals"},
 		{"automation", robot, "POST", "/approvals/{id}/revocations"},
 		{"h-author", h["h-author"], "POST", "/approvals/{id}/revocations"},
 		{"h-publisher", h["h-publisher"], "POST", "/approvals/{id}/revocations"},
-		{"h-recovery", h["h-recovery"], "POST", "/approval-rules"},
+		{"h-author", h["h-author"], "POST", "/approval-rules"},
 		{"h-publisher", h["h-publisher"], "POST", "/approval-rules/{id}/revocations"},
 		{"h-approver", h["h-approver"], "POST", "/identity-revocations"},
 		{"h-viewer", h["h-viewer"], "POST", "/machines/{id}/freezes"},
 		{"h-author", h["h-author"], "POST", "/machines/{id}/unfreezes"},
 		{"h-publisher", h["h-publisher"], "POST", "/machines/{id}/unfreezes"},
-		{"h-recovery", h["h-recovery"], "POST", "/machines/{id}/unfreezes"},
+		{"automation", robot, "POST", "/machines/{id}/unfreezes"},
 		{"h-approver", h["h-approver"], "POST", "/recovery/scopes/{machine}/releases"},
 		{"h-approver", h["h-approver"], "POST", "/operations/{id}/resolutions"},
 		{"h-approver", h["h-approver"], "POST", "/operations/{id}/takeovers"},
@@ -80,7 +80,7 @@ func TestS0DeniedWalk(t *testing.T) {
 	e.cfg.DeniedSubjects = []config.DeniedSubject{{Iss: e.iss.URL, Sub: "h-all"}}
 	e.api = e.build(options{})
 	b := revocationOf(t, revoke(e, h["h-recovery"], "k-s0-revoke-h-all", `{"iss":"`+e.iss.URL+`","sub":"h-all","reason":"S0"}`))
-	if !b.DeniedSubjectsListed || b.Role != "recovery-admin" {
+	if !b.DeniedSubjectsListed || b.Role != "admin" {
 		t.Fatalf("revocation %+v", b)
 	}
 	wantProblem(t, e.do(e.api, call{method: "GET", path: prefix + "/acts", token: e.human("h-all")}), http.StatusForbidden, "identity-revoked")

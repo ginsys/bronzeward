@@ -167,9 +167,11 @@ func (f *fixture) bearer(t *testing.T, human, defect string) string {
 func TestHumanRoles(t *testing.T) {
 	f := newFixture(t)
 	v := f.verifier()
+	// The effective roles (§10.3.4): the granted ones and every role below any of them.
+	warden := []Role{Viewer, Author, Publisher, Warden}
 	want := map[string][]Role{
-		"h-author": {Author}, "h-publisher": {Publisher}, "h-approver": {Approver},
-		"h-recovery": {RecoveryAdmin}, "h-viewer": {Viewer}, "h-all": {Author, Publisher, Approver},
+		"h-author": {Viewer, Author}, "h-importer": warden, "h-publisher": {Viewer, Author, Publisher}, "h-approver": warden,
+		"h-recovery": {Viewer, Author, Publisher, Warden, Admin}, "h-viewer": {Viewer}, "h-all": warden,
 	}
 	if len(want) != len(issuer.Humans) {
 		t.Fatalf("the test knows %d humans, the issuer %d", len(want), len(issuer.Humans))

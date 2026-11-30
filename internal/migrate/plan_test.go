@@ -114,13 +114,13 @@ func (p plans) adoptRow(planID string, rev int) record {
 
 func (p plans) approvalRow(approvalID, planID string, rev int, actID string) record {
 	return newRecord("approval", "id", approvalID, "plan", planID, "machine", p.machine, "revision", rev,
-		"approver", p.human, "role", "approver", "epoch", p.epoch, "self_approval", "{created-plan}", "act", actID,
+		"approver", p.human, "role", "warden", "epoch", p.epoch, "self_approval", "{created-plan}", "act", actID,
 		"at", time.Now())
 }
 
 func (p plans) revocationRow(approvalID, planID string, rev int, actID string) record {
 	return newRecord("approval_revocation", "approval", approvalID, "plan", planID, "machine", p.machine, "revision", rev,
-		"revoked_by", p.human, "role", "approver", "reason", "wrong window", "act", actID, "epoch", p.epoch, "at", time.Now())
+		"revoked_by", p.human, "role", "warden", "reason", "wrong window", "act", actID, "epoch", p.epoch, "at", time.Now())
 }
 
 func (p plans) cancellationRow(planID string, rev int, actID string) record {
@@ -145,7 +145,7 @@ func (p plans) observationRow(obsID string, basis, rev int) record {
 func (p plans) approve(t *testing.T, db *sql.DB, planID string, rev int) string {
 	t.Helper()
 	apr, act := id.New(id.Approval), id.New(id.Act)
-	commitRows(t, db, p.entry(p.machine, rev, "approval"), p.approvalRow(apr, planID, rev, act).stmt(), p.act(act, p.human, "approver"),
+	commitRows(t, db, p.entry(p.machine, rev, "approval"), p.approvalRow(apr, planID, rev, act).stmt(), p.act(act, p.human, "warden"),
 		stmt{`UPDATE plan_state SET state = 'approved', approval = $2, revision = revision + 1 WHERE plan = $1`, []any{planID, apr}})
 	return apr
 }
@@ -315,7 +315,7 @@ func TestPlanConstraints(t *testing.T) {
 	// Approvals (T5a): one per plan and epoch, by a human approver, with a known self-approval mark.
 	apr, act := id.New(id.Approval), id.New(id.Act)
 	approval := p.approvalRow(apr, p.adopt, 100, act)
-	approvalAt, approvalAct := p.entry(p.machine, 100, "approval"), p.act(act, p.human, "approver")
+	approvalAt, approvalAct := p.entry(p.machine, 100, "approval"), p.act(act, p.human, "warden")
 	approve := func(name, want string, r record) {
 		t.Helper()
 		refused(t, db, name, want, approvalAt, r.stmt(), approvalAct)
@@ -334,7 +334,7 @@ func TestPlanConstraints(t *testing.T) {
 	act2 := id.New(id.Act)
 	refused(t, db, "two approvals on one entry", "23505/approval_machine_revision_key", p.entry(p.machine, 99, "plan"),
 		apply.with("revision", 99).stmt(), state(apply), approvalAt, approval.stmt(), approvalAct,
-		p.approvalRow(id.New(id.Approval), apply.vals["id"].(string), 100, act2).stmt(), p.act(act2, p.human, "approver"))
+		p.approvalRow(id.New(id.Approval), apply.vals["id"].(string), 100, act2).stmt(), p.act(act2, p.human, "warden"))
 	refused(t, db, "two plans on one entry", "23505/plan_machine_revision_key", at, apply.stmt(), state(apply),
 		adopt.with("idempotency_key", "plan-second-entry").stmt(), state(adopt))
 
@@ -343,7 +343,7 @@ func TestPlanConstraints(t *testing.T) {
 	revocation := p.revocationRow(p.approval, p.apply, 100, ract)
 	revoke := func(name, want string, r record) {
 		t.Helper()
-		refused(t, db, name, want, p.entry(p.machine, 100, "approval-revocation"), r.stmt(), p.act(ract, p.human, "approver"))
+		refused(t, db, name, want, p.entry(p.machine, 100, "approval-revocation"), r.stmt(), p.act(ract, p.human, "warden"))
 	}
 	revoke("revocation in role publisher", "23514", revocation.with("role", "publisher"))
 	revoke("revocation naming another plan", "23503", revocation.with("plan", p.adopt))
@@ -356,8 +356,8 @@ func TestPlanConstraints(t *testing.T) {
 		refused(t, db, name, want, p.entry(p.machine, 100, "plan-cancellation"), r.stmt(), p.act(cact, p.human, "publisher"))
 	}
 	cancel("cancellation by a publisher who did not create the plan", "23503", cancellation.with("cancelled_by", p.bob))
-	cancel("cancellation by a service identity as approver", "23514",
-		cancellation.with("cancelled_by", p.service, "cancelled_by_kind", "service", "role", "approver"))
+	cancel("cancellation by a service identity as warden", "23514",
+		cancellation.with("cancelled_by", p.service, "cancelled_by_kind", "service", "role", "warden"))
 	cancel("cancellation in role author", "23514", cancellation.with("role", "author"))
 	cancel("cancellation with no reason", "23514", cancellation.with("reason", ""))
 	cancel("cancellation on another machine's timeline", "23503", cancellation.with("machine", m2))
@@ -437,7 +437,7 @@ func TestPlanStateTransitions(t *testing.T) {
 	refused(t, db, "expired for a revocation", "23514", set(p.adopt, "state = 'expired', reason = 'approval-revoked'"))
 	apr0, act0 := id.New(id.Approval), id.New(id.Act)
 	refused(t, db, "approved with a reason", "23514/plan_state_reason", p.entry(p.machine, 4, "approval"),
-		p.approvalRow(apr0, p.adopt, 4, act0).stmt(), p.act(act0, p.human, "approver"),
+		p.approvalRow(apr0, p.adopt, 4, act0).stmt(), p.act(act0, p.human, "warden"),
 		set(p.adopt, "state = 'approved', approval = $2, reason = 'expired'", apr0))
 	refused(t, db, "state deleted", ImmutableSQLState, stmt{`DELETE FROM plan_state WHERE plan = $1`, []any{p.adopt}})
 	refused(t, db, "states truncated", ImmutableSQLState, stmt{`TRUNCATE plan_state CASCADE`, nil})
@@ -458,7 +458,7 @@ func TestPlanStateTransitions(t *testing.T) {
 	// the current approval revokes the plan.
 	apr, act := id.New(id.Approval), id.New(id.Act)
 	commitRows(t, db, p.entry(p.machine, 4, "approval"), p.approvalRow(apr, p.apply, 4, act).with("epoch", epoch).stmt(),
-		p.act(act, p.human, "approver"), set(p.apply, "approval = $2", apr))
+		p.act(act, p.human, "warden"), set(p.apply, "approval = $2", apr))
 	// The earlier approval never returns.
 	refused(t, db, "approval of an earlier epoch restored", "23514/plan_state_approval_epoch",
 		set(p.apply, "approval = $2", p.approval))
@@ -574,7 +574,7 @@ func TestPlanOperations(t *testing.T) {
 	// epoch of the operation and of the approval.
 	old, oldApr, oldAct := stale, id.New(id.Approval), id.New(id.Act)
 	commitRows(t, db, p.entry(p.machine, 20, "approval"), p.approvalRow(oldApr, p.adopt, 20, oldAct).with("epoch", old).stmt(),
-		p.act(oldAct, p.human, "approver"))
+		p.act(oldAct, p.human, "warden"))
 	adoption("adoption record relying on an approval of another epoch", "23503", adopted.with("approval", oldApr))
 	adoption("adoption record of another epoch than its operation", "23503", adopted.with("epoch", old))
 	// With the operation, the record and the approval all of that epoch, the state's approval is of
@@ -657,7 +657,7 @@ func TestPlanImmutableTables(t *testing.T) {
 	p := planRows(t, db)
 	act := id.New(id.Act)
 	commitRows(t, db, p.entry(p.machine, 4, "approval-revocation"), p.revocationRow(p.approval, p.apply, 4, act).stmt(),
-		p.act(act, p.human, "approver"))
+		p.act(act, p.human, "warden"))
 	act = id.New(id.Act)
 	commitRows(t, db, p.entry(p.machine, 5, "plan-cancellation"), p.cancellationRow(p.adopt, 5, act).stmt(),
 		p.act(act, p.human, "publisher"))
@@ -712,7 +712,7 @@ func TestPlanConstraintControl(t *testing.T) {
 		{"DROP TRIGGER plan_state_required ON plan", []stmt{at, apply.stmt()}},
 		{"ALTER TABLE approval DROP CONSTRAINT approval_self_approval", []stmt{p.entry(p.machine, 100, "approval"),
 			p.approvalRow(id.New(id.Approval), p.adopt, 100, act).with("self_approval", "{reviewed}").stmt(),
-			p.act(act, p.human, "approver")}},
+			p.act(act, p.human, "warden")}},
 		{"ALTER TABLE observation_start DROP CONSTRAINT observation_start_purpose", []stmt{
 			p.entry(p.machine, 100, "observation-started"), p.startRow(100, "drift", p.apply, nil).stmt()}},
 		{"ALTER TABLE observation DROP CONSTRAINT observation_unavailable", []stmt{
@@ -732,7 +732,7 @@ func TestPlanConstraintControl(t *testing.T) {
 			{insertEvent, []any{"op_aaaaaaaaaaaaaaaaaaaaaaaaaa", 1, `{}`, "apply-config"}}}},
 		{"ALTER TABLE plan_state DROP CONSTRAINT plan_state_reason", []stmt{p.entry(p.machine, 100, "approval"),
 			p.approvalRow("apr_aaaaaaaaaaaaaaaaaaaaaaaaaa", p.adopt, 100, "act_aaaaaaaaaaaaaaaaaaaaaaaaaa").stmt(),
-			p.act("act_aaaaaaaaaaaaaaaaaaaaaaaaaa", p.human, "approver"),
+			p.act("act_aaaaaaaaaaaaaaaaaaaaaaaaaa", p.human, "warden"),
 			{`UPDATE plan_state SET state = 'approved', approval = 'apr_aaaaaaaaaaaaaaaaaaaaaaaaaa', reason = 'expired'
 				WHERE plan = $1`, []any{p.adopt}}}},
 		{"DROP TRIGGER binding ON operation", []stmt{{`UPDATE operation SET created_at = created_at - interval '1 second'

@@ -82,7 +82,7 @@ func TestRecoveryAccounting(t *testing.T) {
 	rec := ae.account(r, "ok", body(start, end2, explained))
 	b := decode[scopeAccountingBody](t, rec, http.StatusCreated)
 	human := ae.principalOf("h-recovery")
-	if len(b.Scopes) != 2 || b.DecidedBy != human || b.Role != "recovery-admin" || b.Epoch != epoch(t, ae.db) {
+	if len(b.Scopes) != 2 || b.DecidedBy != human || b.Role != "admin" || b.Epoch != epoch(t, ae.db) {
 		t.Fatalf("answered %+v", b)
 	}
 	want := map[string]string{ae.machine: "unresolved", ae.machine2: "blocked"}
@@ -106,7 +106,7 @@ func TestRecoveryAccounting(t *testing.T) {
 			AND c.end_observation = $5 AND e.entry->>'scope' = 'true'`, att.Attempt, human, b.Act, start, end); n != 1 {
 		t.Fatal("the restored attempt is not accounted under the decision")
 	}
-	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'recovery.account' AND role = 'recovery-admin'
+	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'recovery.account' AND role = 'admin'
 			AND subjects = $2`, b.Act, slices.Sorted(slices.Values([]string{ae.machine, ae.machine2}))); n != 1 {
 		t.Fatal("no act of the decision")
 	}

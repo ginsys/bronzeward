@@ -322,7 +322,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setEpoch(w, q)
-	// §10.3.3: a token without approver ends its human's active rules, whatever the request asks.
+	// §10.3.3: a token without warden ends its human's active rules, whatever the request asks.
 	if ref := a.lostRole(r.Context(), q); ref != nil {
 		a.problem(w, q, ref)
 		return
@@ -433,7 +433,8 @@ func authorize(q *request) *refusal {
 	if rt.serviceOnly && q.principal.Kind != auth.Service {
 		return refuse(http.StatusForbidden, "forbidden", "this route is for service identities only").with("roles", rt.roles).with("serviceOnly", true)
 	}
-	for _, want := range rt.roles {
+	roles := rt.rolesFor(q.principal.Kind)
+	for _, want := range roles {
 		if !slices.Contains(q.principal.Roles, want) {
 			continue
 		}
@@ -444,14 +445,14 @@ func authorize(q *request) *refusal {
 		q.role = want
 		return nil
 	}
-	return refuse(http.StatusForbidden, "forbidden", "no role of this credential qualifies").with("roles", rt.roles)
+	return refuse(http.StatusForbidden, "forbidden", "no role of this credential qualifies").with("roles", roles)
 }
 
 // lacksPermission is the 403 of a service that holds a role of the route and not the permission it
 // needs. One missing permission is the member `permission`; where any one of several would do,
 // they are the member `permissions` (§9.4).
 func lacksPermission(rt *route, detail string, missing ...auth.Permission) *refusal {
-	r := refuse(http.StatusForbidden, "forbidden", detail).with("roles", rt.roles)
+	r := refuse(http.StatusForbidden, "forbidden", detail).with("roles", rt.rolesFor(auth.Service))
 	if len(missing) == 1 {
 		return r.with("permission", missing[0])
 	}

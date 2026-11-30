@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,15 +35,16 @@ const (
 type Role string
 
 const (
-	Viewer        Role = "viewer"
-	Author        Role = "author"
-	Publisher     Role = "publisher"
-	Approver      Role = "approver"
-	RecoveryAdmin Role = "recovery-admin"
+	Viewer    Role = "viewer"
+	Author    Role = "author"
+	Publisher Role = "publisher"
+	Warden    Role = "warden"
+	Admin     Role = "admin"
 )
 
-// allRoles is design §13.7's order; a principal's roles are listed in it.
-var allRoles = []Role{Viewer, Author, Publisher, Approver, RecoveryAdmin}
+// allRoles is the ladder of persistence-api.md §10.3.4, lowest first; a principal's roles are listed
+// in it.
+var allRoles = []Role{Viewer, Author, Publisher, Warden, Admin}
 
 // ParseRoles splits a comma-separated role list without validating it.
 func ParseRoles(s string) []Role {
@@ -83,17 +85,19 @@ func ParsePermissions(s string) []Permission {
 	return ps
 }
 
-func ordered(has map[Role]bool) []Role {
-	var rs []Role
-	for _, r := range allRoles {
-		if has[r] {
-			rs = append(rs, r)
+// effective is the roles a request holds (§10.3.4, choice §17.61): the granted ones and every role
+// below any of them, in ladder order; nil for none. It is the one place roles are expanded, and
+// only downward, so a credential never reaches a role above what it was granted.
+func effective(granted map[Role]bool) []Role {
+	for i := len(allRoles) - 1; i >= 0; i-- {
+		if granted[allRoles[i]] {
+			return slices.Clone(allRoles[:i+1])
 		}
 	}
-	return rs
+	return nil
 }
 
-// Principal is who a request is from, with the roles its credential carries.
+// Principal is who a request is from, with its effective roles (effective).
 type Principal struct {
 	Kind    Kind
 	ID      string // idn identifier; empty for a human with no row yet (§10: the first admitted mutating request creates it)
@@ -147,7 +151,7 @@ func NewVerifier(a config.Auth, db *sql.DB, keys KeySet) *Verifier {
 	groups := map[string][]Role{}
 	for role, gs := range map[Role][]string{
 		Viewer: a.Roles.Viewer, Author: a.Roles.Author, Publisher: a.Roles.Publisher,
-		Approver: a.Roles.Approver, RecoveryAdmin: a.Roles.RecoveryAdmin,
+		Warden: a.Roles.Warden, Admin: a.Roles.Admin,
 	} {
 		for _, g := range gs {
 			groups[g] = append(groups[g], role)
@@ -263,7 +267,7 @@ func (v *Verifier) roles(payload []byte) ([]Role, map[string]any, error) {
 			has[r] = true
 		}
 	}
-	return ordered(has), all, nil
+	return effective(has), all, nil
 }
 
 // display is a human's display name from its token (§10, choice §17.40): the claim

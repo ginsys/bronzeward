@@ -42,7 +42,7 @@ var generationPath = regexp.MustCompile(`^gen/cl_[a-z2-7]{26}/ing_[a-z2-7]{26}/[
 func (ie *ingestEnv) startJob(t *testing.T, over map[string]any) (string, job) {
 	t.Helper()
 	ie.n++
-	rec := ie.do(ie.api, ingestCall(ie.human("h-author"), fmt.Sprintf("k-run-%014d", ie.n), ie.currentETag(t), ie.body(over)))
+	rec := ie.do(ie.api, ingestCall(ie.human("h-importer"), fmt.Sprintf("k-run-%014d", ie.n), ie.currentETag(t), ie.body(over)))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body)
 	}
@@ -206,7 +206,7 @@ func (ie *ingestEnv) wantFailed(t *testing.T, op, claim string, status int, code
 func TestIngestTransientToDraft(t *testing.T) {
 	ie := newRunningIngestEnv(t, options{})
 	before := ie.currentETag(t)
-	rec := ie.do(ie.api, ingestCall(ie.human("h-author"), key, before, ie.body(map[string]any{"document": twoSecrets,
+	rec := ie.do(ie.api, ingestCall(ie.human("h-importer"), key, before, ie.body(map[string]any{"document": twoSecrets,
 		"marks": []string{labelMark}})))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

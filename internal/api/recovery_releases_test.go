@@ -157,7 +157,7 @@ func TestRecoveryScopeRelease(t *testing.T) {
 	human := ae.principalOf("h-recovery")
 	b := decode[scopeReleaseBody](t, me.release(ctl, m2, "released"), http.StatusCreated)
 	if b.Machine != m2 || b.From != "ready" || b.State != "released" || b.Mark != mark.Revision || b.ReleasedBy != human ||
-		b.Role != "recovery-admin" || b.Epoch != epoch(t, ae.db) || b.Revision <= mark.Revision {
+		b.Role != "admin" || b.Epoch != epoch(t, ae.db) || b.Revision <= mark.Revision {
 		t.Fatalf("answered %+v; want the release of the ready scope marked at %d", b, mark.Revision)
 	}
 	if n := count(t, ae.db, `SELECT count(*) FROM machine m JOIN machine_event e ON e.machine = m.id AND e.revision = m.revision_counter
@@ -168,7 +168,7 @@ func TestRecoveryScopeRelease(t *testing.T) {
 			AND s.released_by = $6 AND s.at = e.at`, m2, b.Revision, b.Epoch, b.Act, mark.Revision, human); n != 1 {
 		t.Fatal("no scope state entry, last, and release record of the release")
 	}
-	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'recovery.release' AND role = 'recovery-admin'
+	if n := count(t, ae.db, `SELECT count(*) FROM act WHERE id = $1 AND action = 'recovery.release' AND role = 'admin'
 			AND subjects = ARRAY[$2]`, b.Act, m2); n != 1 {
 		t.Fatal("no act of the release")
 	}

@@ -32,11 +32,11 @@ func frozen(t *testing.T, e *env, machine string) bool {
 
 // ER §6.2, PA §3: a freeze is a durable fact on the machine scope, with who, role, reason, epoch
 // and act, one freeze entry at the next machine revision (T7), and the machine reads frozen until
-// an approver unfreezes it the same way. A replay answers the same fact and writes nothing more.
+// a warden unfreezes it the same way. A replay answers the same fact and writes nothing more.
 func TestFreezeAndUnfreeze(t *testing.T) {
 	e := newEnv(t, options{})
 	author := e.human("h-author")
-	m := e.endpointMachine(author)
+	m := e.endpointMachine(e.human("h-importer"))
 	rec := e.do(e.api, scopeAct(author, "k-freeze-1-0123456789", "freezes", m, `{"reason":"investigating drift"}`))
 	b := decode[freezeBody](t, rec, http.StatusCreated)
 	if b.Machine != m || b.Revision != 1 || !b.Frozen || b.Role != "author" || b.Reason != "investigating drift" ||
@@ -69,21 +69,21 @@ func TestFreezeAndUnfreeze(t *testing.T) {
 
 	u := decode[freezeBody](t, e.do(e.api, scopeAct(e.human("h-approver"), "k-unfreeze-1-0123456789", "unfreezes", m,
 		`{"reason":"drift resolved"}`)), http.StatusCreated)
-	if u.Revision != 2 || u.Frozen || u.Role != "approver" || frozen(t, e, m) {
+	if u.Revision != 2 || u.Frozen || u.Role != "warden" || frozen(t, e, m) {
 		t.Fatalf("unfreeze %+v, frozen %v", u, frozen(t, e, m))
 	}
 	if n := count(t, e.db, `SELECT count(*) FROM machine_event v JOIN machine_freeze f USING (machine, revision)
-		WHERE v.machine = $1 AND v.revision = 2 AND v.kind = 'unfreeze' AND NOT f.frozen AND f.role = 'approver'`, m); n != 1 {
+		WHERE v.machine = $1 AND v.revision = 2 AND v.kind = 'unfreeze' AND NOT f.frozen AND f.role = 'warden'`, m); n != 1 {
 		t.Fatalf("%d matching unfreeze entry and fact", n)
 	}
 }
 
-// ER §6.2, §13.7 item 6: any author, publisher, approver or recovery admin freezes, automation
-// holding one of those roles included; only an approver unfreezes.
+// ER §6.2, §13.7 item 6: any author, publisher, warden or admin freezes, automation holding one
+// of those roles included; only a warden or an admin unfreezes.
 func TestFreezeRoles(t *testing.T) {
 	e := newEnv(t, options{})
 	author := e.human("h-author")
-	m := e.endpointMachine(author)
+	m := e.endpointMachine(e.human("h-importer"))
 	approver := e.human("h-approver")
 	for i, tok := range []string{author, e.human("h-publisher"), approver, e.human("h-recovery"), e.robot} {
 		k := "k-freeze-role-" + string(rune('a'+i)) + "-0123456789"
@@ -104,7 +104,7 @@ func TestFreezeRefusals(t *testing.T) {
 	e := newEnv(t, options{})
 	author := e.human("h-author")
 	approver := e.human("h-approver")
-	m := e.endpointMachine(author)
+	m := e.endpointMachine(e.human("h-importer"))
 	for _, c := range map[string]struct {
 		tok, act, machine, body string
 		status                  int

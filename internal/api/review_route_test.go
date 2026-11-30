@@ -55,7 +55,7 @@ func (ie *ingestEnv) stagedPayload(t *testing.T, claim string) (provider.Ciphert
 }
 
 // PA §9.1-§9.3, compilation §3.6 step 2: the review answers a paused claim's staged sanitized
-// document and declarations to an author, under no-store, and nothing else: no baseline,
+// document and declarations to a warden, under no-store, and nothing else: no baseline,
 // generation path or digest. It records no act and changes nothing; the unmarked sentinel it
 // answers reaches no log and no table.
 func TestReviewRouteAnswersPaused(t *testing.T) {
@@ -64,7 +64,7 @@ func TestReviewRouteAnswersPaused(t *testing.T) {
 	before := ie.pausedRow(t, claim)
 	ct, _ := ie.stagedPayload(t, claim)
 	acts := count(t, ie.db, "SELECT count(*) FROM act")
-	rec := ie.do(ie.api, reviewCall(ie.human("h-author"), claim))
+	rec := ie.do(ie.api, reviewCall(ie.human("h-importer"), claim))
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Bronzeward-Epoch") == "" {
 		t.Fatalf("%d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
@@ -112,8 +112,8 @@ func TestReviewRouteLeakScanSeesBytes(t *testing.T) {
 	}
 }
 
-// PA §9.2, §10.3: the review is for an author, human only: a service identity holding author and
-// a human viewer are refused 403, and neither reads the claim's envelope.
+// PA §9.2, §10.3: the review is for a warden, human only: a service identity holding author and
+// publisher and a human viewer are refused 403, and neither reads the claim's envelope.
 func TestReviewRouteRoles(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	claim := ie.pausedReview(t)
@@ -133,7 +133,7 @@ func TestReviewRouteRoles(t *testing.T) {
 func TestReviewRouteNotPaused(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	_, held := ie.reviewedJob(t)
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	if p := wantProblem(t, ie.refused(reviewCall(author, held.claim.ID)), http.StatusConflict, "conflict"); p["ingestion"] != held.claim.ID {
 		t.Fatalf("held: problem %v", p)
 	}
@@ -142,7 +142,7 @@ func TestReviewRouteNotPaused(t *testing.T) {
 	}
 
 	ie = newIngestEnv(t, options{})
-	author = ie.human("h-author")
+	author = ie.human("h-importer")
 	claim := ie.pausedReview(t)
 	mustExec(t, ie.db, `UPDATE staging_claim SET expires_at = now() - interval '1 second', lease_until = now() - interval '2 seconds'
 		WHERE id = $1`, claim)
@@ -195,7 +195,7 @@ func TestReviewRouteDecryptsAfterRead(t *testing.T) {
 		ran = true
 	}
 	ie.f.mu.Unlock()
-	if rec := ie.do(ie.api, reviewCall(ie.human("h-author"), claim)); rec.Code != http.StatusOK || !ran || during != nil {
+	if rec := ie.do(ie.api, reviewCall(ie.human("h-importer"), claim)); rec.Code != http.StatusOK || !ran || during != nil {
 		t.Fatalf("%d, decrypted %v; the installation state was locked during the decryption: %v", rec.Code, ran, during)
 	}
 }
@@ -207,7 +207,7 @@ func TestReviewRouteDecryptsAfterRead(t *testing.T) {
 func TestReviewRouteFailuresLeaveClaim(t *testing.T) {
 	ie := newIngestEnv(t, options{})
 	claim := ie.pausedReview(t)
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	ct, sum := ie.stagedPayload(t, claim)
 	unchanged := func(name string, digest []byte) {
 		t.Helper()
@@ -279,7 +279,7 @@ func TestRecoveryEntryAbandonsPausedClaim(t *testing.T) {
 	if n := count(t, ie.db, `SELECT count(*) FROM operation_event WHERE operation = $1 AND number = 4 AND epoch = $2`, op, b.Epoch); n != 1 {
 		t.Fatal("the terminal event is not in the epoch entry minted")
 	}
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	decrypts := ie.f.decrypts
 	for name, c := range map[string]call{
 		"review":       reviewCall(author, claim),

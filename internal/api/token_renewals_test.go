@@ -150,12 +150,11 @@ func TestRenewalSuccess(t *testing.T) {
 		roles       []auth.Role
 		permissions []auth.Permission
 		expiry      time.Duration
-		actRole     string // the first qualifying role in the route's order
 	}{
-		{"author and publisher, one permission, 7 days", []auth.Role{auth.Author, auth.Publisher}, []auth.Permission{auth.Inventory}, 7 * 24 * time.Hour, "author"},
-		{"viewer only, none, 30 days", []auth.Role{auth.Viewer}, nil, auth.DefaultExpiry, "viewer"},
-		{"publisher only, every permission, 90 days", []auth.Role{auth.Publisher}, all, auth.MaxExpiry, "publisher"},
-		{"viewer and publisher, 1 hour", []auth.Role{auth.Viewer, auth.Publisher}, []auth.Permission{auth.KeyReplacement, auth.FirstKey}, time.Hour, "viewer"},
+		{"author and publisher, one permission, 7 days", []auth.Role{auth.Author, auth.Publisher}, []auth.Permission{auth.Inventory}, 7 * 24 * time.Hour},
+		{"viewer only, none, 30 days", []auth.Role{auth.Viewer}, nil, auth.DefaultExpiry},
+		{"publisher only, every permission, 90 days", []auth.Role{auth.Publisher}, all, auth.MaxExpiry},
+		{"viewer and publisher, 1 hour", []auth.Role{auth.Viewer, auth.Publisher}, []auth.Permission{auth.KeyReplacement, auth.FirstKey}, time.Hour},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t, options{})
@@ -194,7 +193,8 @@ func TestRenewalSuccess(t *testing.T) {
 				FROM act WHERE id = $1`, b.Act).Scan(&principal, &kind, &via, &role, &action, &subjects, &idemKey, &requested); err != nil {
 				t.Fatal(err)
 			}
-			if principal != old.Identity || kind != "service" || via != "api" || role != c.actRole || action != "token.renew" ||
+			// Every renewal records viewer, the route's floor, whatever else the token is granted (§10.3.4).
+			if principal != old.Identity || kind != "service" || via != "api" || role != "viewer" || action != "token.renew" ||
 				subjects != old.Identity+","+b.TokenID+","+old.TokenID || idemKey != key || !requested {
 				t.Errorf("act: %s %s %s %s %s %s %s %v", principal, kind, via, role, action, subjects, idemKey, requested)
 			}
@@ -578,7 +578,7 @@ func TestStoredRecordIsTheAnswerOnOtherRoutes(t *testing.T) {
 		name, key string
 		c         call
 	}{
-		{"cluster creation", "k-stored-cluster-0123456789", clusterCall(e.human("h-author"), "k-stored-cluster-0123456789")},
+		{"cluster creation", "k-stored-cluster-0123456789", clusterCall(e.human("h-importer"), "k-stored-cluster-0123456789")},
 		{"identity revocation", "k-stored-revoke-0123456789", call{method: "POST", path: prefix + "/identity-revocations", token: e.human("h-recovery"),
 			key: "k-stored-revoke-0123456789", body: `{"identity":"` + e.robotID + `","reason":"stored record"}`}},
 	} {

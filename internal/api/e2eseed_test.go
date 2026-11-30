@@ -78,7 +78,7 @@ func seedObservations(t *testing.T, ae *attemptEnv) *seededObservations {
 // operation holds the cluster's rollout scope, so a running controller dispatches none of the
 // others. With no attempt (attempt false) the operation is itself one a controller might dispatch:
 // TestE2ESeedWithoutAttemptSurvivesARunningController proves it does not. Only the proposed plan is left for a browser sign-in to approve, and it is made by the
-// automation identity, so any approver other than that identity may.
+// automation identity, so any warden other than that identity may.
 func seedPlans(t *testing.T, ae *attemptEnv, attempt bool) seeded {
 	t.Helper()
 	if attempt {

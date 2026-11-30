@@ -146,7 +146,7 @@ func TestLibraryPublishEdit(t *testing.T) {
 		p := newPublishEnv(t)
 		f := p.sharedFragment("ntp")
 		p.adopt("fragment", "ntp", f.head, f.older, 4)
-		other := p.createCluster(p.api, p.human("h-author"), "k-cluster-other-012345")
+		other := p.createCluster(p.api, p.human("h-importer"), "k-cluster-other-012345")
 		mustExec(t, p.db, `INSERT INTO library_adoption (cluster, kind, name, fragment, fragment_revision, adoption_revision, etag_token)
 			VALUES ($1, 'fragment', 'ntp', $2, $3, 7, 'm3oxmlfh6phr7aigshdydcb4ji')`, other, f.head, f.older)
 		next := p.sharedRevision("ntp")
@@ -606,8 +606,8 @@ func TestLibraryConcurrentIntroduction(t *testing.T) {
 	for _, kind := range []string{"fragment", "profile"} {
 		t.Run(kind, func(t *testing.T) {
 			d := newDraftEnv(t)
-			other := d.createCluster(d.api, d.human("h-author"), "k-cluster-other-012345")
-			rec := d.do(d.api, machineCall(d.human("h-author"), "k-machine-other-012345", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
+			other := d.createCluster(d.api, d.human("h-importer"), "k-cluster-other-012345")
+			rec := d.do(d.api, machineCall(d.human("h-importer"), "k-machine-other-012345", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
 			otherMachine := decode[machineBody](t, rec, http.StatusCreated).ID
 			first := bare(d, d.cluster, d.machine, "k-draft-first-0123456", "bw-artifact")
 			second := bare(d, other, otherMachine, "k-draft-second-012345", "bw-artifact-b")

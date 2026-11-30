@@ -202,7 +202,7 @@ func TestPublicationEvidenceAtCommit(t *testing.T) {
 					if i == 1 && c == "endpoint" {
 						break
 					}
-					decode[endpointChangeBody](t, b.do(b.api, replaceEndpoint(b.human("h-author"), fmt.Sprintf("k-endpoint-%d-0123456789", i), b.machine, `{"talosEndpoint":"`+ep+`"}`)), 201)
+					decode[endpointChangeBody](t, b.do(b.api, replaceEndpoint(b.human("h-importer"), fmt.Sprintf("k-endpoint-%d-0123456789", i), b.machine, `{"talosEndpoint":"`+ep+`"}`)), 201)
 				}
 			case "missing evidence":
 				u.machines[0].observation = ""

@@ -22,7 +22,7 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	mustExec(t, db, `INSERT INTO principal (id, kind, name, responsible, created_at) VALUES ($1, 'service', 'ci', $2, now())`,
 		service, r.human)
 	act := func(actID string) stmt {
-		return stmt{insertActAs, []any{actID, r.human, "approver", "approval-rule", r.cluster, id.New(id.Request)}}
+		return stmt{insertActAs, []any{actID, r.human, "warden", "approval-rule", r.cluster, id.New(id.Request)}}
 	}
 	list := func(p id.Prefix, n int) string {
 		ids := make([]string, n)
@@ -35,7 +35,7 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	rule := func(ruleID, actID string) record {
 		return newRecord("approval_rule", "id", ruleID, "cluster", r.cluster, "operation", "adopt",
 			"content", list(id.FragmentRevision, 1), "all_workers", true, "machines", nil, "expires_at", at.Add(720*time.Hour),
-			"reason", "routine", "author", r.human, "role", "approver", "epoch", epoch, "act", actID, "at", at)
+			"reason", "routine", "author", r.human, "role", "warden", "epoch", epoch, "act", actID, "at", at)
 	}
 	named := func(ruleID, actID string) record {
 		return rule(ruleID, actID).with("operation", "apply-config", "content", list(id.ProfileRevision, 256),
@@ -80,7 +80,7 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	kept, keptAct := id.New("rul"), id.New(id.Act)
 	commitRows(t, db, rule(kept, keptAct).stmt(), act(keptAct))
 	endAct := id.New(id.Act)
-	revocation := newRecord("approval_rule_end", "rule", kept, "cause", "revocation", "revoked_by", r.human, "role", "approver",
+	revocation := newRecord("approval_rule_end", "rule", kept, "cause", "revocation", "revoked_by", r.human, "role", "warden",
 		"reason", "no longer wanted", "act", endAct, "epoch", epoch, "at", at)
 	lost := newRecord("approval_rule_end", "rule", kept, "cause", "author-role-lost", "revoked_by", nil, "role", nil,
 		"reason", nil, "act", nil, "epoch", epoch, "at", at)
@@ -99,7 +99,7 @@ func TestApprovalRuleConstraints(t *testing.T) {
 	end("a revocation reason of tabs and line breaks", "23514", revocation.with("reason", "\t\r\n"))
 	end("a revocation reason of U+00A0 alone", "23514", revocation.with("reason", " "))
 	end("a revocation reason of U+3000 alone", "23514", revocation.with("reason", "　"))
-	end("a revocation by another role", "23514", revocation.with("role", "recovery-admin"))
+	end("a revocation by another role", "23514", revocation.with("role", "admin"))
 	end("a revocation by a service", "23503", revocation.with("revoked_by", service))
 	end("an end of no rule", "23503", lost.with("rule", id.New("rul")))
 	commitRows(t, db, lost.stmt())

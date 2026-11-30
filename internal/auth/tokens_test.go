@@ -82,8 +82,10 @@ func TestIssueRefuses(t *testing.T) {
 		roles                       []Role
 		expiry                      time.Duration
 	}{
-		{"approver", "a", "h-all", []Role{Approver}, DefaultExpiry},
-		{"recovery-admin", "b", "h-all", []Role{Author, RecoveryAdmin}, DefaultExpiry},
+		{"warden", "a", "h-all", []Role{Warden}, DefaultExpiry},
+		{"admin", "b", "h-all", []Role{Author, Admin}, DefaultExpiry},
+		{"the old name approver", "j", "h-all", []Role{"approver"}, DefaultExpiry},
+		{"the old name recovery-admin", "k", "h-all", []Role{"recovery-admin"}, DefaultExpiry},
 		{"unknown role", "c", "h-all", []Role{"root"}, DefaultExpiry},
 		{"no role", "d", "h-all", nil, DefaultExpiry},
 		{"repeated role", "e", "h-all", []Role{Author, Author}, DefaultExpiry},

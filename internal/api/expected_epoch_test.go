@@ -32,7 +32,7 @@ func wantEpochMismatch(t *testing.T, rec *httptest.ResponseRecorder, current str
 // refused 412 and commits nothing; one without the header is unchanged. Shown on a §9.2 route.
 func TestExpectedEpoch(t *testing.T) {
 	e := newEnv(t, options{})
-	author := e.human("h-author")
+	author := e.human("h-importer")
 	cur := epoch(t, e.db)
 	stale := clusterCall(author, "k-expected-stale-0123")
 	stale.expected = id.New(id.Epoch)

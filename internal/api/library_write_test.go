@@ -378,7 +378,7 @@ func TestLibraryWritePublishAndUse(t *testing.T) {
 	t.Cleanup(runs.Wait)
 	owner := staging.Owner{ID: "a/1/library-write", Epoch: epoch(t, d.db)}
 	api := d.buildWith(deps{ing: &fakeIngester{latest: 1}, owner: owner, timers: testTimers, runs: runs}, options{})
-	author := d.human("h-author")
+	author := d.human("h-importer") // a warden: also records the second cluster's inventory
 	etag := d.etag
 	entry := updated(t, &etag, d.do(api, call{method: "PUT", path: prefix + "/drafts/" + d.draft + "/fragments/edge", token: author,
 		key: "k-fragment-shared-use1", ifMatch: etag,

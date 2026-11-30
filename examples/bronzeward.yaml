@@ -26,8 +26,8 @@ auth:
     viewer: [bw-viewers]
     author: [bw-authors]
     publisher: [bw-publishers]
-    approver: [bw-approvers]
-    recovery-admin: [bw-recovery]
+    warden: [bw-approvers]
+    admin: [bw-recovery]
   deniedSubjects: []
 # Execution timing (execution-recovery.md §5.2). maxTransportDeadline has no default: the longest
 # a machine-facing call may take, which the deployment knows, in whole seconds of at least 1s.

@@ -4,22 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"slices"
 
 	"github.com/ginsys/bronzeward/internal/auth"
 )
 
 // route is one row of persistence-api.md §9.2.
 type route struct {
-	method, pattern string      // pattern is under prefix, in net/http's syntax
-	roles           []auth.Role // the qualifying roles, in the route's listed order (§10.3, choice §17.20)
-	humanOnly       bool        // automation is refused whatever its roles (§10.3)
-	serviceOnly     bool        // a human is refused whatever its roles: the caller's own service identity acts (§10.3.1)
-	ifMatch         bool        // If-Match is required
-	exclusive       bool        // the transaction takes the installation state FOR UPDATE (§5)
-	normalStartOnly bool        // a recovery start refuses it after its entry too (ruling X3, §12.2)
-	query           []string    // a list's query parameters, limit and cursor first (§9.1), which page refuses any other; a batch read's one
-	requiredQuery   []string    // the query parameters a request must carry, among query: a batch read's
-	action          string      // the act's action (§10.5)
+	method, pattern string // pattern is under prefix, in net/http's syntax
+	// roles are the qualifying roles in the route's listed order (§10.3, choice §17.20): from the
+	// route's floor up (atLeast). On a route with permissions they are a human's (rolesFor).
+	roles           []auth.Role
+	humanOnly       bool     // automation is refused whatever its roles (§10.3)
+	serviceOnly     bool     // a human is refused whatever its roles: the caller's own service identity acts (§10.3.1)
+	ifMatch         bool     // If-Match is required
+	exclusive       bool     // the transaction takes the installation state FOR UPDATE (§5)
+	normalStartOnly bool     // a recovery start refuses it after its entry too (ruling X3, §12.2)
+	query           []string // a list's query parameters, limit and cursor first (§9.1), which page refuses any other; a batch read's one
+	requiredQuery   []string // the query parameters a request must carry, among query: a batch read's
+	action          string   // the act's action (§10.5)
 	// scoped marks a mutating route that takes the scope query (§9.2), which query lists.
 	scoped bool
 	// permissions are those of which a service needs one beside a role of the route; a human needs
@@ -75,19 +78,32 @@ type result struct {
 	afterCommit func()
 }
 
-var anyRole = []auth.Role{auth.Viewer, auth.Author, auth.Publisher, auth.Approver, auth.RecoveryAdmin}
+var anyRole = []auth.Role{auth.Viewer, auth.Author, auth.Publisher, auth.Warden, auth.Admin}
+
+// atLeast lists floor and every role above it. The first of them that a credential's effective
+// roles hold is floor, so an act records the lowest role that admits it (§10.3.4, choice §17.60).
+func atLeast(floor auth.Role) []auth.Role { return anyRole[slices.Index(anyRole, floor):] }
+
+// rolesFor are the roles that qualify a caller of kind k. On a route with permissions a service,
+// which never holds warden, qualifies from author (§10.3.4); the listed roles are a human's.
+func (rt *route) rolesFor(k auth.Kind) []auth.Role {
+	if k == auth.Service && len(rt.permissions) > 0 {
+		return []auth.Role{auth.Author, auth.Publisher}
+	}
+	return rt.roles
+}
 
 // routes returns §9.2's table in its order. A route with neither effect nor read answers
 // 501 not-implemented until the issue that owns it lands (overview decision 1).
 func routes() []*route {
 	g := func(p string) *route { return &route{method: http.MethodGet, pattern: p, roles: anyRole} }
-	m := func(method, p string, roles ...auth.Role) *route {
-		return &route{method: method, pattern: p, roles: roles}
+	m := func(method, p string, floor auth.Role) *route {
+		return &route{method: method, pattern: p, roles: atLeast(floor)}
 	}
 	human := func(rt *route) *route { rt.humanOnly = true; return rt }
-	// inventory admits a service only with the inventory permission beside a role of the route (§10.3.1).
+	// inventory admits a service only with the inventory permission beside a role of rolesFor (§10.3.1).
 	inventory := func(rt *route) *route { rt.permissions = []auth.Permission{auth.Inventory}; return rt }
-	// keyRight admits a service with either key right beside a role of the route (§10.3.1).
+	// keyRight admits a service with either key right beside a role of rolesFor (§10.3.1).
 	keyRight := func(rt *route) *route {
 		rt.permissions = []auth.Permission{auth.FirstKey, auth.KeyReplacement}
 		return rt
@@ -97,7 +113,7 @@ func routes() []*route {
 	exclusive := func(rt *route) *route { rt.exclusive = true; return rt }
 	normal := func(rt *route) *route { rt.normalStartOnly = true; return rt }
 	const post, put, del = http.MethodPost, http.MethodPut, http.MethodDelete
-	author, publisher, approver, recovery := auth.Author, auth.Publisher, auth.Approver, auth.RecoveryAdmin
+	author, publisher, warden, admin := auth.Author, auth.Publisher, auth.Warden, auth.Admin
 
 	read := func(rt *route, fn readFunc) *route { rt.read = fn; return rt }
 	// list is a paged read: limit, cursor and its filters (§9.1).
@@ -141,21 +157,21 @@ func routes() []*route {
 		list("/dependencies/{id}/releases", dependencyReleases), list("/dependencies/{id}/alerts", listAlerts(true)),
 		list("/dependency-alerts", listAlerts(false)), read(&route{method: http.MethodGet, pattern: identityPattern}, getIdentity),
 		batch("/principals", getPrincipals, "id"), read(g("/server"), getServer),
-		ingestionStart().on(ifm(human(m(post, "/ingestions", author)))),
-		read(human(m(http.MethodGet, "/ingestions/{id}/review", author)), getIngestionReview),
-		read(keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", author)), getTalosAccess),
+		ingestionStart().on(ifm(human(m(post, "/ingestions", warden)))),
+		read(human(m(http.MethodGet, "/ingestions/{id}/review", warden)), getIngestionReview),
+		read(keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", warden)), getTalosAccess),
 		read(human(m(http.MethodGet, "/import-base-revisions/{id}", author)), getImportBase),
 		read(human(m(http.MethodGet, "/import-base-revisions/{id}/document", author)), getImportBaseDocument),
-		ingestionMark().on(human(m(post, "/ingestions/{id}/marks", author))),
-		ingestionContinuation().on(human(m(post, "/ingestions/{id}/continuations", author))),
-		ingestionTakeover().on(human(m(post, "/ingestions/{id}/takeovers", author))),
-		ingestionAbandonment().on(human(m(post, "/ingestions/{id}/abandonments", author))),
-		clusterCreation().on(inventory(m(post, "/clusters", author))),
-		machineInventory().on(inventory(m(post, "/machines", author))),
-		endpointReplacement().on(inventory(m(post, "/machines/{id}/talos-endpoints", author))),
-		nameReplacement().on(inventory(m(post, "/machines/{id}/names", author))),
-		firstKeySupply().on(keyRight(m(post, "/clusters/{id}/first-keys", author))),
-		read(inventory(readOnlyPost(m(post, "/discoveries", author), func() input { return &discoveryInput{} })), postDiscovery),
+		ingestionMark().on(human(m(post, "/ingestions/{id}/marks", warden))),
+		ingestionContinuation().on(human(m(post, "/ingestions/{id}/continuations", warden))),
+		ingestionTakeover().on(human(m(post, "/ingestions/{id}/takeovers", warden))),
+		ingestionAbandonment().on(human(m(post, "/ingestions/{id}/abandonments", warden))),
+		clusterCreation().on(inventory(m(post, "/clusters", warden))),
+		machineInventory().on(inventory(m(post, "/machines", warden))),
+		endpointReplacement().on(inventory(m(post, "/machines/{id}/talos-endpoints", warden))),
+		nameReplacement().on(inventory(m(post, "/machines/{id}/names", warden))),
+		firstKeySupply().on(keyRight(m(post, "/clusters/{id}/first-keys", warden))),
+		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(m(post, "/drafts", author)),
 	)
 	rs = append(rs,
@@ -175,20 +191,20 @@ func routes() []*route {
 		normal(planCreation().on(m(post, "/plans", publisher))),
 		// The creator is a publisher (choice §17.22); whether this one created the plan is the
 		// handler's check, in its transaction (§10.3).
-		planCancellation().on(m(post, "/plans/{id}/cancellations", publisher, approver, recovery)),
-		normal(planApproval().on(human(m(post, "/plans/{id}/approvals", approver)))),
-		approvalRevocation().on(m(post, "/approvals/{id}/revocations", approver, recovery)),
-		normal(ruleWriting().on(human(m(post, "/approval-rules", approver)))),
-		ruleRevocation().on(human(m(post, "/approval-rules/{id}/revocations", approver))),
-		machineFreeze().on(m(post, "/machines/{id}/freezes", author, publisher, approver, recovery)),
-		normal(machineUnfreeze().on(m(post, "/machines/{id}/unfreezes", approver))),
-		recoveryEntry(), exclusive(exitRoute().on(human(m(post, exitPattern, recovery)))),
-		scopeMarkRoute().on(human(m(post, "/recovery/scopes/{machine}/marks", recovery))),
-		scopeReleaseRoute().on(human(m(post, "/recovery/scopes/{machine}/releases", recovery))),
-		scopeAccountingRoute().on(human(m(post, "/recovery/accountings", recovery))),
-		accountingDecisionRoute().on(human(m(post, "/operations/{id}/attempts/{attempt}/accountings", recovery))),
-		operationTakeover().on(human(m(post, "/operations/{id}/takeovers", recovery))),
-		operationResolution().on(human(m(post, "/operations/{id}/resolutions", recovery))),
+		planCancellation().on(m(post, "/plans/{id}/cancellations", publisher)),
+		normal(planApproval().on(human(m(post, "/plans/{id}/approvals", warden)))),
+		approvalRevocation().on(m(post, "/approvals/{id}/revocations", warden)),
+		normal(ruleWriting().on(human(m(post, "/approval-rules", warden)))),
+		ruleRevocation().on(human(m(post, "/approval-rules/{id}/revocations", warden))),
+		machineFreeze().on(m(post, "/machines/{id}/freezes", author)),
+		normal(machineUnfreeze().on(m(post, "/machines/{id}/unfreezes", warden))),
+		recoveryEntry(), exclusive(exitRoute().on(human(m(post, exitPattern, admin)))),
+		scopeMarkRoute().on(human(m(post, "/recovery/scopes/{machine}/marks", admin))),
+		scopeReleaseRoute().on(human(m(post, "/recovery/scopes/{machine}/releases", admin))),
+		scopeAccountingRoute().on(human(m(post, "/recovery/accountings", admin))),
+		accountingDecisionRoute().on(human(m(post, "/operations/{id}/attempts/{attempt}/accountings", admin))),
+		operationTakeover().on(human(m(post, "/operations/{id}/takeovers", admin))),
+		operationResolution().on(human(m(post, "/operations/{id}/resolutions", admin))),
 		identityRevocations(),
 		tokenRenewals(),
 	)

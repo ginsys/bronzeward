@@ -45,7 +45,7 @@ func TestNewKeyAfterDigestKeyLoss(t *testing.T) {
 	})
 	t.Run("active ingestion", func(t *testing.T) {
 		ie := newIngestEnv(t, options{})
-		author := ie.human("h-author")
+		author := ie.human("h-importer")
 		first := ie.do(ie.api, ingestCall(author, "k-old-key-active-01234", ie.etag, ie.body(nil)))
 		if first.Code != http.StatusAccepted {
 			t.Fatal("initial ingestion was not accepted")

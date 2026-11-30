@@ -672,7 +672,7 @@ func TestObservePlanRoute(t *testing.T) {
 	}
 	t.Logf("plan at A: evidence dials A; control (route resolved at dispatch): refused, nothing dialled; plan created after the replacement: bound to and dials B")
 	// A plan of another machine is refused before anything is recorded.
-	other := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-author"), "k-machine-other-0123", p.cluster,
+	other := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-importer"), "k-machine-other-0123", p.cluster,
 		"1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c")), 201).ID
 	if _, err := a.observe(t.Context(), other, observeFor{purpose: "evidence", plan: plan.ID}); err == nil {
 		t.Fatal("observed another machine for the plan")

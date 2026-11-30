@@ -11,7 +11,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
-// A recovery-admin's acts on one apply-config operation (persistence-api.md §9.2; execution-recovery.md
+// An admin's acts on one apply-config operation (persistence-api.md §9.2; execution-recovery.md
 // §3.4, §4, §5.2): a takeover request, an accounting decision and a resolution. Each is T11 (§5): the
 // key lock, the installation state FOR SHARE, then as the effect's locks the operation's machine FOR
 // UPDATE, the deciding identity's principal FOR SHARE, not revoked (rule 2), and the operation FOR
@@ -102,7 +102,7 @@ type takeoverBody struct {
 	At          time.Time `json:"at"`
 }
 
-// requestTakeover is a recovery-admin's explicit takeover request (execution-recovery.md §3.4): the
+// requestTakeover is an admin's explicit takeover request (execution-recovery.md §3.4): the
 // serving controller becomes the owner at the next generation, as at its own start, naming the
 // requester in the ownership transition entry. It sends nothing and classifies nothing.
 func requestTakeover(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
@@ -179,7 +179,7 @@ type accountingBody struct {
 	At        time.Time `json:"at"`
 }
 
-// decideAccounting is a recovery-admin's decision that an attempt whose response was lost is
+// decideAccounting is an admin's decision that an attempt whose response was lost is
 // accounted for (execution-recovery.md §5.2), by accountByDecision: its executor stopped or taken
 // over, the settle floor elapsed, a recovery observation after it, and the version change explained.
 func decideAccounting(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
@@ -230,7 +230,7 @@ func decideAccounting(ctx context.Context, a *API, tx *sql.Tx, q *request) (resu
 	return result{status: http.StatusCreated, body: b, subjects: []string{operation, attempt, machine}, atActOrder: write}, nil
 }
 
-// resolutionRequest names the state a recovery-admin resolves an unresolved operation into and why.
+// resolutionRequest names the state an admin resolves an unresolved operation into and why.
 // The only one an operator may record is cancelled (execution-recovery.md §4): completed, failed,
 // rejected and a retry follow from evidence the controller decides on, and no decision stands in
 // for it (§8 invariant 6).
@@ -260,7 +260,7 @@ type resolutionBody struct {
 	At         time.Time `json:"at"`
 }
 
-// resolveByDecision is a recovery-admin's resolution of an unresolved operation that recorded no
+// resolveByDecision is an admin's resolution of an unresolved operation that recorded no
 // attempt into cancelled, on a recorded reason (execution-recovery.md §4). The operation keeps its
 // owner token; the operation state entry names who resolved it and why.
 func resolveByDecision(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {

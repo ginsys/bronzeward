@@ -217,7 +217,7 @@ func TestDriftAdoptionIngestion(t *testing.T) {
 // exists. Its source is the node only.
 func TestDriftAdoptionRefusals(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	start := func(k string) map[string]any {
 		t.Helper()
 		return wantProblem(t, ie.do(ie.api, ingestCall(author, k, ie.etag, ie.body(driftAdoption))), http.StatusConflict, "conflict")

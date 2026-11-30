@@ -66,7 +66,7 @@ func TestRecoveryEntry(t *testing.T) {
 				t.Fatalf("answered %+v with headers %v; the epoch before was %s", b, rec.Header(), before)
 			}
 			human := ae.principalOf("h-recovery")
-			if b.PreviousEpoch != before || b.EnteredBy != human || b.Role != "recovery-admin" || len(b.Operations) != 1 ||
+			if b.PreviousEpoch != before || b.EnteredBy != human || b.Role != "admin" || len(b.Operations) != 1 ||
 				b.Operations[0] != ae.op || !b.StoppedAt.Equal(time.Date(2026, 9, 25, 3, 0, 0, 0, time.UTC)) {
 				t.Fatalf("answered %+v", b)
 			}

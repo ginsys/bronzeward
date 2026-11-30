@@ -59,7 +59,7 @@ func (ie *ingestEnv) reviewedBaseOf(t *testing.T, continuer string, over map[str
 // unmarked sentinel it answers reaches no log, no summary, no operation result and no review read.
 func TestImportBaseDocumentAnswersImporter(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	ibr, claim := ie.reviewedBase(t, "h-author")
+	ibr, claim := ie.reviewedBase(t, "h-importer")
 	var want string
 	if err := ie.db.QueryRow(`SELECT document FROM import_base_revision WHERE id = $1`, ibr).Scan(&want); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestImportBaseDocumentAnswersImporter(t *testing.T) {
 		t.Fatalf("control: the stored document must hold the sentinel and a reference: %q", want)
 	}
 	acts := count(t, ie.db, "SELECT count(*) FROM act")
-	rec := ie.do(ie.api, importBaseDocumentCall(ie.human("h-author"), ibr))
+	rec := ie.do(ie.api, importBaseDocumentCall(ie.human("h-importer"), ibr))
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Bronzeward-Epoch") == "" {
 		t.Fatalf("%d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
@@ -93,16 +93,25 @@ func TestImportBaseDocumentAnswersImporter(t *testing.T) {
 	}
 }
 
-// PA §9.2, §10.3: a role other than author, and a service identity, are 403 forbidden; an unknown
-// revision, another entity's identifier and a malformed one are 404; a query is 400. Every refusal
-// is no-store and none holds the document's text.
+// PA §9.2, §10.3, §10.3.4: a role below author, and a service identity, are 403 forbidden; a higher
+// role includes author and is refused only as not the importer; an unknown revision, another
+// entity's identifier and a malformed one are 404; a query is 400. Every refusal is no-store and
+// none holds the document's text.
 func TestImportBaseDocumentRoleAndNotFound(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	ibr, _ := ie.reviewedBase(t, "h-author")
-	for name, tok := range map[string]string{"service": ie.robot, "viewer": ie.human("h-viewer"), "publisher": ie.human("h-publisher"),
-		"approver": ie.human("h-approver"), "recovery-admin": ie.human("h-recovery")} {
-		rec := ie.refused(importBaseDocumentCall(tok, ibr))
-		wantProblem(t, rec, http.StatusForbidden, "forbidden")
+	ibr, _ := ie.reviewedBase(t, "h-importer")
+	for name, c := range map[string]struct {
+		tok  string
+		rule any // nil: refused by role or kind, before the importer check
+	}{
+		"service": {ie.robot, nil}, "viewer": {ie.human("h-viewer"), nil},
+		"publisher": {ie.human("h-publisher"), "not-the-importer"}, "warden": {ie.human("h-approver"), "not-the-importer"},
+		"admin": {ie.human("h-recovery"), "not-the-importer"},
+	} {
+		rec := ie.refused(importBaseDocumentCall(c.tok, ibr))
+		if p := wantProblem(t, rec, http.StatusForbidden, "forbidden"); p["rule"] != c.rule {
+			t.Errorf("%s: rule %v; want %v", name, p["rule"], c.rule)
+		}
 		if rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), importBaseSentinel) {
 			t.Errorf("%s: %v %s", name, rec.Header(), rec.Body)
 		}
@@ -131,7 +140,7 @@ func TestImportBaseDocumentRoleAndNotFound(t *testing.T) {
 // revision answers the importer 200 before each change.
 func TestImportBaseDocumentRefusals(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	importer, other := ie.human("h-author"), ie.human("h-all")
+	importer, other := ie.human("h-importer"), ie.human("h-all")
 	// problemRule checks a refusal: its status and code, no-store, and none of the document's text.
 	problemRule := func(rec *httptest.ResponseRecorder, status int, code string) map[string]any {
 		t.Helper()
@@ -165,7 +174,7 @@ func TestImportBaseDocumentRefusals(t *testing.T) {
 
 	// Continued by another author: shown to no one.
 	byOther, _ := ie.reviewedBase(t, "h-all")
-	// Control: its importer is h-author, so an author other than h-author is the importer's peer.
+	// Control: its importer is h-importer, so another than h-importer is the importer's peer.
 	notReviewed(byOther)
 	otherOther := stripped(problemRule(ie.refused(importBaseDocumentCall(other, byOther)), http.StatusForbidden, "forbidden"))
 	if !reflect.DeepEqual(otherOther, plainOther) {
@@ -173,7 +182,7 @@ func TestImportBaseDocumentRefusals(t *testing.T) {
 	}
 
 	// Reviewed by the importer: control, then each way the record can fail to say so.
-	ibr, _ := ie.reviewedBase(t, "h-author")
+	ibr, _ := ie.reviewedBase(t, "h-importer")
 	if rec := ie.do(ie.api, importBaseDocumentCall(importer, ibr)); rec.Code != http.StatusOK {
 		t.Fatalf("control: %d %s", rec.Code, rec.Body)
 	}
@@ -188,7 +197,7 @@ func TestImportBaseDocumentRefusals(t *testing.T) {
 		"a pending review":      `UPDATE staging_claim SET continued_by = NULL, review = 'pending' WHERE id = $1`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			ibr, claim := ie.reviewedBase(t, "h-author")
+			ibr, claim := ie.reviewedBase(t, "h-importer")
 			if rec := ie.do(ie.api, importBaseDocumentCall(importer, ibr)); rec.Code != http.StatusOK {
 				t.Fatalf("control: %d %s", rec.Code, rec.Body)
 			}
@@ -224,9 +233,9 @@ func (me *machineEnv) machineBase(t *testing.T, over map[string]any) (ibr, claim
 // the source it was started with.
 func TestImportBaseDocumentAnswersAnyAuthorForMachineSource(t *testing.T) {
 	me := newMachineEnv(t)
-	starter, other := me.human("h-author"), me.human("h-all")
+	starter, other, author := me.human("h-importer"), me.human("h-all"), me.human("h-author")
 	withReview := map[string]any{"source": "machine", "document": nil, "staging": "encrypted", "review": true}
-	reviewed, reviewedClaim := me.reviewedBaseOf(t, "h-author", withReview)
+	reviewed, reviewedClaim := me.reviewedBaseOf(t, "h-importer", withReview)
 	// A review continued by a second author does not change who reads the text.
 	byOther, _ := me.reviewedBaseOf(t, "h-all", withReview)
 	plain, plainClaim := me.machineBase(t, nil)
@@ -246,7 +255,7 @@ func TestImportBaseDocumentAnswersAnyAuthorForMachineSource(t *testing.T) {
 		if err := me.db.QueryRow(`SELECT document FROM import_base_revision WHERE id = $1`, ibr).Scan(&stored); err != nil || stored == "" {
 			t.Fatalf("%s: control: the stored document is %q, %v", name, stored, err)
 		}
-		for who, tok := range map[string]string{"the starter": starter, "another author": other} {
+		for who, tok := range map[string]string{"the starter": starter, "another warden": other, "an author": author} {
 			rec := me.do(me.api, importBaseDocumentCall(tok, ibr))
 			if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("%s, %s: %d %v %s", name, who, rec.Code, rec.Header(), rec.Body)
@@ -268,8 +277,8 @@ func TestImportBaseDocumentAnswersAnyAuthorForMachineSource(t *testing.T) {
 // nothing, 409 import-not-reviewed for its author and 403 for another (the check fails closed).
 func TestImportBaseDocumentKeepsFileRuleBesideMachineRead(t *testing.T) {
 	me := newMachineEnv(t)
-	importer, other := me.human("h-author"), me.human("h-all")
-	file, fileClaim := me.reviewedBase(t, "h-author")
+	importer, other := me.human("h-importer"), me.human("h-all")
+	file, fileClaim := me.reviewedBase(t, "h-importer")
 	machine, _ := me.machineBase(t, nil)
 	if rec := me.do(me.api, importBaseDocumentCall(other, machine)); rec.Code != http.StatusOK {
 		t.Fatalf("control: another author reads the machine import: %d %s", rec.Code, rec.Body)

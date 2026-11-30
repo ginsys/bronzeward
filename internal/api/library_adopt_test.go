@@ -380,8 +380,8 @@ func TestLibraryConcurrentAdoptionAndRemoval(t *testing.T) {
 	for name, removalFirst := range map[string]bool{"the removal first": true, "the adoption first": false} {
 		t.Run(name, func(t *testing.T) {
 			d := newDraftEnv(t)
-			other := d.createCluster(d.api, d.human("h-author"), "k-cluster-other-012345")
-			rec := d.do(d.api, machineCall(d.human("h-author"), "k-machine-other-012345", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
+			other := d.createCluster(d.api, d.human("h-importer"), "k-cluster-other-012345")
+			rec := d.do(d.api, machineCall(d.human("h-importer"), "k-machine-other-012345", other, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
 			otherMachine := decode[machineBody](t, rec, http.StatusCreated).ID
 			removing := bare(d, d.cluster, d.machine, "k-draft-remove-012345", "bw-artifact")
 			f := removing.sharedFragment("ntp")

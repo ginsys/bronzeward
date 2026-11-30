@@ -115,10 +115,10 @@ func (p *planEnv) wantCancelled(t *testing.T, plan, principal, role, state strin
 	}
 }
 
-// §10.3, choice §17.20: a cancellation's role is the first qualifying one in the route's order,
-// where publisher qualifies only for the plan's creator. An approver cancels an approved plan,
-// which keeps nothing of its approval; a recovery admin cancels another's plan; a human holding
-// every role cancels its own plan as publisher and another's as approver; a committed plan's
+// §10.3, §10.3.4, choice §17.20: a cancellation's role is the first qualifying one in the route's
+// order, where publisher qualifies only for the plan's creator. A warden cancels an approved plan,
+// which keeps nothing of its approval; an admin cancels another's plan, recorded as warden; a
+// warden cancels its own plan as publisher and another's as warden; a committed plan's
 // cancellation is recorded and the plan stays committed (execution-recovery.md §2).
 func TestPlanCancellationRoles(t *testing.T) {
 	t.Parallel()
@@ -132,27 +132,27 @@ func TestPlanCancellationRoles(t *testing.T) {
 	approved := plan(p.robot, "k-plan-approved-012345")
 	decode[approvalBody](t, p.approve(approver, "k-approve-approved-012", approved), http.StatusCreated)
 	decode[cancellationBody](t, p.cancel(approver, "k-cancel-approved-0123", approved, reason), http.StatusOK)
-	p.wantCancelled(t, approved, p.principalOf("h-approver"), "approver", "cancelled", 3)
+	p.wantCancelled(t, approved, p.principalOf("h-approver"), "warden", "cancelled", 3)
 	if n := count(t, p.db, `SELECT count(*) FROM plan_state WHERE plan = $1 AND approval IS NULL AND reason = 'cancelled'`, approved); n != 1 {
 		t.Fatal("the cancelled plan still names its approval")
 	}
 
 	recovered := plan(p.robot, "k-plan-recovered-01234")
 	decode[cancellationBody](t, p.cancel(p.human("h-recovery"), "k-cancel-recovered-012", recovered, reason), http.StatusOK)
-	p.wantCancelled(t, recovered, p.principalOf("h-recovery"), "recovery-admin", "cancelled", 2)
+	p.wantCancelled(t, recovered, p.principalOf("h-recovery"), "warden", "cancelled", 2)
 
 	own := plan(all, "k-plan-own-0123456789a")
 	decode[cancellationBody](t, p.cancel(all, "k-cancel-own-012345678", own, reason), http.StatusOK)
 	p.wantCancelled(t, own, p.principalOf("h-all"), "publisher", "cancelled", 2)
 	others := plan(p.robot, "k-plan-others-01234567")
 	b := decode[cancellationBody](t, p.cancel(all, "k-cancel-others-012345", others, reason), http.StatusOK)
-	if b.Role != "approver" {
-		t.Fatalf("a cancellation of another's plan by every role answered role %q", b.Role)
+	if b.Role != "warden" {
+		t.Fatalf("a warden's cancellation of another's plan answered role %q", b.Role)
 	}
-	p.wantCancelled(t, others, p.principalOf("h-all"), "approver", "cancelled", 2)
-	if n := count(t, p.db, `SELECT count(*) FROM act WHERE action = 'plan.cancel' AND principal = $1 AND role = 'approver'
+	p.wantCancelled(t, others, p.principalOf("h-all"), "warden", "cancelled", 2)
+	if n := count(t, p.db, `SELECT count(*) FROM act WHERE action = 'plan.cancel' AND principal = $1 AND role = 'warden'
 		AND subjects[1] = $2`, p.principalOf("h-all"), others); n != 1 {
-		t.Fatalf("%d approver acts for the cancellation of another's plan", n)
+		t.Fatalf("%d warden acts for the cancellation of another's plan", n)
 	}
 
 	committed := plan(p.robot, "k-plan-committed-01234")

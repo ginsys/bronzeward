@@ -23,13 +23,13 @@ func TestAutomationToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Kind != Service || p.ID != is.Identity || p.TokenID != is.TokenID || !slices.Equal(p.Roles, []Role{Author, Publisher}) || !p.Expiry.Equal(is.Expires) || p.Checked.IsZero() || p.CheckedLocal.IsZero() {
+	if p.Kind != Service || p.ID != is.Identity || p.TokenID != is.TokenID || !slices.Equal(p.Roles, []Role{Viewer, Author, Publisher}) || !p.Expiry.Equal(is.Expires) || p.Checked.IsZero() || p.CheckedLocal.IsZero() {
 		t.Fatalf("principal %+v", p)
 	}
 }
 
 // §10.3.1: the verifier reads the token's permissions into the principal, in the order stored, and
-// a token without any gives none; roles are read as before.
+// a token without any gives none; roles are the effective ones (§10.3.4).
 func TestAutomationTokenPermissions(t *testing.T) {
 	db := migrated(t)
 	s := storeFor(db)
@@ -43,7 +43,7 @@ func TestAutomationTokenPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.Roles, []Role{Author}) || !slices.Equal(p.Permissions, []Permission{FirstKey, Inventory}) {
+	if !slices.Equal(p.Roles, []Role{Viewer, Author}) || !slices.Equal(p.Permissions, []Permission{FirstKey, Inventory}) {
 		t.Fatalf("roles %v permissions %v", p.Roles, p.Permissions)
 	}
 	p, err = v.Authenticate(t.Context(), "Bearer "+plain.Token)

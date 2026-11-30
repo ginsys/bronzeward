@@ -276,13 +276,16 @@ func groupsClaim(t *testing.T, at string) (groups []string, present bool) {
 	return groups, true
 }
 
-// idpRoles is issuer.Humans' roles, as TestIdentityServesEachPrincipal reads them, and h-none,
-// the user with no grant.
-var idpRoles = map[string][]auth.Role{
-	"h-author": {auth.Author}, "h-publisher": {auth.Publisher}, "h-approver": {auth.Approver},
-	"h-recovery": {auth.RecoveryAdmin}, "h-viewer": {auth.Viewer}, "h-all": {auth.Author, auth.Publisher, auth.Approver},
-	"h-none": {},
-}
+// idpRoles is issuer.Humans' effective roles, as TestIdentityServesEachPrincipal reads them, and
+// h-none, the user with no grant.
+var idpRoles = func() map[string][]auth.Role {
+	warden := anyRole[:4]
+	return map[string][]auth.Role{
+		"h-author": anyRole[:2], "h-importer": warden, "h-publisher": anyRole[:3], "h-approver": warden,
+		"h-recovery": anyRole, "h-viewer": anyRole[:1], "h-all": warden,
+		"h-none": {},
+	}
+}()
 
 // Each synthetic human signs in on the CLI's Native app, on a fresh loopback port, and is served
 // exactly its roles. Its token lives the configured 300 s (exp - iat, check 12), and its groups
@@ -311,7 +314,7 @@ func TestIdentityProviderRoles(t *testing.T) {
 		}
 		e.accepted(p, tk.Access, human, roles)
 	}
-	e.accepted(p, p.signIn(p.web, p.webOrigin+"/callback", "h-viewer").Access, "h-viewer", []auth.Role{auth.Viewer})
+	e.accepted(p, p.signIn(p.web, p.webOrigin+"/callback", "h-viewer").Access, "h-viewer", idpRoles["h-viewer"])
 }
 
 // Renewal on the web app rotates the refresh token. The rotated-out one is refused, and so is
@@ -325,7 +328,7 @@ func TestIdentityProviderRefresh(t *testing.T) {
 	if code != 200 || second.Refresh == "" || second.Refresh == first.Refresh {
 		t.Fatalf("refresh: %d %q; want 200 and a new refresh token", code, second.Error)
 	}
-	e.accepted(p, second.Access, "h-author", []auth.Role{auth.Author})
+	e.accepted(p, second.Access, "h-author", idpRoles["h-author"])
 	if code, tk := p.refresh(p.web, first.Refresh); code != 400 || tk.Access != "" {
 		t.Errorf("the rotated-out refresh token: %d %q; want 400", code, tk.Error)
 	}
@@ -361,7 +364,7 @@ func TestIdentityProviderRevocation(t *testing.T) {
 	if p.providerAccepts(tk.Access) {
 		t.Error("the provider still accepts the revoked session's access token")
 	}
-	e.accepted(p, tk.Access, "h-approver", []auth.Role{auth.Approver})
+	e.accepted(p, tk.Access, "h-approver", idpRoles["h-approver"])
 }
 
 // End-session on the web app redirects to its post-logout URI with the state, and the provider

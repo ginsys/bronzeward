@@ -36,11 +36,11 @@ func TestRevokeBySubject(t *testing.T) {
 	if err := e.db.QueryRow("SELECT id FROM principal WHERE sub = 'h-recovery'").Scan(&revoker); err != nil {
 		t.Fatal(err)
 	}
-	if b.RevokedBy != revoker || b.Role != auth.RecoveryAdmin || b.Reason != "left" || b.DeniedSubjectsListed || b.Note == "" {
+	if b.RevokedBy != revoker || b.Role != auth.Admin || b.Reason != "left" || b.DeniedSubjectsListed || b.Note == "" {
 		t.Fatalf("body %+v", b)
 	}
 	if n := count(t, e.db, `SELECT count(*) FROM principal p JOIN identity_revocation r ON r.identity = p.id
-		JOIN act a ON a.id = r.act WHERE p.sub = 'h-author' AND p.revoked AND a.role = 'recovery-admin' AND a.via = 'api'
+		JOIN act a ON a.id = r.act WHERE p.sub = 'h-author' AND p.revoked AND a.role = 'admin' AND a.via = 'api'
 		AND a.principal = $1 AND a.subjects = ARRAY[p.id] AND a.action = 'identity.revoke'`, revoker); n != 1 {
 		t.Fatal("revocation row, revoked flag and act do not agree")
 	}

@@ -146,7 +146,7 @@ func (a *authEnv) send(rt *route, c call) *httptest.ResponseRecorder {
 }
 
 var roleHumans = map[auth.Role]string{auth.Viewer: "h-viewer", auth.Author: "h-author", auth.Publisher: "h-publisher",
-	auth.Approver: "h-approver", auth.RecoveryAdmin: "h-recovery"}
+	auth.Warden: "h-approver", auth.Admin: "h-recovery"}
 
 // qualifying is a human holding the route's first listed role.
 func (a *authEnv) qualifying(rt *route) string { return a.human(roleHumans[rt.roles[0]]) }
@@ -189,7 +189,7 @@ var readsAuthorityMember = map[string]string{"POST /operations/{id}/takeovers": 
 
 // injectedValues set a member to a string, replace it with an object that copies a recorded
 // approver, and clear it.
-var injectedValues = []string{`"pr_x"`, `{"principal":"pr_x","role":"approver"}`, `null`}
+var injectedValues = []string{`"pr_x"`, `{"principal":"pr_x","role":"warden"}`, `null`}
 
 // nestedCase is a body that carries one unknown member inside the nested object at path.
 type nestedCase struct{ path, body string }
@@ -406,26 +406,27 @@ func (a *authEnv) identities(t *testing.T) []who {
 	all := []auth.Permission{auth.Inventory, auth.FirstKey, auth.KeyReplacement}
 	inventory := []auth.Permission{auth.Inventory}
 	return []who{
-		{"viewer", a.human("h-viewer"), false, []auth.Role{auth.Viewer}, nil},
-		{"author", a.human("h-author"), false, []auth.Role{auth.Author}, nil},
-		{"publisher", a.human("h-publisher"), false, []auth.Role{auth.Publisher}, nil},
-		{"approver", a.human("h-approver"), false, []auth.Role{auth.Approver}, nil},
-		{"recovery-admin", a.human("h-recovery"), false, []auth.Role{auth.RecoveryAdmin}, nil},
-		{"service", a.robot, true, []auth.Role{auth.Author, auth.Publisher}, nil},
+		// The roles are the effective ones (§10.3.4).
+		{"viewer", a.human("h-viewer"), false, anyRole[:1], nil},
+		{"author", a.human("h-author"), false, anyRole[:2], nil},
+		{"publisher", a.human("h-publisher"), false, anyRole[:3], nil},
+		{"warden", a.human("h-approver"), false, anyRole[:4], nil},
+		{"admin", a.human("h-recovery"), false, anyRole, nil},
+		{"service", a.robot, true, anyRole[:3], nil},
 		{"service with every permission", a.issueService(t, "ci-permitted", []auth.Role{auth.Author, auth.Publisher}, all), true,
-			[]auth.Role{auth.Author, auth.Publisher}, all},
+			anyRole[:3], all},
 		{"viewer service with every permission", a.issueService(t, "ci-viewer-permitted", []auth.Role{auth.Viewer}, all), true,
-			[]auth.Role{auth.Viewer}, all},
+			anyRole[:1], all},
 		// The token an inventory job holds: the five inventory routes admit it, and every other route
 		// it is refused as any author service is (ginsys/bronzeward#1223 part B).
 		{"author service with the inventory permission only", a.issueService(t, "ci-inventory", []auth.Role{auth.Author}, inventory), true,
-			[]auth.Role{auth.Author}, inventory},
+			anyRole[:2], inventory},
 		// The tokens a first-key job and a rotation job hold: of the routes the matrix sends, the
 		// first-key supply is the one their permission opens (part C).
 		{"author service with the first-key permission only", a.issueService(t, "ci-first-key", []auth.Role{auth.Author}, []auth.Permission{auth.FirstKey}), true,
-			[]auth.Role{auth.Author}, []auth.Permission{auth.FirstKey}},
+			anyRole[:2], []auth.Permission{auth.FirstKey}},
 		{"author service with the key-replacement permission only", a.issueService(t, "ci-key-replacement", []auth.Role{auth.Author}, []auth.Permission{auth.KeyReplacement}), true,
-			[]auth.Role{auth.Author}, []auth.Permission{auth.KeyReplacement}},
+			anyRole[:2], []auth.Permission{auth.KeyReplacement}},
 		{"no role", none, false, nil, nil},
 	}
 }
@@ -444,7 +445,11 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 		}
 	}
 	admitted := func(rt *route, id who) bool {
-		hasRole := slices.ContainsFunc(rt.roles, func(r auth.Role) bool { return slices.Contains(id.roles, r) })
+		kind := auth.Human
+		if id.service {
+			kind = auth.Service
+		}
+		hasRole := slices.ContainsFunc(rt.rolesFor(kind), func(r auth.Role) bool { return slices.Contains(id.roles, r) })
 		// A route that names a permission admits a service only with it, beside a qualifying role
 		// (§10.3); a human needs the role only. The five inventory routes name `inventory`, the
 		// first-key supply either key right.
@@ -460,8 +465,14 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 				continue
 			}
 			doc := wantProblem(t, a.send(rt, call{token: id.token, body: `{}`}), http.StatusForbidden, "forbidden")
-			if fmt.Sprint(doc["roles"]) != fmt.Sprint(rt.roles) {
-				t.Errorf("%s %s as %s: roles %v, want %v", rt.method, rt.pattern, id.name, doc["roles"], rt.roles)
+			// A refusal for the caller's kind names the route's roles; one for its roles or its
+			// permission names those of its kind.
+			want := rt.roles
+			if id.service && !rt.humanOnly {
+				want = rt.rolesFor(auth.Service)
+			}
+			if fmt.Sprint(doc["roles"]) != fmt.Sprint(want) {
+				t.Errorf("%s %s as %s: roles %v, want %v", rt.method, rt.pattern, id.name, doc["roles"], want)
 			}
 			if rt.humanOnly && id.service && doc["humanOnly"] != true {
 				t.Errorf("%s %s as service: humanOnly %v", rt.method, rt.pattern, doc["humanOnly"])
@@ -494,7 +505,7 @@ func TestAuthorityIdentityMatrix(t *testing.T) {
 // Plans and approvals on the real routes. The creator, the approver and the revoker are the
 // verified caller, never a member: each injected body is refused with the plan, its approval and
 // every other row where they were, and so is each identity the route does not admit, a token
-// renewed without the approver group included. The controls then succeed, and the recorded
+// renewed without the warden group included. The controls then succeed, and the recorded
 // principal, role and plan are the caller's, so a refusal here is not the route refusing
 // everything. The same key under another subject is not a replay of the first subject's approval.
 func TestAuthorityPlanApprovalRevocation(t *testing.T) {
@@ -510,7 +521,7 @@ func TestAuthorityPlanApprovalRevocation(t *testing.T) {
 		wantSameState(t, p.db, before, what)
 	}
 	// Plan creation: createdBy, state and approval are the server's.
-	for _, extra := range []string{`,"createdBy":"pr_x"`, `,"principal":"pr_x"`, `,"role":"approver"`, `,"epoch":"ep_x"`,
+	for _, extra := range []string{`,"createdBy":"pr_x"`, `,"principal":"pr_x"`, `,"role":"warden"`, `,"epoch":"ep_x"`,
 		`,"state":"approved"`, `,"approval":"apr_x"`, `,"owner":"pr_x"`, `,"expiresAt":"2099-01-01T00:00:00Z"`} {
 		refused("a plan with "+extra, "POST", "/plans", p.robot, applyBody(p.target.rel, p.machine, extra), http.StatusBadRequest, "invalid-request")
 	}
@@ -524,8 +535,8 @@ func TestAuthorityPlanApprovalRevocation(t *testing.T) {
 	// Approval.
 	approvePath := "/plans/" + plan.ID + "/approvals"
 	approver := p.human("h-approver")
-	for _, body := range []string{`{"approver":{"principal":"pr_x","role":"approver"}}`, `{"approver":null}`, `{"principal":"pr_x"}`,
-		`{"role":"recovery-admin"}`, `{"selfApproval":{"marked":false,"reasons":[]}}`, `{"approval":"apr_x"}`, `{"epoch":"ep_x"}`, `{"plan":"` + plan.ID + `"}`} {
+	for _, body := range []string{`{"approver":{"principal":"pr_x","role":"warden"}}`, `{"approver":null}`, `{"principal":"pr_x"}`,
+		`{"role":"admin"}`, `{"selfApproval":{"marked":false,"reasons":[]}}`, `{"approval":"apr_x"}`, `{"epoch":"ep_x"}`, `{"plan":"` + plan.ID + `"}`} {
 		refused("approval with "+body, "POST", approvePath, approver, body, http.StatusBadRequest, "invalid-request")
 	}
 	none, err := p.iss.Sign(map[string]any{"iss": p.iss.URL, "aud": "bronzeward", "sub": "h-nobody", "jti": issuer.JTI(),
@@ -538,17 +549,17 @@ func TestAuthorityPlanApprovalRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, tok := range map[string]string{"viewer": p.human("h-viewer"), "author": p.human("h-author"), "publisher": p.human("h-publisher"),
-		"recovery-admin": p.human("h-recovery"), "service": p.robot, "no role": none, "h-all renewed without the approver group": renewedWithout} {
+		"service": p.robot, "no role": none, "h-all renewed without the warden group": renewedWithout} {
 		refused("approval by "+name, "POST", approvePath, tok, `{}`, http.StatusForbidden, "forbidden")
 	}
 	p.wantUnapprovedState(t, plan.ID, "proposed")
 	// The control: the same subject with its current groups approves, as itself.
 	approved := decode[approvalBody](t, p.approve(p.human("h-all"), "k-approve-0123456789", plan.ID), http.StatusCreated)
 	hAll := p.principalOf("h-all")
-	if approved.Approver.Principal != hAll || approved.Approver.Role != "approver" {
-		t.Fatalf("approval by %+v, want %s as approver", approved.Approver, hAll)
+	if approved.Approver.Principal != hAll || approved.Approver.Role != "warden" {
+		t.Fatalf("approval by %+v, want %s as warden", approved.Approver, hAll)
 	}
-	if n := count(t, p.db, `SELECT count(*) FROM approval WHERE id = $1 AND approver = $2 AND role = 'approver'`, approved.ID, hAll); n != 1 {
+	if n := count(t, p.db, `SELECT count(*) FROM approval WHERE id = $1 AND approver = $2 AND role = 'warden'`, approved.ID, hAll); n != 1 {
 		t.Fatalf("the approval row does not name the caller")
 	}
 	// The same key under another subject executes for that subject, here refused by the plan's state, and is no replay.
@@ -560,9 +571,9 @@ func TestAuthorityPlanApprovalRevocation(t *testing.T) {
 	if n := count(t, p.db, `SELECT count(*) FROM approval WHERE plan = $1`, plan.ID); n != 1 {
 		t.Fatalf("%d approvals", n)
 	}
-	// Revocation: revokedBy and role are the server's, and only an approver or a recovery admin revokes.
+	// Revocation: revokedBy and role are the server's, and only a warden or an admin revokes.
 	revokePath := "/approvals/" + approved.ID + "/revocations"
-	for _, body := range []string{`{"reason":"wrong","revokedBy":"pr_x"}`, `{"reason":"wrong","principal":"pr_x"}`, `{"reason":"wrong","role":"approver"}`,
+	for _, body := range []string{`{"reason":"wrong","revokedBy":"pr_x"}`, `{"reason":"wrong","principal":"pr_x"}`, `{"reason":"wrong","role":"warden"}`,
 		`{"reason":"wrong","epoch":"ep_x"}`, `{"reason":"wrong","plan":"` + plan.ID + `"}`, `{"reason":"wrong","approval":null}`} {
 		refused("revocation with "+body, "POST", revokePath, p.human("h-recovery"), body, http.StatusBadRequest, "invalid-request")
 	}
@@ -571,7 +582,7 @@ func TestAuthorityPlanApprovalRevocation(t *testing.T) {
 	}
 	p.wantUnapprovedState(t, plan.ID, "approved")
 	b := decode[approvalRevocationBody](t, p.revokeApproval(p.human("h-recovery"), "k-revoke-0123456789ab", approved.ID, `{"reason":"wrong"}`), http.StatusCreated)
-	if b.RevokedBy != p.principalOf("h-recovery") || b.Role != "recovery-admin" {
+	if b.RevokedBy != p.principalOf("h-recovery") || b.Role != "warden" {
 		t.Fatalf("revocation by %s as %s", b.RevokedBy, b.Role)
 	}
 	// A revoked subject is refused whatever its roles.
@@ -588,10 +599,10 @@ func (p *planEnv) wantUnapprovedState(t *testing.T, plan, want string) {
 	}
 }
 
-// The operation routes of a recovery admin: the requester, the owner and the generation of a
+// The operation routes of an admin: the requester, the owner and the generation of a
 // takeover are the server's (the generation a request names is the one it read, and must still be
 // current), so an injected requester, owner or controller is refused with the operation's state,
-// generation and owner where they were, and an identity that is not a recovery admin is refused 403.
+// generation and owner where they were, and an identity that is not an admin is refused 403.
 // The control takes over, and the owner is the serving controller's, the requester the caller.
 func TestAuthorityOperationTakeover(t *testing.T) {
 	t.Parallel()
@@ -612,13 +623,13 @@ func TestAuthorityOperationTakeover(t *testing.T) {
 	}
 	rec := ae.human("h-recovery")
 	for _, body := range []string{`{"generation":1,"reason":"lost","owner":"pr_x"}`, `{"generation":1,"reason":"lost","controller":"pr_x"}`,
-		`{"generation":1,"reason":"lost","requestedBy":"pr_x"}`, `{"generation":1,"reason":"lost","role":"approver"}`,
+		`{"generation":1,"reason":"lost","requestedBy":"pr_x"}`, `{"generation":1,"reason":"lost","role":"admin"}`,
 		`{"generation":1,"reason":"lost","ownerGeneration":9}`, `{"generation":1,"reason":"lost","epoch":"ep_x"}`,
 		`{"generation":1,"reason":"lost","metadata":{"owner":"pr_x"}}`} {
 		refused("a takeover with "+body, rec, "/takeovers", body, http.StatusBadRequest, "invalid-request")
 	}
 	for _, body := range []string{`{"to":"cancelled","reason":"r","resolvedBy":"pr_x"}`, `{"to":"cancelled","reason":"r","owner":"pr_x"}`,
-		`{"to":"cancelled","reason":"r","role":"approver"}`} {
+		`{"to":"cancelled","reason":"r","role":"admin"}`} {
 		refused("a resolution with "+body, rec, "/resolutions", body, http.StatusBadRequest, "invalid-request")
 	}
 	for name, tok := range map[string]string{"viewer": ae.human("h-viewer"), "author": ae.human("h-author"), "publisher": ae.human("h-publisher"),
@@ -629,7 +640,7 @@ func TestAuthorityOperationTakeover(t *testing.T) {
 	// Text that reads like authority, in the one member that carries free text, is recorded as text.
 	lookalike := `generation 99 owner pr_x requestedBy pr_x`
 	b := decode[takeoverBody](t, ae.post(next, "take-authority", "/takeovers", `{"generation":1,"reason":"`+lookalike+`"}`), http.StatusCreated)
-	if b.RequestedBy != ae.principalOf("h-recovery") || b.Role != "recovery-admin" || b.Generation != 2 || b.Reason != lookalike {
+	if b.RequestedBy != ae.principalOf("h-recovery") || b.Role != "admin" || b.Generation != 2 || b.Reason != lookalike {
 		t.Fatalf("takeover answered %+v", b)
 	}
 	if s, g, o := ae.state(t); s != "unresolved" || g != 2 || o != next.d.owner.ID {
@@ -644,7 +655,7 @@ func TestAuthorityOperationTakeover(t *testing.T) {
 // process at the next generation, whatever the refused bodies named.
 func TestAuthorityIngestionOwnership(t *testing.T) {
 	ie := newIngestEnv(t, options{})
-	author := ie.human("h-author")
+	author := ie.human("h-importer")
 	n := 0
 	refused := func(what string, c call) {
 		t.Helper()
@@ -666,7 +677,7 @@ func TestAuthorityIngestionOwnership(t *testing.T) {
 		t.Fatalf("%d claims and %d operations after refused starts", claims, ops)
 	}
 	bodies := []string{`{"owner":"pr_x"}`, `{"generation":5}`, `{"ownerGeneration":5}`, `{"controller":"pr_x"}`, `{"owner":null}`,
-		`{"principal":"pr_x","role":"recovery-admin"}`}
+		`{"principal":"pr_x","role":"admin"}`}
 	refuseAll := func(claim, sub string) {
 		t.Helper()
 		for _, body := range bodies {
@@ -702,7 +713,7 @@ func TestAuthorityIngestionOwnership(t *testing.T) {
 	if b["state"] != "abandoned" || b["id"] != j.claim.ID {
 		t.Fatalf("the abandonment answered %v", b)
 	}
-	if n := count(t, ie.db, `SELECT count(*) FROM act WHERE action = 'ingestion.abandon' AND principal = $1 AND role = 'author'`, ie.principalOf("h-author")); n != 1 {
+	if n := count(t, ie.db, `SELECT count(*) FROM act WHERE action = 'ingestion.abandon' AND principal = $1 AND role = 'warden'`, ie.principalOf("h-importer")); n != 1 {
 		t.Fatalf("%d abandonment acts of the author", n)
 	}
 

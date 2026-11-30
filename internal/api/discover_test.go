@@ -21,7 +21,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
 )
 
-// discoveryEnv is an env with no signer identity (a discovery reads no provider) and an author.
+// discoveryEnv is an env with no signer identity (a discovery reads no provider) and author, a
+// warden who supplies the documents.
 type discoveryEnv struct {
 	*env
 	author string
@@ -31,7 +32,7 @@ type discoveryEnv struct {
 func newDiscoveryEnv(t *testing.T, o options, maxCert time.Duration) *discoveryEnv {
 	t.Helper()
 	e := newEnvWith(t, deps{ing: &fakeIngester{latest: 1}, maxCert: maxCert}, o)
-	d := &discoveryEnv{env: e, author: e.human("h-author")}
+	d := &discoveryEnv{env: e, author: e.human("h-importer")}
 	d.base[0], d.base[1], d.base[2] = d.rows(t)
 	return d
 }

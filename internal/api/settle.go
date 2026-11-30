@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// accountingDecision is a recovery-admin's decision that an attempt is accounted for
+// accountingDecision is an admin's decision that an attempt is accounted for
 // (execution-recovery.md §5.2): who decided under which act, the observations read at the start and
 // at the end of the settle, and the facts the decision holds, among them how a change of the
 // machine-configuration resource version during the settle is explained.
@@ -26,7 +26,7 @@ type accounted struct {
 	Revision int64
 }
 
-// accountByDecision is the accounting transaction of §5.2, as the effect of the recovery-admin's
+// accountByDecision is the accounting transaction of §5.2, as the effect of the admin's
 // request in tx, which holds the act: it records the accounting entry and record of the attempt,
 // and changes no state. It requires, as recorded facts and reading them under the operation's and
 // machine's locks: the attempt's executor is stopped or taken over (its owner generation or epoch
@@ -89,13 +89,13 @@ func (a *API) accountByDecision(ctx context.Context, tx *sql.Tx, d accountingDec
 		return r, err
 	}
 	rev, at, err := a.appendEntry(ctx, tx, l, "accounting", map[string]any{"operation": operation, "attempt": d.Attempt,
-		"basis": "decision", "decidedBy": d.DecidedBy, "role": "recovery-admin", "start": d.Start, "end": d.End, "facts": facts})
+		"basis": "decision", "decidedBy": d.DecidedBy, "role": "admin", "start": d.Start, "end": d.End, "facts": facts})
 	if err != nil {
 		return r, err
 	}
 	r.Revision = rev
 	_, err = tx.ExecContext(ctx, `INSERT INTO attempt_accounting (attempt, machine, basis, decided_by, role, act, start_observation,
-			end_observation, facts, epoch, at, revision) VALUES ($1, $2, 'decision', $3, 'recovery-admin', $4, $5, $6, $7::jsonb, $8, $9, $10)`,
+			end_observation, facts, epoch, at, revision) VALUES ($1, $2, 'decision', $3, 'admin', $4, $5, $6, $7::jsonb, $8, $9, $10)`,
 		d.Attempt, l.machine, d.DecidedBy, d.Act, d.Start, d.End, string(body), l.current, at, rev)
 	return r, err
 }

@@ -10,8 +10,8 @@ import (
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
-// The scope release (execution-recovery.md §7.3 step 7, §7.4; persistence-api.md §9.2): a
-// recovery-admin's act that releases one ready scope in the current epoch, opening comparison 6 for
+// The scope release (execution-recovery.md §7.3 step 7, §7.4; persistence-api.md §9.2): an
+// admin's act that releases one ready scope in the current epoch, opening comparison 6 for
 // that scope only. It is not approval. Its transaction takes the key lock, the installation state FOR
 // SHARE, the machine FOR UPDATE and the releasing identity's principal FOR SHARE, not revoked; the
 // scope state entry is written once the act-order lock is held (§5 rule 4).
@@ -117,7 +117,7 @@ func releaseScope(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, 
 		}
 		b.Revision, b.At = rev, when
 		_, err = tx.ExecContext(ctx, `INSERT INTO scope_release (machine, epoch, released_by, role, act, mark_revision, facts, at,
-			revision) VALUES ($1, $2, $3, 'recovery-admin', $4, $5, $6::jsonb, $7, $8)`, m, q.epoch, b.ReleasedBy, b.Act, b.Mark,
+			revision) VALUES ($1, $2, $3, 'admin', $4, $5, $6::jsonb, $7, $8)`, m, q.epoch, b.ReleasedBy, b.Act, b.Mark,
 			string(doc), when, rev)
 		return err
 	}

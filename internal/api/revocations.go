@@ -15,7 +15,7 @@ import (
 )
 
 func identityRevocations() *route {
-	return &route{method: http.MethodPost, pattern: "/identity-revocations", roles: []auth.Role{auth.RecoveryAdmin}, humanOnly: true,
+	return &route{method: http.MethodPost, pattern: "/identity-revocations", roles: []auth.Role{auth.Admin}, humanOnly: true,
 		exclusive: true, action: "identity.revoke", input: func() input { return &revocationInput{} }, prepare: prepareRevocation, effect: revokeIdentity}
 }
 

@@ -145,7 +145,7 @@ func (ae *attemptEnv) takenOverBy(t *testing.T) *API {
 	return next
 }
 
-// decide records a recovery-admin's decision accounting attempt, by the human h-approver, as the
+// decide records an admin's decision accounting attempt, by the human h-approver, as the
 // effect of its request: the act is written after the effect in the transaction.
 func (ae *attemptEnv) decide(t *testing.T, a *API, attempt, start, end string, facts map[string]any) (accounted, error) {
 	t.Helper()
@@ -198,7 +198,7 @@ func TestAccountByDecision(t *testing.T) {
 		}
 		if n := count(t, ae.db, `SELECT count(*) FROM attempt_accounting c JOIN machine_event e ON e.machine = c.machine
 				AND e.revision = c.revision AND e.kind = 'accounting'
-			WHERE c.attempt = $1 AND c.basis = 'decision' AND c.role = 'recovery-admin' AND c.start_observation = $2
+			WHERE c.attempt = $1 AND c.basis = 'decision' AND c.role = 'admin' AND c.start_observation = $2
 				AND c.end_observation = $3 AND c.revision = $4 AND c.facts->>'judgement' = 'true'
 				AND c.facts->>'startVersion' = 'rv1' AND c.facts->>'endVersion' = 'rv1' AND c.facts ? 'settleFloor'
 				AND e.entry->>'attempt' = $1 AND e.entry->>'basis' = 'decision'
