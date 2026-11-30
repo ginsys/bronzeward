@@ -275,7 +275,7 @@ walk() {
   # The rows role alone denies under the ladder (persistence-api.md §10.3.4), each identity below the
   # route's floor, then automation without the inventory permission on
   # the inventory routes (3) and without either key permission on the two key routes (2), then
-  # automation on human-only routes (16).
+  # automation on human-only routes (18).
   # Each row keeps the roles held, and the qualifying roles and human-only flag the refusal names.
   printf 'who\troles\tmethod\tpath\tstatus\tproblem\tqualifying\thuman-only\n' >"$EV/walk.tsv"
   # A human-only row must be refused by the human-only rule, not merely for a role automation
@@ -323,6 +323,8 @@ h-publisher POST /machines/{id}/unfreezes
 automation POST /machines/{id}/unfreezes
 h-approver POST /recovery/scopes/{machine}/releases
 h-approver POST /operations/{id}/resolutions
+h-approver POST /operations/{id}/takeovers
+h-approver POST /operations/{id}/attempts/{attempt}/accountings
 automation POST /recovery/entries
 automation POST /recovery/exits
 automation POST /ingestions human-only
@@ -349,8 +351,8 @@ automation POST /operations/{id}/takeovers human-only
 automation POST /operations/{id}/resolutions human-only
 automation POST /identity-revocations human-only
 EOF
-  check 'S0 step 4' "the walk has 43 rows (20 by role, 5 by permission, 18 human-only)" \
-    test "$rows" -eq 43 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 18
+  check 'S0 step 4' "the walk has 45 rows (22 by role, 5 by permission, 18 human-only)" \
+    test "$rows" -eq 45 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 18
   local acts after
   acts=$(pg psql -U bronzeward -d bronzeward -Atc "select count(*) from act where via = 'api'") || die "cannot count acts"
   after=$(count_principals) || die "cannot count principals"
