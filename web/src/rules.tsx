@@ -11,11 +11,11 @@ import { PageNote } from "./page-note.tsx";
 import { Detail, EmptyList, Head, Id, IdentifierText, Ref, Scroll, short, useItem, useList, usePending, viewOf } from "./list.tsx";
 import { Filter, Restarted } from "./machines.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
-import { type Principal, principalId, principalText } from "./principals.ts";
+import { Who } from "./principals.tsx";
 import { codeOf } from "./problems.tsx";
 import { rulePath, ruleListPath } from "./rule-paths.ts";
 import { safeSentence, safeText, safeWord } from "./safe.ts";
-import { Action, useFocusOn, usePrincipal } from "./shell.tsx";
+import { Action, useFocusOn } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { savedTitle } from "./titles.ts";
 import { MachineById, useBody } from "./titles.tsx";
@@ -41,20 +41,16 @@ function ClusterName({ id }: { id: string }) {
   return c === undefined ? <IdentifierText id={id} /> : <span title={id}>{given(id, c.name)}</span>;
 }
 
+// A name that is a link stays that one link whatever its read answers, so a person's focus on it stays: a failure is
+// said after it, never in its place.
+const unread = (body: unknown) => body === null && ` ${NAME_NOT_READ}`;
+
 function MachineName({ id }: { id: string }) {
   const body = useBody<S["MachineBody"]>(`/machines/${enc(id)}`);
-  return body === null ? <Unread id={id} /> : <MachineById id={id} held={{ body }} />;
+  return <><MachineById id={id} held={{ body }} />{unread(body)}</>;
 }
 
-function Person({ id }: { id: string }) {
-  const you = id === usePrincipal();
-  const ask = !you && principalId(id);
-  const got = useBody<{ items: Principal[] }>(ask ? `/principals?${new URLSearchParams({ id })}` : undefined);
-  if (you) return <span title={id}>you</span>;
-  if (got === null) return <Unread id={id} />;
-  const name = principalText(got?.items.find((p) => p.id === id));
-  return name === undefined ? <IdentifierText id={id} /> : <span title={id}>{name}</span>;
-}
+const Person = ({ id }: { id: string }) => <Who id={id} said />;
 
 const REVISIONS: Record<string, string> = { "profile-revisions": "profile", "fragment-revisions": "fragment" };
 const kindOf = (id: string) => REVISIONS[viewOf(id) ?? ""] ?? "revision";
@@ -63,8 +59,7 @@ const useRevision = (id: string) => useBody<Revision>(REVISIONS[viewOf(id) ?? ""
 // A revision in a list: what it is, its name and when it was saved, as the draft page names one.
 function RevisionName({ id }: { id: string }) {
   const r = useRevision(id);
-  if (r === null) return <Unread id={id} />;
-  return <Id id={id} text={r === undefined ? undefined : savedTitle(`${kindOf(id)} ${safeText(r.name) ?? NAME_NOT_SHOWN}`, r.createdAt)} />;
+  return <><Id id={id} text={r == null ? undefined : savedTitle(`${kindOf(id)} ${safeText(r.name) ?? NAME_NOT_SHOWN}`, r.createdAt)} />{unread(r)}</>;
 }
 
 const MachineNames = ({ r }: { r: Rule }) =>
@@ -148,13 +143,13 @@ export function RuleList({ id, query, go }: { id: string; query: string; go: (to
 
 function ContentRow({ id }: { id: string }) {
   const r = useRevision(id);
-  const unread = r === null ? "not read" : "being read";
+  const without = r === null ? "not read" : "being read";
   return (
     <tr>
       <th scope="row">{kindOf(id)}</th>
-      <td>{r === null ? <Unread id={id} /> : <Id id={id} text={r === undefined ? undefined : given(id, r.name)} />}</td>
-      <td>{r == null ? unread : r.cluster === null ? "shared" : "cluster's own"}</td>
-      <td>{r == null ? unread : <>{when(r.createdAt)} by <Person id={r.author} /></>}</td>
+      <td><Id id={id} text={r == null ? undefined : given(id, r.name)} />{unread(r)}</td>
+      <td>{r == null ? without : r.cluster === null ? "shared" : "cluster's own"}</td>
+      <td>{r == null ? without : <>{when(r.createdAt)} by <Person id={r.author} /></>}</td>
     </tr>
   );
 }
@@ -184,7 +179,10 @@ function RuleFields({ r }: { r: Rule }) {
             <dt>Cluster</dt><dd><code>{r.cluster}</code></dd>
             <dt>Content</dt><dd>{codes(r.content)}</dd>
             <dt>Machines</dt><dd>{r.machines === null ? "every worker" : codes(r.machines)}</dd>
+            <dt>Author</dt><dd><code>{r.author}</code></dd>
             <dt>Act</dt><dd><code>{r.act}</code></dd>
+            {r.end?.revokedBy != null && <><dt>Revoked by</dt><dd><code>{r.end.revokedBy}</code></dd></>}
+            {r.end?.act != null && <><dt>Revocation act</dt><dd><code>{r.end.act}</code></dd></>}
           </dl>
         </details>
       </Panel>
