@@ -331,7 +331,8 @@ func getRule(a *API, w http.ResponseWriter, q *request) {
 const activeRules = `SELECT FROM approval_rule r WHERE r.author = $1 AND r.epoch = (SELECT epoch FROM installation_state)
 	AND r.expires_at > clock_timestamp() AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`
 
-// lostRole ends the active rules of a human whose effective roles lack warden (§10.3.3 "A lost role"),
+// lostRole ends the active rules of a human whose effective roles, those of its token and of its
+// stored grants (§10.6), lack warden (§10.3.3 "A lost role"),
 // before the request is routed or role-checked, so that a read and a refused request count too. It
 // first looks without a lock: with no active rule committed there is nothing to end, and the
 // request takes no lock. A rule that commits after that look stands until the author's next such

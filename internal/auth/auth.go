@@ -97,7 +97,8 @@ func effective(granted map[Role]bool) []Role {
 	return nil
 }
 
-// Principal is who a request is from, with its effective roles (effective).
+// Principal is who a request is from, with its effective roles (effective). Authenticate gives a
+// human the roles its token maps to; the API adds those of its stored grants (WithStored).
 type Principal struct {
 	Kind    Kind
 	ID      string // idn identifier; empty for a human with no row yet (§10: the first admitted mutating request creates it)
