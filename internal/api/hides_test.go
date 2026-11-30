@@ -100,6 +100,37 @@ func TestHideCopyAct(t *testing.T) {
 	}
 }
 
+// PA §5 rule 2: a warden revoked while the hide waits is refused, and no hide is recorded.
+func TestHideCopyRevokedInWait(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	warden, recovery := p.human("h-approver"), p.human("h-recovery")
+	who := p.principalOf("h-approver")
+	lock, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback() }()
+	if _, err := lock.Exec(`SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, p.machine); err != nil {
+		t.Fatal(err)
+	}
+	// The revocation takes the installation state and waits for the machine; the hide waits behind it.
+	revoked := make(chan *httptest.ResponseRecorder, 1)
+	go func() { revoked <- revoke(p.env, recovery, key, `{"identity":"`+who+`","reason":"left"}`) }()
+	waitForLockWaits(t, p.db, 1)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- p.do(p.api, hideCall(warden, "k-hide-revoked-01234", p.applied.ibr, "found")) }()
+	waitForLockWaits(t, p.db, 2)
+	if err := lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	revocationOf(t, <-revoked)
+	wantProblem(t, <-done, http.StatusForbidden, "identity-revoked")
+	if n := count(t, p.db, `SELECT count(*) FROM import_copy_hide`); n != 0 {
+		t.Fatalf("%d hides recorded", n)
+	}
+}
+
 // PA §3.2.1: recovery mode accepts a hide after entry, as the acts that only remove authority.
 func TestHideCopyInRecoveryMode(t *testing.T) {
 	t.Parallel()
