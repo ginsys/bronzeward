@@ -2733,7 +2733,9 @@ Design: [§11](../design/Talos_Configuration_and_Machine_Management_Design.md#11
 - **Deprecation policy** **(choice §17.14)**: within `v1`, fields and routes
   are added, never removed or changed in meaning. A route due for removal
   answers with a `Deprecation` header for at least one minor release first. A
-  breaking change is a new version prefix.
+  breaking change is a new version prefix. The policy binds from the first
+  release (§11 rule 6); before it, the role ladder (§10.3.4) changes `v1` in
+  place **(choice §17.66)**.
 - **API revision**: a whole number, served by `GET /server` (§9.2). Revision 1
   is `v1` as of the change that added that route. Every later additive change
   within `v1` (a route, a response member, a request field, an enumeration
@@ -2845,7 +2847,9 @@ grant confers read (design §13.7 item 2). The one exception is `GET /identity`,
 the caller's own identity, served to any authenticated credential, one that
 holds no role included (§10.3). A route marked *EaR* has its
 semantics in execution and recovery; this contract fixes its route, role,
-idempotency and conflict behavior.
+idempotency and conflict behavior. The table describes the roles the server
+enforces today; §10.3.4 specifies the ladder that replaces them and is not
+built.
 
 A route may also name one permission (§10.3.1) in its Roles cell, as "role, and
 the *inventory* permission for a service". A human holding one of the route's
@@ -4137,7 +4141,9 @@ revocation and a plan's cancellation check the same of the acting principal
 When a principal holds several roles that qualify for a route, the act is
 recorded under the first qualifying role in the route's listed order
 **(choice §17.20)**; one person holding several roles still performs each act
-under a single named role (design §13.7 item 2).
+under a single named role (design §13.7 item 2). Today the roles are separate
+and none includes another; the ladder, in which each does, is specified in
+§10.3.4 and not built.
 
 A route may name one permission beside its roles, or several of which a service
 needs any one (§9.2, §10.3.1). The check finds the first qualifying role as
@@ -4218,7 +4224,8 @@ builds an item below changes them in the same change. What the decisions leave
 alone: the five roles and their rows (design §13.7), automation never holding
 `approver` or `recovery-admin`, human-only import and its review, human-only
 recovery and identity revocation, and the server-side tool as the only way to
-issue a token to an identity or revoke one.
+issue a token to an identity or revoke one. The role ladder (§10.3.4,
+specified and not built) replaces the roles and their rows.
 
 - **Permissions, separate from roles (choice §17.52). Built.** A service identity may
   hold permissions beside its roles, none by default. A permission names one kind
@@ -4639,6 +4646,175 @@ missed by it, and the plan then takes that transaction's own reason or state.
 No send depends on it.
 
 **Not built:** a command or page that writes, lists or revokes a rule.
+
+### 10.3.4 The role ladder (specified, not built)
+
+The owner decided the ladder and scheduled its build (design
+[§13.7, "Rework of roles and rights"](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy);
+[ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312),
+[ginsys/bronzeward#1334](https://github.com/ginsys/bronzeward/issues/1334)).
+This section is its contract for installation-wide roles. Scoped grants, grants
+that Bronzeward stores (§10.6) and what else the rework adds are not part of
+it.
+**Nothing here is built.** Until it is, §9.2, §10.1 to §10.5, the OpenAPI
+description and the other contracts describe what the server does. The change
+that builds the ladder changes them, in the same change, the clients and the
+operator documents included.
+
+**The ladder.** `viewer` < `author` < `publisher` < `warden` < `admin`. Each
+role includes every role below it. `warden` replaces `approver`.
+`recovery-admin` folds into `admin`. Automation may be granted `viewer`,
+`author` and `publisher` only.
+
+**Granted and effective roles.** A credential is granted roles: an automation
+token stores them (§10.2) and the group mapping gives them to a human (§10.1).
+Its **effective roles** are the granted ones and every role below any of them.
+The server expands them once, when it authenticates the request. The route
+check, a plan's cancellation, the lost-role check (§10.3.3) and `GET
+/identity` read the effective roles. `GET /identity` therefore answers them all,
+in ladder order: a human granted `warden` reads `viewer`, `author`,
+`publisher`, `warden`. What is stored, listed by the token tool, copied by a
+rotation or a renewal and answered by a renewal stays the granted list
+**(choice §17.61)**.
+
+**The role an act records.** A route lists every role that qualifies, from its
+lowest up, and choice §17.20 stays: the act records the first of them that the
+effective roles hold, which is the lowest role that admits the act. So a
+`warden` or an `admin` that edits a draft is recorded as `author`, one that
+publishes as `publisher`, and an `admin` that approves or revokes an approval
+as `warden`. The act still records the principal, so who acted is never lost.
+The role field no longer tells an `admin` from a `warden` on these acts, where
+today a revocation of an approval or a cancellation by a `recovery-admin` is
+recorded under that role **(choice §17.60)**. Every freeze records `author`,
+and every token renewal records `viewer`, whatever higher role the credential
+is granted. A plan's cancellation records `publisher` when the caller created
+the plan, and `warden` otherwise; a `publisher` that did not create the plan is
+refused as in §10.3.
+
+**A route with a permission.** Inventory, discovery and a cluster's key have two
+floors. A human needs `warden`. A service never holds `warden`: it needs
+effective `author`, so `publisher` qualifies, and the permission the route
+names (§10.3.1), and its act records `author`. Such a route lists `warden` and
+`admin`, with its permission (`x-bronzeward-roles` and
+`x-bronzeward-permission`); the rule for a service is this paragraph and is the
+same on each of them. The `roles` member of a `403 forbidden` on such a route
+names `warden` and `admin` to a human, and `author` and `publisher` to a
+service. Which of the two key permissions a supply needs is unchanged (§3.4).
+
+**Every route.** The floor is the lowest role that is admitted. The table holds
+every operation of [`api/openapi.yaml`](../../api/openapi.yaml), each once.
+"Human only", "service only", `If-Match` and the start-mode marks of §9.2 do
+not change.
+
+| Floor under the ladder | Today | Operations | Count |
+| --- | --- | --- | ---: |
+| `viewer` | any role | `GET /acts`, `GET /approval-rules`, `GET /approval-rules/{id}`, `GET /approvals/{id}`, `GET /assignment-revisions/{id}`, `GET /assignments`, `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /clusters`, `GET /clusters/{id}`, `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/alerts`, `GET /dependencies/{id}/releases`, `GET /dependency-alerts`, `GET /drafts`, `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `GET /fragment-revisions/{id}`, `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/adoptions`, `GET /fragments/{id}/revisions`, `GET /ingestions`, `GET /ingestions/{id}`, `GET /machines`, `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `GET /operations`, `GET /operations/{id}`, `GET /operations/{id}/events`, `GET /plans`, `GET /plans/{id}`, `GET /principals`, `GET /profile-revisions/{id}`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/adoptions`, `GET /profiles/{id}/revisions`, `GET /recovery`, `GET /releases`, `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `GET /server` | 46 |
+| no role | no role | `GET /identity` | 1 |
+| `viewer`, service only | `viewer`, `author` or `publisher`, service only | `POST /identity/token-renewals` | 1 |
+| `author` | `author` | `POST /drafts`, `POST /drafts/{id}/discard`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | 11 |
+| `author` | `author`, `publisher`, `approver` or `recovery-admin` | `POST /machines/{id}/freezes` | 1 |
+| `author`, human only | `author`, human only | `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document` | 2 |
+| `publisher` | `publisher` | `POST /drafts/{id}/publications`, `POST /plans` | 2 |
+| `publisher` for its own plan, else `warden` | the creating `publisher`, `approver` or `recovery-admin` | `POST /plans/{id}/cancellations` | 1 |
+| `warden`, human only | `author`, human only | `POST /ingestions`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments`, `GET /ingestions/{id}/review` | 6 |
+| human `warden`; service `author` and *inventory* | `author`, a service also *inventory* | `POST /clusters`, `POST /machines`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /discoveries` | 5 |
+| human `warden`; service `author` and *first-key* or *key-replacement* | `author`, a service also one of the two | `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 2 |
+| `warden` | `approver` or `recovery-admin` | `POST /approvals/{id}/revocations` | 1 |
+| `warden` | `approver`; the first three human only | `POST /plans/{id}/approvals`, `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `POST /machines/{id}/unfreezes` | 4 |
+| `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
+| **All** | | | **92** |
+
+**What a person loses.** On the thirteen operations of the three rows from
+`POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
+`publisher` is refused; they need `warden`. They include the review of a staged
+import and the read of whether a cluster's key is held, which goes with the
+supply it follows **(choice §17.63)**. A drift adoption is an import, so it
+needs `warden` too.
+
+**What a credential gains.** No route's floor is lowered. A credential is
+admitted to more only because its role now includes the roles below it:
+
+- `publisher` gains the drafts routes and the two import base reads. So a
+  person granted only `publisher` reads an import base's summary, and its
+  document wherever §9.2 serves it to any `author`; who may read the document
+  of a file import is unchanged (choice §17.41) **(choice §17.64)**. A
+  publisher service token that was never granted `author` may edit drafts, and
+  may now use a permission it holds. It could already freeze a machine.
+- `warden`, which was `approver`, gains every route whose floor is `author` or
+  `publisher`, and the thirteen operations above. So one person with it can
+  import, write, publish, plan and approve a change; the approval is marked as
+  self-approval as before (§10.5). It could already freeze a machine and cancel
+  any plan.
+- `admin`, which was `recovery-admin`, gains approval, the writing and
+  revocation of rules, unfreeze, and every other route below its own.
+
+**Standing rules (§10.3.3).** Writing and revoking a rule need `warden`. A
+rule's author has lost the role when a request of theirs shows a token whose
+effective roles lack `warden`; an `admin` therefore keeps its rules. The end's
+cause stays `author-role-lost`.
+
+**Deployment configuration.** `auth.roles` takes `viewer`, `author`,
+`publisher`, `warden` and `admin`. `approver` and `recovery-admin` are not
+read under another name: the server refuses to start with either, as it refuses
+any unknown field, and its message names the replacement. There is no alias and
+no period in which both are read **(choice §17.62)**. An operator moves a group
+to `warden` or `admin` knowing that `admin` approves, which `recovery-admin`
+did not.
+
+**Tokens.** No token holds an old name: the tool and the `automation_token`
+constraint refuse `approver` and `recovery-admin` today, and refuse `warden`
+and `admin` under the ladder. `bronzeward token` answers the two old names as
+unknown roles. A token's granted roles stay `viewer`, `author` and
+`publisher`.
+
+**Stored rows and the schema.** The build edits
+`internal/migrate/migrations/0001_schema.sql` in place and adds no migration
+(§11 rule 6). A database made before it fails the checksum and is recreated, so
+no row is converted and no stored row holds an old role name. Each role
+constraint takes the new names, following the rule that an act records the
+lowest role that admits it:
+
+| What the constraint holds | Allowed under the ladder |
+| --- | --- |
+| an act's role, and an operation's creator's role, which today take all five | `viewer`, `author`, `publisher`, `warden`, `admin` |
+| a freeze; an unfreeze | `author`; `warden` |
+| a person's approval, an approval's revocation, a rule, a rule's end | `warden` |
+| a plan's cancellation | `publisher`, `warden` |
+| identity revocation and the recovery records that today hold `recovery-admin` | `admin` |
+| a publication, a plan's creation | `publisher`, unchanged |
+| an automation token's roles | `viewer`, `author`, `publisher`, unchanged |
+
+The role the server writes into recovery facts and records, `recovery-admin`
+today, becomes `admin`. Names that say who did something, not which role a
+credential holds, stay: the approval's `approver` member and the plan's
+`approvalPolicy` `one-approver` **(choice §17.65)**. The same edit of the schema
+file corrects its comment that says library scope is refused, which it is not
+(carried from
+[ginsys/bronzeward#1243](https://github.com/ginsys/bronzeward/issues/1243)).
+
+**API revision.** The build raises the revision to 25 and adds its row to
+§9.1's table. Every role enumeration of the API takes the new names.
+
+**Tests the build owes.** Each with a control that can fail.
+
+1. For all 92 operations, from a table of floors written in the test and not
+   derived from the server's route table: a human granted each single role, and
+   a service granted each of `viewer`, `author` and `publisher`, with and
+   without each permission. Admitted at the floor and above; refused `403` with
+   the route's roles one role below. An operation missing from the test's table
+   fails the test.
+2. The recorded role: a `warden` and an `admin` on routes of each floor below
+   their own; a cancellation of one's own and of another's plan; a service on a
+   permission route records `author`.
+3. The lost role: a token granted only `admin` keeps its rules, and one granted
+   only `publisher` ends them.
+4. The configuration refuses each old name with a message that names the
+   replacement; the token tool refuses `warden`, `admin` and both old names.
+5. `GET /identity` answers the effective roles in ladder order; the OpenAPI
+   description and the route table agree
+   (`internal/api/openapi_test.go`); each schema constraint refuses an old
+   name.
+6. Both clients: the words for each role, and what each role may press or run.
 
 ### 10.4 Revocation
 
@@ -6933,6 +7109,63 @@ design and evidence do not settle the question. Each is marked in place as
     person a file that lapses before they expect). With no setting the maximum
     is 24 hours, the lead's decision there.
 
+60. **Under the role ladder an act records the lowest role that admits it**
+    (§10.3.4; the lead's decision, 30 November 2026, 11:23 CET, reversible by
+    the owner). Choice §17.20 stays as it is, and the act's principal still
+    says who acted. The cost: the role field no longer tells an `admin` from a
+    `warden` on an approval, its revocation or a cancellation, and a freeze or
+    a token renewal records the lowest role whatever is granted. Alternative:
+    record the highest role the credential is granted.
+
+61. **The server expands granted roles to effective roles and answers them**
+    (§10.3.4; the recorder's choice, 30 November 2026, reversible by the
+    owner): `GET /identity` lists every role a credential holds through the
+    ladder, a route lists every role that qualifies, and a token keeps the
+    granted list. Alternative: answer the granted roles and each route's lowest
+    role, and let each client work out the ladder.
+
+62. **The old role names are refused in the deployment configuration, with no
+    alias** (§10.3.4; the lead's decision, 30 November 2026, 11:23 CET,
+    reversible by the owner). The refusal loosens nothing, and before the first
+    release every deployment is rebuilt anyway. Reading `recovery-admin` as
+    `admin` would give that group approval without anyone editing anything.
+    Alternatives: read both names for a period; rename silently.
+
+63. **For a person, reading whether a cluster's key is held needs `warden`**,
+    as supplying it does (§10.3.4; the lead's decision, 30 November 2026,
+    11:23 CET, reversible by the owner). The design names the supply and the
+    replacement and not this read, which a caller makes for the supply (§3.3
+    "Presence"). It only refuses more. Alternative: the read stays `author`'s.
+
+64. **The two import base reads stay at `author`, human only** (§10.3.4; the
+    lead's decision, 30 November 2026, 11:23 CET, reversible by the owner).
+    They are reads and not an import, so the design's move of the import to
+    `warden` does not reach them. A `publisher` reading them follows from the
+    owner's inclusion ("publisher also has author rights", design §13.7).
+    Alternative: raise both to `warden`.
+
+65. **Names that say who did something keep their words** (§10.3.4; the
+    recorder's choice, 30 November 2026, reversible by the owner): the
+    approval's `approver` member, the plan's `approvalPolicy` `one-approver`
+    and its stored value. A person who approves is still the approver.
+    Alternative: rename them after the role.
+
+66. **The ladder changes `v1` in place, at API revision 25** (§9.1, §10.3.4;
+    the lead's decision, 30 November 2026, 11:23 CET, reversible by the
+    owner). It removes the role values `approver` and `recovery-admin` and
+    raises route floors, which §9.1's deprecation policy (choice §17.14) does
+    not allow within a version. That policy binds from the first release, in
+    the sense of §11 rule 6. Three reasons: the schema already changes in place
+    before that release (§11 rule 6, owner decision BW-262-firstrel-1); the
+    server and both clients are built from one tree, and each client's minimum
+    becomes 25; and the owner said, on 30 November 2026 at 11:20 CET,
+    answering a question about clusters keyed before another change,
+    "bronzeward is not used yet in any production context, so this question is
+    irrelevant"
+    ([comment](https://github.com/ginsys/bronzeward/issues/1312#issuecomment-7275465274)).
+    Alternatives: a new prefix, `/api/v2`; keep the old words on the wire and
+    rename them in the clients only.
+
 ## 18. Traceability
 
 | Clause | Design | Evidence |
@@ -6954,6 +7187,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §8 operations | §11.1, §12.5, §15.2 | [DS §4.2](../design/research/20260925-dispatch-safety.md#42-ownership-loss-and-a-second-executor-criterion-2) row 009; DB §4.5 rows 020, 021 |
 | §9 API | §11.1, §11.2, §13.7 | none: FR §9 item 5; the review route: choice §17.36, compilation §3.6; plan durations and adopt evidence: choices §17.37, §17.38; the principals read: choice §17.40; the import base text read: choice §17.41 |
 | §10 authentication, authorization | §13.1, §13.3, §13.6, §13.7 | none: FR §9 item 5; [DS §4.1](../design/research/20260925-dispatch-safety.md#41-revocation-around-the-commitment-boundary-criterion-1) row 003 for approval revocation and its lock; self-approval reasons: choice §17.39 |
+| §10.3.4 the role ladder (not built) | §13.7 | none: nothing is built; the owner's decision on [ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312); choices §17.60 to §17.66 |
 | §11 migrations | §7.2, §14.2 | [DB §4.6](../design/research/20260924-database-semantics.md#46-s6-migrations) rows 022–026; [DB §6.2](../design/research/20260924-database-semantics.md#62-criterion-2-intent-ownership-queue-claims-migrations-restored-state) |
 | §12 restored state, epoch | §7.7, §7.8, §14.6 | DB §4.7 row 027; DB §9 (inferred); [KL §7](../design/research/20260924-key-loss-restoration.md#7-recommendation) items 2, 5; FR §9 item 4 |
 | §16 gaps | §18.1, §18.2 | [FR §9](../design/research/20260925-feasibility-evidence-review.md#9-gaps), FR §10 |
