@@ -27,7 +27,8 @@ describe("standing approval rules (#1318)", () => {
     await $(`main a[href="/clusters/${seed.cluster}"]`).click();
     await $("main").$("a=Standing approval rules").click();
     await expect($("main")).toHaveText(expect.stringContaining("No standing approval rule for this cluster. Every plan waits for a person."), { wait: 20_000 });
-    await $("main").$("a=Write a rule").click();
+    // The empty list offers the control twice, in the page's header and under its note: the header's is pressed.
+    await $("main .page-head").$("a=Write a rule").click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Write a standing approval rule"), { wait: 20_000 });
 
     await $('main input[name="operation"][value="apply-config"]').click();
