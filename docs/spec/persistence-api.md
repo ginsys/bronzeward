@@ -4729,7 +4729,10 @@ not change.
 `publisher` is refused; they need `warden`. They include the review of a staged
 import and the read of whether a cluster's key is held, which goes with the
 supply it follows **(choice §17.63)**. A drift adoption is an import, so it
-needs `warden` too.
+needs `warden` too. The two import base reads do not move, so under the ladder
+their readers and the review's differ: an `author` that may not read a staged
+import's review still reads the stored document of an import read from a node
+**(choice §17.64)**.
 
 **What a credential gains.** No route's floor is lowered. A credential is
 admitted to more only because its role now includes the roles below it:
@@ -6606,7 +6609,9 @@ design and evidence do not settle the question. Each is marked in place as
     revision's `author` and that same principal continued the import's
     operator review (compilation §3.6 item 5). The readers are the same as
     those of `GET /ingestions/{id}/review`, which already shows any `author`
-    the staged document of any paused claim. The documents and the time are
+    the staged document of any paused claim. (Under the role ladder, specified
+    and not built, the review needs `warden` and this read does not: choice
+    §17.64.) The documents and the time are
     wider: the review shows the staged text of a claim that asked for a
     review, while it is paused, and this read shows the stored text of every
     import read from a node, reviewed or not, for as long as the revision
@@ -7142,7 +7147,16 @@ design and evidence do not settle the question. Each is marked in place as
     lead's decision, 30 November 2026, 11:23 CET, reversible by the owner).
     They are reads and not an import, so the design's move of the import to
     `warden` does not reach them. A `publisher` reading them follows from the
-    owner's inclusion ("publisher also has author rights", design §13.7).
+    owner's inclusion ("publisher also has author rights", design §13.7). This
+    splits two sets of readers that choice §17.41 gives as the same: the review
+    goes to `warden` with the import, and the stored document of an import read
+    from a node stays readable by any `author`. The split is accepted, because
+    the owner decided that the author role may read a node's configuration
+    (§17.41). The cost: that text can still hold a value nobody has marked
+    (§9.2). A mitigation is being specified and is not built: a `warden` may
+    hide a stored copy in which a secret value was found, after which an
+    `author` no longer reads it (owner decision, 30 November 2026, 09:03 CET,
+    [ginsys/bronzeward#1084](https://github.com/ginsys/bronzeward/issues/1084#issuecomment-7272464844)).
     Alternative: raise both to `warden`.
 
 65. **Names that say who did something keep their words** (§10.3.4; the
