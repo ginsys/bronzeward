@@ -170,7 +170,11 @@ func TestRuleEndOrder(t *testing.T) {
 		}},
 		{"expired after the plan expired", "expired", "expired", func(r *ruledEnv, t *testing.T) {
 			r.expirePlan(t, r.b.ID, 0)
-			r.expireIt(t)
+			// The rule ends 1 µs after the plan's stored end: two clock reads would leave the order to
+			// the time between them.
+			r.alter(t, "approval_rule", `UPDATE approval_rule SET at = clock_timestamp() - interval '2 hours',
+				expires_at = (SELECT expires_at FROM plan WHERE id = $2) + interval '1 microsecond' WHERE id = $1`,
+				r.rule.ID, r.b.ID)
 		}},
 		{"no end", "revoked", "approval-revoked", func(*ruledEnv, *testing.T) {}},
 	} {
