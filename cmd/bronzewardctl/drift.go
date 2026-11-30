@@ -365,7 +365,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 		return usageError{errors.New("drift adopt needs --draft")}
 	}
 	// The repeat flags and the staging and review rules of the import are checked before any role
-	// guidance, so that a caller without the author role gets the usage error an author would get.
+	// guidance, so that a caller without the warden role gets the usage error a warden would get.
 	rp, err := rf.repeat(true)
 	if err != nil {
 		return err
