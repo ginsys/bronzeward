@@ -26,6 +26,8 @@ import { ClusterItem, Clusters, Filter, Machines } from "./machines.tsx";
 import { OperationTimeline } from "./operation.tsx";
 import { RecoveryConsole } from "./recovery.tsx";
 import { ReviewItem, reviewIds, reviewPath } from "./review.tsx";
+import { ruleListId } from "./rule-paths.ts";
+import { RuleItem, RuleList } from "./rules.tsx";
 import { scopeWords, SharedClusters } from "./shared.tsx";
 import { Action } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
@@ -743,6 +745,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (drift !== undefined) return <DriftItem key={path} id={drift} />;
   const recovering = recoveryOperationId(path);
   if (recovering !== undefined) return <RecoveryOperation key={path} id={recovering} />;
+  const rules = ruleListId(path);
+  if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
   const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/machines" : path) ?? [];
   const source = /^(fragment|profile|assignment)s$/.exec(kind ?? "")?.[1] as Kind | undefined;
   const revision = /^(fragment|profile|assignment)-revisions$/.exec(kind ?? "")?.[1] as Kind | undefined;
@@ -777,7 +781,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   const items: Record<string, () => ReactNode> = {
     machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} />,
     plans: () => <PlanItem key={id} id={id} />, operations: () => <OperationItem id={id} />, dependencies: () => <DependencyItem id={id} />,
-    ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />,
+    ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />, rules: () => <RuleItem key={id} id={id} />,
   };
   return kind !== undefined && Object.hasOwn(items, kind) ? items[kind]!() : undefined;
 }

@@ -233,7 +233,7 @@ export function Ref({ to, id, children, button, label }: { to: string; id: strin
 const VIEWS: Record<string, string> = {
   cl: "clusters", drf: "drafts", mch: "machines", frg: "fragments", frv: "fragment-revisions", prf: "profiles", prv: "profile-revisions",
   asg: "assignments", asr: "assignment-revisions", rel: "releases", pln: "plans", op: "operations", dep: "dependencies",
-  ing: "ingestions", ibr: "import-base-revisions",
+  ing: "ingestions", ibr: "import-base-revisions", rul: "rules",
 };
 export const viewOf = (id: string) => {
   const prefix = id.slice(0, Math.max(id.indexOf("_"), 0));
@@ -247,6 +247,10 @@ export function Id({ id, none = "none", text }: { id: string | null | undefined;
   const view = viewOf(id);
   return view === undefined ? <IdentifierText id={id} /> : <Ref to={`/${view}/${encodeURIComponent(id)}`} id={id}>{text}</Ref>;
 }
+
+// The rule an approval names (wireframe W7): the word "rule" links its page, and the identifier follows as text.
+export const RuleWord = ({ id }: { id: string }) =>
+  viewOf(id) === "rules" ? <><Ref to={`/rules/${encodeURIComponent(id)}`} id={id}>rule</Ref> <IdentifierText id={id} /></> : <>rule <IdentifierText id={id} /></>;
 
 // The detail line under a heading: the machine-made identifier, in small type, with a control that copies it. The
 // identifier is shown here, in the address bar and in a copy, and never in a heading or a link's text. `quiet`

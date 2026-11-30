@@ -14,7 +14,8 @@ import { Status } from "./states.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { Named } from "./titles.tsx";
-import { CHANGED_ON_THE_MACHINE, CLUSTER_NOTE, DIFFERS_IN_FORM_ONLY, CLUSTERS_NOTE, LAST_READ_MATCHED, MACHINES_NOTE, NOT_MANAGED_YET, RELEASE_NOT_APPLIED_YET, UNNAMED_MACHINE, UNNAMED_MACHINE_HEADING } from "./words.ts";
+import { CHANGED_ON_THE_MACHINE, CLUSTER_NOTE, DIFFERS_IN_FORM_ONLY, CLUSTERS_NOTE, LAST_READ_MATCHED, MACHINES_NOTE, NOT_MANAGED_YET, RELEASE_NOT_APPLIED_YET, RULES_LINK, UNNAMED_MACHINE, UNNAMED_MACHINE_HEADING } from "./words.ts";
+import { ruleListPath } from "./rule-paths.ts";
 
 export type Machine = components["schemas"]["MachineBody"];
 export type Cluster = components["schemas"]["ClusterBody"];
@@ -289,7 +290,7 @@ export function ClusterItem({ id }: { id: string }) {
   const d = c.data;
   return (
     <>
-      <PageHead heading={`Cluster ${d.name}`}><Detail id={d.id} secondary /></PageHead>
+      <PageHead heading={`Cluster ${d.name}`} actions={<Ref to={ruleListPath(d.id)} id={d.id} button="outline">{RULES_LINK}</Ref>}><Detail id={d.id} secondary /></PageHead>
       <Note line={firstSentence(CLUSTER_NOTE)} parts={[CLUSTER_NOTE]} />
       <Panel title="Details">
         <dl>
