@@ -173,6 +173,19 @@ describe("the form as it opens", () => {
     expect(text).not.toContain("‮");
   });
 
+  test.each([
+    ["a failed read", () => delete served[`/clusters/${CL}`], "name not read"],
+    ["a name that is not safe to show", () => (served[`/clusters/${CL}`] = { id: CL, name: "lab‮a" }), "name not shown"],
+  ])("the cluster's name after %s is its identifier, with that said, in the heading and the sentence", async (_, given, said) => {
+    given();
+    await mount();
+    await ready();
+    const shown = `cl_cccc…ccca (${said})`;
+    expect(box.querySelector("h2")!.textContent).toBe(`Write a standing approval rule · cluster ${shown}`);
+    expect(sentence()).toContain(`made for worker-1 or worker-2 of ${shown}, by anyone`);
+    expect(box.textContent).not.toContain("‮");
+  });
+
   test("the workers offered are the machines whose role reads worker, by hostname, and what the role is", async () => {
     await mount();
     await click(input("machines", "some"));

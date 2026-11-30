@@ -126,6 +126,17 @@ describe("the releases offered", () => {
   });
 });
 
+describe("publication times finer than a millisecond", () => {
+  test("the newer of two releases of one millisecond is first, whatever its identifier", () => {
+    const r = (id: string, publishedAt: string) => ({ id, cluster: "cl_a", publishedAt }) as never;
+    const newest = (...all: never[]) => releasesOf(all, "cl_a").map((x) => x.id);
+    expect(newest(r("rel_z", "2026-11-29T14:02:00.1231Z"), r("rel_a", "2026-11-29T14:02:00.123900Z"))).toEqual(["rel_a", "rel_z"]);
+    // A trimmed fraction is the same instant, so the identifier decides; none is before any.
+    expect(newest(r("rel_a", "2026-11-29T14:02:00.5Z"), r("rel_b", "2026-11-29T14:02:00.500000Z"))).toEqual(["rel_b", "rel_a"]);
+    expect(newest(r("rel_z", "2026-11-29T14:02:00Z"), r("rel_a", "2026-11-29T14:02:00.000001Z"))).toEqual(["rel_a", "rel_z"]);
+  });
+});
+
 describe("the confirmation sentence (§5.10 step 8)", () => {
   const until = new Date("2026-12-07T00:12:30Z");
   const base = { days: 7, until, operation: "apply-config" as const, machines: ["worker-1", "worker-2"], cluster: "lab-a", count: 3 };

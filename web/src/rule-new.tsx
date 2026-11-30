@@ -19,7 +19,7 @@ import { safeText, safeWord } from "./safe.ts";
 import { Action, useFocusOn, useRecoveryState } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { draftName } from "./titles.ts";
-import { useBody, useClusterText } from "./titles.tsx";
+import { useBody } from "./titles.tsx";
 import { NAME_NOT_READ, NAME_NOT_SHOWN, RULE_NO_RELEASE, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_ROLE_NOTE, RULE_SENTENCE_LATER, WRITE_RULE_NOTE } from "./words.ts";
 
 type S = components["schemas"];
@@ -81,10 +81,17 @@ function namedIn(detail: string, name: (id: string) => string | undefined): stri
   return [...new Set(detail.match(/\b(?:mch|prv|frv)_[a-z2-7]{26}\b/g) ?? [])].flatMap((id) => name(id) ?? []);
 }
 
-function Form({ cluster, machines, releases }: { cluster: string; machines: readonly Machine[]; releases: readonly Release[] }) {
+// The cluster's name as the heading and the sentence show it: its identifier until its read answers, and then, where
+// the read gave no name to show, the identifier with that said (client contracts §3.2).
+function useClusterShown(id: string): string {
+  const c = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
+  if (c === undefined) return short(id);
+  return c === null ? `${short(id)} ${NAME_NOT_READ}` : safeText(c.name) ?? `${short(id)} ${NAME_NOT_SHOWN}`;
+}
+
+function Form({ cluster, clusterName, machines, releases }: { cluster: string; clusterName: string; machines: readonly Machine[]; releases: readonly Release[] }) {
   const writes = useWrites()!;
   const { mode } = useRecoveryState();
-  const clusterName = useClusterText(cluster) ?? short(cluster);
   const [operation, setOperation] = useState<Operation | "">("");
   const [who, setWho] = useState<"all" | "some" | "">("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -253,18 +260,18 @@ function Form({ cluster, machines, releases }: { cluster: string; machines: read
 }
 
 export function RuleNew({ id }: { id: string }) {
-  const cluster = useClusterText(id);
+  const clusterName = useClusterShown(id);
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
   const [releases] = useList<Release>("/releases", "", true);
   const noMachines = usePending(machines, "the cluster's machines");
   const noReleases = usePending(releases, "the releases");
   return (
     <>
-      <PageHead heading={`Write a standing approval rule · cluster ${cluster ?? short(id)}`} />
+      <PageHead heading={`Write a standing approval rule · cluster ${clusterName}`} />
       <PageNote parts={[WRITE_RULE_NOTE]} />
       <p><Ref to={ruleListPath(id)} id={id}>Rules of this cluster</Ref></p>
       {machines.kind === "ok" && releases.kind === "ok"
-        ? <Form cluster={id} machines={machines.data.items} releases={releasesOf(releases.data.items, id)} />
+        ? <Form cluster={id} clusterName={clusterName} machines={machines.data.items} releases={releasesOf(releases.data.items, id)} />
         : <>{noMachines}{noReleases}</>}
     </>
   );

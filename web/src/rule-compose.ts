@@ -129,10 +129,16 @@ export function coverageLine(machine: string, of: Composed, ticked: ReadonlySet<
   return missing.length === 0 ? `${machine}: this release composes only ticked revisions.` : `${machine}: not ticked: ${missing.map(named).join(", ")}.`;
 }
 
+// A server time as its second and the nanoseconds within it: Date.parse alone keeps milliseconds, and the command
+// compares what is finer too.
+const instant = (at: string): readonly [number, number] => [Date.parse(at.replace(/\.\d+/, "")), Number((/\.(\d+)/.exec(at)?.[1] ?? "").padEnd(9, "0").slice(0, 9))];
+
 // The cluster's releases, newest first by publication time, a tie by identifier, as the command picks the newest.
 export function releasesOf(all: readonly Release[], cluster: string): Release[] {
-  return all.filter((r) => r.cluster === cluster)
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  return all.filter((r) => r.cluster === cluster).sort((a, b) => {
+    const [[as, an], [bs, bn]] = [instant(a.publishedAt), instant(b.publishedAt)];
+    return bs - as || bn - an || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  });
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
