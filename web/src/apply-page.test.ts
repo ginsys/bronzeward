@@ -231,6 +231,19 @@ describe("the apply page's plans and approvals", () => {
     expect(p.sent.filter((s) => s.endsWith("/cancellations"))).toEqual([]);
   });
 
+  // A diff a hide withholds (persistence and API §3.2.1) names the hide, not redaction, and keeps Apply off.
+  test("a hidden change says a warden hid it", async () => {
+    const hidden = { ...plan("pln_a", A), evidence: { diff: { withheld: true, hidden: true, from: "rel_x", to: REL, unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    const p = mount(served2({ "/plans/pln_a": hidden }), () => done({ id: "apr_1" }));
+    await p.start();
+    await p.choose(A);
+    expect(p.off("Apply")).toBe(true);
+    const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
+    expect(note.textContent).toContain("A warden hid a stored copy it was compiled from. The value is still stored: rotate it.");
+    expect(note.textContent).not.toContain("could not be redacted");
+    await p.stop();
+  });
+
   // The server withholds a plan's diff when a configuration cannot be redacted or compared: the page says so beside the
   // plan, names where to go, and keeps Apply off; a plan whose change is shown leaves Apply on.
   test("Apply stays off while a plan's change is withheld, with the way to the plan, and is on when it is shown", async () => {

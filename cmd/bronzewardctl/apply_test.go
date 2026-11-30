@@ -88,6 +88,7 @@ type applyFake struct {
 	cancelRefused         bool // a cancellation answers 409, as for a plan somebody cancelled meanwhile
 	unreadPrepared        bool
 	withheld              string // the plan whose change the server withholds
+	hidden                bool   // and withholds because of a hide
 	drift                 string // the plan that carries a drift record
 	lockAt                string // a POST to this path answers another epoch and makes the configuration directory read-only
 	held                  string // alpha's plan is approved and waits for beta's hostname: "" it is not approved, "+" approved and no holder, "-" its node name is not recorded, else that name
@@ -105,6 +106,9 @@ func (f *applyFake) plan(id, machine string) string {
 	evidence := diffEvidence
 	if id == f.withheld {
 		evidence = withheldEvidence
+		if f.hidden {
+			evidence = strings.Replace(evidence, `"withheld":true`, `"withheld":true,"hidden":true`, 1)
+		}
 	}
 	driftRecord := "null"
 	if id == f.drift {
@@ -388,6 +392,13 @@ func TestApplyFaults(t *testing.T) {
 	if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the change of its plan cannot be shown") || strings.Contains(errOut, "Cancellation recorded") ||
 		!strings.Contains(errOut, "approve 'pln_prepared'") || !strings.Contains(out, "beta: approved") || strings.Contains(sent(f), "pln_prepared") {
 		t.Errorf("a withheld change, prepared plan: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
+	}
+
+	// A diff a hide withholds is left out the same way, naming the hide, not redaction.
+	f, code, out, errOut = run(func(f *applyFake) { f.withheld, f.hidden = "pln_prepared", true })
+	if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the change of its plan is hidden; it is left out. A warden hid this stored copy.") ||
+		strings.Contains(errOut, "could not be redacted") || strings.Contains(sent(f), "pln_prepared") {
+		t.Errorf("a hidden change: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
 	}
 
 	f, code, out, errOut = run(func(f *applyFake) { f.unknown = "pln_prepared" })
