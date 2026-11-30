@@ -25,8 +25,9 @@ CALL make_immutable('schema_migrations');
 -- Authentication (§10) -----------------------------------------------------------------------
 
 -- A human is (iss, sub), created on first admitted use (§10); a service identity has a name and a
--- responsible human (§10.2, choice §17.18) and is created by the token tool. No row stores roles:
--- a human's come from each token, a service identity's from its token row. revoked is set once,
+-- responsible human (§10.2, choice §17.18) and is created by the token tool. No principal row
+-- stores roles: a human's come from each token's mapped groups and from stored grants (§10.6), a
+-- service identity's from its token row. revoked is set once,
 -- by identity revocation (§10.4, T5c). display is a human's display name, from the claim of its own
 -- access token (§10, choice §17.40); it is kept nowhere else and goes with the row.
 CREATE TABLE principal (
@@ -578,6 +579,51 @@ CREATE TABLE identity_revocation (
   FOREIGN KEY (revoked_by, revoked_by_kind) REFERENCES principal (id, kind)
 );
 CALL make_immutable('identity_revocation');
+
+-- Stored grants (§10.6) -----------------------------------------------------------------------
+
+-- A role granted to a human, for the installation or for 1 to 256 clusters; admin takes the
+-- installation only, and a service's roles stay on its token row. granted_role is NULL for the
+-- server's tool, which grants installation-wide admin and nothing else. A grant is never edited,
+-- and two may hold the same subject, role and scope. That each cluster exists is the writer's
+-- check: no cluster is deleted (§3). The act is checked at commit, as above.
+CREATE TABLE role_grant (
+  id              text PRIMARY KEY CHECK (id ~ '^grt_[a-z2-7]{26}$'),
+  subject         text NOT NULL,
+  subject_kind    text NOT NULL GENERATED ALWAYS AS ('human') STORED,
+  role            text NOT NULL CHECK (role IN ('viewer', 'author', 'publisher', 'warden', 'admin')),
+  installation    boolean NOT NULL,
+  clusters        text[] CHECK (cardinality(clusters) BETWEEN 1 AND 256 AND array_position(clusters, NULL) IS NULL),
+  reason          text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  granted_by      text NOT NULL,
+  granted_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
+  granted_role    text CHECK (granted_role = 'admin'),
+  epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
+  at              timestamptz NOT NULL,
+  act             text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (subject, subject_kind) REFERENCES principal (id, kind),
+  FOREIGN KEY (granted_by, granted_by_kind) REFERENCES principal (id, kind),
+  CHECK (installation = (clusters IS NULL)),
+  CHECK (role <> 'admin' OR installation),
+  CHECK (granted_role IS NOT NULL OR (role = 'admin' AND installation))
+);
+CREATE INDEX role_grant_subject ON role_grant (subject);
+CALL make_immutable('role_grant');
+
+-- A grant's one end: its revocation by an admin. A grant gives its role while it has none, its
+-- epoch is the current one and its subject is neither revoked nor denied.
+CREATE TABLE role_grant_end (
+  role_grant      text PRIMARY KEY REFERENCES role_grant (id),
+  revoked_by      text NOT NULL,
+  revoked_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
+  role            text NOT NULL CHECK (role = 'admin'),
+  reason          text NOT NULL CHECK (btrim(reason) <> '' AND octet_length(reason) <= 1024),
+  epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
+  at              timestamptz NOT NULL,
+  act             text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (revoked_by, revoked_by_kind) REFERENCES principal (id, kind)
+);
+CALL make_immutable('role_grant_end');
 
 -- Machine timeline (§3 TimelineEvent, §3.3; execution-recovery.md §4.1) -----------------------
 
@@ -1369,7 +1415,7 @@ CREATE TABLE plan_state (
   CHECK ((state IN ('approved', 'committed', 'revoked')) = (approval IS NOT NULL)),
   CONSTRAINT plan_state_reason CHECK (CASE state
            WHEN 'revoked' THEN reason IS NOT NULL AND reason IN ('approval-revoked', 'identity-revoked',
-             'rule-revoked', 'rule-expired', 'author-role-lost')
+             'rule-revoked', 'rule-expired', 'author-role-lost', 'author-grant-revoked')
            WHEN 'cancelled' THEN reason IS NOT NULL AND reason = 'cancelled'
            WHEN 'expired' THEN reason IS NOT NULL AND reason = 'expired'
            ELSE reason IS NULL
@@ -1486,11 +1532,13 @@ CALL make_immutable('approval_rule');
 ALTER TABLE approval ADD CONSTRAINT approval_rule_binding FOREIGN KEY (rule, rule_author, epoch)
   REFERENCES approval_rule (id, author, epoch);
 
--- A rule's one recorded end (§10.3.3): a warden's revocation, with its reason and act, or its
--- author's lost role, which names no revoking person and writes no act.
+-- A rule's one recorded end (§10.3.3): a warden's revocation, with its reason and act; its
+-- author's lost role, which names no revoking person and writes no act; or the revocation of a
+-- grant of its author (§10.6), which names the grant's end and leaves the rest to it.
 CREATE TABLE approval_rule_end (
   rule            text PRIMARY KEY REFERENCES approval_rule (id),
-  cause           text NOT NULL CHECK (cause IN ('revocation', 'author-role-lost')),
+  cause           text NOT NULL CHECK (cause IN ('revocation', 'author-role-lost', 'author-grant-revoked')),
+  role_grant      text REFERENCES role_grant_end (role_grant),
   revoked_by      text,
   revoked_by_kind text GENERATED ALWAYS AS (CASE WHEN revoked_by IS NOT NULL THEN 'human' END) STORED,
   role            text CHECK (role = 'warden'),
@@ -1500,7 +1548,8 @@ CREATE TABLE approval_rule_end (
   at              timestamptz NOT NULL,
   FOREIGN KEY (revoked_by, revoked_by_kind) REFERENCES principal (id, kind),
   CHECK ((cause = 'revocation') = (revoked_by IS NOT NULL) AND (cause = 'revocation') = (role IS NOT NULL)
-    AND (cause = 'revocation') = (reason IS NOT NULL) AND (cause = 'revocation') = (act IS NOT NULL))
+    AND (cause = 'revocation') = (reason IS NOT NULL) AND (cause = 'revocation') = (act IS NOT NULL)),
+  CHECK ((cause = 'author-grant-revoked') = (role_grant IS NOT NULL))
 );
 CALL make_immutable('approval_rule_end');
 

@@ -39,6 +39,7 @@ const (
 	Dependency         Prefix = "dep"
 	DependencyAlert    Prefix = "dal"
 	ApprovalRule       Prefix = "rul"
+	Grant              Prefix = "grt"
 )
 
 // all is persistence-api.md §2's prefix table. It stays unexported so no caller can change what
@@ -47,6 +48,7 @@ var all = []Prefix{
 	Cluster, Machine, Fragment, FragmentRevision, Profile, ProfileRevision, Assignment,
 	AssignmentRevision, ImportBase, Draft, Release, Epoch, Request, Plan, Approval, Operation,
 	Attempt, Observation, Principal, Token, Ingestion, Act, Dependency, DependencyAlert, ApprovalRule,
+	Grant,
 }
 
 // All returns a copy of every prefix of persistence-api.md §2's table.

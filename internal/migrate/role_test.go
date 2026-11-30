@@ -40,11 +40,14 @@ func TestSchemaRoleConstraints(t *testing.T) {
 		{table: "recovery_exit", column: "role", allowed: admin},
 		{table: "release", column: "published_role", allowed: publisher},
 		{table: "plan", column: "created_role", allowed: publisher},
+		{table: "role_grant", column: "role", with: "installation, granted_role", values: "true, 'admin'", allowed: five},
+		{table: "role_grant", column: "granted_role", with: "role, installation", values: "'viewer', true", allowed: admin},
+		{table: "role_grant_end", column: "role", allowed: admin},
 	}
 
 	// A role column the table above does not name is one nobody probes.
 	rows, err := db.Query(`SELECT table_name || '.' || column_name FROM information_schema.columns
-		WHERE table_schema = current_schema() AND column_name IN ('role', 'roles', 'created_role', 'published_role')`)
+		WHERE table_schema = current_schema() AND column_name IN ('role', 'roles', 'created_role', 'published_role', 'granted_role')`)
 	if err != nil {
 		t.Fatal(err)
 	}
