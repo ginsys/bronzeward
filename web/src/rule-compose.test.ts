@@ -72,6 +72,13 @@ describe("what a release composes for the chosen machines", () => {
     expect(c.paths).toContain("/fragment-revisions/frv_pin");
   });
 
+  test("a pinned fragment is offered only once its read has answered", () => {
+    const { "/fragment-revisions/frv_pin": _, ...rest } = served;
+    const c = composition(release(sources), [M1], store(rest));
+    expect(c.of.get(M1)!.composed).toEqual(["prv_base"]);
+    expect(listed(c, [M1], store(rest)).map((r) => r.id)).toEqual(["prv_base"]);
+  });
+
   test("a failed read is named, and no content of the machine that needs it is offered", () => {
     const c = composition(release(sources), [M1, M2], store({ ...served, "/fragment-revisions/frv_sys": null }));
     expect(c.of.get(M2)).toEqual({ covered: true, composed: [], failed: ["/fragment-revisions/frv_sys was not read"] });

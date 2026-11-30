@@ -44,8 +44,13 @@ let answers: Response[];
 let writes: Writes;
 
 const gone = { kind: "refused", status: 404, problem: null };
+// A read served with HOLD never answers.
+const HOLD = Symbol("held");
+// What GET /principals answers for the publisher; undefined fails the read.
+let publisher: Record<string, unknown> | undefined;
 const read = async (path: string) => {
-  if (path.startsWith("/principals?")) return { kind: "ok", data: { items: [{ id: BEN, kind: "human", display: "Ben Okafor", subject: "s", issuer: "i", service: null }] } };
+  if (path.startsWith("/principals?")) return publisher === undefined ? gone : { kind: "ok", data: { items: [publisher] } };
+  if (served[path] === HOLD) return new Promise(() => {});
   return path in served ? { kind: "ok", data: served[path] } : gone;
 };
 // One client for each test: the page's store of bodies belongs to its client.
@@ -103,6 +108,7 @@ beforeEach(() => {
   root = createRoot(box);
   [sent, answers] = [[], []];
   reads = pageReads();
+  publisher = { id: BEN, kind: "human", display: "Ben Okafor", subject: "s", issuer: "i", service: null };
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a" },
     [`/machines?cluster=${CL}`]: { items: [machine(W1, "worker-1", "worker"), machine(W2, "worker-2", "worker"), machine(CP, "cp-1", "controlplane"), machine(NEW, "worker-9", "worker")] },
@@ -153,6 +159,18 @@ describe("the form as it opens", () => {
     expect(button("Write rule").disabled).toBe(true);
     expect(off()).toBe("To write the rule: choose a plan kind.");
     expect(sentence()).toBeUndefined();
+  });
+
+  test.each([
+    ["a failed names read", () => (publisher = undefined), "name not read"],
+    ["an identifier no row holds", () => (publisher = { id: BEN, kind: "unknown", display: null, subject: null, issuer: null, service: null }), "name not read"],
+    ["a name that is not safe to show", () => (publisher = { ...publisher!, display: "Ben‮Okafor" }), "name not shown"],
+  ])("a release's publisher after %s is its identifier, with that said", async (_, given, said) => {
+    given();
+    await mount();
+    const text = box.querySelector<HTMLSelectElement>('select[name="release"]')!.options[0]!.textContent!;
+    expect(text).toContain(`by idn_bbbb…bbba (${said}), from draft`);
+    expect(text).not.toContain("‮");
   });
 
   test("the workers offered are the machines whose role reads worker, by hostname, and what the role is", async () => {
@@ -228,6 +246,15 @@ describe("the content offered", () => {
     expect(sentence()).toContain("the revision chosen here");
     await press();
     expect((sent[0]!.body as { content: string[] }).content).toEqual([LAB]);
+  });
+
+  test("while a pinned fragment is being read it is not offered, and nothing is ticked in one press", async () => {
+    served[`/fragment-revisions/${NTP}`] = HOLD;
+    await mount();
+    await chooseMachines();
+    expect(ticks().map((t) => t.value)).not.toContain(NTP);
+    expect([...box.querySelectorAll("button")].filter((b) => b.textContent!.startsWith("Tick all")).map((b) => b.disabled)).toEqual([true, true, true]);
+    expect(off()).toBe("To write the rule: wait while what the release composes is read.");
   });
 
   test("a failed composition read is said, offers nothing for that machine and keeps the press off", async () => {

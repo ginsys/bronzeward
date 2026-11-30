@@ -84,8 +84,9 @@ export function composition(rel: Release, machines: readonly string[], body: Bod
         for (const pin of p.revision.fragments ?? []) {
           const path = revisionPath(pin);
           const r = read<Revision>(path);
+          // A client offers no revision it could not read, a pin still being read included.
           if (r === null) failed.push(unread(path));
-          else items.push(pin);
+          else if (r !== undefined) items.push(pin);
         }
       }
     }
