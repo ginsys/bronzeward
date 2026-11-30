@@ -283,13 +283,20 @@ describe("the draft editor (#339)", () => {
     expect(await browser.execute(() => (window as unknown as { sent: number }).sent)).toBe(0);
     expect(await holds("tier")).toBe(true);
     await browser.execute(() => addEventListener("beforeunload", (e) => sessionStorage.setItem("bw-e2e-guard", String(e.defaultPrevented))));
-    await $("button=Sign in again").click();
-    await browser.waitUntil(async () => (await browser.execute(() => sessionStorage.getItem("bw-e2e-guard")).catch(() => null)) !== null, { timeout: 20_000, timeoutMsg: "the press did not leave the page" });
-    expect(await browser.execute(() => sessionStorage.getItem("bw-e2e-guard"))).toBe("false");
-    await expect($("main h2")).toHaveText(expect.stringContaining(`synthetic ${name}`), { wait: 30_000 });
-    await absent(() => due.isExisting(), "the sign-in notice on the page signed in again");
-    // The case's own marker goes before the suite's storage check.
-    await browser.execute(() => sessionStorage.removeItem("bw-e2e-guard"));
+    try {
+      await $("button=Sign in again").click();
+      await browser.waitUntil(async () => (await browser.execute(() => sessionStorage.getItem("bw-e2e-guard")).catch(() => null)) !== null, { timeout: 20_000, timeoutMsg: "the press did not leave the page" });
+      expect(await browser.execute(() => sessionStorage.getItem("bw-e2e-guard"))).toBe("false");
+      // The old document can still answer after its beforeunload, with this heading and the held notice
+      // (Safari does, ginsys/bronzeward#1338): `sent`, set above, is gone only once it was replaced.
+      await browser.waitUntil(() => browser.execute(() => !("sent" in window)).catch(() => false), { timeout: 30_000, timeoutMsg: "the page was not replaced by the sign-in" });
+      await expect($("main h2")).toHaveText(expect.stringContaining(`synthetic ${name}`), { wait: 30_000 });
+      await absent(() => due.isExisting(), "the sign-in notice on the page signed in again");
+    } finally {
+      // The case's own marker goes before the suite's storage check, also when the case fails, so one
+      // failure reports one cause. A removal that fails still fails that check.
+      await browser.execute(() => sessionStorage.removeItem("bw-e2e-guard")).catch(() => {});
+    }
   });
 
   it("Create draft, then a fragment saved: the entry is new, the footer says the draft is not rendered, and unsaved text is guarded [step editing.1] [step editing.2] [step editing.3]", async () => {
