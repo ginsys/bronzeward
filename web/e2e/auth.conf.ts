@@ -161,7 +161,8 @@ function host(listen: string, clientConfig: object, issuer: string, api: string)
 // expired, cancelled, revoked), the committed one with an operation and its first attempt. The
 // helpers also write supporting records (another release, a third machine) that /seeded does not
 // name. GET /seeded answers the identifiers as JSON (the release, the committed plan's machine and
-// the other plans' machine), and 404 when the deployment was not started with ?seed. Both
+// the other plans' machine), and 404 when the deployment was not started with ?seed. ?seed=rules writes
+// the standing approval rule case's records instead: one worker's composed release and no plan. Both
 // routes belong to this harness process, not to the bronzeward server, which has no route for tests;
 // a plain POST /disposable seeds nothing, and ?keep reuses the earlier seed with the database.
 // The seed is written after the deployment's controller has started, never before: its first pass
@@ -414,7 +415,7 @@ async function prepare() {
   let talosNode: ChildProcess | undefined;
   const ctl = control(provider, next, injector, async (recovery, keep, short, seed) => {
     if (seed !== undefined && keep) throw new Error("a seed is written once, into a fresh database: give ?seed or ?keep, not both");
-    if (seed !== undefined && seed !== "" && seed !== "noattempt" && seed !== "observations") throw new Error(`a seed of ${seed}: give ?seed, ?seed=noattempt or ?seed=observations`);
+    if (seed !== undefined && !["", "noattempt", "observations", "rules"].includes(seed)) throw new Error(`a seed of ${seed}: give ?seed, ?seed=noattempt, ?seed=observations or ?seed=rules`);
     if (disposable !== undefined) await stop(disposable.p);
     if (!keep) seeded = undefined;
     disposable = server("disposable", DISPOSABLE_API.slice(7), fixtureOidc, short ? deploymentWith("45s") : disposableDeployment, recovery ? ["-recovery-start"] : [], keep ? disposable?.db : undefined, true);
@@ -425,7 +426,7 @@ async function prepare() {
       execFileSync(binPath(root, "e2eseed.test"), ["-test.run", "^TestE2ESeed$", "-test.count=1"], {
         cwd: `${root}internal/api`,
         stdio: "inherit",
-        env: { ...process.env, BW_E2E_SEED_ATTEMPT: seed === "noattempt" ? "none" : "", BW_E2E_SEED_OBSERVATIONS: seed === "observations" ? "1" : "", BW_E2E_SEED_DSN:`postgres://bronzeward@127.0.0.1:${PG_PORT}/${disposable.db}?sslmode=disable`, BW_E2E_SEED_OUT: out },
+        env: { ...process.env, BW_E2E_SEED_ATTEMPT: seed === "noattempt" ? "none" : "", BW_E2E_SEED_OBSERVATIONS: seed === "observations" ? "1" : "", BW_E2E_SEED_RULES: seed === "rules" ? "1" : "", BW_E2E_SEED_DSN:`postgres://bronzeward@127.0.0.1:${PG_PORT}/${disposable.db}?sslmode=disable`, BW_E2E_SEED_OUT: out },
       });
       seeded = readFileSync(out, "utf8");
       rmSync(out);

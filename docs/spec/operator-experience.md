@@ -1734,8 +1734,7 @@ takes no entry (`web/src/recovery.tsx:111`, `web/src/recovery.tsx:133`).
 
 ### 5.10 Standing approval rules
 
-The command is built, and so are the console's rule list, rule page and revocation. The console's
-**Write a rule** page is **Proposed**, and no page writes a rule yet
+The command and the console pages are built
 ([#1318](https://github.com/ginsys/bronzeward/issues/1318)). A standing approval rule approves a
 fitting plan as the plan is made, with no person looking at it. What a rule holds, which plans it fits,
 how it ends and what its routes refuse are
@@ -1749,12 +1748,16 @@ Built, the command: the revision gate, `cmd/bronzewardctl/rules.go:50`; `rule li
 composes, `cmd/bronzewardctl/rule_create.go:441`; the confirmation,
 `cmd/bronzewardctl/rule_create.go:635`; the refusals, `cmd/bronzewardctl/rules.go:68`.
 
-Built, the console: the paths, `web/src/rule-paths.ts:9` and `web/src/resources.tsx:748`; a cluster
+Built, the console: the paths, `web/src/rule-paths.ts:23` and `web/src/resources.tsx:749`; a cluster
 page's link, `web/src/machines.tsx:293`; the word "rule" of "approved by rule …", `web/src/list.tsx:252`;
-the rule list, `web/src/rules.tsx:107`; a rule's page, `web/src/rules.tsx:242`; how a rule ended,
-`web/src/rules.tsx:69`; **Revoke rule** and its refusals, `web/src/rules.tsx:195`. The console's
+the rule list, `web/src/rules.tsx:121`; a rule's page, `web/src/rules.tsx:256`; how a rule ended,
+`web/src/rules.tsx:69`; **Revoke rule** and its refusals, `web/src/rules.tsx:209`; **Write a rule**,
+`web/src/rules.tsx:90`; the form, its choices, when the press is off and what it sends,
+`web/src/rule-new.tsx:83`; what a release composes, `web/src/rule-compose.ts:30`; the releases offered,
+`web/src/rule-compose.ts:132`; the confirmation, `web/src/rule-compose.ts:144`. The console's
 minimum API revision, 24, covers the rule routes (revision 23), so its pages have no gate or note of
-their own. Until the form is built, the list offers no **Write a rule** control.
+their own. Every state but Active, one the console does not know included, has a badge drawn apart
+from Active's (`web/src/rules.tsx:86`).
 
 #### Where a person meets rules
 
@@ -1808,8 +1811,10 @@ release and the expiry.
    machine whether this release composes only ticked revisions for it, or which are not ticked, or
    that the release does not cover it. These lines judge this release's content only, not the other
    conditions of a fit, and never keep the press off: a rule is also written for later releases. The
-   press is off with its reason while no revision or more than 256 are ticked. Not taken: everything
-   ticked at first, which approves content nobody chose.
+   press is off with its reason while no revision or more than 256 are ticked. The console's press
+   sends only revisions that are listed and ticked: a tick on a revision that another choice of
+   machines or release takes off the list is not sent, since a rule approves only what the person can
+   see when they press. Not taken: everything ticked at first, which approves content nobody chose.
 6. **Expiry**: 1 to 30 days, 7 by default. The request sends a duration, and the server counts it from
    the time it records the rule, so before the write the end is shown as that duration with an
    estimated date, and after it as the `expiresAt` the answer gives. `--expires-in` takes a duration as
@@ -2109,8 +2114,8 @@ the plan leaves its hands. Automation may publish and plan (`internal/api/routes
 **Approver.** Open a proposed plan; read target machine, route, operation, mode, release,
 assignment revision, baseline, drift record, deadlines, expiry, epoch, evidence, self-approval
 reasons and `unseenOverwrite`; approve by one press under the plan on its page in the console, or by answering `y` in the command ([§5.6](#56-plan-and-approval)); watch the operation; revoke an
-approval or cancel a plan; unfreeze; write and revoke standing approval rules (the console's page for
-writing one is Proposed, [§5.10](#510-standing-approval-rules)). Human only for approval and rules. Sees: that revoking after the
+approval or cancel a plan; unfreeze; write and revoke standing approval rules
+([§5.10](#510-standing-approval-rules)). Human only for approval and rules. Sees: that revoking after the
 controller committed does not stop an attempt already recorded
 ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy)).
 
@@ -2289,9 +2294,9 @@ Routes are under `/api/v1` (`internal/api/routes.go:62-136`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), approver, recovery-admin | no | no |
 | `approve` | `POST /plans/{id}/approvals` | approver | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | approver, recovery-admin | no | no |
-| `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:107`, `web/src/rules.tsx:242`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) | any | no | no |
-| `rule create` | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | approver | yes | no |
-| `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:195`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:577`) | approver | yes | no |
+| `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:447`, `cmd/bronzewardctl/rules.go:523`) | any | no | no |
+| `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:83`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | approver | yes | no |
+| `rule revoke` (web: **Revoke rule** on a rule's page, `web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` (`cmd/bronzewardctl/rules.go:577`) | approver | yes | no |
 | `machine freeze` | `POST /machines/{id}/freezes` | author, publisher, approver, recovery-admin | no | no |
 | `machine unfreeze` | `POST /machines/{id}/unfreezes` | approver | no | no |
 | `drift adopt` | composite: `POST /ingestions` (drift-adoption), then `publish`, `POST /plans` (adopt) | author, then publisher, then approver | ingestion and approval | as parts |

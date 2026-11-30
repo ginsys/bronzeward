@@ -68,10 +68,10 @@ which page shows it at work. Nothing here is a command; the command pages are li
 - **Approval**: a person with the `approver` role records that they approve one plan. An approval
   made by an automation token is refused.
 - **Standing approval rule**: a person with the `approver` role writes, with `bronzewardctl rule
-  create` or over the API, which plans Bronzeward may approve as they are made: an adoption, or an
+  create`, in the web client or over the API, which plans Bronzeward may approve as they are made: an adoption, or an
   apply without a reboot, of a worker whose content the rule lists. A plan such a rule approves shows
   "approved by rule …, written by …", and the controller sends it without a person's approval. `apply`
-  and the web apply page never use a rule. The web client lists, shows and revokes rules. See
+  and the web apply page never use a rule. The web client also lists, shows and revokes rules. See
   [plans and approval](plan-and-approval.md#standing-approval-rules-command-line) and
   [persistence and API](../../spec/persistence-api.md#1033-standing-approval-rules).
 - **Self-approval**: approving a plan when you also created it, published its release or wrote a

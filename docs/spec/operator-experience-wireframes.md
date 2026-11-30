@@ -758,8 +758,7 @@ its text in the accessible name ([§13](operator-experience.md#13-usability-and-
 
 ## W12. Standing approval rules
 
-The list and a rule's page are built; the form, and each **Write a rule** control that opens it, are
-**Proposed** ([journeys §5.10](operator-experience.md#510-standing-approval-rules)). Desktop width. Shown signed in as ops-ben (approver); identifiers are secondary.
+Built ([journeys §5.10](operator-experience.md#510-standing-approval-rules)). Desktop width. Shown signed in as ops-ben (approver); identifiers are secondary.
 
 The list, `/clusters/{id}/rules`:
 

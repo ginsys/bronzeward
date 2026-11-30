@@ -113,6 +113,40 @@ func useDatabase(t *testing.T, db *sql.DB) {
 	t.Cleanup(func() { testDB = was })
 }
 
+// seedRules writes the records of the standing approval rule case (BW_E2E_SEED_RULES=1, ginsys/bronzeward#1318): one
+// cluster whose machine reads worker, and releases whose assignment for it composes a profile, the two fragments the
+// profile pins and a fragment of its own (newMatchEnv). It seeds no plan. Release is the target release.
+func seedRules(t *testing.T) (seeded, *matchEnv) {
+	t.Helper()
+	m := newMatchEnv(t, true)
+	return seeded{Cluster: m.cluster, Release: m.target.rel, Machine: m.machine}, m
+}
+
+// TestE2ESeedRulesTakesARule proves what the browser case relies on: the seeded machine reads worker, and a rule of
+// the content its release composes is written.
+func TestE2ESeedRulesTakesARule(t *testing.T) {
+	s, m := seedRules(t)
+	got := decode[machineBody](t, m.do(m.api, call{method: "GET", path: prefix + "/machines/" + s.Machine, token: m.robot}), http.StatusOK)
+	if got.Role == nil || *got.Role != "worker" {
+		t.Fatalf("seeded machine role %v, want worker", got.Role)
+	}
+	// The write page reads every revision it offers.
+	for _, rev := range m.content {
+		kind := "/fragment-revisions/"
+		if rev == m.prv {
+			kind = "/profile-revisions/"
+		}
+		if rec := m.do(m.api, call{method: "GET", path: prefix + kind + rev, token: m.robot}); rec.Code != http.StatusOK {
+			t.Fatalf("read %s: %d %s", rev, rec.Code, rec.Body)
+		}
+	}
+	r := m.rules.rule("h-approver", map[string]string{"operation": `"apply-config"`, "allWorkers": "",
+		"machines": `["` + s.Machine + `"]`, "content": quoted(m.content)})
+	if r.State != "active" || r.Cluster != s.Cluster {
+		t.Fatalf("rule %+v", r)
+	}
+}
+
 // TestE2ESeed is the e2e harness's seeding step (ginsys/bronzeward#822): with BW_E2E_SEED_DSN naming
 // a migrated database, it writes the seeded records there and their identifiers to BW_E2E_SEED_OUT.
 // It skips otherwise.
@@ -127,10 +161,15 @@ func TestE2ESeed(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	useDatabase(t, db)
-	ae := newAttemptEnv(t, "")
-	s := seedPlans(t, ae, os.Getenv("BW_E2E_SEED_ATTEMPT") != "none")
-	if os.Getenv("BW_E2E_SEED_OBSERVATIONS") == "1" {
-		s.Observations = seedObservations(t, ae)
+	var s seeded
+	if os.Getenv("BW_E2E_SEED_RULES") == "1" {
+		s, _ = seedRules(t)
+	} else {
+		ae := newAttemptEnv(t, "")
+		s = seedPlans(t, ae, os.Getenv("BW_E2E_SEED_ATTEMPT") != "none")
+		if os.Getenv("BW_E2E_SEED_OBSERVATIONS") == "1" {
+			s.Observations = seedObservations(t, ae)
+		}
 	}
 	b, err := json.Marshal(s)
 	if err != nil {
