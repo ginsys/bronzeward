@@ -71,7 +71,13 @@ A person's access token is short-lived. The server refuses a human token that li
   client says so when you sign in: "The identity provider issued no refresh token, so sign in
   again when the access token expires."
 - **Web.** One browser tab renews for all the tabs of the installation, so a second tab does not
-  start a second renewal.
+  start a second renewal. With an identity provider that does not rotate refresh tokens, the tab
+  renews by sending you through the provider and back. If an editor on the page holds unsaved text
+  at that moment, the page does not leave. It says "Your sign-in has to be renewed. Sign in again to
+  continue.", names the editor, and says that its text is lost when you do: copy it first. Until you
+  press **Sign in again**, the page sends nothing and its actions are disabled. If you open another
+  page instead, the browser's question about the unsaved text comes first, and once no unsaved text
+  is left the page goes to the provider.
 
 A renewal that comes back for **another account** is not carried on silently, but the two clients
 differ. The command line prints "a new sign-in: the renewed token is for X at Y, not A at B." and

@@ -114,8 +114,8 @@ async function putFragment(id: string, name: string, etag: string, human = "h-au
 }
 
 // Signs in as h-author on the disposable deployment and opens the draft from the Changes list.
-async function openDraft(id: string) {
-  expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+async function openDraft(id: string, flags: Record<string, string> = {}) {
+  expect(await fixtureSignIn("h-author", flags, { upstream: at })).toMatch(SERVER);
   await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
   await $(`main a[title="${id}"]`).click();
   await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
@@ -244,6 +244,52 @@ describe("the draft editor (#339)", () => {
       const refused = await fetch(`${CONTROL}${route}`, { method: "POST" });
       expect([route, refused.status, await refused.text()]).toEqual([route, 500, expect.stringContaining("only in this run's disposable deployment")]);
     }
+  });
+
+  // Client contracts §9.3 item 1 (ginsys/bronzeward#1247). Without rotation the renewal is the
+  // redirect, due about 30 s after this sign-in. The signed-in page keeps its own leave guard
+  // (fixtureSignIn silences only the page a case starts from). WebDriver accepts a leave dialog by
+  // itself, so arriving at the provider proves nothing: a listener added after the page's own records
+  // what the guard answered to the real unload.
+  it("a sign-in that runs out over unsaved text is held with the page's own notice, nothing is sent, and the press signs in again past the guard", async function () {
+    this.timeout(150_000);
+    const name = `held-${hex()}`;
+    const d = await api("h-author", "POST", "/drafts", { cluster: cluster.id, title: `synthetic ${name}` });
+    expect(d.status).toBe(201);
+    await openDraft(d.body!["id"] as string, { bare: "1", lifetime: "60" });
+    await $("main").$("button=Add fragment").click();
+    await pane().$("label*=name").$("input").setValue(name);
+    await putDocument(name);
+    const path = await browser.execute(() => location.pathname);
+    const due = $('[data-testid="sign-in-due"]');
+    await expect(due).toHaveText(expect.stringContaining(`Unsaved text in fragment ${name} of draft`), { wait: 60_000 });
+    expect(await browser.execute(() => location.pathname)).toBe(path);
+    // The editor still holds the synthetic document, whose node label is `tier`.
+    expect(await holds("tier")).toBe(true);
+    // Nothing of a sign-in was begun, so nothing can be left behind.
+    expect(await browser.execute(() => sessionStorage.length)).toBe(0);
+    // once: the action is disabled by the same render that shows the notice waited for above.
+    expect(await pane().$("button=Save").isEnabled()).toBe(false);
+    // Back online the page would read again; held, it sends nothing.
+    await browser.execute(() => {
+      const w = window as unknown as { sent: number };
+      w.sent = 0;
+      const real = window.fetch.bind(window);
+      window.fetch = (input: RequestInfo | URL, init?: RequestInit) => (w.sent++, real(input, init));
+      dispatchEvent(new Event("online"));
+    });
+    await browser.pause(3_000);
+    // once: read after the 3 s pause, which a read of the online event does not take.
+    expect(await browser.execute(() => (window as unknown as { sent: number }).sent)).toBe(0);
+    expect(await holds("tier")).toBe(true);
+    await browser.execute(() => addEventListener("beforeunload", (e) => sessionStorage.setItem("bw-e2e-guard", String(e.defaultPrevented))));
+    await $("button=Sign in again").click();
+    await browser.waitUntil(async () => (await browser.execute(() => sessionStorage.getItem("bw-e2e-guard")).catch(() => null)) !== null, { timeout: 20_000, timeoutMsg: "the press did not leave the page" });
+    expect(await browser.execute(() => sessionStorage.getItem("bw-e2e-guard"))).toBe("false");
+    await expect($("main h2")).toHaveText(expect.stringContaining(`synthetic ${name}`), { wait: 30_000 });
+    await absent(() => due.isExisting(), "the sign-in notice on the page signed in again");
+    // The case's own marker goes before the suite's storage check.
+    await browser.execute(() => sessionStorage.removeItem("bw-e2e-guard"));
   });
 
   it("Create draft, then a fragment saved: the entry is new, the footer says the draft is not rendered, and unsaved text is guarded [step editing.1] [step editing.2] [step editing.3]", async () => {

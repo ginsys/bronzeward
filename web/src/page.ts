@@ -16,7 +16,6 @@
 // by a navigation of its own. Nothing at all goes on in ended.
 
 import { renewDelay, type Session } from "./auth.ts";
-
 export type Phase = "starting" | "signed-in" | "refused" | "changed" | "ended";
 
 export class PageState {
@@ -51,6 +50,22 @@ export async function navigate(url: Promise<string | undefined>, still: () => bo
   if (to === undefined || !still()) return false;
   assign(to);
   return true;
+}
+
+// §9.3 item 1: after the guard asked on a sign-in redirect, no browser event says the operator
+// stayed. A press or a key that reaches this page is the first sign of it. Returns the cancel.
+export function afterNextInput(target: EventTarget, stayed: () => void): () => void {
+  const events = ["pointerdown", "keydown"];
+  const capture = { capture: true };
+  const stop = () => {
+    for (const e of events) target.removeEventListener(e, run, capture);
+  };
+  const run = () => {
+    stop();
+    stayed();
+  };
+  for (const e of events) target.addEventListener(e, run, capture);
+  return stop;
 }
 
 export interface RenewalDeps {

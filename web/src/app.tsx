@@ -5,14 +5,14 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { beginSignIn, CALLBACK_PATH, completeSignIn, discover, type Failure, localReading, PENDING_KEY, type Provider, providerAfter, providerForCallback, Session, SIGNED_OUT_PATH, type Tokens } from "./auth.ts";
 import { type ClientConfig, loadClientConfig } from "./config.ts";
-import { PageNotices, useUnloadGuard, WritesProvider } from "./forms.tsx";
-import { navigate, PageState, renewals } from "./page.ts";
+import { PageNotices, renewalRedirect, type SignInDue, unsaved, useUnloadGuard, WritesProvider } from "./forms.tsx";
+import { afterNextInput, navigate, PageState, renewals } from "./page.ts";
 import { type Channel, Renewer } from "./renewer.ts";
 import { type Problem, TRANSPORT_FAILURE } from "./request.ts";
 import { Deprecations, SignedIn, type SignedInProps, VersionFooter } from "./shell.tsx";
 import { readName } from "./userinfo.ts";
 import { NOT_ACCEPTED, ProblemFields, problemFields, Status, StatusPage } from "./states.tsx";
-import { SIGN_IN_CHANGED, Writes } from "./write.ts";
+import { SIGN_IN_CHANGED, SIGN_IN_DUE_ASIDE, Writes } from "./write.ts";
 
 // §9.6 texts. The server says only `401`, so the page never names a cause it cannot read.
 export { NOT_ACCEPTED };
@@ -52,13 +52,23 @@ export function App() {
     let renewing: ReturnType<typeof renewals> | undefined;
     // §9.5 item 2, set once signed in.
     let changed: (() => void) | undefined;
+    // §9.3 item 1: true while a due redirect is held over unsaved text: nothing is sent.
+    let quiet = false;
+    // Cancels the wait for the first input after the leave guard asked on a sign-in redirect.
+    let unwatch = () => {};
+    const offered = (due: SignInDue | undefined) =>
+      setView((v) => (v.kind === "signed-in" && v.props.due !== due ? { ...v, props: { ...v.props, due } } : v));
     // B1: another tab's pair is a new sign-in for another principal, else taken when newer. The
     // renewer opens the channel itself, once it holds its tab lock (#388).
     const renewer = new Renewer((): Channel => new BroadcastChannel(CHANNEL), navigator.locks, () => session, (t) => {
       const p = session?.principal;
       if (page.phase !== "signed-in" || p === undefined) return;
       if (p.iss !== t.iss || p.sub !== t.sub) return changed?.();
-      if (session?.adopt(t) === true) renewing?.schedule();
+      if (session?.adopt(t) !== true) return;
+      // A newer pair: the sign-in is no longer due, and a held page sends again.
+      quiet = false;
+      offered(undefined);
+      renewing?.schedule();
     }, (ended) => {
       // §9.7 item 2: another tab signed out. This tab's session has taken its tokens to revoke
       // them, and a renewal in flight revokes the pair it brings, before the page leaves.
@@ -74,6 +84,8 @@ export function App() {
     };
     const forget = () => {
       who.current = undefined;
+      quiet = false;
+      unwatch();
       stop();
       session?.clear();
       session = undefined;
@@ -97,12 +109,31 @@ export function App() {
     addEventListener("pagehide", onHide);
     addEventListener("pageshow", onShow);
 
-    // The redirect to the provider, after the PKCE digest only while `still` holds.
-    const signIn = (config: ClientConfig, provider: Provider, still: () => boolean, before = () => {}) =>
+    // The redirect to the provider, after the PKCE digest only while `still` holds. Where the leave
+    // guard asks and the page stays, the first input removes the pending entry, and a signed-in page
+    // offers the sign-in again (§9.3 item 1). `pressed`: [Sign in again] of the held redirect.
+    const signIn = (config: ClientConfig, provider: Provider, still: () => boolean, before = () => {}, pressed = false) =>
       navigate(beginSignIn(config, provider, location.pathname + location.search + location.hash, sessionStorage, location.origin, still), still, (u) => {
         before();
+        unwatch();
+        writes.redirecting = {
+          pressed,
+          asked: () => {
+            unwatch = afterNextInput(window, () => {
+              sessionStorage.removeItem(PENDING_KEY);
+              if (page.phase === "signed-in") hold(config, provider);
+            });
+          },
+        };
         location.assign(u);
       });
+    // §9.3 item 1: the signed-in page shows its own notice and waits for the press. While unsaved
+    // text is held with it, the page sends nothing, so no refusal can end it.
+    const hold = (config: ClientConfig, provider: Provider) => {
+      quiet = unsaved.size > 0;
+      if (quiet) writes.setAside(SIGN_IN_DUE_ASIDE);
+      offered({ quiet, signIn: () => void signIn(config, provider, page.mark(), () => renewer.redirecting(), true) });
+    };
     // The sign-in view. Its button is the operator's, so its mark is taken at the click.
     const offer = (message: string, config: ClientConfig, provider: Provider, more: { reading?: string | undefined; problem?: Problem | undefined } = {}) =>
       setView({ kind: "sign-in", message, ...more, signIn: () => void signIn(config, provider, page.mark()) });
@@ -127,7 +158,7 @@ export function App() {
         session: () => session,
         renew: () => renewer.renew(),
         holder: () => renewer.holder,
-        redirect: (still) => signIn(config, provider, still, () => renewer.redirecting()),
+        redirect: (still) => renewalRedirect(() => hold(config, provider), () => signIn(config, provider, still, () => renewer.redirecting())),
       });
       renewing = timer;
       timer.schedule();
@@ -151,6 +182,7 @@ export function App() {
         props: {
           auth: {
             token: () => session?.token(),
+            paused: () => quiet,
             // A read that outlives the signed-in page asks for no renewal (renewals()).
             renew: timer.renew,
             // The tokens go at once; the page moves to refused with the answer.
