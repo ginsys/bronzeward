@@ -42,7 +42,7 @@ func (p *Problem) Error() string {
 			s += "\nThe automation token was not accepted: it may be revoked, rotated, expired or from before a restore. The operator reissues it with the server-side command."
 		}
 	case "identity-revoked":
-		s += "\nYour access was revoked or is denied by this installation; contact a recovery administrator."
+		s += "\nYour access was revoked or is denied by this installation; contact an admin."
 		if p.Cleared != "" {
 			s += " " + printable(p.Cleared)
 		} else if p.Subject == "" {

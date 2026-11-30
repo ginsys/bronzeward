@@ -2,7 +2,7 @@
 # decision T23 of #258), run in this order by operations_test.go TestOperations against a disposable
 # bronzeward serve with an OpenBao provider (the test's, through baotest), behind the in-process TLS
 # injector. Data is synthetic: fixture-issuer tokens for the humans h-all (author, publisher and
-# approver), h-approver and h-recovery; a Talos stand-in (talostest) on loopback for the seeded
+# warden), h-approver and h-recovery; a Talos stand-in (talostest) on loopback for the seeded
 # machine. Before the cases, the machine is published twice, adopted by a plan of h-all that
 # h-approver approves, and the adoption completes. Each later case starts an apply-config operation
 # the same way, except where its setup says otherwise.

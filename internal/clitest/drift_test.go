@@ -100,9 +100,9 @@ func testZone() []string {
 
 // freezeWords are the sentences machine freeze, machine unfreeze and drift show say, pinned whole.
 const (
-	frozenWords   = "Frozen. No new commitment or attempt for this machine until an approver unfreezes it.\n"
+	frozenWords   = "Frozen. No new commitment or attempt for this machine until a warden unfreezes it.\n"
 	unfrozenWords = "Unfrozen. The freeze no longer stops a commitment or an attempt for this machine.\n"
-	stopsWords    = "Frozen: no new commitment or attempt until an approver unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.\n"
+	stopsWords    = "Frozen: no new commitment or attempt until a warden unfreezes; an attempt already recorded is not stopped, and an adoption can still be recorded.\n"
 )
 
 // TestDriftFreeze runs drift show, machine freeze and machine unfreeze (#360) through the CLI
@@ -129,6 +129,9 @@ func TestDriftFreeze(t *testing.T) {
 		return []string{"--context", who}
 	}
 	roles := map[string][]string{"viewer": as("viewer"), "publisher": as("publisher"), "approver": as("approver")}
+	// whoami prints the effective roles in ladder order: h-approver is granted warden alone
+	// (persistence-api.md §10.3.4).
+	f.want(e.ctl(append(slices.Clone(roles["approver"]), "whoami")...), 0, "viewer, author, publisher, warden")
 
 	// A machine with no Applied has no drift to show.
 	in.set(nil, nil)
@@ -167,15 +170,16 @@ func TestDriftFreeze(t *testing.T) {
 	freeze := []string{"machine", "freeze", e.s.machine, "--reason", "BWSYNTH incident"}
 	unfreeze := []string{"machine", "unfreeze", e.s.machine, "--reason", "BWSYNTH decided"}
 	f.want(e.ctl(append(roles["viewer"], freeze...)...), 1, "403", "Needs one of the roles [", "You are signed in as h-viewer.")
-	f.want(e.ctl(append(roles["viewer"], unfreeze...)...), 1, "403", "Needs one of the roles [approver].", "You are signed in as h-viewer.")
-	f.want(e.ctl(append(roles["publisher"], unfreeze...)...), 1, "403", "Needs one of the roles [approver].", "You are signed in as h-publisher.")
+	f.want(e.ctl(append(roles["viewer"], unfreeze...)...), 1, "403", "Needs one of the roles [warden admin].", "You are signed in as h-viewer.")
+	f.want(e.ctl(append(roles["publisher"], unfreeze...)...), 1, "403", "Needs one of the roles [warden admin].", "You are signed in as h-publisher.")
 	if n := f.actCount(); n != before {
 		t.Errorf("%d acts recorded by refused roles", n-before)
 	}
 	f.want(e.ctl(append(roles["approver"], unfreeze...)...), 1, "409", "the machine scope is not frozen")
 
-	// A freeze by a publisher, then the sentences of a frozen machine, then an unfreeze by an approver.
-	recorded := regexp.MustCompile(`Recorded by h-[a-z]+ at http://127\.0\.0\.1:\d+ \(publisher\): machine ` + e.s.machine + `, timeline revision [0-9]+, act act_[a-z2-7]+\.\n`)
+	// A freeze by a publisher, recorded as author, the lowest role that admits it, then the sentences
+	// of a frozen machine, then an unfreeze by a warden.
+	recorded := regexp.MustCompile(`Recorded by h-[a-z]+ at http://127\.0\.0\.1:\d+ \(author\): machine ` + e.s.machine + `, timeline revision [0-9]+, act act_[a-z2-7]+\.\n`)
 	r = e.ctl(append(roles["publisher"], freeze...)...)
 	if want := frozenWords + "An attempt already recorded is not stopped, and an adoption can still be recorded.\n"; r.code != 0 ||
 		!strings.HasPrefix(r.out, want) || !recorded.MatchString(r.out) {
@@ -189,7 +193,7 @@ func TestDriftFreeze(t *testing.T) {
 	f.want(e.ctl(append(h, "machine", "show", e.s.machine)...), 0, stopsWords)
 	r = e.ctl(append(roles["approver"], unfreeze...)...)
 	if r.code != 0 || !strings.HasPrefix(r.out, unfrozenWords+"Unfreezing approves and commits nothing. An attempt already recorded was not stopped by the freeze, and an adoption could still be recorded.\n") ||
-		!strings.Contains(r.out, "(approver): machine "+e.s.machine+", timeline revision ") {
+		!strings.Contains(r.out, "(warden): machine "+e.s.machine+", timeline revision ") {
 		t.Errorf("unfreeze: exit %d, stdout %q, stderr %q", r.code, r.out, r.err)
 	}
 	r = e.ctl(append(h, "drift", "show", e.s.machine)...)
@@ -283,7 +287,7 @@ func TestDrift(t *testing.T) {
 	with := func(ctx []string, args ...string) []string { return append(slices.Clone(ctx), args...) }
 
 	// T10, the revert: the node's configuration changes, the drift loop opens a record, the machine
-	// is frozen while the operator decides, the revert plan is made and approved after an approver
+	// is frozen while the operator decides, the revert plan is made and approved after a warden
 	// lifts the freeze.
 	e.st.drift(t, 1)
 	opened := e.openDrift(t)
@@ -293,7 +297,7 @@ func TestDrift(t *testing.T) {
 	r := step("", with(publisher, "drift", "revert", m)...)
 	revert := planID.FindString(r.out)
 	f.want(r, 0, "Plan "+revert, fmt.Sprintf("Revert of drift record %d to Desired %s.", opened, e.rel),
-		"Approving it approves an unseen overwrite", "The machine is frozen: the plan cannot commit until an approver approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze '"+m+"' --reason <text>")
+		"Approving it approves an unseen overwrite", "The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze '"+m+"' --reason <text>")
 	var bound int64
 	var operation string
 	if err := f.db.QueryRow(`SELECT drift_record, kind FROM plan WHERE id = $1`, revert).Scan(&bound, &operation); err != nil || bound != opened || operation != "apply-config" {
@@ -308,7 +312,7 @@ func TestDrift(t *testing.T) {
 
 	// T10, the adoption: the node drifts again, and the drift is adopted into a release. The draft
 	// carries the assignment that makes the release the machine's Desired; the composite imports
-	// the node over the draft's base, publishes the draft and creates the adopt plan, and an approver approves it.
+	// the node over the draft's base, publishes the draft and creates the adopt plan, and a warden approves it.
 	e.st.drift(t, 2)
 	opened = e.openDrift(t)
 	labels := filepath.Join(t.TempDir(), "labels.yaml")
@@ -327,7 +331,7 @@ func TestDrift(t *testing.T) {
 	adopt := planID.FindString(r.out)
 	f.want(r, 0, "Step 1/3  import (drift-adoption) of machine "+m+" into draft "+draft, "Step 2/3  publish draft "+draft,
 		"Step 3/3  plan an adoption of release rel_", fmt.Sprintf("This plan binds drift record %d.", opened),
-		"drift adopt never approves: an approver runs bronzewardctl approve '"+adopt+"'")
+		"drift adopt never approves: a warden runs bronzewardctl approve '"+adopt+"'")
 	if state, approval := e.planState(t, adopt); state != "proposed" || approval != "" {
 		t.Errorf("the adopt plan is %s with approval %q after drift adopt, want proposed with none", state, approval)
 	}
@@ -345,7 +349,7 @@ func TestDrift(t *testing.T) {
 	// The count is read right before it, so the check is on its own acts and not on the adoption's.
 	viewer := e.as(t, "viewer")
 	beforeViewer := f.actCount()
-	f.want(e.ctl(with(viewer, "drift", "adopt", m, "--draft", draft)...), 0, "Not run: step 1 needs an author signed in as a person. The steps:")
+	f.want(e.ctl(with(viewer, "drift", "adopt", m, "--draft", draft)...), 0, "Not run: step 1 needs a warden signed in as a person. The steps:")
 	if n := f.actCount(); n != beforeViewer {
 		t.Errorf("%d acts recorded by a viewer's drift adopt, want none", n-beforeViewer)
 	}

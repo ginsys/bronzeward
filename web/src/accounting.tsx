@@ -177,7 +177,7 @@ export function AccountingForm({ machine, path, resource, what, label = "Record 
       )}
       <p><button type="button" className="outline" disabled={busy} onClick={() => setAgain((i) => i + 1)}>Read the observations again</button></p>
       <p data-testid="settle-judgment">{accountRisk(what)}</p>
-      <p><Action label={label} needs={["recovery-admin"]} submit busy={busy || list.kind !== "ok" || observations.length === 0} variant="secondary" /></p>
+      <p><Action label={label} needs={["admin"]} submit busy={busy || list.kind !== "ok" || observations.length === 0} variant="secondary" /></p>
       {note !== undefined && <p role="alert" data-testid="settle-input">{note}</p>}
       <div ref={answer} tabIndex={-1} data-testid="settle-answer">
         <Result w={w} done={done} />

@@ -3,9 +3,9 @@ setup: as AUTH-02, with the injector passing every request to the fixture deploy
 action: send Enter recovery
 exchange:
   - request: POST /api/v1/recovery/entries
-    headers: ["Authorization: Bearer <recovery-admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
+    headers: ["Authorization: Bearer <admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
   - request: POST /api/v1/recovery/entries
-    headers: ["Authorization: Bearer <recovery-admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
+    headers: ["Authorization: Bearer <admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
 fault: (a) the injector forwards the entry, the server commits it, and the injector drops the 201; (b) the server commits the entry and loses its own reply, answering 500 with the outcome unknown (the interrupt build of the fixture, step recovery-entry-commit, action lose-reply)
 expect:
   server: the first entry commits and mints the epoch; in (b) it answers 500 and stays gated, so it refuses every read but the entry with 409 recovery-mode-active; the repeat under the same key answers 201 with Idempotent-Replayed true and the same body

@@ -314,7 +314,7 @@ export function RecoveryConsole() {
   return (
     <>
       <PageHead heading="Recovery" />
-      <Note line={firstSentence(RECOVERY_NOTE)} parts={[RECOVERY_NOTE, !roles.includes("recovery-admin") && RECOVERY_ROLE_NOTE]} />
+      <Note line={firstSentence(RECOVERY_NOTE)} parts={[RECOVERY_NOTE, !roles.includes("admin") && RECOVERY_ROLE_NOTE]} />
       <Status testid="recovery-state">
         Recovery mode {r.recoveryMode ? "on" : "off"}, epoch {r.epoch}{EPOCH_MEANS}. {mode === "recovery" ? RECOVERY_START : mode === "normal" ? "Server started normally." : UNKNOWN_START}
       </Status>
@@ -352,7 +352,7 @@ function Scopes({ scopes, stoppedAt }: { scopes: readonly Scope[]; stoppedAt?: s
 // shows the server's refusal, which names the scope (internal/api/recovery_exits.go).
 export function ExitRecovery({ held, recoveryMode, onChanged }: { held: number; recoveryMode: boolean; onChanged: () => void }) {
   const [w, send] = useSend();
-  const gate = useGate(["recovery-admin"]);
+  const gate = useGate(["admin"]);
   const writes = useWrites();
   const busy = w !== undefined && writes?.open.includes(w) === true;
   const done = w?.outcome?.kind === "done";
@@ -415,7 +415,7 @@ export function Revocation() {
   const [iss, setIss] = useState("");
   const [sub, setSub] = useState("");
   const [reason, setReason] = useState("");
-  const gate = useGate(["recovery-admin"]);
+  const gate = useGate(["admin"]);
   const writes = useWrites();
   const busy = w !== undefined && writes?.open.includes(w) === true;
   const confirmation = revocationConfirmation(identity, iss, sub, reason);

@@ -3,7 +3,7 @@
 # OpenBao provider (the test's, through baotest and a proxy that can hold a staging decrypt or
 # answer a path's writes 503), behind the in-process TLS injector, with short claim timers
 # (heartbeat 300 ms, lease 1.5 s, absolute expiry 3 min, sweep 1 s). Data is synthetic:
-# fixture-issuer tokens for the human h-all, who holds author; a Talos stand-in (talostest) on
+# fixture-issuer tokens for the human h-all, who holds warden; a Talos stand-in (talostest) on
 # loopback whose generated configuration holds BWSYNTH-unmarked-secret in a file's content, which
 # the schema does not recognise.
 #

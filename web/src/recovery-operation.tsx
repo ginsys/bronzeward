@@ -118,7 +118,7 @@ function Act({ label, route, op, off, finished, body, recorded }: {
     <>
       <form onSubmit={submit} aria-label={label}>
         <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label={label} needs={["recovery-admin"]} submit busy={busy} variant="secondary" /></p>
+        <p><Action label={label} needs={["admin"]} submit busy={busy} variant="secondary" /></p>
         {off !== undefined && <p data-testid={`${route}-off`}>{off}</p>}
         {note !== undefined && <p role="alert" data-testid={`${route}-input`}>{note}</p>}
       </form>
@@ -184,7 +184,7 @@ export function RecoveryOperation({ id }: { id: string }) {
         </p>
         <Detail id={id} secondary />
       </PageHead>
-      <Note line={firstSentence(RECOVERY_OPERATION_NOTE)} parts={[RECOVERY_OPERATION_NOTE, !roles.includes("recovery-admin") && RECOVERY_OPERATION_ROLE_NOTE]}>
+      <Note line={firstSentence(RECOVERY_OPERATION_NOTE)} parts={[RECOVERY_OPERATION_NOTE, !roles.includes("admin") && RECOVERY_OPERATION_ROLE_NOTE]}>
         {" "}<Ref to={path} id={id}>Back to the operation</Ref>.
       </Note>
       {eventsNote(events.kind) !== undefined && <Status testid="recovery-operation-events">{eventsNote(events.kind)}</Status>}

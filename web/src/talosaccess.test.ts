@@ -1,6 +1,6 @@
 // The Talos access sign on the cluster page (ginsys/bronzeward#856): its words for each answer the
 // route gives, that an unreachable store never reads as "not supplied", that the sign never says the
-// key works, and that the sign is rendered for an author only.
+// key works, and that the sign is rendered for a warden only.
 
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,13 +17,14 @@ const ok = (data: TalosAccess): Load<TalosAccess> => ({ kind: "ok", data });
 const held = ok({ present: true, version: 2, createdTime: created });
 const problem = { type: "urn:bronzeward:problem:talos-access-unavailable", title: "t", status: 503, instance: "req_x" };
 
-// renderToStaticMarkup runs no effect, so no read is sent here; the author-only gate is shown by what
-// the page renders: the checking sentence for an author, nothing for anyone else.
+// renderToStaticMarkup runs no effect, so no read is sent here; the warden-only gate is shown by what
+// the page renders: the checking sentence for a warden, nothing for anyone below.
 const reads: Reads = {
   client: { read: () => new Promise(() => {}) },
   settle: () => false, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
 };
-const html = (e: ReactNode, roles: readonly Role[] = ["author"]) =>
+const WARDEN: readonly Role[] = ["viewer", "author", "publisher", "warden"];
+const html = (e: ReactNode, roles: readonly Role[] = WARDEN) =>
   renderToStaticMarkup(h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads }, e)));
 
 describe("the Talos access sign's words", () => {
@@ -88,13 +89,13 @@ describe("the Talos access sign's markup", () => {
   });
 });
 
-describe("the sign is for an author", () => {
-  test("an author's page mounts the read, which says it is checking until the answer comes", () => {
-    expect(html(h(TalosAccessSign, { cluster: "cl_a" }), ["author"])).toContain(CHECKING);
+describe("the sign is for a warden", () => {
+  test("a warden's page mounts the read, which says it is checking until the answer comes", () => {
+    expect(html(h(TalosAccessSign, { cluster: "cl_a" }), WARDEN)).toContain(CHECKING);
   });
 
-  test("a viewer, a publisher and a page whose roles are not read yet show nothing", () => {
-    for (const roles of [["viewer"], ["publisher"], ["viewer", "publisher", "approver"], []] as Role[][]) {
+  test("a viewer, an author, a publisher and a page whose roles are not read yet show nothing", () => {
+    for (const roles of [["viewer"], ["viewer", "author"], ["viewer", "author", "publisher"], []] as Role[][]) {
       expect(html(h(TalosAccessSign, { cluster: "cl_a" }), roles), roles.join(",")).toBe("");
     }
   });

@@ -1,5 +1,5 @@
 id: PROT-01
-setup: a disposable deployment with mise run dev-bao's OpenBao as its provider, behind the harness proxy; a machine in a cluster; signed in as h-author; a protected import (encrypted staging, review on) of a synthetic document started from the wizard and paused at generation 1
+setup: a disposable deployment with mise run dev-bao's OpenBao as its provider, behind the harness proxy; a machine in a cluster; signed in as h-importer; a protected import (encrypted staging, review on) of a synthetic document started from the wizard and paused at generation 1
 action: open the review, choose one value from its list, send the mark, then continue the import
 exchange:
   - request: GET /api/v1/ingestions/<ingestion>/review

@@ -10,7 +10,8 @@
 // source). Opening a review asks the page, as a boolean, whether its review text holds the document's
 // tier label, which carries the canary: the later checks then find absence of something that was there.
 // After each case the storage check finds nothing in storage, IndexedDB or caches, and the HTTP cache
-// check finds no answer of that case's review. The cases sign in as h-author.
+// check finds no answer of that case's review. The cases sign in as h-importer (a warden, as an import
+// and its review need); the drafts are made as h-author.
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE } from "../auth.conf.ts";
@@ -52,11 +53,11 @@ async function deployment(query: string) {
   expect(res.status).toBe(200);
   at = await res.text();
   const name = `synthetic-${hex()}`;
-  const c = await api("h-author", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
+  const c = await api("h-importer", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
   expect(c.status).toBe(201);
   cluster = c.body!["id"] as string;
   address = `192.0.2.${1 + (randomBytes(1)[0]! % 254)}`;
-  const m = await api("h-author", "POST", "/machines", { cluster, talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: address });
+  const m = await api("h-importer", "POST", "/machines", { cluster, talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: address });
   expect(m.status).toBe(201);
   machine = m.body!["id"] as string;
 }
@@ -96,7 +97,7 @@ async function pausedImport(): Promise<string> {
   expect(d.status).toBe(201);
   const draft = d.body!["id"] as string;
   docName = `protected-${hex()}`;
-  expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+  expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
   await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
   await $("main").$("a=Imports").click();
   await expect($("main h2")).toHaveText("Imports", { wait: 30_000 });
@@ -234,7 +235,7 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
 
   it("controls: the storage check and the HTTP cache check each find what is planted", async function () {
     this.timeout(60_000);
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await storageControl();
     await cacheControl(at);
   });
@@ -271,7 +272,7 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
     const documentPath = `/api/v1/import-base-revisions/${baseId}/document`;
     const shows = () => $('section[aria-label="Protected document"]');
     // The importer, who continued the review of this import in PROT-01.
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await browser.url(base);
     await shows().$("button=Show imported configuration").click();
     // The default view is the parsed fields, with no text area; the text is one press of Show raw text away.
@@ -334,7 +335,7 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
     this.timeout(180_000);
     expect(baseId).toMatch(/^ibr_/);
     const shows = () => $('section[aria-label="Protected document"]');
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await browser.url(`${FIXTURE_PAGE}/import-base-revisions/${baseId}`);
     // A fresh load holds no token, so the page then goes to the provider and back by itself, after browser.url has returned.
     // A script in flight across that fails (ginsys/bronzeward#1121). The button is on the signed-in page only, which is the last one.

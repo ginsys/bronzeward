@@ -55,7 +55,7 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: (to: string) => void went.push(to), failure: () => "FAILED",
 }) as unknown as Reads;
-const shown = async (page: ReactNode, roles: Role[] = ["author", "publisher", "approver"]) => {
+const shown = async (page: ReactNode, roles: Role[] = ["viewer", "author", "publisher", "warden"]) => {
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
   await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
 };

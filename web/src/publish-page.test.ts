@@ -71,7 +71,7 @@ describe("a publication refused 412", () => {
     const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     const click = (label: string) => act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(PublishDraft, { query: `draft=${DRF}` }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(PublishDraft, { query: `draft=${DRF}` }))))),
     );
     await settle();
     return { draft, held, post, sent, settle, click, lives, reads: () => draftReads };

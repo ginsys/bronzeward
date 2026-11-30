@@ -167,7 +167,7 @@ func startConfigExec(t *testing.T, roles, issuerURL, audience, execution, extra 
 	// listenOn writes the server's configuration listening on addr.
 	listenOn := func(addr string) {
 		body := "listen: " + addr + "\ndatabase:\n  dsn: " + dsn + "\nauth:\n  oidc:\n    issuer: " + issuerURL + "\n    audience: " + audience + "\n" +
-			"  roles: {viewer: [bw-viewers], author: [bw-authors], publisher: [bw-publishers], approver: [bw-approvers], recovery-admin: [bw-recovery]}\n" +
+			"  roles: {viewer: [bw-viewers], author: [bw-authors], publisher: [bw-publishers], warden: [bw-approvers], admin: [bw-recovery]}\n" +
 			"  deniedSubjects: [{iss: \"" + f.iss.URL + "\", sub: h-denied}]\n" +
 			"execution: {maxTransportDeadline: 5m" + execution + "}\n" + extra
 		if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
@@ -674,7 +674,7 @@ var sharedCases = map[string]func(*testing.T, *fixture, *injector){
 				revisionOne(r)
 			}
 		})
-		f.want(f.ctl(nil, "", "--context", "trusted", "whoami"), 1, "API revision 1", "needs revision 10 or later")
+		f.want(f.ctl(nil, "", "--context", "trusted", "whoami"), 1, "API revision 1", "needs revision 25 or later")
 		if slices.Contains(in.requests(), "GET /api/v1/identity") {
 			t.Error("the identity read was sent after the refusal")
 		}

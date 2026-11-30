@@ -19,7 +19,7 @@ describe("standing approval rules (#1318)", () => {
     seed = (await res.json()) as Seed;
   });
 
-  it("an approver writes a rule from what the release composes, reads it in the list and revokes it", async function () {
+  it("a warden writes a rule from what the release composes, reads it in the list and revokes it", async function () {
     this.timeout(180_000);
     expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
     expect(await browser.getUrl()).toContain(FIXTURE_PAGE);

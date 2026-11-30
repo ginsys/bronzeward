@@ -795,7 +795,7 @@ describe("ginsys/bronzeward#1055: the machine choices of Start import", () => {
     const named = (id: string, node: string) => ({ id, cluster: id === MCH ? "cl_a" : "cl_b", name: "cp1", talosEndpoint: "10.0.0.1:50000", hardware: { smbiosUuid: null, talosNodeId: node, serial: null } });
     answers["/machines"] = ok({ items: [named(MCH, "4c1f9a2b3c4d"), named(MCH2, "9b22d0aa11bb")] });
     answers["/drafts"] = ok({ items: [] });
-    await mount(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(StartImport, { query: "" }))));
+    await mount(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(StartImport, { query: "" }))));
     await settled();
     const shown = [...box.querySelectorAll('select[name="machine"] option')].map((o) => o.textContent);
     expect(shown).toEqual(["choose", "cp1 10.0.0.1:50000 (node 4c1f…)", "cp1 10.0.0.1:50000 (node 9b22…)"]);
@@ -1263,7 +1263,7 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     const prediction = predict({ id: PLN, release: REL, operation: "adopt", createdBy: { principal: "idn_other" } } as never, { kind: "ok", data: { principal } }, { kind: "loading" }, undefined, [{ kind: BAD, revision: "frr_a", load: { kind: "loading" } }]);
     expect(prediction.join(" ")).toContain(`${NOT_SHOWN} revision`);
     expect(prediction.join(" ")).not.toContain("bad");
-    expect(needs(403, { roles: [BAD, "approver"] } as never)).toBe(` Needs ${NOT_SHOWN} or approver.`);
+    expect(needs(403, { roles: [BAD, "warden"] } as never)).toBe(` Needs ${NOT_SHOWN} or warden.`);
   });
 });
 

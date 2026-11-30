@@ -5,7 +5,7 @@ exchange:
   - request: GET /api/v1/server
     headers: ["Authorization: Bearer <token>", "Accept: application/json"]
   - request: POST /api/v1/recovery/entries
-    headers: ["Authorization: Bearer <recovery-admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
+    headers: ["Authorization: Bearer <admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
   - request: GET /api/v1/recovery
     headers: ["Authorization: Bearer <token>", "Accept: application/json"]
 fault: recovery mode on, after a recovery start

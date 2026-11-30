@@ -208,7 +208,7 @@ func (f *apiFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case path == "/server":
-		fmt.Fprint(w, `{"version":"OB","apiRevision":10,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"OB","apiRevision":25,"startMode":"normal"}`)
 	case path == "/identity":
 		fmt.Fprint(w, f.roles)
 	case path == "/recovery": // the read a repeat of a write is confirmed by
@@ -456,7 +456,7 @@ var obTwoMembers = discover.Result{
 
 func newOnboard(t *testing.T) *onboardEnv {
 	t.Helper()
-	e := &onboardEnv{t: t, api: &apiFake{roles: `{"kind":"human","principal":"h_OB","roles":["author"]}`}, result: obTwoMembers}
+	e := &onboardEnv{t: t, api: &apiFake{roles: `{"kind":"human","principal":"h_OB","roles":["viewer","author","publisher","warden"]}`}, result: obTwoMembers}
 	api := httptest.NewServer(e.api)
 	t.Cleanup(api.Close)
 	automationContext(t, api.URL)

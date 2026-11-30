@@ -127,10 +127,12 @@ describe("the shell", () => {
   });
 
   it("COMP-01: a server below the client's minimum API revision is refused before any other read, both revisions named [step quick-start-web.6]", async () => {
-    expect(await fixtureSignIn("h-viewer", {}, { revision: 1 })).toBe(incompatible(1));
+    // Revision 24, the one just below the minimum: it serves the old role names. Only GET /server is read, so no page
+    // exists that could send a write, the apply page's skipStandingRules included.
+    expect(await fixtureSignIn("h-viewer", {}, { revision: 24 })).toBe(incompatible(24));
     await absent(() => testid("principal").isExisting(), "the principal after the refusal");
     await absent(() => $("nav").isExisting(), "the navigation after the refusal");
-    expect(await testid("server").getText()).toMatch(/^Server .+, API revision 1$/);
+    expect(await testid("server").getText()).toMatch(/^Server .+, API revision 24$/);
     expect(await seen()).toEqual(["/server"]);
   });
 
@@ -366,7 +368,7 @@ describe("recovery", () => {
     await absent(() => testid("principal").isExisting(), "the principal under the process's restriction");
     expect(await testid("server").getText()).toBe("Server unknown");
     expect(await seen()).toEqual(["/server"]);
-    // The entry, as a recovery administrator would make it (synthetic values only).
+    // The entry, as an admin would make it (synthetic values only).
     const now = new Date(Date.now() - 60_000).toISOString();
     const entry = await fetch(`${at}/api/v1/recovery/entries`, {
       method: "POST",

@@ -2,7 +2,8 @@
 // the screens of tasks T3 and T5 that had none: the import wizard and its import page, the protected
 // import review (mark, continue, abandon) and the conflict view of the draft editor. They are measured
 // on the same items as the inventory views (inventory.e2e.ts), and conformance/accessibility-web.md
-// records each by the case's name. The cases sign in as h-author against the disposable deployment.
+// records each by the case's name. The cases run against the disposable deployment: the import and review
+// cases sign in as h-importer (a warden), the conflict view cases as h-author.
 // An automated check is evidence for what it measures, not conformance.
 //
 // Nothing protected crosses WebDriver, whose log the artifact scan reads. A case that needs a document
@@ -45,7 +46,7 @@ async function draft(title = `synthetic ${hex()}`): Promise<{ id: string; etag: 
 async function startImport(staging: "encrypted" | "transient", review: boolean, state: string): Promise<string> {
   const d = await draft();
   docName = `a11y-${hex()}`;
-  const i = await api(at, "h-author", "POST", "/ingestions", { kind: "import", machine, draft: d.id, source: "document", staging, review, document: syntheticDocument(docName) }, d.etag);
+  const i = await api(at, "h-importer", "POST", "/ingestions", { kind: "import", machine, draft: d.id, source: "document", staging, review, document: syntheticDocument(docName) }, d.etag);
   expect(i.status).toBeLessThan(300);
   const id = i.body!["ingestion"] as string;
   // Held before the wait, so the cleanup finds an accepted import whose state never arrives.
@@ -56,7 +57,7 @@ async function startImport(staging: "encrypted" | "transient", review: boolean, 
 
 // Signs in and opens the import page of `id`, as a reload does.
 async function openImport(id: string, heading: string) {
-  expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+  expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
   await browser.url(`${FIXTURE_PAGE}/ingestions/${id}`);
   await expect($("main h2")).toHaveText(`Import of ${address}: ${heading}`, { wait: 30_000 });
 }
@@ -116,7 +117,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
 
   it("controls: the storage check and the HTTP cache check each find what is planted", async function () {
     this.timeout(60_000);
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await storageControl();
     await cacheControl(at);
   });
@@ -124,7 +125,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
   it("wizard, keyboard only (T3): every control is reached and operated, a start with no document is refused in text, and the import is released", async function () {
     this.timeout(180_000);
     const d = await draft();
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     const w = watch();
     await fromTitle();
     await tabTo((f) => f.text === "Drafts and releases", "the Drafts and releases link");
@@ -198,7 +199,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
     const wide = `w${"x".repeat(119)}`;
     const d = await draft(`synthetic ${wide}`);
     const released = await startImport("transient", false, "released");
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await narrow(async () => {
       await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
       await $("main").$("a=Imports").click();
@@ -222,7 +223,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
   describe("the protected review", () => {
     afterEach(async () => {
       // A case that did not finish leaves its claim; abandoning it through the API keeps the run's claims few.
-      if (importId !== "") await api(at, "h-author", "POST", `/ingestions/${importId}/abandonments`, {});
+      if (importId !== "") await api(at, "h-importer", "POST", `/ingestions/${importId}/abandonments`, {});
     });
 
     it("keyboard only (T3): the review is opened, a value marked, the marks sent and the import continued; nothing is kept", async function () {

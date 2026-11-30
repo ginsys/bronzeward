@@ -1,5 +1,5 @@
 id: ETAG-02
-setup: a disposable deployment with mise run dev-bao's OpenBao as its provider; a cluster, a machine and an open draft, written through the API as h-author; the browser signed in as h-author on the import wizard, with a synthetic document and transient staging
+setup: a disposable deployment with mise run dev-bao's OpenBao as its provider; a cluster and a machine, written through the API as h-importer, and an open draft, written as h-author; the browser signed in as h-importer on the import wizard, with a synthetic document and transient staging
 action: first case, the page starts an import from a pasted document, follows it to released, and a second import from a file follows; second case, the answer to the page's re-read of the draft after released is held, another author's write moves the draft, and the answer is released
 exchange:
   - request: POST /api/v1/ingestions

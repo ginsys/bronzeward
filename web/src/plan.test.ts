@@ -109,8 +109,8 @@ describe("the plan page's state lines (ginsys/bronzeward#357, B20, B22)", () => 
     expect(staleReasons(p, { desired: "rel_b", openDrift: null } as never)).toHaveLength(2);
   });
 
-  test("the earlier-epoch line says the approval authorizes nothing and an approver may approve again", () => {
-    expect(STALE_AFTER_RECOVERY).toBe("This approval is from before the last recovery entry and authorizes nothing. An approver may approve again.");
+  test("the earlier-epoch line says the approval authorizes nothing and a warden may approve again", () => {
+    expect(STALE_AFTER_RECOVERY).toBe("This approval is from before the last recovery entry and authorizes nothing. A warden may approve again.");
   });
 
   test("a cancellation reason is 1 to 1024 bytes, counted in bytes", () => {
@@ -198,7 +198,7 @@ describe("who may cancel a plan (ginsys/bronzeward#1247)", () => {
   };
 
   test("the publisher who created the plan has the control, with no reason beside it", () => {
-    const out = cancel(["publisher"], "prn_creator");
+    const out = cancel(["viewer", "author", "publisher"], "prn_creator");
     expect(off(out)).toBe(false);
     expect(out).not.toContain("Needs ");
     expect(out).not.toContain(ONLY_OWN);
@@ -206,15 +206,15 @@ describe("who may cancel a plan (ginsys/bronzeward#1247)", () => {
 
   test("a publisher who did not create the plan, or has no principal, sees it unavailable with the reason", () => {
     for (const principal of ["prn_other", null]) {
-      const out = cancel(["publisher"], principal);
+      const out = cancel(["viewer", "author", "publisher"], principal);
       expect(off(out), String(principal)).toBe(true);
-      expect(out).toContain("Needs approver or recovery-admin");
+      expect(out).toContain("Needs warden");
       expect(out).toContain(ONLY_OWN);
     }
   });
 
-  test("an approver and a recovery-admin have the control on another's plan, a publisher among them too", () => {
-    const held: Role[][] = [["approver"], ["recovery-admin"], ["publisher", "approver"], ["publisher", "recovery-admin"]];
+  test("a warden and an admin have the control on another's plan", () => {
+    const held: Role[][] = [["viewer", "author", "publisher", "warden"], ["viewer", "author", "publisher", "warden", "admin"]];
     for (const roles of held) {
       const out = cancel(roles, "prn_other");
       expect(off(out), roles.join()).toBe(false);
@@ -226,7 +226,7 @@ describe("who may cancel a plan (ginsys/bronzeward#1247)", () => {
   test("a person with no role that cancels sees the missing roles and no line about publishers", () => {
     const out = cancel(["viewer"], "prn_other");
     expect(off(out)).toBe(true);
-    expect(out).toContain("Needs approver or recovery-admin");
+    expect(out).toContain("Needs warden");
     expect(out).not.toContain(ONLY_OWN);
   });
 });

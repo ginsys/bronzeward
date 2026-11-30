@@ -1,5 +1,5 @@
 id: PAGE-01
-setup: as AUTH-02, with the injector passing every request to the fixture deployment on a fresh database holding one synthetic cluster and 120 synthetic machines recorded as h-author; signed in as h-viewer
+setup: as AUTH-02, with the injector passing every request to the fixture deployment on a fresh database holding one synthetic cluster and 120 synthetic machines recorded as h-importer; signed in as h-viewer
 action: load the web client, sign in, open the machine list, ask for the next page twice; then filter by a state in the browser
 exchange:
   - request: GET /api/v1/machines

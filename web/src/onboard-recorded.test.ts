@@ -69,7 +69,7 @@ describe("the second screen of Connect a cluster and a cluster already recorded"
       failure: () => null,
     } as unknown as Reads;
     await act(async () =>
-      root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(ConfirmScreen, { p: plan(clusterId), busy: false, onSubmit: () => {} }))))),
+      root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ConfirmScreen, { p: plan(clusterId), busy: false, onSubmit: () => {} }))))),
     );
     await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     return calls;

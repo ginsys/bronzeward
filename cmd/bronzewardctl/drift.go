@@ -20,7 +20,7 @@ const (
 	freezeStops  = "no new commitment or attempt"
 	freezeLimits = "an attempt already recorded is not stopped, and an adoption can still be recorded"
 	// freezeSentence is the frozen status sentence of machine show and drift show.
-	freezeSentence = "Frozen: " + freezeStops + " until an approver unfreezes; " + freezeLimits + "."
+	freezeSentence = "Frozen: " + freezeStops + " until a warden unfreezes; " + freezeLimits + "."
 )
 
 // driftCmd is the drift noun (operator-experience.md §5.8): drift show reads one machine's open
@@ -147,8 +147,8 @@ func appliedRelease(m apitypes.MachineBody) string {
 }
 
 // machineFreeze records a freeze or an unfreeze (operator-experience.md §10: POST
-// /machines/{id}/freezes for author, publisher, approver and recovery-admin; POST
-// /machines/{id}/unfreezes for approver only). The reason is a flag of 1 to 1024 bytes
+// /machines/{id}/freezes for author and above; POST
+// /machines/{id}/unfreezes for warden and above). The reason is a flag of 1 to 1024 bytes
 // (ReasonInput). An unfreeze that a scope or the process refuses says why.
 func (e *env) machineFreeze(verb string, args []string) error {
 	var reason given
@@ -187,7 +187,7 @@ func (e *env) machineFreeze(verb string, args []string) error {
 				"Unfreezing approves and commits nothing. An attempt already recorded was not stopped by the freeze, and an adoption could still be recorded."}
 			if x.Frozen {
 				// "An attempt ..." is freezeLimits with its capital.
-				lines = []string{"Frozen. No new commitment or attempt for this machine until an approver unfreezes it.", "An" + freezeLimits[2:] + "."}
+				lines = []string{"Frozen. No new commitment or attempt for this machine until a warden unfreezes it.", "An" + freezeLimits[2:] + "."}
 			}
 			return append(lines, sf("Recorded by %s (%s): machine %s, timeline revision %d, act %s.", e.who(x.Principal), x.Role, label, x.Revision, x.Act)), nil
 		})
@@ -236,7 +236,7 @@ func whyBlocked(err error, verb string) error {
 		more := []string{"Next: recovery status names the next step of each scope."}
 		if verb == "unfreeze" && scope == "pre-restore-unaccounted" {
 			more = append([]string{"Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. " +
-				"Until a recovery administrator accounts for the scope, unfreezing is refused."}, more...)
+				"Until an admin accounts for the scope, unfreezing is refused."}, more...)
 		}
 		return &client.Blocked{Err: err, More: more}
 	}
@@ -332,19 +332,20 @@ func revertLines(c *client.Client, p *apitypes.PlanBody) []string {
 		return append(lines, "Whether the machine is frozen cannot be read: "+pr(err.Error()))
 	}
 	if m.Frozen {
-		lines = append(lines, "The machine is frozen: the plan cannot commit until an approver approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze "+
+		lines = append(lines, "The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze "+
 			client.ShellWord(p.Machine)+" --reason <text>")
 	}
 	return lines
 }
 
 // driftAdopt is T29's composite over existing routes, its steps numbered as journeys §5.8: 1 the
-// import of #349 as a drift-adoption (author, a person), 2 publish (publisher), 3 the adopt plan
-// create (publisher), which binds the open drift record, then the approval (approver), which it
-// never runs. It runs each step while the roles GET /identity serves hold that step's and the step
-// before it succeeded. It stops at the first it cannot run, a missing role, an import paused for
-// review or a step not succeeding, and prints that step and each later one as its command with its
-// role. Its repeat flags repeat step 1; a later step is repeated by its own command.
+// import of #349 as a drift-adoption (warden, a person), 2 publish (publisher), 3 the adopt plan
+// create (publisher), which binds the open drift record, then the approval (warden), which it
+// never runs. A warden's roles include publisher (§10.3.4), so the warden that may run step 1 may
+// run steps 2 and 3. Step 1 does not run unless GET /identity serves warden for a person; after it,
+// the command stops at the first step it cannot run, an import paused for review or a step not
+// succeeding, and prints that step and each later one as its command with its role. Its repeat
+// flags repeat step 1; a later step is repeated by its own command.
 func (e *env) driftAdopt(args []string) (err error) {
 	var draft, staging, cluster string
 	var review, marks bool
@@ -434,7 +435,6 @@ func (e *env) driftAdopt(args []string) (err error) {
 		return err
 	}
 	e.collect = co
-	has := func(role string) bool { return slices.Contains(id.Roles, apitypes.IdentityBodyRoles(role)) }
 	from := func(n int, release string) []string {
 		var l []string
 		for i := n; i <= 3; i++ {
@@ -442,8 +442,8 @@ func (e *env) driftAdopt(args []string) (err error) {
 		}
 		return l
 	}
-	if !has("author") || id.Kind != "human" {
-		return e.say(append([]string{"Not run: step 1 needs an author signed in as a person. The steps:"}, from(1, "")...)...)
+	if !slices.Contains(id.Roles, apitypes.IdentityBodyRolesWarden) || id.Kind != "human" {
+		return e.say(append([]string{"Not run: step 1 needs a warden signed in as a person. The steps:"}, from(1, "")...)...)
 	}
 	importArgs := append([]string{"--machine", m, "--draft", draft, "--staging", staging}, rf.args()...)
 	if review {
@@ -500,9 +500,6 @@ func (e *env) driftAdopt(args []string) (err error) {
 		return e.say(append([]string{"Mark values while it is paused: bronzewardctl import mark " + client.ShellWord(b.Id),
 			"Once the import is continued and released into the draft, the later steps:"}, from(2, "")...)...)
 	}
-	if !has("publisher") {
-		return e.say(append([]string{"Not run: step 2 needs a publisher. The later steps:"}, from(2, "")...)...)
-	}
 	if err := e.say("Step 2/3  publish draft " + draft + ": it publishes the whole draft"); err != nil {
 		return err
 	}
@@ -555,23 +552,23 @@ func adoptStep(n int, m, draft, release string) []string {
 	}
 	switch n {
 	case 1:
-		return []string{"Step 1/3  import (drift-adoption): an author, signed in as a person.",
+		return []string{"Step 1/3  import (drift-adoption): a warden, signed in as a person.",
 			"          bronzewardctl drift adopt " + client.ShellWord(m) + " --draft " + client.ShellWord(draft) + " --review"}
 	case 2:
 		return []string{"Step 2/3  publish, which publishes the whole draft: a publisher.", "          bronzewardctl publish " + client.ShellWord(draft)}
 	}
-	return []string{"Step 3/3  plan an adoption: a publisher, then an approver.", "          " + createWords(word, client.ShellWord(m), client.ShellWord("adopt")),
+	return []string{"Step 3/3  plan an adoption: a publisher, then a warden.", "          " + createWords(word, client.ShellWord(m), client.ShellWord("adopt")),
 		"          bronzewardctl approve <plan>"}
 }
 
 // adoptLines say what the created adopt plan binds and what its approval leads to; the approval
-// itself is always left to an approver.
+// itself is always left to a warden's approve.
 func adoptLines(_ *client.Client, p *apitypes.PlanBody) []string {
 	bound := "This plan binds no drift record."
 	if p.DriftRecord != nil {
 		bound = fmt.Sprintf("This plan binds drift record %d.", *p.DriftRecord)
 	}
-	return []string{bound + " drift adopt never approves: an approver runs bronzewardctl approve " + client.ShellWord(p.Id),
+	return []string{bound + " drift adopt never approves: a warden runs bronzewardctl approve " + client.ShellWord(p.Id),
 		"Approval leads the controller to record the adoption without sending anything, even while the machine is frozen.",
 		"The adopted base holds each marked value as a reference: a fragment that overrides such a value refuses publication, so stop selecting it."}
 }

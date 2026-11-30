@@ -71,9 +71,9 @@ function RuleEnd({ r }: { r: Rule }) {
   if (e !== null) {
     const cause: string = e.cause;
     if (cause === "revocation") {
-      return <>by {e.revokedBy === null ? "an approver" : <Person id={e.revokedBy} />}{e.role !== null && ` (${safeWord(e.role)})`}, {when(e.at)}{e.reason !== null && `: ${safeSentence(e.reason)}`}</>;
+      return <>by {e.revokedBy === null ? "a warden" : <Person id={e.revokedBy} />}{e.role !== null && ` (${safeWord(e.role)})`}, {when(e.at)}{e.reason !== null && `: ${safeSentence(e.reason)}`}</>;
     }
-    return <>{cause === "author-role-lost" ? "its author no longer holds approver" : safeWord(cause)}, {when(e.at)}</>;
+    return <>{cause === "author-role-lost" ? "its author no longer holds warden" : safeWord(cause)}, {when(e.at)}</>;
   }
   const state: string = r.state;
   if (state === "expired") return <>expired {when(r.expiresAt)}</>;
@@ -88,7 +88,7 @@ const StateBadge = ({ state }: { state: string }) => <span className={state === 
 // [Write a rule]: a link to the form, or, where the role or the server's start does not allow it, the same words as a
 // disabled button with the reason. The server's refusal stays authoritative.
 function WriteRule({ cluster }: { cluster: string }) {
-  const gate = useGate(["approver"]);
+  const gate = useGate(["warden"]);
   const { mode } = useRecoveryState();
   const reason = mode === "recovery" ? RULE_RECOVERY_START : gate;
   const why = useId();
@@ -239,7 +239,7 @@ function Revoke({ r, reread }: { r: Rule; reread: () => void }) {
           <form onSubmit={submit} aria-label="Revoke rule">
             <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
             <p>{REVOKE_RULE}</p>
-            <p><Action label="Revoke rule" variant="destructive" needs={["approver"]} submit busy={busy} /></p>
+            <p><Action label="Revoke rule" variant="destructive" needs={["warden"]} submit busy={busy} /></p>
             {note !== undefined && <p role="alert" data-testid="revoke-input">{note}</p>}
           </form>
         </Panel>

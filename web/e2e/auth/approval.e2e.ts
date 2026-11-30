@@ -50,7 +50,7 @@ describe("approval and revocation (#358)", () => {
   });
   const release = { id: REL, cluster: `cls_${"c".repeat(26)}`, draft: DRAFT, draftRevision: 1, operation: "adopt", publishedBy: { principal: "prn_synthetic_publisher", role: "publisher" }, publishedAt: T0, renderer: {}, sources: [], machines: [] };
   const draft = { id: DRAFT, cluster: `cls_${"c".repeat(26)}`, title: "synthetic", state: "published", revision: 3, entries: [] };
-  const approval = (reasons: string[] = [], more: Record<string, unknown> = {}) => ({ id: APR, plan: PLAN, approver: { principal: "prn_synthetic_approver", role: "approver" }, epoch: "ep_synthetic", selfApproval: { marked: reasons.length > 0, reasons }, unseenOverwrite: false, ...more });
+  const approval = (reasons: string[] = [], more: Record<string, unknown> = {}) => ({ id: APR, plan: PLAN, approver: { principal: "prn_synthetic_approver", role: "warden" }, epoch: "ep_synthetic", selfApproval: { marked: reasons.length > 0, reasons }, unseenOverwrite: false, ...more });
 
   // The identity the server answers `human`, with a principal: a human with no row yet has none, and the
   // prediction then claims nothing. The roles and the epoch stay the server's own.
@@ -110,7 +110,7 @@ describe("approval and revocation (#358)", () => {
     await expect($('[data-testid="unseen-overwrite"]')).toHaveText(expect.stringContaining("Overwrites the drifted configuration of drift record 4, which no reviewer has seen."), { wait: 20_000 });
   });
 
-  // T8 (journeys section 13), the order: an approver reaches the change before the Approve button (2.4.3),
+  // T8 (journeys section 13), the order: a warden reaches the change before the Approve button (2.4.3),
   // every focus Tab reaches shows an outline (2.4.7), and the page measures as the other views do. The unified text is
   // synthetic; a long line makes the change scroll inside its own focusable region at 320 CSS pixels (1.4.10).
   it("keyboard only (T8): the change is reached before Approve, and the page measures", async function () {
@@ -186,7 +186,7 @@ describe("approval and revocation (#358)", () => {
     const sends = async (route: string) => ((await (await fetch(`${CONTROL}/writes`)).json()) as string[]).filter((w) => w.startsWith(`POST ${route} `));
     const notice = () => $('[data-testid="write-notice"]');
 
-    // Neither identity holds the approver role (fixtures/oidc/issuer: h-viewer is bw-viewers, h-publisher is bw-publishers). The
+    // Neither identity holds the warden role (fixtures/oidc/issuer: h-viewer is bw-viewers, h-publisher is bw-publishers). The
     // publisher is the one that can write elsewhere, which ginsys/bronzeward#358's comment of 2026-11-01 asks for.
     for (const human of ["h-viewer", "h-publisher"]) {
       it(`${human}: [Approve] is disabled with its reason; a forced submit reaches the server, whose refusal is shown`, async function () {
@@ -195,7 +195,7 @@ describe("approval and revocation (#358)", () => {
         await open(human, undefined, "proposed", {}, seed.plans.proposed);
         // once: the button is disabled with its reason in one element, and the reason is read at the next line, so an early read cannot pass here.
         expect(await approve().isEnabled()).toBe(false);
-        await expect($('main form[aria-label="Approve plan"]')).toHaveText(expect.stringContaining("Needs approver"));
+        await expect($('main form[aria-label="Approve plan"]')).toHaveText(expect.stringContaining("Needs warden"));
         await browser.execute(() => document.querySelector<HTMLFormElement>('main form[aria-label="Approve plan"]')!.requestSubmit());
         await expect($('[data-testid="write-result"]')).toHaveText(expect.stringMatching(/^Not saved[:.] /), { wait: 20_000 });
         expect(await posts()).toEqual([`POST ${route}`]);

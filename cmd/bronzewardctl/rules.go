@@ -22,13 +22,6 @@ import (
 // here, rule create in rule_create.go. The server judges roles, fit and refusals
 // (persistence-api.md §10.3.3); the client shows names and records what the person chose.
 
-// ruleRevision is the API revision that first serves the rule routes (client-contracts.md §7 item
-// 1). At that revision alone no rule approves a plan yet; skipRulesRevision (apply.go) is the first
-// where one does.
-const ruleRevision = 23
-
-const noMatchingNote = "No rule approves a plan yet on this server (API revision 23)."
-
 func (e *env) ruleCmd(args []string) error {
 	v, rest, err := e.verb("rule", args, verbsOf("rule")...)
 	if err != nil {
@@ -45,21 +38,11 @@ func (e *env) ruleCmd(args []string) error {
 	return e.ruleRevoke(rest)
 }
 
-// ruleGate refuses a server that serves no rule routes, with both revisions named. It runs on a
-// client whose GET /server was read, before any request of the command's own.
-func ruleGate(c *client.Client) error {
-	if c.Revision < ruleRevision {
-		return ef("%s: the server serves API revision %d; bronzewardctl rule needs revision %d or later", c.Context.Where(), c.Revision, ruleRevision)
-	}
-	return nil
-}
-
-// ruleGateRead reads GET /server on a client a write has open, then applies ruleGate.
-func ruleGateRead(c *client.Client) error {
-	if _, _, err := c.Server(); err != nil {
-		return err
-	}
-	return ruleGate(c)
+// serverRead reads GET /server on a client a write has open, before any request of the command's
+// own: it refuses a server below the client's minimum.
+func serverRead(c *client.Client) error {
+	_, _, err := c.Server()
+	return err
 }
 
 // ruleRefused adds to a refusal what operator-experience.md §5.10 "Refusals" says of it. Which role
@@ -365,7 +348,7 @@ func (n *ruleNames) end(r *apitypes.ApprovalRuleBody) string {
 			}
 			return fmt.Sprintf("by %s, %s: %s", by, minute(x.At), or(x.Reason, "no reason given"))
 		case apitypes.ApprovalRuleEndCauseAuthorRoleLost:
-			return "its author no longer holds approver, " + minute(x.At)
+			return "its author no longer holds warden, " + minute(x.At)
 		}
 		return string(x.Cause) + ", " + minute(x.At)
 	}
@@ -451,9 +434,6 @@ func (e *env) ruleList(args []string) error {
 		return err
 	}
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
-		if err := ruleGate(c); err != nil {
-			return err
-		}
 		q := url.Values{}
 		if cluster != "" {
 			cl, err := ruleCluster(c, cluster)
@@ -495,10 +475,6 @@ func (e *env) ruleList(args []string) error {
 				rows = append(rows, row+sf("%s", r.Id))
 			}
 		}
-		note := c.Revision == ruleRevision
-		if note && e.output != "table" {
-			tf(e.err, "%s\n", noMatchingNote)
-		}
 		return e.emit(raw, func(w *tabwriter.Writer) {
 			switch {
 			case len(rules) == 0 && (next != "" || l.cursor != ""):
@@ -512,9 +488,6 @@ func (e *env) ruleList(args []string) error {
 			}
 			printLines(w, rows)
 			more(w, next)
-			if note {
-				fmt.Fprintln(w, noMatchingNote)
-			}
 		})
 	})
 }
@@ -526,9 +499,6 @@ func (e *env) ruleShow(args []string) error {
 		return err
 	}
 	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
-		if err := ruleGate(c); err != nil {
-			return err
-		}
 		r, err := c.Get("/approval-rules/" + url.PathEscape(pos[0]))
 		if err != nil {
 			return ruleRefused(err, "show", nil)
@@ -544,15 +514,8 @@ func (e *env) ruleShow(args []string) error {
 				return ef("%s while the rule was read; nothing is shown. Read it again with: rule show %s", change, client.ShellWord(pos[0]))
 			}
 		}
-		note := c.Revision == ruleRevision
-		if note && e.output != "table" {
-			tf(e.err, "%s\n", noMatchingNote)
-		}
 		return e.emit(r.Body, func(w *tabwriter.Writer) {
 			printLines(w, lines)
-			if note {
-				fmt.Fprintln(w, noMatchingNote)
-			}
 		})
 	})
 }
@@ -632,7 +595,7 @@ func (e *env) ruleRevoke(args []string) (err error) {
 		return &v[0], e.showAsked(lines)
 	}
 	err = e.writeWith(c, func(c *client.Client) error {
-		if err := ruleGateRead(c); err != nil {
+		if err := serverRead(c); err != nil {
 			return err
 		}
 		r, err := shown(c)

@@ -5,7 +5,7 @@ exchange:
   - request: GET /operations/{id}/events
     headers: ["Accept: text/event-stream"]
   - request: POST /operations/{id}/resolutions
-    headers: ["Authorization: a recovery-admin token"]
+    headers: ["Authorization: an admin token"]
 fault: none
 expect:
   server: the stream carries the resolution's event; the operation is cancelled

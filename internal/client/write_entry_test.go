@@ -140,7 +140,7 @@ func TestEntry(t *testing.T) {
 		// The 403 carries Bronzeward-Epoch, as one found at the role check does; GET /server showed a
 		// normal start, and the 403 does not make it a recovery start (§8.5 item 1).
 		f := &fake{epoch: "ep_BWSYNTH-1", post: func(_ int, w http.ResponseWriter, _ *http.Request) {
-			problemAnswer(w, http.StatusForbidden, "forbidden", `,"roles":["recovery-admin"]`)
+			problemAnswer(w, http.StatusForbidden, "forbidden", `,"roles":["admin"]`)
 		}}
 		c, _, _ := writeClient(t, f, "ep_BWSYNTH-1")
 		if _, err := c.Send(entryWrite()); err == nil || c.Context.StartMode != "normal" {

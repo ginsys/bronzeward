@@ -180,7 +180,7 @@ func init() {
 	revoked := func(t *testing.T, f *fixture, in *injector, tok string) {
 		f.store(f.humanFile(), tok, "")
 		in.set(nil, nil)
-		f.want(f.signedIn("--context", "human", "whoami"), 1, "(identity-revoked)", "contact a recovery administrator",
+		f.want(f.signedIn("--context", "human", "whoami"), 1, "(identity-revoked)", "contact an admin",
 			"The stored sign-in was cleared; signing in again does not restore access.")
 		if _, err := os.Stat(f.humanFile()); !os.IsNotExist(err) {
 			t.Errorf("the token file is still there: %v", err)

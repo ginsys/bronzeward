@@ -21,7 +21,7 @@ let box: HTMLDivElement;
 let root: Root;
 const reads = { client: { read: async () => ({ kind: "ok", data: { document: "version: v1alpha1\nmachine:\n  token: SYNTH-token\n" } }) }, settle: (res: unknown, set: (r: unknown) => void) => (set(res), true), undropped: () => () => true, failure: () => null, go: () => {} } as unknown as Reads;
 const mount = (now: number, due: boolean) =>
-  act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false, due } }, h(ReadsProvider, { value: reads }, h(Claim, { b, again: () => {}, now }))))));
+  act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false, due } }, h(ReadsProvider, { value: reads }, h(Claim, { b, again: () => {}, now }))))));
 const button = (label: string) => [...box.querySelectorAll("button")].find((x) => x.textContent === label);
 
 beforeEach(() => {

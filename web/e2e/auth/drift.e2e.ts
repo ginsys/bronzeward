@@ -139,13 +139,13 @@ describe("the drift page (#363)", () => {
     await driftPage();
     const unfreeze = $("main").$("button=Unfreeze");
     expect(await unfreeze.isEnabled()).toBe(false);  // once: the button is disabled with its reason in one element, and the reason is read at the next line, so an early read cannot pass here
-    await expect(form("Unfreeze")).toHaveText(expect.stringContaining("Needs approver"));
-    // The page's two links are controls too: a publisher cannot start an adoption (an author's step) and can plan a revert.
+    await expect(form("Unfreeze")).toHaveText(expect.stringContaining("Needs warden"));
+    // The page's two links are controls too: a publisher cannot start an adoption (a warden's step) and can plan a revert.
     expect(await $("main").$("button=Start adoption").isEnabled()).toBe(false);  // once: without the role the control is a disabled button from its first render, never a link, so an early read finds the same state
     await expect($("main").$("a=Plan revert")).toBeExisting();
     await reason("Unfreeze", "synthetic forced send");
     await browser.execute(() => document.querySelector<HTMLFormElement>('main form[aria-label="Unfreeze"]')!.requestSubmit());
-    await expect(answer("unfreeze")).toHaveText(expect.stringContaining("Needs approver"), { wait: 20_000 });
+    await expect(answer("unfreeze")).toHaveText(expect.stringContaining("Needs warden"), { wait: 20_000 });
     expect(await posts()).toEqual([`POST /machines/${m}/unfreezes`]);
     expect((await answers()).filter((a) => a.startsWith(`/machines/${m}/unfreezes `))).toEqual([`/machines/${m}/unfreezes 403`]);
     expect((await read(`/machines/${m}`))["frozen"]).toBe(true);

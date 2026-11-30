@@ -182,7 +182,7 @@ func (e *recoveryEnv) recoveryWrites(withAttempt, withoutAttempt string) []struc
 	}
 }
 
-// TestRecoveryWritesRefuseWithoutTheRole: a person signed in without recovery-admin is shown the 403
+// TestRecoveryWritesRefuseWithoutTheRole: a person signed in without admin is shown the 403
 // and the role on each of the nine recovery write commands, and no act is recorded (#361 criterion 3,
 // gap G14). The typed answers are given, so the refusal is the server's. The reads that the commands
 // make first are the server's, but for the two operations they read, which the injector answers: the
@@ -220,7 +220,7 @@ func TestRecoveryWritesRefuseWithoutTheRole(t *testing.T) {
 	e.f.store(e.f.humanFile(), e.f.mint("h-viewer", ""), "")
 	before := e.f.actCount()
 	for _, c := range writes {
-		e.f.want(e.ctl(c.typed, c.args...), 1, "403", "Needs one of the roles", "recovery-admin", "You are signed in as h-viewer.")
+		e.f.want(e.ctl(c.typed, c.args...), 1, "403", "Needs one of the roles [admin].", "You are signed in as h-viewer.")
 	}
 	if n := e.f.actCount(); n != before {
 		t.Errorf("%d acts recorded by refused writes", n-before)

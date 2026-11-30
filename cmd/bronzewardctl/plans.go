@@ -438,7 +438,7 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 	again := "Create a new plan: " + createLine(p.Release, p.Machine, p.Operation)
 	switch p.State {
 	case "proposed":
-		return []string{"It is not approved and nothing runs until an approver approves: bronzewardctl approve " + client.ShellWord(p.Id)}
+		return []string{"It is not approved and nothing runs until a warden approves: bronzewardctl approve " + client.ShellWord(p.Id)}
 	case "committed":
 		op := or(p.CommittedOperation, "?")
 		return []string{sf("Committed: operation %s. Follow it with: bronzewardctl operation watch ", e.ref("operation", op)) + client.ShellWord(op)}
@@ -461,7 +461,7 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		lines = append(lines, sf("Approved by %s, which cannot be read: %v", *p.Approval, err))
 	} else if e.preload(c, approvalPrincipal(&a)); a.Epoch != c.Context.LastEpoch { // the names read counts: it may show a newer epoch
 		return []string{sf("Approved by %s in epoch %s. This approval is from before the last recovery entry and authorizes nothing; "+
-			"an approver may approve again: bronzewardctl approve ", e.approvedBy(&a), a.Epoch) + client.ShellWord(p.Id), again}
+			"a warden may approve again: bronzewardctl approve ", e.approvedBy(&a), a.Epoch) + client.ShellWord(p.Id), again}
 	} else {
 		lines = append(lines, sf("Approved by %s as %s. Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
 			e.approvedBy(&a), a.Id))
@@ -542,7 +542,7 @@ func getJSON(c *client.Client, path string, v any) error {
 }
 
 // planCancel records a plan's cancellation (T22; POST /plans/{id}/cancellations, publisher for its
-// own plan, approver, recovery-admin). The reason is not protected, so it is a flag; 1 to 1024
+// own plan, warden, admin). The reason is not protected, so it is a flag; 1 to 1024
 // bytes (ReasonInput). The plan is read after the answer, which does not say what the cancellation
 // stopped: a proposed or approved plan becomes cancelled; a committed one stays committed, and its
 // operation ends only while no attempt is recorded.

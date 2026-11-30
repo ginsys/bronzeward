@@ -187,7 +187,7 @@ func (e *env) ruleCreate(args []string) (err error) {
 	var names *ruleNames
 	w := &client.Write{Method: http.MethodPost, Path: "/approval-rules", Repeat: rp, HumanOnly: true, Check: "rule list"}
 	prep := func(c *client.Client) error {
-		if err := ruleGateRead(c); err != nil {
+		if err := serverRead(c); err != nil {
 			return err
 		}
 		moves := c.EpochMoves()
@@ -215,9 +215,6 @@ func (e *env) ruleCreate(args []string) (err error) {
 			})
 		}
 		lines := append(ruleSummary(names, d), ruleSentence(names, ch, d, time.Now()))
-		if c.Revision == ruleRevision {
-			lines = append(lines, noMatchingNote)
-		}
 		if c.EpochMoves() != moves {
 			return notConfirmed{errors.New("the epoch changed while the content was read, so nothing is shown and nothing was sent; run the command again")}
 		}
@@ -662,8 +659,8 @@ func ruleSentence(n *ruleNames, ch *ruleChoices, d *ruleDraft, now time.Time) st
 		"by anyone who can make one, is approved as it is made, with no person looking at it, %s The imported configuration and the hostname "+
 		"filled from the machine's name are not part of the list, and a release that drops some of the chosen revisions, or reorders the "+
 		"machine's own fragments, still fits. No rule approves a plan that already exists, a revert, a reboot, a control plane machine's plan, "+
-		"or the plans of the apply page, \"Adopt these machines\" and bronzewardctl apply. The rule ends when it expires, when an approver "+
-		"revokes it, or when the server sees that you no longer hold approver or your access is revoked; after a recovery it approves nothing.",
+		"or the plans of the apply page, \"Adopt these machines\" and bronzewardctl apply. The rule ends when it expires, when a warden "+
+		"revokes it, or when the server sees that you no longer hold warden or your access is revoked; after a recovery it approves nothing.",
 		lasting(lasts), now.Add(lasts).UTC().Format("2 Jan 2006 15:04 UTC"), kind, machines, when)
 }
 

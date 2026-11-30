@@ -609,14 +609,14 @@ func TestOnboardMachineInAnotherCluster(t *testing.T) {
 	}
 }
 
-// TestOnboardSendsNothingForAnAuthorlessCaller: a caller who is not a person with the author role gets
+// TestOnboardSendsNothingForACallerBelowWarden: a caller who is not a person with the warden role gets
 // exit 1 that names the role, and nothing is written or dialled.
-func TestOnboardSendsNothingForAnAuthorlessCaller(t *testing.T) {
-	for _, roles := range []string{`{"kind":"human","principal":"h_OB","roles":["publisher"]}`, `{"kind":"service","principal":"svc_OB","roles":["author"]}`} {
+func TestOnboardSendsNothingForACallerBelowWarden(t *testing.T) {
+	for _, roles := range []string{`{"kind":"human","principal":"h_OB","roles":["viewer","author","publisher"]}`, `{"kind":"service","principal":"svc_OB","roles":["viewer","author","publisher"]}`} {
 		e := newOnboard(t)
 		e.api.roles = roles
 		code, out, errOut := e.run()
-		if code != 1 || !strings.Contains(out+errOut, "author") || len(e.api.writes()) != 0 || len(e.calls) != 0 {
+		if code != 1 || !strings.Contains(out+errOut, "needs a warden signed in as a person") || len(e.api.writes()) != 0 || len(e.calls) != 0 {
 			t.Errorf("roles %s: exit %d, stdout %q, stderr %q, writes %q, dials %d", roles, code, out, errOut, e.api.writes(), len(e.calls))
 		}
 	}

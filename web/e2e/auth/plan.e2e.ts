@@ -66,13 +66,13 @@ describe("the plan creation page (#357)", () => {
     const approval = `apr_${"a".repeat(26)}`;
     const bodies = {
       [`/plans/${PLAN}`]: synthetic("approved", { approval }),
-      [`/approvals/${approval}`]: { id: approval, plan: PLAN, approver: { principal: "h-approver", role: "approver" }, epoch: "ep_before", selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false },
+      [`/approvals/${approval}`]: { id: approval, plan: PLAN, approver: { principal: "h-approver", role: "warden" }, epoch: "ep_before", selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false },
       [`/plans/${PLAN}/cancellations`]: { plan: PLAN, machine, cancelledBy: "h-publisher", role: "publisher", reason: "synthetic reason", act: "cancel", epoch: "ep_synthetic", at: T0 },
     };
-    // h-all is an approver, who cancels any plan; a publisher cancels only its own, and this plan's creator is made up.
+    // h-all is a warden, who cancels any plan; a publisher cancels only its own, and this plan's creator is made up.
     expect(await fixtureSignIn("h-all", {}, { upstream: at, bodies })).toMatch(SERVER);
     await browser.url(`${FIXTURE_PAGE}/plans/${PLAN}`);
-    await expect($('[data-testid="plan-old-approval"]')).toHaveText("This approval is from before the last recovery entry and authorizes nothing. An approver may approve again.", { wait: 20_000 });
+    await expect($('[data-testid="plan-old-approval"]')).toHaveText("This approval is from before the last recovery entry and authorizes nothing. A warden may approve again.", { wait: 20_000 });
     // The approval is from an earlier epoch, so the page offers a new approval.
     await expect($('main form[aria-label="Approve plan"]')).toBeExisting();
     await expect($("main").$("p*=Cancelling after the controller commits ends the operation only while no attempt is recorded.")).toBeExisting();
@@ -107,7 +107,7 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     await expect($("main").$("label*=Transport deadline")).toBeExisting();
     await expect($("main").$("label*=Attempt limit")).toBeExisting();
     await $("main").$("button=Create plan").click();
-    await expect($('[data-testid="plan-proposed"]')).toHaveText("Plan proposed. It is not approved, and nothing runs until an approver approves.", { wait: 60_000 });
+    await expect($('[data-testid="plan-proposed"]')).toHaveText("Plan proposed. It is not approved, and nothing runs until a warden approves.", { wait: 60_000 });
     await expect($(`main a[title="${seed.machine2}"]`)).toBeExisting();
     expect((await writes()).filter((w) => w.startsWith("POST "))).toEqual(["POST /plans"]);
     await expect($("main h2")).toHaveText(expect.stringMatching(/^Plan(: .+ \(proposed\)| \S+: proposed)$/), { wait: 20_000 });

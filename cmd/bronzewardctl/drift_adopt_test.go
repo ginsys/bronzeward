@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// adoptFake serves a person with the author and publisher roles over the import fake. The second read
+// adoptFake serves a person who is a warden over the import fake. The second read
 // of the ingestion is the one drift adopt makes after the import ended; fail makes it answer 500.
 // Once the import fake has moved to its second epoch, every answer of this fake shows that epoch too.
 type adoptFake struct {
@@ -45,7 +45,7 @@ func (f *adoptFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			epoch = "ep_BWSYNTH-2"
 		}
 		w.Header().Set("Bronzeward-Epoch", epoch)
-		fmt.Fprint(w, `{"kind":"human","principal":"h_BWSYNTH","roles":["author","publisher"]}`)
+		fmt.Fprint(w, `{"kind":"human","principal":"h_BWSYNTH","roles":["viewer","author","publisher","warden"]}`)
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/ingestions/ing_BWSYNTH" {

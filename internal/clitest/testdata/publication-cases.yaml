@@ -1,7 +1,7 @@
 # Shared conformance case record (docs/spec/client-contracts.md §12) of the publication wait
 # (#348), run by publication_test.go TestPublication against a disposable bronzeward serve with an
 # OpenBao provider (the test's, through baotest), behind the in-process TLS injector. Data is
-# synthetic: fixture-issuer tokens for the human h-all, who holds author and publisher; a Talos
+# synthetic: fixture-issuer tokens for the human h-all, who holds author, publisher and warden; a Talos
 # stand-in (talostest) on loopback for the seeded machine, whose configuration and CA the test
 # generates, the CA supplied as the cluster's first key. The machine is imported into the seeded
 # draft from the stand-in before the case, and the draft read, so its ETag is kept (T11).

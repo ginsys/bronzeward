@@ -43,7 +43,7 @@
   expect:
     client: refuses after GET /server; sends no other request
     server: answers GET /server only
-    shown: '"serves API revision 1; this bronzewardctl needs revision 10 or later"; exit 1'
+    shown: '"serves API revision 1; this bronzewardctl needs revision 25 or later"; exit 1'
     absent: [token in stdout, stderr, argv]
 
 - id: COMP-02
@@ -140,7 +140,7 @@
   expect:
     client: clears the token file; tries no new sign-in; the second run sends nothing
     server: answers 403 identity-revoked
-    shown: '"contact a recovery administrator. The stored sign-in was cleared", exit 1; then "not signed in", exit 1'
+    shown: '"contact an admin. The stored sign-in was cleared", exit 1; then "not signed in", exit 1'
     absent: [token in stdout, stderr, argv]
 
 - id: AUTH-07

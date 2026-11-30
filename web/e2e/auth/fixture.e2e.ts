@@ -7,7 +7,7 @@ import { FIXTURE_API, FIXTURE_ISSUER, FIXTURE_PAGE } from "../auth.conf.ts";
 import { absent, counts, fixtureSignIn, mint, storageEmpty, where } from "./helpers.ts";
 
 const reading = () => $('[data-testid="reading"]');
-const ALL_ROLES = "viewer or author or publisher or approver or recovery-admin";
+const ALL_ROLES = "viewer or author or publisher or warden or admin";
 
 // No new sign-in follows a refusal: the provider sees no second authorization request.
 async function noLoop() {

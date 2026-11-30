@@ -1,4 +1,4 @@
-// One act of the recovery-admin on a running fixture server, made in the browser as a person (ginsys/bronzeward#365), run by
+// One act of the admin on a running fixture server, made in the browser as a person (ginsys/bronzeward#365), run by
 // fixtures/scenarios/s6 and s7 mode web through fixture.conf.ts. BW_FIXTURE_ACT picks the case; the scenario judges the state the
 // server ends in. Every printed line is `ACT <name>: ...` and holds page text, never a credential.
 // On an operation's recovery page (BW_FIXTURE_OP names the operation):
@@ -223,7 +223,7 @@ describe(`fixture act ${act}`, () => {
       this.timeout(120_000);
       const form = await driftForm("Unfreeze");
       const unfreeze = await button(form, "Unfreeze");
-      await expect(form).toHaveText(expect.stringContaining("Needs approver"), { wait: 30_000 });
+      await expect(form).toHaveText(expect.stringContaining("Needs warden"), { wait: 30_000 });
       say(`the Unfreeze form: ${await form.getText()}`);
       say(`the Unfreeze control is ${(await unfreeze.isEnabled()) ? "on" : "off"}`);
       expect(await unfreeze.isEnabled()).toBe(false);

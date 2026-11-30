@@ -223,7 +223,7 @@ describe("the apply page (#1096)", () => {
     await expect($("button=Show apply")).toBeDisabled({ wait: 20_000 });
     await expect($("main")).toHaveText(expect.stringContaining("Needs publisher"));
     await expect($("button=Apply")).toBeDisabled();
-    await expect($("main")).toHaveText(expect.stringContaining("Needs approver"));
+    await expect($("main")).toHaveText(expect.stringContaining("Needs warden"));
     // once: both buttons are disabled, so the case presses nothing and the page sends a write only from a press.
     expect(await posts()).toEqual([]);
   });

@@ -92,7 +92,7 @@ func (f *opFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, "not json")
 			return
 		}
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 	case "/operations/op_BWSYNTH":
 		w.Header().Set("Content-Type", "application/json")
 		if f.readHang != nil {
@@ -340,7 +340,7 @@ func TestOperationWatch(t *testing.T) {
 		{"ingest failed", "ingest", ingestSubject, "ingest  draft drf_BWSYNTH, ingestion ing_BWSYNTH, draft revision 3",
 			`{"title":"The ingestion was abandoned","status":409,"detail":"the staging claim passed its lease","instance":"op_BWSYNTH"}`,
 			"Failed at 2026-11-01 06:00:02 UTC (server): The ingestion was abandoned: the staging claim passed its lease (instance op_BWSYNTH).\n" +
-				"Start the import again (author)."},
+				"Start the import again (warden)."},
 	} {
 		f.mu.Lock()
 		f.body = fmt.Sprintf(opJSONNoPlan, c.kind, "failed", c.subject, "null", c.errBody)
@@ -367,7 +367,7 @@ func TestOperationWatch(t *testing.T) {
 	}
 	for _, w := range []string{"operation-state       from sending, to unresolved, cause transport-deadline\n",
 		`BWSYNTH-new           {"n":9007199254740993,"x":"\u001b[31m"}` + "\n",
-		"Still unresolved after --timeout 2s.\nUnresolved: completion and retry safety are unknown. A recovery administrator must account for attempt 1.",
+		"Still unresolved after --timeout 2s.\nUnresolved: completion and retry safety are unknown. An admin must account for attempt 1.",
 		"Follow it again with: bronzewardctl operation watch 'op_BWSYNTH'\n"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("unresolved: no %q in\n%s", w, out)

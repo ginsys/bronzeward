@@ -3,9 +3,9 @@ setup: as AUTH-02, with the injector passing every request to a disposable deplo
 action: send Enter recovery to the normal start; then, on the recovery start, make an entry as h-recovery outside the page under another key (one synthetic database backup), and send Enter recovery from the page under its own key
 exchange:
   - request: POST /api/v1/recovery/entries
-    headers: ["Authorization: Bearer <recovery-admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
+    headers: ["Authorization: Bearer <admin token>", "Idempotency-Key: <key>", "Content-Type: application/json"]
   - request: POST /api/v1/recovery/entries
-    headers: ["Authorization: Bearer <recovery-admin token>", "Idempotency-Key: <other key>", "Content-Type: application/json"]
+    headers: ["Authorization: Bearer <admin token>", "Idempotency-Key: <other key>", "Content-Type: application/json"]
 fault: none injected after the first reads; the normal start and the entry committed under another key are the setup
 expect:
   server: the first entry refused 409 conflict without epoch or request, since only a process started for recovery serves the entry; the second refused 409 conflict with the epoch of the entry already recorded and without request

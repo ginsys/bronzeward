@@ -207,7 +207,7 @@ func TestRecovery(t *testing.T) {
 	if n := actRows(); n != beforeScopeActs {
 		t.Errorf("the refused mark and release recorded %d acts, want none", n-beforeScopeActs)
 	}
-	// A token without recovery-admin: the three commands that send a recovery write show the 403
+	// A token without admin: the three commands that send a recovery write show the 403
 	// and the role they need (client-contracts.md §9.6). The y answers are given, so the
 	// refusal is the server's. The accountings read observations first; a seeded machine has none,
 	// so they stop at the client and their 403 is not run here. h-viewer is revoked above, and a
@@ -222,7 +222,7 @@ func TestRecovery(t *testing.T) {
 		{"", []string{"recovery", "exit"}},
 		{"y\n", []string{"identity", "revoke", "--iss", f.iss.URL, "--sub", "h-recovery", "--reason", "BWSYNTH left"}},
 	} {
-		f.want(ctl(c.typed, c.args...), 1, "403", "Needs one of the roles", "recovery-admin")
+		f.want(ctl(c.typed, c.args...), 1, "403", "Needs one of the roles [admin].")
 	}
 
 	// REC-01's unfreeze variants (#360): a freeze is accepted on any scope, and an unfreeze is
@@ -239,7 +239,7 @@ func TestRecovery(t *testing.T) {
 		return v
 	}
 	in.set(nil, nil)
-	f.want(ctl("", freeze...), 0, "Frozen. No new commitment or attempt for this machine until an approver unfreezes it.")
+	f.want(ctl("", freeze...), 0, "Frozen. No new commitment or attempt for this machine until a warden unfreezes it.")
 	acts := f.actCount()
 	process := []string{"Recovery mode: the server was started for recovery: it refuses plan creation, approval and unfreeze",
 		"Why: a server started for recovery refuses every request but the recovery entry until the entry is recorded. After the entry it still refuses unfreezing, plan creation and approval.",
@@ -248,7 +248,7 @@ func TestRecovery(t *testing.T) {
 	f.restart()
 	scope := []string{"Recovery mode: the scope of machine " + s.machine + " is pre-restore-unaccounted.",
 		"Why: a restore can erase the record of a request sent to this machine, and a request sent before the restore may still land. " +
-			"Until a recovery administrator accounts for the scope, unfreezing is refused.",
+			"Until an admin accounts for the scope, unfreezing is refused.",
 		"Next: recovery status names the next step of each scope."}
 	r = ctl("", unfreeze...)
 	f.want(r, 1, append([]string{"409"}, scope...)...)

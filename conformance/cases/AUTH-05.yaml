@@ -8,7 +8,7 @@ fault: none
 expect:
   server: 403 identity-revoked
   client: the in-memory tokens cleared; no new authorization request
-  shown: "Your access was revoked or is denied by this installation; contact a recovery administrator."
+  shown: "Your access was revoked or is denied by this installation; contact an admin."
   absent: [token in the harness log, retained artifacts or browser storage]
 runs:
   web:

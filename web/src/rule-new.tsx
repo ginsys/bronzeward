@@ -242,7 +242,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
       </Panel>
       <Panel title="5. What this records" label="What this records">
         {sentence === undefined ? <p>{RULE_SENTENCE_LATER}</p> : <p data-testid="rule-sentence">{sentence}</p>}
-        <p><Action label="Write rule" needs={["approver"]} submit busy={busy || reasonOff !== undefined} /></p>
+        <p><Action label="Write rule" needs={["warden"]} submit busy={busy || reasonOff !== undefined} /></p>
         {reasonOff !== undefined && !done && <p data-testid="rule-off">{reasonOff}</p>}
         <div ref={answer} tabIndex={-1} data-testid="rule-answer">
           <Result w={w} done={(data) => {

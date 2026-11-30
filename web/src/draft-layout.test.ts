@@ -45,7 +45,7 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
-const mount = (page: ReactNode, roles: Role[] = ["author", "publisher", "approver"]) =>
+const mount = (page: ReactNode, roles: Role[] = ["viewer", "author", "publisher", "warden"]) =>
   act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
 const shown = async (state: string, entries: unknown[], roles?: Role[]) => {
   served[`/drafts/${DRF}`] = draft(state, entries);

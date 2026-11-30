@@ -25,7 +25,7 @@ const op = (o: Partial<Operation> = {}): Operation => ({
 } as Operation);
 const noReads: Reads = { client: { read: () => new Promise(() => {}) }, settle: () => true, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null };
 const page = (n: ReactNode) =>
-  renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
+  renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
 const unused = { readWithEpoch: async () => { throw new Error("unused"); } } as never;
 const problem = (o: Record<string, unknown>) => ({ type: "urn:bronzeward:problem:validation-failed", title: "Validation failed", status: 422, ...o });
 

@@ -1,7 +1,7 @@
 // The first write views (ginsys/bronzeward#338) against a disposable deployment through the
 // injector: AMB-01, AMB-03, AMB-05, AMB-07, AMB-08, AMB-09, AMB-12, TLS-03's write, AUTH-07's
 // pending write and REC-01's scope variant (conformance/cases/), a second submit, the leave guards and each form sent by
-// keyboard only. Each faulted write is "Add cluster" as h-author, with a synthetic name and a
+// keyboard only. Each faulted write is "Add cluster" as h-importer (a warden), with a synthetic name and a
 // random cluster ID; machines get a synthetic node ID and a documentation-range address. The
 // injector's `steps` fault answers each send of the write in turn and lets the rest through; its
 // epoch commits a new epoch in the deployment's database, as a recovery entry does.
@@ -52,9 +52,9 @@ const watch = () =>
 const seen = () => browser.execute(() => (window as unknown as { seenWrites: string[] }).seenWrites);
 const sends = (n: number) => browser.waitUntil(async () => (await writes()).length >= n, { timeout: 30_000, timeoutMsg: `the page did not send the write ${n} times` });
 
-// Signs in as h-author on the disposable deployment and opens Add cluster from the machine list.
+// Signs in as h-importer on the disposable deployment and opens Add cluster from the machine list.
 async function open(flags: Record<string, string> = {}): Promise<string> {
-  expect(await fixtureSignIn("h-author", flags, { upstream: at })).toMatch(SERVER);
+  expect(await fixtureSignIn("h-importer", flags, { upstream: at })).toMatch(SERVER);
   // once: a precondition, not an absence the page under test keeps: it reads the log the sign-in just cleared, before this case does anything.
   // The sign-in cleared the write log, and no write of an earlier case reached it since.
   expect(await writes()).toEqual([]);

@@ -1,6 +1,6 @@
 // PAGE-01, PAGE-02 (conformance/cases/) and the machines and clusters views: the fixture page
 // against a disposable deployment through the injector, with synthetic clusters and machines
-// recorded through the API as h-author. The deployment has no Talos node, so W3's machine and
+// recorded through the API as h-importer (a warden). The deployment has no Talos node, so W3's machine and
 // observation reads with drift, releases and observations are synthetic bodies the injector
 // serves in place of the server's, typed by the generated API types.
 import { randomBytes } from "node:crypto";
@@ -25,7 +25,7 @@ async function disposable(q = "start=normal"): Promise<string> {
 }
 
 let keys = 0;
-async function write(at: string, path: string, body: object, human = "h-author"): Promise<{ id: string }> {
+async function write(at: string, path: string, body: object, human = "h-importer"): Promise<{ id: string }> {
   const res = await fetch(`${at}/api/v1${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${mint(human)}`, "Content-Type": "application/json", "Idempotency-Key": `inventory-${Date.now()}-${keys++}` },
@@ -131,9 +131,9 @@ describe("the machines", () => {
     expect(await where()).toBe(`${FIXTURE_PAGE}/clusters/${cl.id}`);
   });
 
-  // inventory.md, the first web steps list, step 3: a person with the `author` role also sees the cluster's Talos access line.
+  // inventory.md, the first web steps list, step 3: a person with the `warden` role also sees the cluster's Talos access line.
   // What the line says is the secret store's answer, which this deployment's store may refuse (the injector never replaces a
-  // refusal): the case reads that the line is there for an author, and that it is not for a viewer on the same page.
+  // refusal): the case reads that the line is there for a warden, and that it is not for an author on the same page.
   async function clusterPage(human: string) {
     const at = await disposable();
     const cl = await cluster(at, "lab-a");
@@ -144,24 +144,24 @@ describe("the machines", () => {
     await expect($("main").$("h3=Machines")).toBeDisplayed({ wait: 20_000 });
   }
 
-  it("a cluster's page shows an author the Talos access line [step inventory-1.3]", async () => {
-    await clusterPage("h-author");
+  it("a cluster's page shows a warden the Talos access line [step inventory-1.3]", async () => {
+    await clusterPage("h-importer");
     // Each sentence the line can say (web/src/talosaccess.tsx) names the key; the one for a read still under way does not.
     await expect($('[data-testid="talos-access"]')).toHaveText(expect.stringMatching(/Talos access key (held|not supplied|was deleted)|Cannot tell whether the Talos access key/), { wait: 20_000 });
   });
 
-  it("a cluster's page shows a viewer no Talos access line [step inventory-1.3]", async () => {
-    await clusterPage("h-viewer");
-    // The page is loaded (its Machines heading was awaited) and the author's case above shows the line on the same page.
-    await absent(() => $('[data-testid="talos-access"]').isExisting(), "the Talos access line for a viewer");
+  it("a cluster's page shows an author no Talos access line [step inventory-1.3]", async () => {
+    await clusterPage("h-author");
+    // The page is loaded (its Machines heading was awaited) and the warden's case above shows the line on the same page.
+    await absent(() => $('[data-testid="talos-access"]').isExisting(), "the Talos access line for an author");
   });
 
-  // inventory.md, the second web steps list, step 1: the button is off for a person without `author`, with the reason.
+  // inventory.md, the second web steps list, step 1: the button is off for a person without `warden`, with the reason.
   it("Add machine is off for a viewer, with its reason [step inventory-2.1]", async () => {
     const at = await disposable();
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
     await expect($("main").$("button=Add machine")).toBeDisabled({ wait: 20_000 });
-    await expect($("main")).toHaveText(expect.stringContaining("Needs author"));
+    await expect($("main")).toHaveText(expect.stringContaining("Needs warden"));
   });
 
   it("a delayed answer after a filter change is not rendered", async () => {
@@ -337,7 +337,7 @@ describe("the machine detail (W3)", () => {
     // once: `said` is the snapshot asserted equal to the expected sentences above; the release-not-applied-yet sentence is not stated while the drift is open (§2.4).
     expect(said.join(" ")).not.toContain("Release not applied yet");
     expect(await texts('[data-testid="observations"] tbody tr td:last-child')).toEqual(["configDigest (node unreachable)", "nothing", "nothing"]);
-    // The principal is the identity Bronzeward recorded for h-author, named by GET /principals (G23).
+    // The principal is the identity Bronzeward recorded for h-importer, named by GET /principals (G23).
     await expect($('[data-testid="timeline"]')).toHaveText(expect.stringMatching(/freeze (you|an operator with no name on record, subject h-\S+ at \S+) author "synthetic incident"/), { wait: 20_000 });
     await absent(async () => /healthy|converged/i.test(await $("main").getText()), "a health or convergence word while the drift is open");
   });
@@ -601,7 +601,7 @@ function synthetic(cl: string, machine: string) {
   };
   const op: S["OperationBody"] = {
     id: sid("op", "w"), kind: "apply-config", state: "unresolved", epoch: "ep_synthetic", lastEvent: 4, subject: { plan: plan.id, machine },
-    createdBy: { principal: author, role: "approver" }, createdAt: T0, result: null, error: null,
+    createdBy: { principal: author, role: "warden" }, createdAt: T0, result: null, error: null,
     attempts: [{
       id: sid("att", "t"), number: 1, controller: "ctl-b", generation: 3, route: "192.0.2.1:50000", observation: sid("obs", "o"), transportDeadline: "2026-10-26T08:32:00Z",
       verificationDeadline: "2026-10-26T08:41:00Z", at: "2026-10-26T08:31:00Z", revision: 8, classification: null, response: null, accounting: null,

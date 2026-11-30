@@ -34,8 +34,8 @@ func newRecoveryJourneyEnv(t *testing.T) (*recoveryEnv, *standIn) {
 	return e, st
 }
 
-// TestRecoveryJourney runs journey task T11 (operator-experience.md §13) as a script: a recovery
-// administrator accounts a pre-restore-unaccounted scope, marks it and releases it, with the
+// TestRecoveryJourney runs journey task T11 (operator-experience.md §13) as a script: an
+// admin accounts a pre-restore-unaccounted scope, marks it and releases it, with the
 // evidence stated as facts. The output is kept in testdata/journeys/t11.txt. The probe is "Is
 // release an approval?", and no line of the output may say it is.
 func TestRecoveryJourney(t *testing.T) {

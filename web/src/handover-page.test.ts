@@ -35,7 +35,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
   });
   const mount = () =>
     act(async () =>
-      root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: noReads }, h(Handover, { draft: "drf_1", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} }))))),
+      root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: noReads }, h(Handover, { draft: "drf_1", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} }))))),
     );
   const press = () => act(async () => void box.querySelector("button")!.click());
 
@@ -66,7 +66,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
     const writes = new Writes(() => "p");
     const submit = vi.spyOn(writes, "submit");
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: "drf_1", machines: ["mch_a"], etag: () => (generation++, '"1"'), seeChange: () => undefined, written: () => {} }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: "drf_1", machines: ["mch_a"], etag: () => (generation++, '"1"'), seeChange: () => undefined, written: () => {} }))))),
     );
     await press();
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
@@ -114,7 +114,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
     const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     const click = (label: string) => act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(DraftItem, { id: DRF }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(DraftItem, { id: DRF }))))),
     );
     await settled();
     expect(keptETag(DRF, "e0")).toBe('"1"');
@@ -164,7 +164,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
     const writes = new Writes(() => "p", async () => {});
     writes.client = new Client({ token: () => "SYNTH-token", fetch: fetchMock as unknown as typeof fetch });
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: "drf_1", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: "drf_1", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} }))))),
     );
     const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     await press();
@@ -207,7 +207,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
       return w.outcome;
     });
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author", "publisher", "approver"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: DRF, machines: ["mch_a"], etag: () => keptETag(DRF, "e0") ?? '"1"', seeChange: () => undefined, written: () => {} }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(Handover, { draft: DRF, machines: ["mch_a"], etag: () => keptETag(DRF, "e0") ?? '"1"', seeChange: () => undefined, written: () => {} }))))),
     );
     await press();
     await act(async () => void (await new Promise((r) => setTimeout(r, 40))));

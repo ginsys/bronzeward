@@ -28,7 +28,7 @@ const (
 // plan create, each with the role it needs.
 var (
 	adoptStepNames = [3]string{"import", "publish", "plan"}
-	adoptStepRoles = [3]string{"author", "publisher", "publisher"}
+	adoptStepRoles = [3]string{"warden", "publisher", "publisher"}
 )
 
 // compositeStep is a step of the object. The members and their order are the contract's: answer is the

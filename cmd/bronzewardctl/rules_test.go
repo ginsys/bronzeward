@@ -137,7 +137,7 @@ func ruleBody(id, state, end, machines string) string {
 	}
 	return fmt.Sprintf(`{"id":%q,"cluster":"cl_lab","operation":"apply-config","content":["prv_base","frv_ntp","frv_labels"],`+
 		`"allWorkers":%s,"machines":%s,"expiresAt":"2026-12-07T00:12:00Z","reason":"NTP and labels, this week","author":%q,`+
-		`"role":"approver","epoch":"ep_BWSYNTH-2","at":"2026-11-30T00:12:00Z","act":"act_w","state":%q,"end":%s}`,
+		`"role":"warden","epoch":"ep_BWSYNTH-2","at":"2026-11-30T00:12:00Z","act":"act_w","state":%q,"end":%s}`,
 		id, all, machines, rulePrn, state, end)
 }
 
@@ -154,7 +154,7 @@ func (f *ruleFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path == "/server" {
 		rev := f.revision
 		if rev == 0 {
-			rev = 24
+			rev = 25
 		}
 		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, rev)
 		return
@@ -321,7 +321,7 @@ const applyRest = "), a plan to apply without a reboot made for worker-1 or work
 	"configuration and the hostname filled from the machine's name are not part of the list, and a release that drops some of the chosen " +
 	"revisions, or reorders the machine's own fragments, still fits. No rule approves a plan that already exists, a revert, a reboot, a control " +
 	"plane machine's plan, or the plans of the apply page, \"Adopt these machines\" and bronzewardctl apply. The rule ends when it expires, when " +
-	"an approver revokes it, or when the server sees that you no longer hold approver or your access is revoked; after a recovery it approves nothing.\n"
+	"a warden revokes it, or when the server sees that you no longer hold warden or your access is revoked; after a recovery it approves nothing.\n"
 
 // TestRuleCreate: --composed-by takes what the newest release composes for the machines, pins included
 // and matched as the server matches (name, own or adopted, layer); the summary and the confirmation go to
@@ -561,49 +561,24 @@ func TestRuleCreateEpochMoved(t *testing.T) {
 	holds(t, "standard error", errOut, "the epoch changed", "nothing was sent")
 }
 
-// TestRuleGate: the rule verbs refuse a server below revision 23 before any request of their own, with
-// both revisions named; at 23, where no rule approves a plan yet, each says so.
+// TestRuleGate: the rule verbs refuse a server below the client's minimum before any request of
+// their own, with both revisions named.
 func TestRuleGate(t *testing.T) {
 	verbs := [][]string{{"rule", "list"}, {"rule", "show", "rul_x"}, createArgs("--composed-by", "all"), {"rule", "revoke", "rul_x", "--reason", "r"}}
 	for _, args := range verbs {
 		f := newRuleFake()
-		f.revision = 22
+		f.revision = 24
 		f.start(t)
 		code, out, errOut := ruleRun(t, "y\n", args...)
 		if code != 1 || out != "" {
 			t.Errorf("%v: exit %d, stdout %q", args, code, out)
 		}
-		holds(t, args[1], errOut, "serves API revision 22", "needs revision 23 or later")
+		holds(t, args[1], errOut, "serves API revision 24", "needs revision 25 or later")
 		for _, q := range f.requests() {
 			if q != "GET /server" && q != "GET /identity" {
-				t.Errorf("%v below the gate sent %s", args, q)
+				t.Errorf("%v below the minimum sent %s", args, q)
 			}
 		}
-	}
-	const note = "No rule approves a plan yet on this server (API revision 23)."
-	f := newRuleFake()
-	f.revision = 23
-	f.answers["/approval-rules"] = `{"items":[` + ruleBody("rul_a", "active", "null", "null") + `]}`
-	f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
-	f.start(t)
-	_, out, errOut := ruleRun(t, "", "rule", "list")
-	holds(t, "list", out, note)
-	_, out, _ = ruleRun(t, "", "rule", "show", "rul_a")
-	holds(t, "show", out, note)
-	_, out, errOut = ruleRun(t, "", "rule", "list", "-o", "json")
-	if strings.Contains(out, note) {
-		t.Errorf("the note is in the JSON: %s", out)
-	}
-	holds(t, "list -o json", errOut, note)
-	_, _, errOut = ruleRun(t, "n\n", createArgs("--composed-by", "all")...)
-	if at, asked := strings.Index(errOut, note), strings.Index(errOut, "[y/N]"); at < 0 || asked < at {
-		t.Errorf("create does not say it before its question:\n%s", errOut)
-	}
-	g := newRuleFake()
-	g.answers["/approval-rules"] = `{"items":[]}`
-	g.start(t)
-	if _, out, errOut := ruleRun(t, "", "rule", "list"); strings.Contains(out+errOut, note) {
-		t.Errorf("revision 24 says %q", note)
 	}
 }
 
@@ -685,7 +660,7 @@ func TestRuleList(t *testing.T) {
 	rules := []string{
 		ruleBody("rul_active", "active", "null", `["mch_1","mch_2"]`),
 		ruleBody("rul_expired", "expired", "null", "null"),
-		ruleBody("rul_revoked", "revoked", end("revocation", rulePrn2, "approver", "no longer wanted"), "null"),
+		ruleBody("rul_revoked", "revoked", end("revocation", rulePrn2, "warden", "no longer wanted"), "null"),
 		ruleBody("rul_lost", "revoked", end("author-role-lost", "", "", ""), "null"),
 		ruleBody("rul_denied", "revoked", "null", "null"),
 		ruleBody("rul_epoch", "earlier-epoch", "null", "null"),
@@ -705,7 +680,7 @@ func TestRuleList(t *testing.T) {
 		{"Active", "Apply without a reboot", "worker-1, worker-2", "worker-base, ntp, labels", "Ben Okafor", "2026-12-07 00:12 UTC", "none", "lab-a", "rul_active"},
 		{"Expired", "every worker", "expired 2026-12-07 00:12 UTC", "rul_expired"},
 		{"Revoked", "by Anna Example, 2026-11-29 10:00 UTC: no longer wanted", "rul_revoked"},
-		{"Revoked", "its author no longer holds approver, 2026-11-29 10:00 UTC", "rul_lost"},
+		{"Revoked", "its author no longer holds warden, 2026-11-29 10:00 UTC", "rul_lost"},
 		{"Revoked", "its author's access was revoked or is denied", "rul_denied"},
 		{"Earlier epoch", "written before the recovery; write a new rule", "rul_epoch"},
 		{"paused", "mch_gone (name not read: ", "superseded, 2026-11-29 10:00 UTC", "rul_odd"},
@@ -745,7 +720,7 @@ func TestRuleShow(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	holds(t, "show", out, "Rule rul_a", "State", "Active", "Cluster", "lab-a", "Plan kind", "Apply without a reboot", "Machines", "worker-1, worker-2",
-		"Expires", "2026-12-07 00:12 UTC", "Reason", "NTP and labels, this week", "Author", "Ben Okafor (approver)", "Written", "2026-11-30 00:12 UTC",
+		"Expires", "2026-12-07 00:12 UTC", "Reason", "NTP and labels, this week", "Author", "Ben Okafor (warden)", "Written", "2026-11-30 00:12 UTC",
 		"Epoch", "ep_BWSYNTH-2", "End", "none", "Approved content", "worker-base", "shared", "2026-11-20 09:12 UTC by Anna Example",
 		"frv_labels (name not read: ", "Identifiers", "cl_lab", "mch_1 (worker-1)", "prv_base", rulePrn, "act_w")
 	if strings.Contains(out, "{") {
@@ -769,14 +744,14 @@ const revokeSentence = "This records the rule's end, by you. The rule approves n
 	"committed can no longer run. A committed operation is not stopped, and a plan a person approved after a recovery is not affected."
 
 func TestRuleRevoke(t *testing.T) {
-	revoked := `{"rule":"rul_a","revokedBy":"` + rulePrn2 + `","role":"approver","reason":"done","act":"act_r","epoch":"ep_BWSYNTH-2","at":"2026-11-30T01:00:00Z"}`
+	revoked := `{"rule":"rul_a","revokedBy":"` + rulePrn2 + `","role":"warden","reason":"done","act":"act_r","epoch":"ep_BWSYNTH-2","at":"2026-11-30T01:00:00Z"}`
 	for _, state := range []string{"active", "expired", "earlier-epoch", "revoked"} {
 		f := newRuleFake()
 		// Revoke is offered while no end is recorded, whatever the state.
 		f.answers["/approval-rules/rul_a"], f.post = ruleBody("rul_a", state, "null", "null"), revoked
 		f.start(t)
 		code, out, errOut := ruleRun(t, "y\n", "rule", "revoke", "rul_a", "--reason", "done")
-		if code != 0 || out != "Revocation of rule rul_a recorded by Anna Example (approver), act act_r.\n" {
+		if code != 0 || out != "Revocation of rule rul_a recorded by Anna Example (warden), act act_r.\n" {
 			t.Errorf("%s: exit %d, stdout %q: %s", state, code, out, errOut)
 		}
 		holds(t, state, errOut, "Rule rul_a", "NTP and labels, this week", revokeSentence+"\n", "Revoke it? [y/N]: ")
@@ -799,7 +774,7 @@ func TestRuleRevoke(t *testing.T) {
 	if code != 1 || out != "" || len(f.took()) != 0 || strings.Contains(errOut, "Revoke it?") {
 		t.Errorf("ended: exit %d, stdout %q, posts %v: %s", code, out, f.took(), errOut)
 	}
-	holds(t, "ended", errOut, "its author no longer holds approver", "This rule already has an end. Nothing changed.")
+	holds(t, "ended", errOut, "its author no longer holds warden", "This rule already has an end. Nothing changed.")
 	for _, c := range []struct {
 		args []string
 		want string
@@ -842,7 +817,7 @@ func TestRulePeople(t *testing.T) {
 			want []string
 		}{
 			{createArgs("--composed-by", "all"), []string{"published 2026-11-29 14:02 UTC by Ben Okafor:\n"}},
-			{revoke, []string{"Ben Okafor (approver)", "2026-11-20 09:12 UTC by Anna Example"}},
+			{revoke, []string{"Ben Okafor (warden)", "2026-11-20 09:12 UTC by Anna Example"}},
 		} {
 			f := newRuleFake()
 			f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
@@ -881,7 +856,7 @@ func TestRuleRefusals(t *testing.T) {
 		revoke     bool
 		want       []string
 	}{
-		{"role", problem(403, "forbidden", `,"roles":["approver"]`), false, []string{"Needs one of the roles [approver]."}},
+		{"role", problem(403, "forbidden", `,"roles":["warden","admin"]`), false, []string{"Needs one of the roles [warden admin]."}},
 		{"human", problem(403, "forbidden", `,"humanOnly":true`), true, []string{"This needs a person signed in, not an automation token."}},
 		{"recovery", problem(409, "recovery-mode-active", ""), false,
 			[]string{"This server was started for recovery: no rule can be written until it is restarted normally."}},

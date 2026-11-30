@@ -280,12 +280,12 @@ func refServer(t *testing.T, edit func(map[string]string)) func() []string {
 			`"ownerGeneration":1,"expiresAt":"2026-11-19T11:00:00Z"}`
 		a["GET /api/v1/ingestions/ing_a"] = ing
 		a["GET /api/v1/ingestions"] = titleItems(ing)
-		a["GET /api/v1/approvals/apr_a"] = `{"id":"apr_a","plan":"pln_BWSYNTH","machine":"mch_a","approver":{"principal":"h-approver","role":"approver"},` +
+		a["GET /api/v1/approvals/apr_a"] = `{"id":"apr_a","plan":"pln_BWSYNTH","machine":"mch_a","approver":{"principal":"h-approver","role":"warden"},` +
 			`"selfApproval":{"reasons":[]},"unseenOverwrite":false,"epoch":"ep_BWSYNTH-1","at":"2026-11-19T10:00:00Z"}`
 		act := func(id string, subjects ...string) string {
 			s, _ := json.Marshal(subjects)
 			return `{"id":"` + id + `","at":"2026-11-19T10:00:00Z","epoch":"ep_BWSYNTH-1","action":"plan.create","principal":"h-a","principalKind":"human",` +
-				`"role":"approver","via":"cli","subjects":` + string(s) + `}`
+				`"role":"warden","via":"cli","subjects":` + string(s) + `}`
 		}
 		a["GET /api/v1/acts"] = titleItems(act("act_1", "pln_BWSYNTH", "rel_BWSYNTH", "drf_a"), act("act_2", "rel_BWSYNTH", "mch_a", "op_pub", "ing_a", "prf_x"))
 		if edit != nil {

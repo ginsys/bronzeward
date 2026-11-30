@@ -173,7 +173,7 @@ describe("the recovery entry (#364)", () => {
     expect((await writes()).filter(([, route]) => route === "/recovery/exits")).toHaveLength(1);
   });
 
-  it("the exit and the revocation stay off for a role without recovery-admin, and the page says why", async () => {
+  it("the exit and the revocation stay off for a role without admin, and the page says why", async () => {
     const at = await open("recovery");
     const when = stamp();
     const made = await fetch(`${at}/api/v1/recovery/entries`, {
@@ -192,7 +192,7 @@ describe("the recovery entry (#364)", () => {
     for (const [form, label] of [[exit, "Exit recovery"], [revoke, "Revoke identity"]] as const) {
       // once: disabled by role in the same `Action` element as its reason (web/src/shell.tsx:53-62), so it cannot pass early.
       expect(await form.$(`button=${label}`).isEnabled()).toBe(false);
-      expect(await form.getText()).toContain("Needs recovery-admin");
+      expect(await form.getText()).toContain("Needs admin");
     }
     // once: no step has clicked or submitted yet, and the page sends a write only from a submit.
     // Nothing was sent by the page.

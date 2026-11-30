@@ -86,7 +86,7 @@ func operationState(operation string) func(*client.Client) (string, error) {
 	}
 }
 
-// recoveryTakeover is T34's takeover (POST /operations/{id}/takeovers, recovery-admin, human only).
+// recoveryTakeover is T34's takeover (POST /operations/{id}/takeovers, admin, human only).
 func (e *env) recoveryTakeover(args []string) error {
 	var reason string
 	var rf repeatFlags
@@ -158,7 +158,7 @@ func (e *env) recoveryTakeover(args []string) error {
 	return operationNext(err, operation)
 }
 
-// recoveryResolve is T34's resolution (POST /operations/{id}/resolutions, recovery-admin, human
+// recoveryResolve is T34's resolution (POST /operations/{id}/resolutions, admin, human
 // only). The only resolution an operator records is cancelled, and only for an unresolved
 // operation that recorded no attempt.
 func (e *env) recoveryResolve(args []string) error {

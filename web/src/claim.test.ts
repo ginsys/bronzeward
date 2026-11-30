@@ -20,7 +20,7 @@ const ing = (o: Partial<Ingestion> = {}): Ingestion => ({
 });
 const noReads: Reads = { client: { read: () => new Promise(() => {}) }, settle: () => true, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null };
 const page = (n: ReactNode) =>
-  renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
+  renderToStaticMarkup(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: noReads }, n))));
 
 describe("what the claim offers (W5, compilation §3.6, journeys §8)", () => {
   test("a paused claim offers the review, continue and abandon, and no takeover", () => {

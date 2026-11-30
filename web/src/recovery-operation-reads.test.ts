@@ -40,7 +40,7 @@ const reads = (again: number): Reads => ({
   settle, undropped: () => () => true, view: "v", again, regained: 0, go: () => {}, failure: () => "FAILED",
 });
 const page = (again: number) =>
-  h(ReadsProvider, { value: reads(again) }, h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["recovery-admin"], offline: false } }, h(RecoveryOperation, { id: OP }))));
+  h(ReadsProvider, { value: reads(again) }, h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden", "admin"], offline: false } }, h(RecoveryOperation, { id: OP }))));
 const render = (again: number) => act(async () => root.render(page(again)));
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))));
 

@@ -1,5 +1,5 @@
 id: AMB-01
-setup: a disposable deployment; the fixture page signed in as h-author; Add cluster filled with a synthetic name and a random cluster ID
+setup: a disposable deployment; the fixture page signed in as h-importer; Add cluster filled with a synthetic name and a random cluster ID
 action: send Add cluster
 exchange:
   - request: POST /api/v1/clusters

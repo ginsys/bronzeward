@@ -67,7 +67,7 @@ describe("W11 state catalogue: every text a status message", () => {
     const forbidden = (extra: Record<string, unknown>) => ({ type: "urn:bronzeward:problem:forbidden", title: "Forbidden", status: 403, instance: "req-2", ...extra });
     const NOT_ALLOWED = "Not saved. Your account is not allowed to do this. Ask someone who has the right role.";
     expect(status(h(Refused, { problem: forbidden({ roles: ["author"] }), status: 403, verb: "saved" }))).toBe(`${NOT_ALLOWED} Needs author.`);
-    expect(status(h(Refused, { problem: forbidden({ humanOnly: true, roles: ["approver"] }), status: 403, verb: "saved" }))).toBe(`${NOT_ALLOWED} ${HUMAN_ONLY}`);
+    expect(status(h(Refused, { problem: forbidden({ humanOnly: true, roles: ["warden"] }), status: 403, verb: "saved" }))).toBe(`${NOT_ALLOWED} ${HUMAN_ONLY}`);
     // The plan cancellation's creator check says it in its detail, and the caller holds the route's roles.
     expect(status(h(Refused, { problem: forbidden({ plan: "pln_1", roles: ["publisher"], detail: "only the creator" }), status: 403, verb: "saved" }))).toBe("Not saved. You may not do this to this plan. The server's explanation follows. The server says: only the creator.");
   });
@@ -154,14 +154,14 @@ describe("the shell", () => {
 
   test("an action the roles do not allow is disabled with its reason, and offline every action is", () => {
     expect(action(["author"])).toMatch(/<button type="button">Create draft<\/button>/);
-    expect(action(["viewer", "publisher"])).toMatch(/<button type="button" disabled="" aria-describedby="(.+?)">Create draft<\/button><span id="\1"> Needs author<\/span>/);
+    expect(action(["viewer"])).toMatch(/<button type="button" disabled="" aria-describedby="(.+?)">Create draft<\/button><span id="\1"> Needs author<\/span>/);
     expect(action(["author"], true)).toMatch(/disabled="".*<span id=".+?"> Offline<\/span>/);
   });
 
   test("a read refused 403 names what the route accepts, from the server's answer", () => {
     const forbidden = (extra: Record<string, unknown>) => ({ kind: "refused" as const, status: 403, problem: { type: "urn:bronzeward:problem:forbidden", title: "Forbidden", status: 403, ...extra } });
     expect(status(h(Failure, { res: forbidden({ roles: ["author", "publisher"] }), sub: "h-viewer" }))).toBe("Needs author or publisher; you are signed in as h-viewer");
-    expect(status(h(Failure, { res: forbidden({ humanOnly: true, roles: ["approver"] }), sub: "svc" }))).toBe(HUMAN_ONLY);
+    expect(status(h(Failure, { res: forbidden({ humanOnly: true, roles: ["warden"] }), sub: "svc" }))).toBe(HUMAN_ONLY);
     expect(status(h(Failure, { res: forbidden({ plan: "pln_1", detail: "only the plan's creator may cancel it" }), sub: "h-publisher" }))).toBe("only the plan's creator may cancel it; you are signed in as h-publisher");
     // Each of the three 403 lines is a refusal, so it is announced as an alert (ginsys/bronzeward#815).
     for (const extra of [{ roles: ["author"] }, { humanOnly: true }, { plan: "pln_1", detail: "only the creator" }]) {
@@ -232,17 +232,18 @@ describe("the shell", () => {
     expect(incompatible(1)).toBe(`This server serves API revision 1; this client needs API revision ${MIN_API_REVISION} or later.`);
   });
 
-  test("ginsys/bronzeward#1080: the client's minimum is revision 24, the highest revision of a route or request field it uses", () => {
+  test("ginsys/bronzeward#1080: the client's minimum is revision 25, the highest revision of a route, request field or role name it uses", () => {
     // The numbers are written out: a case that reads the constant passes at any value. What the client uses, and the
     // revision each is served from: position 6 (machine and release review pages), base document 7 (imported-configuration
-    // page), discoveries 11 (Connect page), Talos access 12 (cluster page), skipStandingRules 24 (apply page).
-    expect(MIN_API_REVISION).toBe(24);
+    // page), discoveries 11 (Connect page), Talos access 12 (cluster page), skipStandingRules 24 (apply page), the role
+    // ladder's names and effective roles 25 (every gated control).
+    expect(MIN_API_REVISION).toBe(25);
     const loading = { kind: "loading" } as const;
     const served = (apiRevision: number) => ({ kind: "ok", data: { version: "v", apiRevision } }) as unknown as Parameters<typeof keepsPage>[1];
-    // keepsPage keeps a page only for a server the client accepts: one at 23 is refused, one at 24 is not.
-    expect(keepsPage(true, served(23), loading)).toBe(false);
-    expect(keepsPage(true, served(24), loading)).toBe(true);
-    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 24 or later.");
+    // keepsPage keeps a page only for a server the client accepts: one at 24 is refused, one at 25 is not.
+    expect(keepsPage(true, served(24), loading)).toBe(false);
+    expect(keepsPage(true, served(25), loading)).toBe(true);
+    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 25 or later.");
   });
 
   test("ginsys/bronzeward#517 H10: a page holding unsaved text stays shown while a new epoch's server and identity are read", () => {

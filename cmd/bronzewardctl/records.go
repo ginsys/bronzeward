@@ -577,14 +577,14 @@ func (e *env) operationCmd(args []string) error {
 
 // unresolvedGuidance says what releases an unresolved operation (execution-recovery.md §4). With
 // no attempt, the server retries it, the controller cancels it when its approval can no longer be
-// used, or a recovery administrator resolves it as cancelled. Otherwise every recorded attempt
+// used, or an admin resolves it as cancelled. Otherwise every recorded attempt
 // must be accounted for, and the server refuses a second accounting of one; once all are, the
 // server retries or settles it from a new observation.
 func unresolvedGuidance(attempts *[]apitypes.AttemptBody) string {
 	const hold = " No conflicting work on this machine proceeds until then."
 	if attempts == nil || len(*attempts) == 0 {
 		return "Unresolved: no attempt was recorded. The server retries it once an observation shows that is safe, " +
-			"the controller cancels it when its approval can no longer be used, or a recovery administrator resolves it as cancelled." + hold
+			"the controller cancels it when its approval can no longer be used, or an admin resolves it as cancelled." + hold
 	}
 	var open []string
 	for _, a := range *attempts {
@@ -599,7 +599,7 @@ func unresolvedGuidance(attempts *[]apitypes.AttemptBody) string {
 	if len(open) > 1 {
 		noun = "attempts"
 	}
-	return "Unresolved: completion and retry safety are unknown. A recovery administrator must account for " +
+	return "Unresolved: completion and retry safety are unknown. An admin must account for " +
 		noun + " " + strings.Join(open, ", ") + "." + hold
 }
 

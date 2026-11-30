@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fixtures/scenarios/s5 cli mode (#360, #778): the two checks that read bronzewardctl's kept output decide on
 # its text alone. cli_unseen wants the unseen-overwrite warning as one whole line, and unfreeze_refused_cli
-# wants exit status 1 and the approver-role refusal. The real functions are cut out of the scenario and run
+# wants exit status 1 and the refusal naming the warden and admin roles. The real functions are cut out of the scenario and run
 # through common.sh's own ctl and cli_kept against a stub bronzewardctl that prints a chosen text and exits
 # with a chosen status. No fixture, no Docker, no server: the database answer is a variable.
 #
@@ -60,7 +60,7 @@ keep_secret() { :; }
 sql() { printf '%s' "$SQL_ANSWER"; }
 
 warning='It overwrites the drifted configuration, which no reviewer has seen: this approval records that you approve overwriting it.'
-role='Needs one of the roles [approver].'
+role='Needs one of the roles [warden admin].'
 read -r -a words <<<"$warning"
 read -r -a role_words <<<"$role"
 export STUB_TEXT STUB_RC SQL_ANSWER
@@ -153,7 +153,7 @@ unseen_cases() {
 refusal_cases() {
   local -a alt
   local i w core punct
-  run pass "unfreeze_refused_cli accepts exit 1 with the approver-role refusal and a frozen scope" \
+  run pass "unfreeze_refused_cli accepts exit 1 with the warden-role refusal and a frozen scope" \
     "$role" 1 t unfreeze_refused_cli h-viewer
   run pass "unfreeze_refused_cli accepts the refusal as the CLI prints it, with the signed-in suffix on its line" \
     "$role You are signed in as h-viewer." 1 t unfreeze_refused_cli h-viewer
@@ -163,7 +163,7 @@ refusal_cases() {
     "$role" 0 t unfreeze_refused_cli h-viewer
   run fail "unfreeze_refused_cli refuses a refusal that names another role" \
     "Needs one of the roles [publisher]." 1 t unfreeze_refused_cli h-viewer
-  run fail "unfreeze_refused_cli refuses a refusal that names no approver role" \
+  run fail "unfreeze_refused_cli refuses a refusal that names no warden role" \
     "Refused." 1 t unfreeze_refused_cli h-viewer
   run fail "unfreeze_refused_cli refuses a scope that is no longer frozen" \
     "$role" 1 f unfreeze_refused_cli h-viewer
@@ -179,16 +179,26 @@ refusal_cases() {
     run fail "unfreeze_refused_cli refuses the refusal with the word '$core' deleted" \
       "${alt[*]}" 1 t unfreeze_refused_cli h-viewer
   done
-  run fail "unfreeze_refused_cli refuses the refusal with 'approver' deleted from its brackets" \
+  # The two names inside the brackets share their words with the brackets, which the loop above
+  # replaces and deletes whole, so each name is also changed on its own here.
+  run fail "unfreeze_refused_cli refuses the refusal with both roles deleted from its brackets" \
     "Needs one of the roles []." 1 t unfreeze_refused_cli h-viewer
+  run fail "unfreeze_refused_cli refuses the refusal with 'warden' deleted from its brackets" \
+    "Needs one of the roles [admin]." 1 t unfreeze_refused_cli h-viewer
+  run fail "unfreeze_refused_cli refuses the refusal with 'admin' deleted from its brackets" \
+    "Needs one of the roles [warden ]." 1 t unfreeze_refused_cli h-viewer
+  run fail "unfreeze_refused_cli refuses the refusal with another role in place of 'warden'" \
+    "Needs one of the roles [publisher admin]." 1 t unfreeze_refused_cli h-viewer
+  run fail "unfreeze_refused_cli refuses the refusal with another role in place of 'admin'" \
+    "Needs one of the roles [warden publisher]." 1 t unfreeze_refused_cli h-viewer
   run fail "unfreeze_refused_cli refuses the refusal without its final period" \
-    "Needs one of the roles [approver]" 1 t unfreeze_refused_cli h-viewer
+    "Needs one of the roles [warden admin]" 1 t unfreeze_refused_cli h-viewer
   run fail "unfreeze_refused_cli refuses the refusal with its final period replaced by '!'" \
-    "Needs one of the roles [approver]!" 1 t unfreeze_refused_cli h-viewer
+    "Needs one of the roles [warden admin]!" 1 t unfreeze_refused_cli h-viewer
   run fail "unfreeze_refused_cli refuses the refusal without its opening bracket" \
-    "Needs one of the roles approver]." 1 t unfreeze_refused_cli h-viewer
+    "Needs one of the roles warden admin]." 1 t unfreeze_refused_cli h-viewer
   run fail "unfreeze_refused_cli refuses the refusal without its closing bracket" \
-    "Needs one of the roles [approver." 1 t unfreeze_refused_cli h-viewer
+    "Needs one of the roles [warden admin." 1 t unfreeze_refused_cli h-viewer
   for ((i = 1; i < ${#role_words[@]}; i++)); do
     alt=("${role_words[@]:0:i}" except "${role_words[@]:i}")
     run fail "unfreeze_refused_cli refuses the refusal with 'except' inserted before '${role_words[$i]}'" \

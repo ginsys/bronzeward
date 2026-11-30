@@ -54,12 +54,12 @@ describe("the reasons a control is off", () => {
 
 describe("the answers print the state and role they record only when they are safe", () => {
   test("safe words are shown as they are", () => {
-    expect(html(takenOver(takeover("unresolved", "recovery-admin")))).toContain("state unresolved");
-    expect(html(takenOver(takeover("unresolved", "recovery-admin")))).toContain("(recovery-admin)");
-    expect(html(resolved(resolution("cancelled", "recovery-admin")))).toContain("the operation is cancelled");
+    expect(html(takenOver(takeover("unresolved", "admin")))).toContain("state unresolved");
+    expect(html(takenOver(takeover("unresolved", "admin")))).toContain("(admin)");
+    expect(html(resolved(resolution("cancelled", "admin")))).toContain("the operation is cancelled");
   });
   test.each(BAD)("a take-over answer with %s as state or role reads (not shown)", (_, bad) => {
-    const a = html(takenOver(takeover(bad, "recovery-admin")));
+    const a = html(takenOver(takeover(bad, "admin")));
     const b = html(takenOver(takeover("unresolved", bad)));
     expect(a).toContain("state (not shown)");
     expect(b).toContain("((not shown))");
@@ -67,7 +67,7 @@ describe("the answers print the state and role they record only when they are sa
     expect(b).not.toContain(bad);
   });
   test.each(BAD)("a resolve answer with %s as state or role reads (not shown)", (_, bad) => {
-    const a = html(resolved(resolution(bad, "recovery-admin")));
+    const a = html(resolved(resolution(bad, "admin")));
     const b = html(resolved(resolution("cancelled", bad)));
     expect(a).toContain("the operation is (not shown)");
     expect(b).toContain("((not shown))");

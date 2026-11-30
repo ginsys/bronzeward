@@ -40,7 +40,7 @@ export const LINES = {
   applied: "Applied: this release is what the machine runs.",
   unresolved: "Stopped: an operation on this machine is unresolved. The controller keeps examining it; open the machine to see it.",
   drift: "Stopped: the machine changed since Bronzeward last verified it. Open the machine to decide on the change first.",
-  frozen: "Stopped: the machine is frozen. An approver can unfreeze it on the machine's page.",
+  frozen: "Stopped: the machine is frozen. A warden can unfreeze it on the machine's page.",
   otherPlan: "Stopped: the plan waiting for this machine is not an apply plan. Open the machine to decide on it.",
   otherRelease: "Stopped: the plan waiting for this machine is for another release. Open the machine to decide on it.",
   unreadPlan: "The change of a plan could not be read, so Apply stays off until it can be: reload the page.",

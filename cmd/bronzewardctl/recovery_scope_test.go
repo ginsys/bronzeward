@@ -35,17 +35,17 @@ func scAnswers() map[string]string {
 
 const (
 	scTakeAnswer = `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","epoch":"ep_BWSYNTH-1","generation":4,"operation":"op_1","reason":"BWSYNTH",` +
-		`"requestedBy":"prn_BWSYNTH","revision":9,"role":"recovery-admin","state":"unresolved"}`
+		`"requestedBy":"prn_BWSYNTH","revision":9,"role":"admin","state":"unresolved"}`
 	scResolveAnswer = `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","epoch":"ep_BWSYNTH-1","operation":"op_2","reason":"BWSYNTH",` +
-		`"resolvedBy":"prn_BWSYNTH","revision":9,"role":"recovery-admin","state":"cancelled"}`
+		`"resolvedBy":"prn_BWSYNTH","revision":9,"role":"admin","state":"cancelled"}`
 	scReleaseAnswer = `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","epoch":"ep_BWSYNTH-1","from":"ready","machine":"mch_a","mark":7,` +
-		`"releasedBy":"prn_BWSYNTH","revision":9,"role":"recovery-admin","state":"released"}`
+		`"releasedBy":"prn_BWSYNTH","revision":9,"role":"admin","state":"released"}`
 )
 
 func markAnswer(state string, missing ...string) string {
 	m, _ := json.Marshal(missing)
 	return `{"act":"act_BWSYNTH","at":"2026-11-01T09:05:00Z","dependencies":{},"epoch":"ep_BWSYNTH-1","from":"blocked","machine":"mch_a",` +
-		`"markedBy":"prn_BWSYNTH","missing":` + string(m) + `,"observation":"obs_r","revision":9,"role":"recovery-admin","state":"` + state + `"}`
+		`"markedBy":"prn_BWSYNTH","missing":` + string(m) + `,"observation":"obs_r","revision":9,"role":"admin","state":"` + state + `"}`
 }
 
 func problem(status, code, detail, members string) string {
@@ -299,7 +299,7 @@ func TestResolveRepeatAfterTheCommit(t *testing.T) {
 // the client refreshes its server facts, so the client's last epoch is past the answer's own. The send
 // stays bound to the answer that the checks read, and nothing is sent (§8.5, §8.6 item 3).
 func TestResolveBindsToTheOperationAnswer(t *testing.T) {
-	setServerFacts(t, 10, map[string]string{"/api/v1/operations/op_2": "ep_BWSYNTH-2"})
+	setServerFacts(t, 25, map[string]string{"/api/v1/operations/op_2": "ep_BWSYNTH-2"})
 	recoveryRefreshEpoch = "ep_BWSYNTH-3"
 	code, out, errb := scRun(t, scAnswers(), scResolveAnswer, "recovery", "resolve", "op_2", "--reason", "BWSYNTH")
 	if code == 0 || out != "" || len(recoveryPosted) != 0 || !strings.Contains(errb, "epoch") {

@@ -1,5 +1,5 @@
 // The browser driver of the fixture scenarios (fixtures/scenarios/s6 mode web, ginsys/bronzeward#365): one act of the
-// recovery-admin made in a real browser against a running fixture server, as a person signed in through the page.
+// admin made in a real browser against a running fixture server, as a person signed in through the page.
 // The scenario mints one fixture token for the human and hands it over in this process's environment only (BW_FIXTURE_TOKEN),
 // never on a command line, in a log or over WebDriver. The synthetic provider (provider.ts) gives it to the page from its token
 // endpoint, under the provider's own issuer: the page checks the id token against that issuer and the server checks the access

@@ -6,7 +6,7 @@
 // that answer. Each document carries the run's canary (syntheticDocument), so the scan finds one
 // in any retained file; no case takes a screenshot or reads a field that holds a document. After
 // each case the storage check finds nothing in storage, IndexedDB or caches. The cases sign in as
-// h-author.
+// h-importer (a warden, as an import needs); the drafts are made and read as h-author.
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_ISSUER, syntheticDocument } from "../auth.conf.ts";
@@ -108,11 +108,11 @@ describe("the import pages (#340)", () => {
     expect(res.status).toBe(200);
     at = await res.text();
     const name = `synthetic-${hex()}`;
-    const c = await api("h-author", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
+    const c = await api("h-importer", "POST", "/clusters", { name, endpoint: `https://${name}.example.test:6443`, contract: "v1.14", talosClusterId: `${randomBytes(32).toString("base64url")}=` });
     expect(c.status).toBe(201);
     cluster = c.body!["id"] as string;
     address = `192.0.2.${1 + randomBytes(1)[0]! % 254}`;
-    const m = await api("h-author", "POST", "/machines", { cluster, talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: address });
+    const m = await api("h-importer", "POST", "/machines", { cluster, talosNodeId: `synthetic-node-${hex()}`, platform: "metal", talosEndpoint: address });
     expect(m.status).toBe(201);
     machine = m.body!["id"] as string;
   });
@@ -120,7 +120,7 @@ describe("the import pages (#340)", () => {
   it("ETAG-02, adopted: a pasted document imported transiently is followed to released; the draft's ETag at its revision is kept, and an import from a file sends it with no read between", async function () {
     this.timeout(120_000);
     const id = await draft();
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await wizard(id);
     await putDocument(`paste-${hex()}`, false);
     await staging("transient");
@@ -153,7 +153,7 @@ describe("the import pages (#340)", () => {
     this.timeout(120_000);
     const id = await draft();
     const route = `/drafts/${id}`;
-    expect(await fixtureSignIn("h-author", {}, { upstream: at, held: route })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at, held: route })).toMatch(SERVER);
     await wizard(id);
     await putDocument(`moved-${hex()}`, false);
     await staging("transient");
@@ -177,7 +177,7 @@ describe("the import pages (#340)", () => {
   it("encrypted staging with review: the import pauses, the page says so, and after a reload shows paused with continue or abandon; the paused filter lists it [step protected-import.1]", async function () {
     this.timeout(120_000);
     const id = await draft();
-    expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-importer", {}, { upstream: at })).toMatch(SERVER);
     await wizard(id);
     await putDocument(`review-${hex()}`, false);
     // Encrypted staging with review is the default (B15, G5).
@@ -197,7 +197,7 @@ describe("the import pages (#340)", () => {
     await expect($(`main a[title="${ing}"]`)).toBeExisting({ wait: 20_000 });
     // The claim stays until its expiry; abandoning it is #341's control, so the case abandons it
     // through the API, keeping the run's claims few.
-    expect((await api("h-author", "POST", `/ingestions/${ing}/abandonments`, {})).status).toBe(200);
+    expect((await api("h-importer", "POST", `/ingestions/${ing}/abandonments`, {})).status).toBe(200);
   });
 });
 

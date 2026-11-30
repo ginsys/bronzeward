@@ -195,7 +195,7 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch path {
 	case "/server":
-		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 14))
+		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 25))
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/recovery":
@@ -294,7 +294,7 @@ func TestApply(t *testing.T) {
 		t.Errorf("y: exit %d, stdout %q", code, out)
 	}
 	got := f.took()
-	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH"}`,
+	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`,
 		"/plans/pln_prepared/approvals {}", "/plans/pln_made/approvals {}"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sent %q; want %q", got, want)
@@ -595,26 +595,29 @@ func TestApplyLeavesOutAnotherReleasesWaitingPlan(t *testing.T) {
 		strings.Contains(errOut, "not planned") || !strings.Contains(out, "beta: approved") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH"}`, "/plans/pln_made/approvals {}"}
+	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`, "/plans/pln_made/approvals {}"}
 	if got := f.took(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sent %q; want a plan for beta and its approval only", got)
 	}
 }
 
-// From API revision 24 the plans the command makes ask to skip standing approval rules, so that none is
-// approved before the person answers (persistence-api.md §10.3.3); a server below it gets no such member.
+// The plans the command makes ask to skip standing approval rules, so that none is approved before
+// the person answers (persistence-api.md §10.3.3). A server below the client's minimum, which may
+// not know the member, is refused before any write.
 func TestApplyPlansSkipStandingRules(t *testing.T) {
-	for revision, want := range map[int]string{
-		0:  `/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH"}`,
-		24: `/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`,
-	} {
-		f := applyServer(t)
-		f.revision = revision
-		setStdin(t, "n\n")
-		_, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
-		if got := f.took(); len(got) == 0 || got[0] != want {
-			t.Errorf("revision %d: sent %q, stderr %q; want first %q", revision, got, errOut, want)
-		}
+	f := applyServer(t)
+	setStdin(t, "n\n")
+	_, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	want := `/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`
+	if got := f.took(); len(got) == 0 || got[0] != want {
+		t.Errorf("sent %q, stderr %q; want first %q", got, errOut, want)
+	}
+	old := applyServer(t)
+	old.revision = 24
+	setStdin(t, "y\n")
+	code, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	if got := old.took(); code == 0 || len(got) != 0 || !strings.Contains(errOut, "needs revision 25 or later") {
+		t.Errorf("revision 24: exit %d, sent %q, stderr %q; want the revision refusal and no write", code, got, errOut)
 	}
 }
 

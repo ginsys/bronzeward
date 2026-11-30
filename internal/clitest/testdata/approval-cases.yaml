@@ -2,7 +2,7 @@
 # approvals_test.go TestApprovals against a disposable bronzeward serve with an OpenBao provider
 # (the test's, through baotest) and a Talos stand-in (talostest) on loopback, behind the in-process
 # TLS injector. Data is synthetic: fixture-issuer tokens for the humans h-all (author, publisher
-# and approver) and h-recovery (recovery-admin), and the fixture's automation token, which holds
+# and warden) and h-recovery (admin), and the fixture's automation token, which holds
 # viewer. The machine is published with an assignment and has no Applied release, so each case
 # approves an adopt plan. Before each case every proposed plan of the machine is cancelled.
 #

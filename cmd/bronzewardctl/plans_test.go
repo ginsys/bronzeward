@@ -125,7 +125,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.gets[path]++
 	switch path {
 	case "/server":
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/recovery":
@@ -159,7 +159,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/clusters/cl_BWSYNTH":
 		fmt.Fprint(w, `{"id":"cl_BWSYNTH","name":"lab-a"}`)
 	case "/approvals/apr_BWSYNTH":
-		by := `"approver":{"principal":"h-approver","role":"approver"},"rule":null`
+		by := `"approver":{"principal":"h-approver","role":"warden"},"rule":null`
 		if f.ruled {
 			by = `"approver":null,"rule":{"id":"rul_BWSYNTH","author":"h-approver"}`
 		}
@@ -271,7 +271,7 @@ func TestPlanView(t *testing.T) {
 			"passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.34.1, metal)",
 			"Dry run     not available: no dry run is available for this operation",
 			"Changes shown below: the whole redacted configuration, rel_BWSYNTH-old -> rel_BWSYNTH\n    @@ -1 +1 @@\n    -team: a\n    +team: b\n",
-			"It is not approved and nothing runs until an approver approves: bronzewardctl approve 'pln_BWSYNTH'",
+			"It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_BWSYNTH'",
 		}},
 		{"a withheld diff", func(f *planFake) { f.evidence = withheldEvidence }, []string{"Diff withheld: the change cannot be shown (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"no differences", func(f *planFake) { f.evidence = sameEvidence }, []string{"No differences in the redacted configurations (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
@@ -287,10 +287,10 @@ func TestPlanView(t *testing.T) {
 		{"revoked", func(f *planFake) { f.state = "revoked" }, []string{"Revoked: its approval, the approving identity or the rule that approved it ended, so it cannot be committed. " + again}},
 		{"cancelled", func(f *planFake) { f.state = "cancelled" }, []string{"Cancelled: it cannot be committed. " + again}},
 		{"approved in an earlier epoch", func(f *planFake) { f.state, f.approval, f.approvalEpoch = "approved", "apr_BWSYNTH", "ep_BWSYNTH-1" }, []string{
-			"Approved by h-approver (approver) in epoch ep_BWSYNTH-1. This approval is from before the last recovery entry and authorizes nothing; " +
-				"an approver may approve again: bronzewardctl approve 'pln_BWSYNTH'\n" + again}},
+			"Approved by h-approver (warden) in epoch ep_BWSYNTH-1. This approval is from before the last recovery entry and authorizes nothing; " +
+				"a warden may approve again: bronzewardctl approve 'pln_BWSYNTH'\n" + again}},
 		{"approved, nothing moved", func(f *planFake) { f.approvalEpoch = "ep_BWSYNTH-2" }, []string{
-			"Approved by h-approver (approver) as apr_BWSYNTH. Not committed",
+			"Approved by h-approver (warden) as apr_BWSYNTH. Not committed",
 			"A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl machine timeline 'mch_a'"}},
 		{"approved, Desired moved", func(f *planFake) { f.desired = "rel_BWSYNTH-new" }, []string{
 			"Predicted stale, by this client's reads: the machine's Desired is now rel_BWSYNTH-new. The controller will refuse its commitment, so it cannot run. " + again}},
@@ -309,7 +309,7 @@ func TestPlanView(t *testing.T) {
 		{"approved, machine unread, assignment moved", func(f *planFake) {
 			f.assignment, f.fail = "asr_BWSYNTH-2", map[string]string{"/machines/mch_a": "BWSYNTH no machine"}
 		}, []string{
-			"Approved by h-approver (approver) as apr_BWSYNTH.",
+			"Approved by h-approver (warden) as apr_BWSYNTH.",
 			"Predicted stale, by this client's reads: the machine's assignment is now at asr_BWSYNTH-2. The controller will refuse its commitment, so it cannot run. " + again + "\n" +
 				"Whether it is stale is not fully predicted: the machine cannot be read: ", "BWSYNTH no machine"}},
 		{"less than a minute left", func(f *planFake) { f.state, f.fail, f.expiresIn = "proposed", nil, 20*time.Second }, []string{
@@ -630,7 +630,7 @@ func TestPlanCreate(t *testing.T) {
 
 	answer.status, answer.body = http.StatusCreated, f.plan()
 	code, out, errOut := runCtl(t, append(create, "--operation", "apply-config", "--expires-in", "2h", "--transport-deadline", "90s")...)
-	if code != 0 || !strings.Contains(out, "Plan pln_BWSYNTH  proposed") || !strings.HasSuffix(out, "nothing runs until an approver approves: bronzewardctl approve 'pln_BWSYNTH'\n") {
+	if code != 0 || !strings.Contains(out, "Plan pln_BWSYNTH  proposed") || !strings.HasSuffix(out, "nothing runs until a warden approves: bronzewardctl approve 'pln_BWSYNTH'\n") {
 		t.Errorf("apply-config: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	f.set(func(f *planFake) { f.op = "adopt" })

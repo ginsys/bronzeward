@@ -44,7 +44,7 @@ func TestCompositeObjectShape_JSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"machine":"mch_BWSYNTH","draft":"drf_BWSYNTH","steps":[` +
-		`{"step":1,"name":"import","role":"author","state":"done","answer":{"ingestion":"ing_BWSYNTH","operation":"op_BWSYNTH-ing"}},` +
+		`{"step":1,"name":"import","role":"warden","state":"done","answer":{"ingestion":"ing_BWSYNTH","operation":"op_BWSYNTH-ing"}},` +
 		`{"step":2,"name":"publish","role":"publisher","state":"done","answer":{"id":"op_BWSYNTH-pub","state":"queued"},"release":"rel_BWSYNTH"},` +
 		`{"step":3,"name":"plan","role":"publisher","state":"failed","command":"bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_BWSYNTH' --operation 'adopt'","error":"plan operation failed"}]}` + "\n"
 	if out.String() != want {
@@ -254,7 +254,7 @@ func TestWriteWithCollectsAnswer(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/server":
-			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":10,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":25,"startMode":"normal"}`)
 		case "GET /api/v1/identity":
 			fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 		case "POST /api/v1/clusters":
