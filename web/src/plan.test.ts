@@ -191,11 +191,14 @@ describe("who may cancel a plan (ginsys/bronzeward#1247)", () => {
   const cancel = (roles: Role[], principal: string | null) =>
     html(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, principal } },
       h(CancelPlan, { id: "pln_a", creator: "prn_creator", reread: () => {} }))));
-  const off = (out: string) => /<button[^>]* disabled=""[^>]*>Cancel plan<\/button>/.test(out);
+  // Whether the control is disabled; it must be drawn, so that a missing button is not read as an enabled one.
+  const off = (out: string) => {
+    expect(out).toContain(">Cancel plan</button>");
+    return /<button[^>]* disabled=""[^>]*>Cancel plan<\/button>/.test(out);
+  };
 
   test("the publisher who created the plan has the control, with no reason beside it", () => {
     const out = cancel(["publisher"], "prn_creator");
-    expect(out).toContain(">Cancel plan</button>");
     expect(off(out)).toBe(false);
     expect(out).not.toContain("Needs ");
     expect(out).not.toContain(ONLY_OWN);
