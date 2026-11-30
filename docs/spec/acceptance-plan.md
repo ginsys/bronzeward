@@ -213,7 +213,7 @@ configuration digest, equal to the pre-state; the executor identity's decryption
   abandoned at lease lapse, its operation fails `ingestion-abandoned`, and generations already
   created are listed as orphans by the orphan report under its own identity
   ([PA §6.4](persistence-api.md#64-orphans)), none deleted.
-- The same under encrypted staging: takeover by a second ingestion principal only after lease lapse;
+- The same under encrypted staging: takeover by an ingestion principal only after lease lapse;
   the old owner's draft transaction refused; a takeover with nothing to decrypt abandons; with
   OpenBao partitioned the taker keeps the claim `resumed`
   ([C §3.4](compilation.md#34-takeover-e1-decision-2)). Takeover timing, for both states: a
