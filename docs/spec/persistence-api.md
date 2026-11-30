@@ -241,6 +241,7 @@ statement.
 | Assignment / AssignmentRevision | mutable head / immutable | per machine: selected profiles and fragments per layer | this contract |
 | Adoption | mutable, head-like | one per cluster, kind (`fragment` or `profile`) and library name: the library revision the cluster compiles, an adoption counter and token (§4.1); advanced only in the publication commit of that cluster's release (§3.1, choice §17.28); a removal sets the revision to none and advances the counter, never deleting the row | this contract |
 | ImportBaseRevision | immutable | a machine's sanitized imported document with references and the embedded documents the import identified (publication rebuilds the base with them, §6.1), baseline ciphertext, its keyed digest and its configuration digest, and where step 2a removed a `HostnameConfig` or a legacy hostname key, the machine name it compared and whether that document was exactly the fill's own (a removed key never is) | compilation §2.3, §6 |
+| ImportCopyHide | immutable, at most one per import base revision; decided, not built | the hidden revision, the reason, who, role, act, epoch, time; never a value | §3.2.1 |
 | Draft | mutable, revisioned | change set: entries and their base head revisions | this contract |
 | Release, ReleaseMachine | immutable | the compilation §11 unit, with each machine's configuration digest (§1.1) and the name of the Transit key its artifact was encrypted under; the release covers one cluster and a set of its machines | compilation §11; this contract |
 | Dependency record | immutable | effective and reproduction dependencies, encryption dependency with the key identity: the machine's key at its ciphertext's key version. Each effective dependency has a reproduction dependency of its machine at the same version and creation time, whose source is in the machine's composition and declares it at that version and generation (the `talos-ca-key` reference declares neither, compilation §5.1); indexed by its DependencyStatus identity (dependency monitor §6.1) | compilation §9 |
@@ -609,6 +610,8 @@ summary does not name one. The document itself is read with
 `GET /import-base-revisions/{id}/document` (§9.2): to any `author` for an import
 read from a node, and to the author who made the import from a file they
 provided, only when that author continued its operator review (choice §17.41).
+A `warden`'s hide of a copy, decided and not built, narrows these readers
+(§3.2.1).
 
 A draft built from an import or an adoption carries its new import base
 revision as an entry, so the release published from it compiles on the new
@@ -648,6 +651,137 @@ import base revision written for the machine, published or not (an import into a
 draft that is later discarded sets it), and null for a machine with no import
 base or one whose newest was imported before the value was stored. Nothing
 backfills it, and a later import fills it.
+
+### 3.2.1 Hiding a stored copy (decided, not built)
+
+**Decided, not built** (owner, 30 November 2026, 09:03 CET, typed "B: a warden
+hides the old copy",
+[ginsys/bronzeward#1084](https://github.com/ginsys/bronzeward/issues/1084)):
+a `warden` may hide an old stored copy of an imported configuration in which a
+secret value was found; the act is audited, and after it only a `warden` or an
+`admin` reads that copy. The value stays stored, so it must still be rotated.
+Importing the machine again with the value's path marked stays the way to stop
+the value in new releases. `warden` and `admin` are roles of the ladder
+(§10.3.4,
+[design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy)),
+in which `admin` includes `warden`; where grants have a scope (§10.6), the
+`warden` is one for the machine's cluster. The build therefore follows the
+ladder's. Everything else in this section is *derived* from that decision or is
+this contract's choice (§17.67), and where it says so, the lead's decision of 30
+November 2026, 13:02 CET, which is not the owner's and which the owner may
+reverse. Below, a **hidden base** is an import base revision that has a hide
+record, and a **permitted reader** is a person who holds `warden`, `admin`
+included. A service is never one.
+
+**The record.** `ImportCopyHide` is immutable, and there is at most one per
+import base revision: the revision, which identifies the record; the reason, text
+that is not blank, of 1 to 1,024 bytes; who, with the principal's kind and role;
+the act; the epoch; and the time. **One act hides one revision.** The server is
+given no value, so it cannot find the other copies that hold the same one: the
+operator hides each. Hiding every revision of a machine at once was not chosen,
+because it would also hide the copy that a new import with the path marked
+stores. No stored revision, artifact, release or plan is changed or deleted, and
+no route removes a hide, which would widen who reads the copy.
+
+**The route.** `POST /import-base-revisions/{id}/hides`, body `{reason}`:
+`warden`, human only, because the decision names a person's role and the ladder
+gives automation no `warden`. It takes `Idempotency-Key` and
+`Bronzeward-Expected-Epoch` as every mutating route does (§7), and no
+`If-Match`, since the revision it names cannot change. It reads no document, so a
+permitted reader who may not read a copy's text (a file another person imported,
+below) can still hide it. It answers `201` with the record. A request it cannot
+accept is `400 invalid-request`; a caller without the role, and automation, are
+`403 forbidden`; an unknown revision is `404 not-found`; a revision already
+hidden is `409 conflict` with `rule: already-hidden`, also for the later of two
+requests that race. Its act names the revision and the machine. The reason is in
+no act, log line or problem document, and it must never hold the value: the
+clients say so where they ask for it.
+
+Recovery mode accepts it after entry, as it allows the acts that only remove
+authority ([execution and recovery §7.5](execution-recovery.md#75-what-recovery-mode-allows);
+*derived*: a hide only narrows who reads). Under the recovery-start flag before
+entry it is refused like every other request (§12.2).
+
+**The stored copy.** On a hidden base,
+`GET /import-base-revisions/{id}/document` makes every check of §9.2 first, with
+the same refusals, and then refuses a caller who is not a permitted reader with
+`403 forbidden`, `rule: copy-hidden`. A refused request never selects the text.
+**The hide only adds a refusal** (the lead's decision): "only a `warden` or an
+`admin` reads that copy" is read as a limit and grants nobody a read. A hidden
+copy of a file import is therefore still read by its importer alone, under choice
+§17.41's conditions, and only while that person is a permitted reader. Not chosen:
+reading the words as a grant of every hidden copy to every `warden`, which would
+open another person's file to people §17.41 refuses.
+
+The summary `GET /import-base-revisions/{id}` keeps its role, since it carries no
+text, and gains `hidden`: `null`, or `by` and `at`, with `reason` for a
+permitted reader alone.
+
+**What is derived from the copy** (the lead's decision). This goes past the
+owner's words "that copy". A release's machine review and a plan's diff show the
+compiled configuration, in which a value nobody marked can stand in clear
+([compilation §8.4](compilation.md#84-what-redaction-does-not-cover)), and any
+role reads both. Not chosen: hiding the stored document alone, with the clients
+saying that reviews and diffs still show the value, which would leave the value
+readable by every role. Hiding both takes nothing from approval, because only a
+`warden` approves under the ladder.
+
+- **Release machine review.** Where the release machine's import base is a
+  hidden base, a caller who is not a permitted reader gets `200` with
+  `configuration: null`, the notice "a warden hid the stored copy this release
+  was compiled from, so the configuration is not shown", and `provenance: []`,
+  since the records hold paths and the SHA-256 of the stored text. `release`,
+  `machine`, `mode` and `hostname` are answered as for any review.
+- **Plan diff.** Where the plan's machine has a hidden base in the diff's `from`
+  release or in its `to` release, a caller who is not a permitted reader gets
+  `evidence.diff` with `withheld: true`, `hidden: true`, no `unified` and
+  `fromFormOnly: false`. This covers `GET /plans/{id}`, each item of
+  `GET /plans`, the `201` answer of `POST /plans` and its replay. The replay is
+  checked when it is answered, an exception to answering a stored response as it
+  stands (§7.2): a plan made before the hide would otherwise answer its diff
+  again. The stored plan evidence is unchanged.
+
+Both checks follow the revision that a release machine records, not a list made at
+the time of the hide. A release published or a plan made later on a hidden base
+is covered with no new act: until a release with a new import base is `Applied`,
+publications still compile on the old one (§3.2). Publication, planning,
+approval, standing rules, execution and adoption read the stored records as
+before.
+
+**Every view that can show text or a value of an old import**, as the routes
+stood at commit `8a539a11`:
+
+| View | Read today at | Hide covers it |
+| --- | --- | --- |
+| Stored document, `GET /import-base-revisions/{id}/document`; CLI `import-base document`; the web's imported configuration, parsed and raw | `internal/api/importbase_document.go:29`; `cmd/bronzewardctl/importbase.go:63`; `web/src/claim.tsx:214` | **yes** |
+| Release machine review, `GET /releases/{id}/machines/{m}/review`; the CLI and web review pages | `internal/api/releases.go:328`; `cmd/bronzewardctl/publish.go:226`; `web/src/review.tsx:228`, `web/src/host-waits.tsx:63` | **yes** |
+| Plan diff: `GET /plans`, `GET /plans/{id}`, `POST /plans` and its replay; the web's change evidence | `internal/api/plans.go:478`, `:506`, `:525`, `:401`; `web/src/change.tsx:8` | **yes** |
+| Import base summary: no text and no value | `internal/api/importbase.go:29` | stays readable; gains `hidden` |
+| Review of a paused ingestion, `GET /ingestions/{id}/review`: the staged text of a run still open, not a stored copy | `internal/api/review.go:30` | no |
+| Fragment revisions, and a draft's fragment entries: text a person wrote, into which the value may have been copied | `internal/api/sources.go:59`; `internal/api/drafts.go:102` | no: the server cannot tell that a text holds the value |
+| A refused publication's message, in the operation's `error`: it can quote an authored literal as written ([compilation §8.3](compilation.md#83-redaction)) | `internal/api/reads.go:451`; `internal/api/pipeline_build.go:246` | no: the message is stored text with no tie to the revision it quotes |
+| Operation events and the machine timeline: a publication or ingestion event carries no input text (§8.3), and the machine entries are served without response text or artifact digest | `internal/api/operations.go:158` | nothing to cover |
+| Releases, an adopt plan's baseline, the machine and its position, observations, adoption reads, acts, and every other read of §9.2: identifiers, names, states and records of who did what, with no stored document or configuration text. A hostname or node name that a release or review shows was read from a configuration and stays shown | `internal/api/releases.go:96`; `internal/api/plans.go:153`; `internal/api/position.go:55`; `internal/api/acts.go:19` | nothing to cover |
+
+**What the hide does not do.** It cannot recall an answer already read or a copy
+a person made, and it changes nothing in the database's backups or in the secret
+provider. It covers one revision: other imports of the machine, and other
+machines' imports that hold the same value, as a cluster-wide value would, stay
+readable until each is hidden. A later import without the path marked, a drift
+adoption included, stores a new copy that is not hidden, and its stored document
+and releases are read as any other's (the lead's decision: stated as a limit,
+with choice §17.41 unchanged). **A restore to a backup older than the hide
+removes the record**: the copy and what is derived from it read as before,
+nothing detects this, and the operator hides it again.
+
+**What the operator sees**, on the web and in the CLI, wherever a hidden answer
+is shown or refused (the build writes the words): "A warden hid this stored copy.
+The value is still stored: rotate it. To keep it out of new releases, import the
+machine again with its path marked."
+
+The route, the `hidden` members and the `copy-hidden` rule take an API revision
+(§9.1) when built. Until then the route is in neither §9.2's table nor the
+revision table. §16 lists the tests the build owes.
 
 ### 3.3 Talos access
 
@@ -2866,8 +3000,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null` | 200 | any role |
 | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (the clusters whose adoption of a library name holds a revision, §3.1.1, so a removed adoption is not listed; API revision 19; `behind=true` keeps those whose revision is not the head's, every one once the head is removed, and any other value of `behind` is `400 invalid-request`; paged like the list reads, in the order of cluster, `via` and revision): `items`, each `cluster`, `revision` (adopted), `adoptionRevision` (the counter), `behind`, `release` (the release that set the adoption at that counter, not a later one that holds it unchanged; `null` before one is published), `via` (`null`, or for a fragment a library profile revision pins, that profile's name: the cluster has no adoption of the fragment at that revision, and one it holds at another is an item of its own, `revision` is the pinned one, `adoptionRevision` and `release` are `null`, `behind` compares the pin with the head), `machines` (the machines of that cluster with an import base, choice §17.33, whose composition holds the item's revision, through the `via` profile where it is set; the composition is read from the cluster's current assignment and profile heads, and a machine published and not yet adopted or applied has no import base there, §3.2). `404 not-found` for a cluster-scope source | 200 | any role |
 | `GET /drafts/{id}/impact` (what the draft changes and reaches, before publication, §3.1.1; no ETag; API revision 19): `items`, one per fragment or profile entry of the draft, in the order of kind, name and scope, each `kind`, `name`, `scope`, `machines` (those the draft's publication would cover whose composition includes the name at that scope before or after the draft, each `machine`, `reason`, `assignment`, `profile` or `adoption`, and `change`, `gains`, `loses` or `keeps`, §3.1.1) and `otherClusters` (empty for a cluster-scope item; each other cluster that has adopted the name, or pins the fragment through an adopted library profile, with its `revision`, `via` as in the adoptions read, and `unchanged: true`). It reads sources only and renders nothing. `404 not-found` for no such draft; `409 conflict` for a draft that is not open | 200 | any role |
-| `GET /drafts[/{id}]`, `/ingestions[/{id}]`, `/releases[/{id}]`, `/releases/{id}/machines/{m}/review` | 200 | any role |
-| `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` | 200 | any role |
+| `GET /drafts[/{id}]`, `/ingestions[/{id}]`, `/releases[/{id}]`, `/releases/{id}/machines/{m}/review` (a hidden base empties a machine review for most callers, §3.2.1, decided and not built) | 200 | any role |
+| `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` (a hidden base withholds a plan's diff from most callers, on `POST /plans` too, §3.2.1, decided and not built) | 200 | any role |
 | `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason` and `act`, the last four `null` for `author-role-lost`; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, those the credential maps to in design §13.7's order, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
@@ -2877,8 +3011,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `author`, and for a service the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `author`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
-| `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
-| `GET /import-base-revisions/{id}/document` (the sanitized document of an import base revision, §3.2; no query, no ETag; API revision 7): `id`; `machine`; `document`, the stored text. Nothing else: no declarations, digest, baseline or generation path. Where the claim recorded the source `machine` (an import read from a node, a drift adoption included), any `author` reads it, with or without a review and whoever started or continued it: the author role may read a node's configuration. Where the source is `document` (a file a person provided), the caller must be the revision's `author` and must have continued the import after an operator review, so a second `author`, an import made without review and one continued by another author read nothing; a claim with no recorded source reads nothing for anyone (the check fails closed). The document can still hold a value no one has marked. The read records no act and the server stores and logs nothing of the answer **(choice §17.41)** | 200, `Cache-Control: no-store`, also on every refusal; `403 forbidden` with `rule: not-the-importer` for another author of a file import or of a claim with no recorded source, whatever the review state; `409 conflict` with `rule: import-not-reviewed` for the importer when the record does not show a file import they continued themselves; `404 not-found` | `author`, human only (§10.3) |
+| `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. Decided and not built: a `hidden` member (§3.2.1) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
+| `GET /import-base-revisions/{id}/document` (the sanitized document of an import base revision, §3.2; no query, no ETag; API revision 7): `id`; `machine`; `document`, the stored text. Nothing else: no declarations, digest, baseline or generation path. Where the claim recorded the source `machine` (an import read from a node, a drift adoption included), any `author` reads it, with or without a review and whoever started or continued it: the author role may read a node's configuration. Where the source is `document` (a file a person provided), the caller must be the revision's `author` and must have continued the import after an operator review, so a second `author`, an import made without review and one continued by another author read nothing; a claim with no recorded source reads nothing for anyone (the check fails closed). The document can still hold a value no one has marked. The read records no act and the server stores and logs nothing of the answer **(choice §17.41)**. Decided and not built: once the revision is hidden, a caller who passes these checks must also be a permitted reader (§3.2.1) | 200, `Cache-Control: no-store`, also on every refusal; `403 forbidden` with `rule: not-the-importer` for another author of a file import or of a claim with no recorded source, whatever the review state; `409 conflict` with `rule: import-not-reviewed` for the importer when the record does not show a file import they continued themselves; `404 not-found` | `author`, human only (§10.3) |
 | `POST /ingestions/{id}/marks`, `/continuations`, `/takeovers` (a further mark on a paused ingestion and its continuation into the draft transaction, compilation §3.6; compilation's explicit operator recovery request, §3.4 there) | 202, the ingestion's `ingest` operation; a mark's also the owner generation it took (§9.3) | `author`, human only (§10.3) |
 | `POST /ingestions/{id}/abandonments` (an operator's abandonment, compilation §3.2, a paused ingestion's included), which fails the ingestion's `ingest` operation (§8.2) | 200 | `author`, human only (§10.3) |
 | `POST /clusters`, `POST /machines` (inventory for an existing cluster; a machine with its Talos endpoint, §3.3, and its `platform`, §3, and an optional `name`, §3.5) | 201 | `author`, and the *inventory* permission for a service (§10.3.1; API revision 21) |
@@ -5669,6 +5803,8 @@ or Desired change; it does not erase earlier evidence.
 | Plan | A duration or attempt limit out of range, or a transport deadline above the maximum or the verification deadline, or a certificate lifetime above the signer's maximum (§9.3) | `400 invalid-request` | nothing |
 | Plan | Approval or identity revocation racing a commitment | the revoker waits for the commitment or precedes it (§1.2 item 3) | the revocation, after or before the commitment |
 | Position | A machine's position read (§9.3) whose snapshot fails serialization on every one of four attempts (the first and three retries) | `503 transient-conflict`; never an answer built from two snapshots | nothing |
+| Hidden copy (decided, not built, §3.2.1) | The stored document of a hidden base, read by a caller who passes the document's own checks and is not a permitted reader | `403 forbidden`, `rule: copy-hidden` | nothing |
+| Hidden copy (decided, not built) | A hide of a revision already hidden | `409 conflict`, `rule: already-hidden` | nothing |
 | Recovery | Plan creation, approval, adoption plan or unfreeze on a scope still pre-restore unaccounted | `409 recovery-mode-active` | nothing |
 | Recovery | Commitment, attempt or adoption record on a scope not released in the current epoch | refused by execution and recovery's scope gate | its refusal entry |
 | Recovery | Publication changing the assignment of a scope not released in the current epoch | operation `failed`, `409 recovery-mode-active` (§6.2) | operation, act |
@@ -6173,6 +6309,28 @@ each (design §7.7 consequences):
   rows (a full data dump compared before and after) unchanged by a run, with
   a control that records one audit row and must then fail.
 
+Owed by the build of hiding a stored copy (§3.2.1, decided and not built; none
+of these checks exists):
+
+- **The act**: a `warden` and an `admin` hide a revision, one act and one
+  record, the reason in neither the act nor a log line; an `author`, a
+  `publisher` and a service are refused; a blank reason and one over the limit
+  are refused; a second hide, and the later of two racing ones, answer
+  `already-hidden`; a retry replays; the record refuses an update and a delete.
+- **The stored copy**: a non-permitted `author` is refused `copy-hidden`
+  without the text being selected, and a permitted reader reads it; on a hidden
+  file import a `warden` who did not import it is still refused
+  `not-the-importer`; the summary shows `hidden`, with the reason for a
+  permitted reader alone; another revision of the same machine reads as before.
+- **Review and diff**: a `viewer` and a service get no configuration and no
+  provenance for the hidden base, a release published after the hide included,
+  and the other machines of that release read as before; the diff is withheld
+  when only its `from` side or only its `to` side has the hidden base, on the
+  item, the list, the answer of `POST /plans` and the replay of a plan made
+  before the hide; a permitted reader gets each as before.
+- **Unchanged work**: publication, planning, approval by a person and by a
+  rule, and adoption go through on a hidden base.
+
 Evidence gaps this contract carries rather than closes:
 
 - **Authentication and authorization**: untested by any investigation (FR §9
@@ -6661,7 +6819,8 @@ design and evidence do not settle the question. Each is marked in place as
     found; the act is audited, and after it only a `warden` or an `admin` reads
     that copy; the value stays stored, so it must still be rotated
     ([design §11.1](../design/Talos_Configuration_and_Machine_Management_Design.md#111-api-style)).
-    Other views of old releases were not checked.
+    The contract, with every view of an old import and whether the hide covers
+    it, is §3.2.1 and choice §17.67.
 42. **A signed-in `author` may learn whether Bronzeward holds a cluster's
     Talos CA key, by a metadata read under an identity of its own, the
     access-presence identity: `read` on `secret/metadata/access/talos-ca/*`
@@ -7153,9 +7312,10 @@ design and evidence do not settle the question. Each is marked in place as
     from a node stays readable by any `author`. The split is accepted, because
     the owner decided that the author role may read a node's configuration
     (§17.41). The cost: that text can still hold a value nobody has marked
-    (§9.2). A mitigation is being specified and is not built: a `warden` may
-    hide a stored copy in which a secret value was found, after which an
-    `author` no longer reads it (owner decision, 30 November 2026, 09:03 CET,
+    (§9.2). A mitigation is decided and not built (§3.2.1, choice §17.67): a
+    `warden` may hide a stored copy in which a secret value was found, after
+    which an `author` no longer reads it (owner decision, 30 November 2026,
+    09:03 CET,
     [ginsys/bronzeward#1084](https://github.com/ginsys/bronzeward/issues/1084#issuecomment-7272464844)).
     Alternative: raise both to `warden`.
 
@@ -7181,6 +7341,32 @@ design and evidence do not settle the question. Each is marked in place as
     Alternatives: a new prefix, `/api/v2`; keep the old words on the wire and
     rename them in the clients only.
 
+67. **A hidden copy of an import is withheld where it is read and where reviews
+    and plan diffs are derived from it** (§3.2.1, decided and not built; the
+    owner's decision of 30 November 2026 that a `warden` hides the old copy,
+    choice §17.41's last paragraph). The lead's decisions, 30 November 2026,
+    13:02 CET, not the owner's, and the owner may reverse them:
+    - the hide covers the release machine review and the plan diff, a replayed
+      plan creation included, for releases compiled from the hidden base,
+      because those can show a value nobody marked to every role; it only
+      tightens, and goes past the owner's words "that copy" (alternative: the
+      stored document alone, with the clients saying where the value still
+      shows);
+    - "only a `warden` or an `admin` reads that copy" is a limit: the hide adds
+      a refusal and grants no read, and choice §17.41's rule for a file import
+      stands (alternative: every `warden` reads every hidden copy);
+    - a later import of the machine without the path marked stores a copy that
+      is not hidden, which is a stated limit with choice §17.41 unchanged
+      (alternative: hiding later copies too, which needs the server to know
+      which hold the value).
+
+    This contract's own: one act hides one revision (alternative: every
+    revision of the machine, which would hide the clean copy of a marked
+    re-import too); both checks follow the base a release machine records
+    (alternative: a list of releases made at the hide, which misses every later
+    one); no route removes a hide; the route is human only, and the reason is
+    served to permitted readers alone.
+
 ## 18. Traceability
 
 | Clause | Design | Evidence |
@@ -7188,6 +7374,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §1 scope, interfaces | §7.2, §11, §13.7 | [FR §10](../design/research/20260925-feasibility-evidence-review.md#10-recommendations) (Persistence) |
 | §2 identifiers | §4.4, §7.7 | [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state) row 027; [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
+| §3.2.1 hiding a stored copy (decided, not built) | §11.1, §13.7 | none: choice §17.67 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |
 | §4.2 stale input | §7.4 step 4 | [DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication) rows 010, 011; none for the name check: choice §17.45 |
