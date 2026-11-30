@@ -1981,7 +1981,9 @@ not claims about client code.
      ([§8.6](#86-event-resumption) item 6, [§9.6](#96-failure-cases)). With no request there is no
      refusal, and that rule stays as it is. `identity-revoked` on an answer already on its way,
      another account and a sign-out still end the page. A newer pair from another tab ends the
-     hold: the notice goes and the page reads again.
+     hold: the notice goes and the page reads again. The page's own clock drops no editor
+     meanwhile either: an open protected review, and the marks typed from it, stay past the
+     claim's expiry.
    - The press makes the redirect. For that one unload, unsaved text asks nothing, since the notice
      said it is lost. A pending or unknown write still raises the leave dialog.
    - Opening another page asks about the unsaved text as always. Once the operator accepts and no
