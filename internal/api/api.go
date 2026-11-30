@@ -177,7 +177,8 @@ type request struct {
 	r            *http.Request
 	route        *route
 	principal    auth.Principal
-	role         auth.Role // the first qualifying role (choice §17.20)
+	mapped       []auth.Role // principal's roles without its stored grants: what its token maps to
+	role         auth.Role   // the first qualifying role (choice §17.20)
 	epoch        string
 	recovery     bool
 	key, ifMatch string
@@ -311,18 +312,28 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, q, authRefusal(err))
 		return
 	}
-	q.principal = p
-	if err := a.db.QueryRowContext(r.Context(), `SELECT epoch, recovery_mode FROM installation_state`).Scan(&q.epoch, &q.recovery); err != nil {
+	q.principal, q.mapped = p, p.Roles
+	// A human's stored roles are read in the statement that reads the epoch, so that the grants are
+	// those of the epoch the request runs in (§10.6).
+	var human, stored string
+	if p.Kind == auth.Human {
+		human = p.ID
+	}
+	if err := a.db.QueryRowContext(r.Context(), `SELECT i.epoch, i.recovery_mode, `+auth.StoredRolesSQL+` FROM installation_state i`,
+		human).Scan(&q.epoch, &q.recovery, &stored); err != nil {
 		a.o.logf("%s: installation state: %v", q.id, err)
 		a.problem(w, q, refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the database could not be read; nothing was committed"))
 		return
+	}
+	if stored != "" {
+		q.principal.Roles = auth.WithStored(p.Roles, stored)
 	}
 	if ref := staleToken(q); ref != nil {
 		a.problem(w, q, ref)
 		return
 	}
 	setEpoch(w, q)
-	// §10.3.3: a token without warden ends its human's active rules, whatever the request asks.
+	// §10.3.3: a request without warden ends its human's active rules, whatever it asks.
 	if ref := a.lostRole(r.Context(), q); ref != nil {
 		a.problem(w, q, ref)
 		return
