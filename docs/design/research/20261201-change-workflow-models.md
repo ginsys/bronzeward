@@ -5,7 +5,7 @@
 | **Date** | 1 December 2026 |
 | **Work item** | [Investigate the change workflow](https://github.com/ginsys/bronzeward/issues/1358) |
 | **Contracts** | [persistence and API](../../spec/persistence-api.md) §3.1, §3.1.1, §4, §6 and §9; [compilation](../../spec/compilation.md) §6 and §7; [design](../Talos_Configuration_and_Machine_Management_Design.md) §6, §12 and §13 |
-| **Decision enabled** | Which model is chosen for how a change is written, shared between clusters and followed. The investigation takes no decision itself; the answers given since, on 1 December 2026, are marked in sections 6 and 7. The first of them is recorded as [persistence and API choice §17.73](../../spec/persistence-api.md#17-choices-for-owner-review), decided and not built. Nothing is built. |
+| **Decision enabled** | Which model is chosen for how a change is written, shared between clusters and followed. The investigation takes no decision itself; the answers given since, on 1 December 2026, are marked in sections 6 and 7. The owner's two are recorded as [persistence and API choices §17.73 and §17.74](../../spec/persistence-api.md#17-choices-for-owner-review), decided and not built. Nothing is built. |
 
 ## 1. Question, method and limits
 
@@ -352,8 +352,9 @@ changes.
 
 **Decided, 1 December 2026, not built.** The owner answered Q1 with A: a shared fragment or profile is written and
 published on its own, as a version, before any cluster takes it. That is the core of model 2, with the later check
-described in section 4.2. The campaign lead took the recommendation on Q3 and Q4, both A, and the owner may
-reverse either. Q2, and with it 3a, is open.
+described in section 4.2. The owner answered Q2 with A: a version's page shows where each cluster stands (3a). No
+change across clusters is stored (3b is not chosen now), and no button publishes in every cluster. The campaign
+lead took the recommendation on Q3 and Q4, both A, and the owner may reverse either.
 
 - Model 1 is needed whatever is chosen, and removes the retyping, copying and console detours.
 - Of the three, only model 2 lets a fragment be added by itself, belonging to no cluster.
@@ -381,7 +382,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Q2. How do you see which clusters have a new version?
 
-- OPEN: Not answered yet.
+- DECIDED: A. The owner, 1 December 2026, 13:25 CET (choice §17.74). Not built.
 - USE CASE: You raised the time-server setting to version 2.
 - A (RECOMMENDED): Version 2's page shows where each cluster stands, and you take it one cluster at a time. Cost: about 1 to 2 changes.
 - WHY NOT A: It cannot group separate edits that you make in several clusters.

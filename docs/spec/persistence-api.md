@@ -7579,6 +7579,23 @@ design and evidence do not settle the question. Each is marked in place as
     what the server does: a library head is created and advanced only by a
     publication of a cluster's draft (§3.1.1).
 
+74. **A shared version's page shows where each cluster stands, and no change
+    across clusters is stored** (§3.1.1; decided, not built). Owner decision,
+    1 December 2026, 13:25 CET: "A", to the question how to see which clusters
+    have a new version of a shared setting
+    ([change-model report](../design/research/20261201-change-workflow-models.md),
+    question Q2 and option 3a; ginsys/bronzeward#1358). As the chosen option
+    was put: one page per version shows, for each cluster, behind, a change
+    open, refused with its reason, released, or applied on so many of its
+    machines; a person takes the version in one cluster at a time; no new
+    stored record. No button publishes in every cluster: each cluster still
+    publishes and approves on its own, as the question stated. Accepted with
+    it: the page cannot group separate edits made in several clusters.
+    Alternatives: a named change across clusters that holds each cluster's
+    change (the report's option 3b, not chosen now), and only the list of the
+    clusters that are behind, as built. The page, and the reads it needs, are
+    not designed here. This contract still describes what the server does.
+
 ## 18. Traceability
 
 | Clause | Design | Evidence |
