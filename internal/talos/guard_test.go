@@ -854,8 +854,9 @@ func typedViolationsIn(t *testing.T, srcs map[string][]byte, path string) []stri
 // not stop that). The policy check bounds what the file may name; this bounds what it may send
 // with it (a dry run, a try-mode timeout and another mode are all fields or constants of the
 // allowed request type). It also holds the lending of the client: exactly one call of lender, in
-// the function that sends and before the send, in a function with nothing that could run it twice
-// (a loop, a label, a goto or a function literal), so one send reads the identity once.
+// the function that sends, which has run before the send on every path to it (readThenSend), in a
+// function with nothing that could run it twice (a loop, a label, a goto or a function literal), so
+// one send reads the identity once, first.
 func applierShapeViolations(t *testing.T, name string, src []byte) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -948,9 +949,10 @@ func applierShapeViolations(t *testing.T, name string, src []byte) []string {
 	if literals != 1 {
 		out = append(out, fmt.Sprintf("%s: %d request literals; want exactly one", name, literals))
 	}
-	reads, beforeSend := 0, false
+	reads, ordered := 0, false
 	for _, decl := range f.Decls {
-		var lent, sends []token.Pos
+		var lent []*ast.CallExpr
+		var sends []token.Pos
 		var repeats []ast.Node
 		ast.Inspect(decl, func(n ast.Node) bool {
 			switch n := n.(type) {
@@ -960,7 +962,7 @@ func applierShapeViolations(t *testing.T, name string, src []byte) []string {
 				}
 			case *ast.CallExpr:
 				if id, ok := n.Fun.(*ast.Ident); ok && id.Name == lender {
-					lent = append(lent, n.Pos())
+					lent = append(lent, n)
 				}
 			}
 			if repeatable(n) {
@@ -969,18 +971,40 @@ func applierShapeViolations(t *testing.T, name string, src []byte) []string {
 			return true
 		})
 		reads += len(lent)
-		if len(lent) == 1 && len(sends) > 0 && lent[0] < sends[0] {
-			beforeSend = true
-			for _, n := range repeats {
-				flag(n, "the function that sends holds something that could run the identity read twice")
-			}
+		if len(lent) != 1 || len(sends) == 0 {
+			continue
 		}
+		for _, n := range repeats {
+			flag(n, "the function that sends holds something that could run the identity read twice")
+		}
+		ordered = ordered || readThenSend(decl, lent[0], sends[0])
 	}
-	if reads != 1 || !beforeSend {
-		out = append(out, fmt.Sprintf("%s: %d calls of %s; want exactly one, in the function that sends and before the send",
+	if reads != 1 || !ordered {
+		out = append(out, fmt.Sprintf("%s: %d calls of %s; want exactly one, assigned by a statement of the sending function's body before the send",
 			name, reads, lender))
 	}
 	return out
+}
+
+// readThenSend reports whether read runs, and has returned, on every path that reaches the send:
+// it is the whole right side of an assignment, to a name that keeps the result, which is itself a
+// statement of the function's body and ends before the send. A deferred call or a goroutine would
+// run it late or at no set time, and a read inside a condition or another block need not run at all.
+// With no goto in the function (repeatable), no path skips a statement of the body to reach a later
+// one.
+func readThenSend(decl ast.Decl, read *ast.CallExpr, send token.Pos) bool {
+	d, ok := decl.(*ast.FuncDecl)
+	if !ok || d.Body == nil {
+		return false
+	}
+	return slices.ContainsFunc(d.Body.List, func(s ast.Stmt) bool {
+		a, ok := s.(*ast.AssignStmt)
+		if !ok || len(a.Rhs) != 1 || a.Rhs[0] != ast.Expr(read) || a.End() >= send {
+			return false
+		}
+		id, ok := a.Lhs[0].(*ast.Ident)
+		return ok && id.Name != "_"
+	})
 }
 
 // repeatable reports whether n can make a statement of its function run more than once: a loop, a
@@ -1021,7 +1045,12 @@ func TestMachineryCallsAllowlisted(t *testing.T) {
 		"var _ = context.Background\nvar _ = grpc.MaxRetryRPCBufferSize\nvar _ machine.ApplyConfigurationRequest\ntype applier struct{ api *client.Client }\n"
 	const noReplay = ", grpc.MaxRetryRPCBufferSize(0)"
 	const send = "a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_NO_REBOOT}" + noReplay + ")"
-	okBody := "func (a *applier) f(ctx context.Context, b []byte) { readIdentity(ctx, a.api); " + send + " }\n"
+	const read = "id, err := readIdentity(ctx, a.api)"
+	// readAs is a sending function that makes its identity read as stmts, which hold the send too.
+	readAs := func(stmts string) string {
+		return "func (a *applier) f(ctx context.Context, b []byte) { " + stmts + " }\n"
+	}
+	okBody := readAs(read + "; " + send)
 	if got := append(policyViolations(t, applyFile, []byte(applierHead+okBody), applierPolicy), applierShapeViolations(t, applyFile, []byte(applierHead+okBody))...); len(got) != 0 {
 		t.Errorf("the clean applier control is flagged: %q", got)
 	}
@@ -1029,22 +1058,27 @@ func TestMachineryCallsAllowlisted(t *testing.T) {
 		body string
 		want string
 	}{
-		"dry run":       {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_NO_REBOOT, DryRun: true}" + noReplay + ") }\n", "a field other than Data and Mode"},
-		"try mode":      {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_TRY}" + noReplay + ") }\n", "is not machine.ApplyConfigurationRequest_NO_REBOOT"},
-		"reboot mode":   {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_REBOOT}" + noReplay + ") }\n", "is not machine.ApplyConfigurationRequest_NO_REBOOT"},
-		"mode left out": {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b}" + noReplay + ") }\n", "does not set both Data and Mode"},
-		"positional":    {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{}" + noReplay + ") }\n", "does not set both Data and Mode"},
-		"a second call": {okBody + strings.Replace(okBody, "f(", "g(", 1), "2 ApplyConfiguration selections"},
-		"a second identity read": {"func (a *applier) f(ctx context.Context, b []byte) { readIdentity(ctx, a.api); readIdentity(ctx, a.api); " + send + " }\n",
-			"2 calls of readIdentity"},
+		"dry run":                {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_NO_REBOOT, DryRun: true}" + noReplay + ") }\n", "a field other than Data and Mode"},
+		"try mode":               {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_TRY}" + noReplay + ") }\n", "is not machine.ApplyConfigurationRequest_NO_REBOOT"},
+		"reboot mode":            {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_REBOOT}" + noReplay + ") }\n", "is not machine.ApplyConfigurationRequest_NO_REBOOT"},
+		"mode left out":          {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{Data: b}" + noReplay + ") }\n", "does not set both Data and Mode"},
+		"positional":             {"func (a *applier) f(ctx context.Context, b []byte) { a.api.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{}" + noReplay + ") }\n", "does not set both Data and Mode"},
+		"a second call":          {okBody + strings.Replace(okBody, "f(", "g(", 1), "2 ApplyConfiguration selections"},
+		"a second identity read": {readAs(read + "; id, err = readIdentity(ctx, a.api); " + send), "2 calls of readIdentity"},
 		"an identity read of another function": {okBody + "func (a *applier) r(ctx context.Context) { readIdentity(ctx, a.api) }\n",
 			"2 calls of readIdentity"},
-		"no identity read": {"func (a *applier) f(ctx context.Context, b []byte) { " + send + " }\n", "0 calls of readIdentity"},
-		"the identity read after the send": {"func (a *applier) f(ctx context.Context, b []byte) { " + send + "; readIdentity(ctx, a.api) }\n",
-			"before the send"},
-		"the identity read in a loop": {"func (a *applier) f(ctx context.Context, b []byte) { for range 2 { readIdentity(ctx, a.api) }; " + send + " }\n",
-			"could run the identity read twice"},
-		"the identity read jumped back to": {"func (a *applier) f(ctx context.Context, b []byte) {\nagain:\n\treadIdentity(ctx, a.api)\n\tif b == nil {\n\t\tgoto again\n\t}\n\t" + send + "\n}\n",
+		"no identity read":                              {readAs(send), "0 calls of readIdentity"},
+		"the identity read after the send":              {readAs(send + "; " + read), "before the send"},
+		"the identity read deferred":                    {readAs("defer readIdentity(ctx, a.api); " + send), "before the send"},
+		"the identity read in a goroutine":              {readAs("go readIdentity(ctx, a.api); " + send), "before the send"},
+		"the identity read under a condition":           {readAs("if b == nil { " + read + " }; " + send), "before the send"},
+		"the identity read in a block":                  {readAs("{ " + read + " }; " + send), "before the send"},
+		"the identity read in a switch":                 {readAs("switch { case b == nil: " + read + " }; " + send), "before the send"},
+		"the identity read discarded":                   {readAs("_, _ = readIdentity(ctx, a.api); " + send), "before the send"},
+		"the identity read not assigned":                {readAs("readIdentity(ctx, a.api); " + send), "before the send"},
+		"the identity read in the send's own statement": {readAs("id, err := use(readIdentity(ctx, a.api), " + send + ")"), "before the send"},
+		"the identity read in a loop":                   {readAs("for range 2 { " + read + " }; " + send), "could run the identity read twice"},
+		"the identity read jumped back to": {"func (a *applier) f(ctx context.Context, b []byte) {\nagain:\n\t" + read + "\n\tif b == nil {\n\t\tgoto again\n\t}\n\t" + send + "\n}\n",
 			"could run the identity read twice"},
 		"a method value sent twice": {"func (a *applier) f(ctx context.Context, b []byte) {\n\tsend := a.api.ApplyConfiguration\n" +
 			"\treq := &machine.ApplyConfigurationRequest{Data: b, Mode: machine.ApplyConfigurationRequest_NO_REBOOT}\n\treq.DryRun = true\n\tsend(ctx, req)\n\tsend(ctx, req)\n}\n", "0 direct calls"},
