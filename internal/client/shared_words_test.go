@@ -37,7 +37,10 @@ func TestSharedRefusalWords(t *testing.T) {
 			`{"head":"frg_ntp","scope":"adoption","expected":3,"actual":4},{"head":"prf_base","expected":1,"actual":2}]}`,
 			[]string{"Next: the shared name moved after the draft was read (frg_ntp was at adoption 3 and is at 4) and another publication changed a source of this release:", "stage the adoption again in the draft you publish.", "make the change in a new draft, from the current revision (--base), and publish that draft."}},
 		{"a write that read an older revision", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"prf_ntp"}`,
-			[]string{"Next: read what is published now with profile show prf_ntp, make your change from the current revision it shows, then run the command again with --base <that revision ID>"}},
+			[]string{"Next: read what is published now with profile show 'prf_ntp', make your change from the current revision it shows, then run the command again with --base <that revision ID>"}},
+		// The head is the server's text: it goes into the suggested command quoted, so a copy cannot substitute.
+		{"a head with shell metacharacters", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"frg_$(printf BWSYNTH_EXPANDED)"}`,
+			[]string{"Next: read what is published now with fragment show 'frg_$(printf BWSYNTH_EXPANDED)', make your change"}},
 		{"a write that named a revision of nothing", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp"}`,
 			[]string{"Next: nothing is published under this name or machine: run the command again without --base."}},
 	} {

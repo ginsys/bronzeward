@@ -941,9 +941,10 @@ machine is published, the pane shows what is published beside the editor, read f
 machine typed now, and never writes into the editor. A shared entry whose head moved since its text
 shows the published content beside the person's text with a sentence that says what happened. A
 Save refused `stale-base` reads the name typed now again and shows what is published now; an answer
-for a name no longer typed changes nothing. The next Save or Remove names the revision shown for
-that name: reading, then one press. While the published one is unread, or its read failed, nothing
-is sent. No identifier is shown. The pane cannot tell that the person compared the two.
+for a name no longer typed only makes the pane read the name typed now again, and keeps no flag. The
+next Save or Remove names the revision shown for that name: reading, then one press. While the
+published one is unread, or its read failed, nothing is sent; for a profile the same holds while the
+name of any published pin is unread, and a failed name has its own read-again control. No identifier is shown. The pane cannot tell that the person compared the two.
 
 #### Shared fragments and profiles
 
