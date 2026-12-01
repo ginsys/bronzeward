@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
@@ -28,12 +31,25 @@ const (
 // multi-error, naming the document type, quoting the offending value.
 const validationText = "1 error occurred:\n\t* v1alpha1.Config: 1 error occurred:\n\t* unknown machine type \"" + nodeSecret + "\"\n\n\n\n"
 
+// admitAll is the identity check of a test that is about what follows it.
+func admitAll(Identity) bool { return true }
+
+// applyNode is a stand-in node that reports an identity, as every node an apply reaches does.
+func applyNode(t *testing.T, p talostest.PKI, nodeID string) *talostest.Node {
+	t.Helper()
+	n := talostest.Serve(t, p)
+	n.SetSMBIOSUUID(t, "11111111-2222-3333-4444-555555555555", true)
+	n.SetNodeID(t, nodeID)
+	n.SetClusterID(t, "cluster-a")
+	return n
+}
+
 // applierAt dials an Applier at a fresh stand-in node and returns it with a ctx that has a
 // deadline.
 func applierAt(t *testing.T, timeout time.Duration) (Applier, *talostest.Node, context.Context) {
 	t.Helper()
 	p := talostest.NewPKI(t)
-	n := talostest.Serve(t, p)
+	n := applyNode(t, p, "node-a")
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(cancel)
 	a, err := DialApplier(ctx, p.Talosconfig("", "", ""), n.Endpoint)
@@ -60,7 +76,7 @@ func TestApplyNoReboot(t *testing.T) {
 	a, n, ctx := applierAt(t, 10*time.Second)
 	n.OnApply(accepted(machine.ApplyConfigurationRequest_NO_REBOOT))
 	routed := metadata.AppendToOutgoingContext(ctx, "node", "192.0.2.2", "nodes", "192.0.2.3")
-	r, err := a.ApplyNoReboot(routed, []byte(applyConfig))
+	r, err := a.ApplyNoReboot(routed, []byte(applyConfig), admitAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,9 +90,116 @@ func TestApplyNoReboot(t *testing.T) {
 	if len(got) != 1 || string(got[0].Data) != applyConfig || got[0].Mode != "NO_REBOOT" || got[0].DryRun || got[0].TryModeTimeout {
 		t.Fatalf("the node received %+v", got)
 	}
+	// The three identity reads and the apply, none with routing metadata.
 	seen := n.Seen()
-	if len(seen) != 1 || hasRouting(seen[0]) {
-		t.Fatalf("routing metadata reached the node: %v", seen)
+	if len(seen) != 4 || slices.ContainsFunc(seen, hasRouting) {
+		t.Fatalf("routing metadata reached the node, or not four requests: %v", seen)
+	}
+}
+
+// The identity check is made on what the node at the dialled endpoint reports, read on the
+// applier's own connection: exactly the SystemInformation, Identity and Info resources, in that
+// order, then the apply. A refused identity, an identity that cannot be read and no check at all
+// send nothing (execution-recovery.md §3.5).
+func TestApplyChecksTheIdentityBeforeSending(t *testing.T) {
+	want := Identity{SMBIOSUUID: "11111111-2222-3333-4444-555555555555", NodeID: "node-a", ClusterID: "cluster-a"}
+	reads := []resource.Type{talostest.SystemInformationType, talostest.IdentityType, talostest.InfoType}
+	t.Run("admitted (control)", func(t *testing.T) {
+		a, n, ctx := applierAt(t, 10*time.Second)
+		n.OnApply(accepted(machine.ApplyConfigurationRequest_NO_REBOOT))
+		var got Identity
+		r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), func(id Identity) bool {
+			if len(n.AppliedRequests()) != 0 {
+				t.Error("the apply reached the node before the identity check")
+			}
+			got = id
+			return true
+		})
+		if err != nil || r.Class != ClassAccepted || len(n.AppliedRequests()) != 1 {
+			t.Fatalf("%+v %v after %d applies", r, err, len(n.AppliedRequests()))
+		}
+		if got != want || !slices.Equal(n.Reads(), reads) {
+			t.Fatalf("the check saw %+v after reads of %v; want %+v and %v", got, n.Reads(), want, reads)
+		}
+	})
+	for name, c := range map[string]struct {
+		set   func(*talostest.Node)
+		admit func(Identity) bool
+	}{
+		"a refused identity":                 {func(*talostest.Node) {}, func(Identity) bool { return false }},
+		"no check":                           {func(*talostest.Node) {}, nil},
+		"an unreadable system information":   {func(n *talostest.Node) { n.Fail(talostest.SystemInformationType, codes.Internal) }, admitAll},
+		"an unreadable node identity":        {func(n *talostest.Node) { n.Fail(talostest.IdentityType, codes.Internal) }, admitAll},
+		"an unreadable cluster information":  {func(n *talostest.Node) { n.Fail(talostest.InfoType, codes.PermissionDenied) }, admitAll},
+		"a system information read stalled":  {func(n *talostest.Node) { n.Stall(talostest.SystemInformationType, true) }, admitAll},
+		"a cluster information read stalled": {func(n *talostest.Node) { n.Stall(talostest.InfoType, true) }, admitAll},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, n, ctx := applierAt(t, 2*time.Second)
+			n.OnApply(accepted(machine.ApplyConfigurationRequest_NO_REBOOT))
+			c.set(n)
+			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), c.admit)
+			if err == nil || r != (Response{}) {
+				t.Fatalf("%+v %v; want an error, which says nothing was sent", r, err)
+			}
+			if got := n.AppliedRequests(); len(got) != 0 {
+				t.Fatalf("%d applies reached the node", len(got))
+			}
+		})
+	}
+}
+
+// An applier has one connection. When it is lost after the identity read and its address then
+// answers as another node, as a shared address that moved does, the client does not reconnect:
+// nothing reaches the other node. The control keeps the connection and applies once.
+func TestApplyDoesNotReconnect(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cut  bool
+	}{{"the connection is lost and the address moves", true}, {"the connection stays (control)", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := talostest.NewPKI(t)
+			planned, other := applyNode(t, p, "node-a"), applyNode(t, p, "node-b")
+			planned.OnApply(accepted(machine.ApplyConfigurationRequest_NO_REBOOT))
+			other.OnApply(accepted(machine.ApplyConfigurationRequest_NO_REBOOT))
+			relay := talostest.NewRelay(t, planned.Endpoint)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			a, err := DialApplier(ctx, p.Talosconfig("", "", ""), relay.Endpoint)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.Close()
+			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), func(Identity) bool {
+				if tc.cut {
+					relay.MoveAfter(0, other.Endpoint)
+					relay.Cut()
+					// Until the client has seen the loss, a request would go to the dead connection.
+					conn := a.(*applier).api.Conn()
+					for s := conn.GetState(); s == connectivity.Ready; s = conn.GetState() {
+						if !conn.WaitForStateChange(ctx, s) {
+							t.Error("the client did not see its connection end")
+							break
+						}
+					}
+				}
+				return true
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := len(other.AppliedRequests()); n != 0 {
+				t.Fatalf("%d applies reached the node the address moved to", n)
+			}
+			wantOwn, wantClass := 1, ClassAccepted
+			if tc.cut {
+				wantOwn, wantClass = 0, ClassTransport
+			}
+			if n := len(planned.AppliedRequests()); n != wantOwn || r.Class != wantClass || relay.Accepted() != 1 {
+				t.Fatalf("%d applies at the planned node, response %+v, %d connections; want %d, %s and one", n, r,
+					relay.Accepted(), wantOwn, wantClass)
+			}
+		})
 	}
 }
 
@@ -133,7 +256,7 @@ func TestApplyClasses(t *testing.T) {
 						Metadata: &common.Metadata{Hostname: "w", Error: c.msg, Status: status.New(c.code, c.msg).Proto()},
 					}}}, nil
 				})
-				r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
+				r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
 				if err != nil {
 					t.Fatalf("a node outcome is a response, not an error: %v", err)
 				}
@@ -194,7 +317,7 @@ func TestApplyOneAnswerOnly(t *testing.T) {
 			n.OnApply(func(context.Context, *machine.ApplyConfigurationRequest) (*machine.ApplyConfigurationResponse, error) {
 				return &machine.ApplyConfigurationResponse{Messages: msgs}, nil
 			})
-			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
+			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -216,7 +339,7 @@ func TestApplyOversizedResponse(t *testing.T) {
 			ModeDetails: strings.Repeat("x", 33<<20),
 		}}}, nil
 	})
-	r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
+	r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +369,7 @@ func TestApplyUnrecognisedAnswers(t *testing.T) {
 			n.OnApply(func(context.Context, *machine.ApplyConfigurationRequest) (*machine.ApplyConfigurationResponse, error) {
 				return resp, nil
 			})
-			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
+			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -260,12 +383,13 @@ func TestApplyUnrecognisedAnswers(t *testing.T) {
 // A request that does not complete by the transport deadline is a transport outcome: the node may or
 // may not have received it, so the response accounts for nothing (§5.1).
 func TestApplyTransportDeadline(t *testing.T) {
-	a, n, ctx := applierAt(t, 300*time.Millisecond)
+	// Long enough for the connection and the three identity reads on a loaded runner.
+	a, n, ctx := applierAt(t, 2*time.Second)
 	n.OnApply(func(ctx context.Context, _ *machine.ApplyConfigurationRequest) (*machine.ApplyConfigurationResponse, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
+	r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +401,8 @@ func TestApplyTransportDeadline(t *testing.T) {
 	}
 }
 
-// A node that is not there is a transport outcome, not an error.
+// A node that is not there gives no identity, so nothing is sent: an error, which the dispatch
+// sender records as a transport failure.
 func TestApplyUnreachable(t *testing.T) {
 	p := talostest.NewPKI(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -287,12 +412,9 @@ func TestApplyUnreachable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Class != ClassTransport || r.Accounts() {
-		t.Fatalf("%+v; want a transport outcome", r)
+	r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
+	if status.Code(err) != codes.Unavailable || r != (Response{}) {
+		t.Fatalf("%+v %v; want an Unavailable error and no response", r, err)
 	}
 }
 
@@ -301,17 +423,17 @@ func TestApplyUnreachable(t *testing.T) {
 func TestApplyRefusesBeforeSending(t *testing.T) {
 	a, n, ctx := applierAt(t, 10*time.Second)
 	n.OnApply(accepted(machine.ApplyConfigurationRequest_NO_REBOOT))
-	if _, err := a.ApplyNoReboot(ctx, nil); err == nil {
+	if _, err := a.ApplyNoReboot(ctx, nil, admitAll); err == nil {
 		t.Error("an empty configuration was sent")
 	}
-	if _, err := a.ApplyNoReboot(context.WithoutCancel(ctx), []byte(applyConfig)); !errors.Is(err, ErrNoDeadline) {
+	if _, err := a.ApplyNoReboot(context.WithoutCancel(ctx), []byte(applyConfig), admitAll); !errors.Is(err, ErrNoDeadline) {
 		t.Errorf("a send without a deadline: %v, want %v", err, ErrNoDeadline)
 	}
 	if got := n.AppliedRequests(); len(got) != 0 {
 		t.Fatalf("%d requests reached the node", len(got))
 	}
 	// Control: the same applier sends once a deadline and a configuration are there.
-	if _, err := a.ApplyNoReboot(ctx, []byte(applyConfig)); err != nil || len(n.AppliedRequests()) != 1 {
+	if _, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll); err != nil || len(n.AppliedRequests()) != 1 {
 		t.Fatalf("control: %v after %d requests", err, len(n.AppliedRequests()))
 	}
 }

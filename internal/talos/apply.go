@@ -3,9 +3,11 @@ package talos
 import (
 	"context"
 	"errors"
+	"net"
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
@@ -17,7 +19,8 @@ import (
 // This file is the one place the package sends a mutating request: a no-reboot apply of one machine
 // configuration to one node (execution-recovery.md §3.5). It is kept apart from Reader on purpose.
 // guard_test.go holds this file, and no other, to its own allowlist (the one call, one request
-// shape, two client members), and holds its callers to the dispatch sender in internal/api.
+// shape, two client members, the one dialer, and the client lent to readIdentity and nothing else),
+// and holds its callers to the dispatch sender in internal/api.
 
 // Class is how a node answered one apply, in the words of execution-recovery.md §4.1: an
 // acceptance, a gRPC code the node returned, or a transport outcome.
@@ -87,17 +90,41 @@ func TransportFailure() Response {
 var ErrNoDeadline = errors.New("talos: a send needs a transport deadline")
 
 // Applier sends one no-reboot apply. Its outcomes, including every transport one, are Responses;
-// an error means nothing was sent.
+// an error means nothing was sent. It has one connection: once that is lost, every later call fails.
 type Applier interface {
-	// ApplyNoReboot sends configuration to the node at the dialled endpoint, in no-reboot mode,
-	// and returns how the node answered. ctx carries the transport deadline.
-	ApplyNoReboot(ctx context.Context, configuration []byte) (Response, error)
+	// ApplyNoReboot reads the node's identity on the connection it sends on and, only when admit
+	// accepts it, sends configuration to that node in no-reboot mode and returns how the node
+	// answered. An identity that cannot be read, one admit refuses, and no admit at all are
+	// errors, so nothing was sent. ctx carries the transport deadline.
+	ApplyNoReboot(ctx context.Context, configuration []byte, admit func(Identity) bool) (Response, error)
 	Close() error
 }
 
-// DialApplier makes an Applier for the node at endpoint, from a talosconfig's bytes, exactly as
-// Dial makes a Reader: the dialled endpoint alone, no routing, nothing read from or written to disk,
-// and no error that quotes the talosconfig.
+// errNotAdmitted refuses a send to a node whose identity the caller's check did not accept.
+var errNotAdmitted = errors.New("talos: the node's identity was not admitted")
+
+// errDialledOnce refuses an Applier's second connection.
+var errDialledOnce = errors.New("talos: a send dials once")
+
+// dialOnce is the dialer of an Applier's one connection. It dials the first time it is asked and
+// never again, a first dial that failed included, so the client cannot reconnect between the
+// identity read and the send: an address can by then answer as another machine, as a shared virtual
+// IP that moved does (execution-recovery.md §3.5). A dialer of its own also means no proxy named in
+// the environment is used.
+func dialOnce() func(context.Context, string) (net.Conn, error) {
+	var dialled atomic.Bool
+	return func(ctx context.Context, address string) (net.Conn, error) {
+		if dialled.Swap(true) {
+			return nil, errDialledOnce
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", address)
+	}
+}
+
+// DialApplier makes an Applier for the node at endpoint, from a talosconfig's bytes, as Dial makes a
+// Reader: the dialled endpoint alone, no routing, nothing read from or written to disk, and no error
+// that quotes the talosconfig. Unlike a Reader, its client has one connection (dialOnce).
 func DialApplier(ctx context.Context, talosconfig []byte, endpoint string) (Applier, error) {
 	ep, err := ParseEndpoint(endpoint)
 	if err != nil {
@@ -107,7 +134,8 @@ func DialApplier(ctx context.Context, talosconfig []byte, endpoint string) (Appl
 	if err != nil {
 		return nil, err
 	}
-	c, err := client.New(ctx, client.WithConfigContext(creds), client.WithEndpoints(ep))
+	c, err := client.New(ctx, client.WithConfigContext(creds), client.WithEndpoints(ep),
+		client.WithGRPCDialOptions(grpc.WithContextDialer(dialOnce())))
 	if err != nil {
 		return nil, errors.New("talos: the talosconfig's certificate authority, certificate or key is unusable")
 	}
@@ -118,12 +146,23 @@ type applier struct {
 	api *client.Client
 }
 
-func (a *applier) ApplyNoReboot(ctx context.Context, configuration []byte) (Response, error) {
+func (a *applier) ApplyNoReboot(ctx context.Context, configuration []byte, admit func(Identity) bool) (Response, error) {
 	if len(configuration) == 0 {
 		return Response{}, errors.New("talos: no configuration to send")
 	}
 	if _, ok := ctx.Deadline(); !ok {
 		return Response{}, ErrNoDeadline
+	}
+	if admit == nil {
+		return Response{}, errNotAdmitted
+	}
+	// On this client, so on the connection the apply then uses: dialOnce gives it no other.
+	id, err := readIdentity(ctx, a.api)
+	if err != nil {
+		return Response{}, err
+	}
+	if !admit(id) {
+		return Response{}, errNotAdmitted
 	}
 	// A zero retry buffer commits the attempt as soon as the request is sent, so the client cannot
 	// replay it: grpc-go transparently re-sends a first attempt whose stream the node reset with

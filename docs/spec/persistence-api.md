@@ -1115,7 +1115,9 @@ They are held apart **(choice §17.29)**.
   path, user part or whitespace. A name is refused because it can resolve to
   another node between the observation that checks the node's identity and the
   attempt that sends the request, each on its own connection, and a node
-  dialled without `node` metadata answers for itself. The endpoint is only dialled: every request
+  dialled without `node` metadata answers for itself. An IP address can move
+  too, as a shared virtual IP does, so the attempt also compares the identity on
+  the connection it sends on (execution and recovery §3.5). The endpoint is only dialled: every request
   to the node goes to it and carries no `node` or `nodes` routing metadata,
   so the node dialled answers for itself and no apid forwards it (execution
   and recovery §3.5, choice §10.9 there). Talos compares `node` metadata with

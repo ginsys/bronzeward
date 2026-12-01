@@ -324,7 +324,7 @@ func (a *API) attemptAndSend(ctx context.Context, operation string, gen int64, m
 	}
 	seam.At("dispatch-attempted") // the attempt recorded, nothing sent
 	sctx, cancel := context.WithDeadline(ctx, at.Deadline)
-	resp := a.send(sctx, u.cert, at.Route, u.artifact)
+	resp := a.send(sctx, u.cert, at, u.artifact)
 	cancel()
 	seam.At("dispatch-sent") // the request made, no response recorded
 	return a.respond(ctx, at.Attempt, operation, gen, machine, plan, resp)

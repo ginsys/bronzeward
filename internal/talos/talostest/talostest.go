@@ -207,8 +207,16 @@ type Node struct {
 	stalls   map[resource.Type]bool
 	applied  []Applied
 	onApply  func(context.Context, *machine.ApplyConfigurationRequest) (*machine.ApplyConfigurationResponse, error)
+	reads    []resource.Type
 
 	stallVersion bool
+}
+
+// Reads are the resource types read from the node, one for each Get or List request, in order.
+func (n *Node) Reads() []resource.Type {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]resource.Type(nil), n.reads...)
 }
 
 // StallVersion makes the node hold every Version request until its context ends, or answer again.
@@ -356,7 +364,14 @@ func (f failing) stall(ctx context.Context, typ resource.Type) error {
 	return ctx.Err()
 }
 
+func (f failing) read(typ resource.Type) {
+	f.n.mu.Lock()
+	defer f.n.mu.Unlock()
+	f.n.reads = append(f.n.reads, typ)
+}
+
 func (f failing) Get(ctx context.Context, p resource.Pointer, opts ...state.GetOption) (resource.Resource, error) {
+	f.read(p.Type())
 	if err := f.stall(ctx, p.Type()); err != nil {
 		return nil, err
 	}
@@ -367,6 +382,7 @@ func (f failing) Get(ctx context.Context, p resource.Pointer, opts ...state.GetO
 }
 
 func (f failing) List(ctx context.Context, k resource.Kind, opts ...state.ListOption) (resource.List, error) {
+	f.read(k.Type())
 	if err := f.stall(ctx, k.Type()); err != nil {
 		return resource.List{}, err
 	}

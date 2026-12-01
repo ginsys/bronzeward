@@ -107,6 +107,22 @@ func TestLiveRead(t *testing.T) {
 	t.Logf("node %s: Talos %s, resource version %s, %d bytes, digest %s", ep, v, a.ResourceVersion(), len(a.Bytes()), digest(a.Bytes()))
 }
 
+// liveSend is one send as the dispatch makes it: an Applier of its own, which has one connection,
+// admitting the identity the node at the live endpoint reports.
+func liveSend(ctx context.Context, t *testing.T, tc []byte, ep string, b []byte) Response {
+	t.Helper()
+	a, err := DialApplier(ctx, tc, ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	resp, err := a.ApplyNoReboot(ctx, b, func(Identity) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
 // TestLiveApply sends the worker's own configuration back to it in no-reboot mode: an accepted
 // apply of an unchanged document, after which the read is byte-identical. It then sends the same
 // document with an unknown machine type, which the node refuses as validation (E4 row 022): the
@@ -126,19 +142,10 @@ func TestLiveApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := DialApplier(ctx, tc, ep)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
 	send := func(b []byte) Response {
 		sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
 		defer scancel()
-		resp, err := a.ApplyNoReboot(sctx, b)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp
+		return liveSend(sctx, t, tc, ep, b)
 	}
 	if got := send(before.Bytes()); got.Class != ClassAccepted || !got.Accounts() {
 		t.Fatalf("an unchanged configuration: %+v", got)
@@ -283,21 +290,12 @@ func TestLiveApplyLabelDocument(t *testing.T) {
 	if bytes.Contains(doc, []byte("labels:")) {
 		t.Fatal("control: the worker's KubeNodeConfig document already holds labels")
 	}
-	a, err := DialApplier(ctx, tc, ep)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
 	send := func(sendCtx context.Context, b []byte) Response {
 		sctx, scancel := context.WithTimeout(sendCtx, 30*time.Second)
 		defer scancel()
-		resp, err := a.ApplyNoReboot(sctx, b)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp
+		return liveSend(sctx, t, tc, ep, b)
 	}
-	// A defer, not t.Cleanup: it runs before the two Close calls above, which a Cleanup would follow.
+	// A defer, not t.Cleanup: it runs before the Close call above, which a Cleanup would follow.
 	// The test context may have ended by then, so a fresh one bounds the restore and its read.
 	defer func() {
 		rctx, rcancel := context.WithTimeout(context.Background(), 2*time.Minute)
