@@ -803,7 +803,7 @@ automatic split ([ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/is
 and started this specification on 1 December 2026
 ([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)). The
 route below is the campaign lead's decision, not the owner's, which the owner
-may reverse **(choice §17.74)**. Here the **root** of a machine is the import base
+may reverse **(choice §17.76)**. Here the **root** of a machine is the import base
 revision of its `Applied` release (§3.2), and a **thinned revision** is one this
 route wrote; its **parent** is the root it was written from.
 
@@ -910,7 +910,7 @@ such a check), **anyone who can read every text it compares may use it, and it
 may be built now** (answer "A" at 15:00 CET to who may use the key-free check).
 **Specified, not built.** The rest of this section is the campaign lead's
 decisions and this contract's, not the owner's, which the owner may reverse
-**(choice §17.73)**.
+**(choice §17.75)**.
 
 The check compares the configuration texts of a published release with those of
 a machine's `Applied` release. It composes both with a stand-in wherever a key
@@ -7542,8 +7542,8 @@ design and evidence do not settle the question. Each is marked in place as
 50. **Refactoring an imported configuration rests on the ordinary diff and the
     approver, within the limits of the plan's diff (§9.3); a typed equivalence
     check and a thinner-base route are not adopted** (design §9.1 step 5;
-    ginsys/bronzeward#918). **Superseded on 1 December 2026 by choices §17.73
-    and §17.74**, which are specified and not built; until they are, what this
+    ginsys/bronzeward#918). **Superseded on 1 December 2026 by choices §17.75
+    and §17.76**, which are specified and not built; until they are, what this
     choice says of the work today holds. The plan's diff is a line diff of redacted
     configurations, and it is withheld, with no text, where either has no
     redacted form or the machine holds a configuration other than its `Applied`
@@ -7880,60 +7880,6 @@ design and evidence do not settle the question. Each is marked in place as
     one needs `publisher`, installation-wide** (§3.1.1, §10.6; decided, not
     built). Alternatives: any `author` in any draft, as today; `publisher` on
     the draft's cluster for the publication.
-73. **The equivalence check opens no key, and whoever may read the texts it
-    compares may use it** (§3.2.3; compilation §6.2; specified, not built;
-    ginsys/bronzeward#918). Owner decisions, 1 December 2026: at 14:41 CET, "A"
-    to whether to switch to a check that never opens a key; at 15:00 CET, "A" to
-    who may use that check, namely anyone who can read every compared text, with
-    the check free to be built now. The owner took the second with its risk
-    named: `same` is about the texts, not about what the machine receives, and
-    someone may trust it for more. Choice §17.50 found nobody entitled to a
-    verdict computed from secrets; this verdict is computed from none.
-    **What came first, on the same day.** The owner answered at 12:10 CET that
-    only a `warden` of the cluster gets the answer, for a check that compared
-    resolved values and kept one rule: every value the verdict depends on is on
-    the node today or the caller may already read it. Reviews found four ways its
-    answer could still depend on a value that rule excluded: a replaced secret was
-    resolved; a key stored in another spelling than the node holds passed as held;
-    a mark could show something about a secret never applied; and while an apply
-    was running or its outcome was unknown the node could hold a newer value than
-    the one the check would use. The first two were repaired, the second after the
-    owner chose at
-    13:17 CET to repair rather than switch. At 14:41 CET the owner switched. The
-    warden limit and a wait for the talosconfig handout
-    ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312))
-    went with their reason. Not chosen by the owner: repairing the comparison of
-    values again; no check, which leaves the assisted proposal
-    ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919))
-    unstartable; at 15:00 CET, wardens only, and keeping both limits.
-    The rest is the lead's and this contract's, reversible by the owner. A
-    published release is compared rather than a draft, because both sides are
-    then fixed and publication changes no machine. The verdict gates nothing and
-    is stored nowhere. No act records the asking, since the request changes
-    nothing and opens no secret. It decides only where composition never touches a
-    key, and answers `cannot-decide` otherwise, as it does where a release was
-    composed with another machinery than the running build's (compilation §6.2,
-    choice §16.42 there). The first rules refused the shapes of a reference that
-    a stand-in was known to get wrong; reading found, the same day, two ways they
-    answered `same` wrongly, the second in the review of the text, and the lead
-    replaced them with the one structural rule and reported it to the owner. Its
-    soundness is argued and not proven. Not chosen: no check, with the thinner
-    base compared in the ordinary diff, which is where this goes if that argument
-    fails; calling
-    two different keys different configurations, when their values were not read;
-    a verdict stored on the release or the plan, which would be read as a
-    statement about the machine.
-74. **A thinner import base is derived on the server from paths to remove, by a
-    `warden`, after the import** (§3.2.2; specified, not built;
-    ginsys/bronzeward#918; the lead's decisions of 1 December 2026, reversible
-    by the owner). Not chosen: a split at ingestion, which cannot serve a
-    machine already imported; the author sending the thinner document, which
-    stores what the author typed and lets a refusal confirm a guessed value;
-    letting a reference leave the base, which loses its override protection
-    (compilation §6 step 7); copying the parent's baseline digests, which would
-    let a read say that an apply changes only the form of what the node holds.
-    The check does not gate this write: removal only, with every reference kept,
-    does.
 
 73. **A shared fragment or profile is written and published on its own, as a
     version, before any cluster takes it** (§3.1.1; decided, not built).
@@ -7974,6 +7920,60 @@ design and evidence do not settle the question. Each is marked in place as
     clusters that are behind, as built. The page, and the reads it needs, are
     not designed here. This contract still describes what the server does.
 
+75. **The equivalence check opens no key, and whoever may read the texts it
+    compares may use it** (§3.2.3; compilation §6.2; specified, not built;
+    ginsys/bronzeward#918). Owner decisions, 1 December 2026: at 14:41 CET, "A"
+    to whether to switch to a check that never opens a key; at 15:00 CET, "A" to
+    who may use that check, namely anyone who can read every compared text, with
+    the check free to be built now. The owner took the second with its risk
+    named: `same` is about the texts, not about what the machine receives, and
+    someone may trust it for more. Choice §17.50 found nobody entitled to a
+    verdict computed from secrets; this verdict is computed from none.
+    **What came first, on the same day.** The owner answered at 12:10 CET that
+    only a `warden` of the cluster gets the answer, for a check that compared
+    resolved values and kept one rule: every value the verdict depends on is on
+    the node today or the caller may already read it. Reviews found four ways its
+    answer could still depend on a value that rule excluded: a replaced secret was
+    resolved; a key stored in another spelling than the node holds passed as held;
+    a mark could show something about a secret never applied; and while an apply
+    was running or its outcome was unknown the node could hold a newer value than
+    the one the check would use. The first two were repaired, the second after the
+    owner chose at 13:17 CET to repair rather than switch. At 14:41 CET the owner
+    switched. The warden limit and a wait for the talosconfig handout
+    ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312))
+    went with their reason. Not chosen by the owner: repairing the comparison of
+    values again; no check, which leaves the assisted proposal
+    ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919))
+    unstartable; at 15:00 CET, wardens only, and keeping both limits.
+    The rest is the lead's and this contract's, reversible by the owner. A
+    published release is compared rather than a draft, because both sides are
+    then fixed and publication changes no machine. The verdict gates nothing and
+    is stored nowhere. No act records the asking, since the request changes
+    nothing and opens no secret. It decides only where composition never touches a
+    key, and answers `cannot-decide` otherwise, as it does where a release was
+    composed with another machinery than the running build's (compilation §6.2,
+    choice §16.42 there). The first rules refused the shapes of a reference that
+    a stand-in was known to get wrong; reading found, the same day, two ways they
+    answered `same` wrongly, the second in the review of the text, and the lead
+    replaced them with the one structural rule and reported it to the owner. Its
+    soundness is argued and not proven. Not chosen: no check, with the thinner
+    base compared in the ordinary diff, which is where this goes if that argument
+    fails; calling two different keys different configurations, when their values
+    were not read; a verdict stored on the release or the plan, which would be
+    read as a statement about the machine.
+
+76. **A thinner import base is derived on the server from paths to remove, by a
+    `warden`, after the import** (§3.2.2; specified, not built;
+    ginsys/bronzeward#918; the lead's decisions of 1 December 2026, reversible
+    by the owner). Not chosen: a split at ingestion, which cannot serve a
+    machine already imported; the author sending the thinner document, which
+    stores what the author typed and lets a refusal confirm a guessed value;
+    letting a reference leave the base, which loses its override protection
+    (compilation §6 step 7); copying the parent's baseline digests, which would
+    let a read say that an apply changes only the form of what the node holds.
+    The check does not gate this write: removal only, with every reference kept,
+    does.
+
 ## 18. Traceability
 
 | Clause | Design | Evidence |
@@ -7982,7 +7982,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §2 identifiers | §4.4, §7.7 | [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state) row 027; [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
-| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | none for the behaviour, which is not built; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.73, §17.74 |
+| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | none for the behaviour, which is not built; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |
 | §4.2 stale input | §7.4 step 4 | [DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication) rows 010, 011; none for the name check: choice §17.45 |
