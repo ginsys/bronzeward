@@ -2064,14 +2064,20 @@ decided as §6 step 5a decides it, from these compositions.
 **Not previewable.** The preview shows no configuration and gives one reason,
 `not-previewable`, where any of these holds: the import base declares a
 reference of another kind than `string` or `talos-ca-key`, or one with an
-`encoding`; a source of the composition holds a `mapping` reference, whose
-member keys and count come from the value (§8.1); a number does not fit, a
-composition fails the attribution above, or a boolean flip changes the shape of
-the tree; a prefix or the whole composition is refused by the renderer; or the
-schema means cannot be applied. The answer names no input, kind, path or
-renderer message. A caller who reads the fragments can sometimes infer that the
-import base holds a reference of another kind or form. That is a known, accepted
-limit: it names no value, key, kind or form.
+`encoding`; the import base identifies any embedded document (§5.4); a source of
+the composition holds a `mapping` reference, whose member keys and count come
+from the value (§8.1); a number does not fit, a composition fails the
+attribution above, or a boolean flip changes the shape of the tree; a prefix or
+the whole composition is refused by the renderer; or the schema means cannot be
+applied. The answer names no input, kind, path or renderer message. A caller who
+reads the fragments can sometimes infer that the import base holds a reference
+of another kind or form. That is a known, accepted limit: it names no value,
+key, kind or form. **A second limit is the cost of the embedded rule:** a
+machine whose import base identifies an embedded document has no preview. How
+such a document is written again, as YAML or as JSON, and so what its paths
+read, follows from its declaration, which the caller cannot read. That a base
+identifies some, and how many, every human `author` already reads from its
+summary ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)).
 
 **What is shown.** The composed configuration of set A in which:
 
@@ -2079,10 +2085,12 @@ limit: it names no value, key, kind or form.
   (no `@VERSION` for `talos-ca-key`, which declares none);
 - a leaf attributed to an import base reference is `<redacted:REF>`. The base's
   declarations are not served by the read of its document
-  ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)), so
-  no version or kind of them is shown. They are the one input the caller cannot
-  read, and they bear only on whether the machine is previewable and on the
-  embedded documents they identify (§5.4);
+  ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)). They
+  are the one input the caller cannot read, and **nothing of them shapes an
+  answer beyond whether the machine is previewable:** of a reference
+  declaration, the kind and the encoding decide only that, and the version is
+  neither used nor shown; of the embedded entries (§5.2), whether there is any
+  decides only that;
 - a field the pinned machinery marks secret, that no reference covers, is
   `<redacted:schema>`.
 
@@ -2156,8 +2164,11 @@ nothing, but may differ after the renderer pin changes.
    one the renderer's re-encoding turns into it, such as base64 with a line
    break in it, and an integer in another notation where the renderer rewrites
    it; and an unidentified literal that spells an identified embedded document
-   of the base. A literal written over a reference in one fragment and replaced
-   by a later one is named by the origin rule.
+   of a fragment. A literal written over a reference in one fragment and
+   replaced by a later one is named by the origin rule. And two bases that
+   differ only in a reference's version give byte-equal answers; a base with an
+   embedded entry, of either format, with a reference in it or not, is not
+   previewable.
 6. Each cause of `not-previewable`; each of the three unattributable list steps
    beside an append and an in-place change; a removal; an embedded leaf; a path
    a boolean flip changes, and a literal `false` over a boolean reference; a
@@ -3165,8 +3176,8 @@ in place as
     authored literals, which breaks merge keys and typed fields. Cost of this
     choice: no answer whether publication will succeed, no preview of a machine
     with a `mapping` reference, or whose import base holds a reference of another
-    kind or form than a plain `string` or `talos-ca-key`, and a design not yet
-    shown to work (§8.5).
+    kind or form than a plain `string` or `talos-ca-key` or identifies an
+    embedded document, and a design not yet shown to work (§8.5).
 
 ## 17. Traceability
 
