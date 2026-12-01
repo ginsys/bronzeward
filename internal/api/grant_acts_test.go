@@ -123,6 +123,10 @@ func TestStoredGrantReadAgainActs(t *testing.T) {
 			}
 			return act{ae.env, next, post("/operations/"+ae.op+"/resolutions", `{"to":"cancelled","reason":"nothing sent"}`)}
 		}},
+		{"a grant's writing", func(t *testing.T) act {
+			e := newEnv(t, options{})
+			return act{e, e.api, post("/grants", e.grantFor("h-author", `"role":"viewer","installation":true,"reason":"reads"`))}
+		}},
 		{"a freeze", func(t *testing.T) act {
 			e, m := frozenMachine(t)
 			return act{e, e.api, post("/machines/"+m+"/freezes", `{"reason":"hold"}`)}
