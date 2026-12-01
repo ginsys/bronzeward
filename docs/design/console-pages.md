@@ -173,6 +173,11 @@ Each of these stays in the console, and the page shows its sentence where a pers
 | Layer | "The layer decides which fragment wins where two set the same value." |
 | Contract | "The Talos version family this cluster's configuration is written for." |
 
+Each sentence is a short wording, not the rule. The rules are in the specifications
+([compilation](../spec/compilation.md), [execution and recovery](../spec/execution-recovery.md),
+[persistence and API](../spec/persistence-api.md)), and the change that adds a sentence to a page checks it against
+them.
+
 **Plainer words.** "Up to date" replaces "In step", which an earlier cut of this design used. For "adopt" the plainer
 words are **"start managing"**, the owner's own; the design keeps "adopt", because the command line, the API and the
 specifications use it, and asks (section 11, question 5). "Committed" is not shown: a plan shows what its operation
@@ -193,32 +198,31 @@ machine page gets the same line for its machine.
 | 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
 | 6. Up to date | "All 10 machines have the selected release applied, and no change made on a machine is open. Nothing is left to do." | nothing |
 
-An adopted machine whose selected release is not recorded as applied does not read as up to date
-(`pendingConvergence`). Its badge reads "Adopted", and the sentence under it depends on what the server says. Where
-`formOnly` is true: "Same settings; the first apply replaces the node's own text." Where it is false: "The selected
-release is not applied yet." and nothing about the settings, which can differ.
+An adopted machine for which the server answers `pendingConvergence` true does not read as up to date. Its badge
+reads "Adopted", and the sentence under it follows the server's answer. Where `formOnly` is true: "Same settings; the
+first apply replaces the node's own text." Where it is false: "The selected release is not applied yet." and nothing
+about the settings. What the two answers mean is in
+[persistence and API §9.3](../spec/persistence-api.md).
 
 **When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while no machine of
-the cluster has an Applied configuration whose `source` is `operation`, which means an apply has completed; before
-that every Applied is absent or has `source` `adoption`. The read is the machine list the page makes anyway
-(`GET /machines`, `applied.source`). After that the strip is gone and the page has the next-step bar and the counts.
-A cluster whose every machine later takes a drift adoption would show it again.
+the cluster answers an `applied.source` of `operation`, read from the machine list the page makes anyway
+(`GET /machines`). After that the strip is gone and the page has the next-step bar and the counts. The values of
+`source` are defined in [execution and recovery §1](../spec/execution-recovery.md); because the rule reads the
+current value, a cluster on which no machine answers `operation` any more would show the strip again.
 
 A later draft shows its own four steps, **Change, Publish, Approve, Applied**: Change and Publish from the draft's
 `state`; Approve and Applied from the release built from it (`GET /releases`, by `draft`) and, for its machines,
 `GET /machines` (`desired`, `applied.release`) and `GET /plans?state=proposed`.
 
-Stage 3 rests on the [compiler's rule](../spec/compilation.md): every fragment is a patch on the machine's imported
-configuration, and publication refuses one that overrides a value held there as a reference.
+The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
+is the machine's import base"), which also says what a fragment may not override.
 
-Two things the apply step must say before the first press, both true today:
+Two things the apply step must say before the first press:
 
-- The first apply after an adoption replaces the node's own text. Where the release the machine was **adopted on**
-  differs from the node's own configuration in more than comments and encoding, no redacted form of what the machine
-  runs exists, and the plan **withholds the difference**
-  ([operator experience §5.3](../spec/operator-experience.md); `planDiffFrom` in `internal/api/plans.go`). Where it
-  differs in form only, the difference to the new release is shown, changed settings included, with a line that the
-  apply removes the comments. The plan also withholds it where either release has no redacted form.
+- The apply step shows what the plan says: where `withheld` is true, that the difference cannot be shown; where
+  `fromFormOnly` is true, the difference and the line that the apply removes the comments. The design promises neither
+  in advance. When the server withholds a difference is in
+  [operator experience §5.3](../spec/operator-experience.md).
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
@@ -395,7 +399,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.13 Plans: `/plans`
 
 - **Who:** a warden looking for what waits; anyone asking what ran.
-- **Shows:** groups **Needs you** (proposed, or approved before a recovery), **Waiting for Bronzeward** (approved,
+- **Shows:** groups **Needs you** (proposed, or holding an approval that is no longer current,
+  [execution and recovery §2](../spec/execution-recovery.md)), **Waiting for Bronzeward** (approved,
   committed and running), **Ran** (with the result), **Will not run** (revoked, cancelled, expired). Columns: plan, state
   badge, what happens next, when. The result of a committed plan needs its operation: one read per such row.
 - **Actions:** none; "Open a machine or a release to make one."
