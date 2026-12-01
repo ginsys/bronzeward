@@ -165,8 +165,9 @@ func reread(ctx context.Context, db querier, q *request) error {
 	if q.route.pattern == identityPattern {
 		return nil
 	}
-	// The route's role is judged where the request first judged it: on its cluster, or installation-wide.
-	if ref := judge(q, q.cluster, false); ref != nil {
+	// The route's role is judged where the request first judged it: on its cluster, on any cluster
+	// (a shared resource, the server, the principals), or installation-wide.
+	if ref := judge(q, q.cluster, q.anywhere); ref != nil {
 		return ref
 	}
 	return nil

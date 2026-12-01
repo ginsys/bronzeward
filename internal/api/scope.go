@@ -146,7 +146,11 @@ var sourceQueries = map[clusterSource]struct {
 // role on any (onAnyCluster), and a shared resource, which belongs to none, keep authorize's
 // judgement too, which has admitted a role on any cluster.
 func (a *API) clusterCheck(ctx context.Context, q *request) *refusal {
-	if q.route.cluster == installationWide || q.route.cluster == onAnyCluster || (q.route.cluster.fromBody() && q.input == nil) {
+	if q.route.cluster == installationWide || (q.route.cluster.fromBody() && q.input == nil) {
+		return nil
+	}
+	if q.route.cluster == onAnyCluster {
+		q.anywhere = true
 		return nil
 	}
 	cluster, shared, err := a.clusterOf(ctx, q)
@@ -155,6 +159,7 @@ func (a *API) clusterCheck(ctx context.Context, q *request) *refusal {
 		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the database could not be read; nothing was committed")
 	}
 	if shared {
+		q.anywhere = true
 		return nil
 	}
 	q.cluster = cluster
