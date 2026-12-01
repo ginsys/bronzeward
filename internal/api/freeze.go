@@ -60,15 +60,12 @@ func setFreeze(ctx context.Context, tx *sql.Tx, q *request, freeze bool) (result
 	case err != nil:
 		return result{}, err
 	}
-	// The acting principal's revocation is checked before any refusal that depends on the scope's
-	// state, and the recovery refusal before the no-op one.
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, b.Principal).Scan(&revoked); err != nil {
+	// The acting principal's revocation and roles are checked before any refusal that depends on the
+	// scope's state, and the recovery refusal before the no-op one.
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
 	}
 	switch {
-	case revoked:
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	case !freeze && scope == "pre-restore-unaccounted":
 		return result{}, refuse(http.StatusConflict, "recovery-mode-active",
 			"the machine's scope is still pre-restore unaccounted").with("machine", m).with("scope", scope)

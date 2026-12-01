@@ -157,12 +157,10 @@ func enterRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM staging_claim WHERE `+liveClaim+` ORDER BY id FOR UPDATE`); err != nil {
 		return result{}, err
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
+	// The actor's stored grants are read here, before the new epoch is written below: after it, a
+	// grant of the restored epoch gives nothing (§10.6 "Recovery mode and restore").
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	var ops []takeover
 	rows, err = tx.QueryContext(ctx, `SELECT id, kind, coalesce(machine, ''), state, coalesce(owner, ''), owner_gen,

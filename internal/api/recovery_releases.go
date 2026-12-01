@@ -77,12 +77,8 @@ func releaseScope(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, 
 	if err != nil {
 		return result{}, err
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	switch {
 	case state == "pre-restore-unaccounted":

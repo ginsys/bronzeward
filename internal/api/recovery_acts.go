@@ -48,18 +48,15 @@ func operationMachine(ctx context.Context, tx *sql.Tx, operation string) (string
 	return machine, nil
 }
 
-// lockRecoveryAct takes the machine FOR UPDATE, the requesting identity's principal FOR SHARE and
-// then the operation FOR UPDATE, answering the operation's lock; takeover is lockOperationAs's.
+// lockRecoveryAct takes the machine FOR UPDATE, the requesting identity's principal FOR SHARE
+// (holdActor) and then the operation FOR UPDATE, answering the operation's lock; takeover is
+// lockOperationAs's.
 func (a *API) lockRecoveryAct(ctx context.Context, tx *sql.Tx, q *request, operation, machine string, takeover bool) (operationLock, error) {
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR UPDATE`, machine); err != nil {
 		return operationLock{}, err
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return operationLock{}, err
-	}
-	if revoked {
-		return operationLock{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	return a.lockOperationAs(ctx, tx, operation, takeover)
 }
