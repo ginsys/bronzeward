@@ -547,8 +547,8 @@ via the profile only where the pinned revision is not the adopted one, as a
 second item, since it compiles the pin where no machine selects the name itself.
 They compare with the published head, so a draft
 that proposes a revision changes their answer only once it is published. Both
-read the source graph: a draft has no rendered configuration before publication
-(operator experience, G5). Both count only the machines a publication would
+read the source graph and render nothing; a machine's result before publication
+is the preview of §3.1.2, which is not built. Both count only the machines a publication would
 cover, those with an import base (choice §17.33). In the published state that is
 the Applied release's (§3.2), so a machine published and not yet adopted or
 applied is counted by no adoptions item.
@@ -591,6 +591,86 @@ cases the implementing issues carry:
 3. *One apply, one cluster.* Unchanged as built: a draft, a release, a plan and
    an approval each cover one cluster (choice §17.28), so no confirmation spans
    clusters (§3.1 states what is decided and not built).
+
+### 3.1.2 Previewing a draft (specified, not built)
+
+**Specified, not built** (ginsys/bronzeward#336; choice §17.77). What is
+composed, what is shown, how a field's origin is found, what is not run, and
+what is not yet measured are
+[compilation §8.5](compilation.md#85-draft-preview). The composition resolves no
+secret. The use: a person edits a fragment that ten machines use, takes the
+machines from the impact read (§3.1.1), and previews each.
+
+**The route.** `GET /drafts/{id}/machines/{m}/preview`, one machine per request.
+It is a request, not an operation: it stores nothing, records no act and writes
+none of the answer to a log. Every answer, refusals included, carries
+`Cache-Control: no-store`. It has no ETag. The server computes a bounded number
+of previews at once, and a further request waits its turn; the bound and the
+request's deadline are set when it is built, after the time is measured.
+
+**The state read.** One read-only `REPEATABLE READ` transaction selects and
+orders the machine's inputs as §6.1 step 1 does for a publication of the open
+draft. `m` must be a machine that publication would cover.
+
+**Who may read it.** `author`, human only; automation is refused, because it
+may not read a base's document. The caller must also pass every check of
+`GET /import-base-revisions/{id}/document` (§9.2) for the import base revision
+the preview composes, the draft's entry or else the `Applied` one, with the same
+refusals: `403 forbidden` with `rule: not-the-importer`, `409 conflict` with
+`rule: import-not-reviewed`, and on a hidden base `403 forbidden` with
+`rule: copy-hidden` for a caller who is not a permitted reader (§3.2.1). Stated
+as a rule: **a preview is admitted where the same caller is admitted to the read
+of the draft and to the read of that base's document.** Where grants have a
+scope (§10.6), whatever narrows either read narrows the preview with no further
+rule; the cluster is the draft's. The checks run in this order, and the base's
+text is selected only after all pass: the role; the draft, `404 not-found` or
+`409 conflict` for one that is not open; the machine, `404 not-found`; the
+base's document.
+
+**Why not any role, as the release review.** The preview shows the text of an
+import base before publication. A `viewer` cannot read that text today, and it
+can hold a secret nobody marked. **Why a whole refusal** and no preview with the
+base's fields left blank: origins, and the fields a fragment leaves unchanged,
+would compare a fragment's literals with the withheld text, which would let a
+guess about it be tested. Cost: for a machine whose base is a file import, only
+the importer previews it, until a base read from a node is `Applied`; on a
+hidden base, only a permitted reader, and for a file import only an importer who
+is one.
+
+**The answer**, `200`:
+
+| Member | Content |
+| --- | --- |
+| `draft`, `machine`, `mode` | the draft's identifier, the machine's, and the platform mode |
+| `inputs` | the draft's `revision`; the import base revision; the assignment revision, or `null`; every fragment and profile revision used, in composition order for fragments; the machine's name, or `null`; the contract |
+| `staleHeads` | each head the draft changes that has moved since the draft's base, as §4.2's first form names it: a publication of this draft would answer `409 stale-input` |
+| `previewable`, `reason` | `false` with `not-previewable` (compilation §8.5), and then `configuration` is `null` and the members below it are empty or `null` |
+| `configuration` | the redacted configuration |
+| `hostname` | the decided hostname's `source` and, for `machine-name`, `name`, as a release machine records them (§9.3), without `nodeName` |
+| `origins` | for each path of `configuration`, `lastChangedBy`: `import-base`, a fragment revision, `machine-name` or `unknown` |
+| `removed`, `unattributableLists` | each removed path, or list, with the fragment revision |
+| `dependsOnSecret` | the paths a boolean reference decides |
+| `overridden` | each import base path a fragment overrides or deletes, with the fragment: publication would refuse it |
+
+**Whether an answer is current.** A draft is mutable, and a head the draft does
+not change can move by another publication while the draft's ETag stays (§4.2).
+So the draft's ETag alone does not tell. An answer is outdated when a new read
+answers other `inputs` or `staleHeads`. Clients say which draft revision a shown
+preview belongs to.
+
+**What the clients show.** Both say that a preview is **not a publication
+check**. The command line, `bronzewardctl draft preview <draft> <machine>`,
+prints the configuration, each line with its "last changed by", then the inputs
+and the checks not run (compilation §8.5). The web opens the same from each
+affected machine on the draft's page, with the source beside the field.
+
+**When it is built,** the route takes the next API revision (§9.1), its rows in
+the tables of §9.2, §10.3.4 and §10.6, whose counts hold the operations of
+`api/openapi.yaml` and so do not count it yet, and its row in §3.2.1's table of
+views. Tests the route requires, each with a control that can fail: each refusal
+above, with the base's text not selected; automation; a draft not open; a
+machine not covered; a head that moved without the draft; nothing stored and no
+act.
 
 ### 3.2 The import base
 
@@ -7984,6 +8064,18 @@ design and evidence do not settle the question. Each is marked in place as
     The check does not gate this write: removal only, with every reference kept,
     does.
 
+77. **A draft preview is a request with a floor on the base's text** (§3.1.2;
+    ginsys/bronzeward#336; specified, not built). This contract's own, under the
+    lead's mandate; the owner may reverse it. One machine per request, nothing
+    stored, no act; `author`, human only, and the checks of the base document
+    read, refused whole. Alternatives: an operation with a stored result, which
+    keeps a copy of unpublished configuration text for nothing, since a preview
+    is cheap to ask again; a whole release's machines in one answer, whose size
+    and time grow with the cluster; any role, as the release review, which would
+    widen who reads a base's text; blanking the base's fields for other callers,
+    which lets them test guesses about that text. That a preview uses no real
+    value is compilation choice §16.43.
+
 ## 18. Traceability
 
 | Clause | Design | Evidence |
@@ -7991,6 +8083,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §1 scope, interfaces | §7.2, §11, §13.7 | [FR §10](../design/research/20260925-feasibility-evidence-review.md#10-recommendations) (Persistence) |
 | §2 identifiers | §4.4, §7.7 | [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state) row 027; [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
+| §3.1.2 draft preview | §6.6, §11.1, §13.7 | none: choice §17.77; compilation §8.5 and its choice §16.43 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
 | §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | none for the behaviour, which is not built; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
