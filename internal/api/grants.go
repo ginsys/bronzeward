@@ -22,17 +22,20 @@ func grantCreation() effectRoute {
 		effect: writeGrant}
 }
 
+// grantSubject names a person by issuer and subject, so that one who never signed in can be named.
+type grantSubject struct {
+	Issuer  string `json:"issuer"`
+	Subject string `json:"subject"`
+}
+
 // grantInput is the body of POST /grants.
 type grantInput struct {
-	Subject *struct {
-		Issuer  string `json:"issuer"`
-		Subject string `json:"subject"`
-	} `json:"subject"`
-	Role         string   `json:"role"`
-	Installation *bool    `json:"installation"`
-	Clusters     []string `json:"clusters"`
-	Reason       string   `json:"reason"`
-	principal    string   // the subject's, resolved by prepareGrant
+	Subject      *grantSubject `json:"subject"`
+	Role         string        `json:"role"`
+	Installation *bool         `json:"installation"`
+	Clusters     []string      `json:"clusters"`
+	Reason       string        `json:"reason"`
+	principal    string        // the subject's, resolved by prepareGrant
 }
 
 // check refuses what the body alone shows to be wrong: each 422 validation-failed (§10.6

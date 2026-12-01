@@ -88,13 +88,16 @@ func (e ApprovalRuleBodyState) Valid() bool {
 
 // Defines values for ApprovalRuleEndCause.
 const (
-	ApprovalRuleEndCauseAuthorRoleLost ApprovalRuleEndCause = "author-role-lost"
-	ApprovalRuleEndCauseRevocation     ApprovalRuleEndCause = "revocation"
+	ApprovalRuleEndCauseAuthorGrantRevoked ApprovalRuleEndCause = "author-grant-revoked"
+	ApprovalRuleEndCauseAuthorRoleLost     ApprovalRuleEndCause = "author-role-lost"
+	ApprovalRuleEndCauseRevocation         ApprovalRuleEndCause = "revocation"
 )
 
 // Valid indicates whether the value is a known member of the ApprovalRuleEndCause enum.
 func (e ApprovalRuleEndCause) Valid() bool {
 	switch e {
+	case ApprovalRuleEndCauseAuthorGrantRevoked:
+		return true
 	case ApprovalRuleEndCauseAuthorRoleLost:
 		return true
 	case ApprovalRuleEndCauseRevocation:
@@ -263,6 +266,84 @@ func (e FragmentInputScope) Valid() bool {
 	case FragmentInputScopeCluster:
 		return true
 	case FragmentInputScopeLibrary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantBodyRole.
+const (
+	GrantBodyRoleAdmin     GrantBodyRole = "admin"
+	GrantBodyRoleAuthor    GrantBodyRole = "author"
+	GrantBodyRolePublisher GrantBodyRole = "publisher"
+	GrantBodyRoleViewer    GrantBodyRole = "viewer"
+	GrantBodyRoleWarden    GrantBodyRole = "warden"
+)
+
+// Valid indicates whether the value is a known member of the GrantBodyRole enum.
+func (e GrantBodyRole) Valid() bool {
+	switch e {
+	case GrantBodyRoleAdmin:
+		return true
+	case GrantBodyRoleAuthor:
+		return true
+	case GrantBodyRolePublisher:
+		return true
+	case GrantBodyRoleViewer:
+		return true
+	case GrantBodyRoleWarden:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantBodyState.
+const (
+	GrantBodyStateActive         GrantBodyState = "active"
+	GrantBodyStateEarlierEpoch   GrantBodyState = "earlier-epoch"
+	GrantBodyStateRevoked        GrantBodyState = "revoked"
+	GrantBodyStateSubjectRevoked GrantBodyState = "subject-revoked"
+)
+
+// Valid indicates whether the value is a known member of the GrantBodyState enum.
+func (e GrantBodyState) Valid() bool {
+	switch e {
+	case GrantBodyStateActive:
+		return true
+	case GrantBodyStateEarlierEpoch:
+		return true
+	case GrantBodyStateRevoked:
+		return true
+	case GrantBodyStateSubjectRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantInputRole.
+const (
+	GrantInputRoleAdmin     GrantInputRole = "admin"
+	GrantInputRoleAuthor    GrantInputRole = "author"
+	GrantInputRolePublisher GrantInputRole = "publisher"
+	GrantInputRoleViewer    GrantInputRole = "viewer"
+	GrantInputRoleWarden    GrantInputRole = "warden"
+)
+
+// Valid indicates whether the value is a known member of the GrantInputRole enum.
+func (e GrantInputRole) Valid() bool {
+	switch e {
+	case GrantInputRoleAdmin:
+		return true
+	case GrantInputRoleAuthor:
+		return true
+	case GrantInputRolePublisher:
+		return true
+	case GrantInputRoleViewer:
+		return true
+	case GrantInputRoleWarden:
 		return true
 	default:
 		return false
@@ -1241,6 +1322,33 @@ func (e GetFragmentsIdAdoptionsParamsBehind) Valid() bool {
 	}
 }
 
+// Defines values for GetGrantsParamsState.
+const (
+	GetGrantsParamsStateActive         GetGrantsParamsState = "active"
+	GetGrantsParamsStateEarlierEpoch   GetGrantsParamsState = "earlier-epoch"
+	GetGrantsParamsStateEmpty          GetGrantsParamsState = ""
+	GetGrantsParamsStateRevoked        GetGrantsParamsState = "revoked"
+	GetGrantsParamsStateSubjectRevoked GetGrantsParamsState = "subject-revoked"
+)
+
+// Valid indicates whether the value is a known member of the GetGrantsParamsState enum.
+func (e GetGrantsParamsState) Valid() bool {
+	switch e {
+	case GetGrantsParamsStateActive:
+		return true
+	case GetGrantsParamsStateEarlierEpoch:
+		return true
+	case GetGrantsParamsStateEmpty:
+		return true
+	case GetGrantsParamsStateRevoked:
+		return true
+	case GetGrantsParamsStateSubjectRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetIngestionsParamsState.
 const (
 	GetIngestionsParamsStateAbandoned GetIngestionsParamsState = "abandoned"
@@ -1622,11 +1730,12 @@ type ApprovalRuleBodyOperation string
 // ApprovalRuleBodyState The first of these that holds (persistence and API §10.3.3).
 type ApprovalRuleBodyState string
 
-// ApprovalRuleEnd A rule's one recorded end. A lost role names no person, role, reason or act.
+// ApprovalRuleEnd A rule's one recorded end. A lost role names no person, role, reason or act, and neither does a revoked grant's end (author-grant-revoked, API revision 27), which names the grant.
 type ApprovalRuleEnd struct {
 	Act       *string              `json:"act"`
 	At        time.Time            `json:"at"`
 	Cause     ApprovalRuleEndCause `json:"cause"`
+	Grant     *string              `json:"grant"`
 	Reason    *string              `json:"reason"`
 	RevokedBy *string              `json:"revokedBy"`
 	Role      *string              `json:"role"`
@@ -2132,6 +2241,81 @@ type FreezeBody struct {
 	Reason    string    `json:"reason"`
 	Revision  int       `json:"revision"`
 	Role      string    `json:"role"`
+}
+
+// GrantBody defines model for GrantBody.
+type GrantBody struct {
+	Act string    `json:"act"`
+	At  time.Time `json:"at"`
+
+	// Clusters The clusters the grant covers; null for an installation-wide grant.
+	Clusters  *[]string `json:"clusters"`
+	End       *GrantEnd `json:"end"`
+	Epoch     string    `json:"epoch"`
+	GrantedBy string    `json:"grantedBy"`
+
+	// GrantedRole The role it was granted in; null for the server's tool.
+	GrantedRole  *string `json:"grantedRole"`
+	Id           string  `json:"id"`
+	Installation bool    `json:"installation"`
+
+	// Principal The subject's principal.
+	Principal string        `json:"principal"`
+	Reason    string        `json:"reason"`
+	Role      GrantBodyRole `json:"role"`
+
+	// State The first of these that holds; only an active grant gives its role (persistence and API §10.6).
+	State GrantBodyState `json:"state"`
+}
+
+// GrantBodyRole defines model for GrantBody.Role.
+type GrantBodyRole string
+
+// GrantBodyState The first of these that holds; only an active grant gives its role (persistence and API §10.6).
+type GrantBodyState string
+
+// GrantEnd A grant's one recorded end, its revocation.
+type GrantEnd struct {
+	Act       string    `json:"act"`
+	At        time.Time `json:"at"`
+	Epoch     string    `json:"epoch"`
+	Reason    string    `json:"reason"`
+	RevokedBy string    `json:"revokedBy"`
+	Role      string    `json:"role"`
+}
+
+// GrantInput Exactly one of installation, which must be true, and clusters. admin takes installation only.
+type GrantInput struct {
+	// Clusters Not accepted in this revision.
+	Clusters     *[]string `json:"clusters,omitempty"`
+	Installation *bool     `json:"installation,omitempty"`
+
+	// Reason 1 to 1024 bytes of UTF-8 and not blank.
+	Reason string         `json:"reason"`
+	Role   GrantInputRole `json:"role"`
+
+	// Subject A person, by the configured issuer and their subject there; they need not have signed in.
+	Subject GrantSubject `json:"subject"`
+}
+
+// GrantInputRole defines model for GrantInput.Role.
+type GrantInputRole string
+
+// GrantRevocationBody defines model for GrantRevocationBody.
+type GrantRevocationBody struct {
+	Act       string    `json:"act"`
+	At        time.Time `json:"at"`
+	Epoch     string    `json:"epoch"`
+	Grant     string    `json:"grant"`
+	Reason    string    `json:"reason"`
+	RevokedBy string    `json:"revokedBy"`
+	Role      string    `json:"role"`
+}
+
+// GrantSubject A person, by the configured issuer and their subject there; they need not have signed in.
+type GrantSubject struct {
+	Issuer  string `json:"issuer"`
+	Subject string `json:"subject"`
 }
 
 // Hardware defines model for Hardware.
@@ -3585,6 +3769,38 @@ type GetFragmentsIdRevisionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetGrantsParams defines parameters for GetGrants.
+type GetGrantsParams struct {
+	// Limit 1 to 500; 50 when absent.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
+	Cursor    *Cursor               `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Principal *string               `form:"principal,omitempty" json:"principal,omitempty"`
+	State     *GetGrantsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// GetGrantsParamsState defines parameters for GetGrants.
+type GetGrantsParamsState string
+
+// PostGrantsParams defines parameters for PostGrants.
+type PostGrantsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PostGrantsIdRevocationsParams defines parameters for PostGrantsIdRevocations.
+type PostGrantsIdRevocationsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // PostIdentityRevocationsParams defines parameters for PostIdentityRevocations.
 type PostIdentityRevocationsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
@@ -3982,6 +4198,12 @@ type PutDraftsIdProfilesNameJSONRequestBody = ProfileInput
 
 // PostDraftsIdPublicationsJSONRequestBody defines body for PostDraftsIdPublications for application/json ContentType.
 type PostDraftsIdPublicationsJSONRequestBody = PublicationInput
+
+// PostGrantsJSONRequestBody defines body for PostGrants for application/json ContentType.
+type PostGrantsJSONRequestBody = GrantInput
+
+// PostGrantsIdRevocationsJSONRequestBody defines body for PostGrantsIdRevocations for application/json ContentType.
+type PostGrantsIdRevocationsJSONRequestBody = ReasonInput
 
 // PostIdentityRevocationsJSONRequestBody defines body for PostIdentityRevocations for application/json ContentType.
 type PostIdentityRevocationsJSONRequestBody = RevocationInput

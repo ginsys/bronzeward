@@ -1288,6 +1288,129 @@ paths:
                   next: {type: string, description: The cursor of the next page; absent on the last.}
                 additionalProperties: false
         default: {$ref: '#/components/responses/Problem'}
+  /grants:
+    get:
+      operationId: getGrants
+      tags: [grants]
+      description: The stored grants, each with its state (persistence and API §10.6, API revision 27). The viewer floor is
+        installation-wide.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Cursor'}
+      - name: principal
+        in: query
+        schema: {type: string}
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [revoked, subject-revoked, earlier-epoch, active, '']
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/GrantBody'}
+                  next: {type: string, description: The cursor of the next page; absent on the last.}
+                additionalProperties: false
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: postGrants
+      tags: [grants]
+      description: An admin grants a role to a person (persistence and API §10.6, API revision 27). A grant of clusters is
+        refused 422 in this revision.
+      x-bronzeward-roles: [admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GrantInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Location: {$ref: '#/components/headers/Location'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GrantBody'}
+        default: {$ref: '#/components/responses/Problem'}
+  /grants/{id}:
+    get:
+      operationId: getGrantsId
+      tags: [grants]
+      description: One stored grant with its state (persistence and API §10.6, API revision 27).
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GrantBody'}
+        default: {$ref: '#/components/responses/Problem'}
+  /grants/{id}/revocations:
+    post:
+      operationId: postGrantsIdRevocations
+      tags: [grants]
+      description: An admin revokes a grant; a revoked warden or admin grant ends the subject's standing approval rules on
+        the clusters it covered (persistence and API §10.6, API revision 27).
+      x-bronzeward-roles: [admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReasonInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GrantRevocationBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /identity:
     get:
       operationId: getIdentity
@@ -3881,6 +4004,79 @@ components:
         act: {type: string}
         epoch: {type: string}
         at: {type: string, format: date-time}
+      additionalProperties: false
+    GrantBody:
+      type: object
+      required: [id, principal, role, installation, clusters, reason, grantedBy, grantedRole, epoch, at, act, state, end]
+      properties:
+        id: {type: string}
+        principal: {type: string, description: The subject's principal.}
+        role: {type: string, enum: [viewer, author, publisher, warden, admin]}
+        installation: {type: boolean}
+        clusters:
+          type: [array, 'null']
+          items: {type: string}
+          description: The clusters the grant covers; null for an installation-wide grant.
+        reason: {type: string}
+        grantedBy: {type: string}
+        grantedRole: {type: [string, 'null'], description: The role it was granted in; null for the server's tool.}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+        act: {type: string}
+        state:
+          type: string
+          enum: [revoked, subject-revoked, earlier-epoch, active]
+          description: The first of these that holds; only an active grant gives its role (persistence and API §10.6).
+        end:
+          oneOf:
+          - {$ref: '#/components/schemas/GrantEnd'}
+          - {type: 'null'}
+      additionalProperties: false
+    GrantEnd:
+      type: object
+      description: A grant's one recorded end, its revocation.
+      required: [revokedBy, role, reason, act, epoch, at]
+      properties:
+        revokedBy: {type: string}
+        role: {type: string}
+        reason: {type: string}
+        act: {type: string}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+      additionalProperties: false
+    GrantInput:
+      type: object
+      description: Exactly one of installation, which must be true, and clusters. admin takes installation only.
+      required: [subject, role, reason]
+      properties:
+        subject: {$ref: '#/components/schemas/GrantSubject'}
+        role: {type: string, enum: [viewer, author, publisher, warden, admin]}
+        installation: {type: [boolean, 'null']}
+        clusters:
+          type: [array, 'null']
+          items: {type: string}
+          description: Not accepted in this revision.
+        reason: {type: string, description: 1 to 1024 bytes of UTF-8 and not blank.}
+      additionalProperties: false
+    GrantRevocationBody:
+      type: object
+      required: [grant, revokedBy, role, reason, act, epoch, at]
+      properties:
+        grant: {type: string}
+        revokedBy: {type: string}
+        role: {type: string}
+        reason: {type: string}
+        act: {type: string}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+      additionalProperties: false
+    GrantSubject:
+      type: object
+      description: A person, by the configured issuer and their subject there; they need not have signed in.
+      required: [issuer, subject]
+      properties:
+        issuer: {type: string}
+        subject: {type: string}
       additionalProperties: false
     HiddenBody:
       type: object
