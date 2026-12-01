@@ -420,7 +420,7 @@ these questions are about how things work. Sizes are estimates.
 ### Answered by facts, not questions
 
 - A published change to a fragment, profile or assignment is part of what every later change in that cluster starts from. An imported configuration is carried over only from a machine's applied release (F2).
-- It is not copied into other open drafts. A draft that saved the same entry before that publication is refused at publication (F3, F4); a first save after it is not detected today, [ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366).
+- It is not copied into other open drafts (see F3, F4 and [ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)).
 - Which draft takes an edit, and what happens with none: [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) already requires that the person sees and chooses the draft, and that a new one is made only when they confirm.
 - A draft becomes a release by being published, once (F1).
 
