@@ -1198,7 +1198,7 @@ var discoverSurface = []string{
 	"Member.NodeID", "Member.Platform", "Member.Role", "Member.SMBIOSUUID", "Member.Uncertain", "OneContext", "ResolveEndpoint", "Result", "Result.ClusterID", "Result.Contract",
 	"Result.Cut", "Result.Endpoint", "Result.KubernetesEndpoint", "Result.Members", "Result.ResolvedFrom", "Result.Supported", "Result.Version",
 	"TooManyMembers", "TooManyMembers.Error", "TooManyMembers.Limit", "node.close",
-	"shared.endpoint", "shared.is", "shared.listed",
+	"shared.alone", "shared.endpoint", "shared.is", "shared.listed",
 }
 
 // TestDiscoverCallsAllowlisted holds internal/talos/discover, which the CLI links, to

@@ -607,8 +607,9 @@ recorded at an address that later reaches another node. The command calls an add
 control-plane member reports it as the cluster's endpoint (an IP literal in the host of its
 `KubePrismEndpoints` entry) or when two or more members list it. An address is one address however it
 is written (an IPv4 address in its IPv4-mapped IPv6 form is the same) and however often a member lists
-it. The command tells a member apart in two cases only: it lists one address and no other member lists
-it (a cluster of one control-plane node may have its own address as the cluster endpoint), or exactly
+it. The command tells a member apart in two cases only: it lists one address that no other member lists
+and that is not the cluster's endpoint (unless the cluster has one control-plane node, whose own address
+the endpoint may be), or exactly
 one of its addresses is not shared and that one answered as it. In every other case where an address
 answered, including a member whose only other address is silent, the member is not recorded:
 the listing shows `?` for its address, prints no `machine add` for it and a "Not recorded" line that

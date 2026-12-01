@@ -1191,7 +1191,8 @@ They are held apart **(choice §17.29)**.
   reports an IP literal as the host of its cluster endpoint (`KubePrismEndpoints`) or when two
   or more members list it, an IPv4-mapped IPv6 spelling counting as the IPv4 address and a
   repeated address once. A member is told apart when it lists one address that no other member
-  lists, or exactly one of its addresses is not shared and that one answered as it; where an address
+  lists and that is not the cluster's endpoint (unless the cluster has one control-plane member),
+  or exactly one of its addresses is not shared and that one answered as it; where an address
   answered in any other case the answer marks it `addressUncertain` and lists every address it
   listed with whether it answered as that member, so that a person chooses, and the walk's
   `address` is only a suggestion. The order of the list decides nothing. A first key and a machine

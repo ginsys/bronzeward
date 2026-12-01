@@ -236,7 +236,7 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 		if s.ControlPlane != nil {
 			r.port = s.ControlPlane.APIServerPort
 		}
-		r.probes = probeMember(ctx, creds, s.Addresses, r.m.NodeID, r.m.Role == "controlplane")
+		r.probes = probeMember(ctx, creds, r.addrs, r.m.NodeID, r.m.Role == "controlplane")
 		reads = append(reads, r)
 	}
 	// The cluster's own endpoint, as the control-plane members that answered report it: set once one
@@ -259,6 +259,9 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 			shared.endpoint(reported)
 		}
 		shared.listed(r.addrs)
+		if r.m.Role == "controlplane" {
+			shared.controlPlanes++
+		}
 	}
 	for _, r := range reads {
 		settle(&r.m, r.addrs, r.probes, shared)
@@ -282,8 +285,16 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 // by two members while it does. A DNS name as the cluster's endpoint, or a virtual IP that is no
 // endpoint, is not seen here: such a member is told apart by listing a single address, or not at all.
 type shared struct {
-	endpoints map[netip.Addr]bool
-	count     map[netip.Addr]int
+	endpoints     map[netip.Addr]bool
+	count         map[netip.Addr]int
+	controlPlanes int // the control-plane members the list holds
+}
+
+// alone says whether the one address a member lists is its own for sure: no other member lists it, and it is
+// not the cluster's endpoint unless the cluster has one control-plane member, whose own address that endpoint
+// may well be.
+func (s *shared) alone(a netip.Addr) bool {
+	return s.count[a] <= 1 && (!s.endpoints[a] || s.controlPlanes == 1)
 }
 
 func newShared() *shared {
@@ -397,7 +408,7 @@ func settle(m *Member, addrs []netip.Addr, ps []probe, sh *shared) {
 	// A member that lists one address and no other member lists it has no other to be at, even where that
 	// address is the cluster's endpoint (a single control plane node); one another member also lists may be
 	// the shared address, and is a choice.
-	case len(addrs) == 1 && sh.count[addrs[0]] <= 1, len(rest) == 1 && ps[rest[0]].ok:
+	case len(addrs) == 1 && sh.alone(addrs[0]), len(rest) == 1 && ps[rest[0]].ok:
 		if len(addrs) > 1 {
 			pick = rest[0]
 		}

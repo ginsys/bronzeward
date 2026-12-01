@@ -297,7 +297,8 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	if !res.Supported {
 		return fmt.Errorf("contract %s is not the contract of the machinery in this client, so the server would refuse the cluster. Nothing was recorded", client.Printable(res.Contract))
 	}
-	if err := chooseAddresses(&res, a.choices); err != nil {
+	chosenNodes, err := chooseAddresses(&res, a.choices)
+	if err != nil {
 		return err
 	}
 	if a.kube == "proposed" {
@@ -306,7 +307,7 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	if !httpsURL(a.kube) {
 		return errors.New("no https Kubernetes endpoint to record: the first control-plane member gave none, so give --kubernetes-endpoint <https url>. Nothing was recorded")
 	}
-	address, ok := firstControlPlane(res)
+	address, ok := firstControlPlaneBut(res, chosenNodes)
 	if !ok && !a.skipFirstKey {
 		return errors.New("no control-plane member answered, so no address can carry the first key. Nothing was recorded: run the command again once one does")
 	}
