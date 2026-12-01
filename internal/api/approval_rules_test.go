@@ -40,6 +40,7 @@ type ruleSeen struct {
 		Role      *string   `json:"role"`
 		Reason    *string   `json:"reason"`
 		Act       *string   `json:"act"`
+		Grant     *string   `json:"grant"`
 	} `json:"end"`
 }
 

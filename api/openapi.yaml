@@ -3263,15 +3263,18 @@ components:
       additionalProperties: false
     ApprovalRuleEnd:
       type: object
-      description: A rule's one recorded end. A lost role names no person, role, reason or act.
-      required: [cause, at, revokedBy, role, reason, act]
+      description: >-
+        A rule's one recorded end. A lost role names no person, role, reason or act, and neither does a
+        revoked grant's end (author-grant-revoked, API revision 27), which names the grant.
+      required: [cause, at, revokedBy, role, reason, act, grant]
       properties:
-        cause: {type: string, enum: [revocation, author-role-lost]}
+        cause: {type: string, enum: [revocation, author-role-lost, author-grant-revoked]}
         at: {type: string, format: date-time}
         revokedBy: {type: [string, 'null']}
         role: {type: [string, 'null']}
         reason: {type: [string, 'null']}
         act: {type: [string, 'null']}
+        grant: {type: [string, 'null']}
       additionalProperties: false
     ApprovalRuleInput:
       type: object

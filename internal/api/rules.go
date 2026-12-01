@@ -100,7 +100,9 @@ type ruleBody struct {
 	End        *ruleEndBody `json:"end"`
 }
 
-// ruleEndBody is a rule's recorded end. A lost role names no person, role, reason or act.
+// ruleEndBody is a rule's recorded end. A lost role names no person, role, reason or act, and so
+// does a revoked grant's end, which names the grant: that grant's end holds them. Grant is null for
+// every other cause.
 type ruleEndBody struct {
 	Cause     string    `json:"cause"`
 	At        time.Time `json:"at"`
@@ -108,6 +110,7 @@ type ruleEndBody struct {
 	Role      *string   `json:"role"`
 	Reason    *string   `json:"reason"`
 	Act       *string   `json:"act"`
+	Grant     *string   `json:"grant"`
 }
 
 // ruleRevocationBody answers a revocation.
@@ -291,7 +294,7 @@ const ruleFrom = `FROM approval_rule r JOIN principal p ON p.id = r.author LEFT 
 func selectRule(denied string) string {
 	return `SELECT r.id, r.cluster, r.operation, array_to_string(r.content, ','), r.all_workers, array_to_string(r.machines, ','),
 			r.expires_at, r.reason, r.author, r.role, r.epoch, r.at, r.act, ` + ruleStateSQL(denied) + `,
-			e.cause, e.at, e.revoked_by, e.role, e.reason, e.act
+			e.cause, e.at, e.revoked_by, e.role, e.reason, e.act, e.role_grant
 		` + ruleFrom + ` CROSS JOIN (SELECT clock_timestamp() AS t) c`
 }
 
@@ -302,7 +305,8 @@ func scanRule(r interface{ Scan(...any) error }) (*ruleBody, error) {
 	var ended sql.NullTime
 	var end ruleEndBody
 	if err := r.Scan(&b.ID, &b.Cluster, &b.Operation, &content, &b.AllWorkers, &machines, &b.ExpiresAt, &b.Reason, &b.Author,
-		&b.Role, &b.Epoch, &b.At, &b.Act, &b.State, &cause, &ended, &end.RevokedBy, &end.Role, &end.Reason, &end.Act); err != nil {
+		&b.Role, &b.Epoch, &b.At, &b.Act, &b.State, &cause, &ended, &end.RevokedBy, &end.Role, &end.Reason, &end.Act,
+		&end.Grant); err != nil {
 		return nil, err
 	}
 	b.At, b.ExpiresAt, b.Content = b.At.UTC(), b.ExpiresAt.UTC(), strings.Split(content, ",")

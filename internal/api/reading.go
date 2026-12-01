@@ -56,6 +56,8 @@ func revokedCause(reason string) string {
 		return "the approval rule has expired"
 	case "author-role-lost":
 		return "the approval rule's author no longer holds warden"
+	case "author-grant-revoked":
+		return "a grant of the approval rule's author was revoked"
 	}
 	return "the approver's identity is revoked"
 }

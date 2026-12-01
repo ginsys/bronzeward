@@ -210,6 +210,7 @@ func routes() []*route {
 		identityRevocations(),
 		tokenRenewals(),
 		grantCreation().on(human(m(post, "/grants", admin))),
+		grantRevocation().on(human(m(post, "/grants/{id}/revocations", admin))),
 	)
 	return rs
 }
