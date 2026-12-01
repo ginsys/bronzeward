@@ -141,34 +141,49 @@ func routes() []*route {
 		return rt
 	}
 
+	// An item read, and a list under one resource, judges viewer on the resource's cluster (§10.6
+	// "Reads and lists"). The lists, GET /drafts/{id}/impact and the adoption reads, which name other
+	// clusters, keep the installation-wide role until their filter is built.
 	rs := []*route{
-		list("/clusters", listClusters), read(g("/clusters/{id}"), getCluster),
-		list("/machines", listMachines, "cluster"), read(g("/machines/{id}"), getMachine),
-		read(g("/machines/{id}/position"), getPosition),
-		list("/machines/{id}/observations", listObservations), list("/machines/{id}/timeline", listTimeline, "order"),
+		list("/clusters", listClusters), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
+		list("/machines", listMachines, "cluster"), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
+		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
+		scopedTo(fromMachine, list("/machines/{id}/observations", listObservations)),
+		scopedTo(fromMachine, list("/machines/{id}/timeline", listTimeline, "order")),
 	}
-	for _, kind := range []string{"fragment", "profile", "assignment"} {
-		rs = append(rs, list("/"+kind+"s", sourceReads["/"+kind+"s"]), read(g("/"+kind+"s/{id}"), sourceReads["/"+kind+"s/{id}"]),
-			list("/"+kind+"s/{id}/revisions", sourceReads["/"+kind+"s/{id}/revisions"]),
-			read(g("/"+kind+"-revisions/{id}"), sourceReads["/"+kind+"-revisions/{id}"]))
+	// A shared fragment or profile belongs to no cluster: a role on any cluster reads it (clusterOf).
+	for _, kind := range []struct {
+		name           string
+		head, revision clusterSource
+	}{{"fragment", fromFragment, fromFragmentRevision}, {"profile", fromProfile, fromProfileRevision},
+		{"assignment", fromAssignment, fromAssignmentRevision}} {
+		p := "/" + kind.name
+		rs = append(rs, list(p+"s", sourceReads[p+"s"]), scopedTo(kind.head, read(g(p+"s/{id}"), sourceReads[p+"s/{id}"])),
+			scopedTo(kind.head, list(p+"s/{id}/revisions", sourceReads[p+"s/{id}/revisions"])),
+			scopedTo(kind.revision, read(g(p+"-revisions/{id}"), sourceReads[p+"-revisions/{id}"])))
 	}
 	rs = append(rs,
 		list("/fragments/{id}/adoptions", adoptionsRead("fragment"), "behind"),
 		list("/profiles/{id}/adoptions", adoptionsRead("profile"), "behind"),
 		read(g("/drafts/{id}/impact"), getImpact),
-		list("/drafts", listDrafts), read(g("/drafts/{id}"), getDraft),
-		list("/ingestions", listIngestions, "state", "machine"), read(g("/ingestions/{id}"), getIngestion), list("/releases", listReleases),
-		read(g("/releases/{id}"), getRelease), read(g("/releases/{id}/machines/{m}/review"), getReview),
-		list("/plans", listPlans, "state", "machine"), read(g("/plans/{id}"), getPlan), read(g("/approvals/{id}"), getApproval),
-		list("/approval-rules", listRules, "cluster", "state"), read(g("/approval-rules/{id}"), getRule),
+		list("/drafts", listDrafts), scopedTo(fromDraft, read(g("/drafts/{id}"), getDraft)),
+		list("/ingestions", listIngestions, "state", "machine"), scopedTo(fromIngestion, read(g("/ingestions/{id}"), getIngestion)),
+		list("/releases", listReleases),
+		scopedTo(fromRelease, read(g("/releases/{id}"), getRelease)),
+		scopedTo(fromRelease, read(g("/releases/{id}/machines/{m}/review"), getReview)),
+		list("/plans", listPlans, "state", "machine"), scopedTo(fromPlan, read(g("/plans/{id}"), getPlan)),
+		scopedTo(fromApproval, read(g("/approvals/{id}"), getApproval)),
+		list("/approval-rules", listRules, "cluster", "state"), scopedTo(fromRule, read(g("/approval-rules/{id}"), getRule)),
 		list("/grants", listGrants, "principal", "state"), read(g("/grants/{id}"), getGrant),
 		list("/operations", listOperations, "plan", "machine", "state", "kind"),
-		read(g("/operations/{id}"), getOperation), list("/operations/{id}/events", getOperationEvents),
+		scopedTo(fromOperation, read(g("/operations/{id}"), getOperation)),
+		scopedTo(fromOperation, list("/operations/{id}/events", getOperationEvents)),
 		list("/acts", listActs), read(g("/recovery"), getRecovery),
 		list("/dependencies", listDependencies, "class"), read(g("/dependencies/{id}"), getDependency),
 		list("/dependencies/{id}/releases", dependencyReleases), list("/dependencies/{id}/alerts", listAlerts(true)),
 		list("/dependency-alerts", listAlerts(false)), read(&route{method: http.MethodGet, pattern: identityPattern}, getIdentity),
-		batch("/principals", getPrincipals, "id"), read(g("/server"), getServer),
+		// A role on any cluster reads the principals' names and the server (§10.6, owner decision).
+		scopedTo(onAnyCluster, batch("/principals", getPrincipals, "id")), scopedTo(onAnyCluster, read(g("/server"), getServer)),
 		ingestionStart().on(scopedTo(fromBodyMachine, ifm(human(m(post, "/ingestions", warden))))),
 		read(scopedTo(fromIngestion, human(m(http.MethodGet, "/ingestions/{id}/review", warden))), getIngestionReview),
 		read(scopedTo(fromCluster, keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", warden))), getTalosAccess),

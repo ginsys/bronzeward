@@ -31,6 +31,17 @@ const (
 	fromRule                       // the path's approval rule
 	fromBodyCluster                // the body's cluster
 	fromBodyMachine                // the body's machine
+
+	// The sources of reads (§10.6 "Reads and lists").
+	fromRelease            // the path's release
+	fromOperation          // the path's operation: its draft's cluster for a publish or an ingest, its own for a plan's
+	fromAssignment         // the path's assignment head
+	fromAssignmentRevision // the path's assignment revision
+	fromFragment           // the path's fragment head: none for a shared one
+	fromFragmentRevision   // the path's fragment revision: none for a shared one
+	fromProfile            // the path's profile head: none for a shared one
+	fromProfileRevision    // the path's profile revision: none for a shared one
+	onAnyCluster           // no cluster: a role on any cluster reads it (§10.6 "Reads for a role on any cluster")
 )
 
 // fromBody reports whether the source is in the request body, which is read before the check.
@@ -60,19 +71,22 @@ func (in *profileInput) writesLibrary() bool  { return in.Scope == scopeLibrary 
 // clusterOf reads the cluster q's route names, "" where there is none to find: a resource that does
 // not exist, an identifier of another kind, or a body that names none. Such a request keeps the
 // route's role installation-wide, so it is refused as another cluster's resource is (§10.6).
-func (a *API) clusterOf(ctx context.Context, q *request) (string, error) {
+// shared is true for a resource that has no cluster because it is the library's: a role on any
+// cluster reads it (§10.6 "Reads for a role on any cluster"), which is not the same answer as a
+// resource that does not exist.
+func (a *API) clusterOf(ctx context.Context, q *request) (string, bool, error) {
 	src := q.route.cluster
 	var arg string
 	switch src {
 	case fromBodyCluster, fromBodyMachine:
 		t, ok := q.input.(bodyTarget)
 		if !ok {
-			return "", nil
+			return "", false, nil
 		}
-		cluster, machine := t.target()
-		arg = cluster
+		bodyCluster, bodyMachine := t.target()
+		arg = bodyCluster
 		if src == fromBodyMachine {
-			arg = machine
+			arg = bodyMachine
 		}
 	default:
 		arg = q.r.PathValue("id")
@@ -80,16 +94,16 @@ func (a *API) clusterOf(ctx context.Context, q *request) (string, error) {
 	// A value that is no identifier of its kind reaches no query (§9.4): it names no resource.
 	by := sourceQueries[src]
 	if by.query == "" || id.MustHave(arg, by.kind) != nil {
-		return "", nil
+		return "", false, nil
 	}
-	var cluster string
-	switch err := a.db.QueryRowContext(ctx, by.query, arg).Scan(&cluster); {
+	var found sql.NullString
+	switch err := a.db.QueryRowContext(ctx, by.query, arg).Scan(&found); {
 	case errors.Is(err, sql.ErrNoRows):
-		return "", nil
+		return "", false, nil
 	case err != nil:
-		return "", err
+		return "", false, err
 	}
-	return cluster, nil
+	return found.String, !found.Valid, nil
 }
 
 // sourceQueries is, for each source, the kind of identifier it takes and the statement that reads
@@ -109,21 +123,39 @@ var sourceQueries = map[clusterSource]struct {
 	fromPlan:      {id.Plan, `SELECT cluster FROM plan WHERE id = $1`},
 	fromApproval:  {id.Approval, `SELECT p.cluster FROM approval a JOIN plan p ON p.id = a.plan WHERE a.id = $1`},
 	fromRule:      {id.ApprovalRule, `SELECT cluster FROM approval_rule WHERE id = $1`},
+
+	// A read's sources. A fragment or a profile of the library, and its revisions, have a NULL
+	// cluster: shared (clusterOf).
+	fromRelease: {id.Release, `SELECT cluster FROM release WHERE id = $1`},
+	// A publish or an ingest operation binds a draft and has no cluster of its own; a plan's has one.
+	fromOperation: {id.Operation, `SELECT coalesce(o.cluster, d.cluster) FROM operation o LEFT JOIN draft d ON d.id = o.draft
+		WHERE o.id = $1`},
+	fromAssignment:         {id.Assignment, `SELECT cluster FROM assignment WHERE id = $1`},
+	fromAssignmentRevision: {id.AssignmentRevision, `SELECT cluster FROM assignment_revision WHERE id = $1`},
+	fromFragment:           {id.Fragment, `SELECT cluster FROM fragment WHERE id = $1`},
+	fromFragmentRevision:   {id.FragmentRevision, `SELECT cluster FROM fragment_revision WHERE id = $1`},
+	fromProfile:            {id.Profile, `SELECT cluster FROM profile WHERE id = $1`},
+	fromProfileRevision:    {id.ProfileRevision, `SELECT cluster FROM profile_revision WHERE id = $1`},
 }
 
 // clusterCheck judges the route's role on the cluster q's request touches and records it in
 // q.cluster and, with the role that admits, q.role. It runs before the idempotency lookup (§7.2), so
 // a person who lost the role is refused where the request is a replay; and before a human's
 // principal row is first written (§10), so a refused one writes nothing. A route with no cluster
-// source keeps authorize's installation-wide judgement.
+// source keeps authorize's installation-wide judgement. A route that reads no cluster but admits a
+// role on any (onAnyCluster), and a shared resource, which belongs to none, keep authorize's
+// judgement too, which has admitted a role on any cluster.
 func (a *API) clusterCheck(ctx context.Context, q *request) *refusal {
-	if q.route.cluster == installationWide || (q.route.cluster.fromBody() && q.input == nil) {
+	if q.route.cluster == installationWide || q.route.cluster == onAnyCluster || (q.route.cluster.fromBody() && q.input == nil) {
 		return nil
 	}
-	cluster, err := a.clusterOf(ctx, q)
+	cluster, shared, err := a.clusterOf(ctx, q)
 	if err != nil {
 		a.o.logf("%s: the cluster of %s: %v", q.id, q.r.URL.EscapedPath(), err)
 		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the database could not be read; nothing was committed")
+	}
+	if shared {
+		return nil
 	}
 	q.cluster = cluster
 	return judge(q, cluster, false)
