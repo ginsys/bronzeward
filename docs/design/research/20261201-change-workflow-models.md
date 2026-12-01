@@ -52,7 +52,7 @@ draft (open) --publish--> release --becomes "Desired"--> plan per machine --appr
 |---|---|---|
 | F1 | A draft and a release belong to one cluster. A draft is published once, into one release, and then takes no edit | PA:290-297, 333-337 |
 | F2 | A draft holds only its own changes. A release is built from the cluster's published fragments, profiles and assignments, with the draft's changes laid over them. Imported configuration follows another rule: for each machine the release takes the draft's import base, else the one of the machine's **applied** release. A machine with neither is not covered | PA:290-293, 1890-1896; `internal/api/pipeline.go:183-187` |
-| F3 | So a published change to a fragment, profile or assignment is what every later publication of that cluster starts from, until another publication changes it; of these, a release compiles for each machine only what that machine's selection reaches. It is not copied into other open drafts. A draft entry records the published version it was written against, and publication refuses it if that moved. A cluster's own entry keeps the version of its **first** save, so saving it again does not repair it, and no route drops an entry: the edit has to be made again in a new draft. A shared entry records the current version again at each save | `internal/api/pipeline.go:162-163, 518-563`; `internal/api/drafts.go:343-356, 366-387`; PA:1579-1589; `drafts.tsx:891-892` |
+| F3 | So a published change to a fragment, profile or assignment is what every later publication of that cluster starts from, until another publication changes it; of these, a release compiles for each machine only what that machine's selection reaches. It is not copied into other open drafts. A draft entry records as its base the version published at its first save (a shared entry: at each save), and publication refuses it if that moved. So text written against an older reading is not detected today ([ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)). A cluster's own entry keeps the version of its **first** save, so saving it again does not repair it, and no route drops an entry: the edit has to be made again in a new draft. A shared entry records the current version again at each save | `internal/api/pipeline.go:162-163, 518-563`; `internal/api/drafts.go:343-356, 366-387`; PA:1579-1589; `drafts.tsx:891-892` |
 | F4 | Publication refuses stale input when: a changed entry moved; an unchanged one the release uses moved, an assignment that appeared meanwhile included; a machine's imported configuration moved, or a machine gained one; a machine was renamed; or a machine's endpoint changed, or a newer reading of it is unusable or contradicts the one used | PA:1579-1612, 2017-2023, 2086-2088; `internal/api/publish.go:492-547`; `internal/api/publication_observation.go:111-127` |
 | F5 | A fragment or profile belongs to one cluster, or to the shared library | PA:329-331, 350-354 |
 | F6 | A fragment or profile first exists, and later advances, only when a cluster publishes a draft | PA:278-284, 350-354 |
@@ -151,8 +151,10 @@ of entries is empty because it lists changes only, and the console's editor does
    (`apply.tsx:63-76, 210`). The decided, not built approval across clusters names the exact plans shown, with one
    approval each (D:915; PA:339-348). No model may let one approval cover a plan the person was not offered.
 3. **No cluster gets a shared change its own plan did not show** (PA:356-366, 394-397; choice §17.28).
-4. **Nobody's work is overwritten unseen:** the draft's version check on every write, the published version each
-   entry records, and the stale-input checks (PA:1568-1612; F3, F4).
+4. **Nobody's work should be overwritten unseen.** The draft's version check on every write, the published version
+   each entry records and the stale-input checks guard part of this (PA:1568-1612; F3, F4). The base is the version
+   published at the entry's first save (a shared entry: at each save), so text written against an older reading is
+   not detected today ([ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)).
 5. **One operation per machine, and one machine of a cluster at a time** at the PoC limit (ER:405-417). A
    publication that would change the assignment of a machine with an operation under way is refused
    (PA:2237-2243).
@@ -191,10 +193,13 @@ pickers offer taken shared names.
   changes with it.
 - **One cluster refuses:** only its publication or plan fails. The others are untouched, and nothing records that
   a larger change exists.
-- **Two people change one entry:** from two drafts, the second publication is `409 stale-input`, now announced on
-  the draft page beforehand. For a cluster's own entry that person makes the edit again in a new draft; for a
-  shared entry, saving it again in the same draft records the new version (F3). Nothing merges texts. In one draft,
-  the second write is refused `412` and the console's conflict view applies.
+- **Two people change one entry:** from two drafts, the second publication is `409 stale-input` where the version
+  published has moved since the entry's base, now announced on the draft page beforehand. The base is the version
+  published at the entry's first save (a shared entry: at each save), so text written against an older reading is
+  not detected today ([ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)). After a
+  refusal, for a cluster's own entry that person makes the edit again in a new draft; for a shared entry, saving it
+  again in the same draft records the new version (F3). Nothing merges texts. In one draft, the second write is
+  refused `412` and the console's conflict view applies.
 - **One cluster only:** the same as today, started from the object.
 - **Pages would say:** "Edit"; "Which change takes this? An open change, or a new one"; "Starts from what is
   published now"; "Changed elsewhere since you edited: publishing will be refused"; "Also update profile X, which
@@ -415,7 +420,7 @@ these questions are about how things work. Sizes are estimates.
 ### Answered by facts, not questions
 
 - A published change to a fragment, profile or assignment is part of what every later change in that cluster starts from. An imported configuration is carried over only from a machine's applied release (F2).
-- It is not copied into other open drafts. A draft that changed the same entry is refused at publication (F3, F4).
+- It is not copied into other open drafts. A draft that saved the same entry before that publication is refused at publication (F3, F4); a first save after it is not detected today, [ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366).
 - Which draft takes an edit, and what happens with none: [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) already requires that the person sees and chooses the draft, and that a new one is made only when they confirm.
 - A draft becomes a release by being published, once (F1).
 
