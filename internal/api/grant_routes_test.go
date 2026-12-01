@@ -151,6 +151,51 @@ func TestGrantWritingRefusals(t *testing.T) {
 	}
 }
 
+// The body's role is the role given to the subject and never the caller's: POST /grants is the one
+// route that reads a member of that name (TestAuthorityMemberInjection). A caller below admin that
+// asks for any role, for itself, is refused and holds what it held; an admin that asks for a lower
+// role is checked and recorded as admin, and loses nothing.
+func TestGrantBodyRoleIsNotTheCallers(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	roles := func(token string) []auth.Role {
+		t.Helper()
+		b, _ := e.identity(token)
+		return b.Roles
+	}
+	n := 0
+	ask := func(token, subject, role string) *httptest.ResponseRecorder {
+		n++
+		return e.do(e.api, grantCall(token, fmt.Sprintf("k-grant-bodyrole-%04d", n),
+			e.grantFor(subject, `"role":"`+role+`","installation":true,"reason":"asks"`)))
+	}
+	for _, who := range []string{"h-viewer", "h-author", "h-publisher", "h-approver"} {
+		token := e.human(who)
+		held := roles(token)
+		for _, role := range anyRole {
+			wantProblem(t, ask(token, who, string(role)), http.StatusForbidden, "forbidden")
+		}
+		if now := roles(token); !slices.Equal(now, held) {
+			t.Errorf("%s held %v and now holds %v", who, held, now)
+		}
+	}
+	if grants, acts := count(t, e.db, `SELECT count(*) FROM role_grant`), count(t, e.db,
+		`SELECT count(*) FROM act WHERE action = 'grant.create'`); grants != 0 || acts != 0 {
+		t.Fatalf("refused requests wrote %d grants and %d acts", grants, acts)
+	}
+
+	admin := e.human("h-recovery")
+	held := roles(admin)
+	g := decode[grantSeen](t, ask(admin, "h-recovery", "viewer"), http.StatusCreated)
+	if g.Role != "viewer" || g.GrantedRole == nil || *g.GrantedRole != "admin" ||
+		count(t, e.db, `SELECT count(*) FROM act WHERE id = $1 AND role = 'admin'`, g.Act) != 1 {
+		t.Fatalf("an admin asking for viewer: %+v", g)
+	}
+	if now := roles(admin); !slices.Equal(now, held) {
+		t.Errorf("the admin held %v and now holds %v", held, now)
+	}
+}
+
 // T5h: the subject's principal is checked under its lock, so a revocation of the subject committed
 // while the grant waits refuses it.
 func TestGrantWritingSubjectRevokedMeanwhile(t *testing.T) {
