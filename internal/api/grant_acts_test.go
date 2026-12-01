@@ -127,6 +127,11 @@ func TestStoredGrantReadAgainActs(t *testing.T) {
 			e := newEnv(t, options{})
 			return act{e, e.api, post("/grants", e.grantFor("h-author", `"role":"viewer","installation":true,"reason":"reads"`))}
 		}},
+		{"a grant's revocation", func(t *testing.T) act {
+			e := newEnv(t, options{})
+			g := e.grant("h-author", "publisher")
+			return act{e, e.api, post("/grants/"+g+"/revocations", `{"reason":"no longer needed"}`)}
+		}},
 		{"a freeze", func(t *testing.T) act {
 			e, m := frozenMachine(t)
 			return act{e, e.api, post("/machines/"+m+"/freezes", `{"reason":"hold"}`)}

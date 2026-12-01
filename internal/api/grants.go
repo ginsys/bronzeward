@@ -121,6 +121,101 @@ func writeGrant(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, er
 		atActOrder: write}, nil
 }
 
+func grantRevocation() effectRoute {
+	return effectRoute{action: "grant.revoke", input: func() input { return &reasonInput{} }, effect: revokeGrant}
+}
+
+// grantRevocationBody answers a revocation.
+type grantRevocationBody struct {
+	Grant     string    `json:"grant"`
+	RevokedBy string    `json:"revokedBy"`
+	Role      string    `json:"role"`
+	Reason    string    `json:"reason"`
+	Act       string    `json:"act"`
+	Epoch     string    `json:"epoch"`
+	At        time.Time `json:"at"`
+}
+
+// grantRules selects the rules that revoking grant $3 ends: those its subject $1 wrote in epoch $2,
+// on a cluster it covered, where it is a warden or admin grant (§10.6 "A revoked grant ends the
+// subject's rules"). What another grant or the mapping still gives is not asked.
+const grantRules = `FROM approval_rule r WHERE r.author = $1 AND r.epoch = $2 AND EXISTS (SELECT FROM role_grant g
+	WHERE g.id = $3 AND g.role IN ('warden', 'admin') AND (g.installation OR r.cluster = ANY(g.clusters)))`
+
+// revokeGrant is T5i: the principals in id order, the actor's FOR SHARE and the subject's FOR NO KEY
+// UPDATE (the stronger alone where they are one), the actor not revoked and still admin; the grant
+// reading active or subject-revoked, read after those locks; then the rules it ends FOR UPDATE in id
+// order. The ends of those unexpired with none recorded are written by a later statement.
+func revokeGrant(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
+	grant := q.r.PathValue("id")
+	missing := refuse(http.StatusNotFound, "not-found", "no such grant")
+	if id.MustHave(grant, id.Grant) != nil {
+		return result{}, missing
+	}
+	// A grant row is immutable, so its subject is read before the principals' locks.
+	var subject string
+	err := tx.QueryRowContext(ctx, `SELECT subject FROM role_grant WHERE id = $1`, grant).Scan(&subject)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return result{}, missing
+	case err != nil:
+		return result{}, err
+	}
+	ids := []string{subject, q.principal.ID}
+	slices.Sort(ids)
+	var actorRevoked bool
+	for _, p := range slices.Compact(ids) {
+		strength := "SHARE"
+		if p == subject {
+			strength = "NO KEY UPDATE"
+		}
+		var r bool
+		if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR `+strength, p).Scan(&r); err != nil {
+			return result{}, err
+		}
+		actorRevoked = actorRevoked || p == q.principal.ID && r
+	}
+	if actorRevoked {
+		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
+	}
+	if err := reread(ctx, tx, q); err != nil {
+		return result{}, err
+	}
+	denied, err := a.deniedHumans()
+	if err != nil {
+		return result{}, err
+	}
+	var state string
+	if err := tx.QueryRowContext(ctx, `SELECT `+grantStateSQL("$2")+` `+grantFrom+` WHERE g.id = $1`, grant, denied).
+		Scan(&state); err != nil {
+		return result{}, err
+	}
+	if state == "revoked" || state == "earlier-epoch" {
+		return result{}, refuse(http.StatusConflict, "conflict", "the grant gives nothing and reads "+state).with("grant", grant)
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT 1 `+grantRules+` ORDER BY r.id FOR UPDATE OF r`, subject, q.epoch, grant); err != nil {
+		return result{}, err
+	}
+	b := &grantRevocationBody{Grant: grant, RevokedBy: q.principal.ID, Role: string(q.role),
+		Reason: q.input.(*reasonInput).Reason, Act: q.actID, Epoch: q.epoch}
+	// §5 rule 4: the ends' times follow every lock wait. The grant's end comes first, since a rule's
+	// end names it.
+	write := func(ctx context.Context, tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO role_grant_end (role_grant, revoked_by, role, reason, act, epoch, at)
+			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp()) RETURNING at`,
+			b.Grant, b.RevokedBy, b.Role, b.Reason, b.Act, b.Epoch).Scan(&b.At); err != nil {
+			return err
+		}
+		b.At = b.At.UTC()
+		_, err := tx.ExecContext(ctx, `INSERT INTO approval_rule_end (rule, cause, role_grant, epoch, at)
+			SELECT a.id, 'author-grant-revoked', $3, a.epoch, c.t FROM approval_rule a CROSS JOIN (SELECT clock_timestamp() AS t) c
+			WHERE a.id IN (SELECT r.id `+grantRules+`) AND a.expires_at > c.t
+				AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = a.id)`, subject, b.Epoch, b.Grant)
+		return err
+	}
+	return result{status: http.StatusCreated, body: b, subjects: []string{grant, subject}, atActOrder: write}, nil
+}
+
 // grantBody is a grant as it is written and read. Clusters is null for an installation-wide grant,
 // GrantedRole for a grant of the server's tool, and End for a grant with no recorded end.
 type grantBody struct {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/config"
 	"github.com/ginsys/bronzeward/internal/id"
 )
@@ -50,6 +51,15 @@ func (r *ruledEnv) loseRole(t *testing.T) http.Handler {
 	demoted := r.rules.roleless(options{})
 	decode[map[string]any](t, r.do(demoted, call{method: "GET", path: prefix + "/identity", token: r.human("h-approver")}),
 		http.StatusOK)
+	return r.api
+}
+
+// revokeGrant revokes a stored warden grant of the rule's author, whom the mapping still makes a
+// warden.
+func (r *ruledEnv) revokeGrant(t *testing.T) http.Handler {
+	t.Helper()
+	g := r.grant("h-approver", auth.Warden)
+	decode[grantRevocationSeen](t, r.do(r.api, revokeGrantCall(r.human("h-recovery"), r.key(), g)), http.StatusCreated)
 	return r.api
 }
 
@@ -111,6 +121,7 @@ func TestRuleEndsReachUncommittedPlans(t *testing.T) {
 		{"revocation", (*ruledEnv).revokeIt, "rule-revoked", "the approval rule is revoked"},
 		{"expiry", (*ruledEnv).expireIt, "rule-expired", "the approval rule has expired"},
 		{"lost role", (*ruledEnv).loseRole, "author-role-lost", "the approval rule's author no longer holds warden"},
+		{"revoked grant", (*ruledEnv).revokeGrant, "author-grant-revoked", "a grant of the approval rule's author was revoked"},
 		{"identity revocation", (*ruledEnv).revokeAuthor, "identity-revoked", "the approver's identity is revoked"},
 		{"listed author", (*ruledEnv).listAuthor, "identity-revoked", "the approver's identity is revoked"},
 	} {
