@@ -959,7 +959,7 @@ release that was compared, or `null`) and `verdict`:
 | `no-applied` | the machine has no `Applied` |
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
 | `renderer` | either release records a target contract the running build does not compose, or a machinery module version or checksum other than the running build's (compilation §10.2) |
-| `unsupported-reference` | either side's sources hold a reference that a stand-in cannot decide (compilation §6.2, "What a stand-in cannot decide") |
+| `unsupported-reference` | on either side, composition would touch a key, or a reference is one a stand-in cannot stand for (compilation §6.2, "Which compositions are decided") |
 | `not-composed` | a side does not compose with the stand-ins, compilation §6.2 cannot compare the two results, or the deadline passes |
 | `key-differs` | the two compositions differ and a differing node holds a stand-in |
 
@@ -976,9 +976,11 @@ answer names the `Applied` release it compared.
 
 **Where it runs.** In the serving process, while the request waits, within 60 s
 of the start of its handler. There is no operation, job or event. No machinery
-message is served. **Nothing is written**: no verdict, reason, difference or
-configuration is stored or logged, and there is no act, since the request changes
-nothing and opens no secret.
+message is served. **The check writes nothing**: no verdict, reason, difference
+or configuration is stored or logged, and there is no act, since the check
+changes nothing and opens no secret. What authentication records for any request
+stands, this one's included: it ends the approval rules of an author whose roles
+lack `warden` (§10.3.3).
 
 **Not a gate.** Nothing reads the verdict: publication, planning, approval,
 standing rules and apply are unchanged by it, and a person can approve without
@@ -998,8 +1000,13 @@ the verdict out of URLs, browser storage and logs.
 - A secret cannot move into a shared fragment, because the thinner base keeps
   every reference (§3.2.2). Two different keys are `cannot-decide` even where
   they hold equal values, and so is a literal written where a key stood.
-- **Some machines are always `cannot-decide`**, for the references compilation
-  §6.2 names under "What a stand-in cannot decide".
+- **Some machines are always `cannot-decide`**: one with a reference in any
+  fragment, such as a shared registry password, and one whose fragments write at
+  a key of its import base, above it other than as a plain mapping, or into a
+  list on the way to it (compilation §6.2, "Which compositions are decided").
+- **That `same` is never wrong is argued, not proven.** The argument is a reading
+  of the machinery's merge code, supported by a probe, and two ways an earlier
+  rule answered `same` wrongly were found by reading (compilation §6.2).
 - After an update of the machinery module, a machine answers `renderer` until
   both its `Applied` release and the checked one were published with the running
   build's module.
@@ -6783,21 +6790,23 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   key's own value is `key-differs`; each reason, with a control that skips its
   test and must then fail; a source that holds a stand-in's form cannot make two
   sides `same`.
-- **What a stand-in cannot decide** (compilation §6.2): each case of its list is
-  `unsupported-reference`, with a control that skips that case and must then
-  fail; two different `mapping` keys under one fragment that merges into both are
-  never `same`; a fragment that writes the outermost list holding a base key, and
-  `$patch: replace` and `$patch: delete` on that list and on each node above it,
-  are `unsupported-reference`, and a fragment that leaves it alone is still
-  compared, on a control-plane configuration with its secretbox key; a list
-  entry matched by a value is never answered `same` where the values differ; a
-  publication refuses a key whose value is empty or traces to itself, at a string
-  and at a byte field, because the check rests on that refusal.
+- **Which compositions are decided** (compilation §6.2): each condition is
+  `unsupported-reference` where it fails, with a control that skips that
+  condition and must then fail; a fragment writing a key's field, below it, an
+  empty or null value at it, a scalar, null or list above it, any list on the way
+  to it, and each `$patch` directive on the way and on the document, aliases and
+  merge keys included, is refused, and a write beside it is still compared; the
+  two cases an earlier rule got wrong are never `same` (two different `mapping`
+  keys under one fragment that merges into both, and a key at a URL field over a
+  fragment that writes it), nor is a list entry matched by a key's value;
+  generated writes beside every key's field compose with stand-ins as they do
+  with values once each value is put back, with controls where that fails.
 - **Who learns it**: a person of each role who may read both import base
   documents is answered; one who may not read either gets that read's refusal,
-  a hidden one included, before any reason; a service is refused; a full data
-  dump before and after shows no write, with a control that stores the verdict;
-  the answer is `no-store`, and pre-restore unaccounted is refused.
+  a hidden one included, before any reason; a service is refused; for a person
+  with no approval rule to end (§10.3.3), a full data dump before and after shows
+  no write, with a control that stores the verdict; the answer is `no-store`, and
+  pre-restore unaccounted is refused.
 
 Evidence gaps this contract carries rather than closes:
 
@@ -7901,9 +7910,16 @@ design and evidence do not settle the question. Each is marked in place as
     published release is compared rather than a draft, because both sides are
     then fixed and publication changes no machine. The verdict gates nothing and
     is stored nowhere. No act records the asking, since the request changes
-    nothing and opens no secret. Where a stand-in cannot decide, or a release was
-    composed with another machinery than the running build's, the answer is
-    `cannot-decide` (compilation §6.2, choice §16.42 there). Not chosen: calling
+    nothing and opens no secret. It decides only where composition never touches a
+    key, and answers `cannot-decide` otherwise, as it does where a release was
+    composed with another machinery than the running build's (compilation §6.2,
+    choice §16.42 there). The first rules refused the shapes of a reference that
+    a stand-in was known to get wrong; reading found, the same day, two ways they
+    answered `same` wrongly, the second in the review of the text, and the lead
+    replaced them with the one structural rule and reported it to the owner. Its
+    soundness is argued and not proven. Not chosen: no check, with the thinner
+    base compared in the ordinary diff, which is where this goes if that argument
+    fails; calling
     two different keys different configurations, when their values were not read;
     a verdict stored on the release or the plan, which would be read as a
     statement about the machine.
