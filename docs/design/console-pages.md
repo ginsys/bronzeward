@@ -434,7 +434,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.13 Plans: `/plans`
 
 - **Who:** a warden looking for what waits; anyone asking what ran.
-- **Shows:** groups **Needs you** (proposed, or holding an approval that is no longer current,
+- **Shows:** groups **Needs you** (proposed, or approved with an approval that is no longer current,
   [execution and recovery §2](../spec/execution-recovery.md)), **Waiting for Bronzeward** (approved with a current
   approval; or committed with an operation that has not ended: `committed`, `sending`, `verifying`, or `unresolved`,
   badged "Outcome unknown"), **Ran** (committed with an operation that has ended: `completed`, `rejected`, `failed` or
