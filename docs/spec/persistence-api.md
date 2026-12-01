@@ -3310,7 +3310,14 @@ API revisions:
 "Any role" means any authenticated principal holding at least one role: every
 grant confers read (design §13.7 item 2). The one exception is `GET /identity`,
 the caller's own identity, served to any authenticated credential, one that
-holds no role included (§10.3). A route marked *EaR* has its
+holds no role included (§10.3). A read of one resource, or of a list under it
+(its revisions, observations, timeline or events), needs that role on the
+resource's cluster (§10.6 "Reads and lists"); a role held installation-wide
+holds on every cluster, so for it the rule changes nothing. `GET /server`,
+`GET /principals` and the shared fragment and profile library, their heads and
+revisions, are read with a role on any cluster, and the rows of the lists, the
+other clusters of the adoption reads and a draft's impact stay readable by a
+role installation-wide until the change that scopes them is built. A route marked *EaR* has its
 semantics in execution and recovery; this contract fixes its route, role,
 idempotency and conflict behavior. A Roles cell names the route's floor, the
 lowest role it admits; every role above it on the ladder qualifies too
@@ -5437,7 +5444,7 @@ including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
 **Built so far** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
-its first three code changes): the records and their schema; a request's roles
+its first four code changes): the records and their schema; a request's roles
 from both sources, with those a grant of clusters gives on each cluster read
 beside the installation-wide ones; the lost role reading them, judged for the
 rule's own cluster; the grant routes (API revision 27) with T5h and T5i, the rule
@@ -5447,12 +5454,18 @@ a principal's grants" and "Holding the lock does not by itself make a
 transaction read again", judged on the cluster the route first judged; and the
 cluster checks of "Checking a scoped role" on every route above `viewer`: the
 check before the idempotency lookup, the recorded role on the cluster, the
-library rule and the reader of a hidden copy on the plan's or the copy's cluster.
+library rule and the reader of a hidden copy on the plan's or the copy's cluster;
+and the cluster check of the reads of one resource and of the lists under it,
+with `GET /server`, `GET /principals` and the shared library read with a role on
+any cluster ("Reads and lists", "Reads for a role on any cluster").
 `POST /grants` still refuses a grant of clusters `422 validation-failed`, since
-the reads do not check a cluster yet and the mapping has no scope, so a grant
-of clusters can be stored only by the database and none reaches a client.
+the lists and the reads that name other clusters do not check a cluster yet and
+the mapping has no scope, so a grant of clusters can be stored only by the
+database and none reaches a client.
 
-**The rest is not built:** the cluster checks of reads and lists, the move of the
+**The rest is not built:** the filter of the lists and of the adoption reads and a
+draft's impact, which hold rows of several clusters, with the omission of other
+clusters' names, the move of the
 epoch confirmation to `GET /identity`, scoped grants and the mapping's
 scope, and the commands and page for grants. §3.1.1, §9.2, §12.2 and §15 items
 11 and 12 describe what the server does today, and each change that builds a
