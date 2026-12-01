@@ -142,7 +142,8 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
 
 - **Names, never identifiers** (section 6). Where a name is missing, unsafe or may be secret, the page shows what kind
   of thing it is and what tells it apart: "Untitled draft" with its cluster and revision, "(name not shown)", "a person
-  with no name on record". Never the identifier in its place.
+  with no name on record", or, where even the kind is not known, "a person or service not named". Never the identifier
+  in its place.
 - **A revision has a number.** "time-servers revision 2". No answer serves it yet: revision lists and revision bodies
   need a `number` field on `GET /fragments|profiles|assignments/{id}/revisions` and
   `GET /{fragment|profile|assignment}-revisions/{id}`
@@ -261,7 +262,8 @@ size, and one request per further 50 records of other clusters later. The ten po
 cluster-wide position read would be a later API change and is not asked for here.
 
 Other pages that read per row, with ten machines: Fragments and profiles reads one assignment revision per machine and
-one revision per fragment and profile for "used by" and "sets" (about 15 beyond its three lists); Plans reads one
+one revision per fragment and profile for "used by" and "sets" (about 15 beyond its three lists), and one adoptions read
+for each shared fragment or profile (each further page of it adds one); Plans reads one
 operation per committed plan row; Dependencies one release list per dependency; the machine's configuration sections
 one release review. A published draft's four steps and its release page's state on machines read one position per
 machine of the release (10 for ten machines), and one plan per operation in flight.
@@ -364,19 +366,27 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Who:** an author collecting a change; a publisher; anyone asking "is this done?"
 - **Open:** state "Open, not published"; the draft's four steps; the next step, "Read what this draft changes, then
   publish it at the end of the list"; Entries, each with its name, kind, which machines it reaches and **its
-  difference against the published text**; **Publish this draft** (publisher) after the last entry; Shared names;
+  difference against the published text** (an imported configuration's only as below); **Publish this draft**
+  (publisher) after the last entry; Shared names;
   Discard last. An entry another publication changed since says so
   ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)).
 - **The difference** is made by the client, which holds both sides. The draft's side is the entry's `revision`, read
   as the editor reads it (`GET /fragment-revisions/{id}`, `web/src/drafts.tsx:1030-1036`). The published side is the
   head's current revision (`GET /fragments/{id}`, then its revision, as "Revert to base" does,
   `web/src/drafts.tsx:1135-1139`); profiles and assignments have the same routes. All five roles may read them
-  (`api/openapi.yaml`, `x-bronzeward-roles` of the three `-revisions/{id}` routes), so nobody sees one side only; the
+  (`api/openapi.yaml`, `x-bronzeward-roles` of the three `-revisions/{id}` routes), so nobody sees one side only of a
+  fragment, profile or assignment; the
   texts are the server's sanitized ones and keep their notice. An entry's `base` is a value of the head's
   `headRevision`: where
   `headRevision` differs from it, the page says the published text has moved since the draft started and compares with
   what is published now. A new entry has no published side, a removal no draft side. What each machine would receive is
   not shown before publication ([ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336)).
+- **An imported-configuration entry** is not one of those three. It has no published side, and its text comes from
+  `GET /import-base-revisions/{id}/document`, which only some authors may read
+  ([persistence and API §9.2](../spec/persistence-api.md)): any author for an import read from a node; for an imported
+  file only its author, who continued it after review; and once the copy is hidden, only those also permitted to read
+  it (§3.2.1). To a person that read answers, the entry shows its difference, which is the whole imported text. To
+  anyone else it shows that the entry exists and who may read it.
 - **Holding imports not adopted:** the next step is **Adopt these machines** (warden), which also publishes.
 - **Published:** "Published <date>". The bar says which release it became and "Nothing is left to do here". "What it
   did": machines grouped by what happened and their state now, with the list one press away. No add, publish, adopt or
@@ -425,9 +435,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 - **Who:** a warden looking for what waits; anyone asking what ran.
 - **Shows:** groups **Needs you** (proposed, or holding an approval that is no longer current,
-  [execution and recovery §2](../spec/execution-recovery.md)), **Waiting for Bronzeward** (approved,
-  committed and running), **Ran** (with the result), **Will not run** (revoked, cancelled, expired). Columns: plan, state
-  badge, what happens next, when. The result of a committed plan needs its operation: one read per such row.
+  [execution and recovery §2](../spec/execution-recovery.md)), **Waiting for Bronzeward** (approved with a current
+  approval; or committed with an operation that has not ended: `committed`, `sending`, `verifying`, or `unresolved`,
+  badged "Outcome unknown"), **Ran** (committed with an operation that has ended: `completed`, `rejected`, `failed` or
+  `cancelled`, with that result), **Will not run** (the plan itself revoked, cancelled or expired). A plan is in one
+  group. Columns: plan, state badge, what happens next, when. A committed plan's group and result need its operation:
+  one read per such row.
 - **Actions:** none; "Open a machine or a release to make one."
 - **Empty:** "No plan yet." **Wrong today:** bare state words, "apply-config, mode no-reboot".
 
@@ -478,8 +491,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Who:** an author who wants to see, add or change a piece of configuration.
 - **Shows:** "A fragment is a piece of configuration. A profile is a named list of fragments. A machine gets them on its
   own page." Fragments: name, what it sets, layer, cluster or shared library, revision, used by. Profiles: name, its
-  fragments, where, revision, used by. "Sets" and "used by" are worked out by the client from the current revisions and
-  assignments (one read per row and per machine).
+  fragments, where, revision, used by. "Sets" is worked out by the client from the revision the row shows. For a
+  cluster's own fragment or profile, "used by" comes from the current revisions and assignments (one read per row and
+  per machine). A shared one's current revision does not tell who uses it, because a cluster compiles the revision it
+  adopted ([persistence and API §3.1.1](../spec/persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)).
+  Its "used by" is the machines that `GET /fragments/{id}/adoptions` or `GET /profiles/{id}/adoptions` names, each
+  once, through a shared profile's pin (`via`) too. That read counts only machines that have an import base.
 - **Actions:** **New fragment**, **New profile** (author, panel band); **Edit** on each row. Until the change model is
   decided, each makes or picks a draft in the same step and says so. Remove stays in a draft.
 - **Empty:** "No fragment yet." with New fragment. **Ten machines** change only the "used by" numbers.
@@ -492,7 +509,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.19 One fragment, profile or assignment, and a revision: `/fragments/{id}`, `/profiles/{id}`, `/assignments/{id}`, `/fragment-revisions/{id}`, `/profile-revisions/{id}`, `/assignment-revisions/{id}`
 
 - **Shows:** state ("Published", "Changed in an open draft", "Removed"); the published configuration as fields; used
-  by; revisions with number, time, who. A revision page is the same without actions, with "newer revision n exists".
+  by (as section 5.18 works it out); revisions with number, time, who. A revision page is the same without actions, with "newer revision n exists".
 - **Actions:** **Edit** (author), filled: opens the editor on the published text, in a draft the person sees and can
   change ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). The sanitized-text notice stays.
 - **Assignment:** the page stays at its address and is linked from the machine; the machine page is where a person
