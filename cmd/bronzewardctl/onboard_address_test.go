@@ -87,6 +87,33 @@ func TestOnboardMachineAddressRefusals(t *testing.T) {
 	})
 }
 
+// TestOnboardMachineAddressSyntaxIsCheckedBeforeAnyRequest: a value that is no pair, no IP address, or an
+// address with a zone is exit 2 before the identity read and the discovery, the requests that would
+// otherwise fail first on an unreachable server. A zoned address would pass a listing check and fail the
+// machine write after the cluster was recorded.
+func TestOnboardMachineAddressSyntaxIsCheckedBeforeAnyRequest(t *testing.T) {
+	for _, value := range []string{"node-1", "node-1=not-an-ip", "=10.0.0.1", "node-1=", "node-1=fe80::1%eth0"} {
+		t.Run(value, func(t *testing.T) {
+			e := newOnboard(t)
+			e.result = vipMembers()
+			code, out, errOut := e.run("--machine-address", value)
+			if code != 2 || !strings.Contains(errOut, "--machine-address") || e.requests() != 0 {
+				t.Errorf("exit %d, stdout %q, stderr %q, %d requests; want exit 2 naming the flag and no request at all", code, out, errOut, e.requests())
+			}
+		})
+	}
+}
+
+// TestOnboardMachineAddressTakesAMappedSpelling: the address chosen is compared as the address it reaches.
+func TestOnboardMachineAddressTakesAMappedSpelling(t *testing.T) {
+	e := newOnboard(t)
+	e.result = vipMembers()
+	code, out, errOut := e.run("--machine-address", "node-1=::ffff:10.0.0.1")
+	if code != 0 || e.api.machines[0].endpoint != "10.0.0.1" {
+		t.Errorf("exit %d, stdout %q, stderr %q, machines %+v; want node-1 recorded at 10.0.0.1", code, out, errOut, e.api.machines)
+	}
+}
+
 // TestOnboardRerunKeepsTheChoice: the rerun command a failed run prints carries --machine-address, so
 // running it again chooses the same address.
 func TestOnboardRerunKeepsTheChoice(t *testing.T) {
@@ -135,7 +162,7 @@ func TestClusterDiscoverGivesNoMachineAddForAnUncertainMember(t *testing.T) {
 	if strings.Contains(out, "--talos-node-id 'node-1'") || strings.Contains(out, "--smbios-uuid 11111111-2222-3333-4444-555555555555") {
 		t.Errorf("a machine add line for the member whose address is not told apart:\n%s", out)
 	}
-	for _, want := range []string{"Not recorded: node-1 (cp-1) lists several addresses", "10.0.0.7 (answered as this member)", "10.0.0.1 (answered as this member)", "--machine-address 'node-1'=<that address>"} {
+	for _, want := range []string{"Not recorded: node-1 (cp-1) lists an address the command cannot tell is its own", "10.0.0.7 (answered as this member)", "10.0.0.1 (answered as this member)", "--machine-address 'node-1'=<that address>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}

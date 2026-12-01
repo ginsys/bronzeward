@@ -229,7 +229,7 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 	var reads []*memberRead
 	for ms := range list.All() {
 		s := ms.TypedSpec()
-		r := &memberRead{m: Member{NodeID: s.NodeID, Hostname: s.Hostname, Role: "worker"}, addrs: s.Addresses}
+		r := &memberRead{m: Member{NodeID: s.NodeID, Hostname: s.Hostname, Role: "worker"}, addrs: distinct(s.Addresses)}
 		if s.MachineType.IsControlPlane() {
 			r.m.Role = "controlplane"
 		}
@@ -297,18 +297,26 @@ func (s *shared) endpoint(e string) {
 		return
 	}
 	if a, err := netip.ParseAddr(u.Hostname()); err == nil {
-		s.endpoints[a] = true
+		s.endpoints[a.Unmap()] = true
 	}
 }
 
-// listed notes the addresses one member lists, each counted once.
-func (s *shared) listed(addrs []netip.Addr) {
-	seen := map[netip.Addr]bool{}
+// distinct is addrs as the address each one reaches, in the order listed, each once: an IPv4 address
+// written as an IPv4-mapped IPv6 one is the same address, and an address a member lists twice is one.
+func distinct(addrs []netip.Addr) []netip.Addr {
+	var out []netip.Addr
 	for _, a := range addrs {
-		if !seen[a] {
-			seen[a] = true
-			s.count[a]++
+		if a = a.Unmap(); !slices.Contains(out, a) {
+			out = append(out, a)
 		}
+	}
+	return out
+}
+
+// listed notes the addresses one member lists (already distinct), each counted once.
+func (s *shared) listed(addrs []netip.Addr) {
+	for _, a := range addrs {
+		s.count[a]++
 	}
 }
 
@@ -363,9 +371,10 @@ func firstAnswer(ps []probe) int {
 }
 
 // settle fills m from what its addresses answered and says whether its own address could be told from
-// a shared one. A member that listed one address that answered, or that lists exactly one address that
-// is not shared and that one answered, is told apart: Address is that one. Any other member with an
-// answering address is Uncertain: Address is only a suggestion (the first answering address that is not
+// a shared one. Addresses are distinct (an IPv4-mapped spelling and a repeat are one address). A member
+// that lists one address that no other member lists and that answered, or that lists exactly one address
+// that is not shared and that one answered, is told apart: Address is that one. Any other member with an
+// answering address is Uncertain, whether one or several of its addresses answered: Address is only a suggestion (the first answering address that is not
 // shared, else the first answering one) and Candidates lists every listed address with whether it
 // answered. A member none of whose addresses answered keeps the first listed as Address and is not
 // Uncertain, since nothing can be recorded for it.
@@ -385,7 +394,10 @@ func settle(m *Member, addrs []netip.Addr, ps []probe, sh *shared) {
 		}
 	}
 	switch {
-	case len(addrs) == 1, len(rest) == 1 && ps[rest[0]].ok:
+	// A member that lists one address and no other member lists it has no other to be at, even where that
+	// address is the cluster's endpoint (a single control plane node); one another member also lists may be
+	// the shared address, and is a choice.
+	case len(addrs) == 1 && sh.count[addrs[0]] <= 1, len(rest) == 1 && ps[rest[0]].ok:
 		if len(addrs) > 1 {
 			pick = rest[0]
 		}

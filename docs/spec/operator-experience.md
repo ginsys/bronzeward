@@ -605,9 +605,12 @@ seconds, so a node that accepts a connection and says nothing does not hold the 
 fronts the control plane answers as whichever member holds it, so a member that lists it first can be
 recorded at an address that later reaches another node. The command calls an address *shared* when a
 control-plane member reports it as the cluster's endpoint (an IP literal in the host of its
-`KubePrismEndpoints` entry) or when two or more members list it. It tells a member apart when exactly
-one of the addresses it lists answers as it, or exactly one answering address is not shared. Where it
-cannot (several answer and more than one is not shared, or all are), the member is not recorded:
+`KubePrismEndpoints` entry) or when two or more members list it. An address is one address however it
+is written (an IPv4 address in its IPv4-mapped IPv6 form is the same) and however often a member lists
+it. The command tells a member apart in two cases only: it lists one address and no other member lists
+it (a cluster of one control-plane node may have its own address as the cluster endpoint), or exactly
+one of its addresses is not shared and that one answered as it. In every other case where an address
+answered, including a member whose only other address is silent, the member is not recorded:
 the listing shows `?` for its address, prints no `machine add` for it and a "Not recorded" line that
 names every address it listed with whether it answered as that member. The order of the member list
 decides nothing. `cluster onboard` then stops before any write and names the same addresses;

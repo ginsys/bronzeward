@@ -24,22 +24,40 @@ func uncertainChoices(m discover.Member) string {
 	return strings.Join(parts, ", ")
 }
 
-// chooseAddresses applies each --machine-address <node ID or hostname>=<ip> to the member it names, then
-// refuses while a member remains whose own address the discovery could not tell from one the members
-// share. A choice must be one of the addresses the member listed, and it names one member: a name that
-// two members report is not taken for either. Nothing is sent before it returns (operator-experience.md
-// §5.2).
-func chooseAddresses(res *discover.Result, choices []string) error {
-	chosen := map[int]bool{}
-	for _, c := range choices {
+// machineChoice is one --machine-address value: the node ID or hostname and the address chosen, as typed.
+type machineChoice struct {
+	raw, who string
+	addr     netip.Addr
+}
+
+// parseMachineAddresses reads each --machine-address <node ID or hostname>=<ip>. It is the part of the
+// check that needs no server and no discovery, so it runs before the first request: a value that is no
+// pair, no IP address, or an address with a zone (a node endpoint takes none) is a usage error with
+// nothing sent.
+func parseMachineAddresses(values []string) ([]machineChoice, error) {
+	var out []machineChoice
+	for _, c := range values {
 		who, ip, ok := strings.Cut(c, "=")
 		if !ok || who == "" || ip == "" {
-			return usageError{fmt.Errorf("--machine-address takes <node ID or hostname>=<ip>, not %q", client.Printable(c))}
+			return nil, usageError{fmt.Errorf("--machine-address takes <node ID or hostname>=<ip>, not %q", client.Printable(c))}
 		}
 		addr, err := netip.ParseAddr(ip)
-		if err != nil {
-			return usageError{fmt.Errorf("--machine-address %q: %q is not an IP address", client.Printable(c), client.Printable(ip))}
+		if err != nil || addr.Zone() != "" {
+			return nil, usageError{fmt.Errorf("--machine-address %q: %q is not an IP address without a zone", client.Printable(c), client.Printable(ip))}
 		}
+		out = append(out, machineChoice{raw: c, who: who, addr: addr.Unmap()})
+	}
+	return out, nil
+}
+
+// chooseAddresses applies each choice to the member it names, then refuses while a member remains whose
+// own address the discovery could not tell from one the members share. A choice must be one of the
+// addresses the member listed, and it names one member: a name that two members report is not taken for
+// either. Nothing is sent before it returns (operator-experience.md §5.2).
+func chooseAddresses(res *discover.Result, choices []machineChoice) error {
+	chosen := map[int]bool{}
+	for _, mc := range choices {
+		c, who, addr, ip := mc.raw, mc.who, mc.addr, mc.addr.String()
 		found := -1
 		for i, m := range res.Members {
 			if m.NodeID != who && m.Hostname != who {
@@ -62,7 +80,7 @@ func chooseAddresses(res *discover.Result, choices []string) error {
 		}
 		listed := false
 		for _, cand := range m.Candidates {
-			if a, err := netip.ParseAddr(cand.Address); err == nil && a == addr {
+			if a, err := netip.ParseAddr(cand.Address); err == nil && a.Unmap() == addr {
 				listed = true
 			}
 		}
@@ -73,7 +91,7 @@ func chooseAddresses(res *discover.Result, choices []string) error {
 	}
 	for _, m := range res.Members {
 		if m.Uncertain {
-			return usageError{errors.New(sf("member %s (%s) lists several addresses and the command cannot tell which is its own: %s. Choose one with --machine-address %s=<ip>. Nothing was recorded",
+			return usageError{errors.New(sf("member %s (%s) lists an address the command cannot tell is its own, not one shared with other members: %s. Choose one with --machine-address %s=<ip>. Nothing was recorded",
 				client.Printable(m.NodeID), client.Printable(m.Hostname), uncertainChoices(m), client.ShellWord(m.NodeID)))}
 		}
 	}

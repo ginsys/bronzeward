@@ -194,7 +194,7 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		}
 		address := m.Address
 		if m.Uncertain {
-			address, what = "?", "several addresses answered; its own is not told apart from a shared one"
+			address, what = "?", "its own address is not told apart from a shared one"
 		}
 		_ = tf(tw, "  %s\t%s\t%s\t%s\t%s\n", m.NodeID, m.Hostname, m.Role, address, what)
 	}
@@ -218,7 +218,7 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		}
 		switch {
 		case m.Uncertain:
-			notRecorded = append(notRecorded, sf("%s (%s) lists several addresses and the command cannot tell which is its own: %s. Choose one, then add it with machine add --talos-endpoint <that address>; cluster onboard takes --machine-address %s=<that address>.",
+			notRecorded = append(notRecorded, sf("%s (%s) lists an address the command cannot tell is its own, not one shared with other members: %s. Choose one, then add it with machine add --talos-endpoint <that address>; cluster onboard takes --machine-address %s=<that address>.",
 				m.NodeID, m.Hostname, uncertainChoices(m), client.ShellWord(m.NodeID)))
 		case !m.Answered:
 			notRecorded = append(notRecorded, sf("%s (%s) did not answer. Add it with machine add once it answers.", m.NodeID, m.Hostname))
