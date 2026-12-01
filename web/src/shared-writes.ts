@@ -5,8 +5,14 @@
 /** The body member that makes a fragment or profile write the shared (library) entry; absent writes the cluster's own. */
 export const scopeMember = (shared: boolean) => (shared ? ({ scope: "library" } as const) : {});
 
-/** The query of a removal of the shared entry; the cluster's own entry takes none. */
-export const scopeQuery = (shared: boolean) => (shared ? "?scope=library" : "");
+/** The query of a removal: the scope of a shared entry, and the published revision read where the removal names one. */
+export const removalQuery = (shared: boolean, base?: string) => {
+  const q = new URLSearchParams({ ...(shared && { scope: "library" }), ...(base !== undefined && { baseRevision: base }) }).toString();
+  return q === "" ? "" : `?${q}`;
+};
+
+/** The body member that names the published revision the pane showed; absent where nothing is published. */
+export const baseMember = (base: string | undefined) => (base === undefined ? {} : { baseRevision: base });
 
 /** The name a new entry's Save claims: a shared entry has its own key, apart from the cluster's entry of the name. */
 export const claimedName = (name: string, shared: boolean) => (shared ? `${name}:library` : name);

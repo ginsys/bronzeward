@@ -308,7 +308,7 @@ func TestAuthorityMemberInjection(t *testing.T) {
 // formRefusals are the details with which the request layer refuses a request's form: its members,
 // its query, its body and its content type, never a value or a state.
 var formRefusals = []string{"unknown member", "differently cased", "given twice", "this route takes no body", "takes no query",
-	"the one query is scope", "the body must be one JSON object", "Content-Type must be", "the body could not be read"}
+	"the query a removal takes", "the body must be one JSON object", "Content-Type must be", "the body could not be read"}
 
 // wantFormAccepted fails when rec refuses the request for its form or its credential. A refusal of
 // a value or a state (a missing resource, a failed check of a member) is left to the route.

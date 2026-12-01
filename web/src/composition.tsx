@@ -16,7 +16,8 @@ import { short, useList, usePending, useSettled } from "./list.tsx";
 import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
-import { claimedName, scopeMember, scopeQuery } from "./shared-writes.ts";
+import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { NAME_NOT_SHOWN, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
@@ -37,6 +38,7 @@ export const PINS_STATEMENT = "A profile pins these fragment revisions. A later 
 export const NOT_CURRENT = "pin is not current";
 
 // The pins are the editor's text: one revision id per line, and an empty list is no text.
+export const PIN_NAME_NOT_READ = "a fragment whose name is not read yet";
 export const pinsOf = (h: Held): string[] => (h.document === "" ? [] : h.document.split("\n"));
 export const pinned = (base: Held, pins: string[]): Held => ({ ...base, document: pins.join("\n") });
 
@@ -111,7 +113,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const [sharedNew, setSharedNew] = useState(false);
   const shared = entry === undefined ? sharedNew : isShared(entry);
   const [attempt, retry] = useState(0);
-  const [{ held, saved, conflict, writes: done = 0, note }, act] = useReducer(editor, FRESH);
+  const [{ held, saved, conflict, sent, writes: done = 0, note }, act] = useReducer(editor, FRESH);
+  // A fill the reducer held back while a write was out is tried again when that write ends.
+  const out = sent?.open === true;
   const hold = (pins: string[]) => act({ kind: "type", held: pinned(held, pins) });
   const setNote = (text?: string) => act({ kind: "note", ...(text !== undefined && { text }) });
   const [w, send] = useSend();
@@ -135,7 +139,25 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const pins = pinsOf(held);
   const known = new Map(options.map((c) => [c.revision, c.name]));
   const label = (revision: string) => safeText(known.get(revision) ?? (names[revision] || short(revision))) ?? NAME_NOT_SHOWN;
-  const lookup = unknownPins(pins, known, names, !listed).join(",");
+  // The published profile, where this pane's Save or Remove has to name it (published.tsx).
+  const [rereads, setRereads] = useState(0);
+  const [refused, setRefused] = useState(false);
+  const published = usePublished<S["ProfileRevisionBody"]>("profile", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
+  const named = readingOf("profile", entry, shared, published, refused);
+  const publishedPins = published.state === "shown" ? published.content.fragments : undefined;
+  const publishedKey = published.state === "shown" ? published.revision : published.state;
+  useEffect(() => {
+    if (entry !== undefined || refused || published.state === "reading" || published.state === "failed") return;
+    act({ kind: "fill", text: pinned(EMPTY, publishedPins === undefined ? [] : [...publishedPins]) });
+  }, [publishedKey, name, shared, out]);
+  // A published pin is named, never shown by its identifier: one whose name is not read says so.
+  const nameOfPin = (revision: string) => known.get(revision) ?? names[revision];
+  const publishedLabel = (revision: string) => {
+    const n = nameOfPin(revision);
+    return n === undefined || n === "" ? PIN_NAME_NOT_READ : (safeText(n) ?? NAME_NOT_SHOWN);
+  };
+  const publishedNote = (revision: string) => (pins.includes(revision) ? "" : pins.some((p) => nameOfPin(p) !== undefined && nameOfPin(p) === nameOfPin(revision)) ? " (another revision than in your list)" : " (not in your list)");
+  const lookup = unknownPins([...pins, ...(publishedPins ?? []).filter((r) => !pins.includes(r))], known, names, !listed).join(",");
   // Each uncached pin is asked for once, on its own: an answer changes `lookup` and restarts this
   // effect, which must not ask again for a pin whose read is still in flight.
   const asked = useRef(new Set<string>());
@@ -194,11 +216,16 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (d !== undefined) {
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
+      setRefused(false);
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
       void read<Draft>(`/drafts/${encodeURIComponent(draft.id)}`).then((r) => r?.kind === "ok" && act({ kind: "at", revision: r.data.revision }));
     } else if (o?.kind === "refused" || o?.kind === "not-done" || o?.kind === "set-aside") act({ kind: "failed" });
+    if (isStaleBase(o)) {
+      setRefused(true);
+      setRereads((x) => x + 1);
+    }
   }, [o]);
   const dismissed = o?.kind === "unknown" && writes?.open.includes(w!) !== true;
   useEffect(() => {
@@ -217,20 +244,22 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     const bad = pinRefusal(pins);
     if (bad !== undefined) return setNote(bad);
     if (m === undefined) return setNote(NO_ETAG);
+    if (!named.ready) return setNote(named.why);
     setNote(undefined);
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...profileBody(pins) }, settled });
+    send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), ...profileBody(pins) }, settled });
   };
   const remove = () => {
     const m = ifMatch();
     const refusal = sendRefusal(waits, conflict, shown);
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
+    if (!named.ready) return setNote(named.why);
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
-    send({ method: "DELETE", path: `${path}${scopeQuery(shared)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
+    send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
   };
 
   // After a move the focus stays on the moved row's button, or on the other one at the end of the list.
@@ -278,8 +307,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const pending = usePending(fragments, "fragments");
   return (
     <section className="editor" aria-label={`Profile ${called || "(new)"}`}>
-      <h3>Profile{entry === undefined && shared && ` (${SHARED_LIBRARY})`} {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required /></label> : <>{called}{shared && ` (${SHARED_LIBRARY})`}</>}</h3>
-      {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => { setSharedNew(e.target.checked); hold([]); }} /> {SHARED_CHOICE}</label></p>}
+      <h3>Profile{entry === undefined && shared && ` (${SHARED_LIBRARY})`} {entry === undefined ? <label>name <input value={name} onChange={(e) => { setRefused(false); setName(e.target.value); }} autoComplete="off" required /></label> : <>{called}{shared && ` (${SHARED_LIBRARY})`}</>}</h3>
+      {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => { setSharedNew(e.target.checked); setRefused(false); }} /> {SHARED_CHOICE}</label></p>}
       <p>{entry === undefined ? "new" : change(entry)}{unsavedList && " (unsaved)"}</p>
       <p>{shared ? SHARED_PROFILE_PINS : PINS_STATEMENT}</p>
       {entry?.revision === null && <Status>Removed in this draft.</Status>}
@@ -312,6 +341,12 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       )}
       {open && pending}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
+      {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
+      {open && named.ready && named.view !== undefined && (
+        <PublishedView noun="profile" called={called} why={named.view} published={publishedPins !== undefined} same={publishedPins !== undefined && publishedPins.join("\n") === held.document}>
+          <ol aria-label="Published pins">{(publishedPins ?? []).map((r) => <li key={r}>{publishedLabel(r)}{publishedNote(r)}</li>)}</ol>
+        </PublishedView>
+      )}
       {open && (
         <p>
           <Action label="Save" needs={["author"]} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
@@ -565,7 +600,8 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
   const [typed, setMachine] = useState("");
   const machine = entry === undefined ? typed : (entry.machine ?? "");
   const [attempt, retry] = useState(0);
-  const [{ held, saved, conflict, writes: done = 0, note }, act] = useReducer(editor, FRESH);
+  const [{ held, saved, conflict, sent, writes: done = 0, note }, act] = useReducer(editor, FRESH);
+  const out = sent?.open === true;
   const lists = listsOf(held);
   const hold = (next: Lists) => act({ kind: "type", held: withLists(held, next) });
   const setNote = (text?: string) => act({ kind: "note", ...(text !== undefined && { text }) });
@@ -616,6 +652,18 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
   const forProfiles = profileOffers(draft, profileList);
   const forLayers = fragmentOffers(draft, fragmentList, layers);
 
+  // The published assignment, which a new entry's Save has to name (published.tsx). An existing entry keeps its base.
+  const [rereads, setRereads] = useState(0);
+  const [refused, setRefused] = useState(false);
+  const published = usePublished<S["AssignmentRevisionBody"]>("assignment", readsPublished(entry, false) ? machine : "", false, draft.cluster, rereads);
+  const named = readingOf("assignment", entry, false, published, refused);
+  const publishedLists = published.state === "shown" ? fromRevision(published.content) : undefined;
+  const publishedKey = published.state === "shown" ? published.revision : published.state;
+  useEffect(() => {
+    if (entry !== undefined || refused || published.state === "reading" || published.state === "failed") return;
+    act({ kind: "fill", text: withLists(EMPTY, publishedLists ?? noLists()) });
+  }, [publishedKey, machine, out]);
+
   useEffect(() => {
     const revision = entry?.revision;
     if (revision == null) return;
@@ -658,11 +706,16 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     if (d !== undefined) {
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
+      setRefused(false);
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
       void read<Draft>(`/drafts/${enc(draft.id)}`).then((r) => r?.kind === "ok" && act({ kind: "at", revision: r.data.revision }));
     } else if (o?.kind === "refused" || o?.kind === "not-done" || o?.kind === "set-aside") act({ kind: "failed" });
+    if (isStaleBase(o)) {
+      setRefused(true);
+      setRereads((x) => x + 1);
+    }
   }, [o]);
   const dismissed = o?.kind === "unknown" && writes?.open.includes(w!) !== true;
   useEffect(() => {
@@ -681,12 +734,13 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     const bad = assignmentRefusal(lists);
     if (bad !== undefined) return setNote(bad);
     if (m === undefined) return setNote(NO_ETAG);
+    if (!named.ready) return setNote(named.why);
     setNote(undefined);
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
       if (entry === undefined) claim(machine);
     }
-    send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: assignmentBody(lists), settled });
+    send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: { ...baseMember(named.base), ...assignmentBody(lists) }, settled });
   };
   const remove = () => {
     const m = ifMatch();
@@ -753,7 +807,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
         Assignment{" "}
         {entry === undefined ? (
           <label>machine{" "}
-            <select value={typed} onChange={(e) => setMachine(e.target.value)} required>
+            <select value={typed} onChange={(e) => { setRefused(false); setMachine(e.target.value); }} required>
               <option value="">choose</option>
               {chooseable.map((m) => <option key={m.id} value={m.id}>{machineOption(m, sharedOffers)}</option>)}
             </select>
@@ -777,6 +831,14 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {open && entry === undefined && pendingMachines}
       {open && pendingProfiles}
       {open && pendingFragments}
+      {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
+      {open && named.ready && named.view !== undefined && (
+        <PublishedView noun="assignment" called={`of ${called}`} why={named.view} published={publishedLists !== undefined} same={publishedLists !== undefined && withLists(EMPTY, publishedLists).document === held.document}>
+          {publishedLists !== undefined && total(publishedLists) === 0
+            ? <p>Nothing is selected.</p>
+            : <ul aria-label="Published selection">{publishedLists !== undefined && SLOTS.flatMap((s) => publishedLists[s].map((n) => <li key={`${s} ${n}`}>{s} {safeText(n) ?? NAME_NOT_SHOWN}</li>))}</ul>}
+        </PublishedView>
+      )}
       {open && (
         <p>
           <Action label="Save" needs={["author"]} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}

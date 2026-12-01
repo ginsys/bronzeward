@@ -96,6 +96,18 @@ func (d *draftEnv) del(part, ifMatch, k string) *httptest.ResponseRecorder {
 		ifMatch: ifMatch})
 }
 
+// current is the revision the head of a fragment or profile name holds now, "" for none, at the
+// cluster's scope or the library's: what an author who read it names as baseRevision.
+func (d *draftEnv) current(table, name, scope string) (revision string) {
+	d.t.Helper()
+	err := d.db.QueryRow(`SELECT coalesce(head_revision_id, '') FROM `+table+` WHERE name = $1 AND scope = $2
+		AND (cluster IS NULL OR cluster = $3)`, name, scope, d.cluster).Scan(&revision)
+	if err != nil && err != sql.ErrNoRows {
+		d.t.Fatal(err)
+	}
+	return revision
+}
+
 // ok checks a 200 draft update, moves the env's ETag to the answer's and returns the entry.
 func (d *draftEnv) ok(rec *httptest.ResponseRecorder) sourceEntry {
 	d.t.Helper()
@@ -367,7 +379,7 @@ func TestProfileRemoval(t *testing.T) {
 	prf := id.New(id.Profile)
 	mustExec(t, d.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
 		VALUES ($1, $2, 'cluster', 'base', $3, 4, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, prf, d.cluster, prv)
-	e = d.ok(d.del("/profiles/base", d.etag, d.key()))
+	e = d.ok(d.del("/profiles/base?baseRevision="+prv, d.etag, d.key()))
 	if e.Revision != nil || e.Head == nil || *e.Head != prf || e.Base == nil || *e.Base != 4 {
 		t.Fatalf("removal of a head %+v", e)
 	}
@@ -453,7 +465,7 @@ func TestAssignmentUpdate(t *testing.T) {
 	mustExec(t, d.db, `INSERT INTO assignment (id, cluster, machine, head_revision_id, head_revision, etag_token, created_at)
 		VALUES ($1, $2, $3, $4, 2, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, asg, d.cluster, d.machine, asr)
 	mustExec(t, d.db, `DELETE FROM draft_source_entry WHERE kind = 'assignment'`)
-	e = d.ok(d.del(part, d.etag, d.key()))
+	e = d.ok(d.del(part+"?baseRevision="+asr, d.etag, d.key()))
 	if e.Revision != nil || e.Head == nil || *e.Head != asg || e.Base == nil || *e.Base != 2 {
 		t.Fatalf("removal %+v", e)
 	}
@@ -532,8 +544,9 @@ func TestAssignmentUpdateRefusals(t *testing.T) {
 func TestFragmentRemoval(t *testing.T) {
 	d := newDraftEnv(t)
 	wantProblem(t, d.del("/fragments/registries", d.etag, d.key()), http.StatusNotFound, "not-found")
-	frg := d.fragmentHead("registries", "override", d.fragmentRevision(d.cluster, "registries", "override"), 2)
-	e := d.ok(d.del("/fragments/registries", d.etag, d.key()))
+	frv := d.fragmentRevision(d.cluster, "registries", "override")
+	frg := d.fragmentHead("registries", "override", frv, 2)
+	e := d.ok(d.del("/fragments/registries?baseRevision="+frv, d.etag, d.key()))
 	if e.Kind != "fragment" || e.Name != "registries" || e.Revision != nil || e.Head == nil || *e.Head != frg || e.Base == nil || *e.Base != 2 {
 		t.Fatalf("removal of a head %+v", e)
 	}
@@ -569,7 +582,7 @@ func TestDraftDiscard(t *testing.T) {
 	d.profileHead("workers", 1)
 	frv := d.fragmentRevision(d.cluster, "registries", "override")
 	d.fragmentHead("registries", "override", frv, 1)
-	d.ok(d.put("/profiles/workers", `{"fragments":["`+frv+`"]}`, d.etag, d.key()))
+	d.ok(d.put("/profiles/workers", based(`{"fragments":["`+frv+`"]}`, d.current("profile", "workers", "cluster")), d.etag, d.key()))
 
 	wantProblem(t, discard(`{"reason":"x"}`, d.etag, d.key()), http.StatusBadRequest, "invalid-request")
 	wantProblem(t, discard(`{}`, `"2-aaaaaaaaaaaaaaaaaaaaaaaaaa"`, d.key()), http.StatusPreconditionFailed, "precondition-failed")

@@ -30,9 +30,10 @@ export type Role = Identity["roles"][number];
 // page reads; revision 11 POST /discoveries, which the Connect page sends; revision 12 GET
 // /clusters/{id}/talos-access, which the cluster page reads; revision 24 POST /plans'
 // skipStandingRules, which the apply page and the adopt button send; revision 25 the role ladder's names and effective
-// roles (persistence and API §10.3.4). The minimum is the highest revision of any route or request field the client
-// uses, raised in the same pull request that adds such a use.
-export const MIN_API_REVISION = 26;
+// roles (persistence and API §10.3.4); revision 28 a draft write's baseRevision, which the editors send (§3.1). The
+// minimum is the highest revision of any route or request field the client uses, raised in the same pull request that
+// adds such a use.
+export const MIN_API_REVISION = 28;
 
 declare const __BW_VERSION__: string;
 export const clientVersion = () => __BW_VERSION__;

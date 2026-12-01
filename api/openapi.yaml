@@ -899,6 +899,11 @@ paths:
         in: path
         required: true
         schema: {type: string}
+      - name: baseRevision
+        in: query
+        required: false
+        schema: {type: string}
+        description: 'The assignment revision (asr) the author read, as the head holds it. Required where this write takes its base from a head that holds a revision (persistence and API §3.1).'
       - {$ref: '#/components/parameters/IdempotencyKey'}
       - {$ref: '#/components/parameters/ExpectedEpoch'}
       - {$ref: '#/components/parameters/IfMatch'}
@@ -1003,6 +1008,11 @@ paths:
         in: query
         required: false
         schema: {type: string, enum: [cluster, library]}
+      - name: baseRevision
+        in: query
+        required: false
+        schema: {type: string}
+        description: 'The fragment revision (frv) the author read, as the head holds it. Required where this write takes its base from a head that holds a revision (persistence and API §3.1).'
       - {$ref: '#/components/parameters/IdempotencyKey'}
       - {$ref: '#/components/parameters/ExpectedEpoch'}
       - {$ref: '#/components/parameters/IfMatch'}
@@ -1097,6 +1107,11 @@ paths:
         in: query
         required: false
         schema: {type: string, enum: [cluster, library]}
+      - name: baseRevision
+        in: query
+        required: false
+        schema: {type: string}
+        description: 'The profile revision (prv) the author read, as the head holds it. Required where this write takes its base from a head that holds a revision (persistence and API §3.1).'
       - {$ref: '#/components/parameters/IdempotencyKey'}
       - {$ref: '#/components/parameters/ExpectedEpoch'}
       - {$ref: '#/components/parameters/IfMatch'}
@@ -3466,6 +3481,7 @@ components:
             workload: {$ref: '#/components/schemas/LayerFragments'}
             override: {$ref: '#/components/schemas/LayerFragments'}
           additionalProperties: false
+        baseRevision: {type: string, description: 'The assignment revision (asr) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).'}
       additionalProperties: false
     LayerFragments:
       description: The fragments one layer selects, by name.
@@ -3978,6 +3994,7 @@ components:
           oneOf:
           - {$ref: '#/components/schemas/Declarations'}
           - {type: 'null'}
+        baseRevision: {type: string, description: 'The fragment revision (frv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).'}
       additionalProperties: false
     FragmentRevisionBody:
       type: object
@@ -4768,6 +4785,7 @@ components:
           items: {type: string}
           minItems: 1
           maxItems: 256
+        baseRevision: {type: string, description: 'The profile revision (prv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).'}
       additionalProperties: false
     ProfileRevisionBody:
       type: object

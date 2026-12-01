@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // route is one row of persistence-api.md §9.2.
@@ -29,8 +30,10 @@ type route struct {
 	query                        []string // a list's query parameters, limit and cursor first (§9.1), which page refuses any other; a batch read's one
 	requiredQuery                []string // the query parameters a request must carry, among query: a batch read's
 	action                       string   // the act's action (§10.5)
-	// scoped marks a mutating route that takes the scope query (§9.2), which query lists.
+	// scoped marks a mutating route that takes the scope query (§9.2), and base, a removal, one that
+	// takes the baseRevision query, an identifier of this kind; query lists both.
 	scoped bool
+	base   id.Prefix
 	// permissions are those of which a service needs one beside a role of the route; a human needs
 	// the role only (§10.3.1). The five inventory routes name `inventory`; the first-key supply and
 	// the talos-access read name the two key rights, and the supply asks for one of them again once

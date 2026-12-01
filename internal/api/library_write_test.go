@@ -128,7 +128,8 @@ func TestLibraryWriteBases(t *testing.T) {
 	wantMember(t, e, "adoptionBase", nil)
 
 	// A shared fragment removal: the head's counter, no adoption base.
-	e = updated(t, &d.etag, d.del("/fragments/ntp?scope=library", d.etag, d.key()))
+	read := "/fragments/ntp?scope=library&baseRevision=" + frv
+	e = updated(t, &d.etag, d.del(read, d.etag, d.key()))
 	wantMember(t, e, "scope", "library")
 	wantMember(t, e, "head", frg)
 	wantMember(t, e, "base", 3)
@@ -137,7 +138,7 @@ func TestLibraryWriteBases(t *testing.T) {
 		t.Fatalf("entry %v: a removal has no adoption base", e)
 	}
 	mustExec(t, d.db, `UPDATE fragment SET head_revision = 4 WHERE id = $1`, frg)
-	e = updated(t, &d.etag, d.del("/fragments/ntp?scope=library", d.etag, d.key()))
+	e = updated(t, &d.etag, d.del(read, d.etag, d.key()))
 	wantMember(t, e, "base", 4)
 	if n := count(t, d.db, `SELECT count(*) FROM draft_source_entry WHERE draft = $1 AND name = 'ntp' AND scope = 'library'`, d.draft); n != 1 {
 		t.Fatalf("%d shared entries of ntp", n)
@@ -145,7 +146,7 @@ func TestLibraryWriteBases(t *testing.T) {
 
 	own := d.fragmentRevision(d.cluster, "ntp", "cluster")
 	d.fragmentHead("ntp", "cluster", own, 1)
-	updated(t, &d.etag, d.del("/fragments/ntp", d.etag, d.key()))
+	updated(t, &d.etag, d.del("/fragments/ntp?baseRevision="+own, d.etag, d.key()))
 	rec := d.do(d.api, call{method: "GET", path: prefix + "/drafts/" + d.draft, token: d.human("h-viewer")})
 	entries := decode[map[string]any](t, rec, http.StatusOK)["entries"].([]any)
 	var scopes []any
@@ -165,7 +166,7 @@ func TestLibraryWriteAdoptionBaseAndSlots(t *testing.T) {
 	d := newDraftEnv(t)
 	shared, _ := d.sharedRows("ntp", true, 1)
 	head, _ := (&publishEnv{draftEnv: d}).adoptedSharedProfile("shared-set", shared)
-	body := `{"scope":"library","fragments":["` + shared + `"]}`
+	body := based(`{"scope":"library","fragments":["`+shared+`"]}`, d.current("profile", "shared-set", "library"))
 	stored := func(scope string) (revision string, base, adoption sql.NullInt64) {
 		t.Helper()
 		if err := d.db.QueryRow(`SELECT profile_revision, base, adoption_base FROM draft_source_entry
@@ -207,7 +208,7 @@ func TestLibraryWriteAdoptionBaseAndSlots(t *testing.T) {
 // idempotency fingerprint covers it. Every other mutation refuses any query.
 func TestLibraryWriteScopeQuery(t *testing.T) {
 	d := newDraftEnv(t)
-	d.sharedRows("ntp", true, 1)
+	shared, _ := d.sharedRows("ntp", true, 1)
 	own := d.fragmentRevision(d.cluster, "ntp", "cluster")
 	d.fragmentHead("ntp", "cluster", own, 1)
 	for _, q := range []string{"?scope=tenant", "?scope=", "?scope=library&scope=library", "?scope=library&x=1", "?x=1", "?scope=%zz"} {
@@ -218,19 +219,20 @@ func TestLibraryWriteScopeQuery(t *testing.T) {
 	wantProblem(t, d.del("/assignments/"+d.machine+"?scope=library", d.etag, d.key()), http.StatusBadRequest, "invalid-request")
 
 	before, key := d.etag, d.key()
-	first := d.del("/fragments/ntp?scope=library", before, key)
+	read := "/fragments/ntp?scope=library&baseRevision=" + shared
+	first := d.del(read, before, key)
 	updated(t, &d.etag, first)
-	again := d.del("/fragments/ntp?scope=library", before, key)
+	again := d.del(read, before, key)
 	if again.Code != http.StatusOK || again.Header().Get("Idempotent-Replayed") != "true" || again.Body.String() != first.Body.String() {
 		t.Fatalf("replay %d %s", again.Code, again.Body)
 	}
-	for _, q := range []string{"", "?scope=cluster"} {
+	for _, q := range []string{"?baseRevision=" + shared, "?scope=cluster&baseRevision=" + shared} {
 		wantProblem(t, d.del("/fragments/ntp"+q, before, key), http.StatusUnprocessableEntity, "idempotency-key-reused")
 	}
 	// Absent and cluster are one request.
 	before, key = d.etag, d.key()
-	updated(t, &d.etag, d.del("/fragments/ntp", before, key))
-	if rec := d.del("/fragments/ntp?scope=cluster", before, key); rec.Header().Get("Idempotent-Replayed") != "true" {
+	updated(t, &d.etag, d.del("/fragments/ntp?baseRevision="+own, before, key))
+	if rec := d.del("/fragments/ntp?scope=cluster&baseRevision="+own, before, key); rec.Header().Get("Idempotent-Replayed") != "true" {
 		t.Fatalf("scope=cluster after no query: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -120,8 +120,8 @@ func TestDraftReadShowsSourceEntries(t *testing.T) {
 	prf := d.profileHead("workers", 1)
 	prv := d.ok(d.put("/profiles/storage", `{"fragments":["`+frv+`"]}`, d.etag, d.key())).Revision
 	asr := d.ok(d.put("/assignments/"+d.machine, `{"profiles":["workers"]}`, d.etag, d.key())).Revision
-	d.ok(d.del("/fragments/registries", d.etag, d.key()))
-	d.ok(d.del("/profiles/workers", d.etag, d.key()))
+	d.ok(d.del("/fragments/registries?baseRevision="+frv, d.etag, d.key()))
+	d.ok(d.del("/profiles/workers?baseRevision="+d.current("profile", "workers", "cluster"), d.etag, d.key()))
 
 	rec := d.get("/drafts/" + d.draft)
 	if rec.Code != http.StatusOK || rec.Header().Get("ETag") != d.etag {

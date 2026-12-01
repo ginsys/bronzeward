@@ -117,6 +117,7 @@ assign_adds() {
   fresh "$1"
   body=$(selection) && [ -n "$body" ] || return 1
   body=$(jq -c --arg l "$3" --arg f "$4" '.fragments[$l] = ((.fragments[$l] // []) + [$f])' <<<"$body") || return 1
+  body=$(read_base assignment "$machine_w" "$body") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/assignments/$machine_w" "$tok" "$body" "$(key "assignment-$2")" "$etag" || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)

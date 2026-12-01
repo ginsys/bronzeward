@@ -28,6 +28,14 @@ func TestSharedRefusalWords(t *testing.T) {
 		{"an adoption that moved", `{"type":"urn:bronzeward:problem:stale-input","title":"BWSYNTH","status":409,"instance":"req_1","conflicts":[` +
 			`{"machine":"mch_x","expected":"a","actual":"b"},{"head":"frg_ntp","scope":"adoption","expected":3,"actual":4}]}`,
 			[]string{"Next: the shared name moved after the draft was read (frg_ntp was at adoption 3 and is at 4): read the draft again with draft show, stage the adoption again in a new draft and publish that."}},
+		// A stale source head: the answer does not say whether the draft changes it, so the step
+		// covers both (a new draft, or publish again).
+		{"a source that moved", `{"type":"urn:bronzeward:problem:stale-input","title":"BWSYNTH","status":409,"instance":"req_1","conflicts":[{"head":"frg_ntp","expected":1,"actual":2}]}`,
+			[]string{"Next: another publication changed a source of this release.", "make the change in a new draft, from the current revision (--base)", "Where the draft only uses it, publish again."}},
+		{"a write that read an older revision", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"prf_ntp"}`,
+			[]string{"Next: read what is published now with profile show prf_ntp, make your change from the current revision it shows, then run the command again with --base <that revision ID>"}},
+		{"a write that named a revision of nothing", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp"}`,
+			[]string{"Next: nothing is published under this name or machine: run the command again without --base."}},
 	} {
 		p := &Problem{Doc: map[string]any{}, Status: 422, Route: "PUT /api/v1/x", Where: "lab"}
 		if err := json.Unmarshal([]byte(c.doc), &p.Doc); err != nil {
@@ -56,7 +64,7 @@ func TestSharedRefusalWords(t *testing.T) {
 		t.Errorf("a source with no revision:\n%s", got)
 	}
 	for _, other := range []map[string]any{{"type": "urn:bronzeward:problem:validation-failed", "rule": "other"},
-		{"type": "urn:bronzeward:problem:stale-input", "conflicts": []any{map[string]any{"head": "h", "expected": 1, "actual": 2}}}} {
+		{"type": "urn:bronzeward:problem:stale-input", "conflicts": []any{map[string]any{"machine": "mch_x", "expected": "a", "actual": "b"}}}} {
 		if next := SharedNext(strings.TrimPrefix(other["type"].(string), problemPrefix), other); next != "" {
 			t.Errorf("%v: a next step %q for a refusal that is no shared one", other, next)
 		}

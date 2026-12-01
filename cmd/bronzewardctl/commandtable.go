@@ -146,13 +146,13 @@ var cmdTable = []cmdEntry{
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
 	{path: "fragment set", line: "set a fragment in a draft", roles: "author",
 		synopsis: "fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]\n" +
-			"             [--marks] [--library] [--ingest-wait <duration>]",
+			"             [--marks] [--library] [--base <frv_ ID>] [--ingest-wait <duration>]",
 		ifMatch: true,
 		notes: "the document comes from a file, or - for standard input; --marks reads one mark per line from a prompt or standard input\n" +
 			"until an empty line. fragment set runs on Linux only. A repeat waits while the first request still ingests, for\n" +
-			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote + draftWrite},
-	{path: "fragment rm", line: "remove a fragment from a draft", synopsis: "fragment rm <name> --draft <draft> [--library]", roles: "author", ifMatch: true,
-		notes: "--library removes the shared fragment's head; no cluster loses it by that, each keeps its adoption.\n" + draftWrite},
+			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote + baseNote + draftWrite},
+	{path: "fragment rm", line: "remove a fragment from a draft", synopsis: "fragment rm <name> --draft <draft> [--library] [--base <frv_ ID>]", roles: "author", ifMatch: true,
+		notes: "--library removes the shared fragment's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
 	{path: "fragment adopt", line: "adopt a shared fragment in a draft", roles: "author", ifMatch: true,
 		synopsis: "fragment adopt <name> --draft <draft> [--revision <frv_ ID>]\nfragment adopt <name> --draft <draft> --remove",
 		notes: "the draft's cluster takes the shared fragment at --revision, the head's revision when none is given, and prints the machines it\n" +
@@ -168,12 +168,12 @@ var cmdTable = []cmdEntry{
 	{path: "profile show", line: "show a profile head or revision", synopsis: "profile show <head or revision ID>", roles: "any", not: "limit cursor all"},
 	{path: "profile history", line: "a profile's revisions", synopsis: "profile history <head ID>", roles: "any"},
 	{path: "profile set", line: "set a profile in a draft", roles: "author",
-		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library]",
+		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library] [--base <prv_ ID>]",
 		ifMatch:  true,
 		notes: "a fragment name pins the revision this cluster composes for it: the draft's own or adopted entry, else the cluster's own\n" +
-			"head revision, else the revision the cluster adopted. With --library a name pins the shared fragment's revision instead.\n" + libraryNote + draftWrite},
-	{path: "profile rm", line: "remove a profile from a draft", synopsis: "profile rm <name> --draft <draft> [--library]", roles: "author", ifMatch: true,
-		notes: "--library removes the shared profile's head; no cluster loses it by that, each keeps its adoption.\n" + draftWrite},
+			"head revision, else the revision the cluster adopted. With --library a name pins the shared fragment's revision instead.\n" + libraryNote + baseNote + draftWrite},
+	{path: "profile rm", line: "remove a profile from a draft", synopsis: "profile rm <name> --draft <draft> [--library] [--base <prv_ ID>]", roles: "author", ifMatch: true,
+		notes: "--library removes the shared profile's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
 	{path: "profile adopt", line: "adopt a shared profile in a draft", roles: "author", ifMatch: true,
 		synopsis: "profile adopt <name> --draft <draft> [--revision <prv_ ID>]\nprofile adopt <name> --draft <draft> --remove",
 		notes: "the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it\n" +
@@ -189,11 +189,11 @@ var cmdTable = []cmdEntry{
 	{path: "assignment history", line: "an assignment's revisions", synopsis: "assignment history <head ID>", roles: "any"},
 	{path: "assignment set", line: "assign configuration to a machine in a draft", roles: "author",
 		synopsis: "assignment set <machine> --draft <draft> [--cluster <cluster>] [--profiles <name>[,...]]\n" +
-			"               [--fragment <layer>=<name>[,...]]...",
+			"               [--fragment <layer>=<name>[,...]]... [--base <asr_ ID>]",
 		ifMatch: true,
 		notes: machineByNameNote + "\nthe layer is global, site, cluster, role, workload or override. --none instead selects nothing, so the machine's\n" +
-			"configuration is its import base, with its own name as its hostname where the base sets none (compilation §6.1 decision 2).\n" + draftWrite},
-	{path: "assignment rm", line: "remove a machine's assignment from a draft", synopsis: "assignment rm <machine> --draft <draft> [--cluster <cluster>]", roles: "author", ifMatch: true, notes: machineByNameNote + "\n" + draftWrite},
+			"configuration is its import base, with its own name as its hostname where the base sets none (compilation §6.1 decision 2).\n" + baseNote + draftWrite},
+	{path: "assignment rm", line: "remove a machine's assignment from a draft", synopsis: "assignment rm <machine> --draft <draft> [--cluster <cluster>] [--base <asr_ ID>]", roles: "author", ifMatch: true, notes: machineByNameNote + "\n" + baseNote + draftWrite},
 
 	{path: "draft", line: "drafts: changes gathered before a publish"},
 	{path: "draft list", line: "list the drafts", synopsis: "draft list [--cluster <cluster>]", roles: "any"},
@@ -348,6 +348,12 @@ const libraryNote = "--library writes a shared entry instead of the cluster's ow
 
 // adoptNote is the note of the adopt leaves on what an adoption does not move.
 const adoptNote = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision."
+
+// baseNote is the note of the leaves that write a draft entry (§3.1, baseRevision).
+const baseNote = "--base is the revision ID whose content you read, the current one show printed for the head. It is required where the\n" +
+	"write would be the draft's first of that name or machine (every write of a shared one) and something is published\n" +
+	"there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,\n" +
+	"so a change published since you read is not overwritten; the refusal names the head.\n"
 
 // draftWrite is the note of every leaf that writes to a draft.
 const draftWrite = "A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft\n" +

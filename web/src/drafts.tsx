@@ -31,7 +31,8 @@ import { DraftLink } from "./draft-link.tsx";
 import { ClusterLink, ClusterOption, ClusterRef, DraftHead, useMachineText } from "./titles.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
-import { claimedName, scopeMember, scopeQuery } from "./shared-writes.ts";
+import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, PUBLISH_THIS_DRAFT, RENDERED_TITLE, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
@@ -508,6 +509,8 @@ const newest = (a: number | undefined, b: number | undefined): number | undefine
 
 export type EditorEvent =
   | { kind: "type"; held: Held } // the operator's edit
+  // A new entry's published content, put into an editor nobody changed since the last fill; it is no unsaved text.
+  | { kind: "fill"; text: Held }
   | { kind: "refused" } // a write's 412
   // The write's last answer is neither done nor a 412: another refusal, nothing committed, or set
   // aside. An unknown one is not last: [Repeat exactly] may still commit it, or answer 412.
@@ -588,6 +591,11 @@ function step(s: Editor, e: EditorEvent): Editor {
     case "type":
       if (c?.phase === "theirs") return { ...s, held: e.held, conflict: { ...c, typed: true } };
       return c === undefined ? { ...s, held: e.held } : at({ mine: e.held }, e.held);
+    case "fill":
+      // A write that is still out keeps the text, and so does one that was done (its text is the saved one, and the
+      // pane edits that entry once the draft shows it). One that ended without being done (refused as stale, say)
+      // leaves an untouched editor free to take another name's published text, or none.
+      return c !== undefined || s.sent?.open === true || s.writes !== undefined || !same(s.held, s.saved) || same(s.held, e.text) ? s : { ...s, held: e.text, saved: e.text };
     case "refused":
       // Once their text shows, the operator's text is the editor's: a new 412 keeps that, not the
       // text the last conflict kept aside (ginsys/bronzeward#517 H6). Before, both are the same.
@@ -1074,8 +1082,25 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (!changed && failed) retry((x) => x + 1);
   }, [draft]);
 
+  // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
+  // shared entry's. `refused`: the server refused the last write as no longer current, and the pane read it again.
+  const [rereads, setRereads] = useState(0);
+  const [refused, setRefused] = useState(false);
+  const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
+  const named = readingOf("fragment", entry, shared, published, refused);
+  const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
+  const publishedKey = published.state === "shown" ? published.revision : published.state;
+  useEffect(() => {
+    if (entry !== undefined || refused || published.state === "reading" || published.state === "failed") return;
+    act({ kind: "fill", text: publishedText ?? EMPTY });
+  }, [publishedKey, name, shared, sent?.open === true]);
+
   const o = w?.outcome;
   useEffect(() => {
+    if (isStaleBase(o)) {
+      setRefused(true);
+      setRereads((x) => x + 1);
+    }
     // The settled hook reads the draft again (H3).
     const d = doneOnce(w);
     const created = (d?.data as Partial<S["SourceUpdate"]> | null | undefined)?.entry?.revision;
@@ -1084,6 +1109,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       // as finished, since the editor drops its answer (ginsys/bronzeward#559 hosted review).
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
+      // What was refused as stale has been saved since: the pane stops saying so.
+      setRefused(false);
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
@@ -1109,6 +1136,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (refusal !== undefined) return setNote(refusal);
     if (entry === undefined && (shared ? inUseShared(draft, name, "fragment") : inUse(draft, name))) return setNote(`Not sent: this draft already holds ${shared ? "shared " : ""}fragment ${name}. Open it from Entries to change it.`);
     if (m === undefined) return setNote(NO_ETAG);
+    if (!named.ready) return setNote(named.why);
     const lines = held.marks.split("\n").filter((l) => l !== "");
     const declarations = Object.keys(held.declared).length === 0 && held.embedded.length === 0 ? null : { references: held.declared, embedded: held.embedded };
     setNote(undefined);
@@ -1117,16 +1145,17 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
+    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
   };
   const remove = () => {
     const m = ifMatch();
     const refusal = sendRefusal(waits, conflict, shown);
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
+    if (!named.ready) return setNote(named.why);
     // Once done, the removal is saved: the text still shown is unsaved until a Save stores it (H8).
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
-    send({ method: "DELETE", path: `${path}${scopeQuery(shared)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled, released: releasedSent(act) });
+    send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled, released: releasedSent(act) });
   };
   // The reducer applies the base text only if nothing changed the text or the conflict since the
   // click (sweep).
@@ -1204,7 +1233,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   };
   return (
     <section className="editor" aria-label={`Fragment ${called || "(new)"}`}>
-      <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
+      <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => { setRefused(false); setName(e.target.value); }} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
       {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
       <p>
         <label>Layer:{" "}
@@ -1255,6 +1284,18 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       <EmbeddedList embedded={held.embedded} set={(embedded) => hold({ ...held, embedded })} open={editable} />
       {open && held.document !== "" && <Unmarked document={held.document} marks={held.marks} listed={parsed?.state === "fields" ? parsed.listed : undefined} shared={shared} mark={mark} disabled={!editable} />}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
+      {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
+      {open && named.ready && named.view !== undefined && (
+        <PublishedView noun="fragment" called={called} why={named.view} published={publishedText !== undefined} same={publishedText !== undefined && same({ ...held, marks: "", unconfirmed: [] }, publishedText)}>
+          {publishedText !== undefined && (
+            <>
+              <p>Layer: {safeWord(publishedText.layer)}</p>
+              <label>Published text <textarea readOnly value={publishedText.document} rows={8} cols={60} {...NO_ASSIST} /></label>
+              <PublishedDeclarations held={publishedText} />
+            </>
+          )}
+        </PublishedView>
+      )}
       {open && (
         <p>
           <Action label="Save" needs={["author"]} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
@@ -1285,6 +1326,31 @@ function ReferenceRow({ name, declared, used, set, open }: { name: string; decla
         {open && (declared === undefined ? <button type="button" onClick={() => set(value)}>Declare</button> : <button type="button" onClick={() => set(undefined)}>Undeclare</button>)}
       </td>
     </tr>
+  );
+}
+
+/** The published fragment's declarations, beside its text: a Save names the published revision, so a change to a
+ *  version, an encoding or an embedded document has to show too. */
+function PublishedDeclarations({ held }: { held: Held }) {
+  const names = Object.keys(held.declared).sort();
+  return (
+    <>
+      <h5>Published references</h5>
+      {names.length === 0 ? <p>None.</p> : (
+        <ul aria-label="Published references">
+          {names.map((n) => {
+            const d = declaredOf(held.declared, n);
+            return d === undefined ? null : <li key={n}>{safeText(n)}: {safeWord(d.kind)}{d.version !== undefined && `, version ${d.version}`}{d.encoding !== undefined && `, ${safeWord(d.encoding)}`}</li>;
+          })}
+        </ul>
+      )}
+      <h5>Published embedded documents</h5>
+      {held.embedded.length === 0 ? <p>None.</p> : (
+        <ul aria-label="Published embedded documents">
+          {held.embedded.map((e, i) => <li key={i}>{safeText(e.path)} ({safeWord(e.format)})</li>)}
+        </ul>
+      )}
+    </>
   );
 }
 

@@ -36,9 +36,36 @@ func draftDiscard() effectRoute {
 const (
 	scopeCluster = "cluster"
 	scopeLibrary = "library"
-	// scopeQuery is a scoped DELETE's query parameter (§9.2).
+	// scopeQuery is a scoped DELETE's query parameter, and baseQuery a removal's (§9.2).
 	scopeQuery = "scope"
+	baseQuery  = "baseRevision"
 )
+
+// baseMember is a body's baseRevision member, "" when absent: the revision of the head the author
+// read (§3.1). A null or empty value is kept apart from absent, so check refuses it.
+type baseMember string
+
+const baseInvalid baseMember = "invalid"
+
+func (b *baseMember) UnmarshalJSON(data []byte) error {
+	var v *string
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	if v == nil || *v == "" {
+		*b = baseInvalid
+	} else {
+		*b = baseMember(*v)
+	}
+	return nil
+}
+
+func (b baseMember) check(p id.Prefix) error {
+	if b != "" && id.MustHave(string(b), p) != nil {
+		return fmt.Errorf("baseRevision must be an %s identifier", p)
+	}
+	return nil
+}
 
 // scopeMember is a body's scope member, "" when absent, which is the cluster's. A null or empty
 // value is none of the two and is kept apart from absent, so check refuses it.
@@ -66,12 +93,12 @@ func (s scopeMember) check() error {
 	return nil
 }
 
-func fragmentRemoval() effectRoute   { return removal("fragment") }
-func profileRemoval() effectRoute    { return removal("profile") }
-func assignmentRemoval() effectRoute { return removal("assignment") }
+func fragmentRemoval() effectRoute   { return removal("fragment", id.FragmentRevision) }
+func profileRemoval() effectRoute    { return removal("profile", id.ProfileRevision) }
+func assignmentRemoval() effectRoute { return removal("assignment", id.AssignmentRevision) }
 
-func removal(kind string) effectRoute {
-	return effectRoute{action: "draft." + kind + ".remove", input: func() input { return &noBody{} }, scoped: kind != "assignment",
+func removal(kind string, base id.Prefix) effectRoute {
+	return effectRoute{action: "draft." + kind + ".remove", input: func() input { return &noBody{} }, scoped: kind != "assignment", base: base,
 		effect: func(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
 			return removeSource(ctx, tx, q, kind)
 		}}
@@ -323,20 +350,84 @@ func entryOf(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey) (found
 
 func nullable(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
-// setEntry records the draft's entry for k with revision rev (empty: a removal) and answers it. A
-// new entry takes the head's revision as its base (absent with no head); an existing one keeps the
-// base it was first edited from, so a head published since is caught as stale at publication
-// (§4.2) instead of being overwritten. A shared entry is setShared's.
-func setEntry(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, rev string) (sourceEntry, error) {
-	e := sourceEntry{Kind: k.kind, Name: k.name, Machine: k.machine}
+// headState is one read of an entry's head: its id, head revision counter and current revision, all
+// nil with no head, the last nil once removed. The base an entry records and the revision a write is
+// compared with come from the same read, so a publication between two reads cannot part them.
+type headState struct {
+	id      *string
+	counter *int
+	current *string
+}
+
+func headStateOf(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey) (h headState, err error) {
+	h.id, h.counter, h.current, err = headOf(ctx, tx, d, k)
+	return h, err
+}
+
+// takesBase reports whether a write of k takes its base from the head: the first write of a cluster
+// or assignment entry, and every write of a shared one (§3.1, §3.1.1).
+func takesBase(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey) (bool, error) {
+	if k.shared {
+		return true, nil
+	}
+	found, _, _, err := entryOf(ctx, tx, d, k)
+	return !found, err
+}
+
+// staleBase refuses a write that takes a base from h unless read, the revision its author names
+// ("" none), is h's current one, so a revision published since the author read is not overwritten
+// unseen (§3.1). The refusal gives no revision: a client reads it with its content.
+// It names the draft: a fragment write's refusal also names its ingestion, and a client waits on a
+// 409 with an ingestion and no draft as a first request still ingesting (§7.2).
+func staleBase(d lockedDraft, k sourceKey, h headState, read string) *refusal {
+	current := ""
+	if h.current != nil {
+		current = *h.current
+	}
+	if read == current {
+		return nil
+	}
+	r := refuse(http.StatusConflict, "conflict",
+		"baseRevision must name the revision the head holds now, and be absent where it holds none: read it, then write from what it holds").
+		with("rule", "stale-base").with("draft", d.id)
+	if k.kind == "assignment" {
+		r = r.with("machine", k.machine)
+	} else {
+		r = r.with("name", k.name)
+	}
+	if h.id != nil {
+		r = r.with("head", *h.id)
+	}
+	return r
+}
+
+// admitBase reads k's head for a write of an author's own text or selection, and refuses it by
+// staleBase where the write takes its base from that read.
+func admitBase(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, read string) (headState, error) {
+	h, err := headStateOf(ctx, tx, d, k)
+	if err != nil {
+		return h, err
+	}
+	takes, err := takesBase(ctx, tx, d, k)
+	if err != nil || !takes {
+		return h, err
+	}
+	if ref := staleBase(d, k, h, read); ref != nil {
+		return h, ref
+	}
+	return h, nil
+}
+
+// setEntry records the draft's entry for k with revision rev (empty: a removal) over the head as h
+// read it, and answers it. A new entry takes the head's revision as its base (absent with no head);
+// an existing one keeps the base it was first edited from, so a head published since is caught as
+// stale at publication (§4.2) instead of being overwritten. A shared entry is setShared's.
+func setEntry(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, rev string, h headState) (sourceEntry, error) {
+	e := sourceEntry{Kind: k.kind, Name: k.name, Machine: k.machine, Head: h.id}
 	if rev != "" {
 		e.Revision = &rev
 	}
-	head, headRev, _, err := headOf(ctx, tx, d, k)
-	if err != nil {
-		return e, err
-	}
-	e.Head = head
+	headRev := h.counter
 	if k.shared {
 		return setShared(ctx, tx, d, k, e, headRev)
 	}
@@ -417,13 +508,13 @@ func removeSource(ctx context.Context, tx *sql.Tx, q *request, kind string) (res
 	if err != nil {
 		return result{}, err
 	}
-	head, base, current, err := headOf(ctx, tx, d, k)
+	h, err := headStateOf(ctx, tx, d, k)
 	if err != nil {
 		return result{}, err
 	}
 	// A shared head an earlier publication removed is no such name, whatever the draft holds
 	// (§3.1.1).
-	if head == nil && !found || k.shared && head != nil && current == nil {
+	if h.id == nil && !found || k.shared && h.id != nil && h.current == nil {
 		where := "the draft or its cluster"
 		if k.shared {
 			where = "the draft or the library"
@@ -434,14 +525,14 @@ func removeSource(ctx context.Context, tx *sql.Tx, q *request, kind string) (res
 		}
 		return result{}, r.with("name", k.name)
 	}
-	var e sourceEntry
-	if k.shared {
-		// The base recorded is the one the admission above read: a second read could take the
-		// counter of a publication that removed the head meanwhile.
-		e, err = setShared(ctx, tx, d, k, sourceEntry{Kind: k.kind, Name: k.name, Head: head}, base)
-	} else {
-		e, err = setEntry(ctx, tx, d, k, "")
+	// The base recorded is the one the admission above read: a second read could take the counter
+	// of a publication that removed the head meanwhile.
+	if k.shared || !found {
+		if ref := staleBase(d, k, h, q.r.URL.Query().Get(baseQuery)); ref != nil {
+			return result{}, ref
+		}
 	}
+	e, err := setEntry(ctx, tx, d, k, "", h)
 	if err != nil {
 		return result{}, err
 	}
@@ -450,12 +541,16 @@ func removeSource(ctx context.Context, tx *sql.Tx, q *request, kind string) (res
 
 // profileInput is a profile revision's body: fragment revisions in order (§9.3), at a scope.
 type profileInput struct {
-	Fragments []string    `json:"fragments"`
-	Scope     scopeMember `json:"scope,omitempty"`
+	Fragments    []string    `json:"fragments"`
+	Scope        scopeMember `json:"scope,omitempty"`
+	BaseRevision baseMember  `json:"baseRevision,omitempty"`
 }
 
 func (in *profileInput) check(*API) error {
 	if err := in.Scope.check(); err != nil {
+		return err
+	}
+	if err := in.BaseRevision.check(id.ProfileRevision); err != nil {
 		return err
 	}
 	if len(in.Fragments) == 0 || len(in.Fragments) > 256 {
@@ -553,6 +648,10 @@ func updateProfile(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result,
 				with("path", fmt.Sprintf("fragments[%d]", i)).with("revision", f)
 		}
 	}
+	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision))
+	if err != nil {
+		return result{}, err
+	}
 	prv, cluster := id.New(id.ProfileRevision), nullable(d.cluster)
 	if library {
 		cluster = sql.NullString{}
@@ -567,7 +666,7 @@ func updateProfile(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result,
 			return result{}, err
 		}
 	}
-	e, err := setEntry(ctx, tx, d, k, prv)
+	e, err := setEntry(ctx, tx, d, k, prv, h)
 	if err != nil {
 		return result{}, err
 	}
@@ -607,11 +706,15 @@ var fragmentLayers = []string{"global", "site", "cluster", "role", "workload", "
 // assignmentInput is an assignment revision's body: profiles, then fragments per layer, by name
 // (§9.3).
 type assignmentInput struct {
-	Profiles  []string            `json:"profiles"`
-	Fragments map[string][]string `json:"fragments"`
+	Profiles     []string            `json:"profiles"`
+	Fragments    map[string][]string `json:"fragments"`
+	BaseRevision baseMember          `json:"baseRevision,omitempty"`
 }
 
 func (in *assignmentInput) check(*API) error {
+	if err := in.BaseRevision.check(id.AssignmentRevision); err != nil {
+		return err
+	}
 	n := len(in.Profiles)
 	if err := names("profiles", in.Profiles, map[string]bool{}); err != nil {
 		return err
@@ -716,6 +819,10 @@ func updateAssignment(ctx context.Context, _ *API, tx *sql.Tx, q *request) (resu
 			}
 		}
 	}
+	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision))
+	if err != nil {
+		return result{}, err
+	}
 	asr := id.New(id.AssignmentRevision)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at) VALUES ($1, $2, $3, $4, now())`,
 		asr, d.cluster, k.machine, q.principal.ID); err != nil {
@@ -735,7 +842,7 @@ func updateAssignment(ctx context.Context, _ *API, tx *sql.Tx, q *request) (resu
 			}
 		}
 	}
-	e, err := setEntry(ctx, tx, d, k, asr)
+	e, err := setEntry(ctx, tx, d, k, asr, h)
 	if err != nil {
 		return result{}, err
 	}

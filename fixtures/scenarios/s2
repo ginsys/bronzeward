@@ -61,6 +61,7 @@ put_fragment() {
   local body
   tk_ing=''
   body=$(fragment_body "$4" "$5") || return 1
+  body=$(read_base fragment "$3" "$body") || return 1
   answers "$1" "$2" PUT "/api/v1/drafts/$draft/fragments/$3" "$author" "$body" "$(key "fragment-$3")" "$etag" || return 1
   tk_ing=$(jq -er '.ingestion' "$EV/last.body") || {
     say "s2: the answer for $3 names no ingestion"
@@ -267,8 +268,10 @@ pub_override() {
   put_fragment 200 - override override '[]' || return 1
   etag=$(etag_of_last)
   [ -n "$etag" ] || return 1
+  local body
+  body=$(read_base assignment "$machine_w" '{"profiles": [], "fragments": {"cluster": ["override"]}}') || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/assignments/$machine_w" "$author" \
-    '{"profiles": [], "fragments": {"cluster": ["override"]}}' "$(key assignment-override)" "$etag" || return 1
+    "$body" "$(key assignment-override)" "$etag" || return 1
   etag=$(etag_of_last)
   [ -n "$etag" ]
 }
@@ -627,7 +630,9 @@ s2_draft() {
 # it; the entry's revision in s2_rev, the new ETag in etag.
 s2_rev=''
 s2_put() {
-  answers 200 - PUT "/api/v1/drafts/$draft$3" "$1" "$4" "$(key "$2")" "$etag" || return 1
+  local body kind=${3#/}
+  body=$(read_base "${kind%%s/*}" "${3##*/}" "$4") || return 1
+  answers 200 - PUT "/api/v1/drafts/$draft$3" "$1" "$body" "$(key "$2")" "$etag" || return 1
   s2_rev=$(jq -er '.entry.revision' "$EV/last.body") || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)

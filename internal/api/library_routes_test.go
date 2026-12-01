@@ -289,7 +289,7 @@ func TestLibraryAdoptionRemovalRoute(t *testing.T) {
 		(&publishEnv{draftEnv: d}).sharedFragment("ntp")
 		notFound(t, d)
 		// A shared removal in the slot introduces no adoption.
-		updated(t, &d.etag, d.del("/fragments/ntp?scope=library", d.etag, d.key()))
+		updated(t, &d.etag, d.del("/fragments/ntp?scope=library&baseRevision="+d.current("fragment", "ntp", "library"), d.etag, d.key()))
 		notFound(t, d)
 	})
 	// A published row with no revision: the staged re-adoption is not dropped (table row "adoption
@@ -463,7 +463,7 @@ func TestLibraryOneSlot(t *testing.T) {
 	writes := map[string]write{
 		"a shared removal": {
 			func(d *draftEnv, f sharedFragment) *httptest.ResponseRecorder {
-				return d.del("/fragments/ntp?scope=library", d.etag, d.key())
+				return d.del("/fragments/ntp?scope=library&baseRevision="+d.current("fragment", "ntp", "library"), d.etag, d.key())
 			},
 			func(_ *draftEnv, _ sharedFragment, s slot) bool { return s == slot{base: counter(2)} },
 		},
@@ -547,7 +547,8 @@ func TestLibraryProfileSlot(t *testing.T) {
 			p.adopt("profile", "shared-set", head, prv, 4)
 			rec := first(d, prv)
 			d.etag = rec.Header().Get("ETag")
-			e := updated(t, &d.etag, d.put("/profiles/shared-set", `{"scope":"library","fragments":["`+f.newer+`"]}`, d.etag, d.key()))
+			e := updated(t, &d.etag, d.put("/profiles/shared-set",
+				based(`{"scope":"library","fragments":["`+f.newer+`"]}`, prv), d.etag, d.key()))
 			want := slot{revision: e["revision"].(string), base: counter(1), adoptionBase: counter(4)}
 			if got, _ := d.stored("profile", "shared-set", "library"); got != want {
 				t.Fatalf("shared slot %+v; want %+v", got, want)

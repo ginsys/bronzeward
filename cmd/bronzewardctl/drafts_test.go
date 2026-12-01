@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -70,7 +71,11 @@ func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	route := r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v1")
 	if r.Method != http.MethodGet {
 		body, _ := io.ReadAll(r.Body)
-		f.writes = append(f.writes, fmt.Sprintf("%s if-match=%s type=%s body=%s", route, r.Header.Get("If-Match"), r.Header.Get("Content-Type"), body))
+		sent := route
+		if r.URL.RawQuery != "" {
+			sent += "?" + r.URL.RawQuery
+		}
+		f.writes = append(f.writes, fmt.Sprintf("%s if-match=%s type=%s body=%s", sent, r.Header.Get("If-Match"), r.Header.Get("Content-Type"), body))
 	} else {
 		f.reads = append(f.reads, route)
 	}
@@ -96,7 +101,7 @@ func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.serverEpoch != "" {
 			w.Header().Set("Bronzeward-Epoch", f.serverEpoch)
 		}
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":26,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":28,"startMode":"normal"}`)
 	case "GET /identity":
 		if f.identityEpoch != "" {
 			w.Header().Set("Bronzeward-Epoch", f.identityEpoch)
@@ -157,6 +162,57 @@ func (f *draftFake) took() []string {
 	w := f.writes
 	f.writes, f.reads = nil, nil
 	return w
+}
+
+// TestDraftWritesSendBase: every command that writes a draft entry sends --base as typed, in the
+// body of a set and the query of an rm, and without it sends no baseRevision: the client never
+// looks a revision up itself, which would name text nobody read (ginsys/bronzeward#1366).
+func TestDraftWritesSendBase(t *testing.T) {
+	f := &draftFake{rev: 2, state: "open"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	automationContext(t, srv.URL)
+	file := filepath.Join(t.TempDir(), "doc.yaml")
+	if err := os.WriteFile(file, []byte("machine: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const machine = "mch_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const base = "BWSYNTH-base-typed"
+	took := func(args ...string) string {
+		t.Helper()
+		var o, e bytes.Buffer
+		if code := run(args, &o, &e); code != 0 {
+			t.Fatalf("%v: exit %d, %s%s", args, code, o.String(), e.String())
+		}
+		return strings.Join(f.took(), "\n")
+	}
+	took("draft", "show", "drf_BWSYNTH")
+	for _, c := range []struct {
+		args       []string
+		with, bare string // what the write holds with --base, and never without it
+	}{
+		{[]string{"fragment", "set", "w", "--layer", "role", "--file", file}, `"baseRevision":"` + base + `"`, "baseRevision"},
+		{[]string{"profile", "set", "w", "--fragments", "frv_BWSYNTH-pin"}, `"baseRevision":"` + base + `"`, "baseRevision"},
+		{[]string{"assignment", "set", machine, "--none"}, `"baseRevision":"` + base + `"`, "baseRevision"},
+		{[]string{"fragment", "rm", "w"}, "/fragments/w?baseRevision=" + base + " ", "baseRevision"},
+		{[]string{"fragment", "rm", "w", "--library"}, "/fragments/w?baseRevision=" + base + "&scope=library ", "baseRevision"},
+		{[]string{"profile", "rm", "w"}, "/profiles/w?baseRevision=" + base + " ", "baseRevision"},
+		{[]string{"assignment", "rm", machine}, "/assignments/" + machine + "?baseRevision=" + base + " ", "baseRevision"},
+	} {
+		args := append(c.args, "--draft", "drf_BWSYNTH")
+		if sent := took(args...); strings.Contains(sent, c.bare) {
+			t.Errorf("%v without --base sent\n%s", args, sent)
+		}
+		if sent := took(append(args, "--base", base)...); !strings.Contains(sent, c.with) {
+			t.Errorf("%v --base sent\n%s\nwant %s", args, sent, c.with)
+		}
+		f.mu.Lock()
+		read := slices.ContainsFunc(f.reads, func(r string) bool { return strings.Contains(r, "-revisions/") })
+		f.mu.Unlock()
+		if read {
+			t.Errorf("%v read a revision", args)
+		}
+	}
 }
 
 // TestProfileSetRepeat: the outcome-unknown block of profile set names the revisions it resolved;

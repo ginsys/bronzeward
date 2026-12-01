@@ -214,6 +214,7 @@ no role included (`internal/api/api.go:339`).
 | `fragment set` / `rm` | `PUT` / `DELETE /drafts/{id}/fragments/{name}` | author | | yes | 200, ETag | `document` (PUT) | |
 | `profile set` / `rm` | `PUT` / `DELETE /drafts/{id}/profiles/{name}` | author | | yes | 200, ETag | | |
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | | yes | 200, ETag | | |
+| The six writes above, over a published head | `--base <revision ID>` in the CLI; the revision the pane showed in the web. Sent as `baseRevision` (a body member, or the `DELETE` query), never looked up by the client for the write ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)) | | | | `409 conflict` `rule: stale-base` | | |
 | `fragment adopt`, `profile adopt`; `adopt --remove` | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` | author | | yes | 200, ETag | | |
 | `fragment detach`, `profile detach` | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | | yes | 200, ETag | | |
 | `draft discard` | `POST /drafts/{id}/discard` | author | | yes | 200 | | |
@@ -730,8 +731,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients: each declares the minimum 26, which adds the hide
-   of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
+   served API revision. (Built in both clients: each declares the minimum 28, which adds a draft
+   write's `baseRevision` ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
+   26 added the hide of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
    the role ladder changed the role values in place ([persistence and API
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
    is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:25-35`,
@@ -756,7 +758,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; both clients' is 25 since the role ladder changed role values in place. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   such a use; both clients' is 28, for a draft write's `baseRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-21`, `internal/client/client.go:178-198`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:35-41`,

@@ -45,7 +45,7 @@ var ttyPath = "/dev/tty"
 // for, up to --ingest-wait or the server's claim lease, whichever is longer (client-contracts.md
 // §8.4 item 2).
 func (e *env) fragmentSet(args []string) error {
-	var draft, layer, file, decl string
+	var draft, layer, file, decl, base string
 	var marks, library bool
 	wait := 2 * time.Minute
 	var rf repeatFlags
@@ -56,6 +56,7 @@ func (e *env) fragmentSet(args []string) error {
 		fs.StringVar(&decl, "declarations", "", "")
 		fs.BoolVar(&marks, "marks", false, "")
 		fs.BoolVar(&library, "library", false, "")
+		fs.StringVar(&base, "base", "", "")
 		fs.DurationVar(&wait, "ingest-wait", wait, "")
 		rf.flags(fs)
 	})
@@ -82,6 +83,7 @@ func (e *env) fragmentSet(args []string) error {
 	if library {
 		in.Scope = ptr(apitypes.FragmentInputScopeLibrary)
 	}
+	in.BaseRevision = baseOf(base)
 	return e.writeAfter(func(*client.Client) (err error) {
 		w.Body, err = e.fragmentBody(in, file, decl, marks)
 		return err

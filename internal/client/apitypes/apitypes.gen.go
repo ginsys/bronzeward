@@ -1787,7 +1787,9 @@ type AssignmentBody struct {
 
 // AssignmentInput Profiles, then fragments per layer by name; 0 to 256 selected in all, each profile once and each fragment once across all layers. A body that selects nothing is accepted - the machine's configuration is then its import base, with its own name as its hostname where the base sets none (compilation §6.1 decision 2). A fragments member is a layer and lists at least one fragment.
 type AssignmentInput struct {
-	Fragments *struct {
+	// BaseRevision The assignment revision (asr) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).
+	BaseRevision *string `json:"baseRevision,omitempty"`
+	Fragments    *struct {
 		// Cluster The fragments one layer selects, by name.
 		Cluster *LayerFragments `json:"cluster,omitempty"`
 
@@ -2199,6 +2201,8 @@ type FragmentDeclarations struct {
 
 // FragmentInput defines model for FragmentInput.
 type FragmentInput struct {
+	// BaseRevision The fragment revision (frv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).
+	BaseRevision *string       `json:"baseRevision,omitempty"`
 	Declarations *Declarations `json:"declarations,omitempty"`
 
 	// Document The YAML document, at most 512 KiB.
@@ -2924,7 +2928,9 @@ type ProfileBody struct {
 
 // ProfileInput defines model for ProfileInput.
 type ProfileInput struct {
-	Fragments []string `json:"fragments"`
+	// BaseRevision The profile revision (prv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).
+	BaseRevision *string  `json:"baseRevision,omitempty"`
+	Fragments    []string `json:"fragments"`
 
 	// Scope Absent is cluster.
 	Scope *ProfileInputScope `json:"scope,omitempty"`
@@ -3634,6 +3640,9 @@ type PostDraftsIdAdoptionsKindNameDetachmentsParamsKind string
 
 // DeleteDraftsIdAssignmentsMachineParams defines parameters for DeleteDraftsIdAssignmentsMachine.
 type DeleteDraftsIdAssignmentsMachineParams struct {
+	// BaseRevision The assignment revision (asr) the author read, as the head holds it. Required where this write takes its base from a head that holds a revision (persistence and API §3.1).
+	BaseRevision *string `form:"baseRevision,omitempty" json:"baseRevision,omitempty"`
+
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -3672,6 +3681,9 @@ type PostDraftsIdDiscardParams struct {
 type DeleteDraftsIdFragmentsNameParams struct {
 	Scope *DeleteDraftsIdFragmentsNameParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
 
+	// BaseRevision The fragment revision (frv) the author read, as the head holds it. Required where this write takes its base from a head that holds a revision (persistence and API §3.1).
+	BaseRevision *string `form:"baseRevision,omitempty" json:"baseRevision,omitempty"`
+
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -3700,6 +3712,9 @@ type PutDraftsIdFragmentsNameParams struct {
 // DeleteDraftsIdProfilesNameParams defines parameters for DeleteDraftsIdProfilesName.
 type DeleteDraftsIdProfilesNameParams struct {
 	Scope *DeleteDraftsIdProfilesNameParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
+
+	// BaseRevision The profile revision (prv) the author read, as the head holds it. Required where this write takes its base from a head that holds a revision (persistence and API §3.1).
+	BaseRevision *string `form:"baseRevision,omitempty" json:"baseRevision,omitempty"`
 
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`

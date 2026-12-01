@@ -429,6 +429,7 @@ profile_drops() {
       JOIN fragment_revision r ON r.id = f.fragment_revision
     WHERE p.cluster = '$cluster' AND p.name = 'workers' AND r.name <> '$3'") || return 1
   body=$(jq -nc --argjson l "$body" '{fragments: $l}') || return 1
+  body=$(read_base profile workers "$body") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/profiles/workers" "$tok" "$body" "$(key "profile-$2")" "$etag" || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)
@@ -449,8 +450,10 @@ label_unselected() {
     return
   fi
   fresh "$1"
+  local body
+  body=$(read_base assignment "$machine_w" '{"profiles": [], "fragments": {"cluster": ["s3-handover"]}}') || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/assignments/$machine_w" "$tok" \
-    '{"profiles": [], "fragments": {"cluster": ["s3-handover"]}}' "$(key "assignment-$2")" "$etag" || return 1
+    "$body" "$(key "assignment-$2")" "$etag" || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)
 }

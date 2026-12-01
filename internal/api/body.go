@@ -296,5 +296,12 @@ func material(q *request, canon []byte) []byte {
 		put(scopeQuery)
 		put(scopeLibrary)
 	}
+	// A removal's baseRevision, which a body carries on the other draft writes.
+	if q.route.base != "" {
+		if base := q.r.URL.Query().Get(baseQuery); base != "" {
+			put(baseQuery)
+			put(base)
+		}
+	}
 	return b
 }

@@ -159,7 +159,9 @@ func docConnect(t *testing.T, blocks map[string]string, ran map[string]bool) {
 }
 
 func docPublication(t *testing.T, blocks map[string]string, ran map[string]bool) {
-	e := newPlanEnv(t)
+	// The protected import page's machine is newly recorded: it has no published assignment, so the
+	// page's assignment set names no --base.
+	e := planEnvOf(t, "", false)
 	e.st.node.AcceptApply(t)
 	f := e.f
 	p := onPlanEnv(t, e, blocks, ran)
@@ -182,13 +184,20 @@ func docPublication(t *testing.T, blocks map[string]string, ran map[string]bool)
 	// A change to apply: each call publishes a release that differs from what the machine runs.
 	release := func(assignment ...string) {
 		d := p.newDraft(e.s.cluster)
-		p.bw(append([]string{"assignment", "set", e.s.machine, "--draft", d}, assignment...)...)
+		p.bw(e.based(t, append([]string{"assignment", "set", e.s.machine, "--draft", d}, assignment...))...)
 		r := releaseID.FindString(p.bw("publish", d))
 		if r == "" {
 			t.Fatal("setup: publish printed no release")
 		}
 		p.set("<release>", r)
 	}
+	// The profile the releases below select.
+	d := p.newDraft(e.s.cluster)
+	p.bw("fragment", "set", "labels", "--draft", d, "--layer", "role", "--file",
+		p.file("labels.yaml", "apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/pool: workers\n"))
+	p.bw("profile", "set", "workers", "--draft", d, "--fragments", "labels")
+	p.bw("publish", d)
+
 	release("--profiles", "workers")
 	p.must("plan-and-approval-db-1", "", capture{"plan create", "<plan>", planID})
 	p.must("plan-and-approval-db-2", "y\n")
@@ -199,6 +208,16 @@ func docPublication(t *testing.T, blocks map[string]string, ran map[string]bool)
 	adopted(t, e, p.values["<plan>"][0])
 	release("--profiles", "workers")
 	p.must("plan-and-approval-db-4", "y\n")
+}
+
+// published is the revision ID a page's reader copies from show: the one query selects.
+func published(t *testing.T, e *planEnv, query, arg string) string {
+	t.Helper()
+	var revision string
+	if err := e.f.db.QueryRow(query, arg).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	return revision
 }
 
 // docShared runs the shared fragments page on two clusters of one server, as TestSharedJourney does: cluster A
@@ -212,9 +231,11 @@ func docShared(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	p.must("shared-fragments-db-1", "")
 	p.set("<machine>", b.s.machine)
 	p.set("<draft>", b.draftWith(t, "adopt ntp"))
+	p.set("<asr_ ID>", published(t, b, `SELECT head_revision_id FROM assignment WHERE machine = $1`, b.s.machine))
 	p.must("shared-fragments-db-2", "")
 	p.file("ntp.yaml", "apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/shared: two\n")
 	p.set("<draft>", a.draftWith(t, "shared ntp, newer"))
+	p.set("<frv_ ID>", published(t, a, `SELECT head_revision_id FROM fragment WHERE owner = 'library' AND name = $1`, "ntp"))
 	p.must("shared-fragments-db-3", "")
 	if out := p.must("shared-fragments-db-4", ""); !strings.Contains(out, secondCluster.name) {
 		t.Errorf("fragment adoptions --behind did not list the second cluster %s:\n%s", secondCluster.name, out)
