@@ -5,7 +5,7 @@
     "debUrl": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_157.0.4341.60-1_amd64.deb",
     "debSha256": "492b2d336d9c337814db72c51293807038ee0104654427f283fd344bca17c500"
   },
-  "firefox": "159.0.1",
+  "firefox": "160.0.1",
   "sources": {
     "chrome": "Chrome for Testing (storage.googleapis.com/chrome-for-testing-public), downloaded by WebdriverIO from browserVersion",
     "edge": "Microsoft's own package repository (packages.microsoft.com/repos/edge); the driver comes from msedgedriver.microsoft.com through WebdriverIO, at the same version",
