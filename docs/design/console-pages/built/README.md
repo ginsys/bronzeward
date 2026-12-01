@@ -1,0 +1,27 @@
+# Row 1 as built: the cluster page and the machine page's next step
+
+Pictures for [ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), each reduced to a fixed
+palette.
+
+## Renders on synthetic data
+
+The real page components and stylesheet in headless Chrome at 1280 and 1600 px, on made-up answers for a ten-machine
+cluster "orchard". **They are not the running console and show no live behaviour**; the header and navigation around
+the page are written by hand, without icons.
+
+| State | 1280 px | 1600 px |
+| --- | --- | --- |
+| Imported, not managed | [imported](imported-1280.webp) | [imported](imported-1600.webp) |
+| Adopted, no fragment yet | [adopted](adopted-1280.webp) | [adopted](adopted-1600.webp) |
+| One plan waits, one machine frozen | [mixed](mixed-1280.webp) | [mixed](mixed-1600.webp) |
+| Up to date | [up to date](uptodate-1280.webp) | [up to date](uptodate-1600.webp) |
+| One machine with a waiting plan | [machine](machine-1280.webp) | [machine](machine-1600.webp) |
+
+![One plan waits and one machine is frozen, 1280 px, synthetic data](mixed-1280.webp)
+
+## The running console
+
+The two-node fixture, onboarded with imports, in headless Chrome at 1280 px. The console in this one picture was built
+just before the change that puts the state badge beside the cluster's name, so the badge stands under it.
+
+![The cluster page of the two-node fixture, freshly imported](live-fixture-1280.webp)

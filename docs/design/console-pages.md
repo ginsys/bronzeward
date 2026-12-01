@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 1 December 2026 |
-| Status | **Proposed.** Nothing here is accepted or built |
+| Status | **Proposed**, except row 1 of section 9, which is built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
 | Work item | [Review every console page, ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357) |
 | Reads | `origin/main` at `9452b3af` |
 | Pictures | Static renders on synthetic data (a cluster "orchard" of ten machines), not the running console |
@@ -71,9 +71,11 @@ Every page has the same parts in the same places. It extends the blocks of the [
 
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
 Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
-carries no button. This holds even when the entries fit in view, so that there is one rule and not two. Adopt keeps
-its button in the bar: it has no per-machine difference to read, and the sentence above the button is its confirmation
-([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
+carries no button. This holds even when the entries fit in view, so that there is one rule and not two. Adopt has no
+per-machine difference to read, and the sentence above its button is its confirmation
+([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
+stays on the draft page, because it publishes the draft as that page showed it. The cluster page's bar carries a link
+there, labelled **Review and adopt**: it writes nothing and does not claim to.
 
 ### 2.3 Type, density and state
 
@@ -197,8 +199,8 @@ machine page gets the same line for its machine.
 | Stage | What the page says | Where the person presses |
 | --- | --- | --- |
 | 1. Connected, imports running | "n of m imports are stored. The rest are still reading." | the import that waits |
-| 2. Imported, not managed | "Bronzeward holds the configuration of all 10 machines in the draft “Onboard orchard”. Adopting records what each machine runs as its starting point. Nothing is sent to a machine." | **Adopt these machines** |
-| 3. Adopted | "Bronzeward records what each machine runs. Nothing was sent. There are no fragments or profiles yet: each machine's configuration is its imported one. What you add is a patch on top of it." | **Create draft** (**New fragment** once row 6 of section 9 lands) |
+| 2. Imported, not managed | "Bronzeward holds the configuration of all 10 machines in the draft “Onboard orchard”. Adopting records what each machine runs as its starting point. Nothing is sent to a machine." | **Review and adopt**, then on the draft **Adopt these machines** |
+| 3. Adopted | "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration." | **Create draft** (**New fragment** once row 6 of section 9 lands) |
 | 4. Draft open | "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine." | on the draft: **Add fragment**, **Add assignment**, then **Publish this draft** |
 | 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
 | 6. Up to date | "All 10 machines have the selected release applied, and no change made on a machine is open. Nothing is left to do." | nothing |
@@ -253,10 +255,11 @@ for approval". Turning the imported configuration into fragments does not exist;
 ([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918),
 [ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919)).
 
-**Reads, no new route, and their cost.** For ten machines the new cluster page sends **16 requests** while there are
-at most 50 drafts and 50 releases: the cluster, its Talos access, the machine list, **one position per machine (10)**,
-the drafts, the releases and the fragments. Today's page sends four: the cluster, its Talos access, the machines and
-the drafts. Drafts and releases have no cluster filter, so the page reads every page of both, 50 to a page across all
+**Reads, no new route, and their cost.** For ten machines the new cluster page sends a warden **15 requests** while
+there are at most 50 drafts and 50 releases (14 to anyone else, who is asked nothing about Talos access): the cluster,
+its Talos access, the machine list, **one position per machine (10)**, the drafts and the releases. It reads no
+fragment or profile list: what stage 3 says comes from the releases' `sources`. The page before it sent four: the
+cluster, its Talos access, the machines and the drafts. Drafts and releases have no cluster filter, so the page reads every page of both, 50 to a page across all
 clusters: each further 50 of either adds one request. A cluster filter on those two routes would save nothing at this
 size, and one request per further 50 records of other clusters later. The ten position reads are the large part; a
 cluster-wide position read would be a later API change and is not asked for here.
