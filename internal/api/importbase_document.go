@@ -75,7 +75,7 @@ func getImportBaseDocument(a *API, w http.ResponseWriter, q *request) {
 		}
 		body.ID = rev
 		// The hide only adds a refusal, after every check above (§3.2.1).
-		err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q)).Scan(&body.Document)
+		err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q, q.cluster)).Scan(&body.Document)
 		if errors.Is(err, sql.ErrNoRows) {
 			return refuse(http.StatusForbidden, "forbidden", "a warden hid this stored copy").with("rule", "copy-hidden")
 		}

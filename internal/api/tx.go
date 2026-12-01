@@ -47,6 +47,13 @@ func (a *API) mutate(w http.ResponseWriter, q *request) {
 	q.input = q.route.input()
 	canon, err := decodeBody(q.r, q.input, q.route.keyed)
 	if err == nil {
+		// §10.6: the role is judged on the cluster the body names, and a library entry's on the
+		// installation, before the input's own checks, the key's lookup (§7.2) and a first-use
+		// principal's row (§10): a person without the role learns nothing of the request's validity.
+		if ref := a.bodyScopeCheck(ctx, q); ref != nil {
+			a.problem(w, q, ref)
+			return
+		}
 		err = q.input.check(a)
 	}
 	if err != nil {

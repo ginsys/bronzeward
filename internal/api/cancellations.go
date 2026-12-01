@@ -56,10 +56,12 @@ func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 		return result{}, err
 	}
 	// §10.3, choice §17.20: the first qualifying role in the route's order, where publisher
-	// qualifies only for the plan's creator, judged on the roles read after the actor's lock.
+	// qualifies only for the plan's creator, judged on the roles read after the actor's lock, held on
+	// the plan's cluster (§10.6).
 	q.role = ""
+	held := q.principal.RolesOn(q.cluster)
 	for _, r := range q.route.roles {
-		if slices.Contains(q.principal.Roles, r) && (r != auth.Publisher || q.principal.ID == creator) {
+		if slices.Contains(held, r) && (r != auth.Publisher || q.principal.ID == creator) {
 			q.role = r
 			break
 		}

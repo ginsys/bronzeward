@@ -69,10 +69,11 @@ func hideCopy(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, erro
 		subjects: []string{rev, machine}}, nil
 }
 
-// permittedReader reports whether q's caller reads a hidden copy and what is derived from it: a
-// person who holds warden, admin included. A service is never one.
-func permittedReader(q *request) bool {
-	return q.principal.Kind == auth.Human && slices.Contains(q.principal.Roles, auth.Warden)
+// permittedReader reports whether q's caller reads a hidden copy of a machine of cluster and what is
+// derived from it: a person who holds warden on that cluster, installation-wide included, admin
+// included (§10.6, "Checking a scoped role"). A service is never one.
+func permittedReader(q *request, cluster string) bool {
+	return q.principal.Kind == auth.Human && slices.Contains(q.principal.RolesOn(cluster), auth.Warden)
 }
 
 // withholdHiddenDiffs withholds, for a caller who is not a permitted reader, the diff of every plan
@@ -80,12 +81,12 @@ func permittedReader(q *request) bool {
 // as they are when the answer is made; the stored evidence is unchanged. It is one statement for a
 // whole page, since a list reads it while its transaction holds the installation state.
 func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*planBody) error {
-	if permittedReader(q) {
-		return nil
-	}
 	var diffs []*planDiff
 	var machines, from, to []string
 	for _, p := range plans {
+		if permittedReader(q, p.Cluster) {
+			continue
+		}
 		if d := p.Evidence.Diff; d != nil {
 			diffs, machines, from, to = append(diffs, d), append(machines, p.Machine), append(from, d.From), append(to, d.To)
 		}
@@ -121,12 +122,12 @@ func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*p
 // checked here, for the caller, when it is sent (§3.2.1, an exception to §7.2). A permitted
 // reader's answer is the record's bytes.
 func withholdStoredPlan(ctx context.Context, db querier, q *request, body []byte) ([]byte, error) {
-	if permittedReader(q) {
-		return body, nil
-	}
 	var p planBody
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, err
+	}
+	if permittedReader(q, p.Cluster) {
+		return body, nil
 	}
 	if err := withholdHiddenDiffs(ctx, db, q, []*planBody{&p}); err != nil {
 		return nil, err

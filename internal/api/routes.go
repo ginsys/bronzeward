@@ -14,15 +14,21 @@ type route struct {
 	method, pattern string // pattern is under prefix, in net/http's syntax
 	// roles are the qualifying roles in the route's listed order (§10.3, choice §17.20): from the
 	// route's floor up (atLeast). On a route with permissions they are a human's (rolesFor).
-	roles           []auth.Role
-	humanOnly       bool     // automation is refused whatever its roles (§10.3)
-	serviceOnly     bool     // a human is refused whatever its roles: the caller's own service identity acts (§10.3.1)
-	ifMatch         bool     // If-Match is required
-	exclusive       bool     // the transaction takes the installation state FOR UPDATE (§5)
-	normalStartOnly bool     // a recovery start refuses it after its entry too (ruling X3, §12.2)
-	query           []string // a list's query parameters, limit and cursor first (§9.1), which page refuses any other; a batch read's one
-	requiredQuery   []string // the query parameters a request must carry, among query: a batch read's
-	action          string   // the act's action (§10.5)
+	roles []auth.Role
+	// cluster is where the route finds the cluster its role is checked on (§10.6); none: installation-wide.
+	cluster clusterSource
+	// libraryWrite marks a draft entry route that may write or remove a library entry, which needs
+	// author installation-wide; libraryPublish marks a publication, which needs publisher
+	// installation-wide where the draft holds a library entry (§10.6 "The library").
+	libraryWrite, libraryPublish bool
+	humanOnly                    bool     // automation is refused whatever its roles (§10.3)
+	serviceOnly                  bool     // a human is refused whatever its roles: the caller's own service identity acts (§10.3.1)
+	ifMatch                      bool     // If-Match is required
+	exclusive                    bool     // the transaction takes the installation state FOR UPDATE (§5)
+	normalStartOnly              bool     // a recovery start refuses it after its entry too (ruling X3, §12.2)
+	query                        []string // a list's query parameters, limit and cursor first (§9.1), which page refuses any other; a batch read's one
+	requiredQuery                []string // the query parameters a request must carry, among query: a batch read's
+	action                       string   // the act's action (§10.5)
 	// scoped marks a mutating route that takes the scope query (§9.2), which query lists.
 	scoped bool
 	// permissions are those of which a service needs one beside a role of the route; a human needs
@@ -110,6 +116,8 @@ func routes() []*route {
 	}
 	ifm := func(rt *route) *route { rt.ifMatch = true; return rt }
 	readOnlyPost := func(rt *route, in func() input) *route { rt.readOnly, rt.input = true, in; return rt }
+	library := func(rt *route) *route { rt.libraryWrite = true; return rt }
+	publishing := func(rt *route) *route { rt.libraryPublish = true; return rt }
 	exclusive := func(rt *route) *route { rt.exclusive = true; return rt }
 	normal := func(rt *route) *route { rt.normalStartOnly = true; return rt }
 	const post, put, del = http.MethodPost, http.MethodPut, http.MethodDelete
@@ -158,48 +166,48 @@ func routes() []*route {
 		list("/dependencies/{id}/releases", dependencyReleases), list("/dependencies/{id}/alerts", listAlerts(true)),
 		list("/dependency-alerts", listAlerts(false)), read(&route{method: http.MethodGet, pattern: identityPattern}, getIdentity),
 		batch("/principals", getPrincipals, "id"), read(g("/server"), getServer),
-		ingestionStart().on(ifm(human(m(post, "/ingestions", warden)))),
-		read(human(m(http.MethodGet, "/ingestions/{id}/review", warden)), getIngestionReview),
-		read(keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", warden)), getTalosAccess),
-		read(human(m(http.MethodGet, "/import-base-revisions/{id}", author)), getImportBase),
-		read(human(m(http.MethodGet, "/import-base-revisions/{id}/document", author)), getImportBaseDocument),
-		copyHide().on(human(m(post, "/import-base-revisions/{id}/hides", warden))),
-		ingestionMark().on(human(m(post, "/ingestions/{id}/marks", warden))),
-		ingestionContinuation().on(human(m(post, "/ingestions/{id}/continuations", warden))),
-		ingestionTakeover().on(human(m(post, "/ingestions/{id}/takeovers", warden))),
-		ingestionAbandonment().on(human(m(post, "/ingestions/{id}/abandonments", warden))),
+		ingestionStart().on(scopedTo(fromBodyMachine, ifm(human(m(post, "/ingestions", warden))))),
+		read(scopedTo(fromIngestion, human(m(http.MethodGet, "/ingestions/{id}/review", warden))), getIngestionReview),
+		read(scopedTo(fromCluster, keyRight(m(http.MethodGet, "/clusters/{id}/talos-access", warden))), getTalosAccess),
+		read(scopedTo(fromImportBase, human(m(http.MethodGet, "/import-base-revisions/{id}", author))), getImportBase),
+		read(scopedTo(fromImportBase, human(m(http.MethodGet, "/import-base-revisions/{id}/document", author))), getImportBaseDocument),
+		copyHide().on(scopedTo(fromImportBase, human(m(post, "/import-base-revisions/{id}/hides", warden)))),
+		ingestionMark().on(scopedTo(fromIngestion, human(m(post, "/ingestions/{id}/marks", warden)))),
+		ingestionContinuation().on(scopedTo(fromIngestion, human(m(post, "/ingestions/{id}/continuations", warden)))),
+		ingestionTakeover().on(scopedTo(fromIngestion, human(m(post, "/ingestions/{id}/takeovers", warden)))),
+		ingestionAbandonment().on(scopedTo(fromIngestion, human(m(post, "/ingestions/{id}/abandonments", warden)))),
 		clusterCreation().on(inventory(m(post, "/clusters", warden))),
-		machineInventory().on(inventory(m(post, "/machines", warden))),
-		endpointReplacement().on(inventory(m(post, "/machines/{id}/talos-endpoints", warden))),
-		nameReplacement().on(inventory(m(post, "/machines/{id}/names", warden))),
-		firstKeySupply().on(keyRight(m(post, "/clusters/{id}/first-keys", warden))),
+		machineInventory().on(scopedTo(fromBodyCluster, inventory(m(post, "/machines", warden)))),
+		endpointReplacement().on(scopedTo(fromMachine, inventory(m(post, "/machines/{id}/talos-endpoints", warden)))),
+		nameReplacement().on(scopedTo(fromMachine, inventory(m(post, "/machines/{id}/names", warden)))),
+		firstKeySupply().on(scopedTo(fromCluster, keyRight(m(post, "/clusters/{id}/first-keys", warden)))),
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
-		draftCreation().on(m(post, "/drafts", author)),
+		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
 	)
 	rs = append(rs,
-		fragmentUpdate().on(ifm(m(put, "/drafts/{id}/fragments/{name}", author))),
-		fragmentRemoval().on(ifm(m(del, "/drafts/{id}/fragments/{name}", author))),
-		profileUpdate().on(ifm(m(put, "/drafts/{id}/profiles/{name}", author))),
-		profileRemoval().on(ifm(m(del, "/drafts/{id}/profiles/{name}", author))),
-		assignmentUpdate().on(ifm(m(put, "/drafts/{id}/assignments/{machine}", author))),
-		assignmentRemoval().on(ifm(m(del, "/drafts/{id}/assignments/{machine}", author))),
-		adoptionUpdateRoute().on(ifm(m(put, "/drafts/{id}/adoptions/{kind}/{name}", author))),
-		adoptionRemovalRoute().on(ifm(m(del, "/drafts/{id}/adoptions/{kind}/{name}", author))),
-		detachmentRoute().on(ifm(m(post, "/drafts/{id}/adoptions/{kind}/{name}/detachments", author))),
+		fragmentUpdate().on(library(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/fragments/{name}", author))))),
+		fragmentRemoval().on(library(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/fragments/{name}", author))))),
+		profileUpdate().on(library(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/profiles/{name}", author))))),
+		profileRemoval().on(library(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/profiles/{name}", author))))),
+		assignmentUpdate().on(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/assignments/{machine}", author)))),
+		assignmentRemoval().on(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/assignments/{machine}", author)))),
+		adoptionUpdateRoute().on(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/adoptions/{kind}/{name}", author)))),
+		adoptionRemovalRoute().on(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/adoptions/{kind}/{name}", author)))),
+		detachmentRoute().on(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/adoptions/{kind}/{name}/detachments", author)))),
 	)
 	rs = append(rs,
-		draftDiscard().on(ifm(m(post, "/drafts/{id}/discard", author))),
-		publicationRequest().on(ifm(m(post, "/drafts/{id}/publications", publisher))),
-		normal(planCreation().on(m(post, "/plans", publisher))),
+		draftDiscard().on(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/discard", author)))),
+		publicationRequest().on(publishing(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/publications", publisher))))),
+		normal(planCreation().on(scopedTo(fromBodyMachine, m(post, "/plans", publisher)))),
 		// The creator is a publisher (choice §17.22); whether this one created the plan is the
 		// handler's check, in its transaction (§10.3).
-		planCancellation().on(m(post, "/plans/{id}/cancellations", publisher)),
-		normal(planApproval().on(human(m(post, "/plans/{id}/approvals", warden)))),
-		approvalRevocation().on(m(post, "/approvals/{id}/revocations", warden)),
-		normal(ruleWriting().on(human(m(post, "/approval-rules", warden)))),
-		ruleRevocation().on(human(m(post, "/approval-rules/{id}/revocations", warden))),
-		machineFreeze().on(m(post, "/machines/{id}/freezes", author)),
-		normal(machineUnfreeze().on(m(post, "/machines/{id}/unfreezes", warden))),
+		planCancellation().on(scopedTo(fromPlan, m(post, "/plans/{id}/cancellations", publisher))),
+		normal(planApproval().on(scopedTo(fromPlan, human(m(post, "/plans/{id}/approvals", warden))))),
+		approvalRevocation().on(scopedTo(fromApproval, m(post, "/approvals/{id}/revocations", warden))),
+		normal(ruleWriting().on(scopedTo(fromBodyCluster, human(m(post, "/approval-rules", warden))))),
+		ruleRevocation().on(scopedTo(fromRule, human(m(post, "/approval-rules/{id}/revocations", warden)))),
+		machineFreeze().on(scopedTo(fromMachine, m(post, "/machines/{id}/freezes", author))),
+		normal(machineUnfreeze().on(scopedTo(fromMachine, m(post, "/machines/{id}/unfreezes", warden)))),
 		recoveryEntry(), exclusive(exitRoute().on(human(m(post, exitPattern, admin)))),
 		scopeMarkRoute().on(human(m(post, "/recovery/scopes/{machine}/marks", admin))),
 		scopeReleaseRoute().on(human(m(post, "/recovery/scopes/{machine}/releases", admin))),

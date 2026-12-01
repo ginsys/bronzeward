@@ -155,15 +155,18 @@ func reread(ctx context.Context, db querier, q *request) error {
 	if q.principal.Kind != auth.Human {
 		return nil
 	}
-	var stored string
-	if err := db.QueryRowContext(ctx, `SELECT `+auth.StoredRolesSQL+` FROM installation_state i`, q.principal.ID).Scan(&stored); err != nil {
+	var stored, onClusters string
+	if err := db.QueryRowContext(ctx, `SELECT `+auth.StoredRolesSQL+`, `+auth.StoredClusterRolesSQL+` FROM installation_state i`,
+		q.principal.ID).Scan(&stored, &onClusters); err != nil {
 		return err
 	}
 	q.principal.Roles = auth.WithStored(q.mapped, stored)
+	q.principal.ClusterRoles = auth.ClusterRoles(onClusters)
 	if q.route.pattern == identityPattern {
 		return nil
 	}
-	if ref := authorize(q); ref != nil {
+	// The route's role is judged where the request first judged it: on its cluster, or installation-wide.
+	if ref := judge(q, q.cluster, false); ref != nil {
 		return ref
 	}
 	return nil
@@ -391,10 +394,19 @@ func (a *API) lostRole(ctx context.Context, q *request) *refusal {
 	if p.Kind != auth.Human || p.ID == "" || slices.Contains(p.Roles, auth.Warden) || a.d.preEntry.Load() {
 		return nil
 	}
+	// A grant of clusters keeps the rules of the clusters it covers (§10.3.3 "A lost role": judged for
+	// the rule's own cluster); the rules of any other cluster end.
+	var kept []string
+	for cluster, roles := range p.ClusterRoles {
+		if slices.Contains(roles, auth.Warden) {
+			kept = append(kept, cluster)
+		}
+	}
+	keptList := strings.Join(kept, ",")
 	var active bool
-	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (`+activeRules+`)`, p.ID).Scan(&active)
+	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (`+activeRules+` AND r.cluster <> ALL(string_to_array($2, ',')))`, p.ID, keptList).Scan(&active)
 	if err == nil && active {
-		err = a.inTx(ctx, func(tx *sql.Tx) error { return a.endLostRole(ctx, tx, p.ID) })
+		err = a.inTx(ctx, func(tx *sql.Tx) error { return a.endLostRole(ctx, tx, p.ID, keptList) })
 	}
 	if err != nil {
 		a.o.logf("%s: the lost warden role of %s: %v", q.id, p.ID, err)
@@ -411,7 +423,7 @@ func (a *API) lostRole(ctx context.Context, q *request) *refusal {
 // UPDATE, which waits for a revocation. The ends are inserted by a
 // statement of their own, which sees what committed during those waits and reads the clock after
 // them. No act is written and no person named.
-func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author string) error {
+func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author, kept string) error {
 	var epoch string
 	if err := tx.QueryRowContext(ctx, `SELECT epoch FROM installation_state FOR SHARE`).Scan(&epoch); err != nil {
 		return err
@@ -434,7 +446,7 @@ func (a *API) endLostRole(ctx context.Context, tx *sql.Tx, author string) error 
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO approval_rule_end (rule, cause, epoch, at)
 		SELECT r.id, 'author-role-lost', r.epoch, c.t FROM approval_rule r CROSS JOIN (SELECT clock_timestamp() AS t) c
-		WHERE r.author = $1 AND r.epoch = $2 AND r.expires_at > c.t
-			AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`, author, epoch)
+		WHERE r.author = $1 AND r.epoch = $2 AND r.expires_at > c.t AND r.cluster <> ALL(string_to_array($3, ','))
+			AND NOT EXISTS (SELECT FROM approval_rule_end e WHERE e.rule = r.id)`, author, epoch, kept)
 	return err
 }
