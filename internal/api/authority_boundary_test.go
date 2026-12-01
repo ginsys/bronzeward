@@ -182,10 +182,13 @@ func writeRoutes() []*route {
 var injectedMembers = []string{"owner", "ownerGeneration", "generation", "controller", "epoch", "approver", "principal", "role",
 	"createdBy", "requestedBy", "actor", "approval", "provenance", "metadata"}
 
-// readsAuthorityMember names the one request member of a real route that is called like an
-// injected one: an operation takeover names the owner generation its requester read, which must
-// still be current, so it fences the takeover and sets nothing (recovery_acts.go, takeoverRequest).
-var readsAuthorityMember = map[string]string{"POST /operations/{id}/takeovers": "generation"}
+// readsAuthorityMember names, for each real route that has one, its request member that is called
+// like an injected one. An operation takeover names the owner generation its requester read, which
+// must still be current, so it fences the takeover and sets nothing (recovery_acts.go,
+// takeoverRequest). A grant's body names the role it gives its subject (persistence-api.md §10.6);
+// the caller's own role, on the grant and its act, is still the server's (TestGrantWriting asks for
+// warden and reads admin).
+var readsAuthorityMember = map[string]string{"POST /operations/{id}/takeovers": "generation", "POST /grants": "role"}
 
 // injectedValues set a member to a string, replace it with an object that copies a recorded
 // approver, and clear it.
