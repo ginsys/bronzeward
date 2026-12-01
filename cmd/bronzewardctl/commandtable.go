@@ -35,6 +35,12 @@ const inventoryRoles = "warden (an automation token needs author or publisher an
 // for what the supply does (persistence-api.md §3.4); a person needs the role only.
 const firstKeyRoles = "warden (an automation token needs author or publisher and the first-key permission for a cluster with no key, or the key-replacement permission to replace one)"
 
+// hiddenReviewNote and hiddenDiffNote say who a hide leaves out of an ordinary read
+// (persistence-api.md §3.2.1).
+const hiddenReviewNote = "where a warden hid the stored copy behind it, only a warden or an admin gets the configuration and its provenance."
+
+const hiddenDiffNote = "where a warden hid a stored copy behind the change, only a warden or an admin sees the diff."
+
 // cmdTable lists the groups and leaves in the order of operator-experience.md §4, each group's leaves
 // in the order its dispatcher names its verbs.
 var cmdTable = []cmdEntry{
@@ -235,13 +241,15 @@ var cmdTable = []cmdEntry{
 	{path: "release", line: "releases: published configuration"},
 	{path: "release list", line: "list the releases", synopsis: "release list [--cluster <cluster>] [--draft <draft>]", roles: "any"},
 	{path: "release show", line: "show a release", synopsis: "release show <release>", roles: "any"},
-	{path: "release review", line: "a machine's rendered, redacted configuration in a release", synopsis: "release review <release> <machine> [--cluster <cluster>]", roles: "any", notes: machineByNameNote},
-	{path: "release provenance", line: "the secret references a machine's configuration was built from", synopsis: "release provenance <release> <machine> [--cluster <cluster>]", roles: "any", notes: machineByNameNote},
+	{path: "release review", line: "a machine's rendered, redacted configuration in a release", synopsis: "release review <release> <machine> [--cluster <cluster>]", roles: "any",
+		notes: machineByNameNote + "\n" + hiddenReviewNote},
+	{path: "release provenance", line: "the secret references a machine's configuration was built from", synopsis: "release provenance <release> <machine> [--cluster <cluster>]", roles: "any",
+		notes: machineByNameNote + "\n" + hiddenReviewNote},
 
 	{path: "plan", line: "plans: what to send to a machine"},
 	{path: "plan list", line: "list the plans", synopsis: "plan list [--state <s>] [--machine <machine>] [--cluster <cluster>]", roles: "any",
 		notes: "--machine is a machine's name or its ID (mch_...); --cluster narrows a name two clusters hold."},
-	{path: "plan show", line: "show a plan, its evidence and what can be done next", synopsis: "plan show <plan>", roles: "any"},
+	{path: "plan show", line: "show a plan, its evidence and what can be done next", synopsis: "plan show <plan>", roles: "any", notes: hiddenDiffNote},
 	{path: "plan create", line: "create a plan for a machine", roles: "publisher",
 		synopsis: "plan create --release <release> --machine <machine> [--cluster <cluster>] --operation apply-config|adopt [--mode no-reboot]\n" +
 			"            [--expires-in <d>] [--max-observation-age <d>] [--check-validity <d>]\n" +
@@ -249,7 +257,8 @@ var cmdTable = []cmdEntry{
 		notes: machineByNameNote + "\n" +
 			"a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no\n" +
 			"mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves, unless a\n" +
-			"standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow."},
+			"standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow.\n" +
+			hiddenDiffNote},
 	{path: "plan cancel", line: "cancel a plan", synopsis: "plan cancel <plan> --reason <text>", roles: "publisher (its own plan), else warden",
 		notes: "a cancelled plan cannot be committed; a committed plan's operation ends only while no attempt is recorded, and an attempt\n" +
 			"already recorded is not stopped."},

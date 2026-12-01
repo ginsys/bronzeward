@@ -180,8 +180,8 @@ no role included (`internal/api/api.go:339`).
 | import base summary | `GET /import-base-revisions/{id}` | no | no | `author`, human; `no-store`; size and counts only, no text, no digest (choice §17.38) |
 | import base text | `GET /import-base-revisions/{id}/document` | no | no | `author`, human; for an import read from a node any `author`, for a file import only its importer who continued the review; a hidden copy only for those of them who hold `warden` (§3.2.1 there); `no-store` also on refusals (choice §17.41) |
 | release list / show | `GET /releases`, `/releases/{id}` | list | no | |
-| release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted |
-| plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`) |
+| release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted; a hidden base withholds both from all but a `warden` (§3.2.1 there) |
+| plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`); a hidden base withholds the diff from all but a `warden` (§3.2.1 there) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
 | `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
@@ -2629,7 +2629,9 @@ Plaintext can pass through a client in these places only:
 | The talosconfig chosen in the web client's Connect a cluster page | `POST /discoveries` and `POST /clusters/{id}/first-keys`, as its cut to one context (`discover.OneContext`'s document) and nothing else | holds the cluster's client key | [operator experience §6](operator-experience.md#6-web-interface) |
 
 Not protected: rendered release reviews, plan diffs and provenance are redacted by the server
-([compilation §8.3](compilation.md#83-redaction)) and are handled as ordinary reads.
+([compilation §8.3](compilation.md#83-redaction)) and are handled as ordinary reads. Where a `warden`
+hid the stored copy behind one, the server withholds it from everyone but a `warden`, who may be an
+`admin` ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
 
 **Decided: a fragment revision stays readable by every role, with the limit recorded.** `GET /fragment-revisions/{id}` is read by every role and answers a
 fragment's sanitized text, which can hold a value nobody marked. The route is not in the table above:
@@ -2644,7 +2646,9 @@ The review is served to any human `warden`, not only the one who started the ing
 The import base text of an import read from a node is served to a wider set, any human `author` (the
 author role may read a node's configuration: choices §17.41 and §17.64). The text of a file import is
 stricter: the server answers it only to the author who made the import and continued its
-review, and a client offers the action to any `author` and shows the refusal.
+review, and a client offers the action to any `author` and shows the refusal. Once a copy is hidden,
+each of these readers also needs `warden`, else `403 forbidden` with `copy-hidden`
+([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
 
 ### 11.2 Rules for both clients
 
