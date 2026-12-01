@@ -5116,8 +5116,8 @@ its first code change): the records and their schema, the rule end's cause
 from both sources, installation-wide; the lost role reading them, judged on the
 installation-wide `warden` only (per the rule's cluster comes with the cluster
 checks); and the actor's second reading in approval, approval revocation, a
-plan's cancellation, and writing and revoking a rule. A grant of clusters gives
-nothing yet.
+plan's cancellation, writing and revoking a rule, and hiding a stored copy. A
+grant of clusters gives nothing yet.
 
 **The rest is not built:** no route, page, command or configuration writes a
 grant. §3.1.1, §9.2, §12.2 and §15 items 11 and 12 describe what the server does
@@ -5246,8 +5246,8 @@ principal, or takes the role from the request's token through the mapping.
 **One lock covers a principal's grants.** Every revocation locks the subject's
 principal `FOR NO KEY UPDATE`. The transactions that already hold their actor's
 principal `FOR SHARE` (approval, approval revocation and a plan's cancellation,
-§10.3; writing and revoking a rule, §10.3.3; T5h and T5i) read the actor's
-grants again by a statement after that lock. A revocation therefore either
+§10.3; writing and revoking a rule, §10.3.3; hiding a stored copy, §3.2.1; T5h
+and T5i) read the actor's grants again by a statement after that lock. A revocation therefore either
 committed before that read, which sees it, or waits for the transaction. No
 grant row is locked, and §5 rule 5's order gains no place. The lock is not
 `FOR UPDATE`, for the reason §10.3.3 gives for a lost role. **Two `admin`s
@@ -5370,13 +5370,13 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 92 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 93 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
 | the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 3 |
-| the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document` | 10 |
+| the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications` | 13 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
 | the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review` | 2 |
@@ -5391,7 +5391,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries` | 8 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
-| **All** | | **92** |
+| **All** | | **93** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
