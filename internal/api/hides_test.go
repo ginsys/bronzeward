@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -337,6 +339,48 @@ func TestHideCopyPlanDiff(t *testing.T) {
 				t.Errorf("%d plans store their diff", n)
 			}
 		})
+	}
+}
+
+// countingQuerier counts the statements asked of db.
+type countingQuerier struct {
+	db querier
+	n  int
+}
+
+func (c *countingQuerier) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	c.n++
+	return c.db.QueryRowContext(ctx, query, args...)
+}
+
+// PA §3.2.1: a page of plans asks the hide records once, whatever its length, and withholds exactly
+// the plans whose machine has the hidden base in either release.
+func TestHideCopyPlanPageAsksOnce(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	p.hide(p.target.ibr)
+	plan := func(machine, from, to string) *planBody {
+		return &planBody{Machine: machine, Evidence: planEvidence{Diff: &planDiff{From: from, To: to, Unified: "@@"}}}
+	}
+	page := []*planBody{
+		plan("mch_other", p.applied.rel, p.target.rel),
+		plan(p.machine, p.applied.rel, p.target.rel),
+		{Machine: p.machine}, // an adopt plan: no diff
+		plan(p.machine, p.applied.rel, p.applied.rel),
+		plan(p.machine, p.target.rel, p.applied.rel),
+	}
+	db := &countingQuerier{db: p.db}
+	if err := withholdHiddenDiffs(context.Background(), db, &request{}, page); err != nil {
+		t.Fatal(err)
+	}
+	var hidden []int
+	for i, b := range page {
+		if d := b.Evidence.Diff; d != nil && d.Hidden && d.Withheld && d.Unified == "" {
+			hidden = append(hidden, i)
+		}
+	}
+	if db.n != 1 || !slices.Equal(hidden, []int{1, 4}) {
+		t.Fatalf("%d statements, withheld %v", db.n, hidden)
 	}
 }
 
