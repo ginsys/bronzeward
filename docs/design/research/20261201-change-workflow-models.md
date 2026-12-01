@@ -184,7 +184,7 @@ pickers offer taken shared names.
 |---|---|---|
 | A | Edit, choose the draft, Save, Publish, Show apply, Apply | 4 presses; 5 writes with a new draft, 4 with an open one. Nothing to find, copy or retype |
 | B | As A; the updated profile is confirmed in the same draft | 5 presses; 4 + 2*n* writes with a new draft |
-| C | First cluster as A. Each other: Take it, Publish, Show apply, Apply | 4 / 3 + 2*n* per cluster |
+| C | First cluster as A (through a shared profile: as B). Each other: Take it, Publish, Show apply, Apply | Each other cluster: 4 / 3 + 2*n*. The first, with a new draft: 4 / 3 + 2*n*, or through a shared profile 5 / 4 + 2*n* |
 | D | *K* times A | |
 
 - **Storage, publication, review, approval, roles:** unchanged. No new API route is expected (not designed). OE
@@ -210,12 +210,14 @@ console offers to clusters. A cluster takes a version through today's adoption e
 publication, plan and approval are unchanged. A fragment that holds a secret stays inside one cluster's change
 (F9).
 
-**Taking a version that was not published.** Today an adoption may name any saved revision of a shared name that
-the library already holds, one no publication wrote included; only the console limits itself to the newest
-(PA:485-493; `internal/api/adoptions.go:161-191`; `cmd/bronzewardctl/shared.go:243-283`). This model keeps that, so
-through the command line or the API a cluster could take a saved version before "publish version", and its own
-publication, plan and approval would still apply. Allowing only published versions would be a **new refusal**. It
-is not proposed, and it would be the owner's decision.
+**Taking a version that was not published.** Today an adoption may name a saved revision that no publication
+wrote; only the console limits itself to the newest (PA:485-493; `cmd/bronzewardctl/shared.go:243-283`). It has
+limits, each a refusal today: the shared name must exist and not be removed; a fragment revision must have the
+name's layer and hold no secret reference; and a profile revision may not name a fragment that the library has
+never published (`internal/api/adoptions.go:170-207`). This model keeps the allowance and every one of those
+refusals. So through the command line or the API a cluster could take such a saved version before "publish
+version", and its own publication, plan and approval would still apply. Allowing only published versions would be
+a **new refusal**. It is not proposed, and it would be the owner's decision.
 
 **What a version passes before it is published.**
 
@@ -279,8 +281,8 @@ plan, stays, and no approval covers more than before.
 | Case | Steps | Presses / writes |
 |---|---|---|
 | A | As model 1 (a cluster's own fragment is unchanged) | |
-| B | With a shared profile: save and publish the fragment version, save and publish the profile version, then per cluster as C | |
-| C | Once: Edit, Save, Publish version. Each cluster, the first included: Take it, Publish, Show apply, Apply | 2 / 2 once; 4 / 3 + 2*n* per cluster |
+| B | With a shared profile: save and publish the fragment version, save and publish the profile version, then per cluster as C | 4 / 4 once; 4 / 3 + 2*n* per cluster |
+| C | Once: Edit, Save, Publish version (through a shared profile: as B). Each cluster, the first included: Take it, Publish, Show apply, Apply | 2 / 2 once; 4 / 3 + 2*n* per cluster |
 | D | As model 1 | |
 
 - **Storage and routes:** a shared head advances without a cluster publication (replaces F6 for shared names): new
@@ -291,10 +293,13 @@ plan, stays, and no approval covers more than before.
 - **One cluster refuses:** the version stays published; that cluster shows the refusal and stays on its version.
 - **Two people:** both start from version N: the second save or version publication is refused as stale; nothing
   merges. Two drafts of one cluster that take it: as today.
-- **One cluster only:** for a shared change, two more presses than model 1: Save, Publish version, Take it,
-  Publish, Show apply, Apply (6) against 4. The console could offer "publish and take" from one confirmation that
-  names both writes, which leaves one more press; they stay two writes and stop at the first refusal. A cluster's
-  own fragments are as in model 1.
+- **One cluster only:** a shared change takes more presses than in model 1. A fragment selected directly: Save,
+  Publish version, Take it, Publish, Show apply, Apply (6) against 4. Through a shared profile: Save and Publish
+  version for the fragment and again for the profile, then the same four (8) against 5. The console could offer
+  "publish and take" from one confirmation that names every write, which saves one press: 5 against 4, or 7
+  against 5. With a new draft that confirmation makes three writes (publish the version, create the draft, record
+  the adoption), with an open one two (`drafts.tsx:221`; `shared-names.tsx:61-66`); they stay separate writes and
+  stop at the first refusal. A cluster's own fragments are as in model 1.
 - **Pages would say:** "Version 3, published; version 4 not published yet"; "Used by: cluster, version, behind or
   not"; "Take version 3 in cluster X".
 - **Size (estimate):** model 1 plus 5 to 7 changes, the proposed contract check included but not sized apart.
@@ -350,7 +355,7 @@ changes.
 - 3b waits until separate edits in several clusters turn out to be common in use.
 
 Against it: short of 3b it is the largest choice; it moves one refusal later and reopens an alternative the owner
-rejected; and for a shared change a person with one cluster presses one or two times more.
+rejected; and for a shared change a person with one cluster presses one to three times more than in model 1.
 
 ## 7. Questions for the owner
 
