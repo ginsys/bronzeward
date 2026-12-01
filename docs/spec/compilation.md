@@ -1564,45 +1564,59 @@ before the check can hold it. It is placed as a string at the tagged node, with
 no encoding applied; an alias of that node gives it too, and an identified
 embedded document is written back as §5.4 says.
 
-**What a stand-in cannot decide.** A stand-in is a string that has no relation to
-the value. Its two compositions show what the real ones would only while
-composition carries what stands at a reference without reading it, merging into
-it or matching anything by it. The check does not decide (reason
-`unsupported-reference`) where, in the sources of either side (its import base
-revision and every fragment revision, overridden references included, aliases
-read as the nodes they stand for):
+**Which compositions are decided: those that never touch a key.** A stand-in is
+a string that has no relation to the value. Its composition shows what the real
+one would only while composition has no reason to read what stands where a key
+does. So the check decides only where, on each side, all of this holds, and
+otherwise gives the reason `unsupported-reference`:
 
-- a reference's declared kind is `mapping`, `integer` or `boolean`. A later patch
-  merges into a mapping and replaces a string, so two different mapping keys
-  under one such patch would both vanish and compare equal; an integer or boolean
-  field does not load a string;
-- a reference stands at a document's `apiVersion`, `kind` or `name`, which say
-  which document a patch is merged into;
-- a fragment holds a reference inside a list element, a list inside an identified
-  embedded document included; or
-- an import base holds a reference inside a list element, and a fragment of
-  either side writes the outermost list that holds it, or puts any `$patch`
-  directive, `replace` and `delete` included, on that list or on anything above
-  it, the document included. Composition matches list entries only where a patch
-  brings the list, and some lists are matched by a value an entry holds; a list
-  no patch writes stays the base's own.
+- every reference of the side's sources stands in its import base revision; no
+  fragment revision holds one, an overridden one included;
+- every reference is of kind `string` or `talos-ca-key`, because a stand-in is a
+  string;
+- no reference stands at a document's `apiVersion`, `kind` or `name`, by which a
+  patch finds the document it is merged into;
+- every reference's stand-in shows in the composition of the import base alone.
+  Where it stands there is the **key's field**, with aliases and YAML merge keys
+  resolved; for a key inside an identified embedded document it is the field that
+  holds that document; and
+- **no fragment reaches a key's field.** A fragment is read with its aliases and
+  merge keys expanded, and each of its documents is held against the key fields
+  of the base's documents of the same `kind`, a name notwithstanding (the
+  `v1alpha1` document has no `kind`). Following the mapping keys that lead to the
+  field, it reaches the field where it arrives at it or below it, meets a list or
+  any other value that is not a mapping on the way, or finds a `$patch` directive
+  on the way, the document's root included. The hostname patch of §6 step 5a is
+  a fragment here.
 
-A standard control-plane configuration holds its secretbox key inside a list, at
-`config/resources/…/keys/…/secret` of its `KubeEtcdEncryptionConfig` document,
-so such a machine is not decided where a fragment writes that list, and is
-otherwise. The same holds for a list of WireGuard peers whose preshared key the
-base holds. A machine whose fragment puts a key into any list is never decided.
+So a fragment may write beside a key, and never at it, above it other than as a
+plain mapping, or into any list on the way to it. A standard control-plane
+configuration holds its secretbox key inside a list, at
+`config/resources/…/keys/…/secret` of its `KubeEtcdEncryptionConfig` document:
+such a machine is not decided where a fragment writes `config.resources` there,
+even another entry of it. **A machine with a reference in any fragment, such as a
+shared registry password, is never decided.**
 
-**An empty value would break this, and no published release holds one.** A patch
-that writes a field empty or null leaves many fields as they were, and replaces a
-byte field (probe below). A fragment's empty key would therefore change
-nothing where its stand-in replaces a value, and two different values under it
-would compare *same*. The compilation that publishes refuses such a key: the
-trace pass of §8.1 cannot tell an empty stand-in, or one equal to its value, from
-what it stands for (probe below). The check rests on that refusal, because it
-compares published releases only. A change that lets such a release be
-published, or a check of sources that no publication compiled, has to leave them
-undecided.
+**Why this is enough: argued, not proven.** Of the configuration it merges into,
+the pinned machinery's `config/merge` reads only whether a pointer, a map, a list
+or a map entry is nil and, in a free-form mapping, the type of an entry the patch
+also writes, except that five list types (network interfaces, VLANs, admission plugin
+configurations, image verification rules and extension service config files)
+match a patch's entry by a field of an entry. Its other merge methods overwrite a
+value or copy map entries without reading it. A patch that reaches no key's field
+brings nothing to a key and no list on the way to one, so composition has no
+cause there to read a key. A write beside a key may still change what composes
+around it; the claim is only that it does so whatever the key's value is. Both
+sides hold the same keys at the same fields, because a thinner base keeps every
+reference (persistence and API §3.2.2), so equal results with stand-ins mean
+equal results with values. **This is a reading of the merge code, supported by a
+probe, and not a proof.** Not read: the handling of patch directives in
+`configpatcher`, and the typed documents' own methods that load and write them.
+**Two ways the check answered *same* wrongly were found by reading** earlier
+rules, which refused shapes of a reference and decided the rest: a mapping
+reference, which a later patch merges into and its stand-in does not; and a
+string that the machinery loads into a URL and merges part by part, which the
+probe then confirmed.
 
 **Normalisation.** Each stream is loaded as typed machinery documents by the
 pinned machinery's `configloader`, and the documents are matched by kind and
@@ -1626,8 +1640,8 @@ and name.
 **Paths.** No value was read, so no path holds one, and the redaction of §8.3,
 which needs the values, does not run: a path holds only text of the sources,
 which the one who asks may read (persistence and API §3.2.3). A stand-in is never
-a mapping key: no reference stands on a key (§5.3), and a `mapping` reference is
-not decided.
+a mapping key: no reference stands on a mapping key (§5.3), and a `mapping`
+reference is not decided.
 
 **Required rejection checks**, from the research note's controls: a changed plain
 value (N1) and a dropped key (N2) are *not same*. A changed secret behind an
@@ -1648,28 +1662,35 @@ each result against the same change composed with the synthetic values.
   changed, different on all five.
 - A stand-in composed in string and byte fields, and in no integer, boolean or
   whole-mapping field.
-- The list rule, applied to the sources, refused five writes to the secretbox
-  key's list or above it (an added entry, an empty list, `$patch: delete` on the
-  mapping above and on the document, `$patch: replace` on that mapping), left a
-  move from another document *same*, and refused none of the 401 moves. This
-  shows what the rule refuses, not what the machinery does under those writes.
-- A patch that wrote an empty string or null left seven fields as they were (two
-  tokens, an environment value, a node label, and a key in each of three other
-  documents), and emptied `machine.ca.key` and `cluster.etcd.ca.key`.
-- The compiler, run with an import base that holds its schema secrets, refused a
-  fragment's key whose value was empty, a line break, `---` or `://.`, at a
-  string field and at a byte field: `trace-indistinct`, or the machinery's own
-  rejection. With another value the same fragments compiled at the string field.
+- The URL case: with an import base holding its schema secrets, one fragment
+  writing the `KubeClusterConfig` endpoint and a later one putting a key there,
+  the compiler published two releases whose endpoints differed by path, and their
+  compositions with stand-ins were byte for byte equal in 200 of 200 draws.
+  Under the rule above both forms are undecided: that one, and a key in the base
+  at the endpoint with a fragment writing it.
+- The rule above, with a key added at that endpoint and one added in the network
+  interfaces list at the field by which entries match, over twelve key fields:
+  the rule refused all 480 generated writes at a key's field and all 600 above
+  one, which shows what its walk refuses. Of 1160 generated writes beside a key
+  it refused none: for 837, composing with stand-ins and then putting each value
+  in its stand-in's place gave exactly the real composition, which excludes a
+  false *same* between any two such releases; 323 composed neither way; none
+  differed. Each of the 401 moves passed the rule and the same test.
+- With the rule off, that test failed, as it must, for a URL written without a
+  path over a key at the endpoint, and for an interface entry that matches the
+  key's value.
 
-**Limits.** The probe put the stand-ins in itself, not through the compiler's
-resolver, and told only *same* from different: the split between *not same* and
+**Limits.** Soundness is argued, as above, and not proven; two false *same*
+answers were found by reading. The probe put the stand-ins in itself, not through
+the compiler's resolver, matched documents and read fragments with its own code,
+and told only *same* from different: the split between *not same* and
 `key-differs` was not probed, nor were embedded documents or the hostname fill.
-That composition otherwise carries a stand-in as it carries a value is argued
-from how patches merge and not proven; the mapping case above is read from those
-rules and was not run, and nothing shows that the list under "What a stand-in
-cannot decide" is complete. E3 can refuse a refactoring that is equivalent: a field written `false` and
-the same field omitted differ (research note §5.4). The note's evidence is of six
-synthetic machines at one Talos version (research note §5.5).
+Neither the directive handling of `configpatcher` nor the typed documents' load
+and write methods were read. Its generated writes are of one Talos version and a
+fixed set of shapes. E3 can refuse a refactoring that is equivalent: a field
+written `false` and the same field omitted differ (research note §5.4). The
+note's evidence is of six synthetic machines at one Talos version (research note
+§5.5).
 
 ## 7. Validation stages
 
@@ -2938,11 +2959,15 @@ in place as
     redacted forms (E4), in which a changed secret behind a reference does not
     show; applying typed defaults, not built and not specified. Not chosen, of
     the stand-ins: one decided by name and version only, under which a secret
-    replaced under one version compares the same and the CA key has no version; a
-    list of the fields and lists the machinery matches by value, which a renderer
-    update would leave incomplete, in place of refusing by where a reference
-    stands; and refusing every reference inside a list, which every standard
-    control-plane configuration holds.
+    replaced under one version compares the same and the CA key has no version.
+    **Decided only where composition never touches a key** (the lead's decision
+    of 1 December 2026, reported to the owner, who may reverse it). Not chosen:
+    rules that refuse the shapes a stand-in is known to get wrong (a mapping, a
+    key in a list that a fragment writes, an empty value) and decide the rest,
+    which reading showed twice to answer *same* wrongly, and which hold only
+    while someone's list of shapes is complete: a field the machinery loads into
+    something it merges part by part needs no list to exist. The cost is that a
+    machine with a key in any fragment is never decided.
 
 ## 17. Traceability
 
