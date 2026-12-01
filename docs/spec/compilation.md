@@ -1750,6 +1750,33 @@ of a published release (§11) is derived once, at publication, from that
 release's own trace, and is shown as stored. A composition that is not a
 published release, such as a draft preview, is traced when it is composed.
 
+#### 8.2.1 Held as placed (specified, not built)
+
+**Specified, not built** **(choice §16.43)**. Attribution says that a reference
+reached an output leaf, not that the leaf holds the stored value: §8.1 also
+matches a stand-in in the canonical base64 the renderer writes. For each record
+with an output, publication therefore also records one mark, from the real
+composition: the output is **held as placed** when its leaf is exactly the value
+that was placed there, with the same scalar type and the same bytes, after the
+reference's declared encoding (§5.2). For the CA key's typed reference the placed
+value is the base64 of the stored PEM (§5.2). For a member of a `mapping`
+reference, the key the leaf stands under must also be the member's key exactly.
+Inside an identified embedded document the leaf compared is the one read from
+that document. Any other difference leaves the output unmarked, whatever caused
+it; the test names no field and no encoding.
+
+A mark is a function of a secret value. It is stored with the release's machine,
+apart from the provenance record, and **no read serves it**: no review, plan,
+dependency record, refusal or log line holds it. Its one reader is the
+equivalence check
+([persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)),
+which states what that check's answer can disclose through it. Publication
+refuses nothing because of a mark. Until the first release the build adds it to
+the one schema migration in place
+([persistence and API §11](persistence-api.md#11-migrations) rule 6), so no
+release without marks remains; the check treats a missing mark as unmarked
+whatever the cause.
+
 ### 8.3 Redaction
 
 Every surface derived from a composition (redacted diffs, validation and
@@ -2849,6 +2876,16 @@ in place as
     same inputs and calls different what the typed form normalises; the redacted
     forms (E4), rejected because they cannot see a changed secret behind a
     reference; applying typed defaults, not built and not specified.
+43. **Publication records whether each output holds its value exactly as placed,
+    and serves that mark to nobody** (§8.2.1, specified, not built;
+    ginsys/bronzeward#918; the campaign lead's decision of 1 December 2026,
+    within the owner's answer "A" to repair the equivalence check). Not chosen:
+    attribution alone, under which a value the renderer rewrites counts as held
+    by the node although only another spelling of it is; refusing by the kind of
+    field, which discloses nothing and would refuse every reference at a base64
+    field, the Talos bundle's included; a list of rewriting fields and
+    encodings, which a renderer update would leave incomplete; and putting the
+    mark in the provenance record, which every role reads.
 
 ## 17. Traceability
 
@@ -2876,6 +2913,7 @@ in place as
 | §6 early resolution, superset | §6.2, §6.9, §7.4 | SR §4, §5, [SR §6.2](../design/research/20260924-structural-reference-composition.md#62-criterion-2-effective-and-superset-dependencies), §6.4, §9 |
 | §2.3 step 2a, §6 step 5a, §6.1 hostname | none | Talos machinery v1.14.5 `config/types/network/hostname.go`, `config/generate/network.go`, `config/container/container.go`, the Talos 1.14 "Hostname" page; a scratch probe on the generated base, not kept (§6.1); none for `container` and `cloud`: choices §16.36 to §16.38 |
 | §6 step 7 literal copies | §6.9 | [SP §6.3](../design/research/20260925-sensitivity-provenance.md#63-criterion-3-remaining-leakage-risks-and-dependency-records), [SP §10](../design/research/20260925-sensitivity-provenance.md#10-hand-off) |
+| §8.2.1 held as placed (specified, not built) | §6.9 | none for the behaviour, which is not built; the rewrite it guards against is §8.1's canonical base64 probe; choice §16.43 |
 | §6.2 equivalence (specified, not built) | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
 | §7 validation stages | §6.9 | [SR §6.3](../design/research/20260924-structural-reference-composition.md#63-criterion-3-parity-validation-collisions-and-rejections) |
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
