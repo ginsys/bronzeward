@@ -218,18 +218,21 @@ too and can end the strip before the first change is applied, and a first change
 
 A later draft shows its own four steps, **Change, Publish, Approve, Applied**: Change and Publish from the draft's
 `state`; Approve and Applied from the release built from it (`GET /releases`, by `draft`), read for each machine of the
-release from `GET /machines/{id}/position` ([persistence and API §9.3](../spec/persistence-api.md)):
+release from `GET /machines/{id}/position` ([persistence and API §9.3](../spec/persistence-api.md)). For each machine
+the first line that holds gives its reading, so a running operation comes before every other:
 
-- **Replaced:** `machine.desired` is another release. What the machine runs and waits for now says nothing about this
-  release's steps.
-- **Applied:** `machine.applied.release` is this release, `machine.pendingConvergence` is false and `machine.openDrift`
-  is null. The same release identifier is not enough: after an adoption it can match while the release's configuration
-  is not on the machine. With `openDrift` set the machine reads "Changed on the machine".
-- **Approve:** `plan` is for this release. A proposed plan, or an approved one whose `approvalCurrent` is false (its
-  approval is from an earlier epoch, as after a restore), waits for a person. With `approvalCurrent` true it is
-  approved.
-- A set `operation` reads as running, or as outcome unknown when its state is `unresolved`, only where its plan
-  (`GET /plans/{id}`) names this release.
+1. **Running:** `operation` is set and its plan (`GET /plans/{id}`) names this release; with the state `unresolved` it
+   reads "Outcome unknown". This holds also after a later publication has selected another release. An operation for
+   another release changes none of the lines below.
+2. **Approve:** `plan` is for this release. A proposed plan, or an approved one whose `approvalCurrent` is false (its
+   approval is from an earlier epoch, as after a restore), waits for a person. With `approvalCurrent` true it is
+   approved.
+3. **Replaced:** `machine.desired` is another release. What else the machine runs says nothing about this release's
+   steps.
+4. **Changed on the machine:** `machine.openDrift` is set.
+5. **Applied:** `machine.applied.release` is this release and `machine.pendingConvergence` is false. The same release
+   identifier is not enough: after an adoption it can match while the release's configuration is not on the machine.
+6. Else the release is not applied yet, and no plan for it waits.
 
 The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
 is the machine's import base"), which also says what a fragment may not override.
@@ -553,7 +556,8 @@ route-and-place rows show an identifier as visible text, 146 as hover text and 1
 | Shown today | In its place |
 | --- | --- |
 | Identifier column (drafts, a cluster's drafts, alerts); "Identifier" detail row (release, dependency, fragment, profile, assignment) | nothing |
-| Current revision, Revision (lists, pages, profile documents and pins, release sources, provenance, draft "base revision") | "revision n" |
+| Current revision, Revision (lists, pages, profile documents and pins, release sources, provenance) | "revision n" |
+| A draft entry's "base revision" (a `headRevision` value, not a revision's number) | nothing; section 5.9 says when the published text has moved |
 | Plan: Approval, Bound to, Committed operation, Baseline | "approved by x on <date>", "assignment revision n", the operation's result, "imported <date>" |
 | Machine: Import base, Observed, observations table | "imported <date>", "read <date> (purpose)" |
 | Audit: Act column, Request column | nothing |
