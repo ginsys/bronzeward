@@ -129,7 +129,7 @@ describe("the machine page", () => {
     }
     expect(links("Import this machine")[0]!.getAttribute("href")).toBe(`/ingestions/new?machine=${MCH}`);
     // The one filled button is the next-step bar's (docs/design/console-pages.md §2.2 item 3).
-    expect(filled(box)).toEqual(filled(box.querySelector('[data-testid="next-step-bar"]')!));
+    expect(filled(box)).toEqual(filled(box.querySelector('[data-testid="next-step"]')!));
     expect(filled(box)).toHaveLength(1);
     // The markup order is the Tab order: the title's Copy, the actions, the note's summary, then the panels.
     before(box.querySelector(".page-head small button")!, actions);

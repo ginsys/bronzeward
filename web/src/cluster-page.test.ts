@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ClusterItem } from "./cluster-page.tsx";
 import { ReadsProvider, type Reads } from "./list.tsx";
+import { view } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
 
 const ID = /\b(cl|mch|drf|rel|pln|op|ing|ibr|asg|asr)_[a-z0-9]+/;
@@ -86,6 +87,41 @@ describe("the reads of the cluster page", () => {
     expect(asked).toHaveLength(15);
     expect(asked.filter((p) => p.startsWith("/releases"))).toEqual(["/releases", "/releases?cursor=c1"]);
     expect(asked.some((p) => p.includes("talos-access"))).toBe(false);
+  });
+});
+
+describe("a position read again", () => {
+  test("a read again that finds no answer withdraws what was shown, so no claim of done outlives it", async () => {
+    serve(1);
+    const read = reads.client.read;
+    const draw = (again: number) => h(ReadsProvider, {
+      value: { ...reads, again, settle: (res, set, live, held) => {
+        // As the shell settles a read without answer: what `held` says is shown stays.
+        if (!live()) return false;
+        if ((res as { kind: string }).kind === "transport" && held()) return true;
+        set(res);
+        return false;
+      } } as Reads,
+    }, h(ShellContext, { value: { roles: ["warden"], offline: false } as never }, h(ClusterItem, { id: CL })));
+    const settled = async (e: ReactNode) => {
+      await act(async () => void root.render(e));
+      for (let i = 0; i < 4; i++) await act(async () => await Promise.resolve());
+    };
+    await settled(draw(0));
+    expect(box.querySelector("tbody .state")?.textContent).toContain("Up to date");
+    reads.client.read = ((path: string) => (path.endsWith("/position") ? Promise.resolve({ kind: "transport" }) : read(path))) as typeof read;
+    await settled(draw(1));
+    reads.client.read = read;
+    expect(box.querySelector("tbody .state")?.textContent).toContain("State not read");
+    expect(box.textContent).not.toContain("Nothing is left to do");
+  });
+});
+
+// A move to another cluster must start over: the last one's machine list would otherwise draw one more round of
+// position reads, which the page's request count does not hold.
+describe("a move between two clusters", () => {
+  test("each cluster's page is keyed by its address, so it keeps none of the last one's reads", () => {
+    expect((view(`/clusters/${CL}`, "", () => {}) as { key: string }).key).toBe(CL);
   });
 });
 

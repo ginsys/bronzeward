@@ -3,7 +3,7 @@
 // drafts and the cluster's facts. It shows no identifier. What each part says is cluster-state.ts's;
 // this file reads and draws.
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { components } from "./api/v1";
 import { badgeOf, chips, clusterBar, draftTitle, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
@@ -46,10 +46,10 @@ const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} id={acti
 // The one next step: a sentence and at most one button (§2.2 item 3).
 export function NextBar({ bar, testid }: { bar: Bar; testid?: string }) {
   return (
-    <section className="next" aria-label="Next step" data-testid="next-step-bar" data-done={bar.label === "Up to date"}>
+    <section className="next" aria-label="Next step" data-testid={testid ?? "next-step-bar"} data-done={bar.label === "Up to date"}>
       <div>
         <h3>{bar.label}</h3>
-        <p data-testid={testid}>{bar.text}</p>
+        <p>{bar.text}</p>
       </div>
       {bar.action !== undefined && (bar.action.needs.length > 0 ? <Gated action={bar.action} /> : <Open action={bar.action} />)}
     </section>
@@ -73,20 +73,16 @@ export function usePositions(ids: readonly string[] | undefined): readonly Seen[
   const { client, settle, undropped, again, view } = useReads();
   const wanted = ids?.join(" ");
   const [read, setRead] = useState<{ of: string; by: Readonly<Record<string, Load<Position>>> }>({ of: "", by: {} });
-  // The machines whose position is shown: a read again that finds no answer keeps it, as every other read does.
-  const answered = useRef(new Set<string>());
+  // A read again that finds no answer keeps nothing: an old position could still say that nothing is left to do
+  // (as the machine page's own position read keeps nothing).
   useEffect(() => {
     if (wanted === undefined) return;
     const ok = undropped();
     let live = true;
     for (const id of wanted.split(" ").filter((x) => x !== "")) {
       void client.read<Position>(`/machines/${encodeURIComponent(id)}/position`).then((res) => {
-        const put = (r: Load<Position>) => {
-          if (r.kind === "ok") answered.current.add(id);
-          else answered.current.delete(id);
-          setRead((was) => ({ of: wanted, by: { ...(was.of === wanted ? was.by : {}), [id]: r } }));
-        };
-        settle(res, put, () => live && ok(), () => answered.current.has(id));
+        const put = (r: Load<Position>) => setRead((was) => ({ of: wanted, by: { ...(was.of === wanted ? was.by : {}), [id]: r } }));
+        settle(res, put, () => live && ok(), () => false);
       });
     }
     return () => void (live = false);

@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
-import { badgeOf, chips, clusterBar, releaseName, rowStep, showsStrip, titleBadge, type Facts } from "./cluster-state.ts";
+import { badgeOf, chips, clusterBar, machineBar, releaseName, rowStep, showsStrip, titleBadge, type Facts } from "./cluster-state.ts";
 import type { Position } from "./nextstep.tsx";
 
 type S = components["schemas"];
@@ -46,7 +46,7 @@ describe("a machine's badge is the first state that holds", () => {
     ["a scope in recovery", pos(0, { machine: { scopeState: "pre-restore-unaccounted", frozen: true } }), "In recovery", "red"],
     ["an operation in flight", pos(0, { operation: operation("sending"), machine: { openDrift: drift } }), "Applying", "blue"],
     ["an open change on the machine", pos(0, { machine: { openDrift: drift, frozen: true } }), "Changed on the machine", "red"],
-    ["a freeze, over a waiting plan", pos(0, { plan: plan(0), machine: { frozen: true } }), "Frozen", "grey"],
+    ["a freeze with nothing under way", pos(0, { machine: { frozen: true, desired: "rel_2", applied: applied("rel_1", "operation"), pendingConvergence: true } }), "Frozen", "grey"],
     ["a current approval", pos(0, { step: "awaiting-dispatch", plan: plan(0, { state: "approved", approvalCurrent: true }) }), "Approved", "blue"],
     ["a proposed plan", pos(0, { step: "awaiting-approval", plan: plan(0) }), "Waits for approval", "amber"],
     ["an approval from an earlier epoch", pos(0, { step: "awaiting-approval", plan: plan(0, { state: "approved", approvalCurrent: false }) }), "Waits for approval", "amber"],
@@ -128,7 +128,7 @@ describe("the next step of a cluster", () => {
   test("stage 3: every machine adopted, nothing but the import published", () => {
     expect(bar(first(all((n) => adopted(n))))).toMatchObject({
       stage: 3,
-      text: "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet: each machine's configuration is its imported one. What you add is a patch on top of it.",
+      text: "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration.",
       action: { to: "/drafts/new?cluster=cl_a", label: "Create draft", needs: ["author"], filled: true },
     });
     expect(bar(first(all((n) => adopted(n, { pendingConvergence: true })))).stage).toBe(3);
@@ -203,6 +203,43 @@ describe("the next step of a cluster", () => {
   test("a position not read leaves the bar without a claim about the whole cluster", () => {
     const b = bar(facts([upToDate(0), undefined]));
     expect(b).toMatchObject({ stage: undefined, text: "The state of 1 machine was not read, so no step is named for the cluster.", action: undefined });
+  });
+});
+
+// The position's own order (persistence and API §9.3): work under way comes before an open change on the machine.
+describe("a machine's state follows the position's order", () => {
+  const word = (p: Position) => badgeOf({ position: p, recovery: false }).word;
+  const current = plan(0, { state: "approved", approvalCurrent: true });
+  test("an approved or waiting plan and an import come before a change made on the machine and before a freeze", () => {
+    expect(word(pos(0, { step: "awaiting-dispatch", plan: current, machine: { openDrift: drift } }))).toBe("Approved");
+    expect(word(pos(0, { step: "awaiting-approval", plan: plan(0), machine: { openDrift: drift } }))).toBe("Waits for approval");
+    expect(word(pos(0, { step: "import-paused", machine: { openDrift: drift } }))).toBe("Importing");
+    expect(word(pos(0, { step: "awaiting-approval", plan: plan(0), machine: { frozen: true } }))).toBe("Waits for approval");
+  });
+  test("an import of a managed machine in an open draft is not up to date: the draft is what to publish", () => {
+    const again = pos(0, { step: "draft-to-publish", draft: { id: "drf_3", state: "open", revision: 1 }, machine: { desired: "rel_2", applied: applied("rel_2", "operation") } });
+    expect(word(again)).toBe("Imported again");
+    expect(rowStep({ position: again, recovery: false })).toEqual({ text: "Publish its draft", to: "/drafts/drf_3" });
+    expect(bar(facts([upToDate(1), again]))).toMatchObject({ text: "1 machine has a new import in an open draft. Publishing it sends nothing to a machine.", action: { to: "/drafts/drf_3", label: "Open the draft" } });
+  });
+  test("up to date needs a position that names no step", () => {
+    expect(word(pos(0, { step: "a-later-step" as Position["step"], machine:{ desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("Up to date");
+    expect(word(pos(0, { step: "needs-plan", machine: { desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("State not shown");
+  });
+  test("an import running beside a machine nobody started says which is which, and offers the one to start", () => {
+    expect(bar(first([pos(0, { step: "import-running" }), pos(1, { step: "not-handed-over" })]))).toMatchObject({
+      stage: 1, text: "0 of 1 import is stored. 1 is still reading. 1 machine is not imported yet.",
+      action: { to: "/ingestions/new?machine=mch_1", label: "Import this machine", needs: ["warden"] },
+    });
+  });
+  test("importing needs a warden, on the cluster page and the machine page", () => {
+    const none = pos(1, { step: "not-handed-over" });
+    expect(bar(facts([upToDate(0), none])).action?.needs).toEqual(["warden"]);
+    expect(machineBar({ position: none, recovery: false }, "birch")?.action).toMatchObject({ label: "Import this machine", needs: ["warden"] });
+  });
+  test("an adopted machine pending its release keeps the link that makes the plan", () => {
+    const pending = pos(0, { step: "needs-plan", machine: { desired: "rel_1", applied: applied("rel_1", "adopt"), pendingConvergence: true } });
+    expect(machineBar({ position: pending, recovery: false }, "ash")).toMatchObject({ text: "The selected release is not applied yet.", action: { label: "Create the apply-config plan" } });
   });
 });
 
