@@ -291,6 +291,33 @@ describe("a Save names the published revision the pane showed", () => {
     expect(editorText()).toBe("ntp: typed\n");
   });
 
+  test("a stale answer that comes after the name changed says nothing about the new name", async () => {
+    submit.mockRestore();
+    let end!: (o: unknown) => void;
+    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(() => new Promise((r) => void (end = r)));
+    await mount(fragmentPane());
+    await type(nameField(), "ntp");
+    await press("Save");
+    await type(nameField(), "motd");
+    await act(async () => end({ kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } }));
+    await settled();
+    expect(editorText()).toBe("");
+    expect(view()).toBeNull();
+  });
+
+  test("the Shared choice after a refused Save does not keep the refusal for the other scope", async () => {
+    submit.mockRestore();
+    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(async () => ({ kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } }));
+    await mount(fragmentPane());
+    await type(nameField(), "ntp");
+    await press("Save");
+    expect(view()!.textContent).toContain("changed after you read it");
+    await act(async () => void box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await settled();
+    expect(view()!.textContent).not.toContain("changed after you read it");
+    expect(editorText()).toBe("ntp: library\n");
+  });
+
   test("a fill held back while a Save is out is made when the Save ends", async () => {
     submit.mockRestore();
     let end!: (o: unknown) => void;

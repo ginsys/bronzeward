@@ -32,6 +32,10 @@ func TestSharedRefusalWords(t *testing.T) {
 		// covers both (a new draft, or publish again).
 		{"a source that moved", `{"type":"urn:bronzeward:problem:stale-input","title":"BWSYNTH","status":409,"instance":"req_1","conflicts":[{"head":"frg_ntp","expected":1,"actual":2}]}`,
 			[]string{"Next: another publication changed a source of this release.", "make the change in a new draft, from the current revision (--base)", "Where the draft only uses it, publish again."}},
+		// Both kinds in one answer: one plan, so the adoption's step never hides the source's.
+		{"an adoption and a source that moved", `{"type":"urn:bronzeward:problem:stale-input","title":"BWSYNTH","status":409,"instance":"req_1","conflicts":[` +
+			`{"head":"frg_ntp","scope":"adoption","expected":3,"actual":4},{"head":"prf_base","expected":1,"actual":2}]}`,
+			[]string{"Next: the shared name moved after the draft was read (frg_ntp was at adoption 3 and is at 4) and another publication changed a source of this release:", "stage the adoption again in the draft you publish.", "make the change in a new draft, from the current revision (--base), and publish that draft."}},
 		{"a write that read an older revision", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"prf_ntp"}`,
 			[]string{"Next: read what is published now with profile show prf_ntp, make your change from the current revision it shows, then run the command again with --base <that revision ID>"}},
 		{"a write that named a revision of nothing", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp"}`,

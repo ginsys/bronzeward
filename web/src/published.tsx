@@ -3,7 +3,7 @@
 // published now. A pane names only a revision it showed: it reads the published head, draws its content and sends that
 // revision, all from one state, so it can never send one the person was not shown.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSettled } from "./list.tsx";
 
 export type Noun = "fragment" | "profile" | "assignment";
@@ -94,6 +94,20 @@ export function readingOf<T>(noun: Noun, entry: { base: number | null } | undefi
 
 /** Whether the pane reads the published head at all. */
 export const readsPublished = (entry: object | undefined, shared: boolean) => entry === undefined || shared;
+
+/** Whether the server refused the last write as stale, kept for the name or machine (and scope) it was sent under:
+ *  `key` is what the pane stands on now, so an answer that comes after the person changed it says nothing about the
+ *  new one. `sending` marks the key a write is sent under; `refuse` is the stale answer; `clear` is a done write. */
+export function useRefusal(key: string) {
+  const [refusedFor, setRefusedFor] = useState<string>();
+  const sentUnder = useRef(key);
+  return {
+    refused: refusedFor === key,
+    sending: () => void (sentUnder.current = key),
+    refuse: () => setRefusedFor(sentUnder.current),
+    clear: () => setRefusedFor(undefined),
+  };
+}
 
 /** Whether a settled write's answer is the server's refusal of a revision that is no longer current. */
 export const isStaleBase = (o: { kind: string; problem?: { readonly [member: string]: unknown } | null } | undefined) =>
