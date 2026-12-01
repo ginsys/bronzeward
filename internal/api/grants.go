@@ -3,16 +3,123 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
-// Stored grants (persistence-api.md §10.6): the grant resource and its reads. A grant's roles on a
-// request are auth.StoredRolesSQL's.
+// Stored grants (persistence-api.md §10.6): the grant resource, its writing and its reads. A grant's
+// roles on a request are auth.StoredRolesSQL's.
+
+func grantCreation() effectRoute {
+	return effectRoute{action: "grant.create", input: func() input { return &grantInput{} }, prepare: prepareGrant,
+		effect: writeGrant}
+}
+
+// grantInput is the body of POST /grants.
+type grantInput struct {
+	Subject *struct {
+		Issuer  string `json:"issuer"`
+		Subject string `json:"subject"`
+	} `json:"subject"`
+	Role         string   `json:"role"`
+	Installation *bool    `json:"installation"`
+	Clusters     []string `json:"clusters"`
+	Reason       string   `json:"reason"`
+	principal    string   // the subject's, resolved by prepareGrant
+}
+
+// check refuses what the body alone shows to be wrong: each 422 validation-failed (§10.6
+// "Routes"), save the reason, which is refused as an approval revocation's is.
+func (in *grantInput) check(a *API) error {
+	invalid := func(detail string) error {
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail)
+	}
+	switch {
+	case in.Subject == nil || in.Subject.Subject == "":
+		return invalid("subject must name an issuer and a subject")
+	case in.Subject.Issuer != a.issuer:
+		return invalid("subject.issuer is not the configured issuer")
+	case !slices.Contains(anyRole, auth.Role(in.Role)):
+		return invalid("role must be viewer, author, publisher, warden or admin")
+	case in.Installation != nil && !*in.Installation:
+		return invalid("installation, when given, must be true")
+	case (in.Installation == nil) == (in.Clusters == nil):
+		return invalid("exactly one of installation and clusters is required")
+	case in.Clusters != nil && in.Role == string(auth.Admin):
+		return invalid("admin takes installation only")
+	case in.Clusters != nil:
+		// Until every route checks its cluster, a scoped grant would show a role nobody can use.
+		return invalid("a grant of clusters is not accepted yet")
+	}
+	return (&reasonInput{Reason: in.Reason}).check(a)
+}
+
+// subjectRevoked is the refusal of a grant to a subject that is revoked or listed in
+// deniedSubjects.
+func subjectRevoked() *refusal {
+	return refuse(http.StatusConflict, "conflict", "the subject is revoked or listed in deniedSubjects").
+		with("rule", "subject-revoked")
+}
+
+// prepareGrant gives the subject its principal row, in its own short transaction, so that a person
+// can be granted a role before their first sign-in; a listed subject gets none (§10.6).
+func prepareGrant(ctx context.Context, a *API, q *request) error {
+	in := q.input.(*grantInput)
+	idn, err := auth.EnsureHuman(ctx, a.db, a.denied, in.Subject.Issuer, in.Subject.Subject)
+	switch {
+	case errors.Is(err, auth.ErrIdentityRevoked):
+		return subjectRevoked()
+	case err != nil:
+		return fmt.Errorf("%w: %w", errUnavailable, err)
+	}
+	in.principal = idn
+	return nil
+}
+
+// writeGrant is T5h: the actor's and the subject's principals FOR SHARE in id order (one lock where
+// they are one), neither revoked, and the actor still admin on grants read after those locks.
+func writeGrant(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+	in := q.input.(*grantInput)
+	ids := []string{in.principal, q.principal.ID}
+	slices.Sort(ids)
+	revoked := map[string]bool{}
+	for _, p := range slices.Compact(ids) {
+		var r bool
+		if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, p).Scan(&r); err != nil {
+			return result{}, err
+		}
+		revoked[p] = r
+	}
+	if revoked[q.principal.ID] {
+		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
+	}
+	if err := reread(ctx, tx, q); err != nil {
+		return result{}, err
+	}
+	if revoked[in.principal] {
+		return result{}, subjectRevoked()
+	}
+	role := string(q.role)
+	b := &grantBody{ID: id.New(id.Grant), Principal: in.principal, Role: in.Role, Installation: true, Reason: in.Reason,
+		GrantedBy: q.principal.ID, GrantedRole: &role, Epoch: q.epoch, Act: q.actID, State: "active"}
+	// §5 rule 4: the grant's time follows every lock wait, the act-order lock's included.
+	write := func(ctx context.Context, tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO role_grant (id, subject, role, installation, reason, granted_by, granted_role,
+				epoch, act, at) VALUES ($1, $2, $3, true, $4, $5, $6, $7, $8, clock_timestamp()) RETURNING at`,
+			b.ID, b.Principal, b.Role, b.Reason, b.GrantedBy, role, b.Epoch, b.Act).Scan(&b.At)
+		b.At = b.At.UTC()
+		return err
+	}
+	return result{status: http.StatusCreated, location: prefix + "/grants/" + b.ID, body: b, subjects: []string{b.ID, b.Principal},
+		atActOrder: write}, nil
+}
 
 // grantBody is a grant as it is written and read. Clusters is null for an installation-wide grant,
 // GrantedRole for a grant of the server's tool, and End for a grant with no recorded end.

@@ -209,6 +209,7 @@ func routes() []*route {
 		operationResolution().on(human(m(post, "/operations/{id}/resolutions", admin))),
 		identityRevocations(),
 		tokenRenewals(),
+		grantCreation().on(human(m(post, "/grants", admin))),
 	)
 	return rs
 }

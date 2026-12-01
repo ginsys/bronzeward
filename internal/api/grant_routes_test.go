@@ -1,9 +1,11 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,171 @@ import (
 )
 
 // The grant routes (persistence-api.md §10.6 "Routes").
+
+// grantCall is POST /grants by tok under key.
+func grantCall(tok, key, body string) call {
+	return call{method: "POST", path: prefix + "/grants", token: tok, key: key, body: body}
+}
+
+// grantFor is a grant's body naming the configured issuer's subject sub; rest is the members after
+// the subject.
+func (e *env) grantFor(sub, rest string) string {
+	return `{"subject":{"issuer":"` + e.iss.URL + `","subject":"` + sub + `"},` + rest + `}`
+}
+
+// §10.6 "Routes" and T5h: an admin writes a grant to a person who never signed in, the person holds
+// the role at the next request, a repeat answers the stored grant, and each grant is its own.
+func TestGrantWriting(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	admin := e.human("h-recovery")
+	subjectRows := func(sub string) int {
+		return count(t, e.db, `SELECT count(*) FROM principal WHERE iss = $1 AND sub = $2`, e.iss.URL, sub)
+	}
+	if subjectRows("h-publisher") != 0 {
+		t.Fatal("the subject already has a row")
+	}
+	body := e.grantFor("h-publisher", `"role":"warden","installation":true,"reason":"stands in for a colleague"`)
+	rec := e.do(e.api, grantCall(admin, "k-grant-write-012345", body))
+	g := decode[grantSeen](t, rec, http.StatusCreated)
+	subject, by := e.principalOf("h-publisher"), e.principalOf("h-recovery")
+	if g.Principal != subject || g.Role != "warden" || !g.Installation || g.Clusters != nil ||
+		g.Reason != "stands in for a colleague" || g.GrantedBy != by || g.GrantedRole == nil || *g.GrantedRole != "admin" ||
+		g.Epoch != epoch(t, e.db) || g.At.IsZero() || g.State != "active" || g.End != nil ||
+		rec.Header().Get("Location") != prefix+"/grants/"+g.ID {
+		t.Fatalf("answered %+v, Location %q", g, rec.Header().Get("Location"))
+	}
+	if n := count(t, e.db, `SELECT count(*) FROM role_grant r JOIN act a ON a.id = r.act WHERE r.id = $1 AND r.subject = $2
+			AND r.granted_by = $3 AND r.granted_role = 'admin' AND a.id = $4 AND a.action = 'grant.create' AND a.role = 'admin'
+			AND a.via = 'api' AND a.principal = $3 AND a.subjects = $5`, g.ID, subject, by, g.Act, []string{g.ID, subject}); n != 1 {
+		t.Fatal("no grant with its act")
+	}
+	if got := decode[grantSeen](t, e.get(e.api, admin, "/grants/"+g.ID), http.StatusOK); got.State != "active" || !got.At.Equal(g.At) {
+		t.Fatalf("read back %+v", got)
+	}
+	if b, raw := e.identity(e.human("h-publisher")); !slices.Contains(b.Roles, auth.Warden) {
+		t.Fatalf("the subject's roles: %s", raw)
+	}
+
+	replay := e.do(e.api, grantCall(admin, "k-grant-write-012345", body))
+	if r := decode[grantSeen](t, replay, http.StatusCreated); r.ID != g.ID || replay.Header().Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("replay %+v", r)
+	}
+	// Two grants may hold the same subject, role and scope.
+	if again := decode[grantSeen](t, e.do(e.api, grantCall(admin, "k-grant-twice-012345", body)), http.StatusCreated); again.ID == g.ID {
+		t.Fatal("the second grant is the first")
+	}
+	// An admin may grant to themself: their one principal row is the actor's and the subject's.
+	self := decode[grantSeen](t, e.do(e.api, grantCall(admin, "k-grant-self-0123456",
+		e.grantFor("h-recovery", `"role":"admin","installation":true,"reason":"keeps it without the group"`))), http.StatusCreated)
+	if self.Principal != by || self.GrantedBy != by {
+		t.Fatalf("self grant %+v", self)
+	}
+	stale := grantCall(admin, "k-grant-stale-012345", body)
+	stale.expected = id.New(id.Epoch)
+	wantProblem(t, e.do(e.api, stale), http.StatusPreconditionFailed, "epoch-mismatch")
+}
+
+// §10.6 "Routes": what a grant's body and caller may not be. Nothing is written by any of them.
+func TestGrantWritingRefusals(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	admin := e.human("h-recovery")
+	cl := `"cl_aaaaaaaaaaaaaaaaaaaaaaaaaa"`
+	ok := `"role":"viewer","installation":true,"reason":"reads"`
+	good := e.grantFor("h-viewer", ok)
+	n := 0
+	send := func(token, body string) *httptest.ResponseRecorder {
+		n++
+		return e.do(e.api, grantCall(token, fmt.Sprintf("k-grant-refused-%04d", n), body))
+	}
+	for name, body := range map[string]string{
+		"another issuer":         `{"subject":{"issuer":"https://elsewhere.invalid","subject":"h-viewer"},` + ok + `}`,
+		"no subject":             `{` + ok + `}`,
+		"an empty subject":       e.grantFor("", ok),
+		"an unknown role":        e.grantFor("h-viewer", `"role":"owner","installation":true,"reason":"r"`),
+		"no role":                e.grantFor("h-viewer", `"installation":true,"reason":"r"`),
+		"no scope":               e.grantFor("h-viewer", `"role":"viewer","reason":"r"`),
+		"installation false":     e.grantFor("h-viewer", `"role":"viewer","installation":false,"reason":"r"`),
+		"both scopes":            e.grantFor("h-viewer", `"role":"viewer","installation":true,"clusters":[`+cl+`],"reason":"r"`),
+		"clusters, not yet":      e.grantFor("h-viewer", `"role":"viewer","clusters":[`+cl+`],"reason":"r"`),
+		"no cluster in clusters": e.grantFor("h-viewer", `"role":"viewer","clusters":[],"reason":"r"`),
+		"admin of clusters":      e.grantFor("h-viewer", `"role":"admin","clusters":[`+cl+`],"reason":"r"`),
+	} {
+		if rec := send(admin, body); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		} else {
+			wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
+		}
+	}
+	for _, body := range []string{
+		e.grantFor("h-viewer", `"role":"viewer","installation":true,"reason":"  "`),
+		e.grantFor("h-viewer", `"role":"viewer","installation":true,"reason":"`+strings.Repeat("r", 1025)+`"`),
+		e.grantFor("h-viewer", ok+`,"expiresAt":"2027-01-01T00:00:00Z"`),
+		`{"subject":"h-viewer",` + ok + `}`,
+	} {
+		wantProblem(t, send(admin, body), http.StatusBadRequest, "invalid-request")
+	}
+	for _, who := range []string{"h-viewer", "h-publisher", "h-approver"} {
+		wantProblem(t, send(e.human(who), good), http.StatusForbidden, "forbidden")
+	}
+	if doc := wantProblem(t, send(e.robot, good), http.StatusForbidden, "forbidden"); doc["humanOnly"] != true {
+		t.Errorf("a service: %v", doc)
+	}
+	wantProblem(t, e.do(e.api, grantCall(admin, "", good)), http.StatusPreconditionRequired, "idempotency-key-required")
+
+	// A subject that is revoked, or listed, is refused; a listed one gets no principal row.
+	mustExec(t, e.db, `UPDATE principal SET revoked = true WHERE id = $1`, e.principalOf("h-importer"))
+	cfg := e.cfg
+	cfg.DeniedSubjects = []config.DeniedSubject{{Iss: e.iss.URL, Sub: "h-author"}}
+	denied := newAPI(e.db, auth.NewVerifier(cfg, e.db, auth.Discover(cfg.OIDC)), cfg, deps{}, options{logf: e.logf})
+	for _, c := range []struct {
+		api *API
+		sub string
+	}{{e.api, "h-importer"}, {denied, "h-author"}} {
+		rec := e.do(c.api, grantCall(admin, "k-grant-denied-"+c.sub, e.grantFor(c.sub, ok)))
+		if doc := wantProblem(t, rec, http.StatusConflict, "conflict"); doc["rule"] != "subject-revoked" {
+			t.Errorf("%s: %v", c.sub, doc)
+		}
+	}
+	if count(t, e.db, `SELECT count(*) FROM principal WHERE sub = 'h-author'`) != 0 {
+		t.Error("a listed subject got a principal row")
+	}
+	if grants, acts := count(t, e.db, `SELECT count(*) FROM role_grant`), count(t, e.db,
+		`SELECT count(*) FROM act WHERE action = 'grant.create'`); grants != 0 || acts != 0 {
+		t.Fatalf("refused requests wrote %d grants and %d acts", grants, acts)
+	}
+}
+
+// T5h: the subject's principal is checked under its lock, so a revocation of the subject committed
+// while the grant waits refuses it.
+func TestGrantWritingSubjectRevokedMeanwhile(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	admin, subject := e.human("h-recovery"), ""
+	subject = e.principalOf("h-viewer")
+	tx, err := e.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExec(t, tx, `UPDATE principal SET revoked = true WHERE id = $1`, subject)
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		answered <- e.do(e.api, grantCall(admin, "k-grant-meanwhile-01",
+			e.grantFor("h-viewer", `"role":"author","installation":true,"reason":"r"`)))
+	}()
+	waitForLockWaits(t, e.db, 1)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if doc := wantProblem(t, <-answered, http.StatusConflict, "conflict"); doc["rule"] != "subject-revoked" {
+		t.Fatalf("%v", doc)
+	}
+	if n := count(t, e.db, `SELECT count(*) FROM role_grant`); n != 0 {
+		t.Fatalf("%d grants", n)
+	}
+}
 
 // grantSeen is a grant as a client reads it.
 type grantSeen struct {
