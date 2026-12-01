@@ -61,10 +61,14 @@ func TestScopedRolesBodyRoutes(t *testing.T) {
 		}
 		end()
 		// The same request again, key included: a route that committed answers its stored record to a
-		// replay, so only a check before the idempotency lookup refuses it.
+		// replay, so only a check before the idempotency lookup refuses it. The caller keeps the role
+		// on B, so the first admission (a role on some cluster) passes and only the check on A's
+		// cluster can refuse.
+		keep := s.grant("h-viewer", roleOf(c.role), s.b)
 		if rec := s.do(s.api, *c.onA); roleRefusal(t, rec) == nil {
 			t.Errorf("%s naming A after the role ended: %d; want the role refusal", c.name, rec.Code)
 		}
+		s.endGrant(keep)
 	}
 	// The same person on B only is refused for the body that names A.
 	end := own("author", s.b)
