@@ -217,10 +217,13 @@ What `up` makes, from [`fixtures/versions.env`](../../fixtures/versions.env):
 
 The OIDC issuer is not published. Tokens are minted offline from its key with the image's `oidc`
 binary, as the walkthrough shows. Its synthetic humans are `h-author`, `h-publisher` and
-`h-viewer`, each holding the role it names, `h-importer` and `h-approver`, both `warden`,
-`h-recovery`, `admin`, and `h-all`, granted `author`, `publisher` and `warden`. There are two
-wardens so that what `h-importer` imports never marks `h-approver`'s approval of it as a
-self-approval. A minted token lives five minutes.
+`h-viewer`, each holding the role it names, `h-importer`, `h-approver` and `h-warden`, all
+`warden`, `h-recovery` and `h-admin`, both `admin`, and `h-all`, granted `author`, `publisher` and
+`warden`. `h-warden` holds what `h-approver` holds, and `h-admin` what `h-recovery` holds.
+`h-importer` and `h-approver` are separate so that what `h-importer` imports never marks
+`h-approver`'s approval of it as a self-approval. The
+[test identity provider](../../fixtures/README.md#test-identity-provider) has the same users and
+also `h-none`, which holds no role. A minted token lives five minutes.
 
 `fixtures/bin/down` removes everything, including `fixtures/.state/`. Copy out what you want to
 keep first.
