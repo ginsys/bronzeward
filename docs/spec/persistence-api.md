@@ -256,7 +256,7 @@ statement.
 | Approval | immutable | plan (its identifier: the plan is immutable, §4.1), epoch, self-approval mark, and either the approver, role and act of a person's approval or the rule and its author of an approval by rule | execution and recovery; §10.3.3; §10.5 |
 | Approval revocation, identity revocation, plan cancellation | immutable | what it names, who, role, when, epoch, reason | §10.4; execution and recovery |
 | Approval rule | immutable | cluster, operation, approved revisions, every worker or named machines, expiry, reason, author, role, epoch, time, writing act; plan creation approves a plan that fits it | §10.3.3 |
-| Approval rule end | immutable, at most one per rule | cause (`revocation`, `author-role-lost`, or `author-grant-revoked` with the ended grant, which no route writes yet), time, epoch; for a revocation who, role, reason and act | §10.3.3, §10.6 |
+| Approval rule end | immutable, at most one per rule | cause (`revocation`, `author-role-lost`, or `author-grant-revoked` with the revoked grant), time, epoch; for a revocation who, role, reason and act | §10.3.3, §10.6 |
 | Operation | mutable projection, fenced | kind, state, owner, owner generation, owner epoch, lease; for `publish` and `ingest`, the last event number | §8; execution and recovery for `apply-config` and `adopt` |
 | TimelineEvent | immutable | append-only entries of a machine scope (plans, operations and machine-scope facts) with the machine revision, or of a `publish` or `ingest` operation with its event number (§5, T7) | execution and recovery §4.1 |
 | Attempt, Response, Accounting decision | immutable | an attempt with its owner token, route and deadlines; its response class and redacted text; an accounting's basis, decider and role | execution and recovery §3, §5 |
@@ -265,7 +265,7 @@ statement.
 | Scope state mark, scope release, freeze, unfreeze | immutable | per machine, with epoch, identity and role | execution and recovery §6, §7 |
 | Principal | mutable | human (`iss`, `sub`) or service identity (its name and responsible human); creation time; revoked flag | §10 |
 | AutomationToken | mutable | token id, SHA-256 of the secret, roles, owner, expiry, epoch, revoked time | §10.2 |
-| RoleGrant, RoleGrantEnd (no route writes them yet) | immutable | a human's stored role and its scope; at most one end per grant | §10.6 |
+| RoleGrant, RoleGrantEnd | immutable | a human's stored role and its scope; at most one end per grant | §10.6 |
 | Act | immutable | every mutating act: principal, role, action, subject, epoch, time | §10.5 |
 | IdempotencyRecord | immutable | key, fingerprint, stored response | §7 |
 | InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups | §12 |
@@ -2929,7 +2929,7 @@ that locks the plan state and commits (a refused request writes nothing);
 execution and recovery's comparison 1 refuses such a plan either way. The
 stored reason of a `revoked` plan is `approval-revoked`, `identity-revoked`,
 `rule-revoked`, `rule-expired`, `author-role-lost` or `author-grant-revoked`
-(§10.6; nothing writes it yet); no read answers it.
+(§10.6); no read answers it.
 An `approved` plan whose approval is from an earlier epoch stays `approved`
 but cannot commit until a `warden` approves it again in the current epoch
 (execution and recovery §2; T5a). After `committed`, the operation carries the
@@ -4975,6 +4975,7 @@ transaction that locks the plan's state and commits, as an identity revocation i
 | Revocation by a `warden` | `revoked` | `rule-revoked` | not reached |
 | Its expiry | `expired` | `rule-expired` | not reached |
 | The server sees that the author no longer holds `warden` | `revoked` | `author-role-lost` | not reached |
+| An `admin` revokes a stored `warden` or `admin` grant of the author that covers the rule's cluster (§10.6) | `revoked` | `author-grant-revoked` | not reached |
 | The author's identity revocation | `revoked` | `identity-revoked` | every later attempt is refused, as for a person's approval (execution and recovery §3.3) |
 | The author listed in `deniedSubjects`, with no revocation recorded | `revoked` | `identity-revoked` | not reached until the revocation is recorded |
 | Recovery-mode entry | `earlier-epoch` | none: an approval of an earlier epoch authorizes nothing, and a `warden` may approve the plan again (§8.1) | no attempt, as for a person's approval |
@@ -4982,8 +4983,8 @@ transaction that locks the plan's state and commits, as an identity revocation i
 A rule written in an earlier epoch approves nothing until a `warden` writes it
 again, as a new rule.
 
-Decided and not built: with stored grants, revoking its author's `warden` or
-`admin` grant also ends a rule on a cluster the grant covered (§10.6).
+A grant's revocation records that end in its own transaction (T5i), whether or
+not a group mapping or another grant still gives its author `warden` (§10.6).
 
 **A lost role** (owner decision, 29 November 2026, 15:46 CET). The roles a
 human's identity provider gives are known only from the token a request presents
@@ -5125,7 +5126,9 @@ ladder, required; a route added since says that it did not exist.
 | `warden` | `approver`; the first three human only | `POST /plans/{id}/approvals`, `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `POST /machines/{id}/unfreezes` | 4 |
 | `warden`, human only | the route did not exist (API revision 26, §3.2.1) | `POST /import-base-revisions/{id}/hides` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
-| **All** | | | **93** |
+| `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
+| `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
+| **All** | | | **97** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5203,7 +5206,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 93 operations, from a table of floors written in the test and not
+1. For all 97 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -5350,26 +5353,23 @@ including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
 **Built so far** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
-its first code change): the records and their schema, the rule end's cause
-`author-grant-revoked` among the stored ends and plan reasons; a request's roles
+its first two code changes): the records and their schema; a request's roles
 from both sources, installation-wide; the lost role reading them, judged on the
 installation-wide `warden` only (per the rule's cluster comes with the cluster
-checks); and the actor's second reading in approval, approval revocation, a
-plan's cancellation, writing and revoking a rule, and hiding a stored copy. A
-grant of clusters gives nothing yet.
+checks); the grant routes (API revision 27) with T5h and T5i, the rule ends of
+a revoked grant, the first-`admin` subcommand and both in recovery mode; and the
+actor's second reading in the transactions named below under "One lock covers
+a principal's grants" and "Holding the lock does not by itself make a
+transaction read again". `POST /grants` refuses a grant of clusters `422
+validation-failed`, since no route checks a cluster yet, and one that is stored
+gives nothing.
 
-**The rest is not built:** no route, page, command or configuration writes a
-grant. §3.1.1, §9.2, §12.2 and §15 items 11 and 12 describe what the server does
-today, and each change that builds a part of this section changes, in the same
-change, what they say about that part (choice §17.68). §12.2's statement that
-the command-line tool
-handles automation tokens only gives way to the grant subcommand below, and its
-"nothing is then recorded in the restored epoch" speaks only of the process
-under the recovery-start flag (below). Item 11 then counts stored grants among what
-carries the epoch, and item 12's "no route … grants roles" gives way to the
-grant routes, which grant roles to humans only, so that no automation
-principal holds `warden` or `admin`. Everything below is *derived*, except
-where it names a decision (choice §17.58).
+**The rest is not built:** the cluster checks, scoped grants and the mapping's
+scope, and the commands and page for grants. §3.1.1, §9.2, §12.2 and §15 items
+11 and 12 describe what the server does today, and each change that builds a
+part of this section changes, in the same change, what they say about that part
+(choice §17.68). Everything below is *derived*, except where it names a
+decision (choice §17.58).
 
 **Records.** Both are immutable (§3).
 
@@ -5389,7 +5389,7 @@ subject only listed in `deniedSubjects`, with no identity revocation recorded
 yet (§10.4), has grants with no end: if they could not be revoked, removing the
 listing would bring them back.
 
-**Routes.** They join §9.2's table when they are built.
+**Routes.** They are in §9.2's table too.
 
 | Route | Result | Roles |
 | --- | --- | --- |
@@ -5410,6 +5410,19 @@ reads `revoked` or `earlier-epoch` is `409 conflict`. A person who holds no role
 issuer and subject from `GET /identity` and gives them to an `admin`. `subject`
 is an object so that a later way of signing in can name a person in another
 form.
+
+**The grant resource** (choices of the change that built the routes, not the
+owner's, and reversible). A grant answers `id`; `principal`, its subject's;
+`role`; `installation`; `clusters`, `null` for an installation-wide grant;
+`reason`; `grantedBy`; `grantedRole`, `null` for the subcommand's; `epoch`;
+`at`; `act`; `state`; and `end`, `null` or the revocation's `revokedBy`,
+`role`, `reason`, `act`, `epoch` and `at`. A revocation answers `grant` and
+those six. The list's `principal` filter is an `idn` identifier, and a filter
+that names no value of its kind is `400 invalid-request`. In a body,
+`installation` is `true` where it is given; a role that is none of the five is
+`422 validation-failed`; and a `reason` that is blank or longer than 1,024 bytes
+is `400 invalid-request`, as an approval revocation's. While a grant of clusters
+is refused, no cluster is looked up.
 
 **Reading grants** (the lead's decision under the lead's mandate, 30 November
 2026, not the owner's, and the owner may reverse it) needs `viewer`
@@ -5495,15 +5508,17 @@ principal rows in id order, so the second waits on the first of them before it
 holds either; after the first commits, the second reads its own grant ended and,
 with no mapped `admin`, is refused `403 forbidden`.
 
-**Holding the lock does not by itself make a transaction read again.** Today
-these hold their actor's principal and judge the roles the request read before
-the transaction: freeze and unfreeze, plan creation, identity revocation,
-recovery entry and exit, a recovery scope's mark, release and accounting, an
-attempt's accounting, an operation's takeover and resolution (all `FOR SHARE`;
-identity revocation holds it `FOR UPDATE` where the actor revokes themself), and
-the lost role (`FOR NO KEY UPDATE`, §10.3.3). Such an act, and one of a route
-that takes no such lock, can therefore commit after a grant was removed while
-the request ran, as after any change of role. Neither case is tested.
+**Holding the lock does not by itself make a transaction read again.** So these
+read their actor's grants again too: identity revocation, recovery entry and
+exit, a recovery scope's mark, release and accounting, an attempt's accounting,
+an operation's takeover and resolution, and freeze and unfreeze (all `FOR
+SHARE`; identity revocation holds it `FOR UPDATE` where the actor revokes
+themself). Recovery entry reads them before it writes the new epoch, in which a
+restored grant gives nothing. Plan creation (`FOR SHARE`) and the lost role
+(`FOR NO KEY UPDATE`, §10.3.3) hold the principal and judge the roles the
+request read before the transaction. Such an act, and one of a route that takes
+no such lock, can therefore commit after a grant was removed while the request
+ran, as after any change of role. Neither case is tested.
 
 **A revoked grant ends the subject's rules** (the lead's decision under the
 lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may
@@ -5518,8 +5533,9 @@ server sees their author without the role, they expire or somebody revokes
 them; a removed person may send no further request. The end at such a request
 (owner decision, 29 November 2026) stays for a role lost another way. *Derived:*
 the end's `cause` is `author-grant-revoked`; the rule resource's `end` names
-the grant, and its `revokedBy`, `role`, `reason` and `act` are `null`, since the
-grant's end holds them. It acts as any recorded end (§10.3.3): an uncommitted
+the grant, in a member `grant` (the build's choice of name, `null` for every
+other cause), and its `revokedBy`, `role`, `reason` and `act` are `null`, since
+the grant's end holds them. It acts as any recorded end (§10.3.3): an uncommitted
 plan the rule approved reads `revoked` with the reason `author-grant-revoked`,
 and a committed operation is not reached.
 
@@ -5540,8 +5556,10 @@ time):
   no API route does what it does.
 - **The rest of this paragraph is *derived*.** The subcommand grants `admin`,
   installation-wide, and no other role, and revokes nothing: a grant is revoked
-  through the API. Its name belongs to the build. It takes the person's OIDC
-  subject under the configured issuer, a reason and the operator. It creates
+  through the API. It takes the person's OIDC subject under the configured
+  issuer, a reason and the operator. Its name and flags are the build's choice:
+  `bronzeward grant-admin -config <file> -subject <subject> -reason <text>
+  -operator <subject>`, which prints the grant's identifier. It creates
   the principal rows of the subject and the operator where they have none and
   checks them as the token tool does (§10, §10.2): a subject or an operator
   that is revoked or listed in `deniedSubjects` is refused. Its transaction
@@ -5617,7 +5635,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 93 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 97 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -5636,9 +5654,9 @@ floor does not change; it is checked on the cluster named here.
 | each row listed | `GET /clusters`, `GET /machines`, `GET /drafts`, `GET /assignments`, `GET /ingestions`, `GET /releases`, `GET /plans`, `GET /operations`, `GET /approval-rules` | 9 |
 | the fragment or profile; a library one has none | `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/revisions`, `GET /fragment-revisions/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/revisions`, `GET /profile-revisions/{id}`, `GET /profiles/{id}/adoptions` | 10 |
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
-| none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries` | 8 |
-| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
-| **All** | | **93** |
+| none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}` | 10 |
+| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations` | 11 |
+| **All** | | **97** |
 
 Two operations specified and not built join this table when they are built: the
 thinning route (§3.2.2) reads its cluster from the draft, and the equivalence
@@ -5850,9 +5868,10 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   attempt transaction, and until entry has committed serves the liveness probe
   and `POST /recovery/entries` only. Every other request, reads, the other
   recovery routes and observation included, is refused with
-  `409 recovery-mode-active`. Nothing is then recorded in the restored epoch
-  that entry is about to fence, and nothing is disclosed to a credential that
-  the restored database still accepts: an automation token revoked after the
+  `409 recovery-mode-active`. The process then records nothing in the restored
+  epoch that entry is about to fence (the server's subcommands, §10.2 and
+  §10.6, write to the database themselves), and nothing is disclosed to a
+  credential that the restored database still accepts: an automation token revoked after the
   backup is valid in the restored epoch until entry mints the new one (§12.3).
   After entry, still under the flag and with the epoch its entry minted as its
   own (§5.1), it serves what execution and recovery's recovery start serves (observation, the recovery routes and the
@@ -5867,8 +5886,9 @@ startup", and design §13.7 item 5 and §14.6 give entering it to
   `POST /recovery/entries`, whose body names each restored backup family with
   the backup's identity and age (§9.3). Only a process started with the flag
   serves it, and at most one entry commits per start (step 1 below). No
-  server-side command enters recovery mode on its own; the command-line tool
-  of §10.2 handles automation tokens only.
+  server-side command enters recovery mode on its own: the tool of §10.2
+  handles automation tokens only, and `bronzeward grant-admin` (§10.6) writes
+  an `admin` grant, with which that person may make the entry.
 - Once entry has committed, recovery mode and the scope gates are database
   facts that every commitment and attempt compares, so the service may be
   restarted without the flag.
@@ -5905,8 +5925,8 @@ While recovery mode is in effect, what the API accepts depends on the act and
 the scope **(choice §17.13)**:
 
 - **Always accepted**, by the roles design §13.7 gives them: acts that only
-  remove authority (approval and identity revocation, plan cancellation,
-  freeze) and acts that record recovery (accounting decisions, takeover
+  remove authority (approval, grant and identity revocation, plan
+  cancellation, freeze) and acts that record recovery (accounting decisions, takeover
   requests, scope marks, scope release, resolutions, leaving recovery mode).
 - **Accepted installation-wide**: inventory (a machine's Talos endpoint
   change included, §3.3), drafts, ingestion and
@@ -5917,7 +5937,8 @@ the scope **(choice §17.13)**:
   restore may have erased an earlier inventory of it), and follows execution
   and recovery §7.4 from there. Clearing a scope `blocked` on a lost key
   version needs a new publication, followed by re-approval (design §7.7 duty
-  4).
+  4). Writing a grant (§10.6) is accepted too: it changes nothing on a machine,
+  and scopes are accounted for by people who hold roles.
 - **Refused with `409 recovery-mode-active` on a scope still pre-restore
   unaccounted**: plan creation, approval, adoption plans and unfreezing.
 - **Refused on every scope not released in the current epoch**: the
@@ -5957,7 +5978,7 @@ For a database restored to a backup taken at time *T*:
 | Principals created after *T* | absent | `GET /principals` answers their identifiers `unknown` (§9.2); a human's row is created again, under a new identifier, by its next admitted mutating request, or, for a human `deniedSubjects` refuses, by its identity revocation, recorded or re-recorded (§10, §10.4) |
 | Identity revocations after *T* | absent | re-recorded by `admin`; the subject, human or service identity, is already refused by `deniedSubjects`, and the tool reissues no token to a listed service identity (§10.2, §10.4). A service identity also created after *T* has no row to re-record a revocation on: the list keeps it refused, and the tool creates no identity under its listed name, so it is not admitted again under that name (§10.4) |
 | Automation tokens | earlier epoch | refused; reissued with the tool **(choice §17.27)** |
-| Stored grants (no route writes one yet) | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
+| Stored grants | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
 | Tokens revoked after *T* | valid again in the rows | refused anyway: earlier epoch |
 | `DependencyStatus` | as at *T* | a dependency recorded `retained` and now answering 404 alerts at once as a regression (§6.3) |
 | `DependencyAlert` after *T* | absent | their log lines remain ([dependency monitor §9](dependency-monitor.md#9-restored-state)) |
@@ -6278,12 +6299,14 @@ create none.
 10. **No request body, secret value or ciphertext in an idempotency record, an
     act or a problem document.**
 11. **Everything that authorizes carries the current epoch** (approvals, scope
-    releases, fences, claims, automation tokens), compared by equality, and
+    releases, fences, claims, automation tokens, stored grants), compared by
+    equality, and
     every issuance of a fence or claim, the first included, also requires the
     issuing process's own epoch to be current (§5.1).
-12. **No automation principal holds `warden` or `admin`**, and no
-    route issues tokens or grants roles, except that a route lets an
-    automation renew its own token with the same rights (§10.3.1, built).
+12. **No automation principal holds `warden` or `admin`**. No route issues
+    tokens, except that a route lets an automation renew its own token with the
+    same rights (§10.3.1, built), and the one route that gives a role grants it
+    to a human (§10.6).
 13. **The server runs only on the schema it was built for.**
 14. **One approval per plan and epoch, and at most one operation per plan**,
     the operation created by the dispatch commitment.
@@ -7867,7 +7890,7 @@ design and evidence do not settle the question. Each is marked in place as
 
 68. **A change that builds a part of stored grants updates what the contract
     says about that part, and the commands and page for grants are named
-    here** (§10.6; decided, not built; the lead's decision, 30 November 2026,
+    here** (§10.6; built in part; the lead's decision, 30 November 2026,
     reversible by the owner, as are §17.69 to §17.72 except where they name the
     owner). Alternative: one change updates everything at the end, which leaves
     the contract wrong in between.

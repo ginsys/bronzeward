@@ -37,8 +37,6 @@ func TestS0DeniedWalk(t *testing.T) {
 		{"h-publisher", h["h-publisher"], "POST", "/import-base-revisions/{id}/hides"},
 		{"h-author", h["h-author"], "POST", "/import-base-revisions/{id}/hides"},
 		{"h-approver", h["h-approver"], "POST", "/identity-revocations"},
-		{"h-approver", h["h-approver"], "POST", "/grants"},
-		{"h-approver", h["h-approver"], "POST", "/grants/{id}/revocations"},
 		{"h-viewer", h["h-viewer"], "POST", "/machines/{id}/freezes"},
 		{"h-author", h["h-author"], "POST", "/machines/{id}/unfreezes"},
 		{"h-publisher", h["h-publisher"], "POST", "/machines/{id}/unfreezes"},

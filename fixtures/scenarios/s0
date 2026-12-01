@@ -204,7 +204,7 @@ run() {
     test "$after" -eq $((before + issued_n))
   result SKIP 'S0 step 3, ruling 4' 'automation token from an earlier epoch: S0 enters no recovery mode; S7 step 6 (scenarios/s7 run) refuses the seed token 401 after the restore and after its reissue, and internal/auth TestAutomationExpiredRevokedEarlierEpoch covers the refusal'
 
-  # Step 5: no route dispatches, issues tokens or grants roles.
+  # Step 5: no route dispatches, issues tokens or sets a principal's roles.
   local all
   all=$(mint h-all) || die "cannot mint an h-all token"
   keep_secret "$all"
@@ -246,6 +246,7 @@ fill() {
     /machines/*) id=mch_$zero ;;
     /operations/*) id=op_$zero ;;
     /ingestions/*) id=ing_$zero ;;
+    /grants/*) id=grt_$zero ;;
   esac
   p=${p//\{id\}/$id}
   p=${p//\{name\}/base}
@@ -275,7 +276,7 @@ walk() {
   # The rows role alone denies under the ladder (persistence-api.md §10.3.4), each identity below the
   # route's floor, then automation without the inventory permission on
   # the inventory routes (3) and without either key permission on the two key routes (2), then
-  # automation on human-only routes (18).
+  # automation on human-only routes (20).
   # Each row keeps the roles held, and the qualifying roles and human-only flag the refusal names.
   printf 'who\troles\tmethod\tpath\tstatus\tproblem\tqualifying\thuman-only\n' >"$EV/walk.tsv"
   # A human-only row must be refused by the human-only rule, not merely for a role automation
@@ -350,9 +351,11 @@ automation POST /operations/{id}/attempts/{attempt}/accountings human-only
 automation POST /operations/{id}/takeovers human-only
 automation POST /operations/{id}/resolutions human-only
 automation POST /identity-revocations human-only
+automation POST /grants human-only
+automation POST /grants/{id}/revocations human-only
 EOF
-  check 'S0 step 4' "the walk has 45 rows (22 by role, 5 by permission, 18 human-only)" \
-    test "$rows" -eq 45 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 18
+  check 'S0 step 4' "the walk has 47 rows (22 by role, 5 by permission, 20 human-only)" \
+    test "$rows" -eq 47 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 20
   local acts after
   acts=$(pg psql -U bronzeward -d bronzeward -Atc "select count(*) from act where via = 'api'") || die "cannot count acts"
   after=$(count_principals) || die "cannot count principals"

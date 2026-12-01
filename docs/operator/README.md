@@ -192,6 +192,26 @@ read of whether a cluster's key is stored. Give `key-replacement` to a rotation 
 job that onboards clusters. What stays with a person is listed in
 [the client words](clients/terms.md).
 
+**Stored grants.** Besides the group mapping, an `admin` gives a person a role that Bronzeward
+stores and takes it back, through the API only: `POST /api/v1/grants`,
+`POST /api/v1/grants/{id}/revocations` and `GET /api/v1/grants`
+([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants-decided-not-built)). A
+grant covers the whole installation; no client command or page for grants exists yet. Revoking a
+`warden` or `admin` grant also ends the standing approval rules that person wrote.
+
+Where no group maps to `admin`, or no `admin` can act, grant the role on the server host. Like the
+token tool, the command talks to the database directly:
+
+```sh
+bin/bronzeward grant-admin -config bronzeward.yaml -subject <their subject> \
+  -reason "first admin" -operator <your subject>
+```
+
+It grants `admin` for the whole installation and no other role, and it revokes nothing: revoke a
+grant through the API. It cannot check who `-operator` is; it records the subject you give. It works
+at any time, before a recovery-mode entry too, and each run writes another grant. A recovery-mode
+entry ends every grant, so grant again after one.
+
 ## Start the fixture
 
 ```sh
