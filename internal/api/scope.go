@@ -103,8 +103,18 @@ func (a *API) clusterOf(ctx context.Context, q *request) (string, bool, error) {
 	case err != nil:
 		return "", false, err
 	}
-	return found.String, !found.Valid, nil
+	if !found.Valid {
+		if !sharedSources[src] {
+			return "", false, errors.New("the cluster of the resource is NULL, which only a library source may be")
+		}
+		return "", true, nil
+	}
+	return found.String, false, nil
 }
+
+// sharedSources are the sources whose resource may belong to no cluster, because it is the
+// library's: a NULL cluster of any other source is a defect that is refused, never admitted.
+var sharedSources = map[clusterSource]bool{fromFragment: true, fromFragmentRevision: true, fromProfile: true, fromProfileRevision: true}
 
 // sourceQueries is, for each source, the kind of identifier it takes and the statement that reads
 // the cluster of the resource it names.

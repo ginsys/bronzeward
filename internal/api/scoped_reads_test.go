@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -257,6 +259,30 @@ func TestScopedReadsInstallationWide(t *testing.T) {
 		if rec := s.do(s.api, s.readRequest(op, res, viewer)); roleRefusal(t, rec) != nil {
 			t.Errorf("%s as an installation-wide viewer: %d %s; want no role refusal", op, rec.Code, rec.Body)
 		}
+	}
+}
+
+// A NULL cluster means shared only for a source whose resource may be the library's. A source that
+// finds one anywhere else (a column that stops being NOT NULL, a join that finds no cluster) is
+// refused, never admitted on any cluster: the error is a 503, as it was before the shared reads.
+func TestScopedReadsNullClusterIsSharedOnlyForTheLibrary(t *testing.T) {
+	e := newEnv(t, options{})
+	a := e.build(options{})
+	for src, wantShared := range map[clusterSource]bool{fromDraft: false, fromOperation: false, fromRelease: false, fromMachine: false,
+		fromFragment: true, fromFragmentRevision: true, fromProfile: true, fromProfileRevision: true} {
+		was := sourceQueries[src]
+		t.Cleanup(func() { sourceQueries[src] = was })
+		null := was
+		null.query = `SELECT NULL::text WHERE $1 <> ''`
+		sourceQueries[src] = null
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.SetPathValue("id", id.New(was.kind))
+		cluster, shared, err := a.clusterOf(context.Background(), &request{r: r, route: &route{cluster: src}})
+		if shared != wantShared || cluster != "" || (err != nil) == wantShared {
+			t.Errorf("source %d with a NULL cluster: cluster %q, shared %v, error %v; want shared %v and an error only if not", src, cluster,
+				shared, err, wantShared)
+		}
+		sourceQueries[src] = was
 	}
 }
 
