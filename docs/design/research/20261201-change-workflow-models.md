@@ -51,8 +51,8 @@ draft (open) --publish--> release --becomes "Desired"--> plan per machine --appr
 | # | Fact | Source |
 |---|---|---|
 | F1 | A draft and a release belong to one cluster. A draft is published once, into one release, and then takes no edit | PA:290-297, 333-337 |
-| F2 | A draft holds only its own changes. A release is built from everything already published for the cluster, with the draft's changes laid over it | PA:290-293, 1890-1896; `internal/api/pipeline.go:181-197` |
-| F3 | So a published change is part of every later release. It is not copied into other open drafts. A draft entry records the published version it was written against, and publication refuses it if that moved. A cluster's own entry keeps the version of its **first** save, so saving it again does not repair it, and no route drops an entry: the edit has to be made again in a new draft. A shared entry records the current version again at each save | `internal/api/drafts.go:343-356, 366-387`; PA:1579-1589; `drafts.tsx:891-892` |
+| F2 | A draft holds only its own changes. A release is built from the cluster's published fragments, profiles and assignments, with the draft's changes laid over them. Imported configuration follows another rule: for each machine the release takes the draft's import base, else the one of the machine's **applied** release. A machine with neither is not covered | PA:290-293, 1890-1896; `internal/api/pipeline.go:183-187` |
+| F3 | So a published change to a fragment, profile or assignment is part of every later release of that cluster. It is not copied into other open drafts. A draft entry records the published version it was written against, and publication refuses it if that moved. A cluster's own entry keeps the version of its **first** save, so saving it again does not repair it, and no route drops an entry: the edit has to be made again in a new draft. A shared entry records the current version again at each save | `internal/api/drafts.go:343-356, 366-387`; PA:1579-1589; `drafts.tsx:891-892` |
 | F4 | Publication refuses stale input when: a changed entry moved; an unchanged one the release uses moved, an assignment that appeared meanwhile included; a machine's imported configuration moved, or a machine gained one; a machine was renamed; or a machine's endpoint changed, or a newer reading of it is unusable or contradicts the one used | PA:1579-1612, 2017-2023, 2086-2088; `internal/api/publish.go:492-547`; `internal/api/publication_observation.go:111-127` |
 | F5 | A fragment or profile belongs to one cluster, or to the shared library | PA:329-331, 350-354 |
 | F6 | A fragment or profile first exists, and later advances, only when a cluster publishes a draft | PA:278-284, 350-354 |
@@ -362,7 +362,7 @@ lead took the recommendation on Q3 and Q4, both A, and the owner may reverse eit
 - 3b waits until separate edits in several clusters turn out to be common in use.
 
 Against it: short of 3b it is the largest choice; it moves one refusal later and reopens an alternative the owner
-rejected; and for a shared change a person with one cluster presses one to three times more than in model 1.
+rejected; and for a shared change a person with one cluster needs one to three more presses than in model 1.
 
 ## 7. Questions for the owner
 
@@ -413,7 +413,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Answered by facts, not questions
 
-- A published change is part of what every later change starts from (F2).
+- A published change to a fragment, profile or assignment is part of what every later change in that cluster starts from. An imported configuration is carried over only from a machine's applied release (F2).
 - It is not copied into other open drafts. A draft that changed the same entry is refused at publication (F3, F4).
 - Which draft takes an edit, and what happens with none: [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) already requires that the person sees and chooses the draft, and that a new one is made only when they confirm.
 - A draft becomes a release by being published, once (F1).
