@@ -2023,47 +2023,57 @@ come from stored records and the public renderer only. A preview calls no secret
 provider and no node, decrypts nothing and reads no value or stored artifact.
 So changing a draft and asking again tests nothing about a secret's value.
 
-**Placeholders.** Each reference occurrence of the import base and the fragments
-is numbered in source order, and a placeholder stands in its place. The import
+**Two sets of placeholders.** Each reference occurrence of the import base and
+the fragments is numbered in source order. There are two fixed sets, **A** and
+**B**, and in each a placeholder stands in the occurrence's place. The import
 base may hold only `string` references with no `encoding`, and the
-`talos-ca-key` reference (§5.2), so every base placeholder has one form: the
-eight characters `BWPV` and the number as four digits, which are base64
-characters, so a byte field can decode them. A fragment's `string` reference has
-that form, or with the `base64` encoding the base64 encoding of those
-characters, and a fragment's `integer` reference is 61000 plus the number. No
-placeholder depends on a value. The stand-ins of §8.1 are **not** used: each is
-built from its value and carries the value's length and character classes.
+`talos-ca-key` reference (§5.2), so every base placeholder of a set has one
+form: the eight characters `BWPV` in set A, or `BWPQ` in set B, and the number
+as four digits, which are base64 characters, so a byte field can decode them. A
+fragment's `string` reference has that form, or with the `base64` encoding the
+base64 encoding of those characters. A fragment's `integer` reference is 61000
+plus the number in set A and 51000 plus it in set B. A number the four digits
+cannot hold makes the machine not previewable. No placeholder depends on a
+value. The stand-ins of §8.1 are **not** used: each is built from its value and
+carries the value's length and character classes.
 
-**No source may hold a placeholder.** The machine is not previewable where a
-scalar or a key of any source, a reference's own name apart, or the machine's
-name, contains the string form or the integer form of any numbered occurrence,
-whatever that occurrence declares, or the base64 encoding of either; or decodes
-from base64 to text that contains either; or where the four digits cannot hold a
-number. Containing counts, not only equalling: §8.1 finds an identified embedded
-document in the output by the exact text it was written as, so a literal that
-spells such a document holds its placeholder.
+**Attribution** is §8.1's attribution and fidelity rule, with the composition of
+set B where publication has the real composition and that of set A where it has
+the trace pass. It applies to every composition: the whole one, each fragment
+prefix and each boolean flip. A leaf or key is a reference's only where it holds
+that occurrence's placeholder of set A in the A composition and of set B in the
+B composition, as §8.1 finds a stand-in in a leaf, its canonical base64
+re-encoding and its base64 decoding included. Each of these makes the machine
+not previewable: a leaf that differs between the two and is not so attributed; a
+leaf that holds a placeholder and does not differ; two compositions that differ
+in the shape of the tree; and one that composes where the other does not. A
+literal that spells a placeholder is the same on both sides, however it is
+written and however the renderer rewrites it, so no list of spellings is needed.
+A literal that spells an identified embedded document holding a reference is
+also the same on both sides, and is that document's text on one side only, so
+it fails the rule too.
 
-**Boolean references.** In a fragment, each stands as `false`. Each is then
-flipped to `true`, one at a time, and attributed by the rule publication uses
-(§8.1, flip pass): every scalar a flip changes is that boolean's, and shows its
-token, and a flip that changes the shape of the tree makes the machine not
-previewable. A scalar that two flips change shows the later-numbered one's. Two
-flips together are not tried. The hostname is decided as §6 step 5a decides it,
-from these compositions.
+**Boolean references.** A boolean has no placeholder, as in §8.1. In a fragment,
+each stands as `false` in both sets. Each is then flipped to `true`, one at a
+time, in both sets, and attributed by the flip pass of §8.1: every scalar a flip
+changes is that boolean's, and shows its token, and a flip that changes the shape
+of the tree makes the machine not previewable. A scalar that two flips change
+shows the later-numbered one's. Two flips together are not tried. The hostname is
+decided as §6 step 5a decides it, from these compositions.
 
 **Not previewable.** The preview shows no configuration and gives one reason,
 `not-previewable`, where any of these holds: the import base declares a
 reference of another kind than `string` or `talos-ca-key`, or one with an
 `encoding`; a source of the composition holds a `mapping` reference, whose
-member keys and count come from the value (§8.1); a source holds a placeholder,
-as above; a boolean flip changes the shape of the tree; a prefix or the whole
-composition is refused by the renderer; or the placeholders cannot be attributed
-or the schema means cannot be applied. The answer names no input, kind, path or
+member keys and count come from the value (§8.1); a number does not fit, a
+composition fails the attribution above, or a boolean flip changes the shape of
+the tree; a prefix or the whole composition is refused by the renderer; or the
+schema means cannot be applied. The answer names no input, kind, path or
 renderer message. A caller who reads the fragments can sometimes infer that the
 import base holds a reference of another kind or form. That is a known, accepted
 limit: it names no value, key, kind or form.
 
-**What is shown.** The composed configuration in which:
+**What is shown.** The composed configuration of set A in which:
 
 - a leaf attributed to a fragment's reference is `<redacted:REF@VERSION>`
   (no `@VERSION` for `talos-ca-key`, which declares none);
@@ -2089,10 +2099,12 @@ compositions on placeholders. Publication's own check decides.
 
 **Which source last changed a field** (choice §16.43). The compiler composes the
 import base alone, then with each further fragment prefix, on the same
-placeholders, each with its boolean flips. Where the hostname is filled, the
-patch of §6 step 5a is one further step after the last fragment. A path's
-**state** in a composition is its value together with the booleans whose flip
-changes it. A path of the final configuration has the origin of the first
+placeholders, in both sets, each with its boolean flips. Where the hostname is
+filled, the patch of §6 step 5a is one further step after the last fragment. A
+path's **state** in a composition is its value in set A, its value in set B and
+the booleans whose flip changes it, so a literal written over a reference is
+seen however it is spelled. A path of the final configuration has the origin of
+the first
 composition from which every composition up to the final one holds that path in
 its final state. The origin is `import-base`, that fragment revision, or
 `machine-name` for the hostname step, which so has only the paths it changes.
@@ -2121,8 +2133,9 @@ check of a pinned version, rotation included. So **a preview never says that
 publication will succeed**. This revision compares it with no release.
 
 **Cost.** No secret read. With F fragments in the machine's composition and B
-boolean references in them, at most (F+2)×(1+B) compositions, the hostname
-patch included. The schema means loads the final one. A3 is unmeasured.
+boolean references in them, at most 2×(F+2)×(1+B) compositions: both sets, the
+hostname patch included, so twice what one set would take. The schema means loads
+the final one of set A. What this takes in time is A3, unmeasured.
 
 **A release gains nothing.** The release's stored review, provenance record,
 digest and publication path are unchanged. Two ways to give a release's review
@@ -2138,10 +2151,13 @@ nothing, but may differ after the renderer pin changes.
 3. Two installations with the same sources and different pinned values give
    byte-equal configurations and origins.
 4. A fragment literal equal to a pinned value previews as one that differs.
-5. A source that holds either placeholder form is refused whatever its number's
-   occurrence declares: a literal that equals it, one that contains it, its
-   base64, and an unidentified literal that spells an identified embedded
-   document of the base.
+5. The machine is not previewable where a composed leaf holds a placeholder of
+   either set from a literal: a literal equal to it, containing it or in base64;
+   one the renderer's re-encoding turns into it, such as base64 with a line
+   break in it, and an integer in another notation where the renderer rewrites
+   it; and an unidentified literal that spells an identified embedded document
+   of the base. A literal written over a reference in one fragment and replaced
+   by a later one is named by the origin rule.
 6. Each cause of `not-previewable`; each of the three unattributable list steps
    beside an append and an in-place change; a removal; an embedded leaf; a path
    a boolean flip changes, and a literal `false` over a boolean reference; a
