@@ -2951,7 +2951,7 @@ in place as
     [ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918);
     the owner's order of 19 November 2026 put the check first, and the owner
     chose on 1 December 2026 a check that never opens a key, persistence and API
-    §17.73). The rest is the campaign lead's decision, which the owner may
+    §17.75). The rest is the campaign lead's decision, which the owner may
     reverse. The level is the research note's recommendation. Not chosen, of the
     levels: a digest of the output (E0), which fails on a document moved between
     base and fragments; parsed trees without the typed load (E2), which held on
