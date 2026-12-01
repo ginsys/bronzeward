@@ -132,7 +132,8 @@ type onboardArgs struct {
 	keyKind, keyFile                         string // --first-key-kind and --first-key-file, both or neither
 	skipFirstKey, noImport, review           bool
 	staging                                  string
-	machineAddr                              []string // --machine-address <node ID or hostname>=<ip>, once per member the walk cannot tell
+	machineAddr                              []string        // --machine-address <node ID or hostname>=<ip>, once per member the walk cannot tell
+	choices                                  []machineChoice // machineAddr, read before any request
 	// config is the talosconfig as read and doc its one context; keyType and keyDoc are the first key to
 	// send, the talosconfig's one context unless --first-key-* names another document. All are read
 	// before any request is sent.
@@ -296,7 +297,7 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	if !res.Supported {
 		return fmt.Errorf("contract %s is not the contract of the machinery in this client, so the server would refuse the cluster. Nothing was recorded", client.Printable(res.Contract))
 	}
-	if err := chooseAddresses(&res, a.machineAddr); err != nil {
+	if err := chooseAddresses(&res, a.choices); err != nil {
 		return err
 	}
 	if a.kube == "proposed" {
@@ -384,6 +385,9 @@ func (e *env) onboardInputs(a *onboardArgs) (err error) {
 		return usageError{errors.New("cluster onboard needs --kubernetes-endpoint <https url>, or proposed to take the one cluster discover proposes")}
 	}
 	if err := checkStaging(a.staging, a.review); err != nil {
+		return err
+	}
+	if a.choices, err = parseMachineAddresses(a.machineAddr); err != nil {
 		return err
 	}
 	if a.kube != "proposed" && !httpsURL(a.kube) {

@@ -76,7 +76,7 @@ export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; o
         </tbody>
       </Scroll>
       {p.found.members.some((m) => m.addressUncertain) && (
-        <p role="status" data-testid="onboard-uncertain">A member that lists several addresses is shown with a choice: Bronzeward cannot tell its own address from one that other members share, so it records nothing for it until you choose. Choose for every such member before pressing the button.</p>
+        <p role="status" data-testid="onboard-uncertain">A member whose own address cannot be told from a shared one is shown with a choice: Bronzeward cannot tell its own address from one that other members share, so it records nothing for it until you choose. Choose for every such member before pressing the button.</p>
       )}
       <form id={RECORD_FORM} onSubmit={onSubmit} aria-label="Record the cluster">
         {recorded === undefined

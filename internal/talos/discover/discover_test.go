@@ -694,7 +694,9 @@ func TestDiscoverRejectsAnotherNodesAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, want := range []Member{
-		{NodeID: "n1", Hostname: "cp-1", Address: "10.0.0.1", Role: "controlplane", SMBIOSUUID: "11111111-2222-3333-4444-555555555555", Platform: "metal", Answered: true},
+		// n1's one address is listed by two other members as well, so it is shared and n1 is asked about it.
+		{NodeID: "n1", Hostname: "cp-1", Address: "10.0.0.1", Role: "controlplane", SMBIOSUUID: "11111111-2222-3333-4444-555555555555", Platform: "metal", Answered: true,
+			Uncertain: true, Candidates: []Candidate{{Address: "10.0.0.1", Answered: true}}},
 		{NodeID: "n2", Hostname: "w-1", Address: "10.0.0.2", Role: "worker", Platform: "container", Answered: true},
 		{NodeID: "n9", Hostname: "w-9", Address: "10.0.0.1", Role: "worker"},
 	} {

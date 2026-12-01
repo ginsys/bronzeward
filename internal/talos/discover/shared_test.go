@@ -139,3 +139,49 @@ func TestDiscoverASingleAddressIsTheMembers(t *testing.T) {
 		t.Errorf("%+v, want the single listed address, not uncertain", m)
 	}
 }
+
+// A single listed address that another member also lists is not the control: it may be the shared
+// address, so the member is Uncertain with that one address to confirm (red when a single address is
+// always taken as the member's own).
+func TestDiscoverASingleAddressAnotherMemberListsIsAChoice(t *testing.T) {
+	c := shareStand(t, &talostest.Endpoint{Host: vip, Port: 6443}, []string{vip}, []string{another, vip}, nil)
+	got, err := c.discover(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := got.Members[0]
+	if want := []Candidate{{vip, true}}; !m.Uncertain || m.Address != vip || !reflect.DeepEqual(m.Candidates, want) {
+		t.Errorf("%+v, want Uncertain with %+v", m, want)
+	}
+}
+
+// One address is one address however it is written or repeated: an IPv4 address spelled as an IPv4-mapped
+// IPv6 one, and one listed twice, are each a single listed address, never two to choose between, and the
+// address the member is recorded at is the plain IPv4 form.
+func TestDiscoverAnAddressIsOneWhateverItsSpelling(t *testing.T) {
+	for name, list := range map[string][]string{"mapped": {own, "::ffff:" + own}, "repeated": {own, own}} {
+		t.Run(name, func(t *testing.T) {
+			c := shareStand(t, nil, list, []string{another}, nil)
+			got, err := c.discover(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m := got.Members[0]; m.Address != own || m.Uncertain || m.Candidates != nil || !m.Answered {
+				t.Errorf("%+v, want %s once, not uncertain", m, own)
+			}
+		})
+	}
+}
+
+// A mapped spelling of a shared address is the shared address: n2 lists the plain one, n1 the mapped one
+// beside its own, so n1's own address is told apart (red when the spellings count as two addresses).
+func TestDiscoverAMappedSpellingOfASharedAddressIsShared(t *testing.T) {
+	c := shareStand(t, nil, []string{"::ffff:" + vip, own}, []string{another, vip}, nil)
+	got, err := c.discover(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := got.Members[0]; m.Address != own || m.Uncertain || m.Candidates != nil || !m.Answered {
+		t.Errorf("%+v, want %s, not uncertain", m, own)
+	}
+}

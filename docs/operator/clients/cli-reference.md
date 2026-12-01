@@ -345,7 +345,7 @@ discover a cluster, record it and its machines, supply its first key, import eac
 discovers the cluster, records it and its machines, supplies its first key (the talosconfig unless --first-key-* names
 another document), then imports each machine into one draft. Run it again after a failure: what exists is found, the
 first key is supplied again (replacing it), and --skip-first-key skips it.
-A member that lists several addresses, where the command cannot tell its own from one shared with other members (a
+A member whose own address the command cannot tell from one shared with other members (a
 virtual IP), is not recorded until you choose: the command stops before any write and names the addresses it listed.
 --machine-address <node ID or hostname>=<ip> chooses one of them, once per such member.
 with no --endpoint, the context's endpoints are tried in order until one gives the cluster; a silent one costs up to

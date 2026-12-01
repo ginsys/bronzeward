@@ -1189,10 +1189,12 @@ They are held apart **(choice §17.29)**.
   for it, at most eight at a time (**choice §17.46**). **An address the control-plane members
   share is not a member's own (API revision 28).** It is *shared* when a control-plane member
   reports an IP literal as the host of its cluster endpoint (`KubePrismEndpoints`) or when two
-  or more members list it. A member is told apart when one address it lists answers as it, or
-  one answering address is not shared; otherwise the answer marks it `addressUncertain` and lists
-  every address it listed with whether it answered as that member, so that a person chooses, and
-  the walk's `address` is only a suggestion. The order of the list decides nothing. A first key and a machine
+  or more members list it, an IPv4-mapped IPv6 spelling counting as the IPv4 address and a
+  repeated address once. A member is told apart when it lists one address that no other member
+  lists, or exactly one of its addresses is not shared and that one answered as it; where an address
+  answered in any other case the answer marks it `addressUncertain` and lists every address it
+  listed with whether it answered as that member, so that a person chooses, and the walk's
+  `address` is only a suggestion. The order of the list decides nothing. A first key and a machine
   keep the IP literal rule above, and no name is stored anywhere. **A name's
   certificate check is against the name, as `talosctl` does with the same
   file:** the connection goes to the address the name resolved to, and the
