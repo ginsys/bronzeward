@@ -963,8 +963,11 @@ release that was compared, or `null`) and `verdict`:
 | `not-composed` | a side does not compose with the stand-ins, compilation §6.2 cannot compare the two results, or the deadline passes |
 | `key-differs` | the two compositions differ and a differing node holds a stand-in |
 
-The first four are decided from stored records and texts before anything is
-composed.
+The first three are decided from stored records before anything is composed.
+`unsupported-reference` takes the texts and, for each side, one composition with
+stand-ins, that of its import base alone, which shows each key's field
+(compilation §6.2). The conditions on the texts are decided first; where that
+composition fails, the reason is `not-composed`.
 
 **Composing both.** In one transaction the server reads the caller's roles and
 document reads, the machine's `Applied`, and what both releases record. Each side
@@ -6781,26 +6784,29 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
 - **No key is opened**: every verdict and reason with the provider unreachable
   and no provider request, with a control that resolves one value and must then
   fail.
-- **Verdicts**: a changed plain value and a dropped key are `not-same`; a
-  document moved between the base and a fragment is `same`; a new name, a new
-  version, and a secret replaced under one version between the two publications,
-  the CA key's included, are each `key-differs` and never `same`, with a control
+- **Verdicts**, on two published releases: a changed plain value and a dropped
+  key are `not-same`; a document moved between the base and a fragment is `same`;
+  a secret replaced under one version between the two publications, and a CA key
+  replaced between them, are each `key-differs` and never `same`, with a control
   that decides the stand-in by name and version alone and must then fail; a plain
-  difference beside a key difference is `key-differs`; a literal that writes the
-  key's own value is `key-differs`; each reason, with a control that skips its
-  test and must then fail; a source that holds a stand-in's form cannot make two
-  sides `same`.
-- **Which compositions are decided** (compilation §6.2): each condition is
-  `unsupported-reference` where it fails, with a control that skips that
-  condition and must then fail; a fragment writing a key's field, below it, an
-  empty or null value at it, a scalar, null or list above it, any list on the way
-  to it, and each `$patch` directive on the way and on the document, aliases and
-  merge keys included, is refused, and a write beside it is still compared; the
-  two cases an earlier rule got wrong are never `same` (two different `mapping`
-  keys under one fragment that merges into both, and a key at a URL field over a
-  fragment that writes it), nor is a list entry matched by a key's value;
-  generated writes beside every key's field compose with stand-ins as they do
-  with values once each value is put back, with controls where that fails.
+  difference beside a key difference is `key-differs`; each reason, with a
+  control that skips its test and must then fail; a source that holds a
+  stand-in's form cannot make two sides `same`.
+- **Which compositions are decided** (compilation §6.2), tested on sources given
+  to the rule directly, because a publication refuses many of them, an override
+  of an import base reference among them (compilation §6 step 7): each condition
+  is `unsupported-reference` where it fails, with a control that skips that
+  condition and must then fail; a fragment writing a key's field, a literal of
+  the key's own value there included, below it, an empty or null value at it, a
+  scalar, null or list above it, any list on the way to it, and each `$patch`
+  directive on the way and on the document, aliases and merge keys included, is
+  refused, and a write beside it is still compared; an import base that does not
+  compose alone with stand-ins is `not-composed`; the two cases an earlier rule
+  got wrong are never `same` (two different `mapping` keys under one fragment
+  that merges into both, and a key at a URL field over a fragment that writes
+  it), nor is a list entry matched by a key's value; generated writes beside
+  every key's field compose with stand-ins as they do with values once each value
+  is put back, with controls where that fails.
 - **Who learns it**: a person of each role who may read both import base
   documents is answered; one who may not read either gets that read's refusal,
   a hidden one included, before any reason; a service is refused; for a person
