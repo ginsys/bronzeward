@@ -1538,13 +1538,71 @@ ginsys/bronzeward#1042 and ginsys/bronzeward#1043.
 ### 6.2 Equivalence of two configurations (specified, not built)
 
 **Specified, not built.** The level is the research note's E3
-([import analysis and equivalence §3](../design/research/20261118-import-analysis-and-equivalence.md#3-equivalence-written-down)).
-Who may ask, which two compositions are compared and how they are composed again
-are [persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)'s;
-this section defines when two configurations are equal **(choice §16.42)**.
+([import analysis and equivalence §3](../design/research/20261118-import-analysis-and-equivalence.md#3-equivalence-written-down)),
+applied to two compositions that hold a stand-in wherever a key stands. Who may
+ask and which two releases are compared are
+[persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)'s;
+this section defines the two compositions, what a stand-in cannot decide, and
+when the results are the same **(choice §16.42)**. **No secret value is read, so
+a result is about the texts and says nothing about what a machine receives or
+runs.**
 
-**Inputs.** Two materialized configurations of one machine, each as the compiler
-writes it: plaintext, every reference resolved, the hostname filled (§6.1).
+**Composing with stand-ins.** Each of the two releases is composed for the
+machine by §6 steps 5 and 5a from what it records, with a stand-in where step 4
+would place a value. No other step of §6 runs: nothing pins, classifies, reads or
+traces a secret, and there is no output check and no validation.
+
+**The stand-in.** Three things decide it: the reference's logical name, its
+declared encoding, and the dependency its release records for it (provider
+object, version and `created_time`, §9). Where all three are equal, on either
+side, the stand-in is the same; any other two uses get different ones. The
+`talos-ca-key` reference declares no version, and its recorded dependency names
+one, and a secret replaced at the provider between the two publications gets
+another stand-in too. A stand-in is the standard base64 of at least 16 random
+bytes, drawn anew for each check: a byte field loads it, and no source written
+before the check can hold it. It is placed as a string at the tagged node, with
+no encoding applied; an alias of that node gives it too, and an identified
+embedded document is written back as §5.4 says.
+
+**What a stand-in cannot decide.** A stand-in is a string that has no relation to
+the value. Its two compositions show what the real ones would only while
+composition carries what stands at a reference without reading it, merging into
+it or matching anything by it. The check does not decide (reason
+`unsupported-reference`) where, in the sources of either side (its import base
+revision and every fragment revision, overridden references included, aliases
+read as the nodes they stand for):
+
+- a reference's declared kind is `mapping`, `integer` or `boolean`. A later patch
+  merges into a mapping and replaces a string, so two different mapping keys
+  under one such patch would both vanish and compare equal; an integer or boolean
+  field does not load a string;
+- a reference stands at a document's `apiVersion`, `kind` or `name`, which say
+  which document a patch is merged into;
+- a fragment holds a reference inside a list element, a list inside an identified
+  embedded document included; or
+- an import base holds a reference inside a list element, and a fragment of
+  either side writes the outermost list that holds it, or puts any `$patch`
+  directive, `replace` and `delete` included, on that list or on anything above
+  it, the document included. Composition matches list entries only where a patch
+  brings the list, and some lists are matched by a value an entry holds; a list
+  no patch writes stays the base's own.
+
+A standard control-plane configuration holds its secretbox key inside a list, at
+`config/resources/…/keys/…/secret` of its `KubeEtcdEncryptionConfig` document,
+so such a machine is not decided where a fragment writes that list, and is
+otherwise. The same holds for a list of WireGuard peers whose preshared key the
+base holds. A machine whose fragment puts a key into any list is never decided.
+
+**An empty value would break this, and no published release holds one.** A patch
+that writes a field empty or null leaves many fields as they were, and replaces a
+byte field (probe below). A fragment's empty key would therefore change
+nothing where its stand-in replaces a value, and two different values under it
+would compare *same*. The compilation that publishes refuses such a key: the
+trace pass of §8.1 cannot tell an empty stand-in, or one equal to its value, from
+what it stands for (probe below). The check rests on that refusal, because it
+compares published releases only. A change that lets such a release be
+published, or a check of sources that no publication compiled, has to leave them
+undecided.
 
 **Normalisation.** Each stream is loaded as typed machinery documents by the
 pinned machinery's `configloader`, and the documents are matched by kind and
@@ -1553,38 +1611,65 @@ whatever else the typed form normalises. **List order counts.** Typed defaults
 are not applied. An identified or unidentified embedded document is one string
 value.
 
-**Result.** *Equal* when both hold the same kinds and names and each pair of
-typed documents is equal. Otherwise *not equal*, with one difference per
-document only one side holds and per differing node: `kind`, `name` and `path`,
-a JSON Pointer inside the document (empty for a whole document); a list that
-differs is one difference at the list. `cannot-decide` when a stream does not load
-or two documents of a side share a kind and name; the check gives it the reason
-`not-reproduced`
-([persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)).
+**Result.** *Same* when both hold the same kinds and names and each pair of
+typed documents is equal. Otherwise there is one difference per document only one
+side holds and per differing node: `kind`, `name` and `path`, a JSON Pointer
+inside the document (empty for a whole document); a list that differs is one
+difference at the list. The result is *not same* where no differing node holds a
+stand-in on either side; a document or a list holds one when any string inside it
+contains it. Otherwise it is `cannot-decide`, reason `key-differs`, even beside
+differences between plain texts: the key was not read, so whether the two are
+equal is not known. It is `cannot-decide`, reason `not-composed`, when a side
+does not compose, a stream does not load, or two documents of a side share a kind
+and name.
 
-**Values redaction does not cover.** The comparison reads plaintext, so a changed
-value counts whether or not anything marks it as a secret, behind a reference or
-not. No value is ever served. `kind`, `name` and `path` are redacted as the paths
-of §8.3 are, against the values of **both** compositions. §8.4's limits remain,
-so a path can show an unmarked secret used as a key; it is served only to the
-reader persistence and API §3.2.3 names.
+**Paths.** No value was read, so no path holds one, and the redaction of §8.3,
+which needs the values, does not run: a path holds only text of the sources,
+which the one who asks may read (persistence and API §3.2.3). A stand-in is never
+a mapping key: no reference stands on a key (§5.3), and a `mapping` reference is
+not decided.
 
-**E0 is not enough.** A digest of the rendered bytes refuses the refactoring this
-level exists to approve, because moving a document between the base and a
-fragment changes the document order (research note §5.3). Equal digests are
-reported beside the verdict and never replace it.
+**Required rejection checks**, from the research note's controls: a changed plain
+value (N1) and a dropped key (N2) are *not same*. A changed secret behind an
+unchanged reference (N4) is never *same*: a pinned version's value does not
+change, and a new name or version, or a provider object replaced under one
+version between the two publications, gives another stand-in. A replacement after
+the later publication is not noticed.
 
-**Required rejection checks**, from the research note's controls: a changed value
-(N1) and a dropped key (N2) are *not equal*. A changed secret behind an
-unchanged reference (N4) is never *equal*: a pinned version's value does not
-change, a new version or name is `cannot-decide` before anything is compared,
-and a provider object replaced under the same version fails its `created_time`
-(persistence and API §3.2.3).
+**Evidence.** A probe, not kept, composed five generated configurations (three
+control planes, two workers) of one Talos version with the pinned machinery, with
+stand-ins at the places it marks secret and at one registry password, and held
+each result against the same change composed with the synthetic values.
 
-**Limits.** E3 can refuse a refactoring that is equivalent: a field written
-`false` and the same field omitted differ (research note §5.4). The note's
-evidence is of six synthetic machines at one Talos version, and its N4 control
-was measured at E0 and the redacted level only (research note §5.5).
+- 401 moves of a block that holds no key out of the base into a fragment: 372
+  *same* with stand-ins and with values; 29 different both ways, because a patch
+  of such a block replaces the whole object; none *same* one way only.
+- One shared fragment of seven blocks: *same* on all five; with one value of it
+  changed, different on all five.
+- A stand-in composed in string and byte fields, and in no integer, boolean or
+  whole-mapping field.
+- The list rule, applied to the sources, refused five writes to the secretbox
+  key's list or above it (an added entry, an empty list, `$patch: delete` on the
+  mapping above and on the document, `$patch: replace` on that mapping), left a
+  move from another document *same*, and refused none of the 401 moves. This
+  shows what the rule refuses, not what the machinery does under those writes.
+- A patch that wrote an empty string or null left seven fields as they were (two
+  tokens, an environment value, a node label, and a key in each of three other
+  documents), and emptied `machine.ca.key` and `cluster.etcd.ca.key`.
+- The compiler, run with an import base that holds its schema secrets, refused a
+  fragment's key whose value was empty, a line break, `---` or `://.`, at a
+  string field and at a byte field: `trace-indistinct`, or the machinery's own
+  rejection. With another value the same fragments compiled at the string field.
+
+**Limits.** The probe put the stand-ins in itself, not through the compiler's
+resolver, and told only *same* from different: the split between *not same* and
+`key-differs` was not probed, nor were embedded documents or the hostname fill.
+That composition otherwise carries a stand-in as it carries a value is argued
+from how patches merge and not proven; the mapping case above is read from those
+rules and was not run, and nothing shows that the list under "What a stand-in
+cannot decide" is complete. E3 can refuse a refactoring that is equivalent: a field written `false` and
+the same field omitted differ (research note §5.4). The note's evidence is of six
+synthetic machines at one Talos version (research note §5.5).
 
 ## 7. Validation stages
 
@@ -1751,33 +1836,6 @@ mean reading secrets again to display a stored diff: the redacted review data
 of a published release (§11) is derived once, at publication, from that
 release's own trace, and is shown as stored. A composition that is not a
 published release, such as a draft preview, is traced when it is composed.
-
-#### 8.2.1 Held as placed (specified, not built)
-
-**Specified, not built** **(choice §16.43)**. Attribution says that a reference
-reached an output leaf, not that the leaf holds the stored value: §8.1 also
-matches a stand-in in the canonical base64 the renderer writes. For each record
-with an output, publication therefore also records one mark, from the real
-composition: the output is **held as placed** when its leaf is exactly the value
-that was placed there, with the same scalar type and the same bytes, after the
-reference's declared encoding (§5.2). For the CA key's typed reference the placed
-value is the base64 of the stored PEM (§5.2). For a member of a `mapping`
-reference, the key the leaf stands under must also be the member's key exactly.
-Inside an identified embedded document the leaf compared is the one read from
-that document. Any other difference leaves the output unmarked, whatever caused
-it; the test names no field and no encoding.
-
-A mark is a function of a secret value. It is stored with the release's machine,
-apart from the provenance record, and **no read serves it**: no review, plan,
-dependency record, refusal or log line holds it. Its one reader is the
-equivalence check
-([persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)),
-which states what that check's answer can disclose through it. Publication
-refuses nothing because of a mark. Until the first release the build adds it to
-the one schema migration in place
-([persistence and API §11](persistence-api.md#11-migrations) rule 6), so no
-release without marks remains; the check treats a missing mark as unmarked
-whatever the cause.
 
 ### 8.3 Redaction
 
@@ -2867,27 +2925,24 @@ in place as
     them. Alternative: keep patch automerge, so that patches and their
     security fixes arrive without anyone's time and a change in rendered
     configuration could merge unseen.
-42. **A refactoring is judged on typed documents (E3), computed from plaintext**
-    (§6.2, specified, not built;
+42. **A refactoring is judged on typed documents (E3), composed with stand-ins
+    for keys** (§6.2, specified, not built;
     [ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918);
-    the owner's order of 19 November 2026 put the check first). The level is the
-    research note's recommendation and the campaign lead's decision, not the
-    owner's, who may reverse it. Alternatives, each from the note: a digest of
-    the output (E0), rejected because it fails on a document moved between base
-    and fragments; parsed trees without the typed load (E2), which held on the
-    same inputs and calls different what the typed form normalises; the redacted
-    forms (E4), rejected because they cannot see a changed secret behind a
-    reference; applying typed defaults, not built and not specified.
-43. **Publication records whether each output holds its value exactly as placed,
-    and serves that mark to nobody** (§8.2.1, specified, not built;
-    ginsys/bronzeward#918; the campaign lead's decision of 1 December 2026,
-    within the owner's answer "A" to repair the equivalence check). Not chosen:
-    attribution alone, under which a value the renderer rewrites counts as held
-    by the node although only another spelling of it is; refusing by the kind of
-    field, which discloses nothing and would refuse every reference at a base64
-    field, the Talos bundle's included; a list of rewriting fields and
-    encodings, which a renderer update would leave incomplete; and putting the
-    mark in the provenance record, which every role reads.
+    the owner's order of 19 November 2026 put the check first, and the owner
+    chose on 1 December 2026 a check that never opens a key, persistence and API
+    §17.73). The rest is the campaign lead's decision, which the owner may
+    reverse. The level is the research note's recommendation. Not chosen, of the
+    levels: a digest of the output (E0), which fails on a document moved between
+    base and fragments; parsed trees without the typed load (E2), which held on
+    the same inputs and calls different what the typed form normalises; the
+    redacted forms (E4), in which a changed secret behind a reference does not
+    show; applying typed defaults, not built and not specified. Not chosen, of
+    the stand-ins: one decided by name and version only, under which a secret
+    replaced under one version compares the same and the CA key has no version; a
+    list of the fields and lists the machinery matches by value, which a renderer
+    update would leave incomplete, in place of refusing by where a reference
+    stands; and refusing every reference inside a list, which every standard
+    control-plane configuration holds.
 
 ## 17. Traceability
 
@@ -2915,7 +2970,6 @@ in place as
 | §6 early resolution, superset | §6.2, §6.9, §7.4 | SR §4, §5, [SR §6.2](../design/research/20260924-structural-reference-composition.md#62-criterion-2-effective-and-superset-dependencies), §6.4, §9 |
 | §2.3 step 2a, §6 step 5a, §6.1 hostname | none | Talos machinery v1.14.5 `config/types/network/hostname.go`, `config/generate/network.go`, `config/container/container.go`, the Talos 1.14 "Hostname" page; a scratch probe on the generated base, not kept (§6.1); none for `container` and `cloud`: choices §16.36 to §16.38 |
 | §6 step 7 literal copies | §6.9 | [SP §6.3](../design/research/20260925-sensitivity-provenance.md#63-criterion-3-remaining-leakage-risks-and-dependency-records), [SP §10](../design/research/20260925-sensitivity-provenance.md#10-hand-off) |
-| §8.2.1 held as placed (specified, not built) | §6.9 | none for the behaviour, which is not built; the rewrite it guards against is §8.1's canonical base64 probe; choice §16.43 |
 | §6.2 equivalence (specified, not built) | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
 | §7 validation stages | §6.9 | [SR §6.3](../design/research/20260924-structural-reference-composition.md#63-criterion-3-parity-validation-collisions-and-rejections) |
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
