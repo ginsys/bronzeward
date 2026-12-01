@@ -254,7 +254,7 @@ longer vouch for.
 The machine page draws that line as its next-step bar, in the cluster page's words
 ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)), with the machine's state badge beside the
 title. Four states differ from the table, and the bar names no identifier. A waiting plan names the machine and, for a
-proposed plan, says that nothing has been sent to it. A `draft-to-publish` machine with no `Applied` says what adopting
+proposed plan, says that this plan has sent nothing to it (an earlier plan may have). A `draft-to-publish` machine with no `Applied` says what adopting
 records and offers "Review and adopt", a link to the draft. Two states come from the machine's own fields and not from
 `step`: "Adopted", for a machine pending convergence whose `Applied` is the adoption of its `Desired` release, with the
 sentence `formOnly` selects; and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
