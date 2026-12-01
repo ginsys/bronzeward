@@ -3141,9 +3141,13 @@ the API and `-o json` / `-o yaml`. The web client puts none in a heading, a list
 copy control or a message. Where a name or title is missing, not safe to show, or not read, it says what kind of thing
 it is and what tells it apart from the facts it holds (its cluster, machine, date, state or revision number), never the
 identifier and never a protected name. The copy control of a refusal's fault report stays and prints nothing of the
-report (§8.2). Two values an outside system gives stay, only where nothing else tells two things apart: the identity
-provider's subject of a person with no display name (A7), which an audit needs, and a few characters of a node's own
-identity for two unnamed machines on one address (A9). Neither is a Bronzeward identifier. The CLI still prints
+report (§8.2). A server sentence the page prints (a refusal's title and detail, an outcome's message) can hold an
+identifier: the web client replaces each Bronzeward identifier in it, by its shape, with the name or title the view
+holds for that object, else with the kind its prefix names ("a machine"). It changes nothing else of the sentence; the
+match that decides a next step, and the copied fault report, read the text as received. Two values an outside system
+gives stay, only where nothing else tells two things apart: the identity provider's subject of a person with no display
+name (A7), which an audit needs, and a few characters of a node's own identity for two machines that would otherwise
+read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints
 identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
 or profile's path, a cluster in the rule commands). The web client is built to this change by change
 ([console pages §9](../design/console-pages.md#9-order-of-the-changes)); until a page is changed it still shows what
@@ -3235,7 +3239,8 @@ one. The rule is one for both clients:
    character, at most 300 code points), and otherwise reads "(not shown)"; one the server leaves out reads "none"
    where the cell has one, on every page that prints such a word ([#1055](https://github.com/ginsys/bronzeward/issues/1055)).
    A refusal's title and detail are sentences a person must read, so they are never replaced by "(not shown)": the
-   page shows each whole (except a refused mark's detail, which §8.2 leaves out), with every control or format character (the same class) read as U+FFFD in its place, and
+   page shows each whole (except a refused mark's detail, which §8.2 leaves out, and an identifier in it, which is
+   replaced as the rule ahead of A7 says), with every control or format character (the same class) read as U+FFFD in its place, and
    cuts a text over 1000 code points with the words "… (the rest is not shown)". The match that decides a next step
    reads the text as received. Other server text is not covered: a version, address, endpoint, contract, identifier, purpose, epoch, event
    type or code, approval policy, observation basis, a result or error record shown as JSON, and the identity
