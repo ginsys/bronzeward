@@ -230,8 +230,10 @@ the first line that holds gives its reading, so a running operation comes before
 3. **Replaced:** `machine.desired` is another release. What else the machine runs says nothing about this release's
    steps.
 4. **Changed on the machine:** `machine.openDrift` is set.
-5. **Applied:** `machine.applied.release` is this release and `machine.pendingConvergence` is false. The same release
-   identifier is not enough: after an adoption it can match while the release's configuration is not on the machine.
+5. **Applied:** `machine.pendingConvergence` is false and `machine.applied.release` is this release. Where it names
+   another release, the machine reads "Nothing to apply": what is applied already matches what this release gives it.
+   The same release identifier alone is not enough: after an adoption it can match while the release's configuration is
+   not on the machine.
 6. Else the release is not applied yet, and no plan for it waits.
 
 The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
