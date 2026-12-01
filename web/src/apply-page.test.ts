@@ -241,6 +241,7 @@ describe("the apply page's plans and approvals", () => {
     const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
     expect(note.textContent).toContain("A warden hid a stored copy it was compiled from. The value is still stored: rotate it.");
     expect(note.textContent).not.toContain("could not be redacted");
+    expect(note.textContent).toContain("or ask a warden to apply it. Open the plan");
     await p.stop();
   });
 
@@ -254,8 +255,8 @@ describe("the apply page's plans and approvals", () => {
     expect(p.off("Apply")).toBe(true);
     expect(p.box.querySelector('[data-testid="apply-unread"]')).toBeNull();
     const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
-    expect(note.textContent).toContain("could not be redacted");
-    expect(note.textContent).toContain("Open the plan");
+    expect(note.textContent).toContain("cannot be shown: either the configuration could not be redacted");
+    expect(note.textContent).toContain("if it is not wanted. Open the plan");
     expect([...note.querySelectorAll("a")].find((a) => a.textContent === "Open the plan")?.getAttribute("href")).toContain("/plans/pln_a");
     await p.choose(B);
     expect(p.off("Apply")).toBe(true);
