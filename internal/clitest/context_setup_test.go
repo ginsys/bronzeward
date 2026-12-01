@@ -101,6 +101,8 @@ func TestMinimumRevision(t *testing.T) {
 	if slices.Contains(in.requests(), "GET /api/v1/identity") {
 		t.Error("the identity read was sent after the refusal")
 	}
-	serve(28)
+	serve(28) // one below the minimum: the revision a server served before the uncertain address
+	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 28", "needs revision 29 or later")
+	serve(29)
 	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 0)
 }

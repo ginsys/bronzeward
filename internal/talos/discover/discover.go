@@ -224,7 +224,8 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 		m      Member
 		addrs  []netip.Addr
 		probes []probe
-		port   int // the API server port of a control-plane member, 0 for a worker
+		port   int  // the API server port of a control-plane member, 0 for a worker
+		cut    bool // no address answered and the caller's time was up when its reads ended
 	}
 	var reads []*memberRead
 	for ms := range list.All() {
@@ -237,6 +238,9 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 			r.port = s.ControlPlane.APIServerPort
 		}
 		r.probes = probeMember(ctx, creds, r.addrs, r.m.NodeID, r.m.Role == "controlplane")
+		// Judged here, as each member's reads end: a member that did not answer early in the walk is not cut
+		// because the time ran out for a later one.
+		r.cut = firstAnswer(r.probes) < 0 && ended(ctx)
 		reads = append(reads, r)
 	}
 	// The cluster's own endpoint, as the control-plane members that answered report it: set once one
@@ -265,7 +269,7 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 	}
 	for _, r := range reads {
 		settle(&r.m, r.addrs, r.probes, shared)
-		if !r.m.Answered && ended(ctx) {
+		if r.cut {
 			res.Cut = true
 		}
 		if r.m.Role == "controlplane" && r.port != 0 && res.KubernetesEndpoint == "" && r.m.Address != "" {
