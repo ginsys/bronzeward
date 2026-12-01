@@ -165,6 +165,29 @@ func TestOnboardExistingMachineAtAnotherAddress(t *testing.T) {
 	}
 }
 
+// TestEndpointDifferingNeedsARealDifference: the server stores an endpoint as host:port with the default port
+// 50000, so a recorded "10.0.0.1:50000" is the address the discovery reads as "10.0.0.1", and the same holds
+// for IPv6 in brackets; only another host or another port is a difference (red when the forms are compared as typed).
+func TestEndpointDifferingNeedsARealDifference(t *testing.T) {
+	for _, c := range []struct {
+		recorded, address string
+		differs           bool
+	}{
+		{"10.0.0.1:50000", "10.0.0.1", false},
+		{"10.0.0.1", "10.0.0.1", false},
+		{"[fd00::1]:50000", "fd00::1", false},
+		{"[fd00::1]", "fd00::1", false},
+		{"fd00::1", "fd00::1", false},
+		{"10.0.0.1:50001", "10.0.0.1", true},
+		{"10.0.0.7:50000", "10.0.0.1", true},
+		{"[fd00::2]:50000", "fd00::1", true},
+	} {
+		if got := endpointDiffers(c.recorded, discover.Member{Address: c.address}) != ""; got != c.differs {
+			t.Errorf("recorded %q, read %q: differs %v, want %v", c.recorded, c.address, got, c.differs)
+		}
+	}
+}
+
 // TestClusterDiscoverGivesNoMachineAddForAnUncertainMember: the listing shows the member as undecided with
 // every address it listed, prints no ready machine add for it, and takes the first key to a control-plane
 // member that is told apart where there is one.
