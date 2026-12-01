@@ -45,7 +45,7 @@ func getImportBase(a *API, w http.ResponseWriter, q *request) {
 				(SELECT count(*) FROM import_base_reference c WHERE c.revision = r.id), jsonb_array_length(r.embedded),
 				h.principal, h.at, CASE WHEN $2::boolean THEN h.reason END
 			FROM import_base_revision r LEFT JOIN import_copy_hide h ON h.revision = r.id
-			WHERE r.id = $1`, v, permittedReader(q)).
+			WHERE r.id = $1`, v, permittedReader(q, q.cluster)).
 			Scan(&b.ID, &b.Machine, &b.Author, &b.CreatedAt, &b.DocumentBytes, &b.References, &b.Embedded, &by, &at, &reason)
 		b.CreatedAt = b.CreatedAt.UTC()
 		if by.Valid {

@@ -394,8 +394,7 @@ otherwise skip it.
 Only the draft's own cluster is ever moved: no cluster changes without its own
 adoption. A library entry, a write or a removal, needs `author`
 installation-wide, in whichever cluster's draft it is written, and an adoption
-entry needs `author` on the draft's cluster (§10.6; decided and not built: today
-every role is installation-wide, so any `author` writes either).
+entry needs `author` on the draft's cluster (§10.6, "The library").
 
 **One slot per name.** A draft holds one entry per kind and name among the
 library entries (an edit or a removal), the adoption entries, the adoption
@@ -5438,18 +5437,23 @@ including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
 **Built so far** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
-its first two code changes): the records and their schema; a request's roles
-from both sources, installation-wide; the lost role reading them, judged on the
-installation-wide `warden` only (per the rule's cluster comes with the cluster
-checks); the grant routes (API revision 27) with T5h and T5i, the rule ends of
-a revoked grant, the first-`admin` subcommand and both in recovery mode; and the
-actor's second reading in the transactions named below under "One lock covers
+its first three code changes): the records and their schema; a request's roles
+from both sources, with those a grant of clusters gives on each cluster read
+beside the installation-wide ones; the lost role reading them, judged for the
+rule's own cluster; the grant routes (API revision 27) with T5h and T5i, the rule
+ends of a revoked grant, the first-`admin` subcommand and both in recovery mode;
+the actor's second reading in the transactions named below under "One lock covers
 a principal's grants" and "Holding the lock does not by itself make a
-transaction read again". `POST /grants` refuses a grant of clusters `422
-validation-failed`, since no route checks a cluster yet, and one that is stored
-gives nothing.
+transaction read again", judged on the cluster the route first judged; and the
+cluster checks of "Checking a scoped role" on every route above `viewer`: the
+check before the idempotency lookup, the recorded role on the cluster, the
+library rule and the reader of a hidden copy on the plan's or the copy's cluster.
+`POST /grants` still refuses a grant of clusters `422 validation-failed`, since
+the reads do not check a cluster yet and the mapping has no scope, so a grant
+of clusters can be stored only by the database and none reaches a client.
 
-**The rest is not built:** the cluster checks, scoped grants and the mapping's
+**The rest is not built:** the cluster checks of reads and lists, the move of the
+epoch confirmation to `GET /identity`, scoped grants and the mapping's
 scope, and the commands and page for grants. §3.1.1, §9.2, §12.2 and §15 items
 11 and 12 describe what the server does today, and each change that builds a
 part of this section changes, in the same change, what they say about that part
@@ -7988,7 +7992,7 @@ design and evidence do not settle the question. Each is marked in place as
 
 69. **A scoped role is checked on the resource's cluster before the idempotency
     lookup, and an act records the lowest role that admits it there** (§10.6;
-    decided, not built). Alternatives: check inside each transaction, which a
+    built for every route above `viewer`, not yet for reads). Alternatives: check inside each transaction, which a
     replay skips; answer `404` for another cluster's resource; record the
     highest role held.
 
@@ -8003,11 +8007,11 @@ design and evidence do not settle the question. Each is marked in place as
     which would show it other clusters' recovery records.
 
 71. **Creating a cluster and discovery need `warden` installation-wide** (§10.6;
-    decided, not built). Alternative: `warden` on any cluster.
+    built). Alternative: `warden` on any cluster.
 
 72. **A library entry needs `author`, and the publication of a draft that holds
-    one needs `publisher`, installation-wide** (§3.1.1, §10.6; decided, not
-    built). Alternatives: any `author` in any draft, as today; `publisher` on
+    one needs `publisher`, installation-wide** (§3.1.1, §10.6; built).
+    Alternatives: any `author` in any draft, as before it was built; `publisher` on
     the draft's cluster for the publication.
 
 73. **A shared fragment or profile is written and published on its own, as a

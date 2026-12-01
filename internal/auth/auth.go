@@ -108,13 +108,49 @@ type Principal struct {
 	TokenID string // service only
 	Epoch   string // service only: the epoch its token was issued in, rechecked under later reads (§10.2)
 	Roles   []Role
-	Expiry  time.Time // the credential's end: an event stream ends no later (§8.3)
-	Checked time.Time // the database's now() that Expiry was checked against (PA §5 rule 4): Expiry minus Checked is the time left
+	// ClusterRoles are the effective roles a human's grants of clusters give on each cluster, beyond
+	// Roles (persistence-api.md §10.6); nil for none, and for a service.
+	ClusterRoles map[string][]Role
+	Expiry       time.Time // the credential's end: an event stream ends no later (§8.3)
+	Checked      time.Time // the database's now() that Expiry was checked against (PA §5 rule 4): Expiry minus Checked is the time left
 	// CheckedLocal is this process's clock just before Checked was read. The time left runs from it,
 	// so the time the verification and routing took counts against the token, not after its exp.
 	CheckedLocal time.Time
 	// Permissions are a service token's, in the order stored; a human holds none (§10.3.1).
 	Permissions []Permission
+}
+
+// RolesOn is the effective roles p holds on cluster: those it holds installation-wide and those its
+// grants of clusters give there. The empty cluster is the installation: Roles alone.
+func (p Principal) RolesOn(cluster string) []Role {
+	on := p.ClusterRoles[cluster]
+	if cluster == "" || len(on) == 0 {
+		return p.Roles
+	}
+	return effective(rolesSet(p.Roles, on))
+}
+
+// HoldsAnywhere reports whether p holds role installation-wide or on some cluster.
+func (p Principal) HoldsAnywhere(role Role) bool {
+	if slices.Contains(p.Roles, role) {
+		return true
+	}
+	for _, on := range p.ClusterRoles {
+		if slices.Contains(on, role) {
+			return true
+		}
+	}
+	return false
+}
+
+func rolesSet(lists ...[]Role) map[Role]bool {
+	has := map[Role]bool{}
+	for _, l := range lists {
+		for _, r := range l {
+			has[r] = true
+		}
+	}
+	return has
 }
 
 var (

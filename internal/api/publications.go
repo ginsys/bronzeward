@@ -49,6 +49,13 @@ func requestPublication(ctx context.Context, a *API, tx *sql.Tx, q *request) (re
 	case etag(revision, token) != q.ifMatch:
 		return result{}, refuse(http.StatusPreconditionFailed, "precondition-failed", "the draft has moved").with("draft", draft)
 	}
+	// §10.6 "The library": with the draft held, a library entry written since the request's first
+	// check still needs publisher installation-wide.
+	if ref, err := libraryPublication(ctx, tx, q, draft); err != nil {
+		return result{}, err
+	} else if ref != nil {
+		return result{}, ref
+	}
 	// The natural key (§7.3): the draft row's lock orders two requests, so the second reads the
 	// first's operation here and never meets the index.
 	var op string

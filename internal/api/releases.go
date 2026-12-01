@@ -353,7 +353,7 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 				node_name_recorded, node_name, w.hidden
 			FROM release_machine m, LATERAL (SELECT NOT $3::boolean AND EXISTS (SELECT FROM import_copy_hide h
 				WHERE h.revision = m.import_base_revision) AS hidden) w
-			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q)).Scan(&b.Release, &b.Machine, &b.Mode,
+			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q, q.cluster)).Scan(&b.Release, &b.Machine, &b.Mode,
 			&b.Configuration, &provenance, &importBase, &fragments, &source, &hostname, &recorded, &node, &b.Hidden)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil, refuse(http.StatusNotFound, "not-found", "no such resource")

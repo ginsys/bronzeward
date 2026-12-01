@@ -179,6 +179,7 @@ type request struct {
 	principal    auth.Principal
 	mapped       []auth.Role // principal's roles without its stored grants: what its token maps to
 	role         auth.Role   // the first qualifying role (choice §17.20)
+	cluster      string      // the cluster the route's role was judged on; "" for the installation (§10.6)
 	epoch        string
 	recovery     bool
 	key, ifMatch string
@@ -315,12 +316,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q.principal, q.mapped = p, p.Roles
 	// A human's stored roles are read in the statement that reads the epoch, so that the grants are
 	// those of the epoch the request runs in (§10.6).
-	var human, stored string
+	var human, stored, onClusters string
 	if p.Kind == auth.Human {
 		human = p.ID
 	}
-	if err := a.db.QueryRowContext(r.Context(), `SELECT i.epoch, i.recovery_mode, `+auth.StoredRolesSQL+` FROM installation_state i`,
-		human).Scan(&q.epoch, &q.recovery, &stored); err != nil {
+	if err := a.db.QueryRowContext(r.Context(), `SELECT i.epoch, i.recovery_mode, `+auth.StoredRolesSQL+`, `+auth.StoredClusterRolesSQL+
+		` FROM installation_state i`, human).Scan(&q.epoch, &q.recovery, &stored, &onClusters); err != nil {
 		a.o.logf("%s: installation state: %v", q.id, err)
 		a.problem(w, q, refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the database could not be read; nothing was committed"))
 		return
@@ -328,6 +329,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if stored != "" {
 		q.principal.Roles = auth.WithStored(p.Roles, stored)
 	}
+	q.principal.ClusterRoles = auth.ClusterRoles(onClusters)
 	if ref := staleToken(q); ref != nil {
 		a.problem(w, q, ref)
 		return
@@ -397,6 +399,14 @@ func (a *API) handle(rt *route) http.HandlerFunc {
 			a.problem(w, q, ref)
 			return
 		}
+		// §10.6: a route that reads its cluster from the path judges its role there before it does
+		// anything else; one that reads it from the body does so once the body is read (mutate).
+		if rt.cluster != installationWide && !rt.cluster.fromBody() && rt.pattern != identityPattern {
+			if ref := a.clusterCheck(r.Context(), q); ref != nil {
+				a.problem(w, q, ref)
+				return
+			}
+		}
 		// Before its entry commits, a recovery start serves the entry only: the restored epoch is
 		// still current, so nothing else is recorded or disclosed (§12.2).
 		if a.d.preEntry.Load() && rt.pattern != entryPattern {
@@ -436,7 +446,15 @@ func (a *API) handle(rt *route) http.HandlerFunc {
 // qualifying one in the route's listed order (choice §17.20). A route that names permissions
 // admits a service only if it also holds one of them (§10.3.1): they are checked after the role,
 // so they never change which role the act is recorded under, and none stands in for one.
-func authorize(q *request) *refusal {
+//
+// authorize admits: a route that reads a cluster (§10.6) admits a role held installation-wide or on
+// some cluster, and a route with none only the installation-wide one. Judging a cluster's role is
+// judge, once the route has read the cluster.
+func authorize(q *request) *refusal { return judge(q, "", true) }
+
+// judge is authorize's check against the roles q's principal holds on cluster ("" for the
+// installation), or, with anywhere, on any cluster too where the route reads one.
+func judge(q *request, cluster string, anywhere bool) *refusal {
 	rt := q.route
 	if rt.humanOnly && q.principal.Kind != auth.Human {
 		return refuse(http.StatusForbidden, "forbidden", "this route is for humans only").with("roles", rt.roles).with("humanOnly", true)
@@ -444,9 +462,15 @@ func authorize(q *request) *refusal {
 	if rt.serviceOnly && q.principal.Kind != auth.Service {
 		return refuse(http.StatusForbidden, "forbidden", "this route is for service identities only").with("roles", rt.roles).with("serviceOnly", true)
 	}
+	holds := func(want auth.Role) bool {
+		if anywhere && rt.cluster != installationWide {
+			return q.principal.HoldsAnywhere(want)
+		}
+		return slices.Contains(q.principal.RolesOn(cluster), want)
+	}
 	roles := rt.rolesFor(q.principal.Kind)
 	for _, want := range roles {
-		if !slices.Contains(q.principal.Roles, want) {
+		if !holds(want) {
 			continue
 		}
 		if len(rt.permissions) > 0 && q.principal.Kind == auth.Service &&
