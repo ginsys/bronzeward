@@ -249,6 +249,14 @@ func TestStoredGrantReadAgain(t *testing.T) {
 			return actor{r.env, g, func() *httptest.ResponseRecorder { return r.revokeRule(r.api, token, a, first.ID) },
 				func() *httptest.ResponseRecorder { return r.revokeRule(r.api, token, b, second.ID) }}
 		}},
+		{"a hide", "warden", func(t *testing.T) actor {
+			p := newPlanEnv(t)
+			g, token := p.grant("h-viewer", auth.Admin), p.human("h-viewer")
+			hide := func(k, rev string) send {
+				return func() *httptest.ResponseRecorder { return p.do(p.api, hideCall(token, k, rev, "found a value")) }
+			}
+			return actor{p.env, g, hide(a, p.applied.ibr), hide(b, p.target.ibr)}
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
