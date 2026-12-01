@@ -649,7 +649,7 @@ is one.
 | `hostname` | the decided hostname's `source` and, for `machine-name`, `name`, as a release machine records them (§9.3), without `nodeName` |
 | `origins` | for each path of `configuration`, `lastChangedBy`: `import-base`, a fragment revision, `machine-name` or `unknown` |
 | `removed`, `unattributableLists` | each removed path with the fragment revision, and each such list with the fragment revision or `machine-name` |
-| `overridden` | each import base path a fragment overrides or deletes, with the fragment: publication would refuse it |
+| `overridden` | each path of an import base reference that a fragment overrides or deletes, with the fragment: publication would refuse it |
 
 **Whether an answer is current.** A draft is mutable, and a head the draft does
 not change can move by another publication while the draft's ETag stays (§4.2).
