@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -76,25 +77,13 @@ func runToken(args []string, stdout, stderr io.Writer) error {
 	if len(bad) > 0 {
 		return fmt.Errorf("token %s: %s\n%s", cmd, strings.Join(bad, ", "), tokenUsage)
 	}
-	cfg, err := readConfig(*path)
-	if err != nil {
-		return err
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	db, err := database.Open(ctx, cfg.Database.DSN)
+	store, db, err := openStore(ctx, *path)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	ms, err := migrate.Embedded()
-	if err != nil {
-		return err
-	}
-	if err := migrate.Check(ctx, db, ms); err != nil {
-		return err
-	}
-	store := auth.NewStore(db, cfg.Auth)
 	printIssued := func(is auth.Issued, err error) error {
 		if err != nil {
 			return err
@@ -148,6 +137,28 @@ func runToken(args []string, stdout, stderr io.Writer) error {
 		}
 		return w.Flush()
 	}
+}
+
+// openStore opens the database the configuration at path names for an operator tool, and refuses a
+// schema that is not exactly the binary's. The caller closes the database.
+func openStore(ctx context.Context, path string) (*auth.Store, *sql.DB, error) {
+	cfg, err := readConfig(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	db, err := database.Open(ctx, cfg.Database.DSN)
+	if err != nil {
+		return nil, nil, err
+	}
+	ms, err := migrate.Embedded()
+	if err == nil {
+		err = migrate.Check(ctx, db, ms)
+	}
+	if err != nil {
+		_ = db.Close()
+		return nil, nil, err
+	}
+	return auth.NewStore(db, cfg.Auth), db, nil
 }
 
 func tokenState(l auth.Listed) string {

@@ -29,7 +29,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bronzeward serve|migrate|token|orphans|version ...")
+		fmt.Fprintln(os.Stderr, "usage: bronzeward serve|migrate|token|grant-admin|orphans|version ...")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -49,6 +49,11 @@ func main() {
 	case "token":
 		if err := runToken(os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, "bronzeward token:", err)
+			os.Exit(1)
+		}
+	case "grant-admin":
+		if err := runGrantAdmin(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "bronzeward grant-admin:", err)
 			os.Exit(1)
 		}
 	case "orphans":
