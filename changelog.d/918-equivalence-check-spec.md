@@ -1,5 +1,6 @@
 Added
-- The specification now covers how a `warden` of a cluster can ask whether a published release gives a
-  machine the same configuration as the applied one, and how a machine's imported configuration is made
-  thinner by naming what to remove. That someone asked is recorded in the audit. Neither is built yet.
+- The specification now covers a check of whether a published release's configuration texts give a
+  machine the same configuration as the applied release's. It reads no secret: a stand-in takes each
+  key's place, so "same" is about the texts, not about what the machine receives. It also covers how a
+  machine's imported configuration is made thinner by naming what to remove. Neither is built yet.
   Refs ginsys/bronzeward#918.
