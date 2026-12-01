@@ -385,8 +385,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   `GET /import-base-revisions/{id}/document`, which only some authors may read
   ([persistence and API §9.2](../spec/persistence-api.md)): any author for an import read from a node; for an imported
   file only its author, who continued it after review; and once the copy is hidden, only those also permitted to read
-  it (§3.2.1). To a person that read answers, the entry shows its difference, which is the whole imported text. To
-  anyone else it shows that the entry exists and who may read it.
+  it (§3.2.1). Opening the draft loads none of that text. To a person who may read it the entry offers **Open**, which
+  shows the protected document with its notice, under the rules for protected documents
+  ([configuration editing §5](../spec/configuration-editing.md),
+  [client contracts §11.4](../spec/client-contracts.md)); the whole document is its difference. To anyone else the
+  entry shows that it exists and who may read it.
 - **Holding imports not adopted:** the next step is **Adopt these machines** (warden), which also publishes.
 - **Published:** "Published <date>". The bar says which release it became and "Nothing is left to do here". "What it
   did": machines grouped by what happened and their state now, with the list one press away. No add, publish, adopt or
@@ -714,3 +717,9 @@ The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the 
   slow link.
 - **Not designed:** the change model, a preview of a draft's result, conversion of imported configuration, removing a
   cluster, scheduling.
+- **Limit, stale approvals:** the plan groups of section 5.13 do not tell apart an approved plan that can no longer
+  commit, for example after another plan on its machine completed. It stays under "Waiting for Bronzeward" although
+  waiting cannot help; how the page finds it and says to make a new plan is not designed.
+- **Limit, Revoke identity:** Recovery's form takes and confirms an identity's identifier, which section 6 does not
+  allow. Section 5.24 keeps that confirmation; how it names the exact target of a permanent revocation without an
+  identifier is not designed, so it stays as it is until it is.
