@@ -5,7 +5,7 @@
 | **Date** | 1 December 2026 |
 | **Work item** | [Investigate the change workflow](https://github.com/ginsys/bronzeward/issues/1358) |
 | **Contracts** | [persistence and API](../../spec/persistence-api.md) §3.1, §3.1.1, §4, §6 and §9; [compilation](../../spec/compilation.md) §6 and §7; [design](../Talos_Configuration_and_Machine_Management_Design.md) §6, §12 and §13 |
-| **Decision enabled** | Which model the owner chooses for how a change is written, shared between clusters and followed. **No decision is taken here.** Nothing changes in the PoC scope, the specification or the code. |
+| **Decision enabled** | Which model is chosen for how a change is written, shared between clusters and followed. The investigation takes no decision itself; the answers given since, on 1 December 2026, are marked in sections 6 and 7. The first of them is recorded as [persistence and API choice §17.73](../../spec/persistence-api.md#17-choices-for-owner-review), decided and not built. Nothing is built. |
 
 ## 1. Question, method and limits
 
@@ -266,7 +266,8 @@ use the name. No effect on a machine is reviewed here, because nothing is applie
 the place where the effect is reviewed. No new approval record and no new role: `author` saves, `publisher`
 publishes a version.
 
-**One refusal is weaker, and only the owner can accept that.** Today a shared change becomes the library's newest
+**One refusal is weaker, and only the owner can accept that** (accepted with the answer to Q1, 1 December 2026;
+section 7). Today a shared change becomes the library's newest
 revision, the one the console offers to other clusters, only through a publication, which builds it wherever the
 author's cluster selects it (F6, F7; PA:474-475: a profile that no covered machine selects is not built). In this
 model a version no cluster can build can become the newest; the refusal moves to the first cluster that takes it.
@@ -349,6 +350,11 @@ changes.
 
 **Model 2 with 3a, built in that order after model 1's changes, and no stored multi-cluster record now.**
 
+**Decided, 1 December 2026, not built.** The owner answered Q1 with A: a shared fragment or profile is written and
+published on its own, as a version, before any cluster takes it. That is the core of model 2, with the later check
+described in section 4.2. The campaign lead took the recommendation on Q3 and Q4, both A, and the owner may
+reverse either. Q2, and with it 3a, is open.
+
 - Model 1 is needed whatever is chosen, and removes the retyping, copying and console detours.
 - Of the three, only model 2 lets a fragment be added by itself, belonging to no cluster.
 - 3a shows where each cluster stands on a shared change without a new record or any new authority.
@@ -364,6 +370,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Q1. When can a shared setting be finished?
 
+- DECIDED: A. The owner, 1 December 2026, 13:21 CET (choice §17.73). Not built.
 - USE CASE: You write a new time-server setting that ten clusters should get.
 - A (RECOMMENDED): On its own, as version 1 in the shared library. Each cluster then takes it. Cost: about 5 to 7 more changes.
 - REVERSES: On 25 November you rejected "a library change in a draft of its own": no cluster, no release, no plan to review. A brings that back for the writing step. Each cluster still reads it in its own plan.
@@ -374,6 +381,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Q2. How do you see which clusters have a new version?
 
+- OPEN: Not answered yet.
 - USE CASE: You raised the time-server setting to version 2.
 - A (RECOMMENDED): Version 2's page shows where each cluster stands, and you take it one cluster at a time. Cost: about 1 to 2 changes.
 - WHY NOT A: It cannot group separate edits that you make in several clusters.
@@ -384,6 +392,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Q3. Are a draft and its release one thing on screen?
 
+- DECIDED: A. The campaign lead took the recommendation on 1 December 2026; the owner may reverse it. Not built.
 - USE CASE: You published the change that onboards your cluster, and the list of drafts still shows it.
 - A (RECOMMENDED): One numbered change: open, then "published as release 7". What is stored does not change.
 - WHY NOT A: The command line and the API still say draft and release, so there are two sets of words.
@@ -392,6 +401,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Q4. What happens to a profile when you edit its fragment?
 
+- DECIDED: A. The campaign lead took the recommendation on 1 December 2026; the owner may reverse it. Not built.
 - USE CASE: A "worker" profile of one cluster includes its logging fragment, and you edit that fragment.
 - A (RECOMMENDED): The same change offers to update the profile. You see it and may leave it out. Publishing is then refused while a machine still uses the old profile.
 - WHY NOT A: You confirm one more entry for every profile that uses the fragment.

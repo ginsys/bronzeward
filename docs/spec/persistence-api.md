@@ -6706,7 +6706,8 @@ design and evidence do not settle the question. Each is marked in place as
     picking up a shared change at its next publication with no draft of its
     own naming it, which applies a change nobody in that cluster read, since
     every cluster is a real one; a library change in a draft of its own, which
-    has no cluster, no release and so no plan to review; one publication that
+    has no cluster, no release and so no plan to review (chosen for the writing
+    step on 1 December 2026, choice 73); one publication that
     covers every cluster using the changed fragment, which makes one apply
     cover several clusters.
     Reversed in part by the owner on 29 November 2026
@@ -7556,6 +7557,27 @@ design and evidence do not settle the question. Each is marked in place as
     one needs `publisher`, installation-wide** (§3.1.1, §10.6; decided, not
     built). Alternatives: any `author` in any draft, as today; `publisher` on
     the draft's cluster for the publication.
+
+73. **A shared fragment or profile is written and published on its own, as a
+    version, before any cluster takes it** (§3.1.1; decided, not built).
+    Owner decision, 1 December 2026, 13:21 CET: "A", to the question whether a
+    shared setting may be written and published on its own, before any cluster
+    takes it ([change-model report](../design/research/20261201-change-workflow-models.md),
+    question Q1; ginsys/bronzeward#1358). It reverses one part of choice 28: the
+    alternative rejected there, a library change in a draft of its own, is
+    chosen for the writing step alone, which needs no cluster. The rest of choice
+    28 stays: each cluster takes a version through an entry in its own draft and
+    reviews it in its own plan. No approval is added or covers more, and no role
+    is added. Accepted with it, as the question stated: a version that no
+    cluster can build can be published, and that is learned when the first
+    cluster that takes it is refused. Saving already checks that each document
+    loads with Talos and that a shared revision holds no secret reference; how a
+    version combines with a machine is checked only when a cluster takes it.
+    Alternative: a shared change written only inside one cluster's draft, as
+    built. The routes, the storage, the version numbers and the checks made when
+    a version is published are not designed here. This contract still describes
+    what the server does: a library head is created and advanced only by a
+    publication of a cluster's draft (§3.1.1).
 
 ## 18. Traceability
 
