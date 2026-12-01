@@ -78,13 +78,14 @@ func (a *API) answer(w http.ResponseWriter, q *request, rec *record, replayed bo
 		return
 	}
 	// POST /plans answers a diff that a hide can withhold, from the committing request or later, so
-	// it is checked here, when it is sent (§3.2.1). A check that cannot run sends nothing of it.
+	// it is checked here, when it is sent (§3.2.1). A check that cannot run sends nothing of it, as
+	// a 500: the request committed, and a 503 would say it had not (§9.4).
 	body := rec.body
 	if q.route.action == "plan.create" && rec.status == http.StatusCreated {
 		checked, err := withholdStoredPlan(q.r.Context(), a.db, q, rec.body)
 		if err != nil {
 			a.o.logf("%s: hide check of the plan answer: %v", q.id, err)
-			a.problem(w, q, refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+			a.problem(w, q, refuse(http.StatusInternalServerError, "internal-error",
 				"the request committed, but its answer could not be checked; retry under the same key").with("request", rec.requestID))
 			return
 		}

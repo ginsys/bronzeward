@@ -744,7 +744,10 @@ readable by every role. Hiding both takes nothing from approval, because only a
   `GET /plans`, the `201` answer of `POST /plans` and its replay. The replay is
   checked when it is answered, an exception to answering a stored response as it
   stands (§7.2): a plan made before the hide would otherwise answer its diff
-  again. The stored plan evidence is unchanged.
+  again. The stored plan evidence is unchanged. A check that cannot run on the
+  `POST /plans` answer is `500 internal-error`, whose body says the request
+  committed and names it: nothing of the diff is sent, and the same key asks
+  again. It is not a `503`, which says nothing was committed (§9.4).
 
 Both checks follow the revision that a release machine records, not a list made at
 the time of the hide. A release published or a plan made later on a hidden base
@@ -2896,7 +2899,8 @@ Design: [§11](../design/Talos_Configuration_and_Machine_Management_Design.md#11
   reviewing it (§9.3, compilation §3.6), and
   `GET /import-base-revisions/{id}/document` answers the stored one to any
   `author` for an import read from a node, and to the author who made the
-  import from a file they provided and continued its review (choice §17.41).
+  import from a file they provided and continued its review (choice §17.41),
+  of a hidden copy only to those of them who hold `warden` (§3.2.1).
   **One read is an accepted limit:** `GET /fragment-revisions/{id}`
   answers a fragment's sanitized text to every role, and that text can hold a
   value no one has marked, because a fragment update ingests under a transient
