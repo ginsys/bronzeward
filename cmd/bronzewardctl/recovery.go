@@ -438,7 +438,7 @@ func (e *env) identityCmd(args []string) error {
 			"  a service identity by its identity and name, and leave it there; after a restore, record this revocation again.\n")
 		return e.confirmYes("Revoke " + named + " in " + c.Context.Where() + "? A revocation is permanent")
 	}
-	w := &client.Write{Method: http.MethodPost, Path: "/identity-revocations", Body: body, HumanOnly: true, Repeat: rp, Check: "act list"}
+	w := &client.Write{Method: http.MethodPost, Path: "/identity-revocations", Body: body, HumanOnly: true, Repeat: rp, Check: "act list --all"}
 	if identity != "" {
 		w.Read = func(c *client.Client) (string, error) {
 			return find(c, "/acts", "identity.revoke act for "+client.Printable(identity), func(a apitypes.ActItem) string {

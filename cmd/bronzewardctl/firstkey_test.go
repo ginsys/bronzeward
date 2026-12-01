@@ -373,6 +373,10 @@ func TestFirstKeyRepeatStaysUnknown(t *testing.T) {
 			if n := len(f.sent()); n != 1 {
 				t.Errorf("%d first-key requests, want 1", n)
 			}
+			// The supply's act is on the last page: the audit record is listed oldest first.
+			if !strings.Contains(errOut, "act list --all") {
+				t.Errorf("the line that says how to read it again lacks act list --all: %q", errOut)
+			}
 		})
 	}
 }
