@@ -16,7 +16,7 @@ const names = ["ash", "birch", "cedar", "elm", "fir", "hazel", "larch", "maple",
 
 const machine = (n: number) => ({
   id: `mch_${n}x`, cluster: CL, name: names[n] ?? `m${n}`, role: "worker", hardware: { talosNodeId: `node${n}`, smbiosUuid: null }, platform: "metal",
-  talosEndpoint: `192.0.2.${11 + n}:50000`, desired: "rel_one", applied: { release: "rel_one", source: "adopt", importBase: "ibr_one" },
+  talosEndpoint: `192.0.2.${11 + n}:50000`, desired: "rel_one", applied: { release: "rel_one", source: "adoption", importBase: "ibr_one" },
   pendingConvergence: false, formOnly: false, observed: null, frozen: false, scopeState: "normal", openDrift: null,
 });
 const position = (n: number) => ({ machine: machine(n), ingestion: null, draft: null, plan: null, operation: null, rolloutHeldBy: null, hostnameHeldBy: null, step: "no-step" });
