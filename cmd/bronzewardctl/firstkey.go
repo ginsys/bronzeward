@@ -70,7 +70,7 @@ func (e *env) clusterFirstKey(args []string) error {
 func firstKeyWrite(cluster string, in apitypes.FirstKeyInput, rp *client.Repeat) *client.Write {
 	body, _ := json.Marshal(in)
 	return &client.Write{Method: http.MethodPost, Path: "/clusters/" + url.PathEscape(cluster) + "/first-keys", Body: body,
-		Repeat: rp, Once: true, Check: "act list"}
+		Repeat: rp, Once: true, Check: "act list --all"}
 }
 
 // firstKeyDocument is the text to send: the file name's content, or for a talosconfig its one context.

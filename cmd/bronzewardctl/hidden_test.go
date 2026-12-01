@@ -69,7 +69,7 @@ func TestImportBaseHideUnknownOutcome(t *testing.T) {
 	}, post: `500 {"type":"urn:bronzeward:problem:internal-error","title":"Internal error","status":500}`}
 	f.start(t)
 	code, out, errOut := ruleRun(t, "", "import-base", "hide", "ibr_BWSYNTH", "--reason", "found a token")
-	if code != 3 || !regexp.MustCompile(`read it again with: bronzewardctl --context \S+ act list`).MatchString(out+errOut) {
+	if code != 3 || !regexp.MustCompile(`read it again with: bronzewardctl --context \S+ act list --all`).MatchString(out+errOut) {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 }

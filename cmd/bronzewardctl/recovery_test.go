@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -733,6 +734,20 @@ func TestRefusedExitRepeatNamesTheScope(t *testing.T) {
 	}
 	if strings.Contains(errb.String(), `\x0aThe first scope`) {
 		t.Errorf("the scope line was flattened into the error line:\n%s", errb.String())
+	}
+}
+
+// TestRevokeUnknownOutcomeReadsEveryAct: after an unknown outcome the printed command lists every act,
+// since the list is oldest first and its first page may not hold the revocation.
+func TestRevokeUnknownOutcomeReadsEveryAct(t *testing.T) {
+	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 26, answers: map[string]string{
+		"/identity": `{"kind":"human","principal":"idn_a","roles":["admin"]}`,
+		"/acts":     `{"items":[]}`,
+	}, post: `500 {"type":"urn:bronzeward:problem:internal-error","title":"Internal error","status":500}`}
+	f.start(t)
+	code, out, errOut := ruleRun(t, "y\n", "identity", "revoke", "--identity", "svc_x", "--reason", "r")
+	if code != 3 || !regexp.MustCompile(`read it again with: bronzewardctl --context \S+ act list --all`).MatchString(out+errOut) {
+		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 }
 
