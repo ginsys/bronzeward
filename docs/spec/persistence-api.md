@@ -6785,13 +6785,17 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   and no provider request, with a control that resolves one value and must then
   fail.
 - **Verdicts**, on two published releases: a changed plain value and a dropped
-  key are `not-same`; a document moved between the base and a fragment is `same`;
-  a secret replaced under one version between the two publications, and a CA key
-  replaced between them, are each `key-differs` and never `same`, with a control
-  that decides the stand-in by name and version alone and must then fail; a plain
-  difference beside a key difference is `key-differs`; each reason, with a
-  control that skips its test and must then fail; a source that holds a
-  stand-in's form cannot make two sides `same`.
+  field are `not-same`; a document moved between the base and a fragment is
+  `same`; a CA key replaced by a new first-key act between the two publications
+  is `key-differs` and never `same`, with a control that decides the stand-in by
+  name and declared version alone and must then fail; a plain difference beside
+  that one is `key-differs`; a source that holds a stand-in's form cannot make
+  two sides `same`.
+- **The stand-in and the reasons**, on records and sources set up for each: two
+  dependency records that differ only in `created_time`, a pair no two
+  publications record (compilation §6 step 3), get different stand-ins, with a
+  control that leaves the creation time out and must then fail; each reason of
+  §3.2.3's table, with a control that skips its test and must then fail.
 - **Which compositions are decided** (compilation §6.2), tested on sources given
   to the rule directly, because a publication refuses many of them, an override
   of an import base reference among them (compilation §6 step 7): each condition

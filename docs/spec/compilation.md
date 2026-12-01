@@ -1557,8 +1557,11 @@ declared encoding, and the dependency its release records for it (provider
 object, version and `created_time`, §9). Where all three are equal, on either
 side, the stand-in is the same; any other two uses get different ones. The
 `talos-ca-key` reference declares no version, and its recorded dependency names
-one, and a secret replaced at the provider between the two publications gets
-another stand-in too. A stand-in is the standard base64 of at least 16 random
+one, so a CA key replaced by a new first-key act between the two publications
+gets another stand-in. For any other secret, a publication refuses a version whose
+provider object was replaced (§6 step 3), so two published releases record one
+identity for it; the stand-in takes the creation time all the same, and would
+differ if two records did. A stand-in is the standard base64 of at least 16 random
 bytes, drawn anew for each check: a byte field loads it, and no source written
 before the check can hold it. It is placed as a string at the tagged node, with
 no encoding applied; an alias of that node gives it too, and an identified
@@ -1645,11 +1648,11 @@ a mapping key: no reference stands on a mapping key (§5.3), and a `mapping`
 reference is not decided.
 
 **Required rejection checks**, from the research note's controls: a changed plain
-value (N1) and a dropped key (N2) are *not same*. A changed secret behind an
+value (N1) and a dropped field (N2) are *not same*. A changed secret behind an
 unchanged reference (N4) is never *same*: a pinned version's value does not
-change, and a new name or version, or a provider object replaced under one
-version between the two publications, gives another stand-in. A replacement after
-the later publication is not noticed.
+change, a publication refuses a version whose provider object was replaced, and a
+CA key replaced by a new first-key act gives another stand-in. A replacement
+after the later publication is not noticed.
 
 **Evidence.** A probe, not kept, composed five generated configurations (three
 control planes, two workers) of one Talos version with the pinned machinery, with
@@ -2959,8 +2962,8 @@ in place as
     the same inputs and calls different what the typed form normalises; the
     redacted forms (E4), in which a changed secret behind a reference does not
     show; applying typed defaults, not built and not specified. Not chosen, of
-    the stand-ins: one decided by name and version only, under which a secret
-    replaced under one version compares the same and the CA key has no version.
+    the stand-ins: one decided by name and declared version only, under which a
+    replaced CA key, which declares no version, compares the same.
     **Decided only where composition never touches a key** (the lead's decision
     of 1 December 2026, reported to the owner, who may reverse it). Not chosen:
     rules that refuse the shapes a stand-in is known to get wrong (a mapping, a
