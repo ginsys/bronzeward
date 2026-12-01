@@ -73,7 +73,8 @@ function RuleEnd({ r }: { r: Rule }) {
     if (cause === "revocation") {
       return <>by {e.revokedBy === null ? "a warden" : <Person id={e.revokedBy} />}{e.role !== null && ` (${safeWord(e.role)})`}, {when(e.at)}{e.reason !== null && `: ${safeSentence(e.reason)}`}</>;
     }
-    return <>{cause === "author-role-lost" ? "its author no longer holds warden" : safeWord(cause)}, {when(e.at)}</>;
+    const said = cause === "author-role-lost" ? "its author no longer holds warden" : cause === "author-grant-revoked" ? "a grant to its author was revoked" : safeWord(cause);
+    return <>{said}, {when(e.at)}</>;
   }
   const state: string = r.state;
   if (state === "expired") return <>expired {when(r.expiresAt)}</>;

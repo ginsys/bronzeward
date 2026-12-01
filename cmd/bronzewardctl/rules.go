@@ -349,6 +349,8 @@ func (n *ruleNames) end(r *apitypes.ApprovalRuleBody) string {
 			return fmt.Sprintf("by %s, %s: %s", by, minute(x.At), or(x.Reason, "no reason given"))
 		case apitypes.ApprovalRuleEndCauseAuthorRoleLost:
 			return "its author no longer holds warden, " + minute(x.At)
+		case apitypes.ApprovalRuleEndCauseAuthorGrantRevoked:
+			return "a grant to its author was revoked, " + minute(x.At)
 		}
 		return string(x.Cause) + ", " + minute(x.At)
 	}

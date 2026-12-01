@@ -36,7 +36,7 @@ const rule = (more: Record<string, unknown> = {}) => ({
   id: RUL, cluster: CL, operation: "apply-config", content: [PRF, FRG], allWorkers: false, machines: [M1, M2], expiresAt: "2026-12-07T00:12:00Z",
   reason: "NTP and labels, this week", author: BEN, role: "warden", epoch: "ep_synthetic", at: "2026-11-30T00:12:00Z", act: id("act", "t"), state: "active", end: null, ...more,
 });
-const ended = (cause: string, more: Record<string, unknown> = {}) => ({ cause, at: "2026-11-29T09:00:00Z", revokedBy: null, role: null, reason: null, act: null, ...more });
+const ended = (cause: string, more: Record<string, unknown> = {}) => ({ cause, at: "2026-11-29T09:00:00Z", revokedBy: null, role: null, reason: null, act: null, grant: null, ...more });
 const person = (pid: string, display: string) => ({ id: pid, kind: "human", display, subject: "s", issuer: "https://idp.example.test", service: null });
 
 let root: Root;
@@ -197,6 +197,12 @@ describe("a cluster's rule list", () => {
     expect(got[2]![6]).toMatch(/^its author no longer holds warden, .*29 Nov 2026/);
     expect(got[3]![6]).toBe("its author's access was revoked or is denied");
     expect(got[4]![6]).toBe("written before the recovery; write a new rule");
+  });
+
+  test("an end by a revoked grant is said in words", async () => {
+    served[LIST] = { items: [rule({ state: "revoked", end: ended("author-grant-revoked") })] };
+    await list();
+    expect(rows()[0]![6]).toMatch(/^a grant to its author was revoked, .*29 Nov 2026/);
   });
 
   test("a state, plan kind or end cause the client does not know is shown as received, never as Active", async () => {
