@@ -128,7 +128,9 @@ describe("the machine page", () => {
       expect(links(label)[0]!.className).toBe("button outline");
     }
     expect(links("Import this machine")[0]!.getAttribute("href")).toBe(`/ingestions/new?machine=${MCH}`);
-    expect(filled(box)).toEqual([]);
+    // The one filled button is the next-step bar's (docs/design/console-pages.md §2.2 item 3).
+    expect(filled(box)).toEqual(filled(box.querySelector('[data-testid="next-step-bar"]')!));
+    expect(filled(box)).toHaveLength(1);
     // The markup order is the Tab order: the title's Copy, the actions, the note's summary, then the panels.
     before(box.querySelector(".page-head small button")!, actions);
     before(actions, box.querySelector("details.about > summary")!);
@@ -140,10 +142,11 @@ describe("the machine page", () => {
     const status = panel("Machine status");
     expect(status.querySelector('ul[data-testid="sentences"]')).not.toBeNull();
     expect(status.querySelector('[data-testid="drift-link"]')).not.toBeNull();
-    expect(status.querySelector('[data-testid="next-step"]')).not.toBeNull();
+    // The next step is the bar above the panels, no longer a line inside Status (ginsys/bronzeward#1352).
+    expect(status.querySelector('[data-testid="next-step"]')).toBeNull();
+    before(box.querySelector('[data-testid="next-step"]')!, status);
     expect(text(status.querySelector(":scope > p"))).toContain("10.5.0.2:50000");
     before(status.querySelector('[data-testid="sentences"]')!, status.querySelector('[data-testid="drift-link"]')!);
-    before(status.querySelector('[data-testid="drift-link"]')!, status.querySelector('[data-testid="next-step"]')!);
     expect([...panel("Machine details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Desired", "Applied", "Import base", "Observed", "Scope"]);
     expect(panel("Machine details").querySelector('[data-testid="observed"]')).not.toBeNull();
   });

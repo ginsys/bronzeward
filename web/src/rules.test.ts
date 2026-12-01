@@ -10,7 +10,7 @@ import { ApprovedByRule } from "./approval.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider, viewOf } from "./list.tsx";
 import { details, type Entry } from "./machine.tsx";
-import { ClusterItem } from "./machines.tsx";
+import { ClusterItem } from "./cluster-page.tsx";
 import { Client } from "./request.ts";
 import { view } from "./resources.tsx";
 import { ruleListId } from "./rule-paths.ts";

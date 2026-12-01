@@ -1,0 +1,146 @@
+// The cluster page as drawn (docs/design/console-pages.md §4 and §6, ginsys/bronzeward#1352): its reads
+// and their count, that it shows no identifier, the strip, and the filters.
+
+// @vitest-environment happy-dom
+import { act, createElement as h, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { ClusterItem } from "./cluster-page.tsx";
+import { ReadsProvider, type Reads } from "./list.tsx";
+import { type Role, ShellContext } from "./shell.tsx";
+
+const ID = /\b(cl|mch|drf|rel|pln|op|ing|ibr|asg|asr)_[a-z0-9]+/;
+const CL = "cl_aaaa";
+const names = ["ash", "birch", "cedar", "elm", "fir", "hazel", "larch", "maple", "oak", "rowan"];
+
+const machine = (n: number) => ({
+  id: `mch_${n}x`, cluster: CL, name: names[n] ?? `m${n}`, role: "worker", hardware: { talosNodeId: `node${n}`, smbiosUuid: null }, platform: "metal",
+  talosEndpoint: `192.0.2.${11 + n}:50000`, desired: "rel_one", applied: { release: "rel_one", source: "adopt", importBase: "ibr_one" },
+  pendingConvergence: false, formOnly: false, observed: null, frozen: false, scopeState: "normal", openDrift: null,
+});
+const position = (n: number) => ({ machine: machine(n), ingestion: null, draft: null, plan: null, operation: null, rolloutHeldBy: null, hostnameHeldBy: null, step: "no-step" });
+const draft = (id: string, title: string, state: string) => ({ id, cluster: CL, title, state, revision: 2, entries: [{ kind: "import-base", machine: "mch_0x", revision: "ibr_one" }] });
+const release = (id: string, draftId: string, kinds: string[]) => ({ id, cluster: CL, draft: draftId, publishedAt: "2026-11-28T11:00:00Z", sources: kinds.map((kind) => ({ kind })) });
+
+let served: Record<string, unknown>;
+let asked: string[];
+const serve = (count: number) => {
+  served = {
+    [`/clusters/${CL}`]: { id: CL, name: "orchard", endpoint: "https://192.0.2.10:6443", contract: "v1.14", talosClusterId: "tcid" },
+    [`/clusters/${CL}/talos-access`]: { present: true, version: 1, createdTime: "2026-11-28T10:00:00Z" },
+    "/machines": { items: Array.from({ length: count }, (_, n) => machine(n)) },
+    "/drafts": { items: [draft("drf_one", "Onboard orchard", "published"), draft("drf_two", "bad\nname", "open")] },
+    "/releases": { items: [release("rel_one", "drf_one", ["assignment"])] },
+  };
+  for (let n = 0; n < count; n++) served[`/machines/mch_${n}x/position`] = position(n);
+};
+const reads: Reads = {
+  client: {
+    read: <T,>(path: string) => {
+      asked.push(path);
+      const at = path.split("?")[0]!;
+      const data = served[at];
+      return Promise.resolve((data === undefined ? { kind: "refused", status: 404, problem: null } : { kind: "ok", data }) as never) as Promise<T> as never;
+    },
+  },
+  settle: (res, set, live) => (live() && set(res), false), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => "failed",
+};
+
+let box: HTMLElement;
+let root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  asked = [];
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+});
+const mount = async (e: ReactNode, roles: Role[] = ["author", "publisher", "warden"]) => {
+  await act(async () => void root.render(h(ReadsProvider, { value: reads }, h(ShellContext, { value: { roles, offline: false } as never }, e))));
+  for (let i = 0; i < 4; i++) await act(async () => await Promise.resolve());
+};
+// Everything a person can read or hear: text, hover text and labels.
+const shown = () => [box.textContent ?? "", ...[...box.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.getAttribute("title") ?? "", e.getAttribute("aria-label") ?? ""])].join("\n");
+
+describe("the reads of the cluster page", () => {
+  test.each([[1, 6], [10, 15]])("%i machines: %i requests, one position each", async (count, requests) => {
+    serve(count);
+    await mount(h(ClusterItem, { id: CL }));
+    expect(asked).toHaveLength(requests);
+    expect(asked.filter((p) => p.endsWith("/position"))).toHaveLength(count);
+  });
+  test("a second page of releases is one more request, and a viewer asks nothing about Talos access", async () => {
+    serve(10);
+    const pages = [{ items: [], next: "c1" }, served["/releases"]];
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => {
+      if (path.startsWith("/releases")) served["/releases"] = pages.shift();
+      return read(path);
+    }) as typeof read;
+    await mount(h(ClusterItem, { id: CL }), ["viewer"]);
+    reads.client.read = read;
+    expect(asked).toHaveLength(15);
+    expect(asked.filter((p) => p.startsWith("/releases"))).toEqual(["/releases", "/releases?cursor=c1"]);
+    expect(asked.some((p) => p.includes("talos-access"))).toBe(false);
+  });
+});
+
+describe("the cluster page", () => {
+  test("shows no identifier in its text, hover text or labels", async () => {
+    serve(10);
+    await mount(h(ClusterItem, { id: CL }));
+    expect(box.querySelectorAll("tbody tr").length).toBeGreaterThanOrEqual(11);
+    expect(shown()).not.toMatch(ID);
+    // The control: the same reading finds an identifier that is there.
+    box.querySelector("h2")!.setAttribute("title", CL);
+    expect(shown()).toMatch(ID);
+  });
+
+  test("draws the strip, the next step, one badge per machine and the note last", async () => {
+    serve(10);
+    await mount(h(ClusterItem, { id: CL }));
+    expect(box.querySelector('[data-testid="path"] [aria-current="step"]')?.textContent).toBe("3. First fragment");
+    expect(box.querySelector('[data-testid="next-step-bar"]')?.textContent).toContain("Add a fragment");
+    expect(box.querySelectorAll('[data-testid="cluster-state"] .state')).toHaveLength(1);
+    expect(box.querySelectorAll("tbody .state")).toHaveLength(10);
+    expect(box.textContent).toContain("Untitled draft, revision 2");
+    const all = [...box.querySelectorAll("section.panel, details.about")];
+    expect(all.at(-1)?.matches("details.about")).toBe(true);
+    expect(box.querySelector('a.button[href="/drafts/drf_two"]')?.textContent).toBe("Open the draft");
+  });
+
+  test("a count chip filters the table, and All shows every machine again", async () => {
+    serve(2);
+    (served["/machines/mch_1x/position"] as { machine: { frozen: boolean } }).machine.frozen = true;
+    await mount(h(ClusterItem, { id: CL }));
+    const chip = (text: string) => [...box.querySelectorAll<HTMLButtonElement>("button.chip")].find((b) => b.textContent?.includes(text))!;
+    const rows = () => box.querySelectorAll('[aria-label="Machines of this cluster"] tbody tr').length;
+    await act(async () => chip("1 frozen").click());
+    expect([rows(), chip("1 frozen").getAttribute("aria-pressed")]).toEqual([1, "true"]);
+    await act(async () => chip("All 2").click());
+    expect(rows()).toBe(2);
+  });
+
+  test("a button the roles do not allow is off and names the role", async () => {
+    serve(1);
+    served["/machines/mch_0x/position"] = { ...position(0), step: "draft-to-publish", draft: { id: "drf_two", state: "open", revision: 2 }, machine: { ...machine(0), desired: null, applied: null } };
+    await mount(h(ClusterItem, { id: CL }), ["author"]);
+    const bar = box.querySelector('[data-testid="next-step-bar"]')!;
+    expect(bar.querySelector("button")?.disabled).toBe(true);
+    expect(bar.textContent).toContain("Review and adopt");
+    expect(bar.textContent).toContain("Needs warden");
+    expect(bar.querySelector("a")).toBeNull();
+  });
+
+  test("a position the server did not give leaves that row unread and no cluster-wide claim", async () => {
+    serve(2);
+    delete served["/machines/mch_1x/position"];
+    await mount(h(ClusterItem, { id: CL }));
+    expect(box.textContent).toContain("State not read");
+    expect(box.querySelector('[data-testid="next-step-bar"]')?.textContent).toContain("The state of 1 machine was not read");
+  });
+});

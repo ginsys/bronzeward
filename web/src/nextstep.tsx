@@ -24,13 +24,13 @@ export const NOT_MANAGED_YET_STEP =
 // What holds an approved plan, by the plan's kind (§2.3): an apply-config plan waits for a frozen machine, a scope
 // state the scope-state rule refuses and another machine's rollout holder; an adopt plan waits only for the machine
 // scope and the scope-state rule. In recovery mode only a `released` scope admits a plan.
-function holds(p: Position, recovery: boolean): string[] {
+export function held(p: Position, recovery = false): string[] {
   const out: string[] = [];
   const scope = p.machine.scopeState;
   if (p.plan?.operation === "apply-config" && p.machine.frozen) out.push("the machine is frozen");
   if (scope !== "normal" && scope !== "released") out.push(`the machine's scope state is ${safeWord(scope)}`);
   else if (recovery && scope !== "released") out.push("the server is in recovery mode and the machine's scope is not released");
-  if (p.plan?.operation === "apply-config" && p.rolloutHeldBy !== null) out.push(`another machine's operation holds the cluster's rollout scope (${p.rolloutHeldBy.id})`);
+  if (p.plan?.operation === "apply-config" && p.rolloutHeldBy !== null) out.push("another machine's operation holds the cluster's rollout scope");
   return out;
 }
 
@@ -74,9 +74,9 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
         links: plan,
       };
     case "awaiting-dispatch": {
-      const held = holds(p, recovery);
+      const why = held(p, recovery);
       return {
-        text: "A plan is approved and its approval is current. The controller runs it when its gates allow." + (held.length === 0 ? "" : ` Held now: ${held.join("; ")}.`),
+        text: "A plan is approved and its approval is current. The controller runs it when its gates allow." + (why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`),
         links: plan,
       };
     }

@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { machineAddress, machineHeading, type Machine, machineName, machineOption, machineOptions, MachineRef, MachineSummary, machineText, sharedAddresses } from "./machines.tsx";
+import { MachineTable } from "./cluster-page.tsx";
+import { machineAddress, machineHeading, type Machine, machineName, machineOption, machineOptions, MachineRef, machineText, sharedAddresses } from "./machines.tsx";
 
 // A machine as the list reads it (client contracts A9, ginsys/bronzeward#986, as ginsys/bronzeward#1055 amends them for
 // the web): its name the text of its link, else its address, the whole identifier the title.
@@ -173,24 +174,27 @@ describe("MachineRef: the text, the whole identifier as the title", () => {
 });
 
 describe("a cluster's machine rows", () => {
-  const first = (m: Machine) => /<th scope="row">(.*?)<\/th>/.exec(page(createElement(MachineSummary, { machines: [m] })))?.[1];
+  // The cluster page's table shows no identifier, so its links carry no title (docs/design/console-pages.md §6).
+  const table = (machines: Machine[]) => page(createElement(MachineTable, { facts: { cluster: "cl_a", machines, positions: machines.map(() => undefined), drafts: [], releases: [] } }));
+  const first = (m: Machine) => /<th scope="row">(.*?)<\/th>/.exec(table([m]))?.[1];
+  const plain = (text: string, id = ID) => `<a href="/machines/${id}">${text}</a>`;
   test("a named machine, an unnamed one and one served by an older server", () => {
-    expect(first(machine(ID, "web-1"))).toBe(link("web-1"));
-    expect(first(machine(ID, null))).toBe(link("10.5.0.2"));
+    expect(first(machine(ID, "web-1"))).toBe(plain("web-1"));
+    expect(first(machine(ID, null))).toBe(plain("10.5.0.2"));
     const old = machine(ID, null);
     delete (old as { name?: unknown }).name;
-    expect(first(old)).toBe(link("10.5.0.2"));
+    expect(first(old)).toBe(plain("10.5.0.2"));
   });
   test("a name failing the grammar is never shown, and a valid one beside it still is", () => {
     const rows = [["Upper-1", "uppercase"], ["ctl\n1", "control character"], ["a".repeat(64), "64 characters"], ["-lead", "leading hyphen"], ["trail-", "trailing hyphen"]];
-    const html = page(createElement(MachineSummary, { machines: [machine("mch_good", "web-1"), ...rows.map(([n], i) => machine(`mch_bad${i}`, n))] }));
-    expect(html).toContain('title="mch_good">web-1</a>');
+    const html = table([machine("mch_good", "web-1"), ...rows.map(([n], i) => machine(`mch_bad${i}`, n))]);
+    expect(html).toContain(plain("web-1", "mch_good"));
     for (const [n, why] of rows) expect(html, why).not.toContain(n);
-    for (let i = 0; i < rows.length; i++) expect(html).toContain(`title="mch_bad${i}">10.5.0.2 (node node-a)</a>`);
+    for (let i = 0; i < rows.length; i++) expect(html).toContain(plain("10.5.0.2 (node node-a)", `mch_bad${i}`));
   });
   test("two unnamed machines on one address are told apart in the same list", () => {
-    const html = page(createElement(MachineSummary, { machines: [at("mch_a", null, "10.0.0.9:50000", { talosNodeId: "4c1f9e2a77" }), at("mch_b", null, "10.0.0.9:50000", { talosNodeId: "5d2a0b3c88" })] }));
-    expect(html).toContain('title="mch_a">10.0.0.9 (node 4c1f…)</a>');
-    expect(html).toContain('title="mch_b">10.0.0.9 (node 5d2a…)</a>');
+    const html = table([at("mch_a", null, "10.0.0.9:50000", { talosNodeId: "4c1f9e2a77" }), at("mch_b", null, "10.0.0.9:50000", { talosNodeId: "5d2a0b3c88" })]);
+    expect(html).toContain(plain("10.0.0.9 (node 4c1f…)", "mch_a"));
+    expect(html).toContain(plain("10.0.0.9 (node 5d2a…)", "mch_b"));
   });
 });

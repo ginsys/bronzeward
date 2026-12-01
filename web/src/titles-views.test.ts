@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
 import { CreatedDraft, DraftItem, Drafts } from "./drafts.tsx";
-import { OpenDraftsView } from "./machines.tsx";
+import { OpenDraftsView } from "./cluster-page.tsx";
 import { allowed, IngestionItem, StartImport } from "./imports.tsx";
 import { MachineShown, sentences, TimelineRows } from "./machine.tsx";
 import { nameOf } from "./onboard.ts";
@@ -961,11 +961,13 @@ describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, t
     expect(box.querySelector("select option[value=cl_a]")?.textContent).toBe("office");
   });
 
-  test("a cluster's open drafts: the same, with no cluster column", async () => {
+  // The cluster page shows no identifier (docs/design/console-pages.md §6): an untitled draft is told apart by its revision.
+  test("a cluster's open drafts: the name or the revision, what each holds, and no identifier", async () => {
     await mount(h(OpenDraftsView, { drafts: [draftRow(DRF, "a\nb") as never, draftRow(DRF2, "Office labels") as never] }));
     await settled();
-    expect([...box.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual(["Draft", "Revision", "Identifier"]);
-    expect([...box.querySelectorAll("tbody tr")].map(cells)).toEqual([["Untitled draft", "2", "drf_k2pq…cdef"], ["Office labels", "2", "drf_k2pq…cdeg"]]);
+    expect([...box.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual(["Draft", "Holds"]);
+    expect([...box.querySelectorAll("tbody tr")].map((r) => r.querySelector("th")!.textContent)).toEqual(["Untitled draft, revision 2", "Office labels"]);
+    expect(box.innerHTML).not.toContain(`title="${DRF}"`);
   });
 });
 

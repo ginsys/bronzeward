@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { ReadsProvider, RESTARTED, type Reads } from "./list.tsx";
-import { machineStates, MachineSummary, type Machine, OpenDraftsView, openDrafts, Restarted } from "./machines.tsx";
+import { holds, OpenDraftsView } from "./cluster-page.tsx";
+import { openDrafts, Restarted } from "./machines.tsx";
 import { PAGES } from "./router.ts";
 
 type Draft = components["schemas"]["DraftBody"];
@@ -15,43 +16,12 @@ const go = () => {};
 const reads: Reads = { client: { read: () => new Promise(() => {}) }, settle: () => false, undropped: () => () => true, view: "", again: 0, regained: 0, go, failure: () => null };
 const html = (e: ReactNode) => renderToStaticMarkup(h(ReadsProvider, { value: reads }, e));
 
-const machine = (over: Partial<Machine>): Machine => ({
-  id: "mch_x", cluster: "cl_a", name: null, talosEndpoint: "10.0.0.1:50000", hardware: { talosNodeId: "n1", smbiosUuid: null }, platform: "metal",
-  openDrift: null, frozen: false, pendingConvergence: false, desired: null, applied: null, observed: null, ...over,
-}) as Machine;
 const draft = (over: Partial<Draft>): Draft => ({ id: "drf_x", cluster: "cl_a", title: "t", state: "open", revision: 1, entries: [], ...over });
-
-// One machine with three states, one that matches, one that shows none.
-const drifted = machine({ id: "mch_a", openDrift: { revision: 1, observation: "obs_1", lastObservation: "obs_1", lateLanding: null }, frozen: true });
-const matches = machine({ id: "mch_b", desired: "rel_1", applied: { release: "rel_1", source: "operation", importBase: null }, observed: { observation: "obs_2", release: "rel_1", at: "2026-11-18T10:00:00Z" } });
-const plain = machine({ id: "mch_c", desired: "rel_1", applied: { release: "rel_1", source: "operation", importBase: null } });
 
 describe("the Clusters entry in the main navigation", () => {
   test("it follows Machines and goes to the cluster list", () => {
     expect(PAGES.slice(0, 2)).toEqual([["/machines", "Machines"], ["/clusters", "Clusters"]]);
     expect(PAGES.map(([, title]) => title)).toEqual(["Machines", "Clusters", "Drafts and releases", "Plans", "Operations", "Fragments and profiles", "Audit", "Recovery"]);
-  });
-});
-
-describe("a cluster's machines by state", () => {
-  test("counts each badge, how many show none, and how many machines there are", () => {
-    expect(machineStates([drifted, matches, plain])).toEqual({
-      total: 3,
-      counts: [["Changed on the machine", 1], ["Frozen", 1], ["Last read matched what was applied", 1], ["Not adopted yet", 1]],
-      none: 1,
-    });
-    expect(machineStates([])).toEqual({ total: 0, counts: [], none: 0 });
-  });
-
-  test("the summary says the states overlap, lists each machine with its states, and says plainly when there are none", () => {
-    const out = html(h(MachineSummary, { machines: [drifted, matches, plain] }));
-    expect(out).toContain("3 machines");
-    expect(out).toContain("1 Changed on the machine");
-    expect(out).toContain("1 with no state shown");
-    expect(out).toContain("A machine can carry several states");
-    expect(out).toContain('href="/machines/mch_a"');
-    expect(out).toContain("Changed on the machine, Frozen, Not adopted yet");
-    expect(html(h(MachineSummary, { machines: [] }))).toContain("No machines recorded in this cluster.");
   });
 });
 
@@ -73,11 +43,14 @@ describe("a cluster's open drafts", () => {
     expect(openDrafts(all, "cl_c")).toEqual([]);
   });
 
-  test("the open drafts are listed with a link, a title and a revision", () => {
-    const out = html(h(OpenDraftsView, { drafts: [draft({ id: "drf_1", title: "rotate keys", revision: 3 })] }));
-    expect(out).toContain('href="/drafts/drf_1"');
-    expect(out).toContain("rotate keys");
+  test("the open drafts are listed with a link, a title and what each holds", () => {
+    const entries = [{ kind: "import-base" }, { kind: "import-base" }, { kind: "fragment" }] as Draft["entries"];
+    const out = html(h(OpenDraftsView, { drafts: [draft({ id: "drf_1", title: "rotate keys", revision: 3, entries })] }));
+    expect(out).toContain('<a href="/drafts/drf_1">rotate keys</a>');
+    expect(out).toContain("2 imported configurations, 1 other change");
     expect(out).not.toContain("No open draft");
+    expect(holds(draft({}))).toBe("nothing yet");
+    expect(holds(draft({ entries: [{ kind: "fragment" }, { kind: "assignment" }] as Draft["entries"] }))).toBe("2 changes");
   });
 
   test("no open draft is said plainly", () => {

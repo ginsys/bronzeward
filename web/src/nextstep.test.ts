@@ -67,7 +67,9 @@ describe("each step", () => {
     expect(apply({})).not.toContain("Held now");
     expect(apply({ machine: machine({ frozen: true }) })).toContain("the machine is frozen");
     expect(apply({ machine: machine({ scopeState: "pre-restore-unaccounted" }) })).toContain("scope state is pre-restore-unaccounted");
-    expect(apply({ rolloutHeldBy: { id: "op_9", machine: "mch_y" } })).toContain("rollout scope (op_9)");
+    // The holder is named by what it is, never by its identifier (docs/design/console-pages.md §6).
+    expect(apply({ rolloutHeldBy: { id: "op_9", machine: "mch_y" } })).toContain("another machine's operation holds the cluster's rollout scope.");
+    expect(apply({ rolloutHeldBy: { id: "op_9", machine: "mch_y" } })).not.toContain("op_9");
     // An adopt plan is held by neither a freeze nor another machine's rollout holder.
     const adopt = { plan: plan({ operation: "adopt" }), machine: machine({ frozen: true }), rolloutHeldBy: { id: "op_9", machine: "mch_y" } };
     expect(apply(adopt)).not.toContain("Held now");
