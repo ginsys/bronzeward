@@ -52,12 +52,12 @@ draft (open) --publish--> release --becomes "Desired"--> plan per machine --appr
 |---|---|---|
 | F1 | A draft and a release belong to one cluster. A draft is published once, into one release, and then takes no edit | PA:290-297, 333-337 |
 | F2 | A draft holds only its own changes. A release is built from everything already published for the cluster, with the draft's changes laid over it | PA:290-293, 1890-1896; `internal/api/pipeline.go:181-197` |
-| F3 | So a published change is part of every later release. It is not copied into other open drafts: a draft entry remembers the version it was first written from, and publication refuses it if that moved | `internal/api/drafts.go:330-366`; PA:1579-1589 |
-| F4 | Publication refuses stale input in four cases: a changed entry moved; an unchanged one the release uses moved; a machine's imported configuration moved; a machine was renamed | PA:1579-1612; `internal/api/publish.go:492-547` |
+| F3 | So a published change is part of every later release. It is not copied into other open drafts. A draft entry records the published version it was written against, and publication refuses it if that moved. A cluster's own entry keeps the version of its **first** save, so saving it again does not repair it, and no route drops an entry: the edit has to be made again in a new draft. A shared entry records the current version again at each save | `internal/api/drafts.go:343-356, 366-387`; PA:1579-1589; `drafts.tsx:891-892` |
+| F4 | Publication refuses stale input when: a changed entry moved; an unchanged one the release uses moved, an assignment that appeared meanwhile included; a machine's imported configuration moved, or a machine gained one; a machine was renamed; or a machine's endpoint changed, or a newer reading of it is unusable or contradicts the one used | PA:1579-1612, 2017-2023, 2086-2088; `internal/api/publish.go:492-547`; `internal/api/publication_observation.go:111-127` |
 | F5 | A fragment or profile belongs to one cluster, or to the shared library | PA:329-331, 350-354 |
 | F6 | A fragment or profile first exists, and later advances, only when a cluster publishes a draft | PA:278-284, 350-354 |
 | F7 | Publishing a shared change makes that draft's cluster take it. Every other cluster takes it only through an entry in its own draft | PA:370-373, 394-397 |
-| F8 | A profile names exact fragment revisions. Publication refuses a release in which a profile still names an old one | PA:302-317, 1910-1913; `internal/api/pipeline.go:437`; PA choice §17.31 |
+| F8 | A profile names exact fragment revisions. Publication refuses a release in which a **cluster's own** profile still names an old one. A published **shared** profile keeps the revisions it names when a cluster takes it, even where the fragment has moved on; a shared profile that a draft proposes must name each fragment's newest shared revision or the draft's own. Separately, a release is refused if it would build two revisions of one fragment name (`library-pin-conflict`) | PA:302-317, 450-460, 468-475, 1910-1925; `internal/api/pipeline.go:421-448, 484-516`; PA choice §17.31 |
 | F9 | A shared revision holds no secret reference | PA:461-467; `internal/api/fragments.go:181-187` |
 | F10 | Publication reads every covered machine first: one that cannot be read blocks the cluster's whole publication | PA:1991-2015; D:899 |
 | F11 | Publication selects the release as each machine's Desired one, so earlier plans that were not yet committed can no longer run | PA:2255-2263; D:901; `internal/api/plans.go:292-295` |
@@ -88,35 +88,41 @@ machines applied to.
 1. Drafts and releases, Create draft: choose the cluster, type a title, **Create** (`drafts.tsx:216-238`).
 2. Open the draft. Find the fragment's current text (list, fragment, revision) and copy it (W1, W2).
 3. Add fragment: type the exact name, set the layer (it starts at `role`, `drafts.tsx:446`; another layer than
-   the published one is refused, PA:314-316), paste, edit, **Save** (`drafts.tsx:321, 1102-1118`).
+   the published one is refused, PA:314-316), paste, edit, **Save** (`drafts.tsx:321, 1102-1118`). Where the text
+   holds secret references or embedded documents, their declarations must be entered again too: the new editor
+   starts with none, pasting adds none, and an undeclared reference is refused (`drafts.tsx:446, 1111`;
+   `internal/ingest/declare.go:165-177`).
 4. Publish this draft, then **Publish**, and wait (`drafts.tsx:301`; `publish.tsx:226`). Every machine of the
    cluster is read (F10).
 5. Open the release, Apply this release to machines (`resources.tsx:515`), tick the machine, **Show apply**
-   (one plan; `apply.ts:135`; `apply.tsx:251`), then **Apply** (one approval; `apply.ts:163`;
-   `apply.tsx:262`).
+   (one plan; `apply.ts:135`; `apply.tsx:251`), open the change and read it, then **Apply** (one approval;
+   `apply.ts:163`; `apply.tsx:262`). The page does not require that the change was opened (section 3, item 2).
 
 A *new* fragment for that machine also needs its assignment changed: choose the machine, rebuild its whole
-selection from an empty list, Save (W1). If a selected profile names the fragment, publication refuses (F8): add a
-profile entry, rebuild its whole list of fragments, Save. Whether a pasted text that already carries secret
-references saves without declaring them again was not established.
+selection from an empty list, Save (W1). If a selected profile of the cluster names the fragment, publication
+refuses (F8): add a profile entry, rebuild its whole list of fragments, Save.
 
-**B. One profile on *n* machines of one cluster.** To change a fragment the profile names: steps 1 to 3, then the
+**B. One profile of a cluster on *n* of its machines.** To change a fragment the profile names: steps 1 to 3, then the
 profile entry (rebuild the list, choose the new revision), Publish, tick the machines, Show apply, Apply. The
 assignments are not touched, because they select by name. 6 presses; 4 + 2*n* writes. The server applies one
 machine of a cluster at a time (`words.ts:191`; ER:405-417).
 
-**C. One shared fragment in *K* clusters.** This assumes each cluster's assignments or a shared profile already
-select the name (W3).
+**C. One shared fragment in *K* clusters.** This assumes the name, or a shared profile that names it, is already
+selected for the machines (W3).
 
-- The first cluster: as A, with Shared (library) ticked (`drafts.tsx:1206`).
-- Every other cluster: Create draft, open it, Show shared names, **Adopt** (`shared-names.tsx:122, 150`),
-  **Publish**, **Show apply**, **Apply**. 5 presses; 3 + 2*n* writes.
-- Ten clusters of three machines: 50 presses and 90 writes. 60 of the writes are plans and approvals; 30 create
-  drafts, save or take the change, and publish.
+- The first cluster: as A, with Shared (library) ticked (`drafts.tsx:1206`). Where the machines get the fragment
+  through a shared profile, the same draft must also save a new revision of that profile (rebuild its list, with
+  Shared ticked): one more press and one more write. Without it the machines keep the old fragment through the
+  profile (F8).
+- Every other cluster: Create draft, open it, Show shared names, **Adopt** the fragment, or the profile in the
+  second case (`shared-names.tsx:122, 150`), **Publish**, **Show apply**, **Apply**. 5 presses; 3 + 2*n* writes.
+- Ten clusters of three machines, the fragment selected directly: 50 presses and 90 writes. 60 of the writes are
+  plans and approvals; 30 create drafts, save or take the change, and publish. Through one shared profile: 51
+  presses and 91 writes.
 - Which clusters are behind is listed on the shared fragment's page, which changes no cluster (`shared.tsx:133`;
   `words.ts:196`).
-- A cluster's own profile that names the fragment must be saved again after each adoption (`words.ts:216`), which
-  the console cannot do (W3). With a shared profile that names it, the other clusters take the profile instead.
+- A cluster's own profile that names the shared fragment must be saved again after each adoption (`words.ts:216`),
+  which the console cannot do (W3).
 
 **D. A change for several clusters that is not a shared name.** *K* times A. No record says that these are one
 change; a draft's title is free text.
@@ -126,7 +132,7 @@ change; a draft's title is free text.
 | Steps from the stored model or its rules | Steps only the console causes |
 |---|---|
 | Creating and naming an empty draft before anything can be written | Retyping a published name and pasting its old text (W1, W2) |
-| Saving a profile again after its fragment changed. This is a chosen rule: otherwise a profile's content would change without anyone editing it (PA choice §17.31) | Rebuilding a profile's list or an assignment's selection from nothing (W1) |
+| Saving a profile again after its fragment changed. This is a chosen rule: otherwise a profile's content would change without anyone editing it (PA choice §17.31) | Rebuilding a profile's list, an assignment's selection or a text's declarations from nothing (W1) |
 | One draft per cluster to take a shared change. That each cluster reads its own difference is the owner's decision (PA choice §17.28); the draft is what carries it | Using `bronzewardctl` to select a shared name (W3) |
 | Publishing in order to see the difference at all (F12) | |
 | A shared fragment cannot exist without a cluster that publishes it (F6) | |
@@ -139,13 +145,14 @@ of entries is empty because it lists changes only, and the console's editor does
 1. **What is reviewed is what is applied.** A plan binds the exact release artifact and its digest. The server
    never builds the configuration again when it sends it, and a changed bound value needs a new plan and approval
    (ER:134-141, 198-200; D:292, 851, 907).
-2. **An approval covers only what was shown.** One approval names one plan, which cannot change (ER:221-232;
-   D:1053). The apply page keeps Apply off until every chosen plan's change has been read and can be shown; each
-   change sits in a collapsed block (`apply.tsx:72, 210, 260-262`). The decided, not built approval across
-   clusters names the exact plans shown, with one approval each (D:915; PA:339-348).
+2. **An approval covers only the plan it names.** One approval names one plan, which cannot change (ER:221-232;
+   D:1053). The console offers each plan's change in a collapsed block and keeps Apply off until it has fetched
+   every chosen plan and the change can be shown. It does **not** check that the person opened one
+   (`apply.tsx:63-76, 210`). The decided, not built approval across clusters names the exact plans shown, with one
+   approval each (D:915; PA:339-348). No model may let one approval cover a plan the person was not offered.
 3. **No cluster gets a shared change its own plan did not show** (PA:356-366, 394-397; choice §17.28).
-4. **Nobody's work is overwritten unseen:** the draft's version check on every write, the remembered version of
-   each entry, and the stale-input checks (PA:1568-1612; F3, F4).
+4. **Nobody's work is overwritten unseen:** the draft's version check on every write, the published version each
+   entry records, and the stale-input checks (PA:1568-1612; F3, F4).
 5. **One operation per machine, and one machine of a cluster at a time** at the PoC limit (ER:405-417). A
    publication that would change the assignment of a machine with an operation under way is refused
    (PA:2237-2243).
@@ -161,8 +168,10 @@ of entries is empty because it lists changes only, and the console's editor does
 ### 4.1 Model 1: the same records, started from the object
 
 *What changes for a person.* Edit and New on the fragment, profile and assignment pages and lists. The editor
-opens with the published text, list or selection. The person sees and chooses the draft, or confirms a new one in
-the same press ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). A draft says what
+opens with the published text and declarations, list or selection. The person sees and chooses which draft takes
+the change. Choosing sends nothing; where the choice is a new one, Save says that it also makes the draft, and one
+press does both ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355): a new draft only on
+confirmation). A draft says what
 it starts from, shows which of its entries another publication has since moved, and reads with its release as one
 thing: open, then published as release N
 ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352),
@@ -173,8 +182,8 @@ pickers offer taken shared names.
 
 | Case | Steps | Presses / writes |
 |---|---|---|
-| A | Edit, choose the draft, Save, Publish, Show apply, Apply | 5 / 5 with a new draft; 4 / 4 with an open one. Nothing to find, copy or retype |
-| B | As A; the updated profile is confirmed in the same draft | one more press / 4 + 2*n* |
+| A | Edit, choose the draft, Save, Publish, Show apply, Apply | 4 presses; 5 writes with a new draft, 4 with an open one. Nothing to find, copy or retype |
+| B | As A; the updated profile is confirmed in the same draft | 5 presses; 4 + 2*n* writes with a new draft |
 | C | First cluster as A. Each other: Take it, Publish, Show apply, Apply | 4 / 3 + 2*n* per cluster |
 | D | *K* times A | |
 
@@ -183,8 +192,9 @@ pickers offer taken shared names.
 - **One cluster refuses:** only its publication or plan fails. The others are untouched, and nothing records that
   a larger change exists.
 - **Two people change one entry:** from two drafts, the second publication is `409 stale-input`, now announced on
-  the draft page beforehand, and that person redoes the edit; nothing merges texts. In one draft, the second write
-  is refused `412` and the console's conflict view applies.
+  the draft page beforehand. For a cluster's own entry that person makes the edit again in a new draft; for a
+  shared entry, saving it again in the same draft records the new version (F3). Nothing merges texts. In one draft,
+  the second write is refused `412` and the console's conflict view applies.
 - **One cluster only:** the same as today, started from the object.
 - **Pages would say:** "Edit"; "Which change takes this? An open change, or a new one"; "Starts from what is
   published now"; "Changed elsewhere since you edited: publishing will be refused"; "Also update profile X, which
@@ -195,18 +205,28 @@ pickers offer taken shared names.
 ### 4.2 Model 2: a shared fragment or profile is versioned on its own (model 1 plus this)
 
 *What changes for a person.* "New fragment" on the list writes to the shared library: save the text, then
-**publish version N**, with no draft and no cluster. A cluster takes a version through today's adoption entry in
-its own draft, and its publication, plan and approval are unchanged. A fragment that holds a secret stays inside
-one cluster's change (F9).
+**publish version N**, with no draft and no cluster. Publishing a version makes it the newest one, which the
+console offers to clusters. A cluster takes a version through today's adoption entry in its own draft, and its
+publication, plan and approval are unchanged. A fragment that holds a secret stays inside one cluster's change
+(F9).
+
+**Taking a version that was not published.** Today an adoption may name any saved revision of a shared name that
+the library already holds, one no publication wrote included; only the console limits itself to the newest
+(PA:485-493; `internal/api/adoptions.go:161-191`; `cmd/bronzewardctl/shared.go:243-283`). This model keeps that, so
+through the command line or the API a cluster could take a saved version before "publish version", and its own
+publication, plan and approval would still apply. Allowing only published versions would be a **new refusal**. It
+is not proposed, and it would be the owner's decision.
 
 **What a version passes before it is published.**
 
 | Check | Today |
 |---|---|
 | YAML syntax, reference tags and declarations, name grammar, reserved text | Run on every fragment save (CC:1544) |
-| Each document loads, on its own, with the pinned Talos library, delete directives allowed; one that does not load is refused `schema-unloadable` | Run on every fragment save (`internal/ingest/identify.go:249-295`; `internal/ingest/refusal.go:30`). Which unknown fields that load rejects was not established |
+| Each document loads, on its own, with the pinned Talos library; one that does not load is refused `schema-unloadable`. A delete directive passes only where its mapping holds nothing else and is not a list entry, or as the exact document that deletes the `HostnameConfig`; other forms are refused although Talos itself may apply them | Run on every fragment save (`internal/ingest/identify.go:173-220, 249-295`; `internal/ingest/refusal.go:30`). Which unknown fields that load rejects was not established |
 | No secret reference (`library-reference`) | Run on every shared fragment save (F9) |
 | A published name keeps its layer | Run on every fragment save (`internal/api/fragments.go:260-268`) |
+| A shared **profile**: each fragment revision it names exists in the library | Run on every shared profile save (`internal/api/drafts.go:516-554`) |
+| A shared profile: each revision it names is that fragment's newest shared one, or proposed by the same draft | Run at publication (F8). **Model 2 would have to keep it** at "publish version"; with no draft, only "the newest published version" is left |
 | **Proposed:** the version declares each Talos contract (the Talos configuration version) it is written for, and is checked against the schema of each before it can be published | **Not built.** A fragment declares no contract, and the PoC compiles v1.14 only (CC:1283-1286), so with one contract this is the load check above. Whether the pinned library can check a lone patch against another contract's schema was not measured |
 
 Not checked until a cluster takes the version: how it combines with a machine's imported configuration, whether
@@ -220,15 +240,24 @@ publication ends as failed: no release is made, the machines' Desired release is
 open (`publish.tsx:140`). The publication page says "The publication failed: validation-failed", gives the
 reason, says "Nothing has been sent to any machine." and names the machine (`publish.tsx:31, 39, 146`).
 
-- Where the refusal is about one input fragment, it names the fragment, its layer and its position
-  (`problems.tsx:151-170`).
+That is what the page can say for a refusal from **building** the configuration. It shows only the rule, the
+input, the paths, the server's message and the machine, where the refusal carries them (`problems.tsx:151-170`).
+
+- Where the refusal is about one input fragment, it names the fragment, its layer and its position.
 - Where Talos refuses the whole configuration, **no fragment is named**. The page says that the machine's
   configuration as a whole did not pass Talos's validation, shows Talos's message, and lists what the draft
   changes, here the taken version, adding that the cause may be a fragment the draft does not change
   (`problems.tsx:148`; `publish.tsx:101`).
-- The way out: the published version is not edited. Someone writes and publishes the next version, and the cluster
-  takes that one. Or the person discards the draft, and the cluster stays on its version. The console's Adopt
-  takes the newest version only (`shared-names.tsx:61`).
+- A refusal for an **old profile pin** carries none of those fields, so the console says only that validation
+  failed and that nothing was sent: no reason and no machine. For two revisions of one fragment
+  (`library-pin-conflict`) it shows the rule and a next step, but not the fragment or the two sources
+  (`internal/api/pipeline.go:479-501`; `publish.tsx:39`). Both fall short of what a person needs, in every model.
+
+The ways out: change what this cluster selects, or its own profile or fragments, so that they fit the version.
+Take an older revision instead, which replaces the draft's adoption entry and keeps the rest of the draft; the
+console's Adopt offers the newest only (`shared-names.tsx:61`), while the command line takes a named one
+(`cmd/bronzewardctl/shared.go:243-283`). Have the next version written, since a published one is not edited. Or
+discard the draft, and the cluster stays where it is.
 
 **Review of a version.** Its text, its difference from the previous version, and the clusters and machines that
 use the name. No effect on a machine is reviewed here, because nothing is applied here; each cluster's plan stays
@@ -236,9 +265,10 @@ the place where the effect is reviewed. No new approval record and no new role: 
 publishes a version.
 
 **One refusal is weaker, and only the owner can accept that.** Today a shared change becomes the library's newest
-revision only through a publication, which builds it wherever the author's cluster selects it (F6, F7;
-PA:474-475: a profile that no covered machine selects is not built). In this model a version can be published that
-no cluster can build; the refusal moves to the first cluster that takes it. Model 2 does not work without that.
+revision, the one the console offers to other clusters, only through a publication, which builds it wherever the
+author's cluster selects it (F6, F7; PA:474-475: a profile that no covered machine selects is not built). In this
+model a version no cluster can build can become the newest; the refusal moves to the first cluster that takes it.
+Model 2 does not work without that.
 
 **It reopens a rejected alternative.** On 25 November 2026 the owner chose that each cluster takes a shared change
 through its own draft (PA choice §17.28). One of the alternatives rejected there is "a library change in a draft
@@ -261,8 +291,10 @@ plan, stays, and no approval covers more than before.
 - **One cluster refuses:** the version stays published; that cluster shows the refusal and stays on its version.
 - **Two people:** both start from version N: the second save or version publication is refused as stale; nothing
   merges. Two drafts of one cluster that take it: as today.
-- **One cluster only:** one more press (publish the version, then take it). The console could offer both from one
-  confirmation that names both writes; they stay two writes and stop at the first refusal.
+- **One cluster only:** for a shared change, two more presses than model 1: Save, Publish version, Take it,
+  Publish, Show apply, Apply (6) against 4. The console could offer "publish and take" from one confirmation that
+  names both writes, which leaves one more press; they stay two writes and stop at the first refusal. A cluster's
+  own fragments are as in model 1.
 - **Pages would say:** "Version 3, published; version 4 not published yet"; "Used by: cluster, version, behind or
   not"; "Take version 3 in cluster X".
 - **Size (estimate):** model 1 plus 5 to 7 changes, the proposed contract check included but not sized apart.
@@ -318,7 +350,7 @@ changes.
 - 3b waits until separate edits in several clusters turn out to be common in use.
 
 Against it: short of 3b it is the largest choice; it moves one refusal later and reopens an alternative the owner
-rejected; and a person with one cluster presses once more.
+rejected; and for a shared change a person with one cluster presses one or two times more.
 
 ## 7. Questions for the owner
 
@@ -330,7 +362,7 @@ these questions are about how things work. Sizes are estimates.
 - USE CASE: You write a new time-server setting that ten clusters should get.
 - A (RECOMMENDED): On its own, as version 1 in the shared library. Each cluster then takes it. Cost: about 5 to 7 more changes.
 - REVERSES: On 25 November you rejected "a library change in a draft of its own": no cluster, no release, no plan to review. A brings that back for the writing step. Each cluster still reads it in its own plan.
-- ONE CHECK COMES LATER: Today a shared change your cluster uses must build there before others can take it. With A, a version no cluster can build can be published.
+- ONE CHECK COMES LATER: Today the console offers others only a shared change that was published by a cluster, and built there if used. With A, it can offer a version that no cluster can build.
 - WHY NOT A: You can finish and announce a version that no cluster can use, and learn it only when the first cluster is refused.
 - B: Only inside one cluster's change, as today. Cost: nothing more to build.
 - WHY NOT B: To write a shared setting you must pick a cluster, and that cluster takes it when you publish.
@@ -355,7 +387,7 @@ these questions are about how things work. Sizes are estimates.
 
 ### Q4. What happens to a profile when you edit its fragment?
 
-- USE CASE: Your "worker" profile includes the logging fragment, and you edit the logging fragment.
+- USE CASE: A "worker" profile of one cluster includes its logging fragment, and you edit that fragment.
 - A (RECOMMENDED): The same change offers to update the profile. You see it and may leave it out. Publishing is then refused while a machine still uses the old profile.
 - WHY NOT A: You confirm one more entry for every profile that uses the fragment.
 - B: A profile always takes the newest fragment. Cost: a rule and the storage change.
