@@ -914,11 +914,22 @@ them. The owner has decided that a `warden` of a cluster, and so an `admin`, may
 be handed an admin talosconfig of it
 ([design §13.8](../design/Talos_Configuration_and_Machine_Management_Design.md#138-direct-operator-talos-access)),
 with which every secret in the machines' configurations can be read. So this
-person learns from the answer nothing they could not read. **The check is built
-no earlier than that handout**
+person learns nothing new from an answer that depends only on what the
+invariant below admits. **The check is built no earlier than that handout**
 ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).
 The rest of this section is the campaign lead's decisions and this contract's,
 not the owner's, which the owner may reverse **(choice §17.73)**.
+
+**The invariant.** Every value the verdict depends on is on the node today, or
+the caller may already read it. The handout alone does not give this: it lets a
+`warden` read what the node holds, and a composition also resolves values that a
+later fragment replaces or removes before they reach it
+([compilation §12.1](compilation.md#121-an-overridden-reference)). Each refusal
+below that turns on a value exists to keep this invariant, and so does the
+document read the caller must pass. "On the node" means held by the `Applied`
+release's artifact, with the machine converged on it and no drift detected. A
+value a person typed into a fragment is one the caller may read, since any role
+reads fragment revisions.
 
 **The route.** `POST /releases/{id}/machines/{m}/equivalence-checks`: `warden`,
 human only; where grants have a scope (§10.6), a `warden` of the machine's
@@ -927,7 +938,11 @@ cluster. No body, query, `If-Match`, `Idempotency-Key` or
 `Cache-Control: no-store`. An unknown release or machine, and a release that does
 not cover the machine, are `404 not-found`. While the machine's scope is
 pre-restore unaccounted it is refused `409 recovery-mode-active`, as plan
-creation is.
+creation is. Where the machine has an `Applied`, the caller must also pass the
+read of the document of its import base (§9.2, choice §17.41, the hide of
+§3.2.1, and §3.2.2 for a thinned one), and is otherwise answered that read's
+refusal: an import base can hold a value nobody marked that a fragment replaces,
+which is on no node.
 
 **The answer**, `200`: `release`, `machine`, `applied` (the machine's `Applied`
 release that was compared, or `null`) and `verdict`:
@@ -946,13 +961,19 @@ resolved.** The first that holds is the `reason`:
 | --- | --- |
 | `no-applied` | the machine has no `Applied` |
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
-| `references` | a reproduction dependency of the release's machine (provider object, version and `created_time`) is not one of the `Applied` release's machine |
+| `references` | either side would resolve a value that the `Applied` release's artifact does not hold: a reproduction dependency of either release's machine (compilation §9; provider object, version and `created_time`) is not an **effective** dependency of the `Applied` release's machine, or a reference at one version, or a member of a `mapping` reference, that either release's provenance names (compilation §8.2) has no output path in any of the `Applied` release's records of it |
 | `drift` | the machine has an open drift record |
 | `not-converged` | the machine holds a configuration other than its `Applied` release's artifact, in the cases where a plan's diff is withheld for that (§9.3, choice §17.48) |
 
-So no secret enters the comparison that is not already in what Bronzeward
-composed for this machine. Last, `not-reproduced`: a side could not be composed
-again as it was published.
+`references` is decided from the dependency and provenance records of both
+releases, before any value is resolved, so what is composed, compared and used
+to redact a path (compilation §6.2) is only what stands in the `Applied`
+artifact. A reference overridden at one place and standing at another passes; a
+`mapping` reference passes only with every member standing somewhere. Without
+this test a release that drops an override would put a replaced secret into the
+comparison, and a key that guessed it would be shown redacted only when the guess
+was right. Last, `not-reproduced`: a side could not be composed again as it was
+published.
 
 **Composing both again.** Each side is composed from what its release records:
 the source revisions, the import base revision, the platform mode, the hostname
@@ -973,9 +994,11 @@ configuration.
 
 **The asking is recorded, before any value is resolved.** After the refusals of
 the route above, one transaction takes installation state `FOR SHARE` and the
-caller's principal `FOR SHARE` (not revoked), takes the act-order lock and
-writes the act: action `release.equivalence-check`, subjects the release and the
-machine, role `warden`, no idempotency key, the request id, epoch and time. Only
+caller's principal `FOR SHARE` (not revoked), reads the machine's `Applied`,
+which is the one compared and the one whose document read the caller passes,
+takes the act-order lock and writes the act: action
+`release.equivalence-check`, subjects the release and the machine, role
+`warden`, no idempotency key, the request id, epoch and time. Only
 after it commits does the server decide the reasons above and compose, so no
 answer exists without its act, and the act's time says nothing about how long
 the comparison took. **Nothing is written after the act**: no second act, no
@@ -985,9 +1008,10 @@ answer was.**
 
 **Before the answer** the server reads again, with the machine row `FOR SHARE`,
 that the machine's `Applied` release, `Applied` digest and open drift record are
-still what it read before composing, and that the caller is not revoked and
-still holds `warden` on the machine. Otherwise it answers `409 stale-input` and
-no verdict; its act stays, because the asking happened. A request refused before
+still what it read before composing, that the caller is not revoked and still
+holds `warden` on the machine, and that they still pass that document read, which
+a hide recorded meanwhile can end. Otherwise it answers `409 stale-input` and no
+verdict; its act stays, because the asking happened. A request refused before
 the act writes none. The request is not replayed: a repeat is a new asking,
 composed afresh, with a second act (§7.1).
 
@@ -1003,9 +1027,13 @@ the verdict out of URLs, browser storage and logs.
 - It compares with what Bronzeward composed, not with the node's bytes: the
   encrypted baseline cannot be decrypted by any identity (compilation §2.3). A
   drift that was not detected is not seen.
-- A `warden` who may not read another person's file import (choice §17.41) sees
-  where a release differs from it once it is `Applied`; with the handout they
-  could read the same on the node.
+- **A machine whose `Applied` composition replaces or removes a referenced
+  secret everywhere it stood, or a member of a `mapping` reference, always
+  answers `cannot-decide`**, and so does a release that would.
+- **A file import is checked only by a `warden` who may read its document**: the
+  one who imported it and continued its review (choice §17.41). Nobody else can
+  ask about a machine applied on it, and nobody can where the claim records no
+  source.
 - The size of the response and the duration of the request differ with what is
   compared and with the verdict. Whoever reads the server's own log line for the
   request, a proxy's logs or traffic metadata can see them.
@@ -6780,6 +6808,14 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   and a fragment is `equal` with `byteIdentical` `false`; each reason, with a
   control that skips its test and must then fail; a regeneration that differs by
   one byte from the recorded digest is `not-reproduced`.
+- **The invariant**: `references` for a secret the `Applied` composition
+  overrides, with a release that keeps the override and one that drops it, and
+  for a `mapping` reference with one member overridden, with no provider read in
+  either, and a control that tests reproduction dependencies against
+  reproduction dependencies and must then fail; a reference overridden at one
+  place and standing at another is compared; a `warden` who may not read the
+  `Applied` import base's document gets that read's refusal, with no act and no
+  provider read, a hidden one included.
 - **Who learns it**: only a `warden` person; no answer when the act does not
   commit; the act row for `equal`, `not-equal`, `cannot-decide` and `409` is the
   same in every column but its identifier, order number, request id and time, and
@@ -7865,10 +7901,16 @@ design and evidence do not settle the question. Each is marked in place as
     ginsys/bronzeward#918). Owner decision, 1 December 2026, 12:10 CET, typed
     "A". This replaces choice §17.50's finding that nobody is entitled to the
     verdict: the decided talosconfig handout makes a `warden` a reader of every
-    secret it depends on, and the check is built no earlier than that handout.
+    secret a cluster's nodes hold, and the check is built no earlier than that
+    handout.
     The asking is an act that every role can read. The rest is the lead's and
-    this contract's, reversible by the owner: a published release is compared,
-    before its approval, rather than a draft before publication, because both
+    this contract's, reversible by the owner: the handout lets a `warden` read
+    only what a node holds, so the check keeps one invariant, that every value
+    the verdict depends on is on the node today or the caller may already read it,
+    and answers `cannot-decide` or refuses otherwise, at the cost §3.2.3 states
+    (not chosen: resolving every pinned value as a publication does, which would
+    let a verdict or a redacted path answer a guess of a replaced secret); a
+    published release is compared, before its approval, rather than a draft before publication, because both
     sides are then fixed and publication changes no machine; the verdict gates
     nothing, because a gate shows it to everyone. Not chosen by the owner:
     **(B)** a comparison with each secret's name standing for its value, open to
