@@ -62,11 +62,15 @@ func readOnce(a *API, q *request, opts *sql.TxOptions, fn func(ctx context.Conte
 		return fmt.Errorf("%w: %w", errUnavailable, err)
 	}
 	defer func() { _ = tx.Rollback() }() // it writes nothing
+	was := q.epoch
 	if err := tx.QueryRowContext(ctx, `SELECT epoch, recovery_mode FROM installation_state FOR SHARE`).Scan(&q.epoch, &q.recovery); err != nil {
 		return err
 	}
 	if ref := staleToken(q); ref != nil {
 		return ref
+	}
+	if err := follow(ctx, tx, q, was); err != nil {
+		return err
 	}
 	return fn(ctx, tx)
 }

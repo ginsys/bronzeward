@@ -282,6 +282,56 @@ func TestStoredGrantReadAgain(t *testing.T) {
 	}
 }
 
+// §10.6 "Recovery mode and restore": a grant gives its role only in the epoch it was written in. An
+// entry that commits after the request read the grants and before it reads the epoch under the
+// installation state's lock leaves the request without them. The token maps to no role, so h-viewer's
+// role is the stored one alone.
+func TestStoredGrantEntryInRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	cl := e.createCluster(e.api, e.human("h-importer"), "k-cluster-0123456789")
+	token, err := e.iss.MintWithoutGroup("h-viewer", "bw-viewers", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// entering sends c while an entry holds the installation state, and commits the entry once the
+	// request waits for it.
+	entering := func(role auth.Role, c call) (*httptest.ResponseRecorder, string) {
+		t.Helper()
+		e.grant("h-viewer", role)
+		ep := id.New(id.Epoch)
+		tx, err := e.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		mustExec(t, tx, "INSERT INTO recovery_epoch (epoch, entered_at) VALUES ($1, now())", ep)
+		mustExec(t, tx, "UPDATE installation_state SET epoch = $1", ep)
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() { answered <- e.do(e.api, c) }()
+		waitForLockWaits(t, e.db, 1)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		return <-answered, ep
+	}
+	for _, path := range []string{prefix + "/clusters", prefix + "/acts"} {
+		rec, _ := entering(auth.Viewer, call{method: "GET", path: path, token: token})
+		wantProblem(t, rec, http.StatusForbidden, "forbidden")
+	}
+	rec, ep := entering(auth.Viewer, call{method: "GET", path: prefix + "/identity", token: token})
+	if b := decode[identityBody](t, rec, http.StatusOK); len(b.Roles) != 0 || b.Epoch != ep {
+		t.Fatalf("identity after the entry: %s", rec.Body)
+	}
+	// A mutation that names no expected epoch is not refused for the epoch, so its role must be.
+	rec, _ = entering(auth.Author, call{method: "POST", path: prefix + "/drafts", token: token, key: key,
+		body: `{"cluster":"` + cl + `","title":"after the entry"}`})
+	wantProblem(t, rec, http.StatusForbidden, "forbidden")
+	if n := count(t, e.db, `SELECT count(*) FROM act WHERE action = 'draft.create'`); n != 0 {
+		t.Fatalf("%d drafts", n)
+	}
+}
+
 // §10.6 "Recovery mode and restore": before entry, a stored admin of the current epoch can make the
 // entry, and the entry moves the grant to an earlier epoch, so it gives nothing after it.
 func TestStoredAdminEntersRecovery(t *testing.T) {
