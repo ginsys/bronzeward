@@ -1641,11 +1641,29 @@ equal is not known. It is `cannot-decide`, reason `not-composed`, when a side
 does not compose, a stream does not load, or two documents of a side share a kind
 and name.
 
+**No digest decides.** A digest of the rendered output alone (the research
+note's E0) never answers *same* and never approves a refactoring: *same* comes
+only from comparing the typed documents as above. E0 reads bytes, so a change of
+document order changes it, and in the note's measurement it was false for a split
+that E3 found equal
+([import analysis and equivalence §5.3](../design/research/20261118-import-analysis-and-equivalence.md#53-m3-a-split-composed-and-compared)).
+
 **Paths.** No value was read, so no path holds one, and the redaction of §8.3,
 which needs the values, does not run: a path holds only text of the sources,
 which the one who asks may read (persistence and API §3.2.3). A stand-in is never
 a mapping key: no reference stands on a mapping key (§5.3), and a `mapping`
 reference is not decided.
+
+**A secret that nobody marked** (§8.4) cannot be told from other text here: no
+reference stands for it, so it gets no stand-in and is compared as the typed
+documents hold it (*Normalisation*). A difference in it counts as one between
+plain texts: the result is *not same*, unless some differing node holds a
+stand-in, as a list does that also holds a key, and then it is `cannot-decide`.
+A difference carries no value of either side, but such text can be part of what
+names it: a document's `name`, or a mapping key in a `path`. There it is shown
+unredacted, since §8.3 does not run, and only to a person who passes the reads of
+[persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built),
+who may read the texts that hold it.
 
 **Required rejection checks**, from the research note's controls: a changed plain
 value (N1) and a dropped field (N2) are *not same*. A changed secret behind an
@@ -1873,7 +1891,8 @@ published release, such as a draft preview, is traced when it is composed
 Every surface derived from a composition of resolved values (redacted diffs,
 validation and composition messages, logs, API responses, support bundles,
 dry-run output) is redacted by three complementary means, all applied (a draft
-preview composes no value, §8.5):
+preview composes no value, §8.5, and neither does the equivalence check, whose
+paths are not redacted, §6.2):
 
 | Means | Covers | Token |
 | --- | --- | --- |

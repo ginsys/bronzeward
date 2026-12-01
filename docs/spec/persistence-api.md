@@ -1031,6 +1031,10 @@ release that was compared, or `null`) and `verdict`:
 - `cannot-decide`, with `reason`. It is not a `same`. With the reason
   `key-differs` it carries `differences` too.
 
+A difference has no member for a value. What its `kind`, `name` and `path` can
+show of a secret that nobody marked is
+[compilation §6.2](compilation.md#62-equivalence-of-two-configurations-specified-not-built)'s.
+
 **Reasons.** The first that holds is the `reason`:
 
 | Reason | Holds when |
@@ -6865,11 +6869,15 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   fail.
 - **Verdicts**, on two published releases: a changed plain value and a dropped
   field are `not-same`; a document moved between the base and a fragment is
-  `same`; a CA key replaced by a new first-key act between the two publications
-  is `key-differs` and never `same`, with a control that decides the stand-in by
-  name and declared version alone and must then fail; a plain difference beside
-  that one is `key-differs`; a source that holds a stand-in's form cannot make
-  two sides `same`.
+  `same`, a move that changes the document order included, with a control that
+  decides by a digest of each composition and must then fail on that move; a
+  changed value that nothing references or marks and that is not a document's
+  `name`, with no stand-in in a differing node, is `not-same`, and the answer
+  holds neither its old nor its new text; a CA key replaced by a new first-key
+  act between the two publications is `key-differs` and never `same`, with a
+  control that decides the stand-in by name and declared version alone and must
+  then fail; a plain difference beside that one is `key-differs`; a source that
+  holds a stand-in's form cannot make two sides `same`.
 - **The stand-in and the reasons**, on records and sources set up for each: two
   dependency records that differ only in `created_time`, a pair no two
   publications record (compilation §6 step 3), get different stand-ins, with a
