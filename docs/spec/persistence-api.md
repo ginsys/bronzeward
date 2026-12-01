@@ -648,8 +648,7 @@ is one.
 | `configuration` | the redacted configuration |
 | `hostname` | the decided hostname's `source` and, for `machine-name`, `name`, as a release machine records them (§9.3), without `nodeName` |
 | `origins` | for each path of `configuration`, `lastChangedBy`: `import-base`, a fragment revision, `machine-name` or `unknown` |
-| `removed`, `unattributableLists` | each removed path, or list, with the fragment revision |
-| `dependsOnSecret` | the paths a boolean reference decides |
+| `removed`, `unattributableLists` | each removed path with the fragment revision, and each such list with the fragment revision or `machine-name` |
 | `overridden` | each import base path a fragment overrides or deletes, with the fragment: publication would refuse it |
 
 **Whether an answer is current.** A draft is mutable, and a head the draft does
@@ -8069,8 +8068,9 @@ design and evidence do not settle the question. Each is marked in place as
     lead's mandate; the owner may reverse it. One machine per request, nothing
     stored, no act; `author`, human only, and the checks of the base document
     read, refused whole. Alternatives: an operation with a stored result, which
-    keeps a copy of unpublished configuration text for nothing, since a preview
-    is cheap to ask again; a whole release's machines in one answer, whose size
+    keeps a copy of unpublished configuration text, which a request that can be
+    asked again does not need (what asking again costs is not measured,
+    compilation §8.5); a whole release's machines in one answer, whose size
     and time grow with the cluster; any role, as the release review, which would
     widen who reads a base's text; blanking the base's fields for other callers,
     which lets them test guesses about that text. That a preview uses no real

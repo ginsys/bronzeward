@@ -2024,34 +2024,44 @@ provider and no node, decrypts nothing and reads no value or stored artifact.
 So changing a draft and asking again tests nothing about a secret's value.
 
 **Placeholders.** Each reference occurrence of the import base and the fragments
-is numbered in source order, and a placeholder of its declared type stands in
-its place: for a `string`, and for the `talos-ca-key` reference (§5.2), the
+is numbered in source order, and a placeholder stands in its place. The import
+base may hold only `string` references with no `encoding`, and the
+`talos-ca-key` reference (§5.2), so every base placeholder has one form: the
 eight characters `BWPV` and the number as four digits, which are base64
-characters, so a byte field can decode them; with the `base64` encoding, the
-base64 encoding of those characters; for an `integer`, 61000 plus the number.
-No placeholder depends on a value. The stand-ins of §8.1 are **not** used: each
-is built from its value and carries the value's length and character classes. A
-source literal equal to either form of any numbered occurrence, whatever that
-occurrence declares, makes the machine not previewable, and so does a number
-the four digits cannot hold.
+characters, so a byte field can decode them. A fragment's `string` reference has
+that form, or with the `base64` encoding the base64 encoding of those
+characters, and a fragment's `integer` reference is 61000 plus the number. No
+placeholder depends on a value. The stand-ins of §8.1 are **not** used: each is
+built from its value and carries the value's length and character classes.
+
+**No source may hold a placeholder.** The machine is not previewable where a
+scalar or a key of any source, a reference's own name apart, or the machine's
+name, contains the string form or the integer form of any numbered occurrence,
+whatever that occurrence declares, or the base64 encoding of either; or decodes
+from base64 to text that contains either; or where the four digits cannot hold a
+number. Containing counts, not only equalling: §8.1 finds an identified embedded
+document in the output by the exact text it was written as, so a literal that
+spells such a document holds its placeholder.
 
 **Boolean references.** In a fragment, each stands as `false`. Each is then
-flipped to `true`, one at a time. The configuration shown is the all-`false`
-composition. A path whose value differs under a flip, or that a flip adds or
-removes, is listed as **depending on a secret**, except the reference's own leaf,
-which shows its token. Two flips together are not tried. The hostname is decided
-as §6 step 5a decides it, from these compositions.
+flipped to `true`, one at a time, and attributed by the rule publication uses
+(§8.1, flip pass): every scalar a flip changes is that boolean's, and shows its
+token, and a flip that changes the shape of the tree makes the machine not
+previewable. A scalar that two flips change shows the later-numbered one's. Two
+flips together are not tried. The hostname is decided as §6 step 5a decides it,
+from these compositions.
 
 **Not previewable.** The preview shows no configuration and gives one reason,
 `not-previewable`, where any of these holds: the import base declares a
-reference of a kind other than `string`, `integer` or `talos-ca-key`; a source
-of the composition holds a `mapping` reference, whose member keys and count come
-from the value (§8.1); a placeholder collides with a literal as above; a prefix
-or the whole composition is refused by the renderer; or the placeholders cannot
-be attributed or the schema means cannot be applied. The answer names no input,
-kind, path or renderer message. A caller who reads the fragments can sometimes
-infer that the import base holds a `boolean` or `mapping` reference. That is a
-known, accepted limit: it names no value, key or kind.
+reference of another kind than `string` or `talos-ca-key`, or one with an
+`encoding`; a source of the composition holds a `mapping` reference, whose
+member keys and count come from the value (§8.1); a source holds a placeholder,
+as above; a boolean flip changes the shape of the tree; a prefix or the whole
+composition is refused by the renderer; or the placeholders cannot be attributed
+or the schema means cannot be applied. The answer names no input, kind, path or
+renderer message. A caller who reads the fragments can sometimes infer that the
+import base holds a reference of another kind or form. That is a known, accepted
+limit: it names no value, key, kind or form.
 
 **What is shown.** The composed configuration in which:
 
@@ -2069,7 +2079,8 @@ known, accepted limit: it names no value, key or kind.
 The **value means of §8.3 do not run**, in the configuration or in a path: there
 is no value to match. A literal that copies a secret and that no one marked is
 shown as written. The caller can already read it in the source that holds it.
-Publication would refuse such a copy (§6 step 7) or redact it.
+Publication refuses or redacts only the copies its own checks find (§6 step 7,
+§8.3), which do not look for integer or boolean values; §8.4's limits stand.
 
 **Overrides.** Where a fragment overrides or deletes a reference of the import
 base, which publication refuses (§6 step 7, choice §16.20), the preview shows
@@ -2078,30 +2089,30 @@ compositions on placeholders. Publication's own check decides.
 
 **Which source last changed a field** (choice §16.43). The compiler composes the
 import base alone, then with each further fragment prefix, on the same
-placeholders. A path of the final configuration has the origin of the first
-composition from which every composition up to the final one holds that path
-with its final value. The origin is the import base, or that fragment revision.
+placeholders, each with its boolean flips. Where the hostname is filled, the
+patch of §6 step 5a is one further step after the last fragment. A path's
+**state** in a composition is its value together with the booleans whose flip
+changes it. A path of the final configuration has the origin of the first
+composition from which every composition up to the final one holds that path in
+its final state. The origin is `import-base`, that fragment revision, or
+`machine-name` for the hostname step, which so has only the paths it changes.
 The meaning is **"last changed by"**: a fragment that writes the value already
-there is not seen, and the earlier source stays.
+there is not seen, and the earlier source stays. A literal `false` written over
+a boolean reference is seen, since the flip no longer changes that path.
 
 - **Lists.** A list's elements are addressed by position, and the stream of
-  documents counts as a list. A step is **unattributable** for a list when the
-  list gets shorter, when an element it held stands at another position, or when
-  it grows while an element it held changes. Every path under that list in the
-  final configuration is then `unknown`, and the answer names the list and the
-  fragment of the first such step. Otherwise an appended element has the
-  appending fragment, a change inside an element has the fragment that made it,
-  and the others keep theirs.
+  documents counts as a list. An element is compared by its state. A step is
+  **unattributable** for a list when the list gets shorter, when an element it
+  held stands at another position, or when it grows while an element it held
+  changes. Every path under that list in the final configuration is then
+  `unknown`, whatever any other rule here would give it, `machine-name`
+  included, and the answer names the list and the source of the first such step.
+  Otherwise an appended element has the appending step, a change inside an
+  element has the step that made it, and the others keep theirs.
 - **Removal.** A path a step removes and no later step restores is listed with
   that fragment. Paths under an unattributable list are not listed one by one.
 - **Embedded documents.** Each leaf of an identified embedded document has its
   own origin. Unidentified embedded text is one leaf.
-- **References.** A reference's leaf has the origin of its placeholder. A
-  boolean's own leaf has the first fragment prefix from which flipping it
-  changes that path, up to the final one.
-- **Other flip-dependent paths** have origin `unknown`.
-- **Filled hostname.** The leaves the patch of §6 step 5a writes have the origin
-  `machine-name`.
 
 **Not run.** The check of literal copies (§6 step 7), dependency
 classification, node observations, release validation (§7), the Kubernetes
@@ -2127,11 +2138,15 @@ nothing, but may differ after the renderer pin changes.
 3. Two installations with the same sources and different pinned values give
    byte-equal configurations and origins.
 4. A fragment literal equal to a pinned value previews as one that differs.
-5. A literal in either placeholder form is refused whatever kind its number's
-   occurrence declares.
+5. A source that holds either placeholder form is refused whatever its number's
+   occurrence declares: a literal that equals it, one that contains it, its
+   base64, and an unidentified literal that spells an identified embedded
+   document of the base.
 6. Each cause of `not-previewable`; each of the three unattributable list steps
-   beside an append and an in-place change; a removal; an embedded leaf; a
-   boolean's own leaf and a path that depends on it; a filled hostname.
+   beside an append and an in-place change; a removal; an embedded leaf; a path
+   a boolean flip changes, and a literal `false` over a boolean reference; a
+   filled hostname, over a document that exists, in a new one, and under an
+   unattributable document stream.
 
 ## 9. Dependency records
 
@@ -3133,7 +3148,9 @@ in place as
     one fragment out at a time, which fails where a later one needs it; marking
     authored literals, which breaks merge keys and typed fields. Cost of this
     choice: no answer whether publication will succeed, no preview of a machine
-    with a `mapping` reference, and a design not yet shown to work (§8.5).
+    with a `mapping` reference, or whose import base holds a reference of another
+    kind or form than a plain `string` or `talos-ca-key`, and a design not yet
+    shown to work (§8.5).
 
 ## 17. Traceability
 
