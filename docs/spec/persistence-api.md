@@ -927,9 +927,11 @@ later fragment replaces or removes before they reach it
 ([compilation §12.1](compilation.md#121-an-overridden-reference)). Each refusal
 below that turns on a value exists to keep this invariant, and so does the
 document read the caller must pass. "On the node" means held by the `Applied`
-release's artifact, with the machine converged on it and no drift detected. A
-value a person typed into a fragment is one the caller may read, since any role
-reads fragment revisions.
+release's artifact in the very form the value is stored in, with the machine
+converged on that artifact and no drift detected. A value a person typed into a
+fragment is one the caller may read, since any role reads fragment revisions.
+One thing goes past the invariant and is accepted: the residual stated under
+"Held as placed" below.
 
 **The route.** `POST /releases/{id}/machines/{m}/equivalence-checks`: `warden`,
 human only; where grants have a scope (§10.6), a `warden` of the machine's
@@ -961,9 +963,9 @@ resolved.** The first that holds is the `reason`:
 | --- | --- |
 | `no-applied` | the machine has no `Applied` |
 | `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
-| `references` | either side would resolve a value that the `Applied` release's artifact does not hold: a reproduction dependency of either release's machine (compilation §9; provider object, version and `created_time`) is not an **effective** dependency of the `Applied` release's machine, or a reference at one version, or a member of a `mapping` reference, that either release's provenance names (compilation §8.2) has no output path in any of the `Applied` release's records of it |
+| `references` | either side would resolve a value that the `Applied` release's artifact does not hold as it is stored: a reproduction dependency of either release's machine (compilation §9; provider object, version and `created_time`) is not an **effective** dependency of the `Applied` release's machine, or a reference at one version, or a member of a `mapping` reference, that either release's provenance names (compilation §8.2) has no output in any of the `Applied` release's records of it that is **held as placed** (compilation §8.2.1) |
 | `drift` | the machine has an open drift record |
-| `not-converged` | the machine holds a configuration other than its `Applied` release's artifact, in the cases where a plan's diff is withheld for that (§9.3, choice §17.48) |
+| `not-converged` | the machine's `Applied` digest is not the configuration digest of its `Applied` release's artifact for it. The exception that shows a plan's diff for an adoption that differs in form only (choice §17.48) does not apply: the node then holds its own bytes and not the artifact's |
 
 `references` is decided from the dependency and provenance records of both
 releases, before any value is resolved, so what is composed, compared and used
@@ -972,7 +974,32 @@ artifact. A reference overridden at one place and standing at another passes; a
 `mapping` reference passes only with every member standing somewhere. Without
 this test a release that drops an override would put a replaced secret into the
 comparison, and a key that guessed it would be shown redacted only when the guess
-was right. Last, `not-reproduced`: a side could not be composed again as it was
+was right.
+
+**Held as placed.** An output path alone does not show that the node holds a
+value: the renderer writes some values in another spelling, as it writes a base64
+field in canonical form
+([compilation §8.1](compilation.md#81-provenance-by-tracer-composition)), so
+that the node holds the same bytes and not the stored text. Publication therefore
+records, for each output of each provenance record, whether the output holds the
+value exactly as it was placed (compilation §8.2.1). The marks are stored with
+the release's machine and, like its digests (choice §17.38), **served by no
+read**: they are in no provenance record, review, plan, refusal or log line. An
+output with no mark is not held as placed, whatever the cause, so the check fails
+closed.
+
+**The accepted residual.** A mark depends on the value, so `references` can say
+one thing about a value the node does not hold in its stored spelling: that some
+reference of the two sides is not held as it was placed. It names no reference,
+value, length or place, and only the asking `warden` receives it; it is the same
+`cannot-decide` with the same `reason` as for an overridden value. The owner
+accepted it with the repair of this case (answer "A" to the question
+BW-918-check-stop-1, 1 December 2026, 13:17 CET, asked with the case stated as
+the spelling of a key the `warden` can already read on the machine). Refusing by
+the kind of field instead would tell nothing, but would refuse every reference at
+a base64 field, the Talos secrets bundle's included, and so every machine.
+
+Last, `not-reproduced`: a side could not be composed again as it was
 published.
 
 **Composing both again.** Each side is composed from what its release records:
@@ -1029,7 +1056,16 @@ the verdict out of URLs, browser storage and logs.
   drift that was not detected is not seen.
 - **A machine whose `Applied` composition replaces or removes a referenced
   secret everywhere it stood, or a member of a `mapping` reference, always
-  answers `cannot-decide`**, and so does a release that would.
+  answers `cannot-decide`**, as does one whose artifact holds a referenced value
+  only in another spelling, and so does a release that would resolve any value
+  the `Applied` artifact does not hold as stored. A release that replaces or
+  removes a value the `Applied` artifact does hold is compared.
+- **A machine that has not been applied since its adoption** answers
+  `cannot-decide` where the adopted release differs from what was adopted, in
+  form only included. It can be checked once a release has been applied to it,
+  and since an `apply-config` plan is only for the `Desired` release (§9.3), the
+  adopted release can be applied for that only before the next one is
+  published.
 - **A file import is checked only by a `warden` who may read its document**: the
   one who imported it and continued its review (choice §17.41). Nobody else can
   ask about a machine applied on it, and nobody can where the claim records no
@@ -6816,6 +6852,15 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   place and standing at another is compared; a `warden` who may not read the
   `Applied` import base's document gets that read's refusal, with no act and no
   provider read, a hidden one included.
+- **Held as placed**: a base64 value with other padding or line breaks, placed
+  at a field the renderer rewrites and again in a string field, answers
+  `references` with no provider read, with a control that tests for an output path
+  alone and must then fail; the same with a mapping member and its key; a release
+  with no marks answers `references`; two publications that differ only in that
+  spelling give the same served reads but for identifiers, times and the stored
+  version identities, with a control that serves the mark.
+- **Convergence**: an adopted machine whose release differs in form only answers
+  `not-converged`.
 - **Who learns it**: only a `warden` person; no answer when the act does not
   commit; the act row for `equal`, `not-equal`, `cannot-decide` and `409` is the
   same in every column but its identifier, order number, request id and time, and
@@ -7909,9 +7954,13 @@ design and evidence do not settle the question. Each is marked in place as
     the verdict depends on is on the node today or the caller may already read it,
     and answers `cannot-decide` or refuses otherwise, at the cost §3.2.3 states
     (not chosen: resolving every pinned value as a publication does, which would
-    let a verdict or a redacted path answer a guess of a replaced secret); a
-    published release is compared, before its approval, rather than a draft before publication, because both
-    sides are then fixed and publication changes no machine; the verdict gates
+    let a verdict or a redacted path answer a guess of a replaced secret);
+    "on the node" means held as stored, so publication records unserved marks
+    (compilation §8.2.1), at the price of one accepted residual that §3.2.3
+    states (the owner's answer "A" to BW-918-check-stop-1, 1 December 2026,
+    13:17 CET; not chosen then: a check that never opens a key, and no check for
+    now); a published release is compared, before its approval, rather than a
+    draft before publication, because both sides are then fixed and publication changes no machine; the verdict gates
     nothing, because a gate shows it to everyone. Not chosen by the owner:
     **(B)** a comparison with each secret's name standing for its value, open to
     any editor, because it compares texts rather than what the machine gets and
