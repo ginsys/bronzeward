@@ -6901,11 +6901,13 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   decides by a digest of each composition and must then fail on that move; a
   changed value that nothing references or marks and that is not a document's
   `name`, with no stand-in in a differing node, is `not-same`, and the answer
-  holds neither its old nor its new text; a CA key replaced by a new first-key
-  act between the two publications is `key-differs` and never `same`, with a
-  control that decides the stand-in by name and declared version alone and must
-  then fail; a plain difference beside that one is `key-differs`; a source that
-  holds a stand-in's form cannot make two sides `same`.
+  holds neither its old nor its new text, tested with two sentinel texts that
+  occur in no document kind, name or mapping key of either release; a CA key
+  replaced by a new first-key act between the two publications is `key-differs`
+  and never `same`, with a control that decides the stand-in by name and declared
+  version alone and must then fail; a plain difference beside that one is
+  `key-differs`; a source that holds a stand-in's form cannot make two sides
+  `same`.
 - **The stand-in and the reasons**, on records and sources set up for each: two
   dependency records that differ only in `created_time`, a pair no two
   publications record (compilation §6 step 3), get different stand-ins, with a
