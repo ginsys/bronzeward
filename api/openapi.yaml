@@ -1428,7 +1428,9 @@ paths:
         node's configuration. For an import from a file a person provided, only the author who made it, and only when that author continued
         its operator review. Another identity is refused 403 forbidden with the rule not-the-importer; an import from a file not continued by
         its author, an import with no recorded source and an import made without review are refused 409 conflict with the rule
-        import-not-reviewed. The document can still hold a value nobody marked.
+        import-not-reviewed. The document can still hold a value nobody marked. Once a warden hid the copy (API revision 26,
+        persistence and API §3.2.1), a caller who passes these checks must also hold warden, which admin includes, else 403 forbidden
+        with the rule copy-hidden.
       x-bronzeward-roles: [author, publisher, warden, admin]
       x-bronzeward-human-only: true
       parameters:

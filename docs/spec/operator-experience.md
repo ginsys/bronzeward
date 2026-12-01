@@ -2235,7 +2235,8 @@ restore nobody entered stays the same residual
    may read a node's configuration), and for a file import only the author who made it from a
    file they provided and continued its review: the clients offer the action to any `author`
    and show the server's refusal (`not-the-importer`, `import-not-reviewed`) as it comes,
-   with no body.
+   with no body. A hidden copy is read only by those of them who hold `warden`; the others
+   get `copy-hidden` ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
 9. **A fragment revision's text** (`GET /fragment-revisions/{id}`, every role) is the server's
    sanitized text, and it can still hold a value nobody marked. The route is open to every role, so
    it is not a protected read like items 2 and 8: the clients treat it as an ordinary read under the

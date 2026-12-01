@@ -1210,7 +1210,8 @@ usage: bronzewardctl import-base document <import base revision>
 the stored document of an import base.
 
 any author may read it for an import read from a node; for a file import only the author who made it and continued its
-review. Only on a terminal, in the same pager as import review; no marks prompt.
+review. Once the copy is hidden, the reader also needs the warden role. Only on a terminal, in the same pager as
+import review; no marks prompt.
 
 Roles: author. Needs a person signed in, not an automation token.
 

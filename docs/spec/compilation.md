@@ -729,7 +729,8 @@ and mark a value the schema list missed (§2.4) **(choice §16.35)**.
    text is read by any `author` when it was read from a node, and otherwise only
    by the author who imported it from a file and continued
    it ([persistence and API §3.2](persistence-api.md#32-the-import-base), choice
-   §17.41 there). Its run decrypts the envelope, checks its
+   §17.41 there); a hidden copy only by those of them who hold `warden`
+   ([§3.2.1](persistence-api.md#321-hiding-a-stored-copy)). Its run decrypts the envelope, checks its
    digest and runs the draft transaction, which releases the claim (§3.4). A
    draft that moved while the claim was paused fails the draft transaction as
    for any ingestion, and the claim is abandoned.
