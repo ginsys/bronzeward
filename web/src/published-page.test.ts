@@ -5,7 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { AssignmentPane, ProfilePane } from "./composition.tsx";
+import { AssignmentPane, PINS_BEING_READ, PINS_NOT_READ, ProfilePane, READ_PIN_NAMES_AGAIN } from "./composition.tsx";
 import { forgetETag, FragmentPane, keepETag } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
@@ -251,6 +251,40 @@ describe("a Save names the published revision the pane showed", () => {
     expect(sent().body).toEqual({ baseRevision: "prv_new", fragments: ["frv_new"] });
   });
 
+  describe("a published pin whose name is not read", () => {
+    const profileWithUnknownPin = async () => {
+      answers["/profile-revisions/prv_new"] = { id: "prv_new", cluster: "cl_a", name: "workers", fragments: ["frv_old"], author: "idn_a", createdAt: "2026-11-02T00:00:00Z" };
+      answers["/fragment-revisions/frv_old"] = fragmentRevision("frv_old", "ntp: old\n");
+      await mount(h(ProfilePane, { draft: draftOf(), entry: undefined, seeChange: () => {} }));
+      await type(nameField(), "workers");
+      await type(box.querySelector("select")!, "frv_new");
+      await press("Add to profile");
+    };
+
+    test("Save and Remove wait for the name, then name the published revision", async () => {
+      held.set("/fragment-revisions/frv_old", []);
+      await profileWithUnknownPin();
+      await press("Save");
+      expect(submit).not.toHaveBeenCalled();
+      expect(note()).toBe(PINS_BEING_READ);
+      await release("/fragment-revisions/frv_old");
+      await press("Save");
+      expect(sent().body).toEqual({ baseRevision: "prv_new", fragments: ["frv_new"] });
+    });
+
+    test("a name that cannot be read blocks the Save until it is read again", async () => {
+      failing.add("/fragment-revisions/frv_old");
+      await profileWithUnknownPin();
+      await press("Save");
+      expect(submit).not.toHaveBeenCalled();
+      expect(note()).toBe(PINS_NOT_READ);
+      failing.clear();
+      await press(READ_PIN_NAMES_AGAIN);
+      await press("Save");
+      expect(sent().body).toMatchObject({ baseRevision: "prv_new" });
+    });
+  });
+
   test("a new assignment entry shows the published selection beside an empty one and names its revision", async () => {
     await mount(h(AssignmentPane, { draft: draftOf(), entry: undefined, seeChange: () => {} }));
     await settled();
@@ -286,7 +320,7 @@ describe("a Save names the published revision the pane showed", () => {
 
   const stale = { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } };
 
-  test("a stale answer that comes after the name changed is ignored: nothing outlives the name it came from", async () => {
+  test("a stale answer that comes after the name changed only makes the pane read the name typed now again: nothing outlives the name it came from", async () => {
     submit.mockRestore();
     let end!: (o: unknown) => void;
     const bodies: Record<string, unknown>[] = [];

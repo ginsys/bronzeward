@@ -32,12 +32,12 @@ func SharedNext(code string, doc map[string]any) string {
 }
 
 // staleBaseNext is the next step after a draft write that did not name the revision its source's
-// head holds now (§3.1). The head's identifier says which show command reads it; with no head the
-// write named a revision of a source that has none.
+// head holds now (§3.1). The head's identifier says which show command reads it, and goes into that command
+// quoted, as the server chose it; with no head the write named a revision of a source that has none.
 func staleBaseNext(head string) string {
 	for prefix, noun := range map[string]string{"frg_": "fragment", "prf_": "profile", "asg_": "assignment"} {
 		if strings.HasPrefix(head, prefix) {
-			return fmt.Sprintf("read what is published now with %s show %s, make your change from the current revision it shows, then run the command again with --base <that revision ID>, or without --base where it shows none.", noun, head)
+			return fmt.Sprintf("read what is published now with %s show %s, make your change from the current revision it shows, then run the command again with --base <that revision ID>, or without --base where it shows none.", noun, ShellWord(head))
 		}
 	}
 	return "nothing is published under this name or machine: run the command again without --base."

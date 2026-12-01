@@ -39,6 +39,10 @@ export const NOT_CURRENT = "pin is not current";
 
 // The pins are the editor's text: one revision id per line, and an empty list is no text.
 export const PIN_NAME_NOT_READ = "a fragment whose name is not read yet";
+// A Save or Remove that names the published profile waits until the person can see which fragments it pins.
+export const PINS_BEING_READ = "Not sent: the names of the published pins are still being read.";
+export const PINS_NOT_READ = "Not sent: the name of a published pin could not be read. Read the pin names again.";
+export const READ_PIN_NAMES_AGAIN = "Read the pin names again";
 export const pinsOf = (h: Held): string[] => (h.document === "" ? [] : h.document.split("\n"));
 export const pinned = (base: Held, pins: string[]): Held => ({ ...base, document: pins.join("\n") });
 
@@ -150,6 +154,14 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   };
   const publishedNote = (revision: string) => (pins.includes(revision) ? "" : pins.some((p) => nameOfPin(p) !== undefined && nameOfPin(p) === nameOfPin(revision)) ? " (another revision than in your list)" : " (not in your list)");
   const lookup = unknownPins([...pins, ...(publishedPins ?? []).filter((r) => !pins.includes(r))], known, names, !listed).join(",");
+  // The published pins the person has to compare: until every name is read, nothing that names this profile is sent.
+  const pinNames = readsPublished(entry, shared) ? (publishedPins ?? []).map(nameOfPin) : [];
+  const pinsNotRead = pinNames.some((n) => n === "");
+  const pinsWhy = pinsNotRead ? PINS_NOT_READ : pinNames.some((n) => n === undefined) ? PINS_BEING_READ : undefined;
+  const readPinNamesAgain = () => {
+    asked.current.clear();
+    setNames((n) => Object.fromEntries(Object.entries(n).filter(([, v]) => v !== "")));
+  };
   // Each uncached pin is asked for once, on its own: an answer changes `lookup` and restarts this
   // effect, which must not ask again for a pin whose read is still in flight.
   const asked = useRef(new Set<string>());
@@ -234,6 +246,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (bad !== undefined) return setNote(bad);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
+    if (pinsWhy !== undefined) return setNote(pinsWhy);
     setNote(undefined);
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
@@ -247,6 +260,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
+    if (pinsWhy !== undefined) return setNote(pinsWhy);
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
   };
@@ -331,6 +345,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       {open && pending}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
+      {open && pinsNotRead && <p><button type="button" onClick={readPinNamesAgain}>{READ_PIN_NAMES_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
         <PublishedView noun="profile" called={called} why={named.view} published={publishedPins !== undefined} same={publishedPins !== undefined && publishedPins.join("\n") === held.document}>
           <ol aria-label="Published pins">{(publishedPins ?? []).map((r) => <li key={r}>{publishedLabel(r)}{publishedNote(r)}</li>)}</ol>
