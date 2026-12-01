@@ -65,7 +65,7 @@ func (e *planEnv) draftWith(t *testing.T, title string, steps ...[]string) strin
 	e.f.want(e.ctl(append(h, "draft", "show", d)...), 0)
 	for _, step := range steps {
 		args := append([]string{}, h...)
-		for _, a := range step {
+		for _, a := range e.based(t, step) {
 			if a == "<draft>" {
 				a = d
 			}

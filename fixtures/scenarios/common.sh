@@ -659,6 +659,15 @@ draft_by() {
   etag=$(etag_of_last)
   [ -n "$etag" ]
 }
+# read_base <fragment|profile|assignment> <name or machine> <body>: the body with the baseRevision of
+# an author who read the cluster's head now (persistence and API §3.1), unchanged where the head holds
+# no revision. A write that keeps its entry's base does not compare it.
+read_base() {
+  local column=name rev
+  [ "$1" != assignment ] || column=machine
+  rev=$(sql "SELECT coalesce(head_revision_id, '') FROM $1 WHERE cluster = '$cluster' AND $column = '$2'") || return 1
+  jq -c --arg r "$rev" 'if $r == "" then . else . + {baseRevision: $r} end' <<<"$3"
+}
 # fragment_by <who> <name> <fragment> [layer]: a fragment of one node label, under the draft's ETag:
 # 200, the ETag replaced; its revision in frag_rev. A cluster fragment is selected by no machine's
 # profile, so the release compiled from its draft names it as a changed head and no machine's
@@ -670,6 +679,7 @@ fragment_by() {
   fresh "$1"
   body=$(jq -nc --arg n "$3" --arg l "${4:-cluster}" --arg s "$scenario" \
     '{layer: $l, document: ("apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  bw-" + $s + "-" + $n + ": \"yes\"\n"), marks: []}') || return 1
+  body=$(read_base fragment "$scenario-$3" "$body") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/fragments/$scenario-$3" "$tok" "$body" "$(key "fragment-$2")" "$etag" || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)
@@ -685,6 +695,7 @@ profile_by() {
     FROM profile p JOIN profile_revision_fragment f ON f.revision = p.head_revision_id
     WHERE p.cluster = '$cluster' AND p.name = 'workers'") || return 1
   body=$(jq -nc --argjson l "$body" --arg f "$frag_rev" '{fragments: ($l + [$f])}') || return 1
+  body=$(read_base profile workers "$body") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/profiles/workers" "$tok" "$body" "$(key "profile-$2")" "$etag" || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)

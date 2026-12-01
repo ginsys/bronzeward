@@ -396,9 +396,11 @@ waits() {
 # reassign <name>: the worker's assignment in the draft changed to the handover's cluster fragment
 # alone, under the draft's ETag: 200.
 reassign() {
+  local body
   fresh h-author
+  body=$(read_base assignment "$machine_w" '{"profiles": [], "fragments": {"cluster": ["s3-handover"]}}') || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/assignments/$machine_w" "$tok" \
-    '{"profiles": [], "fragments": {"cluster": ["s3-handover"]}}' "$(key "assignment-$1")" "$etag" || return 1
+    "$body" "$(key "assignment-$1")" "$etag" || return 1
   etag=$(etag_of_last)
   [ -n "$etag" ]
 }

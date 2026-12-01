@@ -878,7 +878,7 @@ true` and `formOnly: true` here, since its text carries comments the compilation
 
 ```text
 $ bronzewardctl fragment set worker-labels --draft drf_8kdq…z6pa --layer role \
-    --file worker-labels.yaml --declarations worker-labels.refs.yaml
+    --file worker-labels.yaml --declarations worker-labels.refs.yaml --base frv_1ab…
 Fragment worker-labels saved in draft drf_8kdq…z6pa (revision frv_3jn…k4ma; draft revision 4).
 $ bronzewardctl profile set workers --draft drf_8kdq…z6pa --fragments worker-labels,worker-sysctls
 Profile workers saved: pins worker-labels frv_3jn…k4ma, worker-sysctls frv_8wq…c3ra (draft revision 5).
@@ -926,6 +926,24 @@ composition order above, with the profile pins of a layer first. For each fragme
 reference with its declared kind and version (the CA key's typed reference has a kind only), and whether the reference is declared, carried and
 not declared, or declared and not in the document. It reads on request and shows no document or
 value.
+
+**What the author read (`--base`, API revision 28).** The draft ETag guards the draft, not the
+published name. A write that takes its base from a published head (the draft's first of that name or
+machine, and every write of a shared one) names the revision its author read
+([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)), or it is refused
+`409 conflict` `rule: stale-base` and saves nothing. In the CLI the operator gives it as `--base`,
+the current revision ID that `fragment show`, `profile show` or `assignment show` of the head
+printed; the client never looks it up for the write. In the first example `worker-labels` is
+published at `frv_1ab…`; `workers` and the machine's assignment are new, so they take no `--base`.
+
+The web editors name it themselves, and only a revision they showed. When a new entry's name or
+machine is published, the pane shows what is published: it fills an editor nobody has typed in
+(which is not unsaved text, and another name takes the fill back), and otherwise shows it beside the
+person's text, which it never replaces. A shared entry whose head moved since its text, and a Save
+refused `stale-base`, show the published content beside the person's text with a sentence that says
+what happened. The next Save or Remove names the revision shown: reading, then one press. While the
+published one is unread, or its read failed, nothing is sent. No identifier is shown. The pane
+cannot tell that the person compared the two.
 
 #### Shared fragments and profiles
 
@@ -2322,7 +2340,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | warden | yes | no |
 | `import status` | `GET /ingestions/{id}` | any | no | no |
 | `draft create` | `POST /drafts` | author | no | no |
-| `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
+| `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19; `--base`: the published revision read, API revision 28, also on `assignment set` / `rm`) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
 | `fragment adopt`, `profile adopt` (`--remove`: the removal of an adoption) | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}` | author | no | yes |
 | `fragment detach`, `profile detach` | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | no | yes |
 | `fragment adoptions`, `profile adoptions` (a name: the CLI finds the library entry's id in the `GET /fragments` or `GET /profiles` list, then calls the id-keyed route) | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` | any | no | no |

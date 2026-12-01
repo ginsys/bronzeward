@@ -141,10 +141,15 @@ async function collide(token) {
   const got = await fetch(`${api}/drafts/${draft}`, { headers: auth });
   const etag = got.headers.get("etag");
   if (!got.ok || !etag) throw new Error(`GET the draft: ${got.status}, ETag ${etag ? "present" : "missing"}`);
+  // The draft's first write of a published name names the revision read (persistence and API §3.1).
+  const heads = await fetch(`${api}/fragments?limit=500`, { headers: auth });
+  if (!heads.ok) throw new Error(`GET /fragments: ${heads.status}`);
+  const { cluster } = open[0];
+  const published = (await heads.json()).items.find((x) => x.cluster === cluster && x.name === fragment)?.revision;
   const put = await fetch(`${api}/drafts/${draft}/fragments/${fragment}`, {
     method: "PUT",
     headers: { ...auth, "Content-Type": "application/json", "If-Match": etag, "Idempotency-Key": `participants-collide-${Date.now()}` },
-    body: JSON.stringify({ layer: "role", document: `apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  bw-team: "${value}"\n`, marks: [] }),
+    body: JSON.stringify({ layer: "role", document: `apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  bw-team: "${value}"\n`, marks: [], ...(published ? { baseRevision: published } : {}) }),
   });
   if (put.status !== 200) throw new Error(`PUT ${fragment}: ${put.status}`);
   out(`collide: h-all saved bw-team: ${value} into draft ${draft}: 200; the participant's next save is refused for its ETag`);

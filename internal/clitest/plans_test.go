@@ -1,6 +1,7 @@
 package clitest
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -228,6 +229,39 @@ func newPlanEnv(t *testing.T) *planEnv { return newPlanEnvExec(t, "") }
 
 // newPlanEnvExec is newPlanEnv with execution, as startConfigExec takes it.
 func newPlanEnvExec(t *testing.T, execution string) *planEnv {
+	return planEnvOf(t, execution, true)
+}
+
+// based is a draft write's command with --base, the revision the head of its name or machine holds
+// now, as an author who read it gives it, and step itself where nothing is published or step writes
+// no draft entry (persistence-api.md §3.1).
+func (e *planEnv) based(t *testing.T, step []string) []string {
+	t.Helper()
+	if len(step) < 3 || step[1] != "set" && step[1] != "rm" || step[0] != "fragment" && step[0] != "profile" && step[0] != "assignment" {
+		return step
+	}
+	column, owner, of := "name", "cluster", e.s.cluster
+	if step[0] == "assignment" {
+		column = "machine"
+	}
+	if slices.Contains(step, "--library") {
+		owner, of = "scope", "library"
+	}
+	var revision string
+	err := e.f.db.QueryRow(`SELECT coalesce(head_revision_id, '') FROM `+step[0]+` WHERE `+owner+` = $1 AND `+column+` = $2`,
+		of, step[2]).Scan(&revision)
+	if err != nil && err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if revision == "" {
+		return step
+	}
+	return append(slices.Clone(step), "--base", revision)
+}
+
+// planEnvOf is newPlanEnvExec, with assigned false stopping after rel0, so that the machine has no
+// published assignment.
+func planEnvOf(t *testing.T, execution string, assigned bool) *planEnv {
 	f, bao := startTimersExec(t, "viewer", "{instance: a, heartbeat: 5s, lease: 15s, absoluteExpiry: 10m, sweep: 15s}", execution)
 	in := newInjector(t, f.base)
 	in.writing = true
@@ -256,6 +290,9 @@ func newPlanEnvExec(t *testing.T, execution string) *planEnv {
 	f.importMachine(t, e.s.machine, e.s.draft)
 	f.want(e.ctl(append(h, "draft", "show", e.s.draft)...), 0)
 	e.rel0 = release.FindString(e.ctl(append(h, "publish", e.s.draft)...).out)
+	if !assigned {
+		return e
+	}
 	// rel: a draft with an assignment, published after rel0, so it is the machine's Desired.
 	labels := filepath.Join(t.TempDir(), "labels.yaml")
 	if err := os.WriteFile(labels, []byte("apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/pool: workers\n"), 0o600); err != nil {

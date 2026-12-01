@@ -37,11 +37,15 @@ type fragmentInput struct {
 	Document     ingest.Unresolved   `json:"document"`
 	Marks        []string            `json:"marks"`
 	Declarations ingest.Declarations `json:"declarations"`
+	BaseRevision baseMember          `json:"baseRevision,omitempty"`
 	marks        []ingest.Path
 }
 
 func (in *fragmentInput) check(*API) error {
 	if err := in.Scope.check(); err != nil {
+		return err
+	}
+	if err := in.BaseRevision.check(id.FragmentRevision); err != nil {
 		return err
 	}
 	switch {
@@ -266,6 +270,13 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 	case kept != in.Layer:
 		return g.refused(ctx, a, tx, q, layerRefusal("The fragment's name keeps the layer it was published in.", k.name))
 	}
+	// Before any row is written: a refusal here commits with the abandoned claim.
+	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision))
+	if ref := (*refusal)(nil); errors.As(err, &ref) {
+		return g.refused(ctx, a, tx, q, ref)
+	} else if err != nil {
+		return result{}, err
+	}
 	decl := g.sanitized.Declarations()
 	gens, ref, err := resolveReferences(ctx, tx, d, decl, g.gens)
 	switch {
@@ -295,7 +306,7 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 			return result{}, err
 		}
 	}
-	e, err := setEntry(ctx, tx, d, k, frv)
+	e, err := setEntry(ctx, tx, d, k, frv, h)
 	if err != nil {
 		return result{}, err
 	}

@@ -59,9 +59,11 @@ machine_cp=$(sql "SELECT id FROM machine WHERE cluster = '$cluster' AND talos_en
 # labels_put <who> <name> <document>: the role fragment participants-labels in the draft, under its
 # ETag: 200, the ETag replaced; its revision in frag_rev.
 labels_put() {
+  local body
   fresh "$1"
+  body=$(read_base fragment participants-labels "$(jq -nc --arg d "$3" '{layer: "role", document: $d, marks: []}')") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/fragments/participants-labels" "$tok" \
-    "$(jq -nc --arg d "$3" '{layer: "role", document: $d, marks: []}')" "$(key "fragment-$2")" "$etag" || return 1
+    "$body" "$(key "fragment-$2")" "$etag" || return 1
   etag=$(etag_of_last)
   frag_rev=$(jq -er '.entry.revision' "$EV/last.body")
 }
@@ -75,6 +77,7 @@ profile_with() {
     JOIN fragment_revision r ON r.id = f.fragment_revision
     WHERE p.cluster = '$cluster' AND p.name = 'workers' AND r.name <> 'participants-labels'") || return 1
   body=$(jq -nc --argjson l "$body" --arg f "$frag_rev" '{fragments: ($l + [$f])}') || return 1
+  body=$(read_base profile workers "$body") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/profiles/workers" "$tok" "$body" "$(key "profile-$2")" "$etag" || return 1
   etag=$(etag_of_last)
 }

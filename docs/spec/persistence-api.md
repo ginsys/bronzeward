@@ -299,6 +299,32 @@ both answer `409 conflict` naming the operation, so the revision the operation
 is bound to cannot move under it. Once the operation fails, the draft accepts
 edits again.
 
+**The revision the author read (`baseRevision`, choice §17.78).** A base taken
+from a head says what the draft was edited from only if the author had read that
+head's revision. So a draft write that takes a base from a head names it: the
+member `baseRevision` of a `PUT` body, or the query `baseRevision` of a
+`DELETE` (§9.3), is the identifier of the revision the author read as the head's
+(`frv`, `prv` or `asr`). The write takes a base when it is the draft's first of
+that fragment, profile or assignment, a removal included, and, for a shared
+fragment or profile, on every write (§3.1.1). It is accepted only when
+`baseRevision` equals the head's current revision, and **absent means the author
+read none**: right where there is no head or the head's revision was removed,
+and nowhere else. Anything else is `409 conflict` with `rule: stale-base`,
+naming the `draft`, the `name` or `machine`, and the `head` where there is one.
+The answer gives no revision identifier of the head's: a client reads the
+revision together with its content, and writes from what it read. The
+comparison and the recorded base come from one read of the head, so a
+publication between them cannot part them. A client that sends no
+`baseRevision` can still introduce a name, and can no longer write over a
+published one. A later write of an existing cluster or assignment entry takes
+no base, so its `baseRevision` is not compared: the entry keeps the base it was
+first written over, and publication compares that (§4.2). A detachment's copy
+is the server's own read and names nothing. Without this rule a first save
+written from an older reading takes the newer head as its base, and its
+publication replaces the revision published in between with no report
+([ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)).
+The server checks what the client names; it cannot check that anyone looked.
+
 A profile revision pins fragment **revisions**; an assignment revision selects
 profiles and fragments by **name**, per layer, and the publication that
 compiles it uses each named head's revision, which T3 holds unchanged
@@ -494,6 +520,16 @@ order would work):
 A removal of a library head sets its revision pointer to none, as in §3.1: no
 cluster can newly adopt the name from then (rule `library-removed`), and a
 cluster's existing adoption keeps compiling the revision it names.
+
+A library entry takes its bases again at **every** write, so every write of one,
+a removal included, names the library head's current revision in
+`baseRevision` (§3.1), a re-save of the draft's own text too: otherwise a second
+save after another publication would take the new counter with no report.
+`adoptionBase` is not named by the request: it is the cluster's adoption counter
+at the write, so an adoption of this cluster changed since the author read is
+still replaced. The same holds for the `base` of an adoption entry, an adoption
+removal and a detachment. Both remain open in
+[ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366).
 
 | Entry | Case | Records | T3 locks and compares | Refused |
 | --- | --- | --- | --- | --- |
@@ -1875,7 +1911,8 @@ bare revision number, so a restore that reissues one can never make it match
 **(choice §17.35)**. A request that binds an immutable record names the
 record's identifier, which is never reissued (§2): an approval binds its plan
 by the plan's identifier in its path, and the plan's content cannot change
-under it (§9.3).
+under it (§9.3). A draft write's `baseRevision` is such an identifier (§3.1):
+the revision the author read, not the head's counter.
 
 Mutations of a draft require `If-Match` with the draft's current ETag. A
 mismatch is `412 precondition-failed`; a missing header is
@@ -1924,7 +1961,11 @@ The second, third and fourth checks cover inputs the draft did not touch
 **(choice §17.4)**: DB row 011 is exactly that case, a release committed on a
 superseded source. The
 author's remedy is a new draft revision from the current heads; how the edit
-flow offers that is ginsys/bronzeward#23's.
+flow offers that is ginsys/bronzeward#23's. For a cluster or assignment entry
+the draft changes, a later write keeps the entry's base (§3.1), so publishing
+that draft again stays stale: the change is made again in a new draft, from the
+current revision. The conflicts do not say whether the draft changes the named
+source or only uses it, so both clients word both steps.
 
 ## 5. Transaction boundaries
 
@@ -2726,7 +2767,7 @@ key independently. The record stores:
 | Field | Content |
 | --- | --- |
 | `principal_id`, `key` | unique together |
-| `fingerprint` | method, route template, path parameters, `If-Match` and the canonical JSON body (RFC 8785), hashed. The one mutating request with a query, the `DELETE` of a fragment or profile entry, adds its `scope` when it is `library`; `scope=cluster` and no query are one request (§9.2) |
+| `fingerprint` | method, route template, path parameters, `If-Match` and the canonical JSON body (RFC 8785), hashed. The mutating requests with a query are the `DELETE` of a draft's fragment, profile or assignment entry: a fragment's or profile's adds its `scope` when it is `library` (`scope=cluster` and no query are one request), and each adds its `baseRevision` when it has one (§9.2) |
 | `fingerprint_key` | for a keyed fingerprint, the digest key's identity and version (compilation §4.1); otherwise empty |
 | `epoch` | the epoch identity at commit; for an entry (T9), the epoch it minted |
 | `status`, `location`, `etag`, `body` | the response to replay; never a secret value (design §11.1) |
@@ -3304,6 +3345,7 @@ API revisions:
 | 25 | The role ladder (§10.3.4), changed in place within `v1` (choice §17.66). The role values `approver` and `recovery-admin` are gone: `warden` and `admin` replace them, in every role enumeration. Each role includes every role below it, so `GET /identity` answers the effective roles, an act records the lowest role that admits it, and each route lists every role that qualifies. The six ingestion routes that were `author`, and for a person the five inventory routes, the first-key supply and the talos-access read, need `warden`. The name `warden` replaces `approver` in words and in role members, not in the approval's `approver` member or `approvalPolicy` `one-approver`. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 26 | Hiding a stored copy (§3.2.1): `POST /import-base-revisions/{id}/hides`; `hidden` on the import base summary, on a plan diff and on a release machine review; the document's `403 forbidden` `rule: copy-hidden` and the route's `409 conflict` `rule: already-hidden`. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 27 | Stored grants (§10.6): `POST /grants`, `POST /grants/{id}/revocations`, `GET /grants` and `GET /grants/{id}`, with the grant states `revoked`, `subject-revoked`, `earlier-epoch` and `active` and the `409 conflict` `rule: subject-revoked`; the rule end cause and plan reason `author-grant-revoked`, and `grant` on a rule's `end`. A grant of clusters is refused `422` (§9.2, §10.3.3, §10.6) |
+| 28 | `baseRevision` on the `PUT` of a draft's fragment, profile and assignment entries, and the `baseRevision` query on their `DELETE`; a write that takes a base from a published head is refused `409 conflict` `rule: stale-base` unless it names that head's current revision, so a client that sends none can no longer write over a published name (§3.1, choice §17.78). Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 
 ### 9.2 Resources and routes
 
@@ -3354,7 +3396,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /machines/{id}/names` (replace a machine's name, §3.5; API revision 10) | 201 | `warden`; a service `author` and the *inventory* permission (§10.3.1; API revision 21) |
 | `POST /discoveries` (find a cluster's identity and members from a first key, as `bronzewardctl cluster discover` does from a talosconfig; API revision 11). The body is a first key's (§3.4): `kind`, `document`, `endpoint`, where `endpoint` is an IP literal or a DNS name with an optional port: the server resolves a name once, under the call's deadline, and the key read, the signing and the first reads of the cluster (identity, version and member list) all go to that address, the walk then dialling each member at an address the member list gives; the node's certificate is checked against the name for those first connections, and a typed address against itself (§3.3, **choice §17.46**); the document is never stored, logged or returned, and there is no Talos context member, because a talosconfig is read at its current context. The server extracts the CA key, signs an `os:reader` certificate valid for the deadline below plus the two seconds of the signer's rounding slack (never above `talos.maxCertLifetime` less two seconds: a deployment whose maximum is shorter answers `503 dependency-unavailable`), reads the cluster with it, and drops the key, the certificate and the document with the request. It reads and writes no provider path, so it works with no signer identity configured. **It records no act, no idempotency record and no first-key row, and has no replay**: it is the one `POST` that only reads, so it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query (a query is `400 invalid-request`), because a stored act or record would keep what the route promises not to and would replay a stale member list. The server's request log line (request identifier, method, path, principal, outcome, member count) is the only trace of a call and holds no key, document, endpoint or member address. **Bounds:** the whole call has a deadline of 60 s from the start of its handler, so reading the request body and, for a talosconfig, reading its endpoint for the key are inside it, and a cluster that lists more than 128 members is refused before any member is dialled; the server already dials the endpoints a `warden` supplies (§3.4, ingestion), a service holding the inventory permission included (API revision 21), and the owner decided on 25 November 2026 that the addresses it dials stay unrestricted until a second author or a hosted setup exists ([ginsys/bronzeward#1009](https://github.com/ginsys/bronzeward/issues/1009)) | 200, `Cache-Control: no-store`, `clusterId`, `version`, `contract`, `supported`, `endpoint` (the address dialled), `kubernetesEndpoint` (the cluster's own control-plane endpoint: `https://` and the first entry of each control-plane member's `KubePrismEndpoints` resource, when at least one control-plane member answered, every one that answered has a value and all the values are equal; a member's value is an entry whose host is an IP literal with no zone that is not the unspecified address, or a DNS name of letters, digits and hyphens with no trailing dot and a last label that is not all digits (a subset of the host grammar `POST /clusters` takes for its `endpoint`, which also takes such a label), not `localhost`, with a port from 1 to 65535, and anything else is no value, a read that fails leaving the member answered; in every other case a proposal from the first control-plane member, at the address that answered or the first one listed, for the operator to replace; empty when the cluster lists no control-plane member), `members` (`nodeId`, `hostname`, `address`, `role`, `smbiosUuid`, `platform`, `answered`, the last three empty or false for a member that did not answer) and `complete`. At the deadline the members read so far are answered and the rest listed `answered: false`, with `complete: false`, so a client does not read an unread member as down; only a cluster identity that was not read fails the call. `422 validation-failed` with the signer's `rule` for an unusable document, no CA key in it, or a talosconfig whose role cannot read the machine configuration (§3.4), and with `rule: too-many-members` and `limit: 128`; `503 talos-access-unavailable` for an endpoint that did not resolve (a name with no address a node can have), did not answer, did not accept the key or, for a name, did not hold the name among its certificate names, or gave no cluster identity (a refused key or name is not told apart from an unreachable endpoint) | `warden`; a service `author` and the *inventory* permission (§10.3.1; API revision 21) |
 | `POST /drafts` | 201, ETag | `author` |
-| `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name | 200, ETag | `author`; `If-Match` |
+| `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name. A `PUT` body's `baseRevision`, and the `baseRevision` query of a `DELETE` of any of the three, name the revision the author read (§3.1; API revision 28): an identifier of the entry's revision kind, once, else `400 invalid-request`, a `null` or empty one included; where the write takes a base from the head and it is not the head's current revision, or is absent where the head holds one, `409 conflict` with `rule: stale-base`, naming `draft`, `name` or `machine`, and `head` | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and nothing else (the entry's `base` is recorded by the server, §3.1.1); `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/discard` | 200 | `author`; `If-Match` |
@@ -3767,7 +3809,10 @@ A profile pins fragment revisions in order; an assignment selects profiles,
 then fragments per layer, by name (§3.1). Neither body can hold a secret
 value, so neither route ingests: each is a plain T1 under the SHA-256
 fingerprint (§7.1). A name the draft introduces has `"head": null` and
-`"base": null`; a removal has `"revision": null`:
+`"base": null`; a removal has `"revision": null`. Where a write takes its base
+from a published head, its body also carries `baseRevision`, the head's revision
+its author read (§3.1), as `"baseRevision": "prv_…"` here; a removal carries it
+as the query `?baseRevision=`, after `?scope=library&` for a shared one:
 
 ```http
 PUT /api/v1/drafts/drf_2rmpezm5rfx47azsgmp66z457a/profiles/workers
@@ -4373,7 +4418,7 @@ counter, not the ETag token, so the token is not named.
 | 403 | `identity-revoked` | the principal was revoked (§10.4) |
 | 404 | `not-found` | no such resource or route |
 | 409 | `stale-input` | a publication input moved, or a name the draft introduces was introduced first (§4.2); also T3 refusing missing, misbound or superseded publication evidence, including changed endpoints and higher-basis unread or contradicting observations (§6.1.1) |
-| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a revocation of an approval rule that has a recorded end (§10.3.3); a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2)) |
+| 409 | `conflict` | the resource is in a state that refuses the act (a published draft: a publication request's refusal also names its release, and the refusal of a draft update, a removal or a discard names the draft only; an update or discard of a draft with a `queued` or `running` publish operation, which the body names (§3.1); a plan that is not `proposed` and not awaiting re-approval in the current epoch, or whose expiry passed before the approval's time, the body naming the plan and its state (`expired` for the latter); a second approval in one epoch; a revocation of an approval already revoked, naming the approval; a revocation of an approval rule that has a recorded end (§10.3.3); a cancellation of a plan that reads `revoked`, `cancelled` or `expired` at the time read after the act-order lock, or of a committed plan whose cancellation is already recorded, naming the plan and that state; a draft entry retry while the first request's claim is live (§7.2); an ingestion for a draft revision that has one `running` (§7.3); an inventory request for an SMBIOS UUID or Talos node ID already recorded, naming its machine, or for a Talos cluster ID already recorded, naming its cluster (§7.3); a key whose record is from an earlier epoch (§7.2); an entry whose key has a record other than this recovery start's own entry (§12.4); a second entry in one recovery start (§12.2); a publish operation whose draft is no longer `open` at the revision it bound, naming the draft, or whose draft revision has a release with other content, naming it (§6.2); a draft write that takes a base from a head and does not name that head's current revision in `baseRevision`, with `rule: stale-base`, naming the draft, the `name` or `machine` and the `head` where there is one (§3.1)) |
 | 409 | `machine-identity-mismatch` | the error of a failed `ingest` operation: its `source: machine` read reached a node whose identity key is not the machine record's or whose Talos cluster ID is not its cluster record's, whose identity read failed, or whose SMBIOS UUID is absent for a machine recorded by one or present for a machine recorded by node ID (§3.3); its claim is abandoned and nothing read is kept. The body names the machine and, when the node's identity differed, a `cause` member with the field: `smbios-uuid`, `node-id` or `cluster-id`, a closed set of field names and never a value. A failed identity read has no `cause` member |
 | 409 | `ingestion-abandoned` | the error of a failed `ingest` operation whose staging claim was abandoned: by an operator's abandonment, by the sweep at the claim's absolute expiry or, under transient staging, at its lease lapse, by an ingestion start of the same draft revision once the claim is due, by a takeover with nothing to decrypt, or by recovery-mode entry (§8.2); the generations it created are orphans (§6.4) |
 | 409 | `recovery-mode-entered` | the error of a failed `publish` operation that was `queued` or `running` when recovery-mode entry committed (§8.2, §12.2); nothing it compiled was published |
@@ -6309,6 +6354,7 @@ or Desired change; it does not erase earlier evidence.
 | Request | Key with no record, `Bronzeward-Expected-Epoch` naming another epoch | `412 epoch-mismatch` naming the current epoch (§7.2) | nothing; a draft entry refused in T1 leaves the claim it persisted before T1, which the entry that changed the epoch abandoned (§12.2), and that claim's generations as orphans (§6.4); a scope mark refused in its transaction leaves the restoration observation it took before it, with what that observation's transaction recorded (§9.2) |
 | Request | Keyed fingerprint whose digest-key version the provider can no longer compute under | `422`; under a new key, an ingestion whose operation is still active is `409 conflict` naming it (§7.1, §7.3), and a draft entry that compilation refused after its claim existed ingests afresh (§7.1) | nothing; under the new key, a draft entry refused again leaves another abandoned claim and its orphans |
 | Draft | ETag mismatch | `412` | nothing |
+| Draft | A write that takes a base from a head and does not name that head's current revision in `baseRevision` (§3.1) | `409 conflict`, `rule: stale-base`; a fragment's claim abandoned, and a retry under the same key replays it (§7.2) | nothing; for a fragment, the claim row with its principal and key, the refusal's idempotency record and act, and its orphans |
 | Draft | Update or discard while a publish operation for it is queued or running | `409 conflict` naming the operation | nothing |
 | Draft | Compilation refuses the input | `422`, paths only; a retry under the same key replays it (§7.2) | claim row with its principal and key, the refusal's idempotency record and act; orphans if past compilation §2.3 step 6 |
 | Draft | Database fails inside T1 | `503`; claim unreleased | claim row; orphans |
@@ -8119,6 +8165,21 @@ design and evidence do not settle the question. Each is marked in place as
     widen who reads a base's text; blanking the base's fields for other callers,
     which lets them test guesses about that text. That a preview uses no real
     value is compilation choice §16.43.
+78. **A draft write that takes a base names the revision its author read**
+    (§3.1, [ginsys/bronzeward#1366](https://github.com/ginsys/bronzeward/issues/1366)).
+    `baseRevision` is the immutable revision's identifier; absent says the author
+    read none, so a client that sends nothing is refused where it would write
+    over a published head. Refused when written, `409 conflict` `stale-base`,
+    not `412`, which is the draft's ETag, and the answer gives no revision
+    identifier a client could send back unread. Alternatives: accept the save and
+    record the counter of the revision read as the base, which needs a lookup
+    from a revision to the head counter it had and reports the loss only at
+    publication; take the counter in the request, which §4.1 refuses (choice
+    §17.35); take the head as of the draft's creation, wrong for text read before
+    or after it; let a client resolve the head's revision when it writes, which
+    is the same loss; keep accepting a write with no `baseRevision`, which leaves
+    the loss to every script and earlier client. The server cannot check that
+    anyone read what the client names.
 
 ## 18. Traceability
 

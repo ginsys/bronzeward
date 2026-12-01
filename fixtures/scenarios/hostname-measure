@@ -112,11 +112,12 @@ apply_as_product() {
 # for the worker (PUT /drafts/{id}/assignments/{machine}), so the release is compiled from the import base the
 # worker already has. Reads and keeps as apply_as_product does.
 apply_stored() {
-  local n=$1
+  local n=$1 body
   read_node "$n-before" || return 1
   draft_by h-author "$n" || return 1
   fresh h-author
-  answers 200 - PUT "/api/v1/drafts/$draft/assignments/$machine_w" "$tok" '{"profiles": [], "fragments": {}}' "$(key "assignment-$n")" "$etag" || return 1
+  body=$(read_base assignment "$machine_w" '{"profiles": [], "fragments": {}}') || return 1
+  answers 200 - PUT "/api/v1/drafts/$draft/assignments/$machine_w" "$tok" "$body" "$(key "assignment-$n")" "$etag" || return 1
   differ "$(etag_of_last)" "$etag" || return 1
   etag=$(etag_of_last)
   publish_by h-publisher "$n" || return 1

@@ -323,7 +323,7 @@ func TestDrift(t *testing.T) {
 	f.importMachine(t, m, draft)
 	for _, s := range [][]string{{"draft", "show", draft}, {"fragment", "set", "labels", "--draft", draft, "--layer", "role", "--file", labels},
 		{"profile", "set", "workers", "--draft", draft, "--fragments", "labels"}, {"assignment", "set", m, "--draft", draft, "--profiles", "workers"}} {
-		f.want(e.ctl(append(h, s...)...), 0)
+		f.want(e.ctl(append(h, e.based(t, s)...)...), 0)
 	}
 	f.want(step("", with(h, "drift", "show", m)...), 0, "Drift opened by observation")
 	before = f.actCount()

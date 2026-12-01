@@ -73,14 +73,24 @@ func (e *env) draftDiscard(args []string) error {
 		})
 }
 
+// baseOf is --base as a write sends it: the revision the operator read, or no member. The client
+// never resolves it: a revision it looked up itself would name text nobody read (§3.1).
+func baseOf(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 // profileSet puts a profile in a draft (PUT /drafts/{id}/profiles/{name}). It pins revisions, and
 // --fragments names them by fragment name or frv_ ID (T17).
 func (e *env) profileSet(args []string) error {
-	var draft, fragments string
+	var draft, fragments, base string
 	var library bool
 	var rf repeatFlags
 	pos, err := e.parse("profile set", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
+		fs.StringVar(&base, "base", "", "")
 		fs.StringVar(&fragments, "fragments", "", "")
 		fs.BoolVar(&library, "library", false, "")
 		rf.flags(fs)
@@ -115,7 +125,7 @@ func (e *env) profileSet(args []string) error {
 		} else if pinned, err = pins(c, w, draft, names, library); err != nil {
 			return err
 		}
-		in := apitypes.ProfileInput{Fragments: pinned}
+		in := apitypes.ProfileInput{Fragments: pinned, BaseRevision: baseOf(base)}
 		if library {
 			in.Scope = ptr(apitypes.ProfileInputScopeLibrary)
 		}
@@ -194,11 +204,12 @@ func (l layerFragments) Set(v string) error {
 // profiles and per-layer fragments, by name, or with --none an assignment that selects nothing, so the
 // machine's configuration is its import base, with its own name as its hostname where the base sets none (compilation §6.1 decision 2).
 func (e *env) assignmentSet(args []string) error {
-	var draft, profiles, cluster string
+	var draft, profiles, cluster, base string
 	var none bool
 	fragments := layerFragments{}
 	var rf repeatFlags
 	pos, err := e.parse("assignment set", args, 1, func(fs *flag.FlagSet) {
+		fs.StringVar(&base, "base", "", "")
 		fs.StringVar(&cluster, "cluster", "", "")
 		fs.StringVar(&draft, "draft", "", "")
 		fs.StringVar(&profiles, "profiles", "", "")
@@ -224,6 +235,9 @@ func (e *env) assignmentSet(args []string) error {
 	if len(fragments) > 0 {
 		in["fragments"] = fragments
 	}
+	if base != "" {
+		in["baseRevision"] = base
+	}
 	body, _ := json.Marshal(in)
 	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		return &client.Write{Method: http.MethodPut, Path: "/drafts/" + url.PathEscape(draft) + "/assignments/" + url.PathEscape(id),
@@ -236,11 +250,12 @@ func (e *env) assignmentSet(args []string) error {
 
 // sourceRm removes a profile or an assignment from a draft (DELETE /drafts/{id}/<kind>s/<name>).
 func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
-	var draft, cluster string
+	var draft, cluster, base string
 	var library bool
 	var rf repeatFlags
 	pos, err := e.parse(string(kind)+" rm", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
+		fs.StringVar(&base, "base", "", "")
 		if kind == apitypes.SourceEntryKindAssignment { // an assignment is a machine's; a profile is named
 			fs.StringVar(&cluster, "cluster", "", "")
 		} else { // a fragment or a profile can be shared
@@ -260,8 +275,15 @@ func (e *env) sourceRm(kind apitypes.SourceEntryKind, args []string) error {
 	}
 	removal := func(id string) *client.Write {
 		path := "/drafts/" + url.PathEscape(draft) + "/" + string(kind) + "s/" + url.PathEscape(id)
-		if library { // the one mutation that takes a query, which the key's fingerprint covers (contract 5)
-			path += "?scope=library"
+		query := url.Values{} // a removal's query, which the key's fingerprint covers (contract 5)
+		if library {
+			query.Set("scope", "library")
+		}
+		if base != "" {
+			query.Set("baseRevision", base)
+		}
+		if len(query) > 0 {
+			path += "?" + query.Encode()
 		}
 		return &client.Write{Method: http.MethodDelete, Path: path,
 			Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, Check: "draft show " + client.ShellWord(draft),

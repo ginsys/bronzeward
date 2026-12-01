@@ -275,7 +275,7 @@ func (e *planEnv) t8(t *testing.T) {
 	f.importMachine(t, e.s.machine, draft)
 	for _, step := range [][]string{{"draft", "show", draft}, {"fragment", "set", "labels", "--draft", draft, "--layer", "role", "--file", labels},
 		{"profile", "set", "workers", "--draft", draft, "--fragments", "labels"}, {"assignment", "set", e.s.machine, "--draft", draft, "--profiles", "workers"}} {
-		f.want(e.ctl(append(h, step...)...), 0)
+		f.want(e.ctl(append(h, e.based(t, step)...)...), 0)
 	}
 	rel := regexp.MustCompile(`rel_[a-z2-7]{26}`).FindString(e.ctl(append(h, "publish", draft)...).out)
 	var out strings.Builder

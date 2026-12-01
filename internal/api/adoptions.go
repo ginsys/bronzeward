@@ -241,7 +241,13 @@ func detach(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error)
 	if err != nil {
 		return result{}, err
 	}
-	own, err := setEntry(ctx, tx, s.d, sourceKey{kind: s.kind, name: s.name}, copied)
+	// The copy is the server's own read, no text of an author's, so no baseRevision is asked.
+	k := sourceKey{kind: s.kind, name: s.name}
+	h, err := headStateOf(ctx, tx, s.d, k)
+	if err != nil {
+		return result{}, err
+	}
+	own, err := setEntry(ctx, tx, s.d, k, copied, h)
 	if err != nil {
 		return result{}, err
 	}

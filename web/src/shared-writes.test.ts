@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { choices, libraryChoices } from "./composition.tsx";
 import { inUse, inUseShared, isShared, keyOf, paneEntry } from "./drafts.tsx";
-import { claimedName, scopeMember, scopeQuery } from "./shared-writes.ts";
+import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 
 type Source = components["schemas"]["SourceEntry"];
 type Fragment = components["schemas"]["FragmentBody"];
@@ -15,8 +15,12 @@ describe("what a shared Save and Remove send", () => {
   test("the scope member of the body, the scope query of a removal, and the claimed name", () => {
     expect(scopeMember(true)).toEqual({ scope: "library" });
     expect(scopeMember(false)).toEqual({});
-    expect(scopeQuery(true)).toBe("?scope=library");
-    expect(scopeQuery(false)).toBe("");
+    expect(removalQuery(true)).toBe("?scope=library");
+    expect(removalQuery(false)).toBe("");
+    expect(removalQuery(true, "frv_a")).toBe("?scope=library&baseRevision=frv_a");
+    expect(removalQuery(false, "frv_a")).toBe("?baseRevision=frv_a");
+    expect(baseMember("frv_a")).toEqual({ baseRevision: "frv_a" });
+    expect(baseMember(undefined)).toEqual({});
     expect(claimedName("ntp", true)).toBe("ntp:library");
     expect(claimedName("ntp", false)).toBe("ntp");
   });

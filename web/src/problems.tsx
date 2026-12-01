@@ -64,7 +64,8 @@ export const RULE_WORDS: Readonly<Record<string, Words>> = {
   "validation-failed/library-pin-conflict": { what: "Two sources of this release pin different revisions of one fragment.", next: "Make them agree, by setting the profile that pins the older one again or by adopting the revision the other source pins, then publish again." },
   "validation-failed/detach-pin-not-in-view": { what: "A profile of this cluster pins a fragment at a revision the cluster does not hold.", next: "Adopt that fragment at the pinned revision, or set the profile again, then publish again." },
   "forbidden/copy-hidden": { what: "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked.", next: "Nothing needs doing here. A warden or an admin may read it, if they could read it before." },
-  "conflict/already-hidden": { what: "This copy is already hidden, so nothing changed.", next: "Open the page again to see who hid it." },
+  "conflict/stale-base": { what: "Someone changed this since the text you wrote from.", next: "Compare the current text with yours, change yours if needed, then save again." },
+  "conflict/already-hidden":{ what: "This copy is already hidden, so nothing changed.", next: "Open the page again to see who hid it." },
   "forbidden/not-the-importer": { what: "The server did not show you this import's text. It shows a file import only to the person who imported it, and an import read from a machine only if the server is new enough to show it.", next: "Ask that person. If this import was read from a machine, ask whoever runs the server whether it is up to date." },
 };
 
@@ -92,10 +93,28 @@ export function staleAdoption(p: { readonly [member: string]: unknown }): Words 
   return moved.length === 0 ? undefined : { what: `The shared name moved after this draft was read (${moved.join("; ")}).`, next: "Read the draft again, adopt the name again in this draft and publish that." };
 }
 
+// A conflict that names a source's head, no scope. The answer does not say whether the draft changes that source or only
+// uses it, and the two need different steps: a changed one keeps the draft's base, so publishing the draft again is
+// refused again.
+export function staleSource(p: { readonly [member: string]: unknown }): Words | undefined {
+  const cs = p["conflicts"];
+  const moved = (Array.isArray(cs) ? cs : []).some((c: unknown) => typeof c === "object" && c !== null && "head" in c && !("scope" in c));
+  return moved ? { what: "Another publication changed a fragment, profile or assignment this publication needs.", next: "If this draft changes it, make that change again in a new draft, starting from what is published now. If the draft only uses it, publish again." } : undefined;
+}
+
+// Both kinds of conflict in one answer give both sentences, so that the step for one never hides the other's.
+export function staleWords(p: { readonly [member: string]: unknown }): Words | undefined {
+  const a = staleAdoption(p);
+  const s = staleSource(p);
+  if (a === undefined || s === undefined) return a ?? s;
+  // One plan for both: a changed source needs a new draft, and the adoption is made again in the draft that is published.
+  return { what: `${a.what} ${s.what}`, next: "Read the draft again and adopt the shared name again in the draft you publish. If this draft changes the fragment, profile or assignment, make that change again in a new draft, starting from what is published now, and publish that draft. If this draft only uses it, publish this draft." };
+}
+
 export function wordsFor(p: Problem): Words | undefined {
   const code = codeOf(p);
   if (code === "forbidden" && p["plan"] !== undefined) return PLAN_FORBIDDEN;
-  if (code === "stale-input") return staleAdoption(p) ?? wordsOfCode(code);
+  if (code === "stale-input") return staleWords(p) ?? wordsOfCode(code);
   const rule = p["rule"];
   return wordsOfCode(code, typeof rule === "string" ? rule : undefined);
 }

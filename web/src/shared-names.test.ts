@@ -133,9 +133,17 @@ describe("a publication that failed on a moved adoption", () => {
     });
   });
 
+  // A draft keeps its entry's base, so "make the change again" in the same draft loops (ginsys/bronzeward#1366); the
+  // answer does not say whether the draft changes the source or only uses it, so the words cover both.
+  test("a moved source head says when the change goes into a new draft, and when publishing again is enough", () => {
+    expect(publishEnd(failed([{ head: "frg_9", expected: 1, actual: 2 }]))).toEqual({
+      text: `The publication failed: stale-input. ${SENT_NOTHING} Another publication changed a fragment, profile or assignment this publication needs. If this draft changes it, make that change again in a new draft, starting from what is published now. If the draft only uses it, publish again.`,
+    });
+  });
+
   test("a conflict of another kind, none, or a malformed one keeps the general step", () => {
     const general = `The publication failed: stale-input. ${SENT_NOTHING} Reload, read the current state, then decide whether to make the change again.`;
-    for (const conflicts of [[{ head: "frg_9", expected: 1, actual: 2 }], [], undefined, "not a list", [null, 3]]) expect(publishEnd(failed(conflicts)), JSON.stringify(conflicts)).toEqual({ text: general });
+    for (const conflicts of [[{ machine: "mch_9", expected: "a", actual: "b" }], [], undefined, "not a list", [null, 3]]) expect(publishEnd(failed(conflicts)), JSON.stringify(conflicts)).toEqual({ text: general });
     expect(publishEnd({ state: "failed", result: null, error: null } as never)).toEqual({ text: `The publication failed. ${SENT_NOTHING}` });
   });
 });

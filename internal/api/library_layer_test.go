@@ -66,7 +66,8 @@ func TestLibraryLayerKeptAtUpdate(t *testing.T) {
 			if shared {
 				scope = "library"
 			}
-			return `{"scope":"` + scope + `","layer":"` + layer + `","document":"machine:\n  env:\n    BW_LAYER: edge\n","marks":[]}`
+			return based(`{"scope":"`+scope+`","layer":"`+layer+`","document":"machine:\n  env:\n    BW_LAYER: edge\n","marks":[]}`,
+				d.current("fragment", "layered", scope))
 		}
 		first := ie.putFragment("layered", body("role"), ie.etag, "k-fragment-layer-0001")
 		p := wantProblem(t, first, http.StatusUnprocessableEntity, "validation-failed")

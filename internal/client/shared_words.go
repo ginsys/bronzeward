@@ -24,7 +24,34 @@ func SharedNext(code string, doc map[string]any) string {
 	case code == "validation-failed" && s("rule") == "detach-pin-not-in-view":
 		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (fragment adopt %s --revision <the pinned one>), or set the profile again, then publish again.", or(s("fragment"), "name"), or(s("fragment"), "<name>"))
 	case code == "stale-input":
-		return staleAdoption(doc)
+		return or(staleAdoption(doc), staleSource(doc))
+	case code == "conflict" && s("rule") == "stale-base":
+		return staleBaseNext(s("head"))
+	}
+	return ""
+}
+
+// staleBaseNext is the next step after a draft write that did not name the revision its source's
+// head holds now (§3.1). The head's identifier says which show command reads it; with no head the
+// write named a revision of a source that has none.
+func staleBaseNext(head string) string {
+	for prefix, noun := range map[string]string{"frg_": "fragment", "prf_": "profile", "asg_": "assignment"} {
+		if strings.HasPrefix(head, prefix) {
+			return fmt.Sprintf("read what is published now with %s show %s, make your change from the current revision it shows, then run the command again with --base <that revision ID>, or without --base where it shows none.", noun, head)
+		}
+	}
+	return "nothing is published under this name or machine: run the command again without --base."
+}
+
+// staleSource words a stale-input refusal that names a source head. The answer does not say whether
+// the draft changes that source or only uses it, so the step covers both.
+func staleSource(doc map[string]any) string {
+	cs, _ := doc["conflicts"].([]any)
+	for _, c := range cs {
+		m, _ := c.(map[string]any)
+		if _, ok := m["head"]; ok && m["scope"] == nil {
+			return "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
+		}
 	}
 	return ""
 }

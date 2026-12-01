@@ -37,16 +37,25 @@ bronzewardctl publish <draft>
 
 ```bash {.bw-run .bw-db}
 bronzewardctl fragment adopt ntp --draft <draft>
-bronzewardctl assignment set <machine> --draft <draft> --fragment global=ntp
+bronzewardctl assignment set <machine> --draft <draft> --fragment global=ntp --base <asr_ ID>
 bronzewardctl draft impact <draft>
 bronzewardctl publish <draft>
 ```
 
+B's machine already has a published assignment here, so its `assignment set` names the revision
+you read (`--base <asr_ ID>`, the current revision `assignment show` prints). Leave `--base` out
+where the machine has no published assignment.
+
 Later, cluster A changes the shared fragment in a new draft. `draft impact` lists cluster B as
-staying on its revision, and publishing moves A and no other cluster.
+staying on its revision, and publishing moves A and no other cluster. The fragment is published
+now, so the write names the revision your new text was written from. A write without `--base`, or
+with an older one, saves nothing, so a change someone else published meanwhile is not
+overwritten, and its refusal names the fragment's head ID. `bronzewardctl fragment show <head ID>`
+prints the current revision ID and the command that shows that revision's text: change that text,
+and give the revision ID as `--base`.
 
 ```bash {.bw-run .bw-db}
-bronzewardctl fragment set ntp --draft <draft> --layer global --file ntp.yaml --library
+bronzewardctl fragment set ntp --draft <draft> --layer global --file ntp.yaml --library --base <frv_ ID>
 bronzewardctl draft impact <draft>
 bronzewardctl publish <draft>
 ```
