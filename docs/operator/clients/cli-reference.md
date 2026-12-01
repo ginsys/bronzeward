@@ -338,19 +338,22 @@ Global flags and exit codes: bronzewardctl help global.
 usage: bronzewardctl cluster onboard --talosconfig <file> --name <name> --kubernetes-endpoint <https url>|proposed
                      [--first-key-kind machine-config|secrets-bundle --first-key-file <file> | --skip-first-key]
                      [--talos-context <name>] [--endpoint <host|ip[:port]>] [--staging encrypted|transient]
-                     [--review] [--no-import]
+                     [--review] [--no-import] [--machine-address <node ID or hostname>=<ip>]...
 
 discover a cluster, record it and its machines, supply its first key, import each machine.
 
 discovers the cluster, records it and its machines, supplies its first key (the talosconfig unless --first-key-* names
 another document), then imports each machine into one draft. Run it again after a failure: what exists is found, the
 first key is supplied again (replacing it), and --skip-first-key skips it.
+A member that lists several addresses, where the command cannot tell its own from one shared with other members (a
+virtual IP), is not recorded until you choose: the command stops before any write and names the addresses it listed.
+--machine-address <node ID or hostname>=<ip> chooses one of them, once per such member.
 with no --endpoint, the context's endpoints are tried in order until one gives the cluster; a silent one costs up to
 about 15 seconds, so three silent endpoints about 45. --endpoint is the only one tried.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
-Flags: --endpoint, --first-key-file, --first-key-kind, --kubernetes-endpoint, --name, --no-import, --review, --skip-first-key, --staging, --talos-context, --talosconfig
+Flags: --endpoint, --first-key-file, --first-key-kind, --kubernetes-endpoint, --machine-address, --name, --no-import, --review, --skip-first-key, --staging, --talos-context, --talosconfig
 
 Global flags and exit codes: bronzewardctl help global.
 ```

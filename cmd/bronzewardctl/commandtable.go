@@ -93,10 +93,13 @@ var cmdTable = []cmdEntry{
 		synopsis: "cluster onboard --talosconfig <file> --name <name> --kubernetes-endpoint <https url>|proposed\n" +
 			"                [--first-key-kind machine-config|secrets-bundle --first-key-file <file> | --skip-first-key]\n" +
 			"                [--talos-context <name>] [--endpoint <host|ip[:port]>] [--staging encrypted|transient]\n" +
-			"                [--review] [--no-import]",
+			"                [--review] [--no-import] [--machine-address <node ID or hostname>=<ip>]...",
 		notes: "discovers the cluster, records it and its machines, supplies its first key (the talosconfig unless --first-key-* names\n" +
 			"another document), then imports each machine into one draft. Run it again after a failure: what exists is found, the\n" +
 			"first key is supplied again (replacing it), and --skip-first-key skips it.\n" +
+			"A member that lists several addresses, where the command cannot tell its own from one shared with other members (a\n" +
+			"virtual IP), is not recorded until you choose: the command stops before any write and names the addresses it listed.\n" +
+			"--machine-address <node ID or hostname>=<ip> chooses one of them, once per such member.\n" +
 			endpointsNote},
 
 	{path: "machine", line: "the machines of a cluster"},

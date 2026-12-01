@@ -51,6 +51,9 @@ export interface Plan {
   cluster?: string;
   keyed: boolean;
   machines: Record<string, string>;
+  // The address a person chose for each member whose own address the discovery could not tell from a shared one,
+  // by node id. A member in that case is recorded at no other address.
+  chosen: Record<string, string>;
   draft?: string;
   imports: Record<string, string>;
   // The machines whose assignment the step found or wrote, by node id: the draft that holds it.
@@ -236,8 +239,21 @@ const members = (f: Discovery) => f.members;
 const labelOf = (m: Discovery["members"][number]) => (m.hostname === "" ? m.nodeId : safeWord(m.hostname));
 // An IPv6 address is bracketed where the server takes an endpoint, as the CLI's endpointArg does.
 const endpointOf = (address: string) => (address.includes(":") && !address.startsWith("[") ? `[${address}]` : address);
-// The address that carries the first key: the first control-plane member that answered.
-const keyAddress = (f: Discovery) => members(f).find((m) => m.role === "controlplane" && m.answered)?.address;
+// The address a member is recorded at: the one a person chose where the discovery could not tell, else its own.
+export const addressOf = (chosen: Record<string, string>, m: Discovery["members"][number]) => chosen[m.nodeId] ?? m.address;
+// The members that still wait for a person's choice of address, as the CLI's `--machine-address` is given.
+export const undecided = (p: Pick<Plan, "found" | "chosen">) => members(p.found).filter((m) => m.addressUncertain && p.chosen[m.nodeId] === undefined);
+// The address that carries the first key: the first control-plane member that answered, one whose address is told
+// apart before one that gives only the discovery's suggestion.
+const keyAddress = (f: Discovery, chosen: Record<string, string>) => {
+  const cp = members(f).filter((m) => m.role === "controlplane" && m.answered);
+  const m = cp.find((x) => !x.addressUncertain) ?? cp[0];
+  return m === undefined ? undefined : addressOf(chosen, m);
+};
+// The line for a machine recorded earlier at an address other than the one this run reads for it, none when they agree.
+// It changes nothing: the endpoint is changed on the machine's own page, by a person who has read both.
+const differingEndpoint = (recorded: string | undefined, address: string) =>
+  typeof recorded !== "string" || recorded === address || recorded === endpointOf(address) ? undefined : `recorded at ${safeWord(recorded)}; this run read ${address} as its own address. Nothing was changed.`;
 
 // What the page tells the caller about a list it is trying: each endpoint as it goes (its place in the list), and
 // whether the person stopped, which is read between tries (the write layer cannot end one in flight).
@@ -323,8 +339,8 @@ export async function discoverCluster(env: Env, text: string, o: { context?: str
   }
   const found = out.data as Discovery;
   if (!found.supported) return { ok: false, why: `Contract ${found.contract} is not the contract of the machinery in this server, so it would refuse the cluster.` };
-  if (keyAddress(found) === undefined) return { ok: false, why: "No control-plane member answered, so no address can carry the first key. Run it again once one does." };
-  return { ok: true, plan: { found, endpoint, name: "", kube: found.kubernetesEndpoint, document: cut.document, keyed: false, machines: {}, imports: {}, assigned: {}, lines: [] } };
+  if (keyAddress(found, {}) === undefined) return { ok: false, why: "No control-plane member answered, so no address can carry the first key. Run it again once one does." };
+  return { ok: true, plan: { found, endpoint, name: "", kube: found.kubernetesEndpoint, document: cut.document, keyed: false, machines: {}, chosen: {}, imports: {}, assigned: {}, lines: [] } };
 }
 
 // Runs the steps in order, each finding what exists before it writes, and reports the lines after each.
@@ -359,6 +375,13 @@ export async function onboardCluster(env: Env, p: Plan, report: (lines: Line[]) 
     Assignments: () => members(p.found).filter((m) => p.imports[m.nodeId] !== undefined && p.assigned[m.nodeId] === undefined).map((m) => `Assignment ${labelOf(m)}`),
   };
   p.unsent = undefined;
+  // Nothing is sent while a member waits for its address: the page asks before the press, and this is the one place
+  // that holds for any caller of it.
+  const waiting = undecided(p);
+  if (waiting.length > 0) {
+    p.unsent = steps.map(([name]) => name);
+    return fail("machine-address", "Machine addresses", `nothing was sent: choose the address of ${waiting.map(labelOf).join(", ")}, whose own address cannot be told from one other members share`);
+  }
   for (const [i, [name, go]] of steps.entries()) {
     if (await go()) continue;
     p.unsent = [...(left[name]?.() ?? []), ...steps.slice(i + 1).map(([later]) => later)];
@@ -437,7 +460,7 @@ async function cluster(env: Env, p: Plan, set: Set, fail: Fail): Promise<boolean
 async function firstKey(env: Env, p: Plan, set: Set, fail: Fail): Promise<boolean> {
   if (p.keyed) return true;
   const label = "First key";
-  const address = keyAddress(p.found);
+  const address = keyAddress(p.found, p.chosen);
   if (p.document === undefined || address === undefined) return fail("first-key", label, "the talosconfig is no longer held here: choose the file again, which finds what is recorded");
   const o = await env.send({
     method: "POST", path: `/clusters/${enc(p.cluster!)}/first-keys`, resource: `/clusters/${p.cluster}`,
@@ -476,7 +499,8 @@ async function machines(env: Env, p: Plan, set: Set, fail: Fail): Promise<boolea
     }
     // By the SMBIOS UUID where the node reports one, else by its node ID: the import checks that identity.
     const nm = nameOf(m.hostname);
-    const body = { cluster: p.cluster, ...(m.smbiosUuid !== "" ? { smbiosUuid: m.smbiosUuid } : { talosNodeId: m.nodeId }), platform: m.platform, talosEndpoint: endpointOf(m.address), ...(nm.name !== undefined && { name: nm.name }) };
+    const address = addressOf(p.chosen, m);
+    const body = { cluster: p.cluster, ...(m.smbiosUuid !== "" ? { smbiosUuid: m.smbiosUuid } : { talosNodeId: m.nodeId }), platform: m.platform, talosEndpoint: endpointOf(address), ...(nm.name !== undefined && { name: nm.name }) };
     const write = (b: object) => env.send({ method: "POST", path: "/machines", resource: `/machines?${new URLSearchParams({ cluster: p.cluster! })}`, body: b });
     let o = await write(body);
     let note = nm.note;
@@ -492,14 +516,17 @@ async function machines(env: Env, p: Plan, set: Set, fail: Fail): Promise<boolea
     const named = o.kind === "refused" ? existing(o.status, o.problem, "/machines") : undefined;
     const id = o.kind === "done" ? (o.data as { id?: string } | null)?.id : named?.kind === "machine" ? named.id : undefined;
     if (id === undefined) return o.kind === "done" ? fail(key, label, "the machine was recorded, but its answer names no machine") : fail(key, label, o);
+    let differs: string | undefined;
     if (o.kind !== "done") {
-      const r = await env.read<{ cluster: string }>(`/machines/${enc(id)}`);
+      const r = await env.read<{ cluster: string; talosEndpoint: string }>(`/machines/${enc(id)}`);
       if (r.kind !== "ok") return fail(key, label, `the machine already recorded could not be read: ${r.kind}`);
       if (r.data.cluster !== p.cluster) return fail(key, label, `it is recorded in another cluster, ${r.data.cluster}: nothing after the machines ran. Remove it from that cluster or leave the node out of this one`);
+      differs = differingEndpoint(r.data.talosEndpoint, address);
     }
     p.machines[m.nodeId] = id;
-    // A machine this run recorded says how it was named, or why it was not: never a silent drop.
-    set({ key, label, state: o.kind === "done" ? "done" : "existing", to: `/machines/${id}`, ...(o.kind === "done" && note !== undefined && { detail: note }), ...(o.kind === "done" && holder !== undefined && { holder }) });
+    // A machine this run recorded says how it was named, or why it was not: never a silent drop. One recorded before
+    // says where its endpoint differs from what this run read, and changes nothing.
+    set({ key, label, state: o.kind === "done" ? "done" : "existing", to: `/machines/${id}`, ...(o.kind === "done" && note !== undefined && { detail: note }), ...(differs !== undefined && { detail: differs }), ...(o.kind === "done" && holder !== undefined && { holder }) });
   }
   return true;
 }

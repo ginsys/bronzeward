@@ -62,11 +62,14 @@ type onboardMachine struct {
 	// why it has none (operator experience §5.2). Neither is set for a machine that already existed.
 	// NameHeldBy is the identifier of the machine that holds the name this one was refused, for a script:
 	// the note says it in words, and never by identifier.
-	Name       string      `json:"name,omitempty"`
-	NameNote   string      `json:"nameNote,omitempty"`
-	NameHeldBy string      `json:"nameHeldBy,omitempty"`
-	Add        onboardPart `json:"add"`
-	Import     onboardPart `json:"import"`
+	Name       string `json:"name,omitempty"`
+	NameNote   string `json:"nameNote,omitempty"`
+	NameHeldBy string `json:"nameHeldBy,omitempty"`
+	// EndpointNote says that a machine recorded before this run holds another Talos endpoint than the
+	// one this run read for it. Nothing was written to the machine (persistence-api.md §9.2).
+	EndpointNote string      `json:"endpointNote,omitempty"`
+	Add          onboardPart `json:"add"`
+	Import       onboardPart `json:"import"`
 	// Assignment is the assignment that selects nothing, which the run gives a machine whose import was
 	// released into the draft and that has no assignment (ginsys/bronzeward#1068). Nil where the step
 	// did not reach the machine.
@@ -129,6 +132,7 @@ type onboardArgs struct {
 	keyKind, keyFile                         string // --first-key-kind and --first-key-file, both or neither
 	skipFirstKey, noImport, review           bool
 	staging                                  string
+	machineAddr                              []string // --machine-address <node ID or hostname>=<ip>, once per member the walk cannot tell
 	// config is the talosconfig as read and doc its one context; keyType and keyDoc are the first key to
 	// send, the talosconfig's one context unless --first-key-* names another document. All are read
 	// before any request is sent.
@@ -164,6 +168,9 @@ func (a onboardArgs) rerun(e *env, skipFirstKey bool) string {
 	}
 	if a.noImport {
 		w = append(w, "--no-import")
+	}
+	for _, c := range a.machineAddr {
+		w = append(w, "--machine-address", client.ShellWord(c))
 	}
 	switch {
 	case skipFirstKey:
@@ -220,7 +227,9 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	var a onboardArgs
 	var noWait bool
 	var rf repeatFlags
+	var machineAddr repeated
 	if _, err := e.parse("cluster onboard", args, 0, func(fs *flag.FlagSet) {
+		fs.Var(&machineAddr, "machine-address", "")
 		fs.StringVar(&a.file, "talosconfig", "", "")
 		fs.StringVar(&a.endpoint, "endpoint", "", "")
 		fs.StringVar(&a.talosContext, "talos-context", "", "")
@@ -237,6 +246,7 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	}); err != nil {
 		return err
 	}
+	a.machineAddr = machineAddr
 	if noWait {
 		return usageError{errors.New("cluster onboard waits for each import, so --no-wait is not given: import start --no-wait runs one import without waiting")}
 	}
@@ -285,6 +295,9 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	}
 	if !res.Supported {
 		return fmt.Errorf("contract %s is not the contract of the machinery in this client, so the server would refuse the cluster. Nothing was recorded", client.Printable(res.Contract))
+	}
+	if err := chooseAddresses(&res, a.machineAddr); err != nil {
+		return err
 	}
 	if a.kube == "proposed" {
 		a.kube = res.KubernetesEndpoint
@@ -497,6 +510,8 @@ func (e *env) onboardRecords(a *onboardArgs, res discover.Result, obj *onboardin
 		om.Machine, om.Add = mb.Id, onboardPart{State: state, ID: mb.Id}
 		if state == obCreated {
 			om.Name, om.NameNote, om.NameHeldBy = name, note, heldBy // a machine already recorded keeps the name it has
+		} else {
+			om.EndpointNote = endpointDiffers(mb.TalosEndpoint, m)
 		}
 		if saved {
 			om.Add.Command, om.Add.Error = rerun(), client.Shown(err)
@@ -851,6 +866,9 @@ func onboardLines(obj *onboarding) []string {
 			line += sf(" (%s)", m.NameNote)
 		}
 		out = append(out, line)
+		if m.EndpointNote != "" {
+			out = append(out, "    "+m.EndpointNote)
+		}
 		add(m.Add.Command, m.Import.Command)
 		if m.Assignment != nil {
 			add(m.Assignment.Command)

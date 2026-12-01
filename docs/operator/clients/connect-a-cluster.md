@@ -43,6 +43,22 @@ no endpoint of the talosconfig gave the cluster: 10.55.0.2:50000: <error>; 10.55
 A context with no endpoint gives a usage error, "the talosconfig names no endpoint: give --endpoint
 <host|ip[:port]>".
 
+**A cluster whose control-plane nodes share a virtual IP.** A node can list the shared address beside
+its own. Bronzeward records a node at its own address, in whatever order the cluster lists the nodes.
+Where it cannot tell a node's own address from a shared one, it records nothing for that node and asks
+you. `cluster discover` shows `?` for the address, prints no `machine add` line for that node and
+names every address it listed, with whether it answered as that node. `cluster onboard` stops before
+it writes anything. Run it again with one choice for each such node:
+
+```bash
+bronzewardctl cluster onboard --talosconfig ./talosconfig --name <name> --kubernetes-endpoint proposed --machine-address <node ID or hostname>=<ip>
+```
+
+The address must be one the node listed. On the web the second screen shows a choice for each such
+node, with no address selected, and the button needs every choice first. A node that is already
+recorded at another address than the one found is named in the result, and Bronzeward changes nothing
+on it: `bronzewardctl machine set-endpoint` changes the address.
+
 **Web.** Steps:
 
 1. Press **Connect a cluster** on the Machines or the Clusters page. For a person without `warden`

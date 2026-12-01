@@ -139,9 +139,12 @@ func readTalosconfig(file string) ([]byte, error) {
 // firstControlPlane is the address the first control-plane member that answered was read at: the
 // endpoint a first key is tried at (operator-experience.md §5.2). None answered, none is given.
 func firstControlPlane(res discover.Result) (string, bool) {
-	for _, m := range res.Members {
-		if m.Role == "controlplane" && m.Answered && m.Address != "" {
-			return m.Address, true
+	// A member whose own address is not told apart gives only its suggestion: one that is told apart goes first.
+	for _, uncertain := range []bool{false, true} {
+		for _, m := range res.Members {
+			if m.Role == "controlplane" && m.Answered && m.Address != "" && m.Uncertain == uncertain {
+				return m.Address, true
+			}
 		}
 	}
 	return "", false
@@ -189,7 +192,11 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		case m.Answered:
 			what = sf("%s, node ID %s", m.Platform, m.NodeID)
 		}
-		_ = tf(tw, "  %s\t%s\t%s\t%s\t%s\n", m.NodeID, m.Hostname, m.Role, m.Address, what)
+		address := m.Address
+		if m.Uncertain {
+			address, what = "?", "several addresses answered; its own is not told apart from a shared one"
+		}
+		_ = tf(tw, "  %s\t%s\t%s\t%s\t%s\n", m.NodeID, m.Hostname, m.Role, address, what)
 	}
 	tw.Flush()
 	out = append(out, "", "Members:")
@@ -210,10 +217,13 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 			key = "--smbios-uuid " + client.ShellWord(m.SMBIOSUUID)
 		}
 		switch {
+		case m.Uncertain:
+			notRecorded = append(notRecorded, sf("%s (%s) lists several addresses and the command cannot tell which is its own: %s. Choose one, then add it with machine add --talos-endpoint <that address>; cluster onboard takes --machine-address %s=<that address>.",
+				m.NodeID, m.Hostname, uncertainChoices(m), client.ShellWord(m.NodeID)))
 		case !m.Answered:
-			notRecorded = append(notRecorded, sf("%s (%s) did not answer.", m.NodeID, m.Hostname))
+			notRecorded = append(notRecorded, sf("%s (%s) did not answer. Add it with machine add once it answers.", m.NodeID, m.Hostname))
 		case m.Platform == "":
-			notRecorded = append(notRecorded, sf("%s (%s) answered but reported no platform.", m.NodeID, m.Hostname))
+			notRecorded = append(notRecorded, sf("%s (%s) answered but reported no platform. Add it with machine add once it answers.", m.NodeID, m.Hostname))
 		default:
 			out = append(out, "  bronzewardctl machine add --cluster <cluster id> "+key+" --platform "+client.ShellWord(m.Platform)+" --talos-endpoint "+client.ShellWord(endpointArg(m.Address)))
 		}
@@ -235,7 +245,7 @@ func discoverLines(res discover.Result, file, talosContext, override string) []s
 		out = append(out, "", "Not recorded: the first key. No control-plane member answered, so no address can carry it; run cluster discover again once one does.")
 	}
 	for _, n := range notRecorded {
-		out = append(out, "", "Not recorded: "+n+" Add it with machine add once it answers.")
+		out = append(out, "", "Not recorded: "+n)
 	}
 	return append(out, "", "Nothing was sent to the server. Until the first-key command has run, the first source: machine import fails with talos-access-unavailable.",
 		"cluster onboard does all of this in one run, and imports each machine into a draft: bronzewardctl cluster onboard --talosconfig "+client.ShellWord(file)+selection+
