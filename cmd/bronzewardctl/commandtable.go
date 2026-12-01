@@ -221,7 +221,8 @@ var cmdTable = []cmdEntry{
 	{path: "import-base document", line: "the stored document of an import base", synopsis: "import-base document <import base revision>",
 		roles: "author", person: true,
 		notes: "any author may read it for an import read from a node; for a file import only the author who made it and continued its\n" +
-			"review. Only on a terminal, in the same pager as import review; no marks prompt."},
+			"review. Once the copy is hidden, the reader also needs the warden role. Only on a terminal, in the same pager as\n" +
+			"import review; no marks prompt."},
 
 	{path: "import-base hide", line: "hide the stored copy of an import base", synopsis: "import-base hide <import base revision> --reason <text>",
 		roles: "warden", person: true,

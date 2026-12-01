@@ -206,7 +206,7 @@ function Review({ b, marking }: { b: Ingestion; marking: { send: (marks: string[
 
 // The import base's document, read on request (persistence and API choice §17.41, client contracts §11.3):
 // by any author for an import read from a node, and for a file import only by the author who imported and
-// reviewed it. The same view as the review, with no marks. Held in this page's memory only: dropped on
+// reviewed it; a hidden copy only by those of them who are warden (§3.2.1). The same view as the review, with no marks. Held in this page's memory only: dropped on
 // leaving the page, on pagehide and on sign-out, and a read in flight goes with it. A server that still
 // refuses a node import (the same API revision answers either way) is shown in the console's words and keeps nothing.
 type BaseDocumentBody = components["schemas"]["ImportBaseDocument"];

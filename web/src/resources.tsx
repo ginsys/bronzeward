@@ -395,7 +395,7 @@ export const ImportBaseRows = ({ r }: { r: S["ImportBaseSummary"] }) => (
       ["Machine", <MachineById id={r.machine} />], ["Author", <Who id={r.author} />], ["Imported", when(r.createdAt)],
       ["Document size", `${r.documentBytes} bytes`], ["References", r.references], ["Embedded documents", r.embedded],
     ]} />
-    <p>No digest is shown. The configuration is read on request and shows the names of the references it holds. Any author may read an import read from a machine; an import of a file only the author who imported it and reviewed it may read.</p>
+    <p>No digest is shown. The configuration is read on request and shows the names of the references it holds. Any author may read an import read from a machine; an import of a file only the author who imported it and reviewed it may read. Once a warden hides it, a reader also needs the warden role, which an admin holds.</p>
   </Panel>
 );
 
