@@ -40,6 +40,7 @@ func lookup(ctx context.Context, db querier, q *request, exclusive bool) (*recor
 	if exclusive {
 		strength = "UPDATE"
 	}
+	was := q.epoch
 	err := db.QueryRowContext(ctx, `SELECT s.epoch, s.recovery_mode, r.fingerprint, coalesce(r.fingerprint_key, ''), r.epoch = s.epoch, coalesce(r.epoch, ''), r.request_id, coalesce(r.status, 0), r.location, r.etag, r.body
 		FROM installation_state s LEFT JOIN idempotency_record r ON r.principal = $1 AND r.key = $2 FOR `+strength+` OF s`,
 		q.principal.ID, q.key).Scan(&q.epoch, &q.recovery, &rec.fingerprint, &rec.fpKey, &cur, &rec.epoch, &rid, &rec.status, &rec.location, &rec.etag, &rec.body)
@@ -48,6 +49,9 @@ func lookup(ctx context.Context, db querier, q *request, exclusive bool) (*recor
 	}
 	if ref := staleToken(q); ref != nil {
 		return nil, ref
+	}
+	if err := follow(ctx, db, q, was); err != nil {
+		return nil, err
 	}
 	if !rid.Valid {
 		if q.expected != "" && q.expected != q.epoch {

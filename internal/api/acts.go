@@ -63,11 +63,15 @@ func readActs(a *API, q *request) (actsPage, error) {
 		return out, fmt.Errorf("%w: %w", errUnavailable, err)
 	}
 	defer func() { _ = tx.Rollback() }() // it writes nothing
+	was := q.epoch
 	if err := tx.QueryRowContext(ctx, `SELECT epoch, recovery_mode FROM installation_state FOR SHARE`).Scan(&q.epoch, &q.recovery); err != nil {
 		return out, err
 	}
 	if ref := staleToken(q); ref != nil {
 		return out, ref
+	}
+	if err := follow(ctx, tx, q, was); err != nil {
+		return out, err
 	}
 	limit, afterAct, ref := page(q, id.Act)
 	if ref != nil {
