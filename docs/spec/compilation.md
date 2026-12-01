@@ -1535,6 +1535,55 @@ says "normally" (client contracts A9 items 6 and 7). The fill is implemented by 
 record by ginsys/bronzeward#1041, and the client words by
 ginsys/bronzeward#1042 and ginsys/bronzeward#1043.
 
+### 6.2 Equivalence of two configurations (specified, not built)
+
+**Specified, not built.** The level is the research note's E3
+([import analysis and equivalence §3](../design/research/20261118-import-analysis-and-equivalence.md#3-equivalence-written-down)).
+Who may ask, which two compositions are compared and how they are composed again
+are [persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)'s;
+this section defines when two configurations are equal **(choice §16.42)**.
+
+**Inputs.** Two materialized configurations of one machine, each as the compiler
+writes it: plaintext, every reference resolved, the hostname filled (§6.1).
+
+**Normalisation.** Each stream is loaded as typed machinery documents by the
+pinned machinery's `configloader`, and the documents are matched by kind and
+name. Comments, key order, document order and formatting are ignored, as is
+whatever else the typed form normalises. **List order counts.** Typed defaults
+are not applied. An identified or unidentified embedded document is one string
+value.
+
+**Result.** *Equal* when both hold the same kinds and names and each pair of
+typed documents is equal. Otherwise *not equal*, with one difference per
+document only one side holds and per differing node: `kind`, `name` and `path`,
+a JSON Pointer inside the document (empty for a whole document); a list that
+differs is one difference at the list. *Undecided* when a stream does not load or
+two documents of a side share a kind and name.
+
+**Values redaction does not cover.** The comparison reads plaintext, so a changed
+value counts whether or not anything marks it as a secret, behind a reference or
+not. No value is ever served. `kind`, `name` and `path` are redacted as the paths
+of §8.3 are, against the values of **both** compositions. §8.4's limits remain,
+so a path can show an unmarked secret used as a key; it is served only to the
+reader persistence and API §3.2.3 names.
+
+**E0 is not enough.** A digest of the rendered bytes refuses the refactoring this
+level exists to approve, because moving a document between the base and a
+fragment changes the document order (research note §5.3). Equal digests are
+reported beside the verdict and never replace it.
+
+**Required rejection checks**, from the research note's controls: a changed value
+(N1) and a dropped key (N2) are *not equal*. A changed secret behind an
+unchanged reference (N4) is never *equal*: a pinned version's value does not
+change, a new version or name is `cannot-decide` before anything is compared,
+and a provider object replaced under the same version fails its `created_time`
+(persistence and API §3.2.3).
+
+**Limits.** E3 can refuse a refactoring that is equivalent: a field written
+`false` and the same field omitted differ (research note §5.4). The note's
+evidence is of six synthetic machines at one Talos version, and its N4 control
+was measured at E0 and the redacted level only (research note §5.5).
+
 ## 7. Validation stages
 
 Design: [§6.9](../design/Talos_Configuration_and_Machine_Management_Design.md#69-secret-references-and-validation-stages).
@@ -2789,6 +2838,17 @@ in place as
     them. Alternative: keep patch automerge, so that patches and their
     security fixes arrive without anyone's time and a change in rendered
     configuration could merge unseen.
+42. **A refactoring is judged on typed documents (E3), computed from plaintext**
+    (§6.2, specified, not built;
+    [ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918);
+    the owner's order of 19 November 2026 put the check first). The level is the
+    research note's recommendation and the campaign lead's decision, not the
+    owner's, who may reverse it. Alternatives, each from the note: a digest of
+    the output (E0), rejected because it fails on a document moved between base
+    and fragments; parsed trees without the typed load (E2), which held on the
+    same inputs and calls different what the typed form normalises; the redacted
+    forms (E4), rejected because they cannot see a changed secret behind a
+    reference; applying typed defaults, not built and not specified.
 
 ## 17. Traceability
 
@@ -2816,6 +2876,7 @@ in place as
 | §6 early resolution, superset | §6.2, §6.9, §7.4 | SR §4, §5, [SR §6.2](../design/research/20260924-structural-reference-composition.md#62-criterion-2-effective-and-superset-dependencies), §6.4, §9 |
 | §2.3 step 2a, §6 step 5a, §6.1 hostname | none | Talos machinery v1.14.5 `config/types/network/hostname.go`, `config/generate/network.go`, `config/container/container.go`, the Talos 1.14 "Hostname" page; a scratch probe on the generated base, not kept (§6.1); none for `container` and `cloud`: choices §16.36 to §16.38 |
 | §6 step 7 literal copies | §6.9 | [SP §6.3](../design/research/20260925-sensitivity-provenance.md#63-criterion-3-remaining-leakage-risks-and-dependency-records), [SP §10](../design/research/20260925-sensitivity-provenance.md#10-hand-off) |
+| §6.2 equivalence (specified, not built) | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
 | §7 validation stages | §6.9 | [SR §6.3](../design/research/20260924-structural-reference-composition.md#63-criterion-3-parity-validation-collisions-and-rejections) |
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
 | §8.2 provenance record | §6.9 | SP §6.3; [SP §4.4](../design/research/20260925-sensitivity-provenance.md#44-controls) |

@@ -619,7 +619,8 @@ revision as an entry, so the release published from it compiles on the new
 base at once: this is execution and recovery's "the sanitized document becomes
 the machine's new import base, and a release compiled from it is published"
 (adopt, step 2). A machine with no `Applied` has no import base; the only draft
-that can cover it is one carrying an import base revision.
+that can cover it is one carrying an import base revision. A third way to a new
+import base, thinning the `Applied` one, is specified and not built (§3.2.2).
 
 **A filled hostname is released at import and adoption (choice §17.45).** Where
 ingestion removed a `HostnameConfig` whose hostname equals the machine's name,
@@ -792,6 +793,213 @@ cannot be compared, as the cause, it says the hide. A hidden diff stays
 
 The route, the `hidden` members and the `copy-hidden` rule are API revision 26
 (§9.1). §16 lists the tests.
+
+### 3.2.2 Thinning an import base (specified, not built)
+
+**Specified, not built.** A person who moves shared settings out of a machine's
+import base into fragments needs a thinner base beside them. The owner ordered
+the equivalence check (§3.2.3) first and an assisted proposal after it, with no
+automatic split ([ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/issues/861)),
+and started this specification on 1 December 2026
+([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)). The
+route below is the campaign lead's decision, not the owner's, which the owner
+may reverse **(choice §17.74)**. Here the **root** of a machine is the import base
+revision of its `Applied` release (§3.2), and a **thinned revision** is one this
+route wrote; its **parent** is the root it was written from.
+
+**The route.** `PUT /drafts/{id}/import-bases/{machine}`, body
+`{"remove": [<path>, …]}`: `warden`, human only, with `If-Match`,
+`Idempotency-Key` and `Bronzeward-Expected-Epoch` as the draft's other entry
+routes take them. It answers `200` with `draft` and `entry`, the entry as
+`GET /drafts/{id}` shows an import base entry: `kind`, `machine`, `revision`.
+The request holds no configuration and no value: the server derives the new
+document from the root, so nothing can be added or changed and no value can be
+offered for comparison.
+
+**The paths.** 1 to 256 paths in the syntax of
+[compilation §2.2](compilation.md#22-addressing), always read against the root.
+Each names a whole document, `doc[<n>]`, or a key of a mapping. Refused,
+`422 validation-failed` with `rule: import-base` and the `path`: a path that
+names no such node; one inside a list or inside an identified embedded document
+(a list is removed whole or kept whole, because composition appends to lists);
+one whose node holds a `!bwref` at any depth, so **every reference stays in the
+base**; one that removes an anchor a kept alias uses; two paths of one request
+of which one holds the other; and a removal that leaves no document. A mapping
+that loses its last key stays, empty. The documents keep their order, and the
+positions in the kept declarations are renumbered.
+
+**Who may write.** The caller needs `warden` and must also pass the read of the
+root's document (§9.2, choice §17.41, and the hide of §3.2.1). One who does not
+is answered that read's refusal before any path is looked at, so the route
+tells nobody whether a key exists in a document they may not read. A path is
+kept nowhere: not in the revision, an act, an event, a log line or the
+idempotency record's stored response. The fingerprint is the ordinary SHA-256
+(§7.1): every path of a committed request names a key the stored root already
+holds. Only a problem document names a path, and only to a caller who passed
+the root's read.
+
+**The thinned revision.** An immutable ImportBaseRevision of the machine that
+records its parent and holds the derived document, all the parent's reference
+rows, the embedded declarations of what remains, the parent's machine role, and
+the `warden` as its author. It holds **no baseline ciphertext, no keyed digest,
+no configuration digest and no record of a removed hostname**: no node was read
+to make it, and a copied digest would let a read say that an apply changes only
+the form of what the node holds. §16 lists the readers of those fields. A
+release machine compiled on a thinned revision records its form-only verdict
+(choice §17.48) as `false`. The write reads no provider, starts no ingestion and
+creates no secret generation. The `warden` who writes it is its author, so a
+plan on it that they approve is marked `authored-change` (§10.5).
+
+**Who reads it.** Its document is read by whoever may read its parent's by §9.2
+and §3.2.1, followed up to the revision an ingestion wrote. A hide on any
+revision it descends from hides it, recorded before or after it was written, and
+every rule of §3.2.1 about a hidden base applies to it; a hide of a thinned
+revision does not hide its parent. `GET /import-base-revisions/{id}` gains
+`parent`: the parent's identifier, or `null` for a revision an ingestion wrote.
+It is an identifier of the API only, sent under the rule for the root's
+document above: the member is left out for a caller who may not read the
+parent's document. No page prints it, since no identifier is shown to a person
+([ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357)).
+
+**The draft.** The entry takes the machine's one import base slot in the draft:
+a later write replaces an earlier one, and the paths of the later one are again
+read against the root, so a thinned revision that is not yet `Applied` is never
+thinned further. A machine with no `Applied` is refused `409 conflict` with
+`rule: no-applied`. A draft that is not open, one with a `queued` or `running`
+publish operation, a stale `If-Match` and a machine of another cluster are
+refused as for the draft's other entry routes. As with any import base entry, the
+only way to remove it is to discard the draft.
+
+**Publication.** For each covered machine whose draft entry is a thinned
+revision, the parent must still be the machine's root, at the snapshot and again
+in T3. Otherwise the publish operation fails `409 stale-input`, naming the
+machine, the parent and the root now: an adoption or a completed operation
+changed `Applied`, and publishing would silently undo what it brought. The draft
+stays open. A client shows the draft as it was, with the entry, and says that
+the configuration it was thinned from is no longer the one applied. It sees the
+case before publishing too, when the entry's revision names a `parent` other than
+the machine's `applied.importBase`. The person writes the entry again, which
+derives from the new root, and publishes.
+
+**Taking effect.** The base takes effect when a release that carries it becomes
+`Applied` (§3.2). A thinned base with the moved settings in fragments can compose
+the very bytes of the `Applied` artifact, so a machine's `pendingConvergence`
+(§9.3) is also `true` when its `Desired` release's import base for it is a
+thinned revision other than its `Applied` release's import base. The ordinary
+`apply-config` plan, approval and apply follow. A standing rule does not approve
+that plan, because its import base is not the `Applied` one (§10.3.3).
+`POST /plans` refuses an `adopt` plan for a release whose import base for the
+machine is a thinned revision, `409 conflict` with `rule: thinned-import-base`:
+an adoption records that the node holds an imported document, and no node was
+read for this one.
+
+**Limits.** A secret cannot move into a shared fragment, because every reference
+stays. What Talos does on an apply of the configuration it already runs was not
+measured (execution and recovery). Nothing here is built or tested.
+
+### 3.2.3 The equivalence check (specified, not built)
+
+**Decided** (owner, 1 December 2026, 12:10 CET, typed "A": only a `warden` of
+the cluster gets the answer;
+[ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)).
+**Specified, not built.** The check answers whether a published release would
+give a machine the same configuration as its `Applied` release, at level E3
+([compilation §6.2](compilation.md#62-equivalence-of-two-configurations-specified-not-built)).
+The answer is a function of resolved secrets: a yes or no says something about
+them. The owner has decided that a `warden` of a cluster, and so an `admin`, may
+be handed an admin talosconfig of it
+([design §13.8](../design/Talos_Configuration_and_Machine_Management_Design.md#138-direct-operator-talos-access)),
+with which every secret in the machines' configurations can be read. So this
+person learns from the answer nothing they could not read. **The check is built
+no earlier than that handout**
+([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).
+The rest of this section is the campaign lead's decisions and this contract's,
+not the owner's, which the owner may reverse **(choice §17.73)**.
+
+**The route.** `POST /releases/{id}/machines/{m}/equivalence-checks`: `warden`,
+human only; where grants have a scope (§10.6), a `warden` of the machine's
+cluster. No body, query, `If-Match`, `Idempotency-Key` or
+`Bronzeward-Expected-Epoch`. Every answer, a refusal included, is
+`Cache-Control: no-store`. An unknown release or machine, and a release that does
+not cover the machine, are `404 not-found`. While the machine's scope is
+pre-restore unaccounted it is refused `409 recovery-mode-active`, as plan
+creation is.
+
+**The answer**, `200`: `release`, `machine`, `applied` (the machine's `Applied`
+release that was compared, or `null`) and `verdict`:
+
+- `equal`, with `byteIdentical`: `true` when the two releases record the same
+  configuration digest (level E0). E0 alone never answers `equal` or approves a
+  refactoring; the digests stay unserved (choice §17.38).
+- `not-equal`, with `differences`, each `kind`, `name` and `path` as compilation
+  §6.2 defines and redacts them.
+- `cannot-decide`, with `reason`. It is not an `equal`.
+
+**Decided from stored records, before anything is resolved.** The first that
+holds is the `reason`:
+
+| Reason | Holds when |
+| --- | --- |
+| `no-applied` | the machine has no `Applied` |
+| `import-base` | the release's import base for the machine is neither the `Applied` release's nor a thinned revision whose parent is it (§3.2.2) |
+| `references` | a reproduction dependency of the release's machine (provider object, version and `created_time`) is not one of the `Applied` release's machine |
+| `drift` | the machine has an open drift record |
+| `not-converged` | the machine holds a configuration other than its `Applied` release's artifact, in the cases where a plan's diff is withheld for that (§9.3, choice §17.48) |
+
+So no secret enters the comparison that is not already in what Bronzeward
+composed for this machine. Last, `not-reproduced`: a side could not be composed
+again as it was published.
+
+**Composing both again.** Each side is composed from what its release records:
+the source revisions, the import base revision, the platform mode, the hostname
+source and name, the renderer contract, and every dependency at its recorded
+version and `created_time`, the CA key's included. **Each result's configuration
+digest must equal the one that release recorded**; otherwise the verdict is
+`not-reproduced`, which also covers a renderer that changed, a value that was
+replaced, a dependency that cannot be read, a composition that fails and the
+deadline. No compiler or provider text is served. This is new code: nothing
+composes a published release again today.
+
+**Where it runs.** In the serving process, by the code that holds the compiler
+identity, while the request waits, within 60 s of the start of its handler. Both
+sides are composed in full before they are compared. There is no operation, job
+or event, no node is dialled, and nothing but the answer leaves that code.
+**Nothing of the answer is stored or logged**: no verdict, reason, difference or
+configuration.
+
+**The asking is recorded.** After the comparison, one transaction takes
+installation state `FOR SHARE`, the caller's principal `FOR SHARE` (not
+revoked) and the machine row `FOR SHARE`, reads that the machine's `Applied`
+release, `Applied` digest and open drift record are still what the comparison
+read (`409 stale-input` otherwise), takes the act-order lock and writes the act:
+action `release.equivalence-check`, subjects the release and the machine, role
+`warden`, no idempotency key, the request id, epoch and time. Only after the
+commit is the answer sent, so no answer exists without its act. The act is the
+same for every verdict. **Every role can read acts, so anyone can see that a
+`warden` asked, for which release and machine, though never what the answer
+was.** A refused request writes none. The request is not replayed: a repeat is a
+new asking, composed afresh, with a second act (§7.1).
+
+**Not a gate.** Nothing reads the verdict: publication, planning, approval,
+standing rules and apply are unchanged by it, and a person can approve without
+asking. A gate would show the verdict to everyone who sees whether it passed.
+The person who is about to approve asks; if the machine's `Applied` changes
+afterwards, the answer was about the old one, and they ask again. Clients keep
+the verdict out of URLs, browser storage and logs.
+
+**What the check does not do.**
+
+- It compares with what Bronzeward composed, not with the node's bytes: the
+  encrypted baseline cannot be decrypted by any identity (compilation §2.3). A
+  drift that was not detected is not seen.
+- A `warden` who may not read another person's file import (choice §17.41) sees
+  where a release differs from it once it is `Applied`; with the handout they
+  could read the same on the node.
+- The size of the response differs with the verdict, and whoever reads a proxy's
+  logs or traffic metadata can see it.
+- E3 can refuse a refactoring that is in fact equivalent (compilation §6.2).
+- A release that adds or rotates a secret is `cannot-decide`.
+- Nothing here is built or measured.
 
 ### 3.3 Talos access
 
@@ -1605,6 +1813,9 @@ actual revision (the fourth, a name, with the names):
   compiled result. Names are compared as stored, and a machine with no name at
   the snapshot and none at commit passes.
 
+Specified, not built (§3.2.2): where the draft carries a thinned import base for
+a covered machine, its parent is still that machine's `Applied` import base.
+
 The second, third and fourth checks cover inputs the draft did not touch
 **(choice §17.4)**: DB row 011 is exactly that case, a release committed on a
 superseded source. The
@@ -2402,7 +2613,9 @@ header: 16 to 128 characters of `[A-Za-z0-9_-]`. The one exception is `POST
 /discoveries`, which only reads and records nothing (§9.2). A missing key is
 `428 idempotency-key-required` **(choice §17.9)**; design §11.1 asks for keys on
 "every mutating operation that might be retried by clients or proxies", and any
-of them can be.
+of them can be. A second exception is specified and not built: the equivalence
+check (§3.2.3) writes an act and takes no key, because it stores no response, so
+there is nothing to replay and a repeat is a new asking with its own act.
 
 A key is scoped to the authenticated principal: two principals may use the same
 key independently. The record stores:
@@ -3635,7 +3848,9 @@ digest, or a `Desired` release and no `Applied`; with no `Desired` it is
 `Applied` digest is the import base's (execution-recovery.md §6.3), so an
 adopted machine whose release compiled other bytes is pending although
 `desired` and `applied.release` name the same release. Neither digest is
-served (choice §17.38).
+served (choice §17.38). Specified, not built (§3.2.2): it is also `true` when
+the `Desired` release's import base for the machine is a thinned revision other
+than the `Applied` release's import base, whatever the digests.
 
 A machine's `applied.importBase` is the identifier of the import base revision
 of its `Applied` release (§3.2), so a client reaches that revision's summary
@@ -5401,6 +5616,10 @@ floor does not change; it is checked on the cluster named here.
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | **All** | | **93** |
 
+Two operations specified and not built join this table when they are built: the
+thinning route (§3.2.2) reads its cluster from the draft, and the equivalence
+check (§3.2.3) from the release.
+
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
 
@@ -6510,6 +6729,48 @@ Hiding a stored copy (§3.2.1; `internal/api/hides_test.go`, `TestHideCopy*`):
 - **Unchanged work**: publication, planning, approval by a person and by a
   rule, and adoption go through on a hidden base.
 
+Owed by the build of thinning (§3.2.2), which is not built:
+
+- **The route**: only a `warden` person is admitted; a `warden` who may not read
+  the root gets the document read's refusal for an existing path, a missing one
+  and one holding a reference alike, with a control that checks the paths first
+  and must then fail; each path refusal; the derived document differs from the
+  root by the removed nodes only; no provider request and no generation; no path
+  in any table or log line, with a control that logs one.
+- **Readers**: a thinned revision is read by its parent's readers; a hide
+  recorded before and one recorded after both hide it; hiding it leaves the
+  parent; the summary leaves `parent` out for a caller who may not read it.
+- **Publication and after**: `stale-input` when `Applied` moved before the
+  snapshot and between the snapshot and T3; `pendingConvergence` `true` for a
+  thinned `Desired` with the `Applied` digest, and **unchanged for an ordinary
+  adoption and re-import**; an `adopt` plan refused; `formOnly` and
+  `fromFormOnly` `false`; no standing rule approves the first apply.
+
+The fields a thinned revision leaves empty, and who reads them today (read at
+commit `9452b3af`, outside tests and fixture scripts): the baseline ciphertext,
+keyed digest and digest key are written at `internal/api/runner.go:442` and read
+by nothing. The import base's configuration digest is read for an adopt plan's
+evidence (`internal/api/plans.go:260`, refused for a thinned base), for a plan
+diff's `fromFormOnly` (`internal/api/plans.go:538`) and a machine's `formOnly`
+(`internal/api/reads.go:216`), where an absent digest equals none and both read
+`false`, and by the adoption record (`internal/api/adoption.go:261`), which no
+refused plan reaches. Drift detection and release reviews read neither, and
+there is no evidence bundle. The removed-hostname record is read for the
+form-only verdict (`internal/api/pipeline.go:631`), recorded `false` here.
+
+Owed by the build of the equivalence check (§3.2.3), which is not built:
+
+- **Verdicts**: a changed value and a dropped key are `not-equal`; a changed
+  secret is never `equal`, as a new pin (`references`) and as a value replaced
+  under the same version (`not-reproduced`); a document moved between the base
+  and a fragment is `equal` with `byteIdentical` `false`; each reason, with a
+  control that skips its test and must then fail; a regeneration that differs by
+  one byte from the recorded digest is `not-reproduced`.
+- **Who learns it**: only a `warden` person; no answer when the act does not
+  commit; the same act and request log line for each verdict; a full data dump
+  before and after shows the act and nothing else, with a control that stores the
+  verdict; `stale-input` when `Applied` moves between the comparison and the act.
+
 Evidence gaps this contract carries rather than closes:
 
 - **Authentication and authorization**: untested by any investigation (FR §9
@@ -7244,7 +7505,9 @@ design and evidence do not settle the question. Each is marked in place as
 50. **Refactoring an imported configuration rests on the ordinary diff and the
     approver, within the limits of the plan's diff (§9.3); a typed equivalence
     check and a thinner-base route are not adopted** (design §9.1 step 5;
-    ginsys/bronzeward#918). The plan's diff is a line diff of redacted
+    ginsys/bronzeward#918). **Superseded on 1 December 2026 by choices §17.73
+    and §17.74**, which are specified and not built; until they are, what this
+    choice says of the work today holds. The plan's diff is a line diff of redacted
     configurations, and it is withheld, with no text, where either has no
     redacted form or the machine holds a configuration other than its `Applied`
     release's artifact, unless the release differs from the import base in form
@@ -7580,6 +7843,36 @@ design and evidence do not settle the question. Each is marked in place as
     one needs `publisher`, installation-wide** (§3.1.1, §10.6; decided, not
     built). Alternatives: any `author` in any draft, as today; `publisher` on
     the draft's cluster for the publication.
+73. **Only a `warden` of the cluster gets the equivalence verdict, on request,
+    and it is stored nowhere** (§3.2.3; compilation §6.2; specified, not built;
+    ginsys/bronzeward#918). Owner decision, 1 December 2026, 12:10 CET, typed
+    "A". This replaces choice §17.50's finding that nobody is entitled to the
+    verdict: the decided talosconfig handout makes a `warden` a reader of every
+    secret it depends on, and the check is built no earlier than that handout.
+    The asking is an act that every role can read. The rest is the lead's and
+    this contract's, reversible by the owner: a published release is compared,
+    before its approval, rather than a draft before publication, because both
+    sides are then fixed and publication changes no machine; the verdict gates
+    nothing, because a gate shows it to everyone. Not chosen by the owner:
+    **(B)** a comparison with each secret's name standing for its value, open to
+    any editor, because it compares texts rather than what the machine gets and
+    was not shown to work (compilation §6 records that typed decoding rejects a
+    placeholder); **(C)** no check, which leaves the assisted proposal
+    ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919))
+    unstartable. Also not chosen: a verdict stored on the release or the plan,
+    which every role reads; no act, as a discovery records none, although this
+    answer concerns secrets.
+74. **A thinner import base is derived on the server from paths to remove, by a
+    `warden`, after the import** (§3.2.2; specified, not built;
+    ginsys/bronzeward#918; the lead's decisions of 1 December 2026, reversible
+    by the owner). Not chosen: a split at ingestion, which cannot serve a
+    machine already imported; the author sending the thinner document, which
+    stores what the author typed and lets a refusal confirm a guessed value;
+    letting a reference leave the base, which loses its override protection
+    (compilation §6 step 7); copying the parent's baseline digests, which would
+    let a read say that an apply changes only the form of what the node holds.
+    The check does not gate this write: removal only, with every reference kept,
+    does.
 
 73. **A shared fragment or profile is written and published on its own, as a
     version, before any cluster takes it** (§3.1.1; decided, not built).
@@ -7628,6 +7921,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §2 identifiers | §4.4, §7.7 | [DB §4.7](../design/research/20260924-database-semantics.md#47-s7-restored-state) row 027; [DB §9](../design/research/20260924-database-semantics.md#9-hand-off) |
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
+| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7, §13.8 | none for the behaviour, which is not built; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); choices §17.73, §17.74 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |
 | §4.2 stale input | §7.4 step 4 | [DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication) rows 010, 011; none for the name check: choice §17.45 |
