@@ -937,13 +937,13 @@ printed; the client never looks it up for the write. In the first example `worke
 published at `frv_1ab…`; `workers` and the machine's assignment are new, so they take no `--base`.
 
 The web editors name it themselves, and only a revision they showed. When a new entry's name or
-machine is published, the pane shows what is published: it fills an editor nobody has typed in
-(which is not unsaved text, and another name takes the fill back), and otherwise shows it beside the
-person's text, which it never replaces. A shared entry whose head moved since its text, and a Save
-refused `stale-base`, show the published content beside the person's text with a sentence that says
-what happened. The next Save or Remove names the revision shown: reading, then one press. While the
-published one is unread, or its read failed, nothing is sent. No identifier is shown. The pane
-cannot tell that the person compared the two.
+machine is published, the pane shows what is published beside the editor, read for the name or
+machine typed now, and never writes into the editor. A shared entry whose head moved since its text
+shows the published content beside the person's text with a sentence that says what happened. A
+Save refused `stale-base` reads the name typed now again and shows what is published now; an answer
+for a name no longer typed changes nothing. The next Save or Remove names the revision shown for
+that name: reading, then one press. While the published one is unread, or its read failed, nothing
+is sent. No identifier is shown. The pane cannot tell that the person compared the two.
 
 #### Shared fragments and profiles
 
