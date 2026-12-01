@@ -3,7 +3,7 @@
 // published now. A pane names only a revision it showed: it reads the published head, draws its content and sends that
 // revision, all from one state, so it can never send one the person was not shown.
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useSettled } from "./list.tsx";
 
 export type Noun = "fragment" | "profile" | "assignment";
@@ -65,9 +65,8 @@ export function usePublished<T>(noun: Noun, key: string, shared: boolean, cluste
   return { state: "shown", counter: head.headRevision, revision, content: body.content };
 }
 
-/** Why the pane shows the published text: the entry is new over it, the shared head moved since the entry's text, or the
- *  server refused the last Save because the pane's reading was no longer current. */
-export type Why = "new" | "moved" | "refused";
+/** Why the pane shows the published text: the entry is new over it, or the shared head moved since the entry's text. */
+export type Why = "new" | "moved";
 
 /** What a Save or Remove names as read, or why it cannot be sent yet. `view` is what the pane shows beside the text. */
 export type Reading =
@@ -79,13 +78,12 @@ export const notReadFailed = (noun: Noun) => `Not sent: the published ${noun} co
 export const READ_PUBLISHED_AGAIN = "Read the published one again";
 
 /** `entry` is the draft's entry the pane edits, if any: a cluster entry keeps its base, so its writes name nothing; a
- *  shared one takes a new base at every write. `refused` says the last write was refused as stale. */
-export function readingOf<T>(noun: Noun, entry: { base: number | null } | undefined, shared: boolean, published: Published<T>, refused: boolean): Reading {
+ *  shared one takes a new base at every write. It reads only what the pane shows now, for the name typed now. */
+export function readingOf<T>(noun: Noun, entry: { base: number | null } | undefined, shared: boolean, published: Published<T>): Reading {
   if (entry !== undefined && !shared) return { ready: true, base: undefined, view: undefined };
   if (published.state === "reading") return { ready: false, why: notReading(noun) };
   if (published.state === "failed") return { ready: false, why: notReadFailed(noun) };
   const base = published.state === "shown" ? published.revision : undefined;
-  if (refused) return { ready: true, base, view: "refused" };
   if (entry === undefined) return { ready: true, base, view: base === undefined ? undefined : "new" };
   // The head the entry was written over, shown by the entry's own text, needs no second view.
   const counter = published.state === "shown" || published.state === "none" ? published.counter : null;
@@ -95,20 +93,6 @@ export function readingOf<T>(noun: Noun, entry: { base: number | null } | undefi
 /** Whether the pane reads the published head at all. */
 export const readsPublished = (entry: object | undefined, shared: boolean) => entry === undefined || shared;
 
-/** Whether the server refused the last write as stale, kept for the name or machine (and scope) it was sent under:
- *  `key` is what the pane stands on now, so an answer that comes after the person changed it says nothing about the
- *  new one. `sending` marks the key a write is sent under; `refuse` is the stale answer; `clear` is a done write. */
-export function useRefusal(key: string) {
-  const [refusedFor, setRefusedFor] = useState<string>();
-  const sentUnder = useRef(key);
-  return {
-    refused: refusedFor === key,
-    sending: () => void (sentUnder.current = key),
-    refuse: () => setRefusedFor(sentUnder.current),
-    clear: () => setRefusedFor(undefined),
-  };
-}
-
 /** Whether a settled write's answer is the server's refusal of a revision that is no longer current. */
 export const isStaleBase = (o: { kind: string; problem?: { readonly [member: string]: unknown } | null } | undefined) =>
   o?.kind === "refused" && o.problem?.["rule"] === "stale-base";
@@ -116,8 +100,7 @@ export const isStaleBase = (o: { kind: string; problem?: { readonly [member: str
 const sentence = (noun: Noun, called: string, why: Why, published: boolean) => {
   if (!published) return `The ${noun} ${called} is no longer published: it was removed after the text you wrote from.`;
   if (why === "new") return `The ${noun} ${called} is already published. Saving replaces it with what you save.`;
-  if (why === "moved") return `The ${noun} ${called} changed after the text you wrote from. Compare the published one with yours, change yours if needed, then save.`;
-  return `The ${noun} ${called} changed after you read it, so nothing was saved. Compare the published one with yours, change yours if needed, then save again.`;
+  return `The ${noun} ${called} changed after the text you wrote from. Compare the published one with yours, change yours if needed, then save.`;
 };
 
 export const HOLDS_PUBLISHED = "The editor holds what is published now.";

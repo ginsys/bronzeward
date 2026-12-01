@@ -48,8 +48,9 @@ describe("a Save names the published revision the pane showed", () => {
     held = new Map();
     failing = new Set();
     answers = {
-      "/fragments": { items: [head("ntp", "cl_a", "frv_new", 2), head("ntp", "cl_other", "frv_elsewhere"), head("ntp", null, "frv_lib", 4), head("gone", "cl_a", null, 3)] },
+      "/fragments": { items: [head("ntp", "cl_a", "frv_new", 2), head("ntp", "cl_other", "frv_elsewhere"), head("ntp", null, "frv_lib", 4), head("gone", "cl_a", null, 3), head("ntp-servers", "cl_a", "frv_servers", 1)] },
       "/fragment-revisions/frv_new": fragmentRevision("frv_new", "ntp: published\n"),
+      "/fragment-revisions/frv_servers": fragmentRevision("frv_servers", "ntp: servers\n"),
       "/fragment-revisions/frv_lib": fragmentRevision("frv_lib", "ntp: library\n"),
       "/fragment-revisions/frv_mine": fragmentRevision("frv_mine", "ntp: mine\n"),
       "/profiles": { items: [{ id: "prf_a", name: "workers", cluster: "cl_a", scope: "cluster", revision: "prv_new", headRevision: 2 }] },
@@ -106,7 +107,7 @@ describe("a Save names the published revision the pane showed", () => {
     expect(note()).toBe(notReading("fragment"));
     await release("/fragment-revisions/frv_new");
     await press("Save");
-    expect(sent().body).toMatchObject({ baseRevision: "frv_new", document: "ntp: published\n" });
+    expect(sent().body).toMatchObject({ baseRevision: "frv_new", document: "" });
   });
 
   test.each(["motd", "gone"])("%s has nothing published: nothing is shown and the Save names no revision", async (name) => {
@@ -131,19 +132,41 @@ describe("a Save names the published revision the pane showed", () => {
     expect(sent().body).toMatchObject({ baseRevision: "frv_new" });
   });
 
-  test("the published text fills an untouched editor, which is not unsaved text, and a changed name takes it back", async () => {
+  test("the published text of the name typed is shown beside the editor, which it never writes into", async () => {
     await mount(fragmentPane());
     await type(nameField(), "ntp");
-    expect(editorText()).toBe("ntp: published\n");
+    expect(editorText()).toBe("");
     expect(view()!.textContent).toContain("The fragment ntp is already published.");
-    expect(view()!.textContent).toContain("The editor holds what is published now.");
+    expect(view()!.querySelector("textarea")!.value).toBe("ntp: published\n");
     expect(unsaved.size).toBe(0);
     await type(nameField(), "ntp-servers");
     expect(editorText()).toBe("");
-    expect(view()).toBeNull();
-    await press("Save");
-    expect(Object.hasOwn(sent().body!, "baseRevision")).toBe(false);
+    expect(view()!.querySelector("textarea")!.value).toBe("ntp: servers\n");
     expect(seen()).not.toMatch(IDENTIFIER);
+  });
+
+  test("a name that starts with a published one: the Save names only the revision shown for the name typed", async () => {
+    await mount(fragmentPane());
+    await type(nameField(), "ntp");
+    await type(box.querySelector("textarea")!, "ntp: mine\n");
+    await type(nameField(), "ntp-servers");
+    expect(editorText()).toBe("ntp: mine\n");
+    await press("Save");
+    expect(sent().body).toMatchObject({ baseRevision: "frv_servers", document: "ntp: mine\n" });
+    expect(sent().path).toBe(`/drafts/${DRF}/fragments/ntp-servers`);
+  });
+
+  test("while the published text of the name typed is being read, nothing is sent, and then it names that one", async () => {
+    held.set("/fragment-revisions/frv_servers", []);
+    await mount(fragmentPane());
+    await type(nameField(), "ntp");
+    await type(nameField(), "ntp-servers");
+    await press("Save");
+    expect(submit).not.toHaveBeenCalled();
+    expect(note()).toBe(notReading("fragment"));
+    await release("/fragment-revisions/frv_servers");
+    await press("Save");
+    expect(sent().body).toMatchObject({ baseRevision: "frv_servers" });
   });
 
   test("typed text is never replaced: the published text is shown beside it, and the Save names what was shown", async () => {
@@ -205,48 +228,30 @@ describe("a Save names the published revision the pane showed", () => {
     await press("Save");
     await settled();
     expect(box.textContent).toContain("Someone changed this since the text you wrote from.");
-    expect(view()!.textContent).toContain("changed after you read it, so nothing was saved");
-    // The editor's text, filled and untouched, stays: the newer text is beside it.
-    expect(editorText()).toBe("ntp: published\n");
+    // The editor is as the person left it: the newer text is beside it.
+    expect(editorText()).toBe("");
     expect(view()!.querySelector("textarea")!.value).toBe("ntp: newer\n");
     expect(box.querySelector('[data-testid="published-now"]')!.textContent).not.toMatch(IDENTIFIER);
     await press("Save");
     expect(bodies.map((b) => b["baseRevision"])).toEqual(["frv_new", "frv_newer"]);
   });
 
-  test("the Save that names what was shown is done: the pane says no more that something changed", async () => {
-    submit.mockRestore();
-    let sends = 0;
-    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(async () => {
-      sends++;
-      return sends === 1
-        ? { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } }
-        : { kind: "done", status: 200, replayed: false, data: { entry: { revision: "frv_mine" } } };
-    });
-    // A shared entry takes its base at every write, so its pane keeps reading the published head after a Save.
-    await mount(fragmentPane({ kind: "fragment", name: "ntp", scope: "library", head: "frg_ntp", base: 4, adoptionBase: null, revision: "frv_mine" }));
-    await settled();
-    await press("Save");
-    await settled();
-    expect(view()!.textContent).toContain("changed after you read it, so nothing was saved");
-    await press("Save");
-    await settled();
-    expect(sends).toBe(2);
-    expect(view()).toBeNull();
-  });
-
   test("a new profile entry shows the published pins by name and names their revision", async () => {
     await mount(h(ProfilePane, { draft: draftOf(), entry: undefined, seeChange: () => {} }));
     await type(nameField(), "workers");
     expect(view()!.textContent).toContain("The profile workers is already published.");
-    expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')!.textContent).toContain("ntp");
+    expect(view()!.querySelector('ol[aria-label="Published pins"]')!.textContent).toContain("ntp");
+    expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')).toBeNull();
     expect(unsaved.size).toBe(0);
     expect(view()!.textContent).not.toMatch(IDENTIFIER);
+    // A profile needs a pin: the person adds one, and the Save names the revision shown for the name typed.
+    await type(box.querySelector("select")!, "frv_new");
+    await press("Add to profile");
     await press("Save");
     expect(sent().body).toEqual({ baseRevision: "prv_new", fragments: ["frv_new"] });
   });
 
-  test("a new assignment entry shows the published selection, fills it and names its revision", async () => {
+  test("a new assignment entry shows the published selection beside an empty one and names its revision", async () => {
     await mount(h(AssignmentPane, { draft: draftOf(), entry: undefined, seeChange: () => {} }));
     await settled();
     await type(box.querySelector("select")!, MCH);
@@ -254,7 +259,7 @@ describe("a Save names the published revision the pane showed", () => {
     expect(view()!.textContent).not.toMatch(IDENTIFIER);
     expect(unsaved.size).toBe(0);
     await press("Save");
-    expect(sent().body).toEqual({ baseRevision: "asr_new", profiles: ["workers"], fragments: { role: ["ntp"] } });
+    expect(sent().body).toMatchObject({ baseRevision: "asr_new" });
   });
 
   test("the published declarations show beside the text, so a change to one is seen before the Save names it", async () => {
@@ -268,18 +273,6 @@ describe("a Save names the published revision the pane showed", () => {
     expect(seen()).not.toMatch(IDENTIFIER);
   });
 
-  test("an editor nobody touched takes another name's text, or none, after a refused Save", async () => {
-    submit.mockRestore();
-    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(async () => ({ kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } }));
-    await mount(fragmentPane());
-    await type(nameField(), "ntp");
-    expect(editorText()).toBe("ntp: published\n");
-    await press("Save");
-    await type(nameField(), "motd");
-    expect(editorText()).toBe("");
-    expect(view()).toBeNull();
-  });
-
   test("a Save that is done keeps its text on screen while the draft is read again", async () => {
     submit.mockRestore();
     vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(async () => ({ kind: "done", status: 200, replayed: false, data: { entry: { revision: "frv_mine" } } }));
@@ -291,60 +284,50 @@ describe("a Save names the published revision the pane showed", () => {
     expect(editorText()).toBe("ntp: typed\n");
   });
 
-  test("a stale answer that comes after the name changed says nothing about the new name", async () => {
+  const stale = { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } };
+
+  test("a stale answer that comes after the name changed is ignored: nothing outlives the name it came from", async () => {
     submit.mockRestore();
     let end!: (o: unknown) => void;
-    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(() => new Promise((r) => void (end = r)));
+    const bodies: Record<string, unknown>[] = [];
+    const run = vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation((w) => {
+      bodies.push(w.spec.body);
+      return bodies.length === 1 ? new Promise((r) => void (end = r)) : Promise.resolve({ kind: "unknown" });
+    });
     await mount(fragmentPane());
     await type(nameField(), "ntp");
     await press("Save");
+    // The person goes on to another name and presses Save: the write still out is the only one.
     await type(nameField(), "motd");
-    await act(async () => end({ kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } }));
+    await press("Save");
+    expect(run).toHaveBeenCalledTimes(1);
+    await act(async () => end(stale));
     await settled();
     expect(editorText()).toBe("");
     expect(view()).toBeNull();
-  });
-
-  test("the Shared choice after a refused Save does not keep the refusal for the other scope", async () => {
-    submit.mockRestore();
-    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(async () => ({ kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", name: "ntp", head: "frg_ntp", draft: DRF } }));
-    await mount(fragmentPane());
-    await type(nameField(), "ntp");
     await press("Save");
-    expect(view()!.textContent).toContain("changed after you read it");
-    await act(async () => void box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-    await settled();
-    expect(view()!.textContent).not.toContain("changed after you read it");
-    expect(editorText()).toBe("ntp: library\n");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(Object.hasOwn(bodies[1]!, "baseRevision")).toBe(false);
   });
 
-  test("a fill held back while a Save is out is made when the Save ends", async () => {
+  test("coming back to a name whose Save was refused shows what is published now, and the Save names it", async () => {
     submit.mockRestore();
-    let end!: (o: unknown) => void;
-    vi.spyOn(writes as unknown as { run: () => Promise<unknown> }, "run").mockImplementation(() => new Promise((r) => void (end = r)));
+    const bodies: Record<string, unknown>[] = [];
+    vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation(async (w) => {
+      bodies.push(w.spec.body);
+      return bodies.length === 1 ? stale : { kind: "unknown" };
+    });
     await mount(fragmentPane());
     await type(nameField(), "ntp");
+    answers["/fragments"] = { items: [head("ntp", "cl_a", "frv_newer", 3)] };
+    answers["/fragment-revisions/frv_newer"] = fragmentRevision("frv_newer", "ntp: newer\n");
     await press("Save");
     await type(nameField(), "motd");
-    expect(editorText()).toBe("ntp: published\n");
-    await act(async () => end({ kind: "not-done", why: "no", problem: null }));
-    await settled();
-    expect(editorText()).toBe("");
-  });
-
-  test("a new profile keeps the person's pins when the Shared choice changes", async () => {
-    answers["/profile-revisions/prv_new"] = { id: "prv_new", cluster: "cl_a", name: "workers", fragments: ["frv_new", "frv_lib"], author: "idn_a", createdAt: "2026-11-02T00:00:00Z" };
-    await mount(h(ProfilePane, { draft: draftOf(), entry: undefined, seeChange: () => {} }));
-    await type(nameField(), "workers");
-    const pins = () => [...box.querySelectorAll('ol[aria-label="Pinned fragment revisions"] > li')].map((li) => li.querySelector("code")!.textContent);
-    const filled = pins();
-    expect(filled).toHaveLength(2);
-    await act(async () => void box.querySelector<HTMLButtonElement>('button[aria-label^="Move down"]')!.click());
-    const reordered = pins();
-    expect(reordered).toEqual([filled[1], filled[0]]);
-    await act(async () => void box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-    await settled();
-    expect(pins()).toEqual(reordered);
+    expect(view()).toBeNull();
+    await type(nameField(), "ntp");
+    expect(view()!.querySelector("textarea")!.value).toBe("ntp: newer\n");
+    await press("Save");
+    expect(bodies.map((b) => b["baseRevision"])).toEqual(["frv_new", "frv_newer"]);
   });
 });
 

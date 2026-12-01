@@ -17,7 +17,7 @@ import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
 import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished, useRefusal } from "./published.tsx";
+import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { NAME_NOT_SHOWN, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
@@ -113,9 +113,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const [sharedNew, setSharedNew] = useState(false);
   const shared = entry === undefined ? sharedNew : isShared(entry);
   const [attempt, retry] = useState(0);
-  const [{ held, saved, conflict, sent, writes: done = 0, note }, act] = useReducer(editor, FRESH);
-  // A fill the reducer held back while a write was out is tried again when that write ends.
-  const out = sent?.open === true;
+  const [{ held, saved, conflict, writes: done = 0, note }, act] = useReducer(editor, FRESH);
   const hold = (pins: string[]) => act({ kind: "type", held: pinned(held, pins) });
   const setNote = (text?: string) => act({ kind: "note", ...(text !== undefined && { text }) });
   const [w, send] = useSend();
@@ -141,16 +139,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const label = (revision: string) => safeText(known.get(revision) ?? (names[revision] || short(revision))) ?? NAME_NOT_SHOWN;
   // The published profile, where this pane's Save or Remove has to name it (published.tsx).
   const [rereads, setRereads] = useState(0);
-  const stale = useRefusal(`${shared ? "library" : "cluster"}:${name}`);
-  const refused = stale.refused;
   const published = usePublished<S["ProfileRevisionBody"]>("profile", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
-  const named = readingOf("profile", entry, shared, published, refused);
+  const named = readingOf("profile", entry, shared, published);
   const publishedPins = published.state === "shown" ? published.content.fragments : undefined;
-  const publishedKey = published.state === "shown" ? published.revision : published.state;
-  useEffect(() => {
-    if (entry !== undefined || refused || published.state === "reading" || published.state === "failed") return;
-    act({ kind: "fill", text: pinned(EMPTY, publishedPins === undefined ? [] : [...publishedPins]) });
-  }, [publishedKey, name, shared, out]);
   // A published pin is named, never shown by its identifier: one whose name is not read says so.
   const nameOfPin = (revision: string) => known.get(revision) ?? names[revision];
   const publishedLabel = (revision: string) => {
@@ -217,16 +208,13 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (d !== undefined) {
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
-      stale.clear();
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
       void read<Draft>(`/drafts/${encodeURIComponent(draft.id)}`).then((r) => r?.kind === "ok" && act({ kind: "at", revision: r.data.revision }));
     } else if (o?.kind === "refused" || o?.kind === "not-done" || o?.kind === "set-aside") act({ kind: "failed" });
-    if (isStaleBase(o)) {
-      stale.refuse();
-      setRereads((x) => x + 1);
-    }
+    // The pane reads the name typed now again, whatever name the refused write was for.
+    if (isStaleBase(o)) setRereads((x) => x + 1);
   }, [o]);
   const dismissed = o?.kind === "unknown" && writes?.open.includes(w!) !== true;
   useEffect(() => {
@@ -247,7 +235,6 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
     setNote(undefined);
-    stale.sending();
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
@@ -260,7 +247,6 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
-    stale.sending();
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
   };
@@ -603,8 +589,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
   const [typed, setMachine] = useState("");
   const machine = entry === undefined ? typed : (entry.machine ?? "");
   const [attempt, retry] = useState(0);
-  const [{ held, saved, conflict, sent, writes: done = 0, note }, act] = useReducer(editor, FRESH);
-  const out = sent?.open === true;
+  const [{ held, saved, conflict, writes: done = 0, note }, act] = useReducer(editor, FRESH);
   const lists = listsOf(held);
   const hold = (next: Lists) => act({ kind: "type", held: withLists(held, next) });
   const setNote = (text?: string) => act({ kind: "note", ...(text !== undefined && { text }) });
@@ -657,16 +642,9 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
 
   // The published assignment, which a new entry's Save has to name (published.tsx). An existing entry keeps its base.
   const [rereads, setRereads] = useState(0);
-  const stale = useRefusal(machine);
-  const refused = stale.refused;
   const published = usePublished<S["AssignmentRevisionBody"]>("assignment", readsPublished(entry, false) ? machine : "", false, draft.cluster, rereads);
-  const named = readingOf("assignment", entry, false, published, refused);
+  const named = readingOf("assignment", entry, false, published);
   const publishedLists = published.state === "shown" ? fromRevision(published.content) : undefined;
-  const publishedKey = published.state === "shown" ? published.revision : published.state;
-  useEffect(() => {
-    if (entry !== undefined || refused || published.state === "reading" || published.state === "failed") return;
-    act({ kind: "fill", text: withLists(EMPTY, publishedLists ?? noLists()) });
-  }, [publishedKey, machine, out]);
 
   useEffect(() => {
     const revision = entry?.revision;
@@ -710,16 +688,13 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     if (d !== undefined) {
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
-      stale.clear();
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
       void read<Draft>(`/drafts/${enc(draft.id)}`).then((r) => r?.kind === "ok" && act({ kind: "at", revision: r.data.revision }));
     } else if (o?.kind === "refused" || o?.kind === "not-done" || o?.kind === "set-aside") act({ kind: "failed" });
-    if (isStaleBase(o)) {
-      stale.refuse();
-      setRereads((x) => x + 1);
-    }
+    // The pane reads the machine chosen now again, whatever machine the refused write was for.
+    if (isStaleBase(o)) setRereads((x) => x + 1);
   }, [o]);
   const dismissed = o?.kind === "unknown" && writes?.open.includes(w!) !== true;
   useEffect(() => {
@@ -740,7 +715,6 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
     setNote(undefined);
-    stale.sending();
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
       if (entry === undefined) claim(machine);
@@ -752,7 +726,6 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     const refusal = sendRefusal(waits, conflict, shown);
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
-    stale.sending();
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
   };

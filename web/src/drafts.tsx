@@ -32,7 +32,7 @@ import { ClusterLink, ClusterOption, ClusterRef, DraftHead, useMachineText } fro
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished, useRefusal } from "./published.tsx";
+import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, PUBLISH_THIS_DRAFT, RENDERED_TITLE, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
@@ -509,8 +509,6 @@ const newest = (a: number | undefined, b: number | undefined): number | undefine
 
 export type EditorEvent =
   | { kind: "type"; held: Held } // the operator's edit
-  // A new entry's published content, put into an editor nobody changed since the last fill; it is no unsaved text.
-  | { kind: "fill"; text: Held }
   | { kind: "refused" } // a write's 412
   // The write's last answer is neither done nor a 412: another refusal, nothing committed, or set
   // aside. An unknown one is not last: [Repeat exactly] may still commit it, or answer 412.
@@ -591,11 +589,6 @@ function step(s: Editor, e: EditorEvent): Editor {
     case "type":
       if (c?.phase === "theirs") return { ...s, held: e.held, conflict: { ...c, typed: true } };
       return c === undefined ? { ...s, held: e.held } : at({ mine: e.held }, e.held);
-    case "fill":
-      // A write that is still out keeps the text, and so does one that was done (its text is the saved one, and the
-      // pane edits that entry once the draft shows it). One that ended without being done (refused as stale, say)
-      // leaves an untouched editor free to take another name's published text, or none.
-      return c !== undefined || s.sent?.open === true || s.writes !== undefined || !same(s.held, s.saved) || same(s.held, e.text) ? s : { ...s, held: e.text, saved: e.text };
     case "refused":
       // Once their text shows, the operator's text is the editor's: a new 412 keeps that, not the
       // text the last conflict kept aside (ginsys/bronzeward#517 H6). Before, both are the same.
@@ -1083,25 +1076,16 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   }, [draft]);
 
   // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
-  // shared entry's. `refused`: the server refused the last write as no longer current, and the pane read it again.
+  // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
   const [rereads, setRereads] = useState(0);
-  const stale = useRefusal(`${shared ? "library" : "cluster"}:${name}`);
-  const refused = stale.refused;
   const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
-  const named = readingOf("fragment", entry, shared, published, refused);
+  const named = readingOf("fragment", entry, shared, published);
   const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
-  const publishedKey = published.state === "shown" ? published.revision : published.state;
-  useEffect(() => {
-    if (entry !== undefined || refused || published.state === "reading" || published.state === "failed") return;
-    act({ kind: "fill", text: publishedText ?? EMPTY });
-  }, [publishedKey, name, shared, sent?.open === true]);
 
   const o = w?.outcome;
   useEffect(() => {
-    if (isStaleBase(o)) {
-      stale.refuse();
-      setRereads((x) => x + 1);
-    }
+    // The pane reads the name typed now again, whatever name the refused write was for.
+    if (isStaleBase(o)) setRereads((x) => x + 1);
     // The settled hook reads the draft again (H3).
     const d = doneOnce(w);
     const created = (d?.data as Partial<S["SourceUpdate"]> | null | undefined)?.entry?.revision;
@@ -1110,8 +1094,6 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       // as finished, since the editor drops its answer (ginsys/bronzeward#559 hosted review).
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
-      // What was refused as stale has been saved since: the pane stops saying so.
-      stale.clear();
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
@@ -1141,7 +1123,6 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     const lines = held.marks.split("\n").filter((l) => l !== "");
     const declarations = Object.keys(held.declared).length === 0 && held.embedded.length === 0 ? null : { references: held.declared, embedded: held.embedded };
     setNote(undefined);
-    stale.sending();
     // A Save while the last write is still open sends nothing new, so its text is not the one sent.
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
@@ -1155,7 +1136,6 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
-    stale.sending();
     // Once done, the removal is saved: the text still shown is unsaved until a Save stores it (H8).
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled, released: releasedSent(act) });
