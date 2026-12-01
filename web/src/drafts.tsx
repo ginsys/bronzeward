@@ -32,7 +32,7 @@ import { ClusterLink, ClusterOption, ClusterRef, DraftHead, useMachineText } fro
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
+import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished, useRefusal } from "./published.tsx";
 import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, PUBLISH_THIS_DRAFT, RENDERED_TITLE, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
@@ -1085,7 +1085,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // The published fragment, where this pane's Save or Remove has to name it (published.tsx): a new entry's name, or a
   // shared entry's. `refused`: the server refused the last write as no longer current, and the pane read it again.
   const [rereads, setRereads] = useState(0);
-  const [refused, setRefused] = useState(false);
+  const stale = useRefusal(`${shared ? "library" : "cluster"}:${name}`);
+  const refused = stale.refused;
   const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
   const named = readingOf("fragment", entry, shared, published, refused);
   const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
@@ -1098,7 +1099,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const o = w?.outcome;
   useEffect(() => {
     if (isStaleBase(o)) {
-      setRefused(true);
+      stale.refuse();
       setRereads((x) => x + 1);
     }
     // The settled hook reads the draft again (H3).
@@ -1110,7 +1111,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
       // What was refused as stale has been saved since: the pane stops saying so.
-      setRefused(false);
+      stale.clear();
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
@@ -1140,6 +1141,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     const lines = held.marks.split("\n").filter((l) => l !== "");
     const declarations = Object.keys(held.declared).length === 0 && held.embedded.length === 0 ? null : { references: held.declared, embedded: held.embedded };
     setNote(undefined);
+    stale.sending();
     // A Save while the last write is still open sends nothing new, so its text is not the one sent.
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
@@ -1153,6 +1155,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
+    stale.sending();
     // Once done, the removal is saved: the text still shown is unsaved until a Save stores it (H8).
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled, released: releasedSent(act) });
@@ -1233,7 +1236,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   };
   return (
     <section className="editor" aria-label={`Fragment ${called || "(new)"}`}>
-      <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => { setRefused(false); setName(e.target.value); }} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
+      <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
       {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
       <p>
         <label>Layer:{" "}

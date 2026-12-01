@@ -17,7 +17,7 @@ import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
 import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
+import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished, useRefusal } from "./published.tsx";
 import { NAME_NOT_SHOWN, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
@@ -141,7 +141,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const label = (revision: string) => safeText(known.get(revision) ?? (names[revision] || short(revision))) ?? NAME_NOT_SHOWN;
   // The published profile, where this pane's Save or Remove has to name it (published.tsx).
   const [rereads, setRereads] = useState(0);
-  const [refused, setRefused] = useState(false);
+  const stale = useRefusal(`${shared ? "library" : "cluster"}:${name}`);
+  const refused = stale.refused;
   const published = usePublished<S["ProfileRevisionBody"]>("profile", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
   const named = readingOf("profile", entry, shared, published, refused);
   const publishedPins = published.state === "shown" ? published.content.fragments : undefined;
@@ -216,14 +217,14 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (d !== undefined) {
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
-      setRefused(false);
+      stale.clear();
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
       void read<Draft>(`/drafts/${encodeURIComponent(draft.id)}`).then((r) => r?.kind === "ok" && act({ kind: "at", revision: r.data.revision }));
     } else if (o?.kind === "refused" || o?.kind === "not-done" || o?.kind === "set-aside") act({ kind: "failed" });
     if (isStaleBase(o)) {
-      setRefused(true);
+      stale.refuse();
       setRereads((x) => x + 1);
     }
   }, [o]);
@@ -246,6 +247,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
     setNote(undefined);
+    stale.sending();
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
@@ -258,6 +260,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
+    stale.sending();
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path: `${path}${removalQuery(shared, named.base)}`, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
   };
@@ -307,8 +310,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const pending = usePending(fragments, "fragments");
   return (
     <section className="editor" aria-label={`Profile ${called || "(new)"}`}>
-      <h3>Profile{entry === undefined && shared && ` (${SHARED_LIBRARY})`} {entry === undefined ? <label>name <input value={name} onChange={(e) => { setRefused(false); setName(e.target.value); }} autoComplete="off" required /></label> : <>{called}{shared && ` (${SHARED_LIBRARY})`}</>}</h3>
-      {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => { setSharedNew(e.target.checked); setRefused(false); }} /> {SHARED_CHOICE}</label></p>}
+      <h3>Profile{entry === undefined && shared && ` (${SHARED_LIBRARY})`} {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required /></label> : <>{called}{shared && ` (${SHARED_LIBRARY})`}</>}</h3>
+      {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
       <p>{entry === undefined ? "new" : change(entry)}{unsavedList && " (unsaved)"}</p>
       <p>{shared ? SHARED_PROFILE_PINS : PINS_STATEMENT}</p>
       {entry?.revision === null && <Status>Removed in this draft.</Status>}
@@ -654,7 +657,8 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
 
   // The published assignment, which a new entry's Save has to name (published.tsx). An existing entry keeps its base.
   const [rereads, setRereads] = useState(0);
-  const [refused, setRefused] = useState(false);
+  const stale = useRefusal(machine);
+  const refused = stale.refused;
   const published = usePublished<S["AssignmentRevisionBody"]>("assignment", readsPublished(entry, false) ? machine : "", false, draft.cluster, rereads);
   const named = readingOf("assignment", entry, false, published, refused);
   const publishedLists = published.state === "shown" ? fromRevision(published.content) : undefined;
@@ -706,14 +710,14 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     if (d !== undefined) {
       finished.current += 1;
       act({ kind: "done", ...(typeof created === "string" && { revision: created }) });
-      setRefused(false);
+      stale.clear();
     }
     if (o?.kind === "refused" && o.status === 412) {
       act({ kind: "refused" });
       void read<Draft>(`/drafts/${enc(draft.id)}`).then((r) => r?.kind === "ok" && act({ kind: "at", revision: r.data.revision }));
     } else if (o?.kind === "refused" || o?.kind === "not-done" || o?.kind === "set-aside") act({ kind: "failed" });
     if (isStaleBase(o)) {
-      setRefused(true);
+      stale.refuse();
       setRereads((x) => x + 1);
     }
   }, [o]);
@@ -736,6 +740,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
     setNote(undefined);
+    stale.sending();
     if (startsNew(writes!, w)) {
       act({ kind: "send" });
       if (entry === undefined) claim(machine);
@@ -747,6 +752,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
     const refusal = sendRefusal(waits, conflict, shown);
     if (refusal !== undefined) return setNote(refusal);
     if (m === undefined) return setNote(NO_ETAG);
+    stale.sending();
     if (startsNew(writes!, w)) act({ kind: "send", removes: true });
     send({ method: "DELETE", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: undefined, settled });
   };
@@ -807,7 +813,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
         Assignment{" "}
         {entry === undefined ? (
           <label>machine{" "}
-            <select value={typed} onChange={(e) => { setRefused(false); setMachine(e.target.value); }} required>
+            <select value={typed} onChange={(e) => setMachine(e.target.value)} required>
               <option value="">choose</option>
               {chooseable.map((m) => <option key={m.id} value={m.id}>{machineOption(m, sharedOffers)}</option>)}
             </select>

@@ -24,7 +24,7 @@ func SharedNext(code string, doc map[string]any) string {
 	case code == "validation-failed" && s("rule") == "detach-pin-not-in-view":
 		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (fragment adopt %s --revision <the pinned one>), or set the profile again, then publish again.", or(s("fragment"), "name"), or(s("fragment"), "<name>"))
 	case code == "stale-input":
-		return or(staleAdoption(doc), staleSource(doc))
+		return staleInput(doc)
 	case code == "conflict" && s("rule") == "stale-base":
 		return staleBaseNext(s("head"))
 	}
@@ -43,22 +43,37 @@ func staleBaseNext(head string) string {
 	return "nothing is published under this name or machine: run the command again without --base."
 }
 
-// staleSource words a stale-input refusal that names a source head. The answer does not say whether
-// the draft changes that source or only uses it, so the step covers both.
-func staleSource(doc map[string]any) string {
-	cs, _ := doc["conflicts"].([]any)
-	for _, c := range cs {
-		m, _ := c.(map[string]any)
-		if _, ok := m["head"]; ok && m["scope"] == nil {
-			return "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
-		}
+// staleInput words a stale-input refusal. One that names both a moved adoption and a moved source gets
+// one plan: a changed source needs a new draft, and the adoption is staged in the draft that is published.
+func staleInput(doc map[string]any) string {
+	moved := adoptionMoved(doc)
+	switch {
+	case moved != "" && sourceMoved(doc):
+		return "the shared name moved after the draft was read (" + moved + ") and another publication changed a source of this release: read the draft again with draft show and stage the adoption again in the draft you publish. Where this draft changes that source, make the change in a new draft, from the current revision (--base), and publish that draft. Where the draft only uses it, publish this draft."
+	case moved != "":
+		return "the shared name moved after the draft was read (" + moved + "): read the draft again with draft show, stage the adoption again in a new draft and publish that."
+	case sourceMoved(doc):
+		return "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
 	}
 	return ""
 }
 
-// staleAdoption words the conflicts of a stale-input refusal that name a shared head (scope adoption):
+// sourceMoved reports a conflict that names a source's head and no scope. The answer does not say whether
+// the draft changes that source or only uses it, so the step covers both.
+func sourceMoved(doc map[string]any) bool {
+	cs, _ := doc["conflicts"].([]any)
+	for _, c := range cs {
+		m, _ := c.(map[string]any)
+		if _, ok := m["head"]; ok && m["scope"] == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// adoptionMoved lists the conflicts of a stale-input refusal that name a shared head (scope adoption):
 // the adoption or the head the draft was based on moved.
-func staleAdoption(doc map[string]any) string {
+func adoptionMoved(doc map[string]any) string {
 	cs, _ := doc["conflicts"].([]any)
 	var moved []string
 	for _, c := range cs {
@@ -68,10 +83,7 @@ func staleAdoption(doc map[string]any) string {
 		}
 		moved = append(moved, fmt.Sprintf("%s was at adoption %s and is at %s", printable(fmt.Sprint(m["head"])), printable(fmt.Sprint(m["expected"])), printable(fmt.Sprint(m["actual"]))))
 	}
-	if len(moved) == 0 {
-		return ""
-	}
-	return "the shared name moved after the draft was read (" + strings.Join(moved, "; ") + "): read the draft again with draft show, stage the adoption again in a new draft and publish that."
+	return strings.Join(moved, "; ")
 }
 
 func or(s, none string) string {
