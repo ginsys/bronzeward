@@ -59,6 +59,23 @@ func TestOnboardMachineAddressRecordsTheChosenAddress(t *testing.T) {
 	}
 }
 
+// TestOnboardChoiceDoesNotMakeAMemberTheFirstKeyEndpoint: a person's choice for the first control plane
+// does not prove that address answers, so a later control plane member the discovery told apart carries
+// the first key, as the web page does and the specification says (red when the choice counts as told apart).
+func TestOnboardChoiceDoesNotMakeAMemberTheFirstKeyEndpoint(t *testing.T) {
+	e := newOnboard(t)
+	e.result = vipMembers()
+	e.result.Members = append(e.result.Members, discover.Member{NodeID: "node-3", Hostname: "cp-3", Address: "10.0.0.3", Role: "controlplane",
+		SMBIOSUUID: "77777777-8888-9999-aaaa-bbbbbbbbbbbb", Platform: "metal", Answered: true})
+	code, out, errOut := e.run("--machine-address", "node-1=10.0.0.1")
+	if code != 0 {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if len(e.api.keys) != 1 || e.api.keys[0].in.Endpoint != "10.0.0.3" {
+		t.Errorf("first keys %+v; want one tried at 10.0.0.3", e.api.keys)
+	}
+}
+
 // TestOnboardMachineAddressRefusals: each refused choice is exit 2 naming the flag, before any write.
 func TestOnboardMachineAddressRefusals(t *testing.T) {
 	for _, c := range []struct{ name, value, want string }{

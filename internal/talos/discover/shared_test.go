@@ -185,3 +185,53 @@ func TestDiscoverAMappedSpellingOfASharedAddressIsShared(t *testing.T) {
 		t.Errorf("%+v, want %s, not uncertain", m, own)
 	}
 }
+
+// A repeated address is probed once, so each answer stays with its own address: the silent address is
+// never read as answering, and no index runs past the distinct list (red when the member list is probed
+// as listed and settled as distinct: the result is wrong, and for the second list the walk panics).
+func TestDiscoverARepeatedAddressKeepsEachAnswerWithItsAddress(t *testing.T) {
+	const silentAddr = "10.0.0.3" // routed to a port with no listener
+	for name, tc := range map[string]struct {
+		list []string
+		want []Candidate
+	}{
+		"repeated first":  {[]string{vip, vip, silentAddr}, []Candidate{{vip, true}, {silentAddr, false}}},
+		"repeated silent": {[]string{silentAddr, silentAddr, vip}, []Candidate{{silentAddr, false}, {vip, true}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := shareStand(t, nil, tc.list, []string{another}, nil)
+			got, err := c.discover(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m := got.Members[0]; !m.Uncertain || m.Address != vip || !m.Answered || !reflect.DeepEqual(m.Candidates, tc.want) {
+				t.Errorf("%+v, want Uncertain at %s with %+v", m, vip, tc.want)
+			}
+		})
+	}
+}
+
+// With two control-plane members the cluster's endpoint is a virtual IP and not a member's own address, so
+// a member that lists only that address is asked, as the one control-plane control (a single node whose own
+// address is the endpoint) is not.
+func TestDiscoverASingleAddressThatIsTheEndpointOfTwoControlPlanesIsAChoice(t *testing.T) {
+	c := newCluster(t)
+	route(t, silent(t), map[string]string{own: c.a.Endpoint, vip: c.a.Endpoint, another: c.b.Endpoint})
+	for _, n := range []*talostest.Node{c.a, c.b} {
+		n.SetKubePrismEndpoints(t, talostest.Endpoint{Host: vip, Port: 6443})
+	}
+	c.a.SetMembers(t,
+		talostest.Member{NodeID: "n1", Hostname: "cp-1", Addresses: []string{vip}, ControlPlanePort: 6443},
+		talostest.Member{NodeID: "n2", Hostname: "cp-2", Addresses: []string{another}, ControlPlanePort: 6443},
+	)
+	got, err := c.discover(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := got.Members[0]; !m.Uncertain || m.Address != vip || !reflect.DeepEqual(m.Candidates, []Candidate{{vip, true}}) {
+		t.Errorf("%+v, want Uncertain at %s with the one address", m, vip)
+	}
+	if m := got.Members[1]; m.Address != another || m.Uncertain {
+		t.Errorf("%+v, want %s, not uncertain", m, another)
+	}
+}

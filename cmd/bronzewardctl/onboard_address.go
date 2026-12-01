@@ -54,8 +54,9 @@ func parseMachineAddresses(values []string) ([]machineChoice, error) {
 // own address the discovery could not tell from one the members share. A choice must be one of the
 // addresses the member listed, and it names one member: a name that two members report is not taken for
 // either. Nothing is sent before it returns (operator-experience.md §5.2).
-func chooseAddresses(res *discover.Result, choices []machineChoice) error {
+func chooseAddresses(res *discover.Result, choices []machineChoice) (map[string]bool, error) {
 	chosen := map[int]bool{}
+	byNode := map[string]bool{} // the node IDs a person chose for
 	for _, mc := range choices {
 		c, who, addr, ip := mc.raw, mc.who, mc.addr, mc.addr.String()
 		found := -1
@@ -64,19 +65,19 @@ func chooseAddresses(res *discover.Result, choices []machineChoice) error {
 				continue
 			}
 			if found >= 0 {
-				return usageError{fmt.Errorf("--machine-address %q names more than one member: give the node ID", client.Printable(c))}
+				return nil, usageError{fmt.Errorf("--machine-address %q names more than one member: give the node ID", client.Printable(c))}
 			}
 			found = i
 		}
 		if found < 0 {
-			return usageError{fmt.Errorf("--machine-address %q: no member of the cluster has that node ID or hostname", client.Printable(c))}
+			return nil, usageError{fmt.Errorf("--machine-address %q: no member of the cluster has that node ID or hostname", client.Printable(c))}
 		}
 		m := &res.Members[found]
 		if chosen[found] {
-			return usageError{fmt.Errorf("--machine-address names member %s twice", client.Printable(m.NodeID))}
+			return nil, usageError{fmt.Errorf("--machine-address names member %s twice", client.Printable(m.NodeID))}
 		}
 		if !m.Uncertain {
-			return usageError{fmt.Errorf("--machine-address %q: member %s has no choice to make: its address is %s", client.Printable(c), client.Printable(m.NodeID), client.Printable(m.Address))}
+			return nil, usageError{fmt.Errorf("--machine-address %q: member %s has no choice to make: its address is %s", client.Printable(c), client.Printable(m.NodeID), client.Printable(m.Address))}
 		}
 		listed := false
 		for _, cand := range m.Candidates {
@@ -85,17 +86,17 @@ func chooseAddresses(res *discover.Result, choices []machineChoice) error {
 			}
 		}
 		if !listed {
-			return usageError{fmt.Errorf("--machine-address %q: member %s did not list %s; it listed %s", client.Printable(c), client.Printable(m.NodeID), client.Printable(ip), uncertainChoices(*m))}
+			return nil, usageError{fmt.Errorf("--machine-address %q: member %s did not list %s; it listed %s", client.Printable(c), client.Printable(m.NodeID), client.Printable(ip), uncertainChoices(*m))}
 		}
-		m.Address, m.Uncertain, chosen[found] = addr.String(), false, true
+		m.Address, m.Uncertain, chosen[found], byNode[m.NodeID] = addr.String(), false, true, true
 	}
 	for _, m := range res.Members {
 		if m.Uncertain {
-			return usageError{errors.New(sf("member %s (%s) lists an address the command cannot tell is its own, not one shared with other members: %s. Choose one with --machine-address %s=<ip>. Nothing was recorded",
+			return nil, usageError{errors.New(sf("member %s (%s) lists an address the command cannot tell is its own, not one shared with other members: %s. Choose one with --machine-address %s=<ip>. Nothing was recorded",
 				client.Printable(m.NodeID), client.Printable(m.Hostname), uncertainChoices(m), client.ShellWord(m.NodeID)))}
 		}
 	}
-	return nil
+	return byNode, nil
 }
 
 // endpointDiffers is the line for a machine recorded before this run whose Talos endpoint is not the

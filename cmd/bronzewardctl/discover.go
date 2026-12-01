@@ -139,10 +139,17 @@ func readTalosconfig(file string) ([]byte, error) {
 // firstControlPlane is the address the first control-plane member that answered was read at: the
 // endpoint a first key is tried at (operator-experience.md §5.2). None answered, none is given.
 func firstControlPlane(res discover.Result) (string, bool) {
+	return firstControlPlaneBut(res, nil)
+}
+
+// firstControlPlaneBut is firstControlPlane where a member of `chosen` (by node ID), whose address a person
+// chose, still counts as one the discovery did not tell apart: a choice is no proof that the address
+// answers, so a member told apart goes first whatever the order of the list.
+func firstControlPlaneBut(res discover.Result, chosen map[string]bool) (string, bool) {
 	// A member whose own address is not told apart gives only its suggestion: one that is told apart goes first.
 	for _, uncertain := range []bool{false, true} {
 		for _, m := range res.Members {
-			if m.Role == "controlplane" && m.Answered && m.Address != "" && m.Uncertain == uncertain {
+			if m.Role == "controlplane" && m.Answered && m.Address != "" && (m.Uncertain || chosen[m.NodeID]) == uncertain {
 				return m.Address, true
 			}
 		}
