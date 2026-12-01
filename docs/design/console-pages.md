@@ -1,0 +1,662 @@
+# Console pages: what each page shows, offers and says next
+
+| | |
+| --- | --- |
+| Date | 1 December 2026 |
+| Status | **Proposed.** Nothing here is accepted or built |
+| Work item | [Review every console page, ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357) |
+| Reads | `origin/main` at `9452b3af` |
+| Pictures | Static renders on synthetic data (a cluster "orchard" of ten machines), not the running console |
+
+## Contents
+
+1. [What went wrong and what is proposed](#1-what-went-wrong-and-what-is-proposed)
+2. [The whole console](#2-the-whole-console)
+3. [Rules for every page](#3-rules-for-every-page)
+4. [From a fresh import to the first managed change](#4-from-a-fresh-import-to-the-first-managed-change)
+5. [The pages](#5-the-pages)
+6. [No machine-made identifier is shown](#6-no-machine-made-identifier-is-shown)
+7. [Pages merged or moved](#7-pages-merged-or-moved)
+8. [Removing or hiding a cluster](#8-removing-or-hiding-a-cluster)
+9. [Order of the changes](#9-order-of-the-changes)
+10. [The owner's remarks, by number](#10-the-owners-remarks-by-number)
+11. [Questions for the owner](#11-questions-for-the-owner)
+12. [Checks and limits](#12-checks-and-limits)
+
+## 1. What went wrong and what is proposed
+
+The owner tried the console on a ten-machine cluster on 1 December 2026. Connecting, publishing and adopting all
+succeeded, and the pages did not say so: "it's hard to understand what the exact staus is of an object", "I can't
+identify what is a possible next step for this machine", "id's are bw internals, should never be shown to a user",
+"don't just fix each remark … create a plan for fixes … probably also designing better pages".
+
+The pages describe what Bronzeward stores (drafts, entries, revisions, operations). A person asks four other things.
+This design makes every page answer them in this order:
+
+1. **What is this, by a name I know?**
+2. **Where does it stand?** One state, as a word, an icon and a colour.
+3. **What do I do next, and where do I press?** One panel, in one place on every page.
+4. **If I cannot, why not?**
+
+No state, role, approval rule or refusal changes. No page needs a new web dependency.
+
+## 2. The whole console
+
+### 2.1 Navigation
+
+Today the groups are Inventory, Delivery and Governance, after what is stored; Fragments and profiles sits in
+Inventory beside the machines. Proposed groups follow what a person came to do:
+
+| Group | Pages | A person looks here to |
+| --- | --- | --- |
+| Work | Clusters, Machines, Drafts and releases, Plans | see where things stand and act |
+| Configuration | Fragments and profiles | see and change what machines get |
+| Records | Operations, Dependencies, Audit, Recovery (admin or in recovery) | check what happened |
+
+Clusters comes first and is where the root address leads: a cluster is what a person connected, and its page carries
+the next step. `/` keeps working and shows the cluster list (today it shows the machine list).
+
+### 2.2 The page, from top to bottom
+
+Every page has the same parts in the same places. It extends the blocks of the [console layout](console-layout.md).
+
+1. **Where you are**: a small line of links, such as Clusters / orchard / Machines.
+2. **Title and state**: the object's name, its state badge beside it, secondary actions on the right.
+3. **Next step**: one bar with one sentence and at most one filled button. When nothing is left to do it says so. It is
+   the only filled button of the page. Forms keep their one filled button at the end of the form.
+4. **Panels**: one thing each, with its actions in its band.
+5. **"What is this page?"** moves under the last panel: the next step and the one-line summaries carry what the note
+   carried. This changes the layout design's placement and the client contracts' §10.4 item 6; it lands with the first
+   build change that moves it. The layout design's identifier line with Copy goes (section 6).
+
+**A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
+Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
+carries no button. This holds even when the entries fit in view, so that there is one rule and not two. Adopt keeps
+its button in the bar: it has no per-machine difference to read, and the sentence above the button is its confirmation
+([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
+
+### 2.3 Type, density and state
+
+| Thing | Value |
+| --- | --- |
+| Body text | 15 px |
+| Page title | 1.5 rem |
+| Panel title | 1 rem, bold |
+| Table text | 0.9375 rem, rows about 34 px (today 38 to 56 px) |
+| Help text | 0.8125 rem, secondary colour |
+| Running text | at most 72 characters wide |
+
+A state is always a **badge: icon, word and colour together**, never colour alone.
+
+| Badge | Meaning | Examples |
+| --- | --- | --- |
+| ✓ green | nothing left to do | Up to date, Done, Kept |
+| ● amber | waits for a person | Imported, Open, Waits for approval |
+| ↻ blue | waits for Bronzeward | Approved, Running |
+| ! red | failed or needs attention | Failed, Changed on the machine, Outcome unknown |
+| – grey, dashed edge | over or switched off | Published, Replaced, Frozen, Cancelled |
+
+The three new colours (amber `#f5c451`, blue `#7cc4fa`, and the amber panel `#2a2310`) are opaque, as the content
+policy requires. Their contrast was not measured in a browser.
+
+### 2.4 Lists, forms and structured configuration
+
+- **Lists**: name first, then state badge, then the facts that tell two rows apart, then the next step. Filters are
+  chips with counts. A list that mixes what waits and what is over groups them.
+- **Forms**: labels in a left column, fields in one column, help under the field, one filled button at the end.
+- **Configuration** is shown as sections of key and value, with a secret as a badge and never a value, and the text one
+  press away. It reuses the parsed view the console already draws for an imported configuration
+  ([configuration editing §5](../spec/configuration-editing.md)). Whether that parser reads a release's redacted text
+  unchanged is not verified; the build has to show it. Which fragment set a field is **not** shown: the server does not
+  say ([client contracts §14, L1](../spec/client-contracts.md)).
+
+### 2.5 Three looks, to choose a direction
+
+All three show the same cluster: 8 machines up to date, one plan waiting for approval, one machine frozen. The badges
+and colours are the same.
+
+**Look A: next step first.** One column, the next step directly under the title, state badges in rows.
+
+![Look A, cluster page at 1280 px](console-pages/new-a-cluster-1280.webp)
+
+**Look B: overview and dense lists.** Count tiles on top, a compact table with a coloured edge per row, a "To do" list
+at the side. A to-do is only something that waits for a person; a freeze is a person's choice and is none.
+
+![Look B, cluster page at 1280 px](console-pages/new-b-cluster-1280.webp)
+
+![Look B, plans list at 1280 px](console-pages/new-b-plans-1280.webp)
+
+**Look C (recommended): look A with counts.** A's next-step bar, and above each table the counts as filter chips.
+
+![Look C, cluster page at 1280 px](console-pages/new-c-cluster-1280.webp)
+
+![Look C, plans list at 1280 px](console-pages/new-plans-1280.webp)
+
+At 1600 px: [look C](console-pages/new-c-cluster-1600.webp), [look B](console-pages/new-b-cluster-1600.webp).
+
+Look C is recommended: it keeps the sentence that says what to do where the eye starts, which was the owner's
+complaint, and answers "is anything wrong?" with one line of counts that also filter. Against it: it shows fewer rows
+at once than B, and its counts are smaller and easier to pass over than B's tiles. The other pictures use look C.
+
+## 3. Rules for every page
+
+- **Names, never identifiers** (section 6). Where a name is missing, unsafe or may be secret, the page shows what kind
+  of thing it is and what tells it apart: "Untitled draft" with its cluster and revision, "(name not shown)", "a person
+  with no name on record". Never the identifier in its place.
+- **A revision has a number.** "time-servers revision 2". A head already serves its number (`headRevision`); revision
+  lists and revision bodies do not, and need a `number` field on `GET /fragments|profiles|assignments/{id}/revisions`
+  and `GET /{fragment|profile|assignment}-revisions/{id}` ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)).
+  Releases, plans and approval rules get no number: what they do, the machine or cluster, and the date and time name them.
+- **A drawn action a person may not press** stays where it is, disabled, with the role that may: "Needs warden". The
+  next step bar then says who acts: "Waits for a publisher".
+- **Empty** says what is missing and offers the action that fills it. **One machine** and **ten machines** use the same
+  table; counts and sentences are written for one and for many ("1 machine is", "9 machines are").
+- **Change model.** Pages marked **[model]** may change with the choice made for
+  [ginsys/bronzeward#1358](https://github.com/ginsys/bronzeward/issues/1358) (drafts, releases, several clusters). They
+  are designed here for today's model.
+- A disabled, empty or refused state keeps the sentences the console has today unless this document replaces them.
+- **Rows that say the same thing are one line** with a count, and the list is one press away: "10 machines:
+  configuration imported, adopted now". It applies to a published draft's machines, a release's applied machines and a
+  dependency's "needed by". A cluster's machine table is the list itself and stays.
+
+### 3.1 The words that stay
+
+Each of these stays in the console, and the page shows its sentence where a person first meets the word.
+
+| Word | The sentence shown at its first use |
+| --- | --- |
+| Adopt | "Adopting records what a machine runs now as its starting point. Nothing is sent to the machine." |
+| Up to date | "The selected release is applied and no change made on the machine is open." |
+| Release | "A release is the finished configuration of a cluster's machines, built by publishing a draft." |
+| Plan | "A plan is one action on one machine. Nothing runs until it is approved." |
+| Draft | "A draft collects changes to one cluster. Nothing reaches a machine from a draft." |
+| Layer | "The layer decides which fragment wins where two set the same value." |
+| Contract | "The Talos version family this cluster's configuration is written for." |
+
+**Plainer words.** "Up to date" replaces "In step", which an earlier cut of this design used. For "adopt" the plainer
+words are **"start managing"**, the owner's own; the design keeps "adopt", because the command line, the API and the
+specifications use it, and asks (section 11, question 5). "Committed" is not shown: a plan shows what its operation
+did.
+
+## 4. From a fresh import to the first managed change
+
+After connecting, publishing and adopting, the owner had the cluster imported, wanted to start managing it, and asked
+what to do. No page says. The cluster page gets, for its first time, a **path strip** and the **next step** bar; each
+machine page gets the same line for its machine.
+
+| Stage | What the page says | Where the person presses |
+| --- | --- | --- |
+| 1. Connected, imports running | "n of m imports are stored. The rest are still reading." | the import that waits |
+| 2. Imported, not managed | "Bronzeward holds the configuration of all 10 machines in the draft “Onboard orchard”. Adopting records what each machine runs as its starting point. Nothing is sent to a machine." | **Adopt these machines** |
+| 3. Adopted | "Bronzeward records what each machine runs. Nothing was sent. There are no fragments or profiles yet: each machine's configuration is its imported one. What you add is a patch on top of it." | **Create draft** (**New fragment** once row 6 of section 9 lands) |
+| 4. Draft open | "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine." | on the draft: **Add fragment**, **Add assignment**, then **Publish this draft** |
+| 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
+| 6. Up to date | "All 10 machines have the selected release applied, and no change made on a machine is open. Nothing is left to do." | nothing |
+
+Right after an adoption a machine does not read as up to date: its text differs from the compiled one in comments and
+encoding, and the console says so ("Differs in form only"). Its badge then reads "Adopted" with one sentence: "Same
+settings; the first apply replaces the node's own text."
+
+**When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while no machine of
+the cluster has an Applied configuration whose `source` is `operation`, which means an apply has completed; before
+that every Applied is absent or has `source` `adoption`. The read is the machine list the page makes anyway
+(`GET /machines`, `applied.source`). After that the strip is gone and the page has the next-step bar and the counts.
+A cluster whose every machine later takes a drift adoption would show it again.
+
+A later draft shows its own four steps, **Change, Publish, Approve, Applied**: Change and Publish from the draft's
+`state`; Approve and Applied from the release built from it (`GET /releases`, by `draft`) and, for its machines,
+`GET /machines` (`desired`, `applied.release`) and `GET /plans?state=proposed`.
+
+Stage 3 rests on the [compiler's rule](../spec/compilation.md): every fragment is a patch on the machine's imported
+configuration, and publication refuses one that overrides a value held there as a reference.
+
+Two things the apply step must say before the first press, both true today:
+
+- The first apply after an adoption replaces the node's own text. Where the compiled configuration differs in more than
+  comments and encoding, the plan **withholds the difference**
+  ([operator experience §5.3](../spec/operator-experience.md)).
+- A control-plane machine carries the warning the apply page already has.
+
+After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
+for approval". Turning the imported configuration into fragments does not exist; the page does not offer it
+([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918),
+[ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919)).
+
+**Reads, no new route, and their cost.** For ten machines the new cluster page sends **16 requests** while there are
+at most 50 drafts and 50 releases: the cluster, its Talos access, the machine list, **one position per machine (10)**,
+the drafts, the releases and the fragments. Today's page sends four: the cluster, its Talos access, the machines and
+the drafts. Drafts and releases have no cluster filter, so the page reads every page of both, 50 to a page across all
+clusters: each further 50 of either adds one request. A cluster filter on those two routes would save nothing at this
+size, and one request per further 50 records of other clusters later. The ten position reads are the large part; a
+cluster-wide position read would be a later API change and is not asked for here.
+
+Other pages that read per row, with ten machines: Fragments and profiles reads one assignment revision per machine and
+one revision per fragment and profile for "used by" and "sets" (about 15 beyond its three lists); Plans reads one
+operation per committed plan row; Dependencies one release list per dependency; the machine's configuration sections
+one release review.
+
+![First state: freshly imported](console-pages/new-cluster-imported-1280.webp)
+
+![Last state of the first time: up to date](console-pages/new-cluster-in-step-1280.webp)
+
+Today, the same cluster:
+
+![Today's cluster page](console-pages/today-cluster-1280.webp)
+
+## 5. The pages
+
+Each section: **who** comes and why; **shows**, in order; **states**; **actions** with their role; **next** step;
+**empty / one / ten**; **wrong today**.
+
+### 5.1 Clusters: `/clusters`
+
+- **Who:** anyone, to find a cluster and see whether it needs them.
+- **Shows:** name, state badge (the worst of its machines), machines (count), next step, Kubernetes endpoint.
+- **Actions:** Connect a cluster (warden, filled), Enter a cluster by hand (warden).
+- **Empty / one / ten:** "No cluster yet. Connect a cluster with its talosconfig." / one row; the root address may go
+  straight to it later, not decided here / ten rows.
+- **Wrong today:** a Talos cluster ID column, no state, nothing says which cluster waits.
+
+### 5.2 One cluster: `/clusters/{id}`
+
+- **Who:** the person who connected it; the home page of their work.
+- **Shows:** path strip (first time only, section 4) and next step; counts as filter chips; Machines (name, role,
+  address, state, release applied, next step); Open drafts; "About this cluster" (endpoint, contract, Talos access
+  sentence) last.
+- **States:** the six stages of the first time; after it "n up to date", "n wait for approval", "n changed on the
+  machine", "n frozen", "recovery".
+- **Actions:** the next step's button; Add machine (warden); Create draft (author); Standing approval rules.
+- **Empty / one / ten:** "No machine recorded. Connect with a talosconfig, or add one." / one row / ten rows.
+- **Wrong today:** a count sentence with overlapping states, a Node column, no next step. **[model]** (open drafts).
+
+### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
+
+- **Who:** a warden bringing a cluster in.
+- **Shows:** the two steps of Connect a cluster as today; at the end of the run: "Connected. n machines imported into
+  draft X. Next: adopt these machines" with the button to the cluster page.
+- **Actions:** unchanged. **Wrong today:** the run ends without a next step on the cluster.
+
+### 5.4 Machines: `/machines`, `/`, `/machines/new`
+
+- **Who:** anyone looking for one machine, or comparing them across clusters.
+- **Shows:** name, cluster, role, address, state badge, release applied, **profiles**, next step. The columns Node,
+  Desired, Observed leave the list; the machine page has them.
+- **Actions:** Add machine (warden), Connect a cluster (warden). Add machine is one form, unchanged.
+- **Empty / one / ten:** "No machine yet. Connect a cluster." / one row / ten rows, filtered by cluster and state.
+- **Wrong today:** release titles repeated twice a row; "Differs in form only (comments and encoding)" as a state.
+
+### 5.5 One machine: `/machines/{id}`
+
+- **Who:** anyone asking "what does this machine run, and what should happen to it?"
+- **Shows:** state badge; next step (from `position`, as today, in words that name the object); **What this machine
+  gets** (imported configuration, profiles, fragments, with revisions); **Configuration it would receive** as sections
+  with the text one press away; Now (applied, selected, last read, address, platform); History (timeline). Freeze,
+  Rename and Change endpoint are secondary actions in the header.
+- **States:** Not imported, Importing, Imported, Adopted, Release not applied yet, Waits for approval, Approved,
+  Applying, Up to date, Changed on the machine, Frozen, Outcome unknown, In recovery.
+- **Actions:** the next step's button; Edit what it gets (author); Freeze (author) / Unfreeze (warden); Rename, Change
+  endpoint (warden); Import again (warden).
+- **Wrong today:** four sentences of status text, an observations table of identifiers, the configuration only on a
+  release's page, no link to its assignment.
+
+![A machine: what it gets and the configuration as sections](console-pages/new-machine-1280.webp)
+
+![Today](console-pages/today-machine-1280.webp)
+
+### 5.6 A change made on the machine: `/machines/{id}/drift`
+
+- **Who:** a person deciding what to do about a difference.
+- **Shows:** since when; that the difference is shown only after an import for adoption; three choices side by side as
+  today, each with its role and what it sends.
+- **Actions:** Freeze, Adopt (import for adoption, warden), Plan revert (publisher). No filled button: they are equal.
+- **Empty:** "No change made on the machine is open. Nothing to do." **Wrong today:** little; names and no `code` line.
+
+### 5.7 Drafts and releases: `/changes`, `/drafts`, `/releases`
+
+- **Who:** an author or publisher looking for work in progress, or for what was published.
+- **Shows:** Drafts with chips Open (shown first), Published, Discarded, and cluster: title, cluster, state, what it
+  holds, next step. Releases: title and time, cluster, who, machines, **state on machines** ("9 applied, 1 waits",
+  "Replaced"), Apply.
+- **Actions:** Create draft (author, filled).
+- **Empty / one / ten:** "No open draft." / one row / ten rows.
+- **Wrong today:** published and open drafts in one list with an identifier column; releases carry no state. **[model]**
+
+![Drafts and releases](console-pages/new-changes-1280.webp)
+
+### 5.8 Create a draft: `/drafts/new`
+
+- Unchanged form (cluster, title). It adds one line: "A new draft starts from what is published for the cluster. It
+  changes only what you add to it." **[model]**
+
+### 5.9 One draft: `/drafts/{id}`
+
+- **Who:** an author collecting a change; a publisher; anyone asking "is this done?"
+- **Open:** state "Open, not published"; the draft's four steps; the next step, "Read what this draft changes, then
+  publish it at the end of the list"; Entries, each with its name, kind, which machines it reaches and **its
+  difference against the published text**; **Publish this draft** (publisher) after the last entry; Shared names;
+  Discard last. An entry another publication changed since says so
+  ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)).
+- **The difference** is made by the client, which holds both sides. The draft's side is the entry's `revision`, read
+  as the editor reads it (`GET /fragment-revisions/{id}`, `web/src/drafts.tsx:1030-1036`). The published side is the
+  head's current revision (`GET /fragments/{id}`, then its revision, as "Revert to base" does,
+  `web/src/drafts.tsx:1135-1139`); profiles and assignments have the same routes. All five roles may read them
+  (`api/openapi.yaml`, `x-bronzeward-roles` of the three `-revisions/{id}` routes), so nobody sees one side only; the
+  texts are the server's sanitized ones and keep their notice. An entry's `base` is the head's revision number: where
+  `headRevision` differs from it, the page says the published text has moved since the draft started and compares with
+  what is published now. A new entry has no published side, a removal no draft side. What each machine would receive is
+  not shown before publication ([ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336)).
+- **Holding imports not adopted:** the next step is **Adopt these machines** (warden), which also publishes.
+- **Published:** "Published <date>". The bar says which release it became and "Nothing is left to do here". "What it
+  did": machines grouped by what happened and their state now, with the list one press away. No add, publish, adopt or
+  discard. A machine of the draft that is still not adopted keeps Adopt, with the reason.
+- **Discarded:** "Discarded <date>. Nothing from it was published."
+- **Absent actions:** empty draft, "Nothing to publish: add an entry"; role, "Needs publisher".
+- **Release link:** `DraftBody` names no release; the page finds it in `GET /releases` by `draft`.
+- **Wrong today:** a published draft lists its entries as if pending and still offers "Adopt these machines"; the state
+  line speaks of revisions 23 and 24. **[model]**
+
+![An open draft](console-pages/new-draft-open-1280.webp)
+
+![Today's open draft](console-pages/today-draft-open-1280.webp)
+
+![A published draft](console-pages/new-draft-published-1280.webp)
+
+![Today's published draft](console-pages/today-draft-published-1280.webp)
+
+### 5.10 Publishing: `/publications/new`
+
+- The confirmation and its progress move into the draft page as its next-step panel: read what publishing does, one
+  press, watch, end on the release. The address keeps working and opens the draft page with that panel. A refusal names
+  the entry and stays. **[model]**
+
+### 5.11 One release: `/releases/{id}`
+
+- **Who:** a publisher applying it; anyone checking what was published.
+- **Shows:** title and time; state on machines; next step; Machines, those that wait by name and the applied ones
+  grouped (each with "Read it" and hostname in the opened list); Built from (name, kind, revision number); Details
+  (draft, who, versions).
+- **Actions:** Apply to machines (publisher shows, warden applies).
+- **Wrong today:** an Identifier row, "Publication observation" column, source revisions by date or identifier.
+  **[model]**
+
+![A release](console-pages/new-release-1280.webp)
+
+### 5.12 Apply: `/releases/{id}/apply`, and one machine's configuration: `/releases/{id}/machines/{m}`
+
+- **Apply:** unchanged flow (choose machines, Show apply, Apply). It names machines, shows each plan's difference or
+  why there is none, and says the two things of section 4. After: "n applied, n waiting", with links.
+- **Machine's configuration:** sections of key and value with Text one press away (section 2.4); provenance names
+  fragments and revision numbers; next step Plan adopt or Plan apply as today.
+
+### 5.13 Plans: `/plans`
+
+- **Who:** a warden looking for what waits; anyone asking what ran.
+- **Shows:** groups **Needs you** (proposed, or approved before a recovery), **Waiting for Bronzeward** (approved,
+  committed and running), **Ran** (with the result), **Will not run** (revoked, cancelled, expired). Columns: plan, state
+  badge, what happens next, when. The result of a committed plan needs its operation: one read per such row.
+- **Actions:** none; "Open a machine or a release to make one."
+- **Empty:** "No plan yet." **Wrong today:** bare state words, "apply-config, mode no-reboot".
+
+![Plans](console-pages/new-plans-1280.webp)
+
+### 5.14 One plan: `/plans/{id}`, and a new plan: `/plans/new`
+
+- **Who:** a warden to approve; the person who prepared it; anyone asking "was it done?"
+- **Shows:** "Apply “Add time servers” to oak"; state; next step ("Read the change below, then approve it");
+  **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
+  history; limits, route and epoch under "Details"; Cancel or Revoke last.
+- **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to
+  run it", plus what holds it) · for a committed plan, from its operation: Running, **Done <date>**, Failed (cause),
+  Outcome unknown · Revoked, Cancelled, Expired ("Will not run", who and why).
+- **Actions:** Approve (warden, after the change it approves); Revoke approval (warden); Cancel plan
+  (publisher own, warden). A finished plan has none: "Nothing is left to do." No scheduling
+  ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).
+- **New plan:** unchanged form, names only.
+- **Wrong today:** "state committed" with no button; "Bound to", "Approval" and "Baseline" as identifiers.
+
+![A plan that waits for approval](console-pages/new-plan-1280.webp)
+
+![Today](console-pages/today-plan-proposed-1280.webp)
+
+### 5.15 Operations: `/operations`, `/operations/{id}`
+
+- **Who:** a person checking what happened, or following a run.
+- **Shows:** what it did in words, state badge, who started it, when; the operation page keeps its sentence, next step,
+  timeline and attempts. Result and error are fields in words, not JSON.
+- **Actions:** none. Recovery's actions stay on their own page.
+- **Empty:** "Nothing has run yet." **Wrong today:** JSON boxes holding identifiers; epoch and last event as fields.
+
+### 5.16 Imports: `/ingestions`, `/ingestions/new`, `/ingestions/{id}`
+
+- **Who:** a warden importing, reviewing or continuing an import.
+- **Shows:** "Import of <machine>", state badge, draft by title, next step (review, continue, take over, abandon).
+- **Actions:** unchanged claim verbs and roles (warden). The protected-document pages keep their behaviour.
+- **Reached from:** the machine, the draft and the cluster's next step; the list keeps its address and stays out of the
+  navigation. **Wrong today:** the draft choice shows identifiers.
+
+### 5.17 Imported configuration: `/import-base-revisions/{id}`
+
+- Unchanged: parsed fields first, raw text on request. Title "Imported configuration of <machine>, <date>". Its
+  identifier line goes.
+
+### 5.18 Fragments and profiles: `/sources`, `/fragments`, `/profiles`, `/assignments`
+
+- **Who:** an author who wants to see, add or change a piece of configuration.
+- **Shows:** "A fragment is a piece of configuration. A profile is a named list of fragments. A machine gets them on its
+  own page." Fragments: name, what it sets, layer, cluster or shared library, revision, used by. Profiles: name, its
+  fragments, where, revision, used by. "Sets" and "used by" are worked out by the client from the current revisions and
+  assignments (one read per row and per machine).
+- **Actions:** **New fragment**, **New profile** (author, panel band); **Edit** on each row. Until the change model is
+  decided, each makes or picks a draft in the same step and says so. Remove stays in a draft.
+- **Empty:** "No fragment yet." with New fragment. **Ten machines** change only the "used by" numbers.
+- **Wrong today:** no New or Edit; five panels, three of them other things; revisions as identifiers. **[model]**
+
+![Fragments and profiles](console-pages/new-sources-1280.webp)
+
+![Today](console-pages/today-sources-1280.webp)
+
+### 5.19 One fragment, profile or assignment, and a revision: `/fragments/{id}`, `/profiles/{id}`, `/assignments/{id}`, `/fragment-revisions/{id}`, `/profile-revisions/{id}`, `/assignment-revisions/{id}`
+
+- **Shows:** state ("Published", "Changed in an open draft", "Removed"); the published configuration as fields; used
+  by; revisions with number, time, who. A revision page is the same without actions, with "newer revision n exists".
+- **Actions:** **Edit** (author), filled: opens the editor on the published text, in a draft the person sees and can
+  change ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). The sanitized-text notice stays.
+- **Assignment:** the page stays at its address and is linked from the machine; the machine page is where a person
+  reads and changes what a machine gets.
+- **[model]**
+
+![One fragment](console-pages/new-fragment-1280.webp)
+
+### 5.20 A new fragment (in `/sources` and a draft)
+
+Three parts on one page: name, cluster, layer and the draft that takes it; **choose a document** from the Talos schema
+of the cluster's contract, searchable, with one line each; **fill its fields** with the form the console has. "Edit as
+text" stays one press away. A shared fragment asks for the contract
+([ginsys/bronzeward#1359](https://github.com/ginsys/bronzeward/issues/1359); the rules on secrets and references are
+unchanged).
+
+![A new fragment from a selectable schema](console-pages/new-new-fragment-1280.webp)
+
+### 5.21 Dependencies (new address `/dependencies`) and one dependency: `/dependencies/{id}`
+
+- **Who:** a person asking whether old releases can still be applied.
+- **Shows:** "Secrets and keys outside Bronzeward that a release needs to be read and applied again." Rows: what it is
+  (object name, as shown today), kept in, version, state badge, needed by; the last check time; alerts below. One
+  dependency: the same facts, the releases and machines that need it, its alerts.
+- **Actions:** none; a lost or blocked one says what a person does outside Bronzeward.
+- **Empty:** "Nothing outside Bronzeward is needed yet." **Wrong today:** inside Fragments and profiles, with no
+  sentence a person understands.
+
+![Dependencies](console-pages/new-dependencies-1280.webp)
+
+### 5.22 Audit: `/audit`
+
+- **Shows:** when, who (with role), did what in words, to what (names), through. The Act and Request columns go.
+- **Actions:** none. **Empty:** "Nothing recorded yet."
+
+### 5.23 Standing approval rules: `/clusters/{id}/rules`, `/clusters/{id}/rules/new`, `/rules/{id}`
+
+- **Shows:** a rule as "what it approves, for which machines, written <date> by <who>", state In force or Ended.
+- **Actions:** Write a rule, Revoke rule (warden), unchanged. **Wrong today:** identifiers as the rule's name.
+
+### 5.24 Recovery: `/recovery`, `/recovery/operations/{id}`
+
+- Changes only in names: operations by what they did, machines by name, observations by time and purpose. Its layout,
+  roles and confirmations stay: it is used rarely and under stress.
+
+### 5.25 Sign-in, `/callback`, `/signed-out`, not found
+
+- Unchanged. Not found says "Start from Clusters".
+
+## 6. No machine-made identifier is shown
+
+An identifier stays in the address bar, the API and `-o json` / `-o yaml` output. It leaves headings, lists, detail
+lines, hover text, copy controls and messages of the web console. Two values an outside system gives stay, only where
+nothing else tells two things apart: the identity provider's subject of a person with no display name, which an audit
+needs, and a few characters of a node's own identity for two unnamed machines on one address.
+
+**How today was counted.** Every page route was rendered on bodies generated from `api/openapi.yaml` and searched for
+identifiers in text, `title` and `aria-label`: 38 of 38 routes, with an injected control that was counted. **60
+route-and-place rows show an identifier as visible text, 146 as hover text and 1 in an `aria-label`.**
+
+| Shown today | In its place |
+| --- | --- |
+| Identifier column (drafts, a cluster's drafts, alerts); "Identifier" detail row (release, dependency, fragment, profile, assignment) | nothing |
+| Current revision, Revision (lists, pages, profile documents and pins, release sources, provenance, draft "base revision") | "revision n" |
+| Plan: Approval, Bound to, Committed operation, Baseline | "approved by x on <date>", "assignment revision n", the operation's result, "imported <date>" |
+| Machine: Import base, Observed, observations table | "imported <date>", "read <date> (purpose)" |
+| Audit: Act column, Request column | nothing |
+| Operation: Result and Error JSON, Subject, fallback headings | fields with names; "<kind>, <date>" |
+| Rule page and rule lines | the rule's description |
+| `code` lines with an identifier (machine, drift, cluster, revisions, import, recovery operation) and the nine detail lines with Copy | removed |
+| Every `title` attribute holding an identifier | removed |
+| Editors and pin choosers, the import's draft choice, rule form fallbacks, sentences built with a shortened identifier, fallbacks while a name is unread | the name and revision number, or the kind of thing with its date |
+| A refusal's copyable fault report | the Copy control stays; the page prints none of it, so where the browser will not copy, the report cannot be taken from the page |
+
+The count covers Bronzeward's prefixed identifiers. Epochs and request IDs are not in it; they leave the ordinary view
+too.
+
+**The command line still prints identifiers where a command needs one.** Some commands already take a name (a machine,
+a fragment's or profile's path, a cluster in the rule commands); drafts, releases, plans and operations are given by
+identifier. Follow-up, one line: "Every object a command takes can be given by name or number", which needs names or
+numbers the API does not have yet.
+
+The rules [A7 to A10 of the client contracts](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)
+are amended in the same change as this document.
+
+## 7. Pages merged or moved
+
+Every address keeps working.
+
+| Today | Proposed | The old address |
+| --- | --- | --- |
+| Assignments list in Fragments and profiles | columns on Machines; "What this machine gets" on the machine | `/assignments` opens the Machines list; `/assignments/{id}` stays |
+| Dependencies and alerts in Fragments and profiles | a Dependencies page under Records | `/dependencies` becomes the list; `/dependencies/{id}` stays |
+| Publish page | a panel of the draft page | `/publications/new?draft=` opens that draft with the panel |
+| Imports list | reached from machine, draft and cluster | `/ingestions` stays |
+| `/drafts`, `/releases` | one page, as today | unchanged |
+| `/` shows the machine list | shows the cluster list | unchanged address |
+
+## 8. Removing or hiding a cluster
+
+The owner asked to remove an example cluster and everything that belongs to it. No delete exists and nothing carries
+the request. It is **not designed here**.
+
+| Option | What a person gets | Cost |
+| --- | --- | --- |
+| A. Hide | a cluster marked hidden leaves lists and choices; its records, audit and releases stay; it can be shown again | a stored mark, its role and audit act, every list and choice honouring it |
+| B. Retire | hide, plus Bronzeward refuses new drafts, plans and applies for it and stops reading its nodes | a new state with refusals in several writes and loops; the largest of A and B |
+| C. Delete | the records are gone | breaks the audit trail and what releases and approvals refer to; needs rules for shared fragments and for secrets held outside |
+
+Recommended: A, designed as its own item. Against it: the data stays, so it is not what "delete" says.
+
+## 9. Order of the changes
+
+Each change is at most 600 non-test lines; a change that grows past that is split. Sizes are estimates, not measured.
+
+| # | Change | After it, a person can | Issue |
+| --- | --- | --- | --- |
+| 1 | Cluster page: path strip, counts, next step, machine state badges; the machine page's next step in the same words. Its buttons lead to what exists: Create draft and the draft page's Add fragment and Add assignment | tell what to do after an import | ginsys/bronzeward#1352 |
+| 2 | State badges and next-step bar on draft and release; the draft's four steps and entry differences, Publish after them; published draft read-only with its release; draft list filters | read what a draft changes, tell open from published, and find the release | ginsys/bronzeward#1352 |
+| 3 | Plan page and plan list: groups, operation result on the plan | see what waits, what ran and with what result | ginsys/bronzeward#1352 |
+| 4 | Revision numbers: API field and specification; then web and command line | say "revision 3" and compare | ginsys/bronzeward#1353 |
+| 5 | No identifier in the web console (section 6); Audit and Operations in words; Dependencies page | read every page without codes | ginsys/bronzeward#1353 |
+| 6 | New and Edit from the object; Fragments and profiles page; a machine's profiles on its list and page | change configuration from what they look at | ginsys/bronzeward#1355, ginsys/bronzeward#1352 |
+| 7 | New fragment as a form | write a fragment without YAML | ginsys/bronzeward#1359 |
+| 8 | Configuration as sections on machine and release review | read what a machine gets | ginsys/bronzeward#1352 |
+| 9 | Examples | learn from something recognisable | ginsys/bronzeward#1354 |
+
+The path comes **first**: it answers the owner's immediate question, needs no API change and depends on no other row,
+since its buttons use the draft editor that exists. Row 6 later points them at New fragment.
+Rows 4 and 5 follow in that order because removing identifiers without numbers would leave revisions with no name.
+The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the rows above if this plan is accepted.
+
+## 10. The owner's remarks, by number
+
+| # | Remark, in short | Answered in |
+| --- | --- | --- |
+| 1 | no full test user with every role | not a page matter: ginsys/bronzeward#1351 |
+| 2 | exact status of an object is unclear | 2.3, every page |
+| 3 | a plan shows no way to apply it | 5.14 |
+| 4 | long names, identifiers, no next step for a machine | 5.5, 6 |
+| 5 | "state committed" says nothing | 5.14 |
+| 6 | how to "undraft"; what is needed to onboard further | 4, 5.9 |
+| 7 | was configuration imported; a diff of applying again | 4, 5.9; a preview before publishing is ginsys/bronzeward#336, not designed |
+| 8 | a draft reads as if its imports were not done | 5.9 |
+| 9 | a published draft listed as a draft; draft against release | 5.7, 5.9; one object with versions is ginsys/bronzeward#1358 |
+| 10 | which plan waits, is scheduled, manual, done | 5.13; scheduling is ginsys/bronzeward#1312 |
+| 11 | a new draft starts from scratch | 5.8, 5.9; the model is ginsys/bronzeward#1358 |
+| 12 | turn existing configuration into fragments | 4: does not exist (ginsys/bronzeward#918, ginsys/bronzeward#919) |
+| 13 | revisions are identifiers | 3 |
+| 14 | examples show nothing useful | 9 row 9 |
+| 15 | delete the example cluster and its records | 8 |
+| 16 | fragment against profile | 5.18 |
+| 17 | why bound to a cluster; reuse | the model: ginsys/bronzeward#1358 |
+| 18 | create and edit a profile or fragment; revision as identifier | 5.18, 5.19, 3 |
+| 19 | dependencies are identifiers and unexplained | 5.21 |
+| 20 | better examples for a real cluster | 9 row 9 |
+| 21 | no publish option seen on published drafts | 5.9 |
+| 22 | the pages make this unclear; fix the pages | the whole document |
+| 23 | how a change reaches a draft | 5.18, 5.19; the model: ginsys/bronzeward#1358 |
+| 24 | no "add fragment" on the list | 5.18 |
+| 25 | an assignment links profile and machine; show the profile | 5.4, 5.5 |
+| 26 | assign a profile to a machine not yet configured | not designed: ginsys/bronzeward#237 |
+| 27 | review every page for new, edit, save, publish, release | 5 |
+| 28 | never show identifiers | 6 |
+| 29 | updating several clusters | ginsys/bronzeward#1358 |
+| 30 | a fragment without a draft | 5.18 (one step today); the model: ginsys/bronzeward#1358 |
+| 31 | a new fragment as a form from a schema | 5.20 |
+| 32 | "what do I do" after an import | 4 |
+
+## 11. Questions for the owner
+
+1. **Which look?** You open a cluster page with ten machines, one of which waits for you. **C (recommended)**: one
+   sentence saying what to do, then a line of counts that filter, then the machines; against it, the counts are small
+   and fewer rows fit than in B. **A**: the sentence and the machines, no counts; against it, you count the odd ones
+   yourself. **B**: four large counts, a dense table and a "To do" list at the side; against it, the next step is a
+   link at the side, which is what you could not find today.
+2. **Is this the order?** The first change is the path after an import. Against it: pages you read daily keep their
+   identifiers until the fourth and fifth change.
+3. **Removing a cluster** (section 8): hide, retire or neither for now.
+4. **The command line.** You run `bronzewardctl plan list` and then `plan show <id>`. **A (recommended)**: it keeps
+   identifiers where you have to type them; against it, you asked never to see them. **B**: every object gets a name or
+   number you can type; against it, drafts, releases and plans have none today, so it needs new API fields before any
+   identifier can leave. **C**: tables hide identifiers and `-o json` shows them; against it, every command takes two
+   steps.
+5. **"Adopt" or "start managing"?** The button after an import. **Keep "Adopt" (recommended)**, with its sentence;
+   against it, it is Bronzeward's word and not yours. **"Start managing"**: against it, the command line and the
+   specifications say adopt, so either they change too or two words mean one thing.
+
+## 12. Checks and limits
+
+- **Every route has a section:** a script run once while writing took the 38 page routes that `view` in
+  `web/src/resources.tsx` and `web/src/router.ts` answer, and `/`, and looked each up in the headings of section 5: none was
+  missing. It is not a test in the repository, so a route added later is not caught.
+- **Renders:** headless Chrome at 1280 and 1600 px, the real Oat 1.1.0 files and `app.css`, plus the proposal's rules;
+  reduced to a fixed palette. "Today" pictures are today's React components rendered to static HTML on the synthetic
+  data, so they show layout and words, not live behaviour; the shell around them is written by hand. The repository
+  holds 1280 px for the pages and 1600 px for the two looks, to stay within the review size limit.
+- **Not measured:** contrast of the new colours in a browser, keyboard order, a screen reader, the number of reads on a
+  slow link.
+- **Not designed:** the change model, a preview of a draft's result, conversion of imported configuration, removing a
+  cluster, scheduling.
