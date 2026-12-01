@@ -665,6 +665,7 @@ func TestRuleList(t *testing.T) {
 		ruleBody("rul_denied", "revoked", "null", "null"),
 		ruleBody("rul_epoch", "earlier-epoch", "null", "null"),
 		ruleBody("rul_odd", "paused", end("superseded", "", "", ""), `["mch_gone"]`),
+		ruleBody("rul_grant", "revoked", end("author-grant-revoked", "", "", ""), "null"),
 	}
 	f.answers["/approval-rules"] = `{"items":[` + strings.Join(rules, ",") + `]}`
 	f.start(t)
@@ -673,7 +674,7 @@ func TestRuleList(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 8 || !strings.HasPrefix(lines[0], "STATE") || !strings.HasSuffix(lines[0], "RULE") || !strings.Contains(lines[0], "CLUSTER") {
+	if len(lines) != 9 || !strings.HasPrefix(lines[0], "STATE") || !strings.HasSuffix(lines[0], "RULE") || !strings.Contains(lines[0], "CLUSTER") {
 		t.Fatalf("table:\n%s", out)
 	}
 	for i, want := range [][]string{
@@ -684,6 +685,7 @@ func TestRuleList(t *testing.T) {
 		{"Revoked", "its author's access was revoked or is denied", "rul_denied"},
 		{"Earlier epoch", "written before the recovery; write a new rule", "rul_epoch"},
 		{"paused", "mch_gone (name not read: ", "superseded, 2026-11-29 10:00 UTC", "rul_odd"},
+		{"Revoked", "a grant to its author was revoked, 2026-11-29 10:00 UTC", "rul_grant"},
 	} {
 		holds(t, "row", lines[i+1], want...)
 	}
