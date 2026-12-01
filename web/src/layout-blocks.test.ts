@@ -166,4 +166,10 @@ describe("the stylesheet", () => {
     // #2fb677 is the filled button's existing hover colour, reused by a link drawn as that button.
     expect(hex).toEqual(["#1c2333", "#2b1a20", "#2fb677"]);
   });
+  test("the console pages block adds the three colours its design declares and no other (docs/design/console-pages.md §2.3)", () => {
+    const from = css.indexOf("/* Console pages:");
+    const block = css.slice(from, css.indexOf("/* Console layout blocks")).replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(from).toBeGreaterThan(0);
+    expect([...new Set(block.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [])].sort()).toEqual(["#2a2310", "#7cc4fa", "#f5c451"]);
+  });
 });

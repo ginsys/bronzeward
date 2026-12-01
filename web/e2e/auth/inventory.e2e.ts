@@ -106,16 +106,16 @@ describe("the machines", () => {
     await expect($('[data-testid="next-step"]')).toHaveText(expect.stringContaining("Not adopted yet"), { wait: 20_000 });
     await expect($('[data-testid="next-step"]').$("a=Import this machine")).toBeDisplayed();
     await $(`a[title="${cl.id}"]`).click();
-    await expect($("main h2")).toHaveText("Cluster lab-a");
-    // The Clusters entry of the main navigation lists the clusters, and a cluster's page shows its machines and open drafts.
+    await expect($("main h2")).toHaveText("lab-a");
+    // The Clusters entry of the main navigation lists the clusters, and a cluster's page shows its machines, with one
+    // next step, and its open drafts (ginsys/bronzeward#1352).
     await nav("Clusters");
     await $("a=lab-a").click();
-    await expect($("main h2")).toHaveText("Cluster lab-a");
-    await expect($("main").$("h3=Machines")).toBeDisplayed({ wait: 20_000 });
+    await expect($("main h2")).toHaveText("lab-a");
+    await expect($("main").$("h3=Machines (1)")).toBeDisplayed({ wait: 20_000 });
     await expect($("main").$("h3=Open drafts")).toBeDisplayed();
-    await $("a=Machines in this cluster").click();
-    await shows(1);
-    expect(await param("cluster")).toBe(cl.id);
+    await expect($('[data-testid="next-step-bar"]')).toHaveText(expect.stringContaining("1 machine is not imported yet."), { wait: 20_000 });
+    await expect($(`main table a[href="/machines/${id}"]`)).toBeDisplayed();
     // A new tab on the path takes this tab's sign-in (B1); over WebDriver BiDi newWindow does not
     // switch to it.
     const first = await browser.getWindowHandle();
@@ -127,7 +127,7 @@ describe("the machines", () => {
     // Loaded with no other tab open, the page signs in again (the token is in memory only) and
     // returns to the path (B2).
     await browser.url(`${FIXTURE_PAGE}/clusters/${cl.id}`);
-    await expect($("main h2")).toHaveText("Cluster lab-a", { wait: 20_000 });
+    await expect($("main h2")).toHaveText("lab-a", { wait: 20_000 });
     expect(await where()).toBe(`${FIXTURE_PAGE}/clusters/${cl.id}`);
   });
 
@@ -140,8 +140,8 @@ describe("the machines", () => {
     expect(await fixtureSignIn(human, {}, { upstream: at })).toMatch(SERVER);
     await nav("Clusters");
     await $("a=lab-a").click();
-    await expect($("main h2")).toHaveText("Cluster lab-a");
-    await expect($("main").$("h3=Machines")).toBeDisplayed({ wait: 20_000 });
+    await expect($("main h2")).toHaveText("lab-a");
+    await expect($("main").$("h3=Machines (0)")).toBeDisplayed({ wait: 20_000 });
   }
 
   it("a cluster's page shows a warden the Talos access line [step inventory-1.3]", async () => {
@@ -780,7 +780,7 @@ describe("the read-only lists and items", () => {
       await loaded();
       expect(["the clusters", await overflows()]).toEqual(["the clusters", 0]);
       await $(`a[title="${cl.id}"]`).click();
-      await expect($("main").$("h3=Machines")).toBeDisplayed({ wait: 20_000 });
+      await expect($("main").$("h3*=Machines (")).toBeDisplayed({ wait: 20_000 });
       await loaded();
       expect(["the cluster", await overflows()]).toEqual(["the cluster", 0]);
       // The lists that are not read through an item below (built to the console layout blocks, ginsys/bronzeward#1259): the page header, the

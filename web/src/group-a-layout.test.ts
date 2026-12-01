@@ -9,7 +9,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { firstSentence } from "./layout.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { ClusterItem, Clusters, Machines } from "./machines.tsx";
+import { ClusterItem } from "./cluster-page.tsx";
+import { Clusters, Machines } from "./machines.tsx";
 import { OperationItem } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
 import { ABOUT_PAGE, CLUSTER_NOTE, CLUSTERS_NOTE, MACHINES_NOTE, OPERATION_NOTE } from "./words.ts";
@@ -79,49 +80,47 @@ afterEach(async () => {
 });
 
 describe("the cluster page", () => {
-  test("its top is the page header, one line and the disclosure, then three panels, and no loose paragraph above the first panel", async () => {
+  // docs/design/console-pages.md §2.2 (ginsys/bronzeward#1352): where you are, the title with its state, the path
+  // and the next step, then the machines, the open drafts and the cluster's facts, and the note last.
+  test("its top is the breadcrumb, the header, the path and the next step, then three panels, with the note under the last", async () => {
+    served["/releases"] = { items: [], next: undefined };
+    served[`/machines/${MCH}/position`] = { machine, ingestion: null, draft: null, plan: null, operation: null, rolloutHeldBy: null, hostnameHeldBy: null, step: "not-handed-over" };
     await shown(h(ClusterItem, { id: CL }));
-    expect(parts()).toEqual(["page-head", "lede", "about", "panel", "panel", "panel"]);
-    expect([...box.querySelectorAll("section.panel")].map((p) => p.getAttribute("aria-label"))).toEqual(["Details", "Machines", "Open drafts"]);
+    expect(parts()).toEqual(["p", "page-head", "ol", "section", "panel", "panel", "panel", "lede", "about"]);
+    expect([...box.querySelectorAll("section.panel")].map((p) => p.getAttribute("aria-label"))).toEqual(["Machines", "Open drafts", "About this cluster"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
-    expect(text(box.querySelector(".page-head h2"))).toBe("Cluster office");
+    expect(text(box.querySelector(".page-head h2"))).toBe("office");
+    // One filled button: the open draft is the step, ahead of the machine with no import.
+    expect(filled(box)).toEqual(["Open the draft"]);
   });
-  test("the header keeps the identifier line (Copy as a secondary button), and the page has no filled button", async () => {
+  test("About this cluster holds the endpoint and the contract, with the Talos access sentences for a warden after them", async () => {
     await shown(h(ClusterItem, { id: CL }));
-    const head = box.querySelector(".page-head .titles")!;
-    expect(text(head.querySelector("small"))).toContain(CL);
-    expect(head.querySelector("small button")!.className).toBe("outline");
-    expect(filled(box)).toEqual([]);
-  });
-  test("Details is a two-column grid of the endpoint, the contract and the cluster ID, with the Talos access sentences for an author after it", async () => {
-    await shown(h(ClusterItem, { id: CL }));
-    const details = panel("Details");
-    expect([...details.querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Kubernetes endpoint", "Contract", "Talos cluster ID"]);
-    expect([...details.querySelectorAll(":scope > dl > dd")].map(text)).toEqual([cluster.endpoint, cluster.contract, cluster.talosClusterId]);
-    const sign = details.querySelector('[data-testid="talos-access"]')!;
+    const about = panel("About this cluster");
+    expect([...about.querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Kubernetes endpoint", "Talos contract"]);
+    expect(text(about.querySelector(":scope > dl > dd"))).toBe(cluster.endpoint);
+    expect(text(about)).not.toContain(cluster.talosClusterId);
+    const sign = about.querySelector('[data-testid="talos-access"]')!;
     expect(sign).not.toBeNull();
-    before(details.querySelector("dl")!, sign);
+    before(about.querySelector("dl")!, sign);
     expect(text(sign)).not.toContain("Talos access:");
   });
-  test("a viewer has no Talos access sentences, and the Details grid is the same", async () => {
+  test("a viewer has no Talos access sentences, and the two facts are the same", async () => {
     await shown(h(ClusterItem, { id: CL }), ["viewer"]);
     expect(box.querySelector('[data-testid="talos-access"]')).toBeNull();
-    expect(panel("Details").querySelectorAll("dt")).toHaveLength(3);
+    expect(panel("About this cluster").querySelectorAll("dt")).toHaveLength(2);
   });
-  test("Machines in this cluster is a link in the Machines panel's band, with the same path and title; the table keeps its words", async () => {
+  test("Add machine is in the Machines band, and the two tables are in their panels", async () => {
+    served["/releases"] = { items: [], next: undefined };
+    served[`/machines/${MCH}/position`] = { machine, ingestion: null, draft: null, plan: null, operation: null, rolloutHeldBy: null, hostnameHeldBy: null, step: "not-handed-over" };
     await shown(h(ClusterItem, { id: CL }));
-    const band = panel("Machines").querySelector(":scope > .panel-head")!;
-    const link = [...band.querySelectorAll(".actions a")].find((a) => text(a) === "Machines in this cluster")!;
-    expect(link.getAttribute("href")).toBe(`/machines?cluster=${CL}`);
-    expect(link.getAttribute("title")).toBe(CL);
-    expect([...box.querySelectorAll("a")].filter((a) => text(a) === "Machines in this cluster")).toHaveLength(1);
-    expect(text(panel("Machines"))).toContain("1 machine:");
+    expect(text(panel("Machines").querySelector(":scope > .panel-head .actions"))).toContain("Add machine");
     expect(panel("Machines").querySelector('[aria-label="Machines of this cluster"] table')).not.toBeNull();
     expect(panel("Open drafts").querySelector('[aria-label="Open drafts of this cluster"] table')).not.toBeNull();
   });
   test("the panels hold the pending and empty states too", async () => {
     served["/machines"] = { items: [], next: undefined };
     served["/drafts"] = { items: [], next: undefined };
+    served["/releases"] = { items: [], next: undefined };
     await shown(h(ClusterItem, { id: CL }));
     expect(text(panel("Machines"))).toContain("No machines recorded in this cluster.");
     expect(text(panel("Open drafts"))).toContain("No open draft in this cluster.");

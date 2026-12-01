@@ -213,7 +213,9 @@ export function CreatedDraft({ data }: { data: unknown }) {
   return <>Draft <Ref to={`/drafts/${id}`} id={id}>{draftName(d)}</Ref>{draftText(d) === undefined && ` (${short(id)})`} created (<ClusterRef id={d.cluster} />).</>;
 }
 
-export function CreateDraft() {
+export function CreateDraft({ query = "" }: { query?: string }) {
+  // The cluster a cluster page's [Create draft] names, chosen once the clusters are read.
+  const asked = new URLSearchParams(query).get("cluster") ?? "";
   const [w, send] = useSend();
   const writes = useWrites();
   const [clusters] = useList<Cluster>("/clusters", "", true);
@@ -228,7 +230,7 @@ export function CreateDraft() {
         <Form label="Create draft" onSubmit={submit} w={w} done={(data) => <CreatedDraft data={data} />}>
           <p>
             <label>Cluster:{" "}
-              <select name="cluster" required defaultValue="" key={options.length}>
+              <select name="cluster" required defaultValue={options.some((c) => c.id === asked) ? asked : ""} key={options.length}>
                 <option value="" disabled>{clusters.kind === "ok" ? "choose" : "clusters not read"}</option>
                 {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>

@@ -222,11 +222,12 @@ export const IdentifierText = ({ id }: { id: string }) => <span title={id}>{shor
 
 // A resource's own path, opened in the page or, with the browser's own handling, in a new tab.
 // `button` draws the link as Oat's button (a.button), filled or, with "outline", the secondary one: the markup, the route and the
-// keyboard are the link's own.
-export function Ref({ to, id, children, button, label }: { to: string; id: string; children?: ReactNode; button?: "filled" | "outline"; label?: string }) {
+// keyboard are the link's own. `plain` leaves the identifier off the link, for a page that shows none
+// (docs/design/console-pages.md §6): the caller then gives the text.
+export function Ref({ to, id, children, button, label, plain = false }: { to: string; id: string; children?: ReactNode; button?: "filled" | "outline"; label?: string; plain?: boolean }) {
   const { go } = useReads();
   const className = button === undefined ? undefined : button === "outline" ? "button outline" : "button";
-  return <a href={to} title={id} {...(className === undefined ? {} : { className })} {...(label === undefined ? {} : { "aria-label": label })} onClick={(e) => follow(e, go, to)}>{children ?? short(id)}</a>;
+  return <a href={to} {...(plain ? {} : { title: id })} {...(className === undefined ? {} : { className })} {...(label === undefined ? {} : { "aria-label": label })} onClick={(e) => follow(e, go, to)}>{children ?? short(id)}</a>;
 }
 
 // The view each identifier prefix links to; any other identifier is shown shortened.

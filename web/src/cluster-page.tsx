@@ -1,0 +1,213 @@
+// One cluster's page (docs/design/console-pages.md §5.2, ginsys/bronzeward#1352), in look C: the path
+// strip of a cluster's first time, one next step, the counts as filters over the machines, the open
+// drafts and the cluster's facts. It shows no identifier. What each part says is cluster-state.ts's;
+// this file reads and draws.
+
+import { useEffect, useId, useRef, useState } from "react";
+import type { components } from "./api/v1";
+import { badgeOf, chips, clusterBar, draftTitle, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
+import { RecordMachineAction } from "./forms.tsx";
+import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
+import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { type Cluster, type Machine, machineAddress, machineText, openDrafts, Restarted, sharedAddresses } from "./machines.tsx";
+import type { Position } from "./nextstep.tsx";
+import { ruleListPath } from "./rule-paths.ts";
+import { safeWord } from "./safe.ts";
+import { Action, useGate } from "./shell.tsx";
+import { Status } from "./states.tsx";
+import { TalosAccessSign } from "./talosaccess.tsx";
+import { CLUSTER_NOTE, roleWords, RULES_LINK } from "./words.ts";
+
+type Draft = components["schemas"]["DraftBody"];
+type Release = components["schemas"]["ReleaseBody"];
+
+export const CONTRACT_MEANS = "The Talos version family this cluster's configuration is written for.";
+export const DRAFT_MEANS = "A draft collects changes to one cluster. Nothing reaches a machine from a draft.";
+
+// A state is always an icon, a word and a colour together (§2.3).
+const ICONS: Record<Tone, string> = { green: "✓", amber: "●", blue: "↻", red: "!", grey: "–" };
+export const StateBadge = ({ of }: { of: { word: string; tone: Tone } }) => (
+  <span className="state" data-tone={of.tone}><span aria-hidden="true">{ICONS[of.tone]} </span>{of.word}</span>
+);
+
+function Gated({ action }: { action: BarAction }) {
+  const reason = useGate(action.needs);
+  const id = useId();
+  if (reason === undefined) return <Open action={action} />;
+  return (
+    <span>
+      <button type="button" {...(!action.filled && { className: "outline" })} disabled aria-describedby={id}>{action.label}</button>
+      <span id={id}> {reason}</span>
+    </span>
+  );
+}
+const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} id={action.to} plain button={action.filled ? "filled" : "outline"}>{action.label}</Ref>;
+
+// The one next step: a sentence and at most one button (§2.2 item 3).
+export function NextBar({ bar, testid }: { bar: Bar; testid?: string }) {
+  return (
+    <section className="next" aria-label="Next step" data-testid="next-step-bar" data-done={bar.label === "Up to date"}>
+      <div>
+        <h3>{bar.label}</h3>
+        <p data-testid={testid}>{bar.text}</p>
+      </div>
+      {bar.action !== undefined && (bar.action.needs.length > 0 ? <Gated action={bar.action} /> : <Open action={bar.action} />)}
+    </section>
+  );
+}
+
+export function PathStrip({ stage }: { stage: number | undefined }) {
+  return (
+    <ol className="path" aria-label="From connected to up to date" data-testid="path">
+      {STEPS.map((name, i) => {
+        const done = stage !== undefined && i + 1 < stage;
+        return <li key={name} {...(stage === i + 1 && { "aria-current": "step" as const })} data-done={done}>{done ? "✓" : `${i + 1}.`} {name}</li>;
+      })}
+    </ol>
+  );
+}
+
+// Every machine's position, one read each (§4 "Reads"): undefined until each has answered, then one
+// entry per machine, itself undefined where its read gave no position.
+export function usePositions(ids: readonly string[] | undefined): readonly Seen[] | undefined {
+  const { client, settle, undropped, again, view } = useReads();
+  const wanted = ids?.join(" ");
+  const [read, setRead] = useState<{ of: string; by: Readonly<Record<string, Load<Position>>> }>({ of: "", by: {} });
+  // The machines whose position is shown: a read again that finds no answer keeps it, as every other read does.
+  const answered = useRef(new Set<string>());
+  useEffect(() => {
+    if (wanted === undefined) return;
+    const ok = undropped();
+    let live = true;
+    for (const id of wanted.split(" ").filter((x) => x !== "")) {
+      void client.read<Position>(`/machines/${encodeURIComponent(id)}/position`).then((res) => {
+        const put = (r: Load<Position>) => {
+          if (r.kind === "ok") answered.current.add(id);
+          else answered.current.delete(id);
+          setRead((was) => ({ of: wanted, by: { ...(was.of === wanted ? was.by : {}), [id]: r } }));
+        };
+        settle(res, put, () => live && ok(), () => answered.current.has(id));
+      });
+    }
+    return () => void (live = false);
+  }, [client, settle, undropped, wanted, view, again]);
+  if (ids === undefined) return undefined;
+  if (ids.length === 0) return [];
+  if (read.of !== wanted || ids.some((id) => read.by[id] === undefined)) return undefined;
+  return ids.map((id) => {
+    const r = read.by[id]!;
+    return r.kind === "ok" ? { position: r.data, recovery: r.recoveryMode === true } : undefined;
+  });
+}
+
+export function MachineTable({ facts }: { facts: Facts }) {
+  const [filter, setFilter] = useState<string>();
+  const counted = chips(facts);
+  const shown = counted.some((c) => c.key === filter) ? filter : undefined;
+  const shared = sharedAddresses(facts.machines);
+  const rows = facts.machines.map((m, i) => ({ m, seen: facts.positions[i] })).filter((r) => shown === undefined || badgeOf(r.seen).key === shown);
+  const chip = (key: string | undefined, text: string, icon?: Tone) => (
+    <button key={key ?? "all"} type="button" className="outline chip" aria-pressed={shown === key} onClick={() => setFilter(key)}>
+      {icon !== undefined && <span aria-hidden="true">{ICONS[icon]} </span>}{text}
+    </button>
+  );
+  return (
+    <>
+      <div className="chips" role="group" aria-label="Machines by state">
+        {chip(undefined, `All ${facts.machines.length}`)}
+        {counted.map((c) => chip(c.key, c.text, c.tone))}
+      </div>
+      <Scroll label="Machines of this cluster">
+        <Head cols={["Machine", "Role", "Address", "State", "Release applied", "Next step"]} />
+        <tbody>
+          {rows.map(({ m, seen }) => {
+            const step = rowStep(seen);
+            const applied = (seen?.position.machine ?? m).applied;
+            return (
+              <tr key={m.id}>
+                <th scope="row"><Ref to={`/machines/${m.id}`} id={m.id} plain>{machineText(m, shared)}</Ref></th>
+                <td>{m.role == null ? "not recorded" : safeWord(roleWords(m.role))}</td>
+                <td>{machineAddress(m.talosEndpoint) ?? "not shown"}</td>
+                <td><StateBadge of={badgeOf(seen)} /></td>
+                <td>{applied === null ? "none" : <Ref to={`/releases/${applied.release}`} id={applied.release} plain>{releaseName(applied.release, facts)}</Ref>}</td>
+                <td>{step.to === undefined ? step.text : <Ref to={step.to} id={m.id} plain>{step.text}</Ref>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Scroll>
+    </>
+  );
+}
+
+// What a draft holds, by kind.
+export function holds(d: Draft): string {
+  const imports = d.entries.filter((e) => (e as { kind?: unknown }).kind === "import-base").length;
+  const other = d.entries.length - imports;
+  const parts = [
+    ...(imports > 0 ? [`${imports} imported ${imports === 1 ? "configuration" : "configurations"}`] : []),
+    ...(other > 0 ? [`${other} ${imports > 0 ? "other " : ""}${other === 1 ? "change" : "changes"}`] : []),
+  ];
+  return parts.length === 0 ? "nothing yet" : parts.join(", ");
+}
+
+export function OpenDraftsView({ drafts }: { drafts: readonly Draft[] }) {
+  if (drafts.length === 0) return <Status>No open draft in this cluster.</Status>;
+  return (
+    <Scroll label="Open drafts of this cluster">
+      <Head cols={["Draft", "Holds"]} />
+      <tbody>
+        {drafts.map((d) => (
+          <tr key={d.id}><th scope="row"><Ref to={`/drafts/${encodeURIComponent(d.id)}`} id={d.id} plain>{draftTitle(d)}</Ref></th><td>{holds(d)}</td></tr>
+        ))}
+      </tbody>
+    </Scroll>
+  );
+}
+
+export function ClusterItem({ id }: { id: string }) {
+  const { go } = useReads();
+  const c = useItem<Cluster>(`/clusters/${encodeURIComponent(id)}`);
+  const pending = usePending(c, "the cluster");
+  const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
+  const [drafts] = useList<Draft>("/drafts", "", true);
+  const [releases] = useList<Release>("/releases", "", true);
+  const machinesPending = usePending(machines, "machines");
+  const draftsPending = usePending(drafts, "drafts");
+  const releasesPending = usePending(releases, "releases");
+  const positions = usePositions(machines.kind === "ok" ? machines.data.items.map((m) => m.id) : undefined);
+  if (c.kind !== "ok") return <><h2>Cluster</h2>{pending}</>;
+  const d = c.data;
+  const facts: Facts | undefined = machines.kind === "ok" && drafts.kind === "ok" && releases.kind === "ok" && positions !== undefined && positions.length === machines.data.items.length
+    ? { cluster: d.id, machines: machines.data.items, positions, drafts: drafts.data.items, releases: releases.data.items }
+    : undefined;
+  const state = facts && titleBadge(facts);
+  const bar = facts && clusterBar(facts);
+  return (
+    <>
+      <p className="crumbs"><Ref to="/clusters" id="/clusters" plain>Clusters</Ref></p>
+      <PageHead heading={d.name} actions={<Ref to={ruleListPath(d.id)} id={d.id} plain button="outline">{RULES_LINK}</Ref>}>
+        {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
+      </PageHead>
+      {facts !== undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
+      {bar !== undefined && <NextBar bar={bar} />}
+      <Panel title={machines.kind === "ok" ? `Machines (${machines.data.items.length})` : "Machines"} label="Machines" actions={<RecordMachineAction cluster={d.id} variant="secondary" />}>
+        {machines.kind === "ok" && <Restarted list={machines.data} />}
+        {machinesPending ?? draftsPending ?? releasesPending ?? (facts === undefined ? <Status>Loading each machine's state</Status>
+          : facts.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status> : <MachineTable facts={facts} />)}
+      </Panel>
+      <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
+        <p>{DRAFT_MEANS}</p>
+        {drafts.kind === "ok" ? <><Restarted list={drafts.data} /><OpenDraftsView drafts={openDrafts(drafts.data.items, d.id)} /></> : draftsPending}
+      </Panel>
+      <Panel title="About this cluster">
+        <dl>
+          <dt>Kubernetes endpoint</dt><dd>{d.endpoint}</dd>
+          <dt>Talos contract</dt><dd>{d.contract} <small>{CONTRACT_MEANS}</small></dd>
+        </dl>
+        <TalosAccessSign cluster={d.id} />
+      </Panel>
+      <Note line={firstSentence(CLUSTER_NOTE)} parts={[CLUSTER_NOTE]} />
+    </>
+  );
+}

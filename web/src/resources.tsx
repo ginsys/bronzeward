@@ -23,7 +23,8 @@ import { IngestionItem, StartImport } from "./imports.tsx";
 import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
 import { MachineItem } from "./machine.tsx";
-import { ClusterItem, Clusters, Filter, Machines } from "./machines.tsx";
+import { ClusterItem } from "./cluster-page.tsx";
+import { Clusters, Filter, Machines } from "./machines.tsx";
 import { OperationTimeline } from "./operation.tsx";
 import { RecoveryConsole } from "./recovery.tsx";
 import { ReviewItem, reviewIds, reviewPath } from "./review.tsx";
@@ -759,7 +760,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   // Not an identifier either: every cluster's starts with cl_.
   if (id === "onboard" && kind === "clusters") return <OnboardCluster />;
   if (id === "new" && kind === "machines") return <RecordMachine query={query} />;
-  if (id === "new" && kind === "drafts") return <CreateDraft />;
+  if (id === "new" && kind === "drafts") return <CreateDraft query={query} />;
   if (id === "new" && kind === "ingestions") return <StartImport query={query} />;
   if (id === "new" && kind === "publications") return <PublishDraft query={query} />;
   if (id === "new" && kind === "plans") return <PlanNew query={query} />;

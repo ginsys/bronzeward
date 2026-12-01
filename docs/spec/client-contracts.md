@@ -2530,7 +2530,9 @@ the client's rule wins wherever the two meet.
    ([ginsys/bronzeward#1255](https://github.com/ginsys/bronzeward/issues/1255), the [console layout design](../design/console-layout.md)):
    one visible line under its title, made only of the first sentence of the page's note and, on an open draft, the last
    sentence of its open part, and the whole note, the same parts under the same rules, behind a native "What is this page?"
-   disclosure placed after the title, the state lines and the page's primary action. The cluster page, the Clusters list, the Machines
+   disclosure placed after the title, the state lines and the page's primary action. The cluster page places its line and
+   disclosure under its last panel instead: its next step and the one-line summaries above carry what a person needs first
+   ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)). The cluster page, the Clusters list, the Machines
    list and the operation page draw theirs the same way
    ([ginsys/bronzeward#1257](https://github.com/ginsys/bronzeward/issues/1257)): the line is the first sentence of the page's note,
    and a note of one sentence (the operation page's) is its own line, so it is drawn as the plain page note with no disclosure. The

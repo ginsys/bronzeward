@@ -7,13 +7,15 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useReducer, 
 import type { components } from "./api/v1";
 import { ChangeEndpoint, RenameMachine } from "./forms.tsx";
 import { Detail, type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, Ref, type Reads, ReadsProvider, RESTARTED, RuleWord, Scroll, settling, short, useHeld, useItem, useList, usePending, useReads } from "./list.tsx";
-import { type Machine, machineHeading, machineName, node, release } from "./machines.tsx";
+import { type Machine, machineHeading, machineName, machineText, node, release } from "./machines.tsx";
 import { ClusterRef, Named, useReleaseNames } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { CHANGED_ON_THE_MACHINE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
-import { NextStep, PlanPreparedBy, type Position } from "./nextstep.tsx";
+import { NextBar, StateBadge } from "./cluster-page.tsx";
+import { badgeOf, machineBar } from "./cluster-state.ts";
+import { PlanPreparedBy, type Position } from "./nextstep.tsx";
 import { driftPath } from "./plan.tsx";
 import { principalId } from "./principals.ts";
 import { Who } from "./principals.tsx";
@@ -452,6 +454,8 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
   const name = useReleaseNames(d?.desired, d?.applied?.release, d?.observed?.release);
   if (d === undefined) return <><h2>Machine {short(id)}</h2>{pm}</>;
   const list = read === undefined ? [] : byBasis(read.items);
+  const seen = position === undefined ? undefined : { position, recovery: recovery === true };
+  const bar = machineBar(seen, machineText(d));
   return (
     <>
       <PageHead heading={machineHeading(d)} actions={(
@@ -461,16 +465,19 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
           <Ref to={`/ingestions?machine=${d.id}`} id={d.id} button="outline">Imports of this machine</Ref>
           <Ref to={`/ingestions/new?machine=${d.id}`} id={d.id} button="outline">Import this machine</Ref>
         </>
-      )}><Detail id={d.id} secondary /></PageHead>
+      )}>
+        {seen !== undefined && <p data-testid="machine-state"><StateBadge of={badgeOf(seen)} /></p>}
+        <Detail id={d.id} secondary />
+      </PageHead>
       <Note line={firstSentence(MACHINE_NOTE)} parts={[MACHINE_NOTE]}> <Ref to="/drafts/new" id="drafts">{CREATE_A_DRAFT}</Ref>.</Note>
       {m.kind !== "ok" && pm}
       {obs.kind !== "ok" && po}
+      {bar !== undefined && <NextBar bar={bar} testid="next-step" />}
       {/* Each panel's name differs from its table region's or its list's, so a screen reader never meets two regions of one name. */}
       <Panel title="Status" label="Machine status">
         <p><ClusterRef id={d.cluster} />, {d.talosEndpoint}, {node(d)}, {safeWord(d.platform)}{d.role !== null && d.role !== undefined && <>, {safeWord(roleWords(d.role))}</>}.</p>
         <ul aria-label="Status" data-testid="sentences">{sentences(d, list, name).map((s) => <li key={s}>{s}</li>)}</ul>
         <p data-testid="drift-link"><Ref to={driftPath(d.id)} id={d.id}>{driftLinkText(d)}</Ref></p>
-        <NextStep position={position} recovery={recovery} />
         <HostWaits position={position} />
         <PlanPreparedBy position={position} />
       </Panel>

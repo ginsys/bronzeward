@@ -20,7 +20,8 @@ import { ReviewItem } from "./review.tsx";
 import { Page, type Role, ShellContext } from "./shell.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
-import { ClusterItem, Clusters, Machines } from "./machines.tsx";
+import { ClusterItem } from "./cluster-page.tsx";
+import { Clusters, Machines } from "./machines.tsx";
 import { OnboardCluster } from "./onboard.tsx";
 import { EnterRecovery, RecoveryConsole } from "./recovery.tsx";
 import { RecoveryOperation } from "./recovery-operation.tsx";
@@ -536,7 +537,12 @@ describe("the notes of the other pages", () => {
     await shown(h(ClusterItem, { id: "cl_a" }));
     expect(notes()).toHaveLength(0);
     held = false;
-    await pageNote(h(ClusterItem, { id: "cl_a", key: "read" }), CLUSTER_NOTE);
+    // The cluster page's note is under its last panel (docs/design/console-pages.md §2.2 item 5).
+    await shown(h(ClusterItem, { id: "cl_a", key: "read" }));
+    expect(note().textContent).toBe(CLUSTER_NOTE);
+    const last = note().closest("details")!;
+    expect(last.nextElementSibling).toBeNull();
+    expect(last.parentElement!.querySelector("section.panel")!.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     served["/dependencies/dep_a"] = { id: "dep_a", provider: "github", object: "owner/repo", version: 1, created: "2026-11-21", class: "release", reason: null, firstRetainedAt: null, unknownSince: null, observedFrom: "2026-11-21T14:02:00Z", recordedAt: "2026-11-21T14:02:00Z", stale: false };
     await pageNote(h(DependencyItem, { id: "dep_a" }), DEPENDENCY_NOTE);
     served["/import-base-revisions/ibr_a"] = { id: "ibr_a", machine: MCH, author: "p0", createdAt: "2026-11-21T14:02:00Z", documentBytes: 10, references: 0, embedded: 0 };

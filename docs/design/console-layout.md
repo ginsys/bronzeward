@@ -175,6 +175,11 @@ When an entry is opened, its editor is a panel directly under Entries, so a pers
 
 ### 3.2 The cluster page
 
+**Replaced** by the console page design's cluster page
+([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352),
+[operator experience §6](../spec/operator-experience.md#6-web-interface)): the path strip, one next step, one badge per
+machine, no identifier, and "What is this page?" under the last panel. The text below is the layout as it was first built.
+
 ![The cluster page at 1280 px, a static proposal](console-layout/cluster-1280.png)
 
 *Static proposal at 1280 px.*

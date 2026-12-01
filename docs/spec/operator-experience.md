@@ -251,6 +251,17 @@ configuration is unchanged (above), and `no-step` claims nothing. A line is show
 is the latest one the page holds; a failed read of it removes the line rather than keeping guidance the page can no
 longer vouch for.
 
+The machine page draws that line as its next-step bar, in the cluster page's words
+([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)), with the machine's state badge beside the
+title. Four states differ from the table, and the bar names no identifier. A waiting plan names the machine and, for a
+proposed plan, says that nothing has been sent to it. A `draft-to-publish` machine with no `Applied` says what adopting
+records and offers "Review and adopt", a link to the draft. Two states come from the machine's own fields and not from
+`step`: "Adopted", for a machine pending convergence whose `Applied` is the adoption of its `Desired` release, with the
+sentence `formOnly` selects; and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
+`Applied`, is not pending, has no open drift and is not frozen or in recovery: "The selected release is applied and no
+change made on the machine is open." That sentence says nothing about what the node runs now. The rendered review keeps
+the table's lines.
+
 The rendered review of a machine for a release (journeys §5.5) reads the same answer in place of the plain machine read,
 and draws the same line when this release is the machine's Desired release and the `step` is `awaiting-approval`,
 `awaiting-dispatch`, `operation-in-flight` or `operation-unresolved`. It offers no plan button then and words nothing about
@@ -1973,18 +1984,23 @@ with context, identity, roles, epoch and a recovery-mode banner; a left navigati
 **Machines**, **Clusters**, **Drafts and releases**, **Plans**, **Operations**, **Fragments and profiles**, **Audit** and, for an
 `admin` or during recovery mode, **Recovery**. The machine page is the hub; a change
 moves through separate pages for draft, release, plan and approval, each with its own button and
-role. **Clusters** lists the clusters, and a cluster's page shows its machines with a count for
-each state badge of [W2](operator-experience-wireframes.md#w2-machines) (a machine can carry
-several, so the counts can add up to more than the machines) and its open drafts. The browser
-picks the open drafts from the drafts it reads, because `GET /drafts` has no cluster filter
-(the list-filter paragraph of [persistence and API §9.2](persistence-api.md#92-resources-and-routes)),
-so the page reads every page of that list.
+role. **Clusters** lists the clusters, and a cluster's page shows where the cluster stands, the
+next step, its machines and its open drafts. The browser picks the open drafts and the cluster's
+releases from the lists it reads, because neither `GET /drafts` nor `GET /releases` has a cluster
+filter (the list-filter paragraph of [persistence and API §9.2](persistence-api.md#92-resources-and-routes)),
+so the page reads every page of both. It reads one position per machine
+([persistence and API §9.3](persistence-api.md#93-examples)): for ten machines it sends 15 requests to a
+`warden` and 14 to anyone else, while there are at most 50 drafts and 50 releases.
 
-**The cluster page** is that content and no more (decided with [#951](https://github.com/ginsys/bronzeward/issues/951),
-[§12](#12-alternatives-and-recommendations) C7; the web client has shown it since
-[#859](https://github.com/ginsys/bronzeward/issues/859)): the cluster's name, Kubernetes
-endpoint, contract and Talos cluster ID, its machines with the counts above, its open drafts, and,
-to a `warden` only, the Talos access sign
+**The cluster page** is what the console page design gives it
+([#1352](https://github.com/ginsys/bronzeward/issues/1352), which replaces the content decided with
+[#951](https://github.com/ginsys/bronzeward/issues/951), [§12](#12-alternatives-and-recommendations) C7). It shows no
+identifier. In order: the cluster's name with one state badge, the worst of its machines'; while at most one release
+of the cluster uses a fragment, a strip of the six steps of its first time (Connect, Adopt, First fragment, Publish,
+Apply, Up to date); one next step, a sentence with at most one button; the machines, with one badge each, the counts
+as filters over them (so the counts add up to the machines), the release applied and each machine's own next step;
+the open drafts by name and what each holds; the Kubernetes endpoint and the contract; and, to a `warden` only, the
+Talos access sign
 ([#856](https://github.com/ginsys/bronzeward/issues/856), from `GET /clusters/{id}/talos-access`).
 The sign says in words whether Bronzeward holds the cluster's Talos CA key: held, with when it was
 supplied and which version ("Talos access key held: supplied 21 Nov 2026, 05:40 (version 2)", and
@@ -1993,11 +2009,13 @@ in the secret store, each with the **Connect a cluster** page named and linked a
 or that the page cannot tell, when the secret store gave no usable answer, which never reads as "not
 supplied". It never says the key works: a later CA replacement can make a held key stale. A person
 who does not hold `warden` sees no sign and the page sends no request for it. It shows no plans,
-because `GET /plans` has no cluster filter (G20). A cluster's releases stay
-off it: the release list is filtered in the browser (G9 of the
-[client contracts](client-contracts.md#4-api-gap-audit)) and nothing yet needs them there.
+because `GET /plans` has no cluster filter (G20). It lists no releases: they are read, filtered in the browser (G9 of
+the [client contracts](client-contracts.md#4-api-gap-audit)), for the strip, the next step and the names of the releases
+applied. The next step's button is a link: the page writes nothing. "Review and adopt" opens the draft page, whose
+button does the adoption ([client contracts A11](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
+While a machine's position is not read, the page names no step for the cluster.
 The page also links **Standing approval rules** ([§5.10](#510-standing-approval-rules),
-`web/src/machines.tsx:293`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads
+`web/src/cluster-page.tsx`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads
 nothing.
 
 **Connect a cluster** is `cluster onboard` ([§5.2](#52-inventory)) as a page, reached from the
@@ -2065,7 +2083,7 @@ where there is one.
 | --- | --- | --- |
 | Sign-in and context | [W1](operator-experience-wireframes.md#w1-sign-in-and-context) | (#253) |
 | Machines | [W2](operator-experience-wireframes.md#w2-machines) | `GET /machines`, `GET /clusters` |
-| Clusters and a cluster's page | none (see the note under W2) | `GET /clusters[/{id}]`, `GET /machines?cluster=`, `GET /drafts` |
+| Clusters and a cluster's page | none (see the note under W2) | `GET /clusters[/{id}]`, `GET /machines?cluster=`, `GET /drafts`, `GET /releases`, `GET /machines/{id}/position`, `GET /clusters/{id}/talos-access` (`warden`) |
 | Connect a cluster | none (a form and a list of steps) | `POST /discoveries`, `GET /clusters`, `POST /clusters`, `POST /clusters/{id}/first-keys`, `POST /machines`, `POST /drafts`, `POST /ingestions`, `GET /assignments`, `PUT /drafts/{id}/assignments/{machine}` |
 | Machine detail | [W3](operator-experience-wireframes.md#w3-machine-detail) | `GET /machines/{id}`, `/observations`, `/timeline`, `/position` (G18) |
 | Draft editor | [W4](operator-experience-wireframes.md#w4-draft-editor) | `GET /drafts/{id}`, draft `PUT`/`DELETE`, discard |
@@ -2380,7 +2398,7 @@ general secret browser (milestone exclusion).
 | C4 | Protected review in the CLI | terminal pager in process; temporary file in `$EDITOR`; web-only review | Terminal pager in process; non-terminal output refused with no override; no JSON, YAML, save or export form; marks by prompt or stdin, never a client-read file. An editor leaves swap and backup files the client cannot control ([compilation §3.6](compilation.md#36-operator-review)); web-only would make the CLI unable to finish an import. It limits client-controlled persistence only and does not prevent terminal or host capture ([§9](#9-secret-handling-in-the-clients)) | accepted as [client contracts §11.3](client-contracts.md#113-cli-review) qualifies it; no standard-output export form in any case |
 | C5 | Concurrency and retries | last-seen ETag; re-read then write; journal of requests | Last-seen ETag per draft, stop on 412; repeat an ambiguous write with its key only on request, for the exact request held in memory, the same principal and the same epoch ([§8](#8-states-every-view-must-handle)), an epoch the write's own transaction checks against the one the client last saw (G13, closed by #293); no body journal: re-reading before writing is a silent overwrite, and a journal would store documents and marks | accepted, within the limits of §8; any persistence across restarts is #253's |
 | C6 | Names of plans, releases and operations | a stored name set at creation (API revision, a field on three bodies); a title derived from fields the body already carries; the identifier only | A derived title: it needs no API change and no new place for an operator to type a name, and an operation has no author who could name it. The cost is up to four extra reads for an operation, which both clients bound to one read per object (client contracts A8). A stored name stays open for a plan or a release if the derived title proves too weak | accepted for the specification; the implementation issues carry it; usability unmeasured |
-| C7 | The cluster page | the page that exists (cluster fields, its machines with counts, its open drafts); add plans and releases; add Talos credential state | The page that exists, and no more: the plan list has no cluster filter (G20), releases are filtered in the browser (G9 of the client contracts), and credential state is [#856](https://github.com/ginsys/bronzeward/issues/856)'s. A page that read every machine's plans to show a count would cost one read per machine on every visit. Added ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): a link to the cluster's standing approval rules, with no read; not taken, a list of its active rules on the page ([§5.10](#510-standing-approval-rules)) | accepted; usability unmeasured; the rules link built |
+| C7 | The cluster page | the page that exists (cluster fields, its machines with counts, its open drafts); add plans and releases; add Talos credential state | The page that exists, and no more: the plan list has no cluster filter (G20), releases are filtered in the browser (G9 of the client contracts), and credential state is [#856](https://github.com/ginsys/bronzeward/issues/856)'s. A page that read every machine's plans to show a count would cost one read per machine on every visit. Added ([#1318](https://github.com/ginsys/bronzeward/issues/1318)): a link to the cluster's standing approval rules, with no read; not taken, a list of its active rules on the page ([§5.10](#510-standing-approval-rules)). Changed ([#1352](https://github.com/ginsys/bronzeward/issues/1352)): the page takes the console page design's content ([§6](#6-web-interface)), which reads the releases and one position per machine, since the owner could not tell what to do after an import | accepted; usability unmeasured; the rules link built |
 | C8 | The fragment revision view | none (reads only through the draft editor and the composition views); a read-only page with display rules; a page for authors only | A read-only page with display rules that the web view alone applies (§9 item 9): text node in a `pre`, a notice that the server cannot promise the text holds no unmarked value, no copy or download, memory only. The access rule stays every role, the limit recorded (§9 item 9); an authors-only read would break the release source rows, the draft editor and the composition views for the other roles | accepted; the access rule is the owner's, 2026-11-20 ([ginsys/bronzeward#974](https://github.com/ginsys/bronzeward/issues/974)); the notice is built on the fragment revision view and on the profile pages ([ginsys/bronzeward#988](https://github.com/ginsys/bronzeward/issues/988)) |
 | C9 | A machine's name (G8) | an optional stored name in the API; labels kept by each client; a name composed from the cluster name, endpoint and node ID; the hostname read from the rendered configuration | A stored name: one fact that every operator and both clients share and that a restore keeps. Labels per client split it between devices; the composed name repeats what the tables already show beside the identifier and is no name an operator chose; the hostname has no value before a first publish and costs a read for each machine. The grammar (dot-separated labels of lowercase letters, digits and hyphen, widened from one label on 2026-11-21) keeps it a valid hostname, and a client still treats the received name as remote text (client contracts A9); it is unique within a cluster; a `warden` sets it at inventory and replaces it (client contracts A9, [persistence and API §3.5](persistence-api.md#35-a-machines-name), choice §17.43) | decided by the owner, Serge, typed 2026-11-20 11:33 CET: "A. Stored name in the API"; the name and the Talos hostname were independent, and filling the hostname from the name was left to ginsys/bronzeward#976, which compilation §6.1 has since decided: the name is the hostname where the configuration sets none |
 | C10 | How a change to a shared fragment reaches a cluster (ginsys/bronzeward#1095) | a cluster picking it up at its next publication with no draft of its own naming it; one publication covering several clusters; each cluster adopting the revision in a draft of its own | Each cluster adopts in a draft of its own (owner decision, 2026-11-25 13:44 CET): the change is read in that cluster's plan before anything is applied, and one apply stays one cluster. The other two apply a change nobody in a cluster read, or widen one confirmation across clusters ([persistence and API choice §17.28](persistence-api.md#17-choices-for-owner-review)) | decided |
