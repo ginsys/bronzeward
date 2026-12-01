@@ -2039,7 +2039,7 @@ type DiscoveryMember struct {
 	// Address The member's own address when addressUncertain is false and the member answered; a suggestion when addressUncertain is true; the first address listed when the member did not answer.
 	Address string `json:"address"`
 
-	// AddressUncertain True when the member lists more than one address and the walk could not tell its own from one that members share (a virtual IP). A client records the machine only at an address a person chose from addresses.
+	// AddressUncertain True when the walk could not tell the member's own address from one that members share (a virtual IP): it lists several addresses, or the one it lists is also listed by another member or is the endpoint of several control-plane members. A client records the machine only at an address a person chose from addresses.
 	AddressUncertain bool `json:"addressUncertain"`
 
 	// Addresses Every address the member lists, in the order listed, when addressUncertain is true; empty otherwise.
