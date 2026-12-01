@@ -853,10 +853,13 @@ func typedViolationsIn(t *testing.T, srcs map[string][]byte, path string) []stri
 // attempt whose stream was reset with REFUSED_STREAM, and the dial option that disables retry does
 // not stop that). The policy check bounds what the file may name; this bounds what it may send
 // with it (a dry run, a try-mode timeout and another mode are all fields or constants of the
-// allowed request type). It also holds the lending of the client: exactly one call of lender, in
-// the function that sends, which has run before the send on every path to it (readThenSend), in a
-// function with nothing that could run it twice (a loop, a label, a goto or a function literal), so
-// one send reads the identity once, first.
+// allowed request type). It also holds the lending of the client: the file's text has exactly one
+// call of lender, assigned by a statement of the sending function's body that ends before the send
+// (readThenSend), and that function holds no loop, label, goto or function literal. This is a check
+// of the text's shape and does not follow execution: a function that calls itself, for one, is not
+// seen, so the number of identity reads per send is not held here. That no send goes unchecked is
+// held by the behaviour tests of the applier and the dispatch sender, which send to refused,
+// unreadable and moved nodes.
 func applierShapeViolations(t *testing.T, name string, src []byte) []string {
 	t.Helper()
 	fset := token.NewFileSet()
