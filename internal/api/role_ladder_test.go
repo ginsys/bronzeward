@@ -47,6 +47,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"GET /dependencies", "GET /dependencies/{id}", "GET /dependencies/{id}/alerts", "GET /dependencies/{id}/releases",
 		"GET /dependency-alerts", "GET /drafts", "GET /drafts/{id}", "GET /drafts/{id}/impact", "GET /fragment-revisions/{id}",
 		"GET /fragments", "GET /fragments/{id}", "GET /fragments/{id}/adoptions", "GET /fragments/{id}/revisions",
+		"GET /grants", "GET /grants/{id}",
 		"GET /ingestions", "GET /ingestions/{id}", "GET /machines", "GET /machines/{id}", "GET /machines/{id}/observations",
 		"GET /machines/{id}/position", "GET /machines/{id}/timeline", "GET /operations", "GET /operations/{id}",
 		"GET /operations/{id}/events", "GET /plans", "GET /plans/{id}", "GET /principals", "GET /profile-revisions/{id}",
@@ -78,7 +79,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"POST /recovery/entries", "POST /recovery/exits", "POST /recovery/scopes/{machine}/marks",
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
 		"POST /operations/{id}/attempts/{attempt}/accountings", "POST /operations/{id}/takeovers",
-		"POST /operations/{id}/resolutions", "POST /identity-revocations")
+		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations")
 	return m
 }
 
@@ -140,14 +141,14 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 	return true, nil
 }
 
-// Test 1: all 93 operations, each human role and each service role with and without each
+// Test 1: all 97 operations, each human role and each service role with and without each
 // permission. A mutating request carries no Idempotency-Key, so an admitted one is refused after
 // the role check and writes nothing.
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 93 {
-		t.Fatalf("%d operations listed; §10.3.4 has 93", len(floors))
+	if len(floors) != 97 {
+		t.Fatalf("%d operations listed; §10.3.4 has 97", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {

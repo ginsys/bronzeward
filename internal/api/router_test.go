@@ -31,6 +31,7 @@ var specRoutes = []string{
 	"GET /drafts any", "GET /drafts/{id} any", "GET /ingestions any", "GET /ingestions/{id} any", "GET /releases any", "GET /releases/{id} any",
 	"GET /releases/{id}/machines/{m}/review any",
 	"GET /plans any", "GET /plans/{id} any", "GET /approvals/{id} any", "GET /approval-rules any", "GET /approval-rules/{id} any",
+	"GET /grants any", "GET /grants/{id} any",
 	"GET /operations any", "GET /operations/{id} any",
 	"GET /operations/{id}/events any", "GET /acts any", "GET /recovery any",
 	"GET /dependencies any", "GET /dependencies/{id} any", "GET /dependencies/{id}/releases any",
@@ -70,6 +71,7 @@ var specRoutes = []string{
 	"POST /operations/{id}/takeovers admin human", "POST /operations/{id}/resolutions admin human",
 	"POST /identity-revocations admin human",
 	"POST /identity/token-renewals viewer,author,publisher service",
+	"POST /grants admin human", "POST /grants/{id}/revocations admin human",
 }
 
 // The role lists of a route by its floor (§10.3.4), as describe writes them.
@@ -207,7 +209,8 @@ func TestAuthenticationUnavailableIs503(t *testing.T) {
 	wantProblem(t, e.do(a, call{method: "GET", path: prefix + "/acts", token: "x"}), http.StatusServiceUnavailable, "dependency-unavailable")
 }
 
-// AP S0 step 5, §9.2: no route dispatches, issues or lists tokens, or grants roles.
+// AP S0 step 5, §9.2: no route dispatches, issues or lists tokens, or sets a principal's roles. The
+// grant routes (§10.6) give a role by a grant of its own, to a person alone.
 func TestNoDispatchTokenOrRoleRoute(t *testing.T) {
 	e := newEnv(t, options{})
 	all := e.human("h-all")

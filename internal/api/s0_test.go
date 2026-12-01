@@ -37,6 +37,8 @@ func TestS0DeniedWalk(t *testing.T) {
 		{"h-publisher", h["h-publisher"], "POST", "/import-base-revisions/{id}/hides"},
 		{"h-author", h["h-author"], "POST", "/import-base-revisions/{id}/hides"},
 		{"h-approver", h["h-approver"], "POST", "/identity-revocations"},
+		{"h-approver", h["h-approver"], "POST", "/grants"},
+		{"h-approver", h["h-approver"], "POST", "/grants/{id}/revocations"},
 		{"h-viewer", h["h-viewer"], "POST", "/machines/{id}/freezes"},
 		{"h-author", h["h-author"], "POST", "/machines/{id}/unfreezes"},
 		{"h-publisher", h["h-publisher"], "POST", "/machines/{id}/unfreezes"},
@@ -63,8 +65,8 @@ func TestS0DeniedWalk(t *testing.T) {
 			permissioned++
 		}
 	}
-	if humanOnly != 21 || permissioned != 7 {
-		t.Fatalf("%d human-only routes and %d naming a permission; §9.2 marks 21 and 7", humanOnly, permissioned)
+	if humanOnly != 23 || permissioned != 7 {
+		t.Fatalf("%d human-only routes and %d naming a permission; §9.2 marks 23 and 7", humanOnly, permissioned)
 	}
 	for _, s := range walk {
 		rec := e.do(e.api, call{method: s.method, path: path(s.pattern), token: s.token, key: "k0123456789abcdef", ifMatch: `"1-x"`, body: `{}`})
