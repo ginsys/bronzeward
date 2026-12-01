@@ -282,15 +282,17 @@ func TestLoggerOneWriter(t *testing.T) {
 	}
 }
 
-// §7.1 step 3: a batch read delayed by a holder of the DependencyMonitor row for most of the idle
-// timeout leaves the logger's transaction, and the loggers' lock, held for a full timeout from the
-// read, and its write ends before that; another instance logs nothing meanwhile.
+// §7.1 step 3: after a batch read delayed by a holder of the DependencyMonitor row, the logger runs
+// a statement on the transaction that holds the loggers' lock, which restarts its idle timeout,
+// before it writes; another instance logs nothing meanwhile. The database's own record shows that
+// statement, so no sleep of this test has to fit inside a timeout.
 func TestLoggerLockOutlivesRead(t *testing.T) {
 	f := seed(t)
 	stalledAlert(t, f.db)
 	tm := Defaults()
-	tm.LockHolder = 2 * time.Second
 	m, s := withSink(f, &fake{}, tm)
+	// A failure here shows the logger's own error.
+	m.logf = t.Logf
 	gate := make(chan struct{})
 	s.mu.Lock()
 	s.gate = gate
@@ -310,16 +312,39 @@ func TestLoggerLockOutlivesRead(t *testing.T) {
 		<-done
 	}()
 	dbtest.WaitForLockWait(t, f.db)
-	time.Sleep(1600 * time.Millisecond)
+	var released time.Time
+	if err := holder.QueryRow(`SELECT clock_timestamp()`).Scan(&released); err != nil {
+		t.Fatal(err)
+	}
 	if err := holder.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	// Without the restart, the idle timeout has ended the first logger's transaction by now.
-	time.Sleep(time.Second)
+	writing := 0
+	for deadline := time.Now().Add(tm.LockHolder); writing == 0 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+		s.mu.Lock()
+		writing = s.active
+		s.mu.Unlock()
+	}
+	if writing != 1 {
+		t.Fatalf("%d writes in progress after the batch read", writing)
+	}
+	// The transaction holding the loggers' lock (a two-key advisory lock, objsubid 2) last went idle
+	// when its latest statement ended. That must be after the holder released the row.
+	var restarted bool
+	if err := f.db.QueryRow(`SELECT a.state_change > $3 FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+		WHERE l.locktype = 'advisory' AND l.classid = $1 AND l.objid = $2 AND l.objsubid = 2 AND l.granted
+		AND a.datname = current_database() AND a.state = 'idle in transaction'`,
+		loggerLockClass, loggerLockObject, released).Scan(&restarted); err != nil {
+		t.Fatalf("the transaction holding the loggers' lock: %v", err)
+	}
+	if !restarted {
+		t.Fatal("the logger ran no statement on its lock's transaction after the batch read")
+	}
 	other, s2 := withSink(f, &fake{}, tm)
 	other.logAlerts(context.Background())
 	s.mu.Lock()
-	writing := s.active
+	writing = s.active
 	s.mu.Unlock()
 	if got := s2.dals(); len(got) != 0 || writing != 1 {
 		t.Fatalf("another instance logged %v while the first wrote (%d writes)", got, writing)
