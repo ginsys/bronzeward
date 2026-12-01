@@ -5244,19 +5244,26 @@ principal, or takes the role from the request's token through the mapping.
 | T5i | Grant revocation | key lock; installation state `FOR SHARE`; in id order, the actor's principal `FOR SHARE` and the subject's `FOR NO KEY UPDATE` (the stronger alone where they are one), the actor not revoked and still `admin`; the grant reading `active` or `subject-revoked`, read after those locks; for a `warden` or `admin` grant, the subject's rules of the current epoch on the clusters it covered `FOR UPDATE` in id order, then, by a statement after those locks, those unexpired with no recorded end | the grant's end and the rules' ends, timed after the act-order lock, idempotency record, act |
 
 **One lock covers a principal's grants.** Every revocation locks the subject's
-principal `FOR NO KEY UPDATE`. The transactions that already hold their actor's
-principal `FOR SHARE` (approval, approval revocation and a plan's cancellation,
-§10.3; writing and revoking a rule, §10.3.3; hiding a stored copy, §3.2.1; T5h
-and T5i) read the actor's grants again by a statement after that lock. A revocation therefore either
-committed before that read, which sees it, or waits for the transaction. No
-grant row is locked, and §5 rule 5's order gains no place. The lock is not
-`FOR UPDATE`, for the reason §10.3.3 gives for a lost role. **Two `admin`s
-revoking each other** do not deadlock: both take the two principal rows in id
-order, so the second waits on the first of them before it holds either; after
-the first commits, the second reads its own grant ended and, with no mapped
-`admin`, is refused `403 forbidden`. A route that does not read its actor again
-today can complete after a revocation committed during the request, as after
-any change of role. Neither case is tested.
+principal `FOR NO KEY UPDATE`. These transactions, which hold their actor's
+principal `FOR SHARE`, read the actor's grants again by a statement after that
+lock: approval, approval revocation and a plan's cancellation (§10.3), writing
+and revoking a rule (§10.3.3), hiding a stored copy (§3.2.1), T5h and T5i. A
+revocation therefore either committed before that read, which sees it, or waits
+for the transaction. No grant row is locked, and §5 rule 5's order gains no
+place. The lock is not `FOR UPDATE`, for the reason §10.3.3 gives for a lost
+role. **Two `admin`s revoking each other** do not deadlock: both take the two
+principal rows in id order, so the second waits on the first of them before it
+holds either; after the first commits, the second reads its own grant ended and,
+with no mapped `admin`, is refused `403 forbidden`.
+
+**Holding the lock does not by itself make a transaction read again.** Today
+these hold their actor's principal and judge the roles the request read before
+the transaction: freeze and unfreeze, plan creation, identity revocation,
+recovery entry and exit, a recovery scope's mark, release and accounting, an
+attempt's accounting, an operation's takeover and resolution (all `FOR SHARE`),
+and the lost role (`FOR NO KEY UPDATE`, §10.3.3). Such an act, and one of a
+route that takes no such lock, can therefore commit after a grant was removed
+while the request ran, as after any change of role. Neither case is tested.
 
 **A revoked grant ends the subject's rules** (the lead's decision under the
 lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may
