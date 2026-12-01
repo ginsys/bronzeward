@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"reflect"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -96,7 +97,7 @@ func equalResult(a, b Result) bool {
 		return false
 	}
 	for i := range a.Members {
-		if a.Members[i] != b.Members[i] {
+		if !reflect.DeepEqual(a.Members[i], b.Members[i]) {
 			return false
 		}
 	}
@@ -226,8 +227,10 @@ func TestDiscoverLimitedCutDuringTheMemberList(t *testing.T) {
 	}
 }
 
-// TestDiscoverLimitedStopsDialling: once the caller's context has ended no further address of a member
-// is dialled; the member is listed unanswered at its first address and the walk is Cut.
+// TestDiscoverLimitedStopsDialling: once the caller's context has ended the member is listed
+// unanswered at its first address and the walk is Cut. The addresses of a member are dialled together, so
+// the ones already started when the time runs out are not counted; none is started after it
+// (TestProbeMemberDialsNothingAfterTheEnd).
 func TestDiscoverLimitedStopsDialling(t *testing.T) {
 	c := newCluster(t)
 	c.a.SetMembers(t,
@@ -235,11 +238,9 @@ func TestDiscoverLimitedStopsDialling(t *testing.T) {
 	)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	var dialled []string
 	old := memberEndpoint
 	defer func() { memberEndpoint = old }()
-	memberEndpoint = func(a netip.Addr) string {
-		dialled = append(dialled, a.String())
+	memberEndpoint = func(netip.Addr) string {
 		cancel() // the caller's time runs out as the first address is dialled
 		return c.closed
 	}
@@ -247,8 +248,38 @@ func TestDiscoverLimitedStopsDialling(t *testing.T) {
 	if err != nil || !res.Cut || len(res.Members) != 1 || res.Members[0].Answered || res.Members[0].Address != "10.0.0.1" {
 		t.Fatalf("got %+v, %v; want one unanswered member at its first address and Cut", res, err)
 	}
-	if !slices.Equal(dialled, []string{"10.0.0.1"}) {
-		t.Fatalf("addresses dialled %v; want only the first", dialled)
+}
+
+// TestProbeMemberDialsNothingAfterTheEnd: a context that has ended dials no address at all, and every
+// address of a member that is dialled is dialled once.
+func TestProbeMemberDialsNothingAfterTheEnd(t *testing.T) {
+	c := newCluster(t)
+	creds, _, err := credentials(c.p.Talosconfig(c.a.Endpoint, "", ""), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var dialled []string
+	old := memberEndpoint
+	defer func() { memberEndpoint = old }()
+	memberEndpoint = func(a netip.Addr) string {
+		mu.Lock()
+		defer mu.Unlock()
+		dialled = append(dialled, a.String())
+		return c.closed
+	}
+	addrs := []netip.Addr{netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("10.0.0.8"), netip.MustParseAddr("10.0.0.9")}
+	probeMember(t.Context(), creds, addrs, "n1", false)
+	slices.Sort(dialled)
+	if !slices.Equal(dialled, []string{"10.0.0.1", "10.0.0.8", "10.0.0.9"}) {
+		t.Fatalf("control: a live context dialled %v, want each address once", dialled)
+	}
+	dialled = nil
+	ended, stop := context.WithCancel(t.Context())
+	stop()
+	probeMember(ended, creds, addrs, "n1", false)
+	if len(dialled) != 0 {
+		t.Fatalf("an ended context dialled %v", dialled)
 	}
 }
 
@@ -328,8 +359,7 @@ func TestDiscoverLimitedDialsWhileTheDeadlineIsNear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := Member{NodeID: "n1"}
-	readMemberAt(nearDeadline(t), creds, []netip.Addr{netip.MustParseAddr("10.0.0.1")}, &m)
+	probeMember(nearDeadline(t), creds, []netip.Addr{netip.MustParseAddr("10.0.0.1")}, "n1", false)
 	if !slices.Equal(dialled, []string{"10.0.0.1"}) {
 		t.Fatalf("addresses dialled %v; want the address tried with 25 ms of the deadline left", dialled)
 	}
@@ -495,15 +525,15 @@ func route(t *testing.T, l net.Listener, by map[string]string) func() []string {
 	}
 }
 
-// TestDiscoverBoundsEachAddress: every address of a member has its own deadline, so a member that
-// lists three addresses that never answer is tried at each of them, in order, and holds the command
-// for at least three member timeouts: the total bound is the number of listed addresses times
-// memberTimeout. The test sets no limit of its own on the time. The helper's 20 s caller budget is the
-// only upper limit, and a very slow runner could use it up.
+// TestDiscoverBoundsEachAddress: every address of a member has its own deadline and the addresses are
+// dialled together, so a member that lists three addresses that never answer is tried at each of them
+// and holds the command for about one member timeout, not three. The upper bound is loose (three
+// timeouts, where one after the other would be at least three) because a runner can be slow; the
+// helper's 20 s caller budget is the only other limit.
 func TestDiscoverBoundsEachAddress(t *testing.T) {
 	c := newCluster(t)
 	tried := route(t, silent(t), map[string]string{"10.0.0.1": c.a.Endpoint})
-	shorten(t, 400*time.Millisecond, 20*time.Second)
+	shorten(t, 600*time.Millisecond, 20*time.Second)
 	c.a.SetMembers(t,
 		talostest.Member{NodeID: "n1", Hostname: "cp-1", Addresses: []string{"10.0.0.1"}, ControlPlanePort: 6443},
 		talostest.Member{NodeID: "n3", Hostname: "w-2", Addresses: []string{"10.0.0.3", "10.0.0.4", "10.0.0.5"}},
@@ -513,20 +543,24 @@ func TestDiscoverBoundsEachAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took < 3*memberTimeout*9/10 {
-		t.Errorf("discovery took %v for one member with three silent addresses and a %v timeout; want at least three timeouts", took, memberTimeout)
+	if took := time.Since(start); took < memberTimeout*9/10 || took >= 3*memberTimeout {
+		t.Errorf("discovery took %v for one member with three silent addresses and a %v timeout; want about one timeout", took, memberTimeout)
 	}
-	if want := []string{"10.0.0.1", "10.0.0.3", "10.0.0.4", "10.0.0.5"}; !slices.Equal(tried(), want) {
-		t.Errorf("addresses tried %v, want %v", tried(), want)
+	got3 := tried()
+	slices.Sort(got3)
+	if want := []string{"10.0.0.1", "10.0.0.3", "10.0.0.4", "10.0.0.5"}; !slices.Equal(got3, want) {
+		t.Errorf("addresses tried %v, want %v", got3, want)
 	}
-	if m := got.Members[1]; m.Answered || m.Address != "10.0.0.3" {
+	if m := got.Members[1]; m.Answered || m.Uncertain || m.Address != "10.0.0.3" || len(m.Candidates) != 0 {
 		t.Errorf("the silent member: %+v", m)
 	}
 }
 
-// TestDiscoverTriesTheNextAddressAfterASilentOne: a first address that never answers does not use up
-// the time of the second, which answers. The timeout is long (1.5 s) so that a slow runner still
-// finishes the second address's three reads inside its own deadline.
+// TestDiscoverTriesTheNextAddressAfterASilentOne: an address that never answers does not use up the
+// time of another, which answers. The member lists a second address, so which is its own cannot be
+// told from what answered: it is Uncertain, with both addresses and which answered. The timeout is long
+// (1.5 s) so that a slow runner still finishes the answering address's three reads inside its own
+// deadline.
 func TestDiscoverTriesTheNextAddressAfterASilentOne(t *testing.T) {
 	c := newCluster(t)
 	tried := route(t, silent(t), map[string]string{"10.0.0.1": c.a.Endpoint, "10.0.0.2": c.b.Endpoint})
@@ -539,12 +573,15 @@ func TestDiscoverTriesTheNextAddressAfterASilentOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Member{NodeID: "n2", Hostname: "w-1", Address: "10.0.0.2", Role: "worker", Platform: "container", Answered: true}
-	if m := got.Members[1]; m != want {
+	want := Member{NodeID: "n2", Hostname: "w-1", Address: "10.0.0.2", Role: "worker", Platform: "container", Answered: true,
+		Uncertain: true, Candidates: []Candidate{{"10.0.0.9", false}, {"10.0.0.2", true}}}
+	if m := got.Members[1]; !reflect.DeepEqual(m, want) {
 		t.Errorf("a member whose first address is silent: %+v, want %+v", m, want)
 	}
-	if w := []string{"10.0.0.1", "10.0.0.9", "10.0.0.2"}; !slices.Equal(tried(), w) {
-		t.Errorf("addresses tried %v, want %v", tried(), w)
+	got3 := tried()
+	slices.Sort(got3)
+	if w := []string{"10.0.0.1", "10.0.0.2", "10.0.0.9"}; !slices.Equal(got3, w) {
+		t.Errorf("addresses tried %v, want %v", got3, w)
 	}
 }
 
@@ -603,7 +640,7 @@ func TestDiscoverEmptyNodeIDIsNoAnswer(t *testing.T) {
 	want := Member{Hostname: "w-x", Address: "10.0.0.2", Role: "worker"}
 	for _, m := range got.Members { // the list is sorted by ID, so the empty one is not at a fixed place
 		if m.Hostname == "w-x" {
-			if m != want {
+			if !reflect.DeepEqual(m, want) {
 				t.Errorf("a member with no node ID: %+v, want %+v", m, want)
 			}
 			return
@@ -636,7 +673,7 @@ func TestDiscoverReadErrorsAreNoAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := Member{NodeID: "n1", Hostname: "cp-1", Address: "10.0.0.1", Role: "controlplane", SMBIOSUUID: tc.uuid, Platform: tc.platform, Answered: tc.answered}
-			if m := got.Members[0]; m != want {
+			if m := got.Members[0]; !reflect.DeepEqual(m, want) {
 				t.Errorf("%+v, want %+v", m, want)
 			}
 		})
@@ -661,7 +698,7 @@ func TestDiscoverRejectsAnotherNodesAnswer(t *testing.T) {
 		{NodeID: "n2", Hostname: "w-1", Address: "10.0.0.2", Role: "worker", Platform: "container", Answered: true},
 		{NodeID: "n9", Hostname: "w-9", Address: "10.0.0.1", Role: "worker"},
 	} {
-		if got.Members[i] != want {
+		if !reflect.DeepEqual(got.Members[i], want) {
 			t.Errorf("member %d: %+v, want %+v", i, got.Members[i], want)
 		}
 	}
@@ -680,7 +717,7 @@ func TestDiscoverFillsAMemberOnlyAfterEveryRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Member{NodeID: "n1", Hostname: "cp-1", Address: "10.0.0.3", Role: "controlplane"}
-	if m := got.Members[0]; m != want {
+	if m := got.Members[0]; !reflect.DeepEqual(m, want) {
 		t.Errorf("%+v, want %+v", m, want)
 	}
 }

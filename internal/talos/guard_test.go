@@ -858,8 +858,8 @@ func typedViolationsIn(t *testing.T, srcs map[string][]byte, path string) []stri
 // (readThenSend), and that function holds no loop, label, goto or function literal. This is a check
 // of the text's shape and does not follow execution: a function that calls itself, for one, is not
 // seen, so the number of identity reads per send is not held here. That no send goes unchecked is
-// held by the behaviour tests of the applier and the dispatch sender, which send to refused,
-// unreadable and moved nodes.
+// held by the behaviour tests of the applier and the dispatch sender, which attempt sends to
+// refused, unreadable and moved nodes and assert that no apply reaches them.
 func applierShapeViolations(t *testing.T, name string, src []byte) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -1192,10 +1192,13 @@ func TestMachineryCallsAllowlisted(t *testing.T) {
 }
 
 var discoverSurface = []string{
-	"CheckEndpoint", "Discover", "DiscoverLimited", "DiscoverListed", "Endpoints", "ErrNoEndpoint", "ErrUnknownContext", "Member", "Member.Address", "Member.Answered", "Member.Hostname",
-	"Member.NodeID", "Member.Platform", "Member.Role", "Member.SMBIOSUUID", "OneContext", "ResolveEndpoint", "Result", "Result.ClusterID", "Result.Contract",
+	"Candidate", "Candidate.Address", "Candidate.Answered",
+	"CheckEndpoint", "Discover", "DiscoverLimited", "DiscoverListed", "Endpoints", "ErrNoEndpoint", "ErrUnknownContext", "Member", "Member.Address", "Member.Answered",
+	"Member.Candidates", "Member.Hostname",
+	"Member.NodeID", "Member.Platform", "Member.Role", "Member.SMBIOSUUID", "Member.Uncertain", "OneContext", "ResolveEndpoint", "Result", "Result.ClusterID", "Result.Contract",
 	"Result.Cut", "Result.Endpoint", "Result.KubernetesEndpoint", "Result.Members", "Result.ResolvedFrom", "Result.Supported", "Result.Version",
 	"TooManyMembers", "TooManyMembers.Error", "TooManyMembers.Limit", "node.close",
+	"shared.endpoint", "shared.is", "shared.listed",
 }
 
 // TestDiscoverCallsAllowlisted holds internal/talos/discover, which the CLI links, to
