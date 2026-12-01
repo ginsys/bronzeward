@@ -193,9 +193,10 @@ machine page gets the same line for its machine.
 | 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
 | 6. Up to date | "All 10 machines have the selected release applied, and no change made on a machine is open. Nothing is left to do." | nothing |
 
-Right after an adoption a machine does not read as up to date: its text differs from the compiled one in comments and
-encoding, and the console says so ("Differs in form only"). Its badge then reads "Adopted" with one sentence: "Same
-settings; the first apply replaces the node's own text."
+An adopted machine whose selected release is not recorded as applied does not read as up to date
+(`pendingConvergence`). Its badge reads "Adopted", and the sentence under it depends on what the server says. Where
+`formOnly` is true: "Same settings; the first apply replaces the node's own text." Where it is false: "The selected
+release is not applied yet." and nothing about the settings, which can differ.
 
 **When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while no machine of
 the cluster has an Applied configuration whose `source` is `operation`, which means an apply has completed; before
@@ -212,9 +213,12 @@ configuration, and publication refuses one that overrides a value held there as 
 
 Two things the apply step must say before the first press, both true today:
 
-- The first apply after an adoption replaces the node's own text. Where the compiled configuration differs in more than
-  comments and encoding, the plan **withholds the difference**
-  ([operator experience §5.3](../spec/operator-experience.md)).
+- The first apply after an adoption replaces the node's own text. Where the release the machine was **adopted on**
+  differs from the node's own configuration in more than comments and encoding, no redacted form of what the machine
+  runs exists, and the plan **withholds the difference**
+  ([operator experience §5.3](../spec/operator-experience.md); `planDiffFrom` in `internal/api/plans.go`). Where it
+  differs in form only, the difference to the new release is shown, changed settings included, with a line that the
+  apply removes the comments. The plan also withholds it where either release has no redacted form.
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
