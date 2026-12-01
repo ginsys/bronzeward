@@ -143,9 +143,13 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
 - **Names, never identifiers** (section 6). Where a name is missing, unsafe or may be secret, the page shows what kind
   of thing it is and what tells it apart: "Untitled draft" with its cluster and revision, "(name not shown)", "a person
   with no name on record". Never the identifier in its place.
-- **A revision has a number.** "time-servers revision 2". A head already serves its number (`headRevision`); revision
-  lists and revision bodies do not, and need a `number` field on `GET /fragments|profiles|assignments/{id}/revisions`
-  and `GET /{fragment|profile|assignment}-revisions/{id}` ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)).
+- **A revision has a number.** "time-servers revision 2". No answer serves it yet: revision lists and revision bodies
+  need a `number` field on `GET /fragments|profiles|assignments/{id}/revisions` and
+  `GET /{fragment|profile|assignment}-revisions/{id}`
+  ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). A head shows the `number` of the
+  revision it points at (`revision`), so a page that shows it reads that revision. A head's `headRevision` is not this
+  number: it counts the publications that moved the head, so it can read 1 for a name saved twice before its first
+  publication. It stays what writes and the draft page compare (section 5.9) and is never shown as a revision's number.
   Releases, plans and approval rules get no number: what they do, the machine or cluster, and the date and time name them.
 - **A drawn action a person may not press** stays where it is, disabled, with the role that may: "Needs warden". The
   next step bar then says who acts: "Waits for a publisher".
@@ -204,15 +208,28 @@ first apply replaces the node's own text." Where it is false: "The selected rele
 about the settings. What the two answers mean is in
 [persistence and API §9.3](../spec/persistence-api.md).
 
-**When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while no machine of
-the cluster answers an `applied.source` of `operation`, read from the machine list the page makes anyway
-(`GET /machines`). After that the strip is gone and the page has the next-step bar and the counts. The values of
-`source` are defined in [execution and recovery §1](../spec/execution-recovery.md); because the rule reads the
-current value, a cluster on which no machine answers `operation` any more would show the strip again.
+**When the strip is shown.** The strip is for a cluster's first time. It shows on the cluster page while the cluster has
+at most one release whose `sources` include a fragment, read from the releases the page reads anyway
+(`GET /releases`, by `cluster`). Onboarding creates no fragment (stage 3), so the release of the first change is that
+one, and the strip stays through stages 5 and 6. With a second such release the strip is gone and the page has the
+next-step bar and the counts. Releases are not deleted, so it does not return. The count does not tell why a release
+names a fragment: a warden who adopts another machine after fragments exist can publish one that does, which counts
+too and can end the strip before the first change is applied, and a first change that uses no fragment does not count.
 
 A later draft shows its own four steps, **Change, Publish, Approve, Applied**: Change and Publish from the draft's
-`state`; Approve and Applied from the release built from it (`GET /releases`, by `draft`) and, for its machines,
-`GET /machines` (`desired`, `applied.release`) and `GET /plans?state=proposed`.
+`state`; Approve and Applied from the release built from it (`GET /releases`, by `draft`), read for each machine of the
+release from `GET /machines/{id}/position` ([persistence and API §9.3](../spec/persistence-api.md)):
+
+- **Replaced:** `machine.desired` is another release. What the machine runs and waits for now says nothing about this
+  release's steps.
+- **Applied:** `machine.applied.release` is this release, `machine.pendingConvergence` is false and `machine.openDrift`
+  is null. The same release identifier is not enough: after an adoption it can match while the release's configuration
+  is not on the machine. With `openDrift` set the machine reads "Changed on the machine".
+- **Approve:** `plan` is for this release. A proposed plan, or an approved one whose `approvalCurrent` is false (its
+  approval is from an earlier epoch, as after a restore), waits for a person. With `approvalCurrent` true it is
+  approved.
+- A set `operation` reads as running, or as outcome unknown when its state is `unresolved`, only where its plan
+  (`GET /plans/{id}`) names this release.
 
 The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
 is the machine's import base"), which also says what a fragment may not override.
@@ -241,7 +258,8 @@ cluster-wide position read would be a later API change and is not asked for here
 Other pages that read per row, with ten machines: Fragments and profiles reads one assignment revision per machine and
 one revision per fragment and profile for "used by" and "sets" (about 15 beyond its three lists); Plans reads one
 operation per committed plan row; Dependencies one release list per dependency; the machine's configuration sections
-one release review.
+one release review. A published draft's four steps and its release page's state on machines read one position per
+machine of the release (10 for ten machines), and one plan per operation in flight.
 
 ![First state: freshly imported](console-pages/new-cluster-imported-1280.webp)
 
@@ -256,7 +274,7 @@ Today, the same cluster:
 Each section: **who** comes and why; **shows**, in order; **states**; **actions** with their role; **next** step;
 **empty / one / ten**; **wrong today**.
 
-### 5.1 Clusters: `/clusters`
+### 5.1 Clusters: `/clusters`, `/`
 
 - **Who:** anyone, to find a cluster and see whether it needs them.
 - **Shows:** name, state badge (the worst of its machines), machines (count), next step, Kubernetes endpoint.
@@ -284,7 +302,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   draft X. Next: adopt these machines" with the button to the cluster page.
 - **Actions:** unchanged. **Wrong today:** the run ends without a next step on the cluster.
 
-### 5.4 Machines: `/machines`, `/`, `/machines/new`
+### 5.4 Machines: `/machines`, `/assignments`, `/machines/new`
 
 - **Who:** anyone looking for one machine, or comparing them across clusters.
 - **Shows:** name, cluster, role, address, state badge, release applied, **profiles**, next step. The columns Node,
@@ -349,7 +367,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   head's current revision (`GET /fragments/{id}`, then its revision, as "Revert to base" does,
   `web/src/drafts.tsx:1135-1139`); profiles and assignments have the same routes. All five roles may read them
   (`api/openapi.yaml`, `x-bronzeward-roles` of the three `-revisions/{id}` routes), so nobody sees one side only; the
-  texts are the server's sanitized ones and keep their notice. An entry's `base` is the head's revision number: where
+  texts are the server's sanitized ones and keep their notice. An entry's `base` is a value of the head's
+  `headRevision`: where
   `headRevision` differs from it, the page says the published text has moved since the draft started and compares with
   what is published now. A new entry has no published side, a removal no draft side. What each machine would receive is
   not shown before publication ([ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336)).
@@ -380,7 +399,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.11 One release: `/releases/{id}`
 
 - **Who:** a publisher applying it; anyone checking what was published.
-- **Shows:** title and time; state on machines; next step; Machines, those that wait by name and the applied ones
+- **Shows:** title and time; state on machines (read as a draft's steps are, section 4); next step; Machines, those
+  that wait by name and the applied ones
   grouped (each with "Read it" and hostname in the opened list); Built from (name, kind, revision number); Details
   (draft, who, versions).
 - **Actions:** Apply to machines (publisher shows, warden applies).
@@ -448,7 +468,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - Unchanged: parsed fields first, raw text on request. Title "Imported configuration of <machine>, <date>". Its
   identifier line goes.
 
-### 5.18 Fragments and profiles: `/sources`, `/fragments`, `/profiles`, `/assignments`
+### 5.18 Fragments and profiles: `/sources`, `/fragments`, `/profiles`
 
 - **Who:** an author who wants to see, add or change a piece of configuration.
 - **Shows:** "A fragment is a piece of configuration. A profile is a named list of fragments. A machine gets them on its

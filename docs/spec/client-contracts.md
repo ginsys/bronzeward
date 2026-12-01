@@ -3161,7 +3161,7 @@ either a read that maps an identifier to its kind and issuer and subject or serv
 name served next to the identifier in the bodies that carry one (acts, releases, plans,
 approvals, recovery entries). Which identities a caller may resolve is part of the issue. Closes
 G23; until a client resolves them, the CLI shows principal identifiers whole and the web client
-says "an operator". Specified by
+says "a person with no name on record". Specified by
 [#335](https://github.com/ginsys/bronzeward/issues/335): `GET /principals`, any role, mapping up
 to 100 identifiers in one read, in [persistence and API §9.2](persistence-api.md#92-resources-and-routes);
 the batch read was chosen over names in the bodies (choice
@@ -3170,13 +3170,13 @@ web view or a table output shows in requests of at most 100 identifiers each, ea
 `display` name, served from API revision 5, or, when `display` is `null`, by subject and issuer (the web client words it "an operator with no name on record, subject <subject> at <issuer>" and says "you" for the signed-in person; the CLI keeps `<subject> at <issuer>`)
 ([persistence and API §10](persistence-api.md#10-authentication-and-authorization)), a service
 by its name. For one answered `unknown`, or when the read fails, the web client says "a person with
-no name on record" and the CLI prints the identifier, as it prints every identifier whole. The text is the same in both clients for the same answer, except the web client's "you" for the signed-in person and its wording for a person with no display name, and it is remote text like any other
+no name on record" and the CLI prints the identifier, as it prints every identifier whole. The text is the same in both clients for the same answer, except the web client's "you" for the signed-in person, its wording for a person with no display name and its words for an `unknown` answer or a failed read, and it is remote text like any other
 (§6 item 8). `-o json` and `-o yaml` print the resource with the same values, full identifiers included
 ([operator experience §4](operator-experience.md#4-command-tree)).
 
 **A8. Titles of plans, releases and operations (client rule, no API change).** Closes G26. Both
 clients show a title built from fields the body already carries. The identifier stays the stable
-reference (in the web client only in the link's address; in the CLI the
+reference (in the web client only in the link's URL; in the CLI the
 identifier keeps its own column of a table and the heading of a detail, for example
 `Plan <id>  <state>`, and the title is a TITLE column beside it in a list and a `Title` line under
 the heading of a detail, with a dash in the column and no line where no title could be built).
@@ -3269,7 +3269,7 @@ one. The rule is one for both clients:
 
 **A9. A machine's name (client rule; the API revision that adds the name).** Closes G8. A client shows a machine by its
 name where the body carries one, with the identifier kept as the stable reference: in the web
-client the name as the text and the identifier only in the link's address, in the CLI the name
+client the name as the text and the identifier only in the link's URL, in the CLI the name
 beside the identifier as a cluster's is (`mch_9fd… (node-a)`, [operator experience §4](operator-experience.md#4-command-tree)).
 A machine with no name, and a server older than the revision that adds it, which serves no member, read the same
 way: in the CLI the identifier, the Talos endpoint and the node ID, as before.
@@ -3285,7 +3285,7 @@ of one address would otherwise read alike, and `unknown` where the value is not 
 named machines whose choices would read alike, since a name is unique only within its cluster, and the node suffix
 only where the choices still read alike. A machine with
 no usable address reads "an unnamed machine" in a sentence and "Unnamed machine" as a heading. The machine's own
-page has no identifier line; its address holds the identifier.
+page has no identifier line; the page's URL holds the identifier.
 A cluster's link on that page shows its name where the read gives a safe one, preceded by the word "Cluster",
 else "This cluster" alone.
 The machine's page names its role after the platform on that line, "control plane" or "worker" in a person's words, and
