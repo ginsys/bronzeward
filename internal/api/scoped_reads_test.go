@@ -193,6 +193,44 @@ func TestScopedReadsAnyCluster(t *testing.T) {
 	anywhere("a revoked grant", false)
 }
 
+// A read rereads its person's grants when an entry commits between routing and its transaction
+// (a grant gives its role only in its own epoch), and judges them where the request first judged
+// the route: on the resource's cluster, on any cluster for the server, the principals and the
+// library, and installation-wide for a resource that does not exist. A person with a role on A
+// whose grant is replaced by an entry is still admitted to each, and still refused the last.
+func TestScopedReadsAcrossAnEntry(t *testing.T) {
+	s := newScopedReadEnv(t)
+	token := s.roleless()
+	armed := false
+	s.api = s.build(options{beforeRead: func() {
+		if armed {
+			armed = false
+			newEpoch(t, s.db)
+			s.grant("h-viewer", auth.Viewer, s.cluster) // the replacement grant of the new epoch
+		}
+	}})
+	for _, c := range []struct {
+		what     string
+		c        call
+		admitted bool
+	}{
+		{"the server", call{method: "GET", path: prefix + "/server", token: token}, true},
+		{"the principals", call{method: "GET", path: prefix + "/principals?id=" + s.principalOf("h-importer"), token: token}, true},
+		{"a shared fragment", s.readRequest("GET /fragments/{id}", s.ids["sharedFragment"], token), true},
+		{"a shared profile revision", s.readRequest("GET /profile-revisions/{id}", s.ids["sharedProfileRevision"], token), true},
+		{"A's cluster", s.readRequest("GET /clusters/{id}", s.cluster, token), true},
+		{"a missing fragment", s.readRequest("GET /fragments/{id}", id.New(id.Fragment), token), false},
+	} {
+		s.grant("h-viewer", auth.Viewer, s.cluster)
+		armed = true
+		s.wantRead(t, c.what+" across an entry", c.c, c.admitted)
+		if armed && c.admitted { // a refusal comes before the read's transaction
+			t.Errorf("%s: no read transaction ran, so no entry committed in between", c.what)
+		}
+		armed = false
+	}
+}
+
 // §10.6 "Reads and lists": the dependency reads, GET /acts and GET /recovery need viewer
 // installation-wide, as do the lists and the reads that name other clusters until their filter is
 // built; a role on A is not enough, and an installation-wide viewer is not refused.
