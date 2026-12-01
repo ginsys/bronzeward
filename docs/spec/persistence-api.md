@@ -921,8 +921,8 @@ dials no node.
 
 **`same` is about the texts. It never says what the machine receives or runs.**
 No value is read, no release artifact is opened or compared by digest, and
-nothing the node holds is looked at. A person can trust `same` for more than
-that: the owner opened the check to every reader of the texts with this risk
+nothing the node holds is looked at. A person may wrongly trust `same` for more
+than that: the owner opened the check to every reader of the texts with this risk
 named. A client states it beside the verdict.
 
 **The route.** `POST /releases/{id}/machines/{m}/equivalence-checks`: a person
