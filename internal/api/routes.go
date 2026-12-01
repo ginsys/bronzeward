@@ -150,6 +150,7 @@ func routes() []*route {
 		read(g("/releases/{id}"), getRelease), read(g("/releases/{id}/machines/{m}/review"), getReview),
 		list("/plans", listPlans, "state", "machine"), read(g("/plans/{id}"), getPlan), read(g("/approvals/{id}"), getApproval),
 		list("/approval-rules", listRules, "cluster", "state"), read(g("/approval-rules/{id}"), getRule),
+		list("/grants", listGrants, "principal", "state"), read(g("/grants/{id}"), getGrant),
 		list("/operations", listOperations, "plan", "machine", "state", "kind"),
 		read(g("/operations/{id}"), getOperation), list("/operations/{id}/events", getOperationEvents),
 		list("/acts", listActs), read(g("/recovery"), getRecovery),
