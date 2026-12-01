@@ -73,8 +73,8 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
   if (m.frozen) return "frozen";
   if (m.applied === null) return m.desired !== null ? "imported" : "not-imported";
   if (m.pendingConvergence) return m.applied.source === "adopt" && m.applied.release === m.desired ? "adopted" : "not-applied";
-  // Done only where the position names no step; a step this client does not know reads as none.
-  return m.desired === null || p.step === "needs-plan" || p.step === "not-handed-over" ? "other" : "up-to-date";
+  // Done only where the position says no-step: a step this client does not know claims nothing (§2.3).
+  return m.desired !== null && p.step === "no-step" ? "up-to-date" : "other";
 }
 
 export const badgeOf = (seen: Seen): Badge => badge(seen === undefined ? "unread" : key(seen));
@@ -156,10 +156,13 @@ export function clusterBar(f: Facts): Bar | undefined {
   }
   const unadopted = of("imported");
   const importing = of("importing", "import-paused", "import-stalled");
+  // A stored import is counted from what shows one, never from what a badge leaves over: a machine nobody
+  // started one for is counted on its own, whatever else holds for it.
+  const stores = (p: Position) => p.step === "draft-to-publish" || p.machine.applied !== null || p.machine.desired !== null;
+  const ready = seen.filter((x) => !importing.includes(x.p) && stores(x.p)).length;
+  const imports = ready + importing.length;
+  const unstarted = seen.filter((x) => !importing.includes(x.p) && !stores(x.p)).map((x) => x.p);
   const missing = of("not-imported");
-  // The imports there are: a machine nobody started one for is counted on its own.
-  const imports = total - missing.length;
-  const ready = imports - importing.length;
   const stopped = of("import-stalled", "import-paused")[0];
   if (stopped !== undefined) {
     const why = stopped.step === "import-paused" ? "An import waits for review of the staged change."
@@ -174,8 +177,8 @@ export function clusterBar(f: Facts): Bar | undefined {
     return say(atStage(p), waitsFor(p, name(p)), go(`/plans/${p.plan!.id}`, "Read the plan"));
   }
   if (importing.length > 0) {
-    if (missing.length === 0) return say(1, `${stored(ready, imports)} The rest are still reading.`);
-    return say(1, `${stored(ready, imports)} ${counted(importing.length, "is", "are")} still reading. ${notImported(missing.length)}`, importIt(missing[0]!.machine.id));
+    if (unstarted.length === 0) return say(1, `${stored(ready, imports)} The rest are still reading.`);
+    return say(1, `${stored(ready, imports)} ${counted(importing.length, "is", "are")} still reading. ${notImported(unstarted.length)}`, importIt((missing[0] ?? unstarted[0]!).machine.id));
   }
   if (unadopted.length > 0) return adopt(f, unadopted, total);
   const running = of("approved", "applying");
@@ -232,7 +235,7 @@ function adopt(f: Facts, unadopted: readonly Position[], total: number): Bar {
 }
 
 const waitsFor = (p: Position, name: string) =>
-  `A plan for ${name} waits for approval by a warden. ${p.plan!.approvalCurrent === false ? "Its approval is from an earlier epoch: it must be approved again." : `Nothing has been sent to ${name}.`}`;
+  `A plan for ${name} waits for approval by a warden. ${p.plan!.approvalCurrent === false ? "Its approval is from an earlier epoch: it must be approved again." : `This plan has sent nothing to ${name}.`}`;
 
 export const MACHINE_UP_TO_DATE = "The selected release is applied and no change made on the machine is open. Nothing is left to do.";
 

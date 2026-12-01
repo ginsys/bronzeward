@@ -165,7 +165,8 @@ describe("the next step of a cluster", () => {
 
   test("waiting plans, one and many", () => {
     const waits = (n: number) => pos(n, { step: "awaiting-approval", plan: plan(n) });
-    expect(bar(facts([upToDate(0), waits(8)]))).toMatchObject({ text: "A plan for oak waits for approval by a warden. Nothing has been sent to oak.", action: { to: "/plans/pln_8", label: "Read the plan" } });
+    // Only this plan: an earlier one may well have been sent to the machine.
+    expect(bar(facts([upToDate(0), waits(8)]))).toMatchObject({ text: "A plan for oak waits for approval by a warden. This plan has sent nothing to oak.", action: { to: "/plans/pln_8", label: "Read the plan" } });
     expect(bar(facts([waits(0), waits(1)]))).toMatchObject({ text: "2 plans wait for approval by a warden.", action: { to: "/plans/pln_0", label: "Read the first plan" } });
     const stale = pos(8, { step: "awaiting-approval", plan: plan(8, { state: "approved", approvalCurrent: false }) });
     expect(bar(facts([stale])).text).toBe("A plan for oak waits for approval by a warden. Its approval is from an earlier epoch: it must be approved again.");
@@ -222,8 +223,13 @@ describe("a machine's state follows the position's order", () => {
     expect(rowStep({ position: again, recovery: false })).toEqual({ text: "Publish its draft", to: "/drafts/drf_3" });
     expect(bar(facts([upToDate(1), again]))).toMatchObject({ text: "1 machine has a new import in an open draft. Publishing it sends nothing to a machine.", action: { to: "/drafts/drf_3", label: "Open the draft" } });
   });
-  test("up to date needs a position that names no step", () => {
-    expect(word(pos(0, { step: "a-later-step" as Position["step"], machine:{ desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("Up to date");
+  test("a frozen machine nobody imported is not counted as a stored import", () => {
+    const frozen = pos(1, { machine: { frozen: true } });
+    expect(bar(first([pos(0, { step: "import-running" }), frozen])).text).toBe("0 of 1 import is stored. 1 is still reading. 1 machine is not imported yet.");
+  });
+  test("up to date needs a position that says no-step: a step this client does not know claims nothing", () => {
+    expect(word(upToDate(0))).toBe("Up to date");
+    expect(word(pos(0, { step: "a-later-step" as Position["step"], machine:{ desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("State not shown");
     expect(word(pos(0, { step: "needs-plan", machine: { desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("State not shown");
   });
   test("an import running beside a machine nobody started says which is which, and offers the one to start", () => {
