@@ -60,7 +60,9 @@ func TestScopedRolesBodyRoutes(t *testing.T) {
 			t.Errorf("%s naming B or a missing resource as the floor on A: %d %s; want the role refusal", c.name, rec.Code, rec.Body)
 		}
 		end()
-		if rec := s.do(s.api, *c.onA); roleRefusal(t, rec) == nil && c.admitted != http.StatusCreated {
+		// The same request again, key included: a route that committed answers its stored record to a
+		// replay, so only a check before the idempotency lookup refuses it.
+		if rec := s.do(s.api, *c.onA); roleRefusal(t, rec) == nil {
 			t.Errorf("%s naming A after the role ended: %d; want the role refusal", c.name, rec.Code)
 		}
 	}
