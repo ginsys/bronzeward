@@ -344,6 +344,14 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 		var importBase, fragments, source string
 		var hostname, node sql.NullString
 		var recorded bool
+		// The permitted reader holds warden on the release's cluster (§10.6).
+		var cluster string
+		switch err := tx.QueryRowContext(ctx, `SELECT cluster FROM release WHERE id = $1`, rel).Scan(&cluster); {
+		case errors.Is(err, sql.ErrNoRows):
+			return "", nil, refuse(http.StatusNotFound, "not-found", "no such resource")
+		case err != nil:
+			return "", nil, err
+		}
 		// A hidden base's configuration and provenance never leave the database for a caller who is
 		// not a permitted reader (persistence and API §3.2.1).
 		err := tx.QueryRowContext(ctx, `SELECT release, machine, mode, CASE WHEN NOT w.hidden THEN redacted END,
@@ -353,7 +361,7 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 				node_name_recorded, node_name, w.hidden
 			FROM release_machine m, LATERAL (SELECT NOT $3::boolean AND EXISTS (SELECT FROM import_copy_hide h
 				WHERE h.revision = m.import_base_revision) AS hidden) w
-			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q, q.cluster)).Scan(&b.Release, &b.Machine, &b.Mode,
+			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q, cluster)).Scan(&b.Release, &b.Machine, &b.Mode,
 			&b.Configuration, &provenance, &importBase, &fragments, &source, &hostname, &recorded, &node, &b.Hidden)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil, refuse(http.StatusNotFound, "not-found", "no such resource")
