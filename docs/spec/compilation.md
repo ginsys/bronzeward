@@ -1576,10 +1576,11 @@ otherwise gives the reason `unsupported-reference`:
   string;
 - no reference stands at a document's `apiVersion`, `kind` or `name`, by which a
   patch finds the document it is merged into;
-- every reference's stand-in shows in the composition of the import base alone.
-  Where it stands there is the **key's field**, with aliases and YAML merge keys
-  resolved; for a key inside an identified embedded document it is the field that
-  holds that document; and
+- every reference's stand-in shows in the composition of the import base alone,
+  made for this once the conditions above hold (a base that does not compose
+  gives the reason `not-composed`). Where it stands there is the **key's field**,
+  with aliases and YAML merge keys resolved; for a key inside an identified
+  embedded document it is the field that holds that document; and
 - **no fragment reaches a key's field.** A fragment is read with its aliases and
   merge keys expanded, and each of its documents is held against the key fields
   of the base's documents of the same `kind`, a name notwithstanding (the
