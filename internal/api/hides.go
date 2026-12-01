@@ -52,12 +52,8 @@ func hideCopy(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, erro
 	case err != nil:
 		return result{}, err
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, b.Principal).Scan(&revoked); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	err = tx.QueryRowContext(ctx, `INSERT INTO import_copy_hide (revision, reason, principal, principal_kind, role, act, epoch, at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, now()) ON CONFLICT (revision) DO NOTHING RETURNING at`,
