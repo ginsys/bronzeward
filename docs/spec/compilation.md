@@ -1557,8 +1557,10 @@ value.
 typed documents is equal. Otherwise *not equal*, with one difference per
 document only one side holds and per differing node: `kind`, `name` and `path`,
 a JSON Pointer inside the document (empty for a whole document); a list that
-differs is one difference at the list. *Undecided* when a stream does not load or
-two documents of a side share a kind and name.
+differs is one difference at the list. `cannot-decide` when a stream does not load
+or two documents of a side share a kind and name; the check gives it the reason
+`not-reproduced`
+([persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)).
 
 **Values redaction does not cover.** The comparison reads plaintext, so a changed
 value counts whether or not anything marks it as a secret, behind a reference or

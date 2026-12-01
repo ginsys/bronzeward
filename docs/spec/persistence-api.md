@@ -1009,7 +1009,11 @@ version and `created_time`, the CA key's included. **Each result's configuration
 digest must equal the one that release recorded**; otherwise the verdict is
 `not-reproduced`, which also covers a renderer that changed, a value that was
 replaced, a dependency that cannot be read, a composition that fails and the
-deadline. No compiler or provider text is served. This is new code: nothing
+deadline. It is also the reason where the comparison itself answers
+`cannot-decide` (compilation §6.2: a stream that does not load, or two documents
+of a side with one kind and name), which is expected to be unreachable, since
+both sides were composed and validated by then; that is not verified. No compiler
+or provider text is served. This is new code: nothing
 composes a published release again today.
 
 **Where it runs.** In the serving process, by the code that holds the compiler
