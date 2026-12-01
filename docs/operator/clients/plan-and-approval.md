@@ -39,7 +39,10 @@ The command prints the plan: its state, its expiry, the machine, the release and
 Desired release at creation, the assignment and any drift record, the limits, who created it, and
 the **evidence**. The evidence is the validation result, a dry run (the proof of concept has none:
 "Dry run: not available"), and the **diff**, the whole redacted configuration with the changed
-lines marked. A new plan reads "It is not approved and nothing runs until a warden approves."
+lines marked. Where a warden [hid a stored copy](protected-import.md#a-secret-found-after-the-import-hide-the-stored-copy)
+behind either side of the change, only a warden or an admin sees the diff; a publisher who is
+neither, the plan's creator included, is told of the hide instead, here, on the web and in `apply`.
+A new plan reads "It is not approved and nothing runs until a warden approves."
 Read it with `plan show <plan>`, list plans with `plan list`, and stop an unwanted one with
 `plan cancel <plan> --reason "<why>"`.
 
@@ -210,7 +213,7 @@ sends nothing.
    no-reboot)" or "adopt (records what the machine runs; sends nothing to it)". Leave a limit
    blank to use the default.
 2. Press **Create plan**. It needs `publisher`. The plan page shows the plan, its evidence and the
-   diff.
+   diff, or that a warden hid the stored copy behind it.
 3. As a warden, read the plan page. Above the one **Approve** button it says: "Pressing
    Approve records your approval of this plan." and what the controller does next, and "Approval is
    for a human sign-in only." No field asks you to type anything back. Press **Approve**.
@@ -228,7 +231,8 @@ sends nothing.
    the operation is in progress.", "Applied: this release is what the machine runs." or a
    "Stopped:" line with its reason.
 2. Press **Show apply**. It needs `publisher` and makes one plan for each machine you ticked. The
-   page lists each plan's change. A publisher can prepare the plans, and a warden, whose roles
+   page lists each plan's change, or that a warden hid the stored copy behind it from a reader who
+   is not a warden. A publisher can prepare the plans, and a warden, whose roles
    include publisher, then presses Apply on the same plans.
 3. Read the changes, then press **Apply**. It needs `warden`. The sentence above it says that
    pressing Apply records your approval of each plan shown, and what the controller does next.

@@ -7,7 +7,11 @@ read what was built, machine by machine, before anybody plans to send it. Words 
 epoch are in [the word list](terms.md).
 
 **You need** the `publisher` role to publish. Reading a release, a rendered configuration and its
-provenance needs at least one role (viewer, author, publisher, warden or admin). A draft
+provenance needs at least one role (viewer, author, publisher, warden or admin). There is one
+exception: where a warden [hid the stored copy](protected-import.md#a-secret-found-after-the-import-hide-the-stored-copy)
+that a machine's configuration was compiled from, only a warden or an admin reads that rendered
+configuration and its provenance; others are told of the hide, and still read the release, the
+machine, its mode and its hostname. A draft
 you have just finished is in [editing](editing.md); sending a release to a machine is in [plans and
 approval](plan-and-approval.md).
 

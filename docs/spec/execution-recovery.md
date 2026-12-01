@@ -1275,7 +1275,9 @@ machine is then pending convergence (§1), not drifted. Converging it is an
 ordinary approved plan. Its redacted whole-configuration diff is shown only
 when the release differs from the adopted configuration in form only; for any
 difference in content it is withheld
-([persistence and API](persistence-api.md) choice §17.48; [compilation](compilation.md) §6).
+([persistence and API](persistence-api.md) choice §17.48; [compilation](compilation.md) §6). A hide of
+the stored copy behind it withholds it from most readers in either case
+([persistence and API](persistence-api.md) §3.2.1).
 
 **Existing-cluster adoption.** The same transaction establishes the first
 `Applied` for a machine that has none, which is how existing-cluster adoption

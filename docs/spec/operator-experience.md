@@ -99,7 +99,10 @@ here says which key was seen empty.
 Composition order is fixed: layers from global to override, and inside a layer profile pins
 first, then the assignment's own fragments
 ([compilation §6](compilation.md#6-resolution-order-and-composition)). The encrypted full
-artifact is never served; the review is its redacted rendering.
+artifact is never served; the review is its redacted rendering. Where a `warden` hid the stored copy
+behind a machine's configuration, the review answers `hidden: true` with no configuration and no
+provenance to everyone but a `warden` or an `admin`, and the clients name the hide
+([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
 
 **Proposed** presentation rule: a release view never shows `sources` under a heading that could
 be read as configuration. The CLI prints them under `Built from:` and the web page under
@@ -150,7 +153,7 @@ labels:
 | `!bwref registry/example-pass` in a source | A reference to a secret held by the provider at the declared version; the value is never stored in the database or served | [compilation §5](compilation.md#5-reference-grammar-and-declaration), design [§6.9](../design/Talos_Configuration_and_Machine_Management_Design.md#69-secret-references-and-validation-stages) |
 | `<redacted:REF@VERSION>` or `<redacted:REF@VERSION#N>` in a review | The rendered field came from that reference, or from the member at position N of a mapping reference; the value exists in the encrypted artifact | [compilation §8.3](compilation.md#83-redaction) |
 | `<redacted:schema>`, `<redacted:value>`, `<redacted:paired>`, `<redacted>` | Redacted because the pinned machinery marks the field secret, because the text is a copy of a resolved value, because it is a base leaf of a diff whose output holds a redaction token and the output does not show it unchanged at the same path (or a base key the output does not show in the same mapping), or because a path itself holds a value | [compilation §8.3](compilation.md#83-redaction) |
-| `configuration: null` with `notice` | The review is withheld because no redacted form could be produced (`internal/api/releases.go:157-158`); nothing is known from it about the content | [compilation §8.3](compilation.md#83-redaction) |
+| `configuration: null` with `notice` | The review is withheld because no redacted form could be produced (`internal/api/releases.go:157-158`), or, with `hidden: true`, because a warden hid the stored copy behind it (persistence and API §3.2.1); nothing is known from it about the content | [compilation §8.3](compilation.md#83-redaction) |
 | `team: ""` | An empty value in the rendered review: no redaction token, and no provenance record names its path. It is empty in a source only if that source revision has been read and shows it | the document and the provenance list |
 
 **Proposed** presentation rules:
@@ -158,8 +161,8 @@ labels:
 1. A redaction token is shown as a styled badge with its kind spelled out ("secret
    `registry/example-pass`, version 1"), never as bare text a reader could take for a literal.
    Plain-text CLI output keeps the token verbatim, so it can be searched for.
-2. A withheld review is a distinct state: "Configuration not shown: it could not be redacted."
-   It is never rendered as an empty document, an empty diff or "no changes"
+2. A withheld review is a distinct state: "Configuration not shown: it could not be redacted.",
+   or, for a hidden one, the words of persistence and API §3.2.1. It is never rendered as an empty document, an empty diff or "no changes"
    ([W11](operator-experience-wireframes.md#w11-empty-withheld-error-and-offline-states)).
 3. Before a client explains why a field looks empty, it checks the provenance record and the
    redaction token. Where neither names the field, it says only that the value is empty in the
@@ -194,7 +197,8 @@ the first `apply-config` plan after it carries a whole-configuration redacted di
 withheld (`internal/api/plans.go:128-136`). **Proposed:** the plan view answers "will this change
 the machine?" only from that diff: "Changes shown below", "No differences in the redacted
 configurations", or "Diff withheld: the change cannot be shown". It never infers "unchanged"
-from matching release IDs, names or sources.
+from matching release IDs, names or sources. A diff a hide withholds (`hidden: true`) names the
+hide instead ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
 
 **Form only (API revision 13, [persistence and API](persistence-api.md) choice §17.48).** A
 node's text carries comments and the compilation never does, so a machine adopted from its own
@@ -337,7 +341,7 @@ role adds to those below it.
 | Role | Adds, through the clients | Human only in what it adds |
 | --- | --- | --- |
 | viewer | read every ordinary resource, including acts and timelines; never secrets, and not the protected import review, which needs a human `warden` (`internal/api/routes.go:161`) | no |
-| author | edit and discard drafts; read an import base's summary and document; freeze. An automation token of `author` or above also needs the `inventory` permission to record clusters and machines and replace Talos endpoints and names (API revision 21), and `first-key` or `key-replacement` to supply or replace a cluster's first key (API revision 22) | the import base reads |
+| author | edit and discard drafts; read an import base's summary and document (a hidden copy's document needs `warden`); freeze. An automation token of `author` or above also needs the `inventory` permission to record clusters and machines and replace Talos endpoints and names (API revision 21), and `first-key` or `key-replacement` to supply or replace a cluster's first key (API revision 22) | the import base reads |
 | publisher | publish, create plans, cancel plans it created | no |
 | warden | record clusters and machines and replace Talos endpoints and names; supply a cluster's first key and replace it; import and review; approve plans, revoke approvals, write and revoke standing approval rules ([§5.10](#510-standing-approval-rules)), cancel any plan, unfreeze | every ingestion route, approval, rule writing and rule revocation |
 | admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation | every route it adds |
@@ -2219,7 +2223,9 @@ restore nobody entered stays the same residual
 4. Copy-to-clipboard and "download" are absent on the protected review and on any field showing
    a redaction token's neighbourhood.
 5. Rendered reviews, plan diffs and provenance are redacted by the server and may be cached like
-   other reads; the clients do not undo redaction or ask for values.
+   other reads; the clients do not undo redaction or ask for values. Where a hide covers one, the
+   server withholds it from everyone but a `warden` or an `admin`
+   ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
 6. Error messages repeat the server's problem without request bodies; a refused mark is
    identified by position only, as the server does.
 7. Debug output (`-v`) prints methods, paths, status and request IDs, never headers carrying

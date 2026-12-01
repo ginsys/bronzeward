@@ -3325,7 +3325,8 @@ recovery, plan binding), which every plan body carries:
   writes none), or when the machine holds a configuration other than its
   `Applied` release's artifact, as an adopted machine pending convergence does
   (execution and recovery §6.3), unless the release differs from the import base in form
-  only, which shows the diff and sets `fromFormOnly` (choice §17.48); for an `adopt`
+  only, which shows the diff and sets `fromFormOnly` (choice §17.48). A hidden base withholds
+  it from a caller who is not a permitted reader, with `hidden: true` (§3.2.1). For an `adopt`
   plan, `baseline`, the `importBaseRevision` the release was compiled from,
   `pendingConvergence`, whether the release's artifact differs from it, which
   leaves the machine pending convergence (execution and recovery §6.3), and
@@ -3884,7 +3885,8 @@ or a redacted value as an input, or nothing set";
 neither is ever compared, and a release with source
 `machine-name` that has no `nodeName` recorded is still compared on its
 recorded `name` by publication (compilation §6.1 item 6). Any role reads it with the record, as it reads
-the redacted review (route table, §9.2): the review shows a literal hostname,
+the redacted review (route table, §9.2; a hide withholds the review's configuration and provenance, not
+this record, §3.2.1): the review shows a literal hostname,
 since the machinery marks no hostname secret (`pkg/machinery` v1.14.5, as read
 then, and unchanged in v1.14.7, the version this specification pins), except where the path or value means redacts it,
 and in that case `nodeName` is `null`, so it follows the review's
@@ -3895,7 +3897,7 @@ is a fact about the release and never read again from the machine, whose name
 may have changed since. `GET /releases` lists releases in identifier order, each as the
 item read answers it. The review answers the redacted configuration and the
 provenance records publication stored (compilation §8.2, §8.3, §11), never
-traced again. Each record carries §8.2's fields alone: `reference`,
+traced again; neither to a caller a hide leaves out (§3.2.1). Each record carries §8.2's fields alone: `reference`,
 `version`, `encoding` (absent when none), `member` (absent for a scalar
 reference), `source` (the import base or fragment revision, the SHA-256 of
 its stored sanitized text as `digest`, the occurrence's redacted `path`, and
@@ -4888,7 +4890,7 @@ supply it follows **(choice §17.63)**. A drift adoption is an import, so it
 needs `warden` too. The two import base reads did not move, so
 their readers and the review's differ: an `author` that may not read a staged
 import's review still reads the stored document of an import read from a node
-**(choice §17.64)**.
+**(choice §17.64)**, until a `warden` hides that copy (§3.2.1).
 
 **What a credential gains.** No route's floor is lowered. A credential is
 admitted to more only because its role now includes the roles below it:
@@ -6925,7 +6927,8 @@ design and evidence do not settle the question. Each is marked in place as
     those of `GET /ingestions/{id}/review`, which then showed any `author`
     the staged document of any paused claim. (Since API revision 25 the review
     needs `warden` and this read does not: choice
-    §17.64.) The documents and the time are
+    §17.64. Since API revision 26 a `warden`'s hide of a copy narrows these
+    readers: §3.2.1, choice §17.67.) The documents and the time are
     wider: the review shows the staged text of a claim that asked for a
     review, while it is paused, and this read shows the stored text of every
     import read from a node, reviewed or not, for as long as the revision
