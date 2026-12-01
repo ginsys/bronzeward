@@ -253,6 +253,11 @@ func (e *env) releaseReview(verb string, args []string) error {
 		return nil
 	}, func(w *tabwriter.Writer, r *apitypes.ReviewBody) {
 		if verb == "provenance" {
+			// A hide empties the records: an empty table would say none were recorded.
+			if r.Hidden != nil && *r.Hidden {
+				fmt.Fprintln(w, "Provenance not shown. "+client.HiddenCopy)
+				return
+			}
 			fmt.Fprintln(w, "REFERENCE\tVERSION\tFROM (REVISION, PATH)\tRENDERED AT")
 			for _, p := range r.Provenance {
 				ref, at := pr(p.Reference), pr(or(p.Output, "-"))
