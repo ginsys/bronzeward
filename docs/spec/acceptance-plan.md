@@ -66,7 +66,7 @@ none changing a pin the Phase-0 evidence was captured against:
   (`viewer`), and `h-all`, granted `author`, `publisher` and `warden`; group claims mapped to roles
   in deployment configuration, each role including those below it
   ([PA §10.3.4](persistence-api.md#1034-the-role-ladder)). `h-warden` and `h-admin` are for a
-  person who tries the app; no scenario uses them. The scenarios use two wardens because
+  person who tries the app; no scenario uses them. `h-importer` is apart from `h-approver` because
   imports, inventory and keys need `warden`: `h-importer` does them, so that what it authored,
   an import base above all, never marks `h-approver`'s approval of it as a self-approval
   ([PA §10.5](persistence-api.md#105-recording-every-act));
