@@ -72,12 +72,8 @@ func leaveRecovery(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return result{}, err
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	if held != nil {
 		return result{}, held

@@ -122,6 +122,10 @@ func revokeIdentity(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 			return result{}, refuse(http.StatusConflict, "conflict", "the identity is already revoked; a revocation is permanent").with("identity", p)
 		}
 	}
+	// The revoking human's stored grants, read again after the principal locks (§10.6).
+	if err := reread(ctx, tx, q); err != nil {
+		return result{}, err
+	}
 	var kind string
 	var iss, sub, name sql.NullString
 	if err := tx.QueryRowContext(ctx, `SELECT kind, iss, sub, name FROM principal WHERE id = $1`, in.target).Scan(&kind, &iss, &sub, &name); err != nil {

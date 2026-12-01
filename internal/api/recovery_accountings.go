@@ -124,12 +124,8 @@ func accountScopes(ctx context.Context, a *API, tx *sql.Tx, q *request) (result,
 	if locked != len(machines) {
 		return result{}, refuse(http.StatusNotFound, "not-found", "a named scope's machine does not exist")
 	}
-	var revoked bool
-	if err := tx.QueryRowContext(ctx, `SELECT revoked FROM principal WHERE id = $1 FOR SHARE`, q.principal.ID).Scan(&revoked); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
-	}
-	if revoked {
-		return result{}, refuse(http.StatusForbidden, "identity-revoked", "")
 	}
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM operation WHERE machine = ANY($1) AND kind = 'apply-config'
 		AND state IN ('committed', 'sending', 'verifying', 'unresolved') ORDER BY id FOR UPDATE`, machines); err != nil {
