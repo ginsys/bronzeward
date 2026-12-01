@@ -285,14 +285,26 @@ func TestLoggerOneWriter(t *testing.T) {
 // §7.1 step 3: after a batch read delayed by a holder of the DependencyMonitor row, the logger runs
 // a statement on the transaction that holds the loggers' lock, which restarts its idle timeout,
 // before it writes; another instance logs nothing meanwhile. The database's own record shows that
-// statement, so no sleep of this test has to fit inside a timeout.
+// statement, so the test has no sleep to fit inside a timeout. Its steps still have to finish within
+// the default timeouts (10 s), which a stalled host can exceed.
 func TestLoggerLockOutlivesRead(t *testing.T) {
 	f := seed(t)
 	stalledAlert(t, f.db)
 	tm := Defaults()
 	m, s := withSink(f, &fake{}, tm)
-	// A failure here shows the logger's own error.
-	m.logf = t.Logf
+	// The logger's own errors go into each failure message.
+	var mu sync.Mutex
+	var reports []string
+	m.logf = func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		reports = append(reports, fmt.Sprintf(format, args...))
+	}
+	reported := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(reports)
+	}
 	gate := make(chan struct{})
 	s.mu.Lock()
 	s.gate = gate
@@ -327,7 +339,7 @@ func TestLoggerLockOutlivesRead(t *testing.T) {
 		s.mu.Unlock()
 	}
 	if writing != 1 {
-		t.Fatalf("%d writes in progress after the batch read", writing)
+		t.Fatalf("%d writes in progress after the batch read, reports %q", writing, reported())
 	}
 	// The transaction holding the loggers' lock (a two-key advisory lock, objsubid 2) last went idle
 	// when its latest statement ended. That must be after the holder released the row.
@@ -336,10 +348,11 @@ func TestLoggerLockOutlivesRead(t *testing.T) {
 		WHERE l.locktype = 'advisory' AND l.classid = $1 AND l.objid = $2 AND l.objsubid = 2 AND l.granted
 		AND a.datname = current_database() AND a.state = 'idle in transaction'`,
 		loggerLockClass, loggerLockObject, released).Scan(&restarted); err != nil {
-		t.Fatalf("the transaction holding the loggers' lock: %v", err)
+		// No rows means no transaction holds the lock: it ended during a stall longer than the timeout.
+		t.Fatalf("the transaction holding the loggers' lock: %v, reports %q", err, reported())
 	}
 	if !restarted {
-		t.Fatal("the logger ran no statement on its lock's transaction after the batch read")
+		t.Fatalf("the logger ran no statement on its lock's transaction after the batch read, reports %q", reported())
 	}
 	other, s2 := withSink(f, &fake{}, tm)
 	other.logAlerts(context.Background())
@@ -347,7 +360,7 @@ func TestLoggerLockOutlivesRead(t *testing.T) {
 	writing = s.active
 	s.mu.Unlock()
 	if got := s2.dals(); len(got) != 0 || writing != 1 {
-		t.Fatalf("another instance logged %v while the first wrote (%d writes)", got, writing)
+		t.Fatalf("another instance logged %v while the first wrote (%d writes), reports %q", got, writing, reported())
 	}
 }
 
