@@ -18,9 +18,9 @@ const refused = (status: number, code: string, extra: Record<string, unknown> = 
 const unavailable = (extra: Record<string, unknown> = {}): Outcome => ({ kind: "not-done", why: "every attempt was answered 503, which commits nothing", problem: problem(503, "talos-access-unavailable", extra) });
 
 const MEMBERS = [
-  { nodeId: "n1", hostname: "cp-1", address: "10.0.0.1", role: "controlplane", smbiosUuid: "11111111-2222-3333-4444-555555555555", platform: "metal", answered: true },
-  { nodeId: "n2", hostname: "W_2", address: "10.0.0.2", role: "worker", smbiosUuid: "", platform: "metal", answered: true },
-  { nodeId: "n3", hostname: "w-3", address: "10.0.0.3", role: "worker", smbiosUuid: "", platform: "", answered: false },
+  { nodeId: "n1", hostname: "cp-1", address: "10.0.0.1", addressUncertain: false, addresses: [] as { address: string; answered: boolean }[], role: "controlplane", smbiosUuid: "11111111-2222-3333-4444-555555555555", platform: "metal", answered: true },
+  { nodeId: "n2", hostname: "W_2", address: "10.0.0.2", addressUncertain: false, addresses: [] as { address: string; answered: boolean }[], role: "worker", smbiosUuid: "", platform: "metal", answered: true },
+  { nodeId: "n3", hostname: "w-3", address: "10.0.0.3", addressUncertain: false, addresses: [] as { address: string; answered: boolean }[], role: "worker", smbiosUuid: "", platform: "", answered: false },
 ];
 const DISCOVERY = { clusterId: ID, version: "v1.14.5", contract: "v1.14", supported: true, endpoint: "10.0.0.1:50000", kubernetesEndpoint: "https://10.0.0.1:6443", members: MEMBERS, complete: true };
 
@@ -31,7 +31,7 @@ class Server {
   sends: { route: string; body: unknown }[] = [];
   released: string[] = [];
   clusters = new Map<string, { id: string; name: string; talosClusterId: string }>();
-  machines = new Map<string, { id: string; cluster: string; key: string; name?: unknown }>();
+  machines = new Map<string, { id: string; cluster: string; key: string; name?: unknown; talosEndpoint?: string }>();
   drafts = new Map<string, { id: string; cluster: string; title: string; state: string; rev: number; entries: { kind: string; machine: string; revision: string | null }[] }>();
   // The machines that hold an assignment head (`GET /assignments`).
   heads: string[] = [];
@@ -102,7 +102,7 @@ class Server {
         // A name another machine of the cluster holds, as the server refuses it.
         const holder = b["name"] === undefined ? undefined : [...this.machines.values()].find((m) => m.cluster === b["cluster"] && m.name === b["name"]);
         if (holder !== undefined) return refused(409, "name-in-use", { machine: holder.id });
-        const m = { id: this.id("mch"), cluster: b["cluster"]!, key, name: b["name"] };
+        const m = { id: this.id("mch"), cluster: b["cluster"]!, key, name: b["name"], talosEndpoint: b["talosEndpoint"]! };
         this.machines.set(m.id, m);
         return done({ ...m, name: b["name"] ?? null });
       }
@@ -1332,5 +1332,68 @@ describe("a list try answered 401 through the real write layer", () => {
     expect(attempts).toEqual({ [LIST[0]!]: 2 });
     expect(ended()).toBe(1);
     if (!r.ok) expect(r.reference?.status).toBe(401);
+  });
+});
+
+// A member whose own address the discovery could not tell from one the members share (ginsys/bronzeward#1356): the
+// page asks for the address, and a press records the machine, and tries the first key, at the one chosen.
+describe("a member whose own address is not told apart", () => {
+  const VIP = "10.0.0.7";
+  const uncertain = () => ({
+    ...DISCOVERY,
+    members: [
+      { ...MEMBERS[0]!, address: VIP, addressUncertain: true, addresses: [{ address: VIP, answered: true }, { address: "10.0.0.1", answered: true }] },
+      MEMBERS[1]!,
+    ],
+  });
+
+  test("nothing is sent while the member has no chosen address, and the line names it", async () => {
+    const s = new Server();
+    s.discovery = uncertain();
+    const p = await planOf(s);
+    const before = s.requests.length;
+    const { ok, lines } = await run(s, p);
+    expect(ok).toBe(false);
+    expect(s.requests.length).toBe(before);
+    expect(lines.map((l) => [l.key, l.state])).toEqual([["machine-address", "failed"]]);
+    expect(lines[0]!.detail).toContain("cp-1");
+    expect(p.unsent).toContain("Cluster");
+  });
+
+  test("the chosen address is the machine's endpoint and the first key's, never the suggestion", async () => {
+    const s = new Server();
+    s.discovery = uncertain();
+    const p = await planOf(s);
+    p.chosen["n1"] = "10.0.0.1";
+    const { ok } = await run(s, p);
+    expect(ok).toBe(true);
+    const bodies = (route: string) => s.sends.filter((x) => x.route === route).map((x) => x.body as { talosEndpoint?: string; endpoint?: string });
+    expect(bodies("POST /machines").map((b) => b.talosEndpoint)).toEqual(["10.0.0.1", "10.0.0.2"]);
+    expect(bodies(`POST /clusters/${p.cluster!}/first-keys`).map((b) => b.endpoint)).toEqual(["10.0.0.1"]);
+  });
+
+  test("a member that is told apart carries the first key before one that gives only a suggestion", async () => {
+    const s = new Server();
+    const found = uncertain();
+    s.discovery = { ...found, members: [...found.members, { ...MEMBERS[0]!, nodeId: "n4", hostname: "cp-4", address: "10.0.0.4", smbiosUuid: "" }] };
+    const p = await planOf(s);
+    p.chosen["n1"] = "10.0.0.1";
+    expect((await run(s, p)).ok).toBe(true);
+    expect(s.sends.filter((x) => x.route.endsWith("/first-keys")).map((x) => (x.body as { endpoint: string }).endpoint)).toEqual(["10.0.0.4"]);
+  });
+
+  test("a machine recorded at another address is said to differ, and nothing is written to it", async () => {
+    const s = new Server();
+    expect((await run(s, await planOf(s))).ok).toBe(true);
+    const machine = [...s.machines.values()].find((m) => m.key === MEMBERS[0]!.smbiosUuid)!;
+    expect(machine.talosEndpoint).toBe("10.0.0.1");
+    s.discovery = { ...DISCOVERY, members: [{ ...MEMBERS[0]!, address: VIP }, MEMBERS[1]!] };
+    const writes = s.sends.length;
+    const { ok, lines } = await run(s, await planOf(s));
+    expect(ok).toBe(true);
+    expect(lines.find((l) => l.key === "machine:n1")).toMatchObject({ state: "existing", detail: `recorded at 10.0.0.1; this run read ${VIP} as its own address. Nothing was changed.` });
+    expect(lines.find((l) => l.key === "machine:n2")!.detail).toBeUndefined();
+    expect(s.sends.slice(writes).filter((x) => x.route.startsWith("PUT /machines"))).toEqual([]);
+    expect(machine.talosEndpoint).toBe("10.0.0.1");
   });
 });

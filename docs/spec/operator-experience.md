@@ -597,9 +597,28 @@ cluster onboard does all of this in one run, and imports each machine into a dra
 A member that does not answer, or reports no platform, gets no command and a "Not recorded" line.
 A member does not answer when none of its listed addresses answers in full: an address that
 answers as another node (a reused address), or whose platform or SMBIOS read fails with anything
-but a missing resource, is no answer, and the next address is tried. Each address has its own
-10-second deadline, and the first reads from the endpoint have one of 15 seconds, so a node that
-accepts a connection and says nothing does not hold the command. A cluster whose contract is not on the list of supported contracts that this client's machinery is not older than gets none for the
+but a missing resource, is no answer. Every listed address of a member is tried, at most eight at a
+time, each with its own 10-second deadline, and the first reads from the endpoint have one of 15
+seconds, so a node that accepts a connection and says nothing does not hold the command.
+
+**An address shared with other members is not a member's own** (ginsys/bronzeward#1356). A virtual IP that
+fronts the control plane answers as whichever member holds it, so a member that lists it first can be
+recorded at an address that later reaches another node. The command calls an address *shared* when a
+control-plane member reports it as the cluster's endpoint (an IP literal in the host of its
+`KubePrismEndpoints` entry) or when two or more members list it. It tells a member apart when exactly
+one of the addresses it lists answers as it, or exactly one answering address is not shared. Where it
+cannot (several answer and more than one is not shared, or all are), the member is not recorded:
+the listing shows `?` for its address, prints no `machine add` for it and a "Not recorded" line that
+names every address it listed with whether it answered as that member. The order of the member list
+decides nothing. `cluster onboard` then stops before any write and names the same addresses;
+`--machine-address <node ID or hostname>=<ip>`, given once for each such member, chooses one of the
+addresses the member listed (a value it did not list, a member that has no choice to make, a name two
+members share and a member named twice are each a usage error, exit 2). A member that no address
+answered keeps its first listed address and is not recorded, as before. For a machine already recorded,
+`cluster onboard` compares the recorded Talos endpoint with the address it reads and prints a line where
+they differ ("recorded at …; this run read … as its own address. Nothing was changed."); it never
+changes the recorded endpoint, which `machine set-endpoint` does. The first key is tried at the first
+control-plane member that answered whose address is told apart, and else at the first that answered. A cluster whose contract is not on the list of supported contracts that this client's machinery is not older than gets none for the
 cluster either, because the server refuses it. The proposed contract is the minor of the Talos
 version and the proposed Kubernetes endpoint is a guess for the operator to replace.
 

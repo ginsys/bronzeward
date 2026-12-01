@@ -17,8 +17,8 @@ const page = (n: ReactNode) =>
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 
 const plan = {
-  found: { version: "v1.11.0", contract: "v1.11", members: [{ nodeId: "n1", hostname: "cp1", role: "controlplane", address: "10.0.0.1", platform: "metal", answered: true }], endpoint: "10.0.0.1:50000", complete: true },
-  endpoint: "10.0.0.1:50000", name: "office", kube: "https://10.0.0.1:6443",
+  found: { version: "v1.11.0", contract: "v1.11", members: [{ nodeId: "n1", hostname: "cp1", role: "controlplane", address: "10.0.0.1", addressUncertain: false, addresses: [], platform: "metal", answered: true }], endpoint: "10.0.0.1:50000", complete: true },
+  chosen: {}, endpoint: "10.0.0.1:50000", name: "office", kube: "https://10.0.0.1:6443",
 } as unknown as Plan;
 
 describe("the first screen of Connect a cluster", () => {

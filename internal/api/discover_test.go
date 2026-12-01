@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -123,6 +124,47 @@ func (d *discoveryEnv) noWrites(t *testing.T, after string) {
 var refusingMembers = []talostest.Member{
 	{NodeID: "n1", Hostname: "cp-1", Addresses: []string{"127.0.0.2"}, ControlPlanePort: 6443},
 	{NodeID: "n2", Hostname: "w-1", Addresses: []string{"127.0.0.3"}},
+}
+
+// PA §9.2 (API revision 28): a member that lists two addresses, both answering as it, whose own the
+// walk cannot tell from a shared one, is answered `addressUncertain` with its suggestion in `address` and
+// every listed address, in the order listed, with whether it answered. A member that is not uncertain
+// answers `addressUncertain` false and `addresses` as an empty array, never null. Both stand-ins of n1 listen
+// where a discovery dials a member (the address and port 50000), so the test is not parallel, as the
+// discovery tests above that list those addresses as refusing members are not. n2 lists an address that
+// refuses at once, so it is listed unanswered.
+func TestDiscoveryAnswersAnUncertainAddress(t *testing.T) {
+	d := newDiscoveryEnv(t, options{}, 0)
+	ca := newTalosCA(t)
+	pki := talostest.NewPKIFromCA(t, ca)
+	members := []talostest.Member{
+		{NodeID: "n1", Hostname: "cp-1", Addresses: []string{"127.0.0.3", "127.0.0.2"}, ControlPlanePort: 6443},
+		{NodeID: "n2", Hostname: "w-1", Addresses: []string{"127.0.0.5"}},
+	}
+	first, _ := discoveryNodeFor(t, pki, ca, members...)
+	for _, a := range []string{"127.0.0.2", "127.0.0.3"} {
+		n := talostest.ServeOn(t, pki, a+":50000")
+		n.SetNodeID(t, "n1")
+		n.SetClusterID(t, "c-disc")
+		n.SetMembers(t, members...)
+		n.SetPlatform(t, "metal")
+	}
+	rec := d.do(d.api, discoveryCall(d.author, "talosconfig", string(pki.Talosconfig(first.Endpoint, "", "")), first.Endpoint))
+	b := decode[discoveryBody](t, rec, http.StatusOK)
+	if len(b.Members) != 2 {
+		t.Fatalf("answer %+v", b)
+	}
+	m := b.Members[0]
+	want := []discoveryAddress{{Address: "127.0.0.3", Answered: true}, {Address: "127.0.0.2", Answered: true}}
+	if !m.AddressUncertain || m.Address != "127.0.0.3" || !m.Answered || !slices.Equal(m.Addresses, want) {
+		t.Errorf("the member with two answering addresses: %+v, want an uncertain address at 127.0.0.3 with %+v", m, want)
+	}
+	if w := b.Members[1]; w.AddressUncertain || w.Answered || len(w.Addresses) != 0 {
+		t.Errorf("the member that did not answer: %+v", w)
+	}
+	if !strings.Contains(rec.Body.String(), `"addresses":[]`) || strings.Contains(rec.Body.String(), `"addresses":null`) {
+		t.Errorf("a member that is not uncertain answers addresses as an empty array: %s", rec.Body)
+	}
 }
 
 // PA §9.2: each kind of first key finds the cluster's identity, version, contract and members, with an

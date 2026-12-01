@@ -60,15 +60,26 @@ func (in *discoveryInput) check(*API) error {
 }
 
 // discoveryMember is one member of a discovered cluster. SMBIOSUUID and Platform are empty when the
-// member did not answer, or reported none.
+// member did not answer, or reported none. AddressUncertain says that Address is only a suggestion:
+// the walk could not tell the member's own address from one that members share, such as a virtual IP,
+// and Addresses lists every address the member lists with whether it answered as the member. Addresses
+// is empty otherwise.
 type discoveryMember struct {
-	NodeID     string `json:"nodeId"`
-	Hostname   string `json:"hostname"`
-	Address    string `json:"address"`
-	Role       string `json:"role"`
-	SMBIOSUUID string `json:"smbiosUuid"`
-	Platform   string `json:"platform"`
-	Answered   bool   `json:"answered"`
+	NodeID           string             `json:"nodeId"`
+	Hostname         string             `json:"hostname"`
+	Address          string             `json:"address"`
+	Role             string             `json:"role"`
+	SMBIOSUUID       string             `json:"smbiosUuid"`
+	Platform         string             `json:"platform"`
+	Answered         bool               `json:"answered"`
+	AddressUncertain bool               `json:"addressUncertain"`
+	Addresses        []discoveryAddress `json:"addresses"`
+}
+
+// discoveryAddress is one address a member lists, and whether it answered as that member.
+type discoveryAddress struct {
+	Address  string `json:"address"`
+	Answered bool   `json:"answered"`
 }
 
 // discoveryBody is the answer: what `bronzewardctl cluster discover` reports. Complete is false when the
@@ -148,8 +159,13 @@ func (a *API) discoverCluster(q *request) (discoveryBody, error) {
 	body := discoveryBody{ClusterID: res.ClusterID, Version: res.Version, Contract: res.Contract, Supported: res.Supported,
 		Endpoint: res.Endpoint, KubernetesEndpoint: res.KubernetesEndpoint, Members: make([]discoveryMember, 0, len(res.Members)), Complete: !res.Cut}
 	for _, m := range res.Members {
-		body.Members = append(body.Members, discoveryMember{NodeID: m.NodeID, Hostname: m.Hostname, Address: m.Address, Role: m.Role,
-			SMBIOSUUID: m.SMBIOSUUID, Platform: m.Platform, Answered: m.Answered})
+		dm := discoveryMember{NodeID: m.NodeID, Hostname: m.Hostname, Address: m.Address, Role: m.Role,
+			SMBIOSUUID: m.SMBIOSUUID, Platform: m.Platform, Answered: m.Answered, AddressUncertain: m.Uncertain,
+			Addresses: make([]discoveryAddress, 0, len(m.Candidates))}
+		for _, c := range m.Candidates {
+			dm.Addresses = append(dm.Addresses, discoveryAddress{Address: c.Address, Answered: c.Answered})
+		}
+		body.Members = append(body.Members, dm)
 	}
 	return body, nil
 }

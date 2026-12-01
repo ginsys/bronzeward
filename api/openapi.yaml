@@ -3718,15 +3718,27 @@ components:
       additionalProperties: false
     DiscoveryMember:
       type: object
-      required: [nodeId, hostname, address, role, smbiosUuid, platform, answered]
+      required: [nodeId, hostname, address, role, smbiosUuid, platform, answered, addressUncertain, addresses]
       properties:
         nodeId: {type: string}
         hostname: {type: string}
-        address: {type: string, description: 'The address that answered, or the first one listed when none did.'}
+        address: {type: string, description: 'The member''s own address when addressUncertain is false and the member answered; a suggestion when addressUncertain is true; the first address listed when the member did not answer.'}
         role: {type: string, enum: [controlplane, worker]}
         smbiosUuid: {type: string, description: Empty when the member did not answer or reported none.}
         platform: {type: string, description: 'metal, container or cloud; empty when the member did not answer or reported none.'}
         answered: {type: boolean}
+        addressUncertain: {type: boolean, description: 'True when the member lists more than one address and the walk could not tell its own from one that members share (a virtual IP). A client records the machine only at an address a person chose from addresses.'}
+        addresses:
+          type: array
+          description: 'Every address the member lists, in the order listed, when addressUncertain is true; empty otherwise.'
+          items: {$ref: '#/components/schemas/DiscoveryAddress'}
+      additionalProperties: false
+    DiscoveryAddress:
+      type: object
+      required: [address, answered]
+      properties:
+        address: {type: string}
+        answered: {type: boolean, description: Whether this address answered as the member.}
       additionalProperties: false
     DraftBody:
       type: object

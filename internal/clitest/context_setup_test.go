@@ -81,9 +81,10 @@ func TestContextAddStoresScopesAndNeedsAnAudience(t *testing.T) {
 		"give --server, --issuer, --client-id and --audience by hand instead of --from")
 }
 
-// TestMinimumRevision: the CLI declares its minimum revision, 26, at which the role values changed
-// in place (persistence-api.md §10.3.4, choice §17.66), and refuses a server below it with both
-// revisions named before the command's own request (§7 items 1 and 3).
+// TestMinimumRevision: the CLI declares its minimum revision, 28, the one that added the uncertain
+// address of a discovered member (persistence-api.md §9.2); 25 changed the role values in place
+// (§10.3.4, choice §17.66). It refuses a server below it with both revisions named before the
+// command's own request (§7 items 1 and 3).
 func TestMinimumRevision(t *testing.T) {
 	f := start(t, "viewer")
 	in := newInjector(t, f.base)

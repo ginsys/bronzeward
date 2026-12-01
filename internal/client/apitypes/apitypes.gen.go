@@ -1988,6 +1988,14 @@ type DetachmentUpdate struct {
 // DiscardInput defines model for DiscardInput.
 type DiscardInput = map[string]interface{}
 
+// DiscoveryAddress defines model for DiscoveryAddress.
+type DiscoveryAddress struct {
+	Address string `json:"address"`
+
+	// Answered Whether this address answered as the member.
+	Answered bool `json:"answered"`
+}
+
 // DiscoveryBody defines model for DiscoveryBody.
 type DiscoveryBody struct {
 	// ClusterId The Talos cluster ID.
@@ -2028,11 +2036,17 @@ type DiscoveryInputKind string
 
 // DiscoveryMember defines model for DiscoveryMember.
 type DiscoveryMember struct {
-	// Address The address that answered, or the first one listed when none did.
-	Address  string `json:"address"`
-	Answered bool   `json:"answered"`
-	Hostname string `json:"hostname"`
-	NodeId   string `json:"nodeId"`
+	// Address The member's own address when addressUncertain is false and the member answered; a suggestion when addressUncertain is true; the first address listed when the member did not answer.
+	Address string `json:"address"`
+
+	// AddressUncertain True when the member lists more than one address and the walk could not tell its own from one that members share (a virtual IP). A client records the machine only at an address a person chose from addresses.
+	AddressUncertain bool `json:"addressUncertain"`
+
+	// Addresses Every address the member lists, in the order listed, when addressUncertain is true; empty otherwise.
+	Addresses []DiscoveryAddress `json:"addresses"`
+	Answered  bool               `json:"answered"`
+	Hostname  string             `json:"hostname"`
+	NodeId    string             `json:"nodeId"`
 
 	// Platform metal, container or cloud; empty when the member did not answer or reported none.
 	Platform string              `json:"platform"`

@@ -18,9 +18,11 @@ import (
 // MinRevision is the lowest API revision this client works with, raised in the change that adds a
 // call to a later one (client-contracts.md §7 items 1 and 3). The role ladder changed the role
 // values in place at revision 25 (persistence-api.md §10.3.4, choice §17.66), revision 26 added the
-// hide of a stored copy, which import-base hide calls (§3.2.1), and revision 28 the baseRevision of
-// a draft write, which --base sends and an earlier server refuses as an unknown member (§3.1).
-const MinRevision = 28
+// hide of a stored copy, which import-base hide calls (§3.2.1), revision 28 the baseRevision of a
+// draft write, which --base sends and an earlier server refuses as an unknown member (§3.1), and
+// revision 29 the discovery's uncertain member address, which cluster discover and cluster onboard
+// read: against an older server they would record a shared address as a machine's own without knowing it.
+const MinRevision = 29
 
 const problemPrefix = "urn:bronzeward:problem:"
 

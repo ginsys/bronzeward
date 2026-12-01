@@ -251,7 +251,7 @@ when its gates allow, with no person's approval. The web apply page and `bronzew
 their plans to show them before they ask the person, and the web "Adopt these machines" button
 ([A11](#14-proposed-api-gap-issues-and-downstream-refinement)) approves its plans as the person, so
 all three send `skipStandingRules` `true`: neither an interactive apply nor that press ever uses a
-rule. `bronzewardctl apply` always sends it: each client's minimum revision, 26, is above the
+rule. `bronzewardctl apply` always sends it: each client's minimum revision, 28, is above the
 revision that took the field ([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
@@ -731,12 +731,13 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients: each declares the minimum 28, which adds a draft
+   served API revision. (Built in both clients: each declares the minimum 29, which adds the uncertain address of a
+   discovered member ([persistence and API §3.3](persistence-api.md#33-talos-access)); 28 added a draft
    write's `baseRevision` ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
    26 added the hide of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
    the role ladder changed the role values in place ([persistence and API
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
-   is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:25-35`,
+   is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:26-36`,
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
    below 25 is refused once, with both revisions named, before any command's own request
    (`internal/client/client.go:194-196`), so neither client has a per-command or per-page
@@ -758,10 +759,10 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; both clients' is 28, for a draft write's `baseRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
-   naming both revisions, `internal/client/client.go:18-21`, `internal/client/client.go:178-198`;
+   such a use; both clients' is 29, for the uncertain address of a discovered member. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
-   `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:35-41`,
+   `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
    `web/src/shell.tsx:493`, the recovery-start refusal read at `web/src/shell.tsx:536`.)
 4. A `Deprecation` header on any response is shown once per command or page load, naming the
    route. (Built: CLI `internal/client/client.go:402-405`; web client `web/src/shell.tsx:40`,
@@ -1707,8 +1708,8 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 26
-   as its minimum, which includes revision 3 (`web/src/shell.tsx:35`). **Current** for the CLI,
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 28
+   as its minimum, which includes revision 3 (`web/src/shell.tsx:36`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
    then polls forward from `tail` every 5 s; the CLI's minimum, 26, includes revision 3, so a
    server below it is refused before any request (`internal/client/client.go:18-21`,

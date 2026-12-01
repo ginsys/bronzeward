@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { useList, useReads, Ref, Scroll, useSettled } from "./list.tsx";
-import { type Discovery, type Env, endpointNote, isAddress, type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence } from "./onboard.ts";
+import { type Discovery, type Env, endpointNote, isAddress, type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence, undecided } from "./onboard.ts";
 import { RequestRef } from "./problems.tsx";
 import { Action, KEPT_PAGE, useGate, type Variant } from "./shell.tsx";
 import { MachineById, Named } from "./titles.tsx";
@@ -27,9 +27,28 @@ export const OnboardClusterAction = ({ variant }: { variant?: Variant } = {}) =>
   return <Action label={CONNECT_A_CLUSTER} needs={["warden"]} onClick={() => go("/clusters/onboard")} {...(variant !== undefined && { variant })} />;
 };
 
+// The form of the confirm screen, which a member's address choice belongs to though the table sits beside it.
+const RECORD_FORM = "onboard-record";
+
 // One member of the discovered cluster. The address is not a server-set word (A8 rule 6 names it as not covered).
-export const MemberRow = ({ m }: { m: Discovery["members"][number] }) => (
-  <tr><td>{safeWord(m.hostname)}</td><td>{safeWord(m.role)}</td><td>{m.address}</td><td>{safeWord(m.platform)}</td><td>{m.answered ? "yes" : "no"}</td></tr>
+// A member whose own address the discovery could not tell from one the members share shows a select instead, with no
+// address preselected: every listed address, and whether it answered as this member. `choose` records the person's
+// choice, which the press then records the machine at.
+export const MemberRow = ({ m, choose, chosen }: { m: Discovery["members"][number]; choose?: (nodeId: string, address: string) => void; chosen?: string | undefined }) => (
+  <tr>
+    <td>{safeWord(m.hostname)}</td><td>{safeWord(m.role)}</td>
+    <td>
+      {m.addressUncertain && choose !== undefined
+        ? (
+          <select aria-label={`Address of ${safeWord(m.hostname === "" ? m.nodeId : m.hostname)}`} data-testid="onboard-address" name={`address:${m.nodeId}`} form={RECORD_FORM} required defaultValue={chosen ?? ""} onChange={(e) => choose(m.nodeId, e.currentTarget.value)}>
+            <option value="" disabled>Choose its address</option>
+            {m.addresses.map((a) => <option key={a.address} value={a.address}>{a.address} ({a.answered ? "answered as this member" : "did not answer"})</option>)}
+          </select>
+        )
+        : m.address}
+    </td>
+    <td>{safeWord(m.platform)}</td><td>{m.answered ? "yes" : "no"}</td>
+  </tr>
 );
 
 // A Talos cluster ID as the server records it, in the standard base64 alphabet. A node of an older Talos reports the
@@ -53,10 +72,13 @@ export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; o
       <Scroll label="Members">
         <thead><tr><th>Hostname</th><th>Role</th><th>Address</th><th>Platform</th><th>Answered</th></tr></thead>
         <tbody>
-          {p.found.members.map((m) => <MemberRow key={m.nodeId} m={m} />)}
+          {p.found.members.map((m) => <MemberRow key={m.nodeId} m={m} choose={(id, a) => void (p.chosen[id] = a)} chosen={p.chosen[m.nodeId]} />)}
         </tbody>
       </Scroll>
-      <form onSubmit={onSubmit} aria-label="Record the cluster">
+      {p.found.members.some((m) => m.addressUncertain) && (
+        <p role="status" data-testid="onboard-uncertain">A member that lists several addresses is shown with a choice: Bronzeward cannot tell its own address from one that other members share, so it records nothing for it until you choose. Choose for every such member before pressing the button.</p>
+      )}
+      <form id={RECORD_FORM} onSubmit={onSubmit} aria-label="Record the cluster">
         {recorded === undefined
           ? <p>The cluster will be named <strong data-testid="onboard-name">{p.name}</strong> in Bronzeward.</p>
           : <p role="status" data-testid="onboard-recorded">This cluster is already recorded in Bronzeward: <Ref to={`/clusters/${encodeURIComponent(recorded.id)}`} id={recorded.id}>{safeText(recorded.name) ?? THIS_CLUSTER}</Ref>. The name <strong>{p.name}</strong> does not replace the recorded one: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.</p>}
@@ -190,6 +212,8 @@ export function OnboardCluster() {
     const d = new FormData(e.currentTarget);
     const kube = String(d.get("kube") ?? "").trim();
     if (!/^https:\/\/[^/\s]+$/.test(kube)) return setNote({ text: "Give the Kubernetes endpoint as https://host or https://host:port." });
+    const waiting = undecided(p);
+    if (waiting.length > 0) return setNote({ text: `Nothing was recorded. Choose the address of ${waiting.map((m) => safeWord(m.hostname === "" ? m.nodeId : m.hostname)).join(", ")}: its own address cannot be told from one that other members share.` });
     setNote(undefined);
     p.kube = kube;
     setPhase("run");

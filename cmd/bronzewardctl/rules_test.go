@@ -31,7 +31,7 @@ const (
 // POST body.
 type ruleFake struct {
 	mu       sync.Mutex
-	revision int // the API revision served, 24 when 0
+	revision int // the API revision served, 28 when 0
 	seen     []string
 	posts    []string
 	answers  map[string]string // path, or path?query, to a body; a leading three-digit status is the status
