@@ -513,7 +513,9 @@ unchanged).
 An identifier stays in the address bar, the API and `-o json` / `-o yaml` output. It leaves headings, lists, detail
 lines, hover text, copy controls and messages of the web console. Two values an outside system gives stay, only where
 nothing else tells two things apart: the identity provider's subject of a person with no display name, which an audit
-needs, and a few characters of a node's own identity for two unnamed machines on one address.
+needs, and a few characters of a node's own identity for two machines that would otherwise read alike in one list or
+choice. A server sentence can hold an identifier (a hostname refusal names an unnamed machine by it): the page puts
+the object's name in its place, else its kind, and changes nothing else of the sentence.
 
 **How today was counted.** Every page route was rendered on bodies generated from `api/openapi.yaml` and searched for
 identifiers in text, `title` and `aria-label`: 38 of 38 routes, with an injected control that was counted. **60
