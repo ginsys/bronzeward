@@ -340,7 +340,8 @@ func TestHideCopyPlanDiff(t *testing.T) {
 	}
 }
 
-// PA §3.2.1: a replay whose hide check cannot run answers 503 and never the stored diff.
+// PA §3.2.1: a replay whose hide check cannot run answers 500, which clients read as an outcome to
+// repeat, never as nothing committed; it carries no stored diff and is not marked replayed.
 func TestHideCopyReplayCheckFails(t *testing.T) {
 	t.Parallel()
 	p := newPlanEnv(t)
@@ -349,9 +350,12 @@ func TestHideCopyReplayCheckFails(t *testing.T) {
 	decode[planBody](t, p.plan(publisher, "k-plan-broken-012345", body), http.StatusCreated)
 	mustExec(t, p.db, `ALTER TABLE import_copy_hide RENAME TO import_copy_hide_away`)
 	rec := p.plan(publisher, "k-plan-broken-012345", body)
-	pr := wantProblem(t, rec, http.StatusServiceUnavailable, "dependency-unavailable")
+	pr := wantProblem(t, rec, http.StatusInternalServerError, "internal-error")
 	if detail, _ := pr["detail"].(string); !strings.Contains(detail, "committed") || strings.Contains(rec.Body.String(), "@@") {
 		t.Fatalf("%s", rec.Body)
+	}
+	if pr["request"] == nil || rec.Header().Get("Idempotent-Replayed") != "" {
+		t.Fatalf("%v %s", rec.Header(), rec.Body)
 	}
 }
 
