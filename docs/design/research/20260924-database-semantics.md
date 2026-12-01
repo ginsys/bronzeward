@@ -501,7 +501,7 @@ evidence.
 - **The S6 SQLite control's transcript does not show what makes it a control.** Row 054 selects
   deferred transactions through `E4_SQLITE_TXLOCK=deferred` (`run/all`, `s6_concurrent`), not a
   flag, so its recorded command lines are the same as row 053's. Only the outcomes differ.
-- **Three harness weaknesses that did not reach the evidence.**
+- **Four harness weaknesses that did not reach the evidence.**
   - `e4_kill` (`run/lib.sh`) falls back to killing the `timeout` wrapper when `pgrep` finds no
     `e4db` child, and `pgrep` is not in the preflight. In all seven kill rows, the PID that got
     the SIGKILL is the one `e4db` reported for itself.
@@ -512,6 +512,15 @@ evidence.
     busy timeout counts as neither a win nor a conflict, which is the likely cause of the 59 wins
     in 60 that the test once showed in CI (#529). The log has no busy count, so the cause is
     inferred and was forced with a held lock, not observed. The measured rows never set it.
+  - `Work` (`scenarios.go`) retried a busy claim but returned a busy completion as an error,
+    although its comment said busy was retried. A completion that waited past the busy timeout
+    for the write lock failed `TestS5WorkersClaimEachJobOnce` once in CI, in a job where the
+    whole package took 19.9 s instead of the usual 1.4 to 6.6 s (ginsys/bronzeward#1121). The measured rows never
+    met it: all 16 worker lines of the two SQLite worker rows (047, 048) ended `outcome=done`, and
+    their `busy=` counts are claims. `Work` now waits out a busy completion the same way, without
+    bound and counted in `busy=`. That is safe because a completion that cannot get the write
+    lock failed at `BEGIN` and wrote nothing, and `TestWorkWaitsOutABusyCompletion` forces it with
+    a held lock. What stalled the CI runner is not shown.
   - The tests' `read` helper (`scenarios_test.go`) does not check `rows.Err()`. The harness's
     readers are `psql` and `sqlite3`, not this helper. In the tests, a truncated read can only drop
     keys, and every key a test checks is compared with a non-empty value, so a dropped key fails.
