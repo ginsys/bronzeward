@@ -62,7 +62,7 @@ A file named without a directory is in `internal/api`.
 1. `POST /plans` records a plan for one machine, with a diff from `internal/textdiff`.
 2. `POST /plans/{id}/approvals` approves it, or a standing approval rule that fits it approves it in the creating transaction (`matching.go`); `reading.go` is the one place a plan's state, a rule's end included, is derived.
 3. The executor loop (`executor.go`) dispatches each approved plan (`dispatch.go` checks again and decrypts the artifact).
-4. `sender.go` is the only file that dials a client able to apply; it calls `apply.go` in `internal/talos`.
+4. `sender.go` is the only file that dials a client able to apply; it calls `apply.go` in `internal/talos`. That client has one connection and never dials again. On it, `apply.go` reads the node's identity and sends only when `sender.go` accepts it as the recorded machine's, because the address can have moved to another machine since the evidence read.
 5. The server observes the node again (`observe.go`) and classifies the outcome (`outcome.go`); the drift loop (`drifter.go`) keeps observing.
 
 ## 4. Rules the code keeps
@@ -71,6 +71,7 @@ A file named without a directory is in `internal/api`.
 | --- | --- |
 | The command line links no server package, except `internal/talos/discover` | `TestClientClosureExcludesServerPackages`, `internal/client/closure_test.go` |
 | Only one call in `internal/talos/apply.go` can apply a configuration; the machinery's client, machine API and COSI state packages are imported only under `internal/talos`; the apply client is dialled only from `internal/api/sender.go` | `TestMachineryCallsAllowlisted`, `TestMachineryImportedOnlyHere`, `TestDialApplierCallers`, `internal/talos/guard_test.go` |
+| An apply goes only to a node that showed the recorded machine's identity on the connection that carries it; that connection is dialled once; the identity read the sending client is lent to makes exactly its three reads, once | `TestExecutorSendRefusesAnAddressThatMoved`, `internal/api/executor_test.go`; `TestApplyDoesNotReconnect`, `internal/talos/apply_test.go`; `TestReadIdentityPinned` and `TestMachineryCallsAllowlisted`, `internal/talos/guard_test.go` |
 | Cluster discovery only reads | `TestDiscoverReadsOnly`, `internal/talos/discover/discover_test.go` |
 | The signer's imports are an allowlist | `TestImportsAreAllowlisted`, `internal/talos/signer/guard_test.go` |
 | An immutable table refuses update, delete and truncate | trigger `refuse_mutation` in `internal/migrate/migrations/0001_schema.sql`; `TestImmutableTablesRefuse`, `internal/migrate/install_test.go` |

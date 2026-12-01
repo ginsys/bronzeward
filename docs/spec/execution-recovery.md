@@ -691,11 +691,14 @@ does (choice §10.26). When a read fails or the identity differs, nothing is
 sent; when the connection is lost, the client does not dial again, so no request
 reaches another peer. The attempt records the response as a transport failure
 either way, which accounts for nothing: the operation is accounted as §5.2
-accounts any other, although nothing was sent, and the server's log names the
-cause. The dialer of this one connection uses no proxy the environment names
-(`HTTPS_PROXY`), which the observation client still honours, so a deployment
-that reaches a node only through such a proxy can observe it and not apply to
-it. This contract states no support for a proxy between Bronzeward and a node.
+accounts any other, although nothing was sent. When the identity could not be
+read or differs, the server's log says that nothing was sent and why; a
+connection lost after the comparison is logged as no different from any other
+unanswered request. The dialer of this one connection uses no proxy the
+environment names (`HTTPS_PROXY`), which the observation client still honours,
+so a deployment that reaches a node only through such a proxy can observe it and
+not apply to it. This contract states no support for a proxy between Bronzeward
+and a node.
 
 The plan binds the **route**, and in the PoC the only route allowed is the
 target machine's own endpoint, the Talos endpoint on its machine record at the
@@ -2326,8 +2329,12 @@ conservative option; those that do not say so. Each is marked in place as
       a certificate authority, so only the first can be recorded; the second
       is refused at inventory. A node swapped between the
       evidence read and the send is refused by the comparison on the
-      connection that sends (§3.5). Both comparisons rest on what the node
-      reports about itself.
+      connection that sends (§3.5). The residual between the evidence read and
+      the send was closed on 1 December 2026 (ginsys/bronzeward#1356); the lead
+      decided this, and the owner may reverse it. What stays open: both
+      comparisons rest on what the node reports about itself, so a node that
+      answers with a copied identity is the clone case above; and the sending
+      connection uses no proxy the environment names (§3.5).
     - **Alternatives.** The SMBIOS UUID only, which the fixture cannot report,
       leaving S1's inventory and this check unrunnable there; the node ID
       only, which is readable everywhere but drops the hardware key a reinstall
