@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"strings"
 
@@ -99,11 +100,22 @@ func chooseAddresses(res *discover.Result, choices []machineChoice) (map[string]
 	return byNode, nil
 }
 
+// endpointKey is a Talos endpoint as host:port with the default port 50000 when it has none, an IPv6 host in
+// brackets: the form the server stores (persistence-api.md §3.3), so a recorded "10.0.0.1:50000" and a read
+// "10.0.0.1" are one endpoint.
+func endpointKey(e string) string {
+	host, port, err := net.SplitHostPort(e)
+	if err != nil {
+		host, port = strings.Trim(e, "[]"), "50000"
+	}
+	return net.JoinHostPort(host, port)
+}
+
 // endpointDiffers is the line for a machine recorded before this run whose Talos endpoint is not the
 // address the discovery read for it, "" when they are the same. It writes nothing: a recorded endpoint is
 // changed with machine set-endpoint, by a person who has read both.
 func endpointDiffers(recorded string, m discover.Member) string {
-	if m.Address == "" || recorded == endpointArg(m.Address) || recorded == m.Address {
+	if m.Address == "" || endpointKey(recorded) == endpointKey(m.Address) {
 		return ""
 	}
 	return sf("recorded at %s; this run read %s as its own address. Nothing was changed: machine set-endpoint changes it.", client.Printable(recorded), client.Printable(m.Address))

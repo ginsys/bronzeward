@@ -250,10 +250,18 @@ const keyAddress = (f: Discovery, chosen: Record<string, string>) => {
   const m = cp.find((x) => !x.addressUncertain) ?? cp[0];
   return m === undefined ? undefined : addressOf(chosen, m);
 };
+// An endpoint as host:port with the default port 50000 when it has none, an IPv6 host in brackets: the form the server
+// stores (persistence and API §3.3), so a recorded "10.0.0.1:50000" and a read "10.0.0.1" are one endpoint.
+const endpointKey = (e: string): string => {
+  const bracketed = /^\[(.+)\](?::(\d+))?$/.exec(e);
+  if (bracketed !== null) return `[${bracketed[1]}]:${bracketed[2] ?? "50000"}`;
+  const colons = e.split(":").length - 1;
+  return colons === 1 ? e : colons === 0 ? `${e}:50000` : `[${e}]:50000`;
+};
 // The line for a machine recorded earlier at an address other than the one this run reads for it, none when they agree.
 // It changes nothing: the endpoint is changed on the machine's own page, by a person who has read both.
 const differingEndpoint = (recorded: string | undefined, address: string) =>
-  typeof recorded !== "string" || recorded === address || recorded === endpointOf(address) ? undefined : `recorded at ${safeWord(recorded)}; this run read ${address} as its own address. Nothing was changed.`;
+  typeof recorded !== "string" || endpointKey(recorded) === endpointKey(address) ? undefined : `recorded at ${safeWord(recorded)}; this run read ${address} as its own address. Nothing was changed.`;
 
 // What the page tells the caller about a list it is trying: each endpoint as it goes (its place in the list), and
 // whether the person stopped, which is read between tries (the write layer cannot end one in flight).

@@ -1396,4 +1396,27 @@ describe("a member whose own address is not told apart", () => {
     expect(s.sends.slice(writes).filter((x) => x.route.startsWith("PUT /machines"))).toEqual([]);
     expect(machine.talosEndpoint).toBe("10.0.0.1");
   });
+
+  // The server stores an endpoint as host:port with the default port 50000, so an unchanged machine is read back
+  // as "10.0.0.1:50000" or "[fd00::1]:50000" and the address the discovery reads is the bare one (red when the forms
+  // are compared as written).
+  test.each([["10.0.0.1", "10.0.0.1:50000"], ["fd00::1", "[fd00::1]:50000"]])("a machine stored as host:port is no difference from the address %s", async (address, stored) => {
+    const s = new Server();
+    s.discovery = { ...DISCOVERY, members: [{ ...MEMBERS[0]!, address }, MEMBERS[1]!] };
+    expect((await run(s, await planOf(s))).ok).toBe(true);
+    const machine = [...s.machines.values()].find((m) => m.key === MEMBERS[0]!.smbiosUuid)!;
+    machine.talosEndpoint = stored;
+    const { ok, lines } = await run(s, await planOf(s));
+    expect(ok).toBe(true);
+    expect(lines.find((l) => l.key === "machine:n1")).toMatchObject({ state: "existing" });
+    expect(lines.find((l) => l.key === "machine:n1")!.detail).toBeUndefined();
+  });
+
+  test("another port is a difference", async () => {
+    const s = new Server();
+    expect((await run(s, await planOf(s))).ok).toBe(true);
+    [...s.machines.values()].find((m) => m.key === MEMBERS[0]!.smbiosUuid)!.talosEndpoint = "10.0.0.1:50001";
+    const { lines } = await run(s, await planOf(s));
+    expect(lines.find((l) => l.key === "machine:n1")!.detail).toContain("recorded at 10.0.0.1:50001");
+  });
 });
