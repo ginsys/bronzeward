@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"io"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,13 +17,16 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// resetNode is a TLS endpoint that reads one complete HTTP/2 request and answers it with nothing but
-// a RST_STREAM carrying code: no HEADERS, no trailers, no gRPC status. It is what a middlebox or a
-// failing proxy in front of apid can do, and the gRPC client then synthesises a status of its own
-// from the HTTP/2 error code. The counts are the request body bytes it read and the number of
-// complete requests it saw: a client that replays a refused stream sends a second one.
+// resetNode is a TLS endpoint in front of a stand-in node. It passes every HTTP/2 frame through,
+// the identity reads included, except the apply's own request body: that it reads and answers with
+// nothing but a RST_STREAM carrying code, no HEADERS, no trailers, no gRPC status. It is what a
+// middlebox or a failing proxy in front of apid can do, and the gRPC client then synthesises a
+// status of its own from the HTTP/2 error code. The counts are the apply's body bytes it read and
+// the number of complete apply requests it saw: a client that replays a refused stream sends a
+// second one.
 func resetNode(t *testing.T, p talostest.PKI, code http2.ErrCode) (endpoint string, received *resetCounts) {
 	t.Helper()
+	node := applyNode(t, p, "node-a")
 	l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		Certificates: []tls.Certificate{p.Server}, ClientCAs: p.Pool, ClientAuth: tls.RequireAndVerifyClientCert,
 		MinVersion: tls.VersionTLS12, NextProtos: []string{"h2"},
@@ -30,6 +35,8 @@ func resetNode(t *testing.T, p talostest.PKI, code http2.ErrCode) (endpoint stri
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
+	dial := &tls.Config{Certificates: []tls.Certificate{p.ClientCertificate(t)}, RootCAs: p.Pool,
+		MinVersion: tls.VersionTLS12, NextProtos: []string{"h2"}}
 	received = new(resetCounts)
 	go func() {
 		for {
@@ -37,7 +44,15 @@ func resetNode(t *testing.T, p talostest.PKI, code http2.ErrCode) (endpoint stri
 			if err != nil {
 				return
 			}
-			go serveReset(c, code, received)
+			go func() {
+				defer c.Close()
+				n, err := tls.Dial("tcp", node.Endpoint, dial)
+				if err != nil {
+					return
+				}
+				defer n.Close()
+				serveReset(c, n, code, received)
+			}()
 		}
 	}()
 	return l.Addr().String(), received
@@ -48,43 +63,66 @@ type resetCounts struct {
 	requests atomic.Int64
 }
 
-func serveReset(c net.Conn, code http2.ErrCode, received *resetCounts) {
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(30 * time.Second)) //nolint:errcheck // a test stand-in
+// frame is one HTTP/2 frame as read, header and payload.
+func frame(r io.Reader) ([]byte, error) {
+	h := make([]byte, 9)
+	if _, err := io.ReadFull(r, h); err != nil {
+		return nil, err
+	}
+	f := append(h, make([]byte, int(h[0])<<16|int(h[1])<<8|int(h[2]))...)
+	_, err := io.ReadFull(r, f[9:])
+	return f, err
+}
+
+func serveReset(c, n net.Conn, code http2.ErrCode, received *resetCounts) {
+	deadline := time.Now().Add(30 * time.Second)
+	c.SetDeadline(deadline) //nolint:errcheck // a test stand-in
+	n.SetDeadline(deadline) //nolint:errcheck // a test stand-in
 	preface := make([]byte, len(http2.ClientPreface))
 	if _, err := io.ReadFull(c, preface); err != nil || !bytes.Equal(preface, []byte(http2.ClientPreface)) {
 		return
 	}
-	fr := http2.NewFramer(c, c)
-	if err := fr.WriteSettings(); err != nil {
+	if _, err := n.Write(preface); err != nil {
 		return
 	}
+	var toClient sync.Mutex // the node's frames and the reset share the client's connection
+	reset := http2.NewFramer(c, nil)
+	go func() {
+		defer c.Close()
+		for {
+			f, err := frame(n)
+			if err != nil {
+				return
+			}
+			toClient.Lock()
+			_, err = c.Write(f)
+			toClient.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
 	for {
-		f, err := fr.ReadFrame()
+		f, err := frame(c)
 		if err != nil {
 			return
 		}
-		switch f := f.(type) {
-		case *http2.SettingsFrame:
-			if !f.IsAck() {
-				if fr.WriteSettingsAck() != nil {
-					return
-				}
-			}
-		case *http2.PingFrame:
-			if !f.IsAck() {
-				if fr.WritePing(true, f.Data) != nil {
-					return
-				}
-			}
-		case *http2.DataFrame:
-			received.bytes.Add(int64(len(f.Data())))
-			if f.StreamEnded() {
+		const data, endStream = 0x0, 0x1
+		if f[3] == data && bytes.Contains(f[9:], []byte(applyConfig)) {
+			received.bytes.Add(int64(len(f) - 9))
+			if f[4]&endStream != 0 {
 				received.requests.Add(1)
-				if fr.WriteRSTStream(f.StreamID, code) != nil {
+				toClient.Lock()
+				err = reset.WriteRSTStream(binary.BigEndian.Uint32(f[5:9])&0x7fffffff, code)
+				toClient.Unlock()
+				if err != nil {
 					return
 				}
 			}
+			continue
+		}
+		if _, err := n.Write(f); err != nil {
+			return
 		}
 	}
 }
@@ -117,10 +155,12 @@ func TestApplyStreamResetIsNoAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer a.Close()
-			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig))
+			r, err := a.ApplyNoReboot(ctx, []byte(applyConfig), admitAll)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// A replay would follow the reset at once: give it time to arrive before the count.
+			time.Sleep(200 * time.Millisecond)
 			if got := received.bytes.Load(); got < int64(len(applyConfig)) {
 				t.Fatalf("the node read %d request bytes, want the whole request (%d): the control that the reset followed a complete request failed", got, len(applyConfig))
 			}

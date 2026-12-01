@@ -216,9 +216,21 @@ type policy struct {
 	exempt    []string
 	// readers are the safe functions the COSI client may be passed to.
 	readers []string
+	// dialOption is the one gRPC dial option the file may pass, as the only argument of
+	// client.WithGRPCDialOptions. Where dialer is set, its argument is a call of that function with
+	// no arguments, so no other dialer, which could move the dial target, takes its place.
+	dialOption, dialer string
+	// lends is whether the file may lend the stored client to readIdentity, as its second argument
+	// and nowhere else; declares is whether it may declare readIdentity, whose second parameter has
+	// the client's type. readIdentityViolations pins what that function does with it.
+	lends, declares bool
 }
 
-var readerPolicy = policy{selectors: allowedSelectors, members: clientMembers, holder: "reader", readers: []string{"StateGetByID"}}
+// lender is the one function the stored client may be passed to.
+const lender = "readIdentity"
+
+var readerPolicy = policy{selectors: allowedSelectors, members: clientMembers, holder: "reader", readers: []string{"StateGetByID"},
+	dialOption: "WithAuthority", lends: true, declares: true}
 
 const (
 	machineryMachine = "github.com/siderolabs/talos/pkg/machinery/api/machine"
@@ -246,25 +258,32 @@ var discoverPolicy = policy{
 		machineryK8s:     {"KubePrismEndpoint", "KubePrismEndpoints", "KubePrismEndpointsID"},
 		machineryRuntime: {"PlatformMetadata", "PlatformMetadataID"},
 	},
-	members: clientMembers,
-	holder:  "node",
-	readers: []string{"StateGetByID", "StateListAll"},
+	members:    clientMembers,
+	holder:     "node",
+	readers:    []string{"StateGetByID", "StateListAll"},
+	dialOption: "WithAuthority",
 }
 
 // applierMembers are the only members of the Applier's stored client.
 var applierMembers = []string{"ApplyConfiguration", "Close"}
 
-// applierPolicy is apply.go's: the client constructed as Reader's is, the one request type with its
-// no-reboot mode constant, and the one call. applierShapeViolations holds the request to its shape.
+// applierPolicy is apply.go's: the client constructed as Reader's is, with the one dialer that
+// dials once (dialOnce), the one request type with its no-reboot mode constant, the one call, and the
+// client lent to readIdentity, which reads the identity on the connection the call then uses. It
+// holds no COSI member and no resource type, so no read of its own. applierShapeViolations holds
+// the request to its shape.
 var applierPolicy = policy{
 	selectors: map[string][]string{
-		machineryClient:  {"Client", "New", "NodeError", "WithConfigContext", "WithEndpoints"},
-		grpcRoot:         {"MaxRetryRPCBufferSize"}, // the one call option of the apply
+		machineryClient:  {"Client", "New", "NodeError", "WithConfigContext", "WithEndpoints", "WithGRPCDialOptions"},
+		grpcRoot:         {"MaxRetryRPCBufferSize", "WithContextDialer"}, // the one call option of the apply, the one dial option
 		machineryMachine: {"ApplyConfigurationRequest", "ApplyConfigurationRequest_NO_REBOOT", "ApplyConfigurationResponse"},
 	},
-	members: applierMembers,
-	holder:  "applier",
-	exempt:  []string{"ApplyConfiguration"},
+	members:    applierMembers,
+	holder:     "applier",
+	exempt:     []string{"ApplyConfiguration"},
+	dialOption: "WithContextDialer",
+	dialer:     "dialOnce",
+	lends:      true,
 }
 
 // machineryViolations reports every use of the machinery client outside the reader allowlist in one
@@ -409,7 +428,7 @@ func policyViolations(t *testing.T, name string, src []byte, pol policy) []strin
 					break
 				}
 			}
-			if n.Sel.Name == "api" {
+			if n.Sel.Name == "api" && !(pol.lends && isLent(n, parents)) {
 				outer, ok := parents[n].(*ast.SelectorExpr)
 				if !ok || outer.X != n {
 					flag(n, "the api field is used bare")
@@ -429,38 +448,51 @@ func policyViolations(t *testing.T, name string, src []byte, pol policy) []strin
 		return true
 	})
 
-	// The one gRPC dial option is the server name, and only as the sole argument of
-	// client.WithGRPCDialOptions: that call takes any option, so an argument that is not a plain
-	// grpc.WithAuthority(x) (another option, a helper's result, a spread slice, a second option beside
-	// it) is flagged, and so is grpc.WithAuthority anywhere else.
+	// A file has one gRPC dial option (the server name for a reader, the dial-once dialer for the
+	// applier), and only as the sole argument of client.WithGRPCDialOptions: that call takes any
+	// option, so an argument that is not a plain grpc.<option>(x) (another option, a helper's result,
+	// a spread slice, a second option beside it) is flagged, and so is the option anywhere else.
+	want := "grpc." + pol.dialOption + "(x)"
+	if pol.dialer != "" {
+		want = "grpc." + pol.dialOption + "(" + pol.dialer + "())"
+	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		s, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true
 		}
-		if isPkgSel(s, local, grpcRoot, "WithAuthority") {
+		if isPkgSel(s, local, grpcRoot, pol.dialOption) {
 			call, _ := parents[s].(*ast.CallExpr)
 			outer, _ := parents[call].(*ast.CallExpr)
 			if call == nil || call.Fun != s || outer == nil || !isPkgSel(outer.Fun, local, machineryClient, "WithGRPCDialOptions") {
-				flag(s, "grpc.WithAuthority is used other than as an argument of client.WithGRPCDialOptions")
+				flag(s, "grpc.%s is used other than as an argument of client.WithGRPCDialOptions", pol.dialOption)
 			}
 			return true
 		}
 		if !isPkgSel(s, local, machineryClient, "WithGRPCDialOptions") {
 			return true
 		}
+		bad := func() { flag(s, "client.WithGRPCDialOptions is not called with exactly one %s", want) }
 		call, _ := parents[s].(*ast.CallExpr)
 		if call == nil || call.Fun != s || call.Ellipsis.IsValid() || len(call.Args) != 1 {
-			flag(s, "client.WithGRPCDialOptions is not called with exactly one grpc.WithAuthority(x)")
+			bad()
 			return true
 		}
-		if arg, ok := call.Args[0].(*ast.CallExpr); !ok || !isPkgSel(arg.Fun, local, grpcRoot, "WithAuthority") || len(arg.Args) != 1 {
-			flag(s, "client.WithGRPCDialOptions is not called with exactly one grpc.WithAuthority(x)")
+		arg, ok := call.Args[0].(*ast.CallExpr)
+		if !ok || !isPkgSel(arg.Fun, local, grpcRoot, pol.dialOption) || len(arg.Args) != 1 {
+			bad()
+			return true
+		}
+		if pol.dialer != "" {
+			d, ok := arg.Args[0].(*ast.CallExpr)
+			if !ok || len(d.Args) != 0 || !isFunc(d.Fun, pol.dialer) {
+				bad()
+			}
 		}
 		return true
 	})
 
-	// The client type appears only as reader's api field.
+	// The client type appears only as reader's api field, and as readIdentity's client parameter.
 	ast.Inspect(f, func(n ast.Node) bool {
 		s, ok := n.(*ast.SelectorExpr)
 		if !ok || !isPkgSel(s, local, machineryClient, "Client") {
@@ -468,12 +500,165 @@ func policyViolations(t *testing.T, name string, src []byte, pol policy) []strin
 		}
 		star, ok := parents[s].(*ast.StarExpr)
 		field, ok2 := parents[star].(*ast.Field)
+		if ok && ok2 && pol.declares && isLenderParam(field, parents) {
+			return true
+		}
 		if !ok || !ok2 || len(field.Names) != 1 || field.Names[0].Name != "api" {
 			flag(s, "client.Client used other than as the api field's type")
 		}
 		return true
 	})
 	return out
+}
+
+// isFunc reports whether e names the package function called name: an identifier the file does not
+// bind (declared in another file) or binds to a function declaration, never a local variable or a
+// parameter of the same spelling.
+func isFunc(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name && (id.Obj == nil || id.Obj.Kind == ast.Fun)
+}
+
+// isLent reports whether s, a use of an api field, is the second argument of a call of lender.
+func isLent(s *ast.SelectorExpr, parents map[ast.Node]ast.Node) bool {
+	call, ok := parents[s].(*ast.CallExpr)
+	return ok && isFunc(call.Fun, lender) && len(call.Args) == 2 && call.Args[1] == ast.Expr(s)
+}
+
+// isLenderParam reports whether field is the second parameter of the function lender.
+func isLenderParam(field *ast.Field, parents map[ast.Node]ast.Node) bool {
+	list, ok := parents[field].(*ast.FieldList)
+	if !ok {
+		return false
+	}
+	typ, ok := parents[list].(*ast.FuncType)
+	if !ok || typ.Params != list || len(list.List) != 2 || list.List[1] != field || len(field.Names) != 1 {
+		return false
+	}
+	d, ok := parents[typ].(*ast.FuncDecl)
+	return ok && d.Recv == nil && d.Name.Name == lender
+}
+
+// lenderReads are the reads lender may make, in order: the identity check's three resources.
+var lenderReads = []string{
+	"safe.StateGetByID[*hardware.SystemInformation](direct(ctx), c.COSI, hardware.SystemInformationID)",
+	"safe.StateGetByID[*cluster.Identity](direct(ctx), c.COSI, cluster.LocalIdentity)",
+	"safe.StateGetByID[*cluster.Info](direct(ctx), c.COSI, cluster.InfoID)",
+}
+
+// lenderCalls are the other calls lender's body may make. None is given the client: every use of the
+// client parameter is one of lenderReads.
+var lenderCalls = []string{"direct", "state.IsNotFoundError", "newRequestError", "clusterid.Canonical",
+	"si.TypedSpec", "ni.TypedSpec", "ci.TypedSpec"}
+
+// readIdentityViolations pins the one function the sending client is lent to. In the package's
+// sources there is exactly one declaration of it, in talos.go, as
+// func readIdentity(ctx context.Context, c *client.Client); its body makes exactly lenderReads, uses
+// the client in no other way, makes no call outside lenderCalls and starts no function literal,
+// goroutine or deferred call. So an Applier that lends its client lends the identity read alone.
+func readIdentityViolations(t *testing.T, srcs map[string][]byte) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	var out []string
+	found := 0
+	for name, src := range srcs {
+		f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range f.Decls {
+			d, ok := decl.(*ast.FuncDecl)
+			if !ok || d.Recv != nil || d.Name.Name != lender {
+				continue
+			}
+			found++
+			flag := func(n ast.Node, format string, args ...any) {
+				out = append(out, fset.Position(n.Pos()).String()+": "+fmt.Sprintf(format, args...))
+			}
+			if name != "talos.go" {
+				flag(d, "%s is declared outside talos.go", lender)
+			}
+			var params []string
+			for _, p := range d.Type.Params.List {
+				for _, id := range p.Names {
+					params = append(params, id.Name+" "+types.ExprString(p.Type))
+				}
+			}
+			if !slices.Equal(params, []string{"ctx context.Context", "c *client.Client"}) {
+				flag(d, "parameters %q, want ctx context.Context and c *client.Client", params)
+			}
+			var reads []string
+			allowed := map[*ast.Ident]bool{} // the client's uses inside an allowed read
+			ast.Inspect(d.Body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.FuncLit, *ast.GoStmt, *ast.DeferStmt:
+					flag(n, "a function literal, goroutine or deferred call")
+				case *ast.CallExpr:
+					text := types.ExprString(n)
+					if slices.Contains(lenderReads, text) {
+						reads = append(reads, text)
+						ast.Inspect(n, func(m ast.Node) bool {
+							if id, ok := m.(*ast.Ident); ok && id.Name == "c" {
+								allowed[id] = true
+							}
+							return true
+						})
+						return true
+					}
+					if fun := types.ExprString(n.Fun); !slices.Contains(lenderCalls, fun) {
+						flag(n, "the call of %s is not one of the identity read's", fun)
+					}
+				case *ast.Ident:
+					if n.Name == "c" && !allowed[n] {
+						flag(n, "the client is used other than in one of the three identity reads")
+					}
+				}
+				return true
+			})
+			if !slices.Equal(reads, lenderReads) {
+				flag(d, "the reads are %q, want exactly %q", reads, lenderReads)
+			}
+		}
+	}
+	if found != 1 {
+		out = append(out, fmt.Sprintf("%d declarations of %s; want exactly one", found, lender))
+	}
+	return out
+}
+
+// The pin on readIdentity holds the package, and each control is a change it must report.
+func TestReadIdentityPinned(t *testing.T) {
+	srcs := parsePackage(t)
+	if got := readIdentityViolations(t, srcs); len(got) != 0 {
+		t.Fatalf("readIdentity: %q", got)
+	}
+	real := string(srcs["talos.go"])
+	const anchor = "	id.NodeID, id.ClusterID = ni.TypedSpec().NodeID, ci.TypedSpec().ClusterID\n"
+	if strings.Count(real, anchor) != 1 {
+		t.Fatalf("control: talos.go holds the anchor %d times, want once", strings.Count(real, anchor))
+	}
+	add := func(line string) string { return strings.Replace(real, anchor, "\t"+line+"\n"+anchor, 1) }
+	for name, c := range map[string]struct{ src, want string }{
+		"a fourth read": {add("_, _ = safe.StateGetByID[*cluster.Info](direct(ctx), c.COSI, cluster.InfoID)"), "the reads are"},
+		"a machine configuration read": {add("_, _ = safe.StateGetByID[*cfgres.MachineConfig](direct(ctx), c.COSI, cfgres.ActiveID)"),
+			"the client is used other than"},
+		"a mutating call":         {add("_, _ = c.ApplyConfiguration(ctx, nil)"), "the call of c.ApplyConfiguration"},
+		"the client passed on":    {add("keep(c)"), "the call of keep"},
+		"the client kept":         {add("other = c"), "the client is used other than"},
+		"a function literal":      {add("_ = func() {}"), "a function literal"},
+		"a read through a reader": {add("_, _ = (&reader{api: c}).MachineConfig(ctx)"), "the call of"},
+		"a read left out":         {strings.Replace(real, "safe.StateGetByID[*cluster.Info](direct(ctx), c.COSI, cluster.InfoID)", "other()", 1), "the reads are"},
+		"no declaration":          {"package talos\n", "0 declarations"},
+	} {
+		changed := map[string][]byte{"talos.go": []byte(c.src)}
+		if got := strings.Join(readIdentityViolations(t, changed), "\n"); !strings.Contains(got, c.want) {
+			t.Errorf("control %s: no violation %q in:\n%s", name, c.want, got)
+		}
+	}
+	moved := map[string][]byte{"apply.go": []byte(real)}
+	if got := strings.Join(readIdentityViolations(t, moved), "\n"); !strings.Contains(got, "declared outside talos.go") {
+		t.Errorf("control: a declaration in apply.go is not flagged: %q", got)
+	}
 }
 
 func isIdent(e ast.Expr, name string) bool {
@@ -807,6 +992,22 @@ func TestMachineryCallsAllowlisted(t *testing.T) {
 		"a read":                   {okBody + "func (a *applier) r(ctx context.Context) { a.api.Version(ctx) }\n", "api.Version is not allowlisted"},
 		"a sub-client":             {okBody + "func (a *applier) r() { _ = a.api.MachineClient }\n", "MachineClient is denied"},
 		"client escapes":           {okBody + "func g(a *applier) any { return a.api }\n", "the api field is used bare"},
+		"the client lent elsewhere": {okBody + "func (a *applier) r(ctx context.Context) { other(ctx, a.api) }\n",
+			"the api field is used bare"},
+		"the client as the lender's first argument": {okBody + "func (a *applier) r(ctx context.Context) { readIdentity(a.api, ctx) }\n",
+			"the api field is used bare"},
+		"a local function spelled like the lender": {okBody + "func (a *applier) r(ctx context.Context, readIdentity func(context.Context, any)) { readIdentity(ctx, a.api) }\n",
+			"the api field is used bare"},
+		"a lender of its own": {okBody + "func readIdentity(ctx context.Context, c *client.Client) {}\n", "client.Client used other than"},
+		"a state read":        {okBody + "func (a *applier) r(ctx context.Context) { _ = a.api.COSI }\n", "COSI is used other than"},
+		"a dialer of another kind": {okBody + "func g(ctx context.Context) { c, err := client.New(ctx, client.WithGRPCDialOptions(grpc.WithContextDialer(nil))) }\n",
+			"is not called with exactly one grpc.WithContextDialer(dialOnce())"},
+		"a second dial option": {okBody + "func g(ctx context.Context) { c, err := client.New(ctx, client.WithGRPCDialOptions(grpc.WithContextDialer(dialOnce()), grpc.WithContextDialer(dialOnce()))) }\n",
+			"is not called with exactly one grpc.WithContextDialer(dialOnce())"},
+		"another dial option": {okBody + "func g(ctx context.Context) { c, err := client.New(ctx, client.WithGRPCDialOptions(grpc.WithAuthority(\"x\"))) }\n",
+			"grpc.WithAuthority is not allowlisted"},
+		"a local dialer spelled alike": {okBody + "func g(ctx context.Context, dialOnce func() any) { c, err := client.New(ctx, client.WithGRPCDialOptions(grpc.WithContextDialer(dialOnce()))) }\n",
+			"is not called with exactly one grpc.WithContextDialer(dialOnce())"},
 	} {
 		src := []byte(applierHead + c.body)
 		got := strings.Join(append(policyViolations(t, applyFile, src, applierPolicy), applierShapeViolations(t, applyFile, src)...), "\n")
@@ -1252,7 +1453,7 @@ func TestConfigBytesCallers(t *testing.T) {
 	// An Applier's use: the sender's file only; any other file, a function that takes one, a method
 	// value or expression, and an interface that mirrors it are flagged.
 	send := "package api\nimport (\n\t\"context\"\n\t\"" + thisPackage + "\"\n)\nvar _ = context.Background\n"
-	sendCall := send + "func Send(ctx context.Context, a talos.Applier, b []byte) (talos.Response, error) { return a.ApplyNoReboot(ctx, b) }\n"
+	sendCall := send + "func Send(ctx context.Context, a talos.Applier, b []byte) (talos.Response, error) { return a.ApplyNoReboot(ctx, b, nil) }\n"
 	if got := typed(api, map[string]string{"sender.go": sendCall}, applyNoRebootViolations); len(got) != 0 {
 		t.Errorf("control: internal/api's sender.go is flagged for ApplyNoReboot: %q", got)
 	}
@@ -1260,8 +1461,8 @@ func TestConfigBytesCallers(t *testing.T) {
 		"a function that takes an Applier": {"sender.go": "package api\n", "adopter.go": sendCall},
 		"a method value":                   {"adopter.go": send + "func leak(a talos.Applier) any { return a.ApplyNoReboot }\n"},
 		"a method expression":              {"adopter.go": send + "var leak = talos.Applier.ApplyNoReboot\n"},
-		"a mirroring interface": {"adopter.go": send + "type sink interface {\n\tApplyNoReboot(context.Context, []byte) (talos.Response, error)\n}\n" +
-			"func leak(ctx context.Context, s sink) { s.ApplyNoReboot(ctx, nil) }\n"},
+		"a mirroring interface": {"adopter.go": send + "type sink interface {\n\tApplyNoReboot(context.Context, []byte, func(talos.Identity) bool) (talos.Response, error)\n}\n" +
+			"func leak(ctx context.Context, s sink) { s.ApplyNoReboot(ctx, nil, nil) }\n"},
 	} {
 		if got := typed(api, files, applyNoRebootViolations); len(got) != 1 {
 			t.Errorf("control %s: %q, want one violation", name, got)
@@ -1371,8 +1572,8 @@ func TestDialOptionGuard(t *testing.T) {
 			}
 		}
 	}
-	// The applier holds neither the dial option nor the setter.
-	if got := strings.Join(policyViolations(t, "control.go", []byte(clean), applierPolicy), "\n"); !strings.Contains(got, "client.WithGRPCDialOptions is not allowlisted") || !strings.Contains(got, "grpc.WithAuthority is not allowlisted") {
-		t.Errorf("the applier's policy does not refuse the dial option:\n%s", got)
+	// The applier's one dial option is its dialer: the server name is not allowlisted for it.
+	if got := strings.Join(policyViolations(t, "control.go", []byte(clean), applierPolicy), "\n"); !strings.Contains(got, "grpc.WithAuthority is not allowlisted") || !strings.Contains(got, "is not called with exactly one grpc.WithContextDialer(dialOnce())") {
+		t.Errorf("the applier's policy does not refuse the server name option:\n%s", got)
 	}
 }

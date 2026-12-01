@@ -32,6 +32,7 @@ type attempted struct {
 	Revision           int64
 	Route              string    // the route the attempt is sent to
 	Deadline           time.Time // the attempt's absolute transport deadline
+	Node               node      // the machine's recorded identity, which the node at Route must show
 }
 
 // recordAttempt is T6's attempt transaction (execution-recovery.md §3.3, persistence-api.md §5) for
@@ -350,8 +351,10 @@ func (a *API) recordAttemptTx(ctx context.Context, tx *sql.Tx, operation string,
 	}
 	// Read in the attempt's own transaction: a failure after it commits would leave the operation
 	// sending with nothing in this process to take it over (§3.4).
-	err = tx.QueryRowContext(ctx, `SELECT route::text, transport_deadline FROM attempt WHERE id = $1`, r.Attempt).Scan(&r.Route,
-		&r.Deadline)
+	err = tx.QueryRowContext(ctx, `SELECT t.route::text, t.transport_deadline, coalesce(m.smbios_uuid::text, ''),
+			coalesce(m.talos_node_id, ''), c.talos_cluster_id
+		FROM attempt t JOIN machine m ON m.id = t.machine JOIN cluster c ON c.id = m.cluster
+		WHERE t.id = $1`, r.Attempt).Scan(&r.Route, &r.Deadline, &r.Node.smbiosUUID, &r.Node.nodeID, &r.Node.clusterID)
 	return r, machine, plan, err
 }
 

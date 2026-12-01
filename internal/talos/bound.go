@@ -86,8 +86,8 @@ func BoundApplier(a Applier, notAfter time.Time) Applier {
 	return &boundApplier{bound: newBound(notAfter, a.Close), a: a}
 }
 
-func (b *boundApplier) ApplyNoReboot(ctx context.Context, configuration []byte) (Response, error) {
+func (b *boundApplier) ApplyNoReboot(ctx context.Context, configuration []byte, admit func(Identity) bool) (Response, error) {
 	ctx, cancel := b.ctx(ctx)
 	defer cancel()
-	return b.a.ApplyNoReboot(ctx, configuration)
+	return b.a.ApplyNoReboot(ctx, configuration, admit)
 }

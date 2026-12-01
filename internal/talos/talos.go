@@ -211,23 +211,31 @@ func (r *reader) Version(ctx context.Context) (string, error) {
 	return tag, nil
 }
 
-// Identity reads the node's SystemInformation, Identity and Info resources, in that order. Only the
-// SystemInformation resource may be missing: a node without SMBIOS (a container node) has none,
-// while every node has a node identity and cluster information, so their absence is a failure.
+// Identity is readIdentity on the reader's client.
 func (r *reader) Identity(ctx context.Context) (Identity, error) {
+	return readIdentity(ctx, r.api)
+}
+
+// readIdentity reads the node's SystemInformation, Identity and Info resources, in that order, on
+// c. It is the one identity read: the Reader's, and the one an Applier makes on the connection it
+// then sends on (execution-recovery.md §3.5). guard_test.go holds its body to these three reads,
+// so lending it the sending client lends no other. Only the SystemInformation resource may be
+// missing: a node without SMBIOS (a container node) has none, while every node has a node identity
+// and cluster information, so their absence is a failure.
+func readIdentity(ctx context.Context, c *client.Client) (Identity, error) {
 	var id Identity
-	si, err := safe.StateGetByID[*hardware.SystemInformation](direct(ctx), r.api.COSI, hardware.SystemInformationID)
+	si, err := safe.StateGetByID[*hardware.SystemInformation](direct(ctx), c.COSI, hardware.SystemInformationID)
 	switch {
 	case err == nil:
 		id.SMBIOSUUID = si.TypedSpec().UUID
 	case !state.IsNotFoundError(err):
 		return Identity{}, newRequestError(ctx, "reading the system information", err)
 	}
-	ni, err := safe.StateGetByID[*cluster.Identity](direct(ctx), r.api.COSI, cluster.LocalIdentity)
+	ni, err := safe.StateGetByID[*cluster.Identity](direct(ctx), c.COSI, cluster.LocalIdentity)
 	if err != nil {
 		return Identity{}, newRequestError(ctx, "reading the node identity", err)
 	}
-	ci, err := safe.StateGetByID[*cluster.Info](direct(ctx), r.api.COSI, cluster.InfoID)
+	ci, err := safe.StateGetByID[*cluster.Info](direct(ctx), c.COSI, cluster.InfoID)
 	if err != nil {
 		return Identity{}, newRequestError(ctx, "reading the cluster information", err)
 	}
@@ -235,8 +243,8 @@ func (r *reader) Identity(ctx context.Context) (Identity, error) {
 	// The cluster ID is read in the spelling its Talos version prints; the server compares one, the
 	// standard spelling (persistence-api.md §7.3). A value that is no cluster ID stays as read, so the
 	// caller's form check refuses it and nothing here repairs it.
-	if c, ok := clusterid.Canonical(id.ClusterID); ok {
-		id.ClusterID = c
+	if canonical, ok := clusterid.Canonical(id.ClusterID); ok {
+		id.ClusterID = canonical
 	}
 	return id, nil
 }

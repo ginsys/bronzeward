@@ -39,6 +39,7 @@ type execEnv struct {
 	artifact []byte
 	keys     *keyStore             // the signer the loops' own observations sign from
 	keyAct   provider.CAKeyVersion // the version the cluster's first-key act names
+	pki      talostest.PKI         // the node's, for another node of the same cluster
 }
 
 func newExecEnv(t *testing.T) *execEnv {
@@ -79,7 +80,7 @@ func newExecEnv(t *testing.T) *execEnv {
 	mustExec(t, ce.db, `ALTER TABLE release_machine ENABLE TRIGGER immutable_rows`)
 	node.AcceptApply(t)
 	// The talosconfig's own endpoints and nodes, unroutable, are ignored: the machine's endpoint is dialled (PA §16).
-	return &execEnv{commitEnv: ce, node: node, artifact: artifact, keys: keys, keyAct: keyAct, x: &fakeExecutor{artifact: artifact}}
+	return &execEnv{commitEnv: ce, node: node, artifact: artifact, keys: keys, keyAct: keyAct, x: &fakeExecutor{artifact: artifact}, pki: pki}
 }
 
 // executor is a controller of the current epoch over xe's database whose executor loop, once
@@ -252,6 +253,69 @@ func TestExecutorCompletes(t *testing.T) {
 	}
 	if n := count(t, xe.db, `SELECT count(*) FROM operation WHERE state IN ('committed', 'sending', 'verifying', 'unresolved')`); n != 0 {
 		t.Fatalf("%d operations hold the scope", n)
+	}
+}
+
+// ER §3.5: the machine identity is checked on the connection that sends. The machine's address
+// moves to another node of the same cluster after the evidence read it, as a shared virtual IP
+// does: the apply's connection reaches that node, which accepts the certificate, and nothing is
+// applied to it. The control keeps the address where it was and applies once.
+func TestExecutorSendRefusesAnAddressThatMoved(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		moves bool
+	}{{"the address moved after the evidence", true}, {"the address stays (control)", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			xe := newExecEnv(t)
+			var clusterID string
+			if err := xe.db.QueryRow(`SELECT talos_cluster_id FROM cluster WHERE id = $1`, xe.cluster).Scan(&clusterID); err != nil {
+				t.Fatal(err)
+			}
+			other := talostest.Serve(t, xe.pki)
+			other.SetSMBIOSUUID(t, "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b", true)
+			other.SetNodeID(t, "node-other")
+			other.SetClusterID(t, clusterID)
+			other.SetMachineConfig(t, []byte(standInConfig))
+			other.AcceptApply(t)
+			relay := talostest.NewRelay(t, xe.node.Endpoint)
+			if tc.moves {
+				relay.MoveAfter(1, other.Endpoint) // the evidence observation's connection, then the other node
+			}
+			mustExec(t, xe.db, `UPDATE machine SET talos_endpoint = $2 WHERE id = $1`, xe.machine, relay.Endpoint)
+			// The plan binds the endpoint current at its creation as its route.
+			mustExec(t, xe.db, `ALTER TABLE plan DISABLE TRIGGER immutable_rows`)
+			mustExec(t, xe.db, `UPDATE plan SET route = $2 WHERE id = $1`, xe.pid, relay.Endpoint)
+			mustExec(t, xe.db, `ALTER TABLE plan ENABLE TRIGGER immutable_rows`)
+			life, stop := context.WithCancel(t.Context())
+			idle := make(chan struct{})
+			a := xe.executor(t, life, idle, options{nodeTimeout: 2 * time.Second})
+			a.startExecutor()
+			defer stopping(a, stop)
+			waitIdle(t, idle, 1)
+			xe.approveThrough(t, a)
+			until(t, a, idle, "the attempt's response", func() bool { return xe.entries(t, "response") > 0 })
+
+			// The attempt was recorded, so the evidence read the recorded machine and the send was reached.
+			if n := count(t, xe.db, `SELECT count(*) FROM attempt WHERE plan = $1`, xe.pid); n != 1 || relay.Accepted() < 2 {
+				t.Fatalf("%d attempts and %d connections; want one attempt and a connection of its own for the send", n, relay.Accepted())
+			}
+			wantOwn, wantClass := 1, "accepted"
+			if tc.moves {
+				wantOwn, wantClass = 0, "transport"
+			}
+			if n := len(other.AppliedRequests()); n != 0 {
+				t.Fatalf("%d applies reached a node that is not the planned machine", n)
+			}
+			if n := len(xe.node.AppliedRequests()); n != wantOwn {
+				t.Fatalf("%d applies reached the planned machine, want %d", n, wantOwn)
+			}
+			if n := count(t, xe.db, `SELECT count(*) FROM attempt_response r JOIN attempt a ON a.id = r.attempt
+				WHERE a.plan = $1 AND r.class = $2`, xe.pid, wantClass); n != 1 {
+				t.Fatalf("no %s response recorded", wantClass)
+			}
+		})
 	}
 }
 

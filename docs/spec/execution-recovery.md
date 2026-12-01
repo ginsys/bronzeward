@@ -681,6 +681,22 @@ is held to an allowlist of read calls by test, as ingestion's is; `drift`,
 Only dispatch uses the client that sends a mutating request, and only after
 §3.1's approval check (design §13.1; owner decision, 2 October 2026).
 
+**The identity is compared again on the connection that sends.** The evidence
+observation reads over a connection of its own, and an address can answer as
+another machine afterwards, as a shared virtual IP does once it moves. So the
+dispatch sender's client has one connection and dials it once. Before it sends,
+it reads the node's SMBIOS UUID, Talos node ID and Talos cluster ID on that
+connection and compares them with the machine record as comparison 3 of §3.2
+does (choice §10.26). When a read fails or the identity differs, nothing is
+sent; when the connection is lost, the client does not dial again, so no request
+reaches another peer. The attempt records the response as a transport failure
+either way, which accounts for nothing: the operation is accounted as §5.2
+accounts any other, although nothing was sent, and the server's log names the
+cause. The dialer of this one connection uses no proxy the environment names
+(`HTTPS_PROXY`), which the observation client still honours, so a deployment
+that reaches a node only through such a proxy can observe it and not apply to
+it. This contract states no support for a proxy between Bronzeward and a node.
+
 The plan binds the **route**, and in the PoC the only route allowed is the
 target machine's own endpoint, the Talos endpoint on its machine record at the
 plan's creation ([persistence and API §3.3](persistence-api.md#33-talos-access)); a plan naming the control plane's endpoint with
@@ -2309,7 +2325,9 @@ conservative option; those that do not say so. Each is marked in place as
       clusters generated from one Talos secrets bundle share a cluster ID and
       a certificate authority, so only the first can be recorded; the second
       is refused at inventory. A node swapped between the
-      evidence read and the send stays a residual.
+      evidence read and the send is refused by the comparison on the
+      connection that sends (§3.5). Both comparisons rest on what the node
+      reports about itself.
     - **Alternatives.** The SMBIOS UUID only, which the fixture cannot report,
       leaving S1's inventory and this check unrunnable there; the node ID
       only, which is readable everywhere but drops the hardware key a reinstall
