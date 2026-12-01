@@ -5260,10 +5260,11 @@ with no mapped `admin`, is refused `403 forbidden`.
 these hold their actor's principal and judge the roles the request read before
 the transaction: freeze and unfreeze, plan creation, identity revocation,
 recovery entry and exit, a recovery scope's mark, release and accounting, an
-attempt's accounting, an operation's takeover and resolution (all `FOR SHARE`),
-and the lost role (`FOR NO KEY UPDATE`, §10.3.3). Such an act, and one of a
-route that takes no such lock, can therefore commit after a grant was removed
-while the request ran, as after any change of role. Neither case is tested.
+attempt's accounting, an operation's takeover and resolution (all `FOR SHARE`;
+identity revocation holds it `FOR UPDATE` where the actor revokes themself), and
+the lost role (`FOR NO KEY UPDATE`, §10.3.3). Such an act, and one of a route
+that takes no such lock, can therefore commit after a grant was removed while
+the request ran, as after any change of role. Neither case is tested.
 
 **A revoked grant ends the subject's rules** (the lead's decision under the
 lead's mandate, 30 November 2026, 11:10 CET, not the owner's, and the owner may
