@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -257,6 +258,51 @@ func TestGrantRevocationOfOwn(t *testing.T) {
 	decode[grantRevocationSeen](t, e.do(e.api, revokeGrantCall(token, "k-grant-own-012345678", own)), http.StatusCreated)
 	wantProblem(t, e.do(e.api, grantCall(token, "k-grant-after-own-012",
 		e.grantFor("h-viewer", `"role":"admin","installation":true,"reason":"back"`))), http.StatusForbidden, "forbidden")
+}
+
+// §10.6 "Recovery mode and restore": before entry a recovery start serves none of the grant routes,
+// and the server's tool writes to the database itself, so its admin can make the entry. The entry
+// ends that grant like any other; the tool run again writes one of the new epoch, with which grants
+// are written and revoked in recovery mode.
+func TestGrantAdminAndRecovery(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	var entered atomic.Int32
+	rec := recoveryStart(t, e, &entered)
+	// h-viewer's token maps to viewer alone: no mapping and no grant gives it admin.
+	token := e.human("h-viewer")
+	restored := e.grant("h-publisher", auth.Viewer)
+	for _, c := range []call{
+		grantCall(e.human("h-recovery"), "k-grant-preentry-0123",
+			e.grantFor("h-author", `"role":"viewer","installation":true,"reason":"r"`)),
+		revokeGrantCall(e.human("h-recovery"), "k-grant-preentry-4567", restored),
+		{method: "GET", path: prefix + "/grants", token: e.human("h-recovery")},
+		{method: "GET", path: prefix + "/grants/" + restored, token: e.human("h-recovery")},
+	} {
+		wantProblem(t, e.do(rec, c), http.StatusConflict, "recovery-mode-active")
+	}
+	tool := auth.NewStore(e.db, e.cfg)
+	first, err := tool.GrantAdmin(t.Context(), "h-viewer", "make the entry", "h-all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decode[entryBody](t, e.do(rec, call{method: "POST", path: path(entryPattern), token: token,
+		key: "k-grant-entry-0123456", body: entryBodyText}), http.StatusCreated)
+	mapped := e.human("h-recovery")
+	if g := decode[grantSeen](t, e.get(rec, mapped, "/grants/"+first.ID), http.StatusOK); g.State != "earlier-epoch" ||
+		g.GrantedRole != nil {
+		t.Fatalf("after the entry: %+v", g)
+	}
+	if b, raw := e.identity(token); !slices.Equal(b.Roles, viewerRoles) {
+		t.Fatalf("after the entry: %s", raw)
+	}
+	if _, err := tool.GrantAdmin(t.Context(), "h-viewer", "account for the scopes", "h-all"); err != nil {
+		t.Fatal(err)
+	}
+	// In recovery mode, under the recovery start, writing and revocation are both accepted.
+	g := decode[grantSeen](t, e.do(rec, grantCall(token, "k-grant-inrecovery-01",
+		e.grantFor("h-author", `"role":"publisher","installation":true,"reason":"publishes the repair"`))), http.StatusCreated)
+	decode[grantRevocationSeen](t, e.do(rec, revokeGrantCall(token, "k-grant-inrecovery-23", g.ID)), http.StatusCreated)
 }
 
 // §10.6 "One lock covers a principal's grants" against a rule's writing by the subject, in both
