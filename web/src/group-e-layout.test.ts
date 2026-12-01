@@ -207,8 +207,8 @@ describe("Connect a cluster", () => {
   });
   test("step two is a panel titled by its step: the found sentence, the members in a scroll body, then the form with Connect this cluster last", async () => {
     const plan = {
-      found: { version: "v1.11.0", contract: "v1.11", members: [{ nodeId: "n1", hostname: LONG, role: "controlplane", address: `10.0.0.1`, platform: "metal", answered: true }], endpoint: "10.0.0.1:50000", complete: true },
-      endpoint: "10.0.0.1:50000", name: "office", kube: "https://10.0.0.1:6443",
+      found: { version: "v1.11.0", contract: "v1.11", members: [{ nodeId: "n1", hostname: LONG, role: "controlplane", address: `10.0.0.1`, addressUncertain: false, addresses: [], platform: "metal", answered: true }], endpoint: "10.0.0.1:50000", complete: true },
+      chosen: {}, endpoint: "10.0.0.1:50000", name: "office", kube: "https://10.0.0.1:6443",
     } as unknown as Plan;
     await shown(h(ConfirmScreen, { p: plan, busy: false, onSubmit: () => {} }));
     expect(titles()).toEqual([CONNECT_STEP_TWO]);
