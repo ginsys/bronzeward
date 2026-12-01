@@ -10,14 +10,28 @@ import (
 // The words of a hidden copy (persistence and API §3.2.1, "What the operator sees").
 const hiddenWords = "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked."
 
-// release review names the hide, not redaction, for a review a hide withholds.
-func TestReleaseReviewHidden(t *testing.T) {
+// hiddenReviewFake serves a review a hide withholds.
+func hiddenReviewFake(t *testing.T) {
 	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 26, answers: map[string]string{
 		"/releases/rel_BWSYNTH/machines/mch_a/review": `{"release":"rel_BWSYNTH","machine":"mch_a","mode":"metal","configuration":null,` +
 			`"hidden":true,"notice":"a warden hid the stored copy this release was compiled from, so the configuration is not shown",` +
 			`"hostname":{"source":"none"},"provenance":[]}`,
 	}}
 	f.start(t)
+}
+
+// release provenance names the hide, and shows no empty table as if nothing were recorded.
+func TestReleaseProvenanceHidden(t *testing.T) {
+	hiddenReviewFake(t)
+	code, out, errOut := ruleRun(t, "", "release", "provenance", "rel_BWSYNTH", "mch_a")
+	if code != 0 || !strings.Contains(out, "Provenance not shown. "+hiddenWords) || strings.Contains(out, "REFERENCE") || strings.Contains(out, "secret references only") {
+		t.Fatalf("%d\n%s\n%s", code, out, errOut)
+	}
+}
+
+// release review names the hide, not redaction, for a review a hide withholds.
+func TestReleaseReviewHidden(t *testing.T) {
+	hiddenReviewFake(t)
 	code, out, errOut := ruleRun(t, "", "release", "review", "rel_BWSYNTH", "mch_a")
 	if code != 0 || !strings.Contains(out, hiddenWords) || strings.Contains(out, "could not be redacted") {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
