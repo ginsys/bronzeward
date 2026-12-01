@@ -1928,8 +1928,10 @@ cluster.
 
 The rule's page shows every field as a labelled value: state, cluster, plan kind, machines, expiry,
 reason, author and role, when written, epoch, the content as a table (kind, name, cluster's own or
-shared, saved when and by whom), the end, and the identifiers as secondary detail. A name a read does
-not give is shown by its identifier, with the failure said. It never shows a record as raw text.
+shared, saved when and by whom) and the end. Where a read does not give a name, the page says the kind
+of thing and what the rule records about it, with the failure said, and no identifier ([client
+contracts](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement) A7 to A10). It
+never shows a record as raw text.
 
 `bronzewardctl rule list [--cluster <cluster>] [--state active|expired|revoked|earlier-epoch]` prints
 the same columns, one page unless `--all`, and the rule's identifier last; without `--cluster` it adds
