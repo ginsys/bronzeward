@@ -282,8 +282,8 @@ var idpRoles = func() map[string][]auth.Role {
 	warden := anyRole[:4]
 	return map[string][]auth.Role{
 		"h-author": anyRole[:2], "h-importer": warden, "h-publisher": anyRole[:3], "h-approver": warden,
-		"h-recovery": anyRole, "h-viewer": anyRole[:1], "h-all": warden,
-		"h-none": {},
+		"h-recovery": anyRole, "h-viewer": anyRole[:1], "h-all": warden, "h-warden": warden,
+		"h-admin": anyRole, "h-none": {},
 	}
 }()
 

@@ -172,6 +172,7 @@ func TestHumanRoles(t *testing.T) {
 	want := map[string][]Role{
 		"h-author": {Viewer, Author}, "h-importer": warden, "h-publisher": {Viewer, Author, Publisher}, "h-approver": warden,
 		"h-recovery": {Viewer, Author, Publisher, Warden, Admin}, "h-viewer": {Viewer}, "h-all": warden,
+		"h-warden": warden, "h-admin": {Viewer, Author, Publisher, Warden, Admin},
 	}
 	if len(want) != len(issuer.Humans) {
 		t.Fatalf("the test knows %d humans, the issuer %d", len(want), len(issuer.Humans))

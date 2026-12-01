@@ -62,10 +62,11 @@ none changing a pin the Phase-0 evidence was captured against:
   `netsplit` detaches the whole container;
 - a disposable OIDC issuer ([PA §10.1](persistence-api.md#101-humans-oidc)) with synthetic humans
   `h-author` (`author`), `h-importer` (`warden`), `h-publisher` (`publisher`), `h-approver`
-  (`warden`), `h-recovery` (`admin`) and `h-viewer` (`viewer`), and `h-all`, granted `author`,
-  `publisher` and `warden`; group claims mapped to roles in deployment configuration, each role
-  including those below it
-  ([PA §10.3.4](persistence-api.md#1034-the-role-ladder)). There are two wardens because
+  (`warden`), `h-warden` (`warden`), `h-recovery` (`admin`), `h-admin` (`admin`) and `h-viewer`
+  (`viewer`), and `h-all`, granted `author`, `publisher` and `warden`; group claims mapped to roles
+  in deployment configuration, each role including those below it
+  ([PA §10.3.4](persistence-api.md#1034-the-role-ladder)). `h-warden` and `h-admin` are for a
+  person who tries the app; no scenario uses them. The scenarios use two wardens because
   imports, inventory and keys need `warden`: `h-importer` does them, so that what it authored,
   an import base above all, never marks `h-approver`'s approval of it as a self-approval
   ([PA §10.5](persistence-api.md#105-recording-every-act));

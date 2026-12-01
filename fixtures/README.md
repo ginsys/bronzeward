@@ -127,8 +127,10 @@ go run ./fixtures/oidc defects   # every defect mint can put in a token
 - **Humans.** Each synthetic human's subject is its name, and its groups are the ones
   `examples/bronzeward.yaml` maps to roles. The list is `issuer.Humans` in
   [`oidc/issuer/issuer.go`](oidc/issuer/issuer.go).
-- **Two wardens.** `h-importer` and `h-approver` are both in `bw-approvers`, which maps to
-  `warden`. An import, a cluster or machine record, a supplied key and a discovery need a warden
+- **Wardens and admins.** `h-importer`, `h-approver` and `h-warden` are in `bw-approvers`, which
+  maps to `warden`; `h-recovery` and `h-admin` are in `bw-recovery`, which maps to `admin`.
+  `h-warden` and `h-admin` carry their role's name for a person who tries the app; the scenarios
+  use the others. An import, a cluster or machine record, a supplied key and a discovery need a warden
   (persistence-api.md §10.3.4), so the scenarios make them as `h-importer`, while `h-author` edits
   drafts. `h-approver` only decides on plans and the scope (approvals, revocations, cancellations,
   freezes and unfreezes). Had it also imported, it would have authored part of the change, and its
@@ -174,7 +176,8 @@ the slot rule are in [CONTRIBUTING.md](../CONTRIBUTING.md#several-instances-on-o
   refresh and device grants); the User Agent app `bronzeward-web` (callback and post-logout URI
   under `http://localhost:$BW_E2E_PORT_BASE`, default `http://localhost:16000`, the browser
   tests' page, or under `BW_DEV_IDP_WEB_ORIGIN`); the humans of `issuer.Humans`
-  with those roles as grants, and `h-none` with none. Access tokens live 5 minutes, refresh
+  with those roles as grants (`h-warden` is a `warden`, as `h-approver` is, and `h-admin` an
+  `admin`, as `h-recovery` is), and `h-none` with none. Access tokens live 5 minutes, refresh
   tokens 10 minutes idle and 1 hour absolute, a device code 1 minute (Zitadel's default is 5).
 - **Groups.** Zitadel's roles claim is an object, which the server refuses as `groups`, and the
   pinned release has no groups scope. An Actions v2 `preaccesstoken` target, `oidc groups`

@@ -59,7 +59,7 @@ func TestIdentityServesEachPrincipal(t *testing.T) {
 	warden := []auth.Role{auth.Viewer, auth.Author, auth.Publisher, auth.Warden}
 	want := map[string][]auth.Role{
 		"h-author": author, "h-importer": warden, "h-publisher": publisher, "h-approver": warden,
-		"h-recovery": anyRole, "h-viewer": viewer, "h-all": warden,
+		"h-recovery": anyRole, "h-viewer": viewer, "h-all": warden, "h-warden": warden, "h-admin": anyRole,
 	}
 	if len(want) != len(issuer.Humans) {
 		t.Fatalf("the test knows %d humans, the issuer %d", len(want), len(issuer.Humans))
