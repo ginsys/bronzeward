@@ -15,9 +15,12 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -33,12 +36,23 @@ import (
 )
 
 // Member is one cluster member. SMBIOSUUID and Platform are "" when the member did not answer, or
-// reported none (a container node has no SMBIOS UUID). Address is the one that answered, or the
-// first listed when none did.
+// reported none (a container node has no SMBIOS UUID). Address is the member's own address when the
+// walk could tell it from an address the members share (Uncertain false), the one a client may
+// record; or, when it could not (Uncertain true), only the walk's suggestion, and Candidates lists
+// every address the member lists with whether it answered as the member, for a person to choose
+// from. For a member that did not answer, Address is the first listed.
 type Member struct {
 	NodeID, Hostname, Address, Role string // Role is "controlplane" or "worker"
 	SMBIOSUUID, Platform            string // Platform is metal, container or cloud
 	Answered                        bool
+	Uncertain                       bool
+	Candidates                      []Candidate
+}
+
+// Candidate is one address a member lists, and whether it answered as that member.
+type Candidate struct {
+	Address  string
+	Answered bool
 }
 
 // Result is what a cluster reports. Contract is the minor of Version; Supported is whether it is
@@ -204,37 +218,190 @@ func walk(ctx context.Context, talosconfig []byte, contextName, endpoint, server
 	if maxMembers > 0 && list.Len() > maxMembers {
 		return Result{}, &TooManyMembers{Limit: maxMembers}
 	}
+	// Every member is read at every address it lists before any address is chosen: whether an address
+	// is the member's own or one it shares depends on what the other members list and report.
+	type memberRead struct {
+		m      Member
+		addrs  []netip.Addr
+		probes []probe
+		port   int // the API server port of a control-plane member, 0 for a worker
+	}
+	var reads []*memberRead
+	for ms := range list.All() {
+		s := ms.TypedSpec()
+		r := &memberRead{m: Member{NodeID: s.NodeID, Hostname: s.Hostname, Role: "worker"}, addrs: s.Addresses}
+		if s.MachineType.IsControlPlane() {
+			r.m.Role = "controlplane"
+		}
+		if s.ControlPlane != nil {
+			r.port = s.ControlPlane.APIServerPort
+		}
+		r.probes = probeMember(ctx, creds, s.Addresses, r.m.NodeID, r.m.Role == "controlplane")
+		reads = append(reads, r)
+	}
 	// The cluster's own endpoint, as the control-plane members that answered report it: set once one
 	// reports a value, and dropped for good when a member reports none or another one.
 	var own string
 	var cpAnswered int
 	agree := true
-	for ms := range list.All() {
-		s := ms.TypedSpec()
-		m := Member{NodeID: s.NodeID, Hostname: s.Hostname, Role: "worker"}
-		if s.MachineType.IsControlPlane() {
-			m.Role = "controlplane"
+	shared := newShared()
+	for _, r := range reads {
+		reported := ""
+		if i := firstAnswer(r.probes); i >= 0 {
+			reported = r.probes[i].own
 		}
-		reported := readMemberAt(ctx, creds, s.Addresses, &m)
-		if !m.Answered && ended(ctx) {
-			res.Cut = true
-		}
-		if m.Role == "controlplane" && s.ControlPlane != nil && res.KubernetesEndpoint == "" && m.Address != "" {
-			res.KubernetesEndpoint = "https://" + net.JoinHostPort(m.Address, strconv.Itoa(s.ControlPlane.APIServerPort))
-		}
-		if m.Role == "controlplane" && m.Answered {
+		if r.m.Role == "controlplane" && firstAnswer(r.probes) >= 0 {
 			cpAnswered++
 			if reported == "" || own != "" && reported != own {
 				agree = false
 			}
 			own = reported
+			shared.endpoint(reported)
 		}
-		res.Members = append(res.Members, m)
+		shared.listed(r.addrs)
+	}
+	for _, r := range reads {
+		settle(&r.m, r.addrs, r.probes, shared)
+		if !r.m.Answered && ended(ctx) {
+			res.Cut = true
+		}
+		if r.m.Role == "controlplane" && r.port != 0 && res.KubernetesEndpoint == "" && r.m.Address != "" {
+			res.KubernetesEndpoint = "https://" + net.JoinHostPort(r.m.Address, strconv.Itoa(r.port))
+		}
+		res.Members = append(res.Members, r.m)
 	}
 	if cpAnswered > 0 && agree {
 		res.KubernetesEndpoint = own
 	}
 	return res, nil
+}
+
+// shared is the addresses that are not one member's own: the IP literal a control-plane member
+// reports as the cluster's endpoint (a virtual IP is usually that), and any address that more than one
+// member lists. A virtual IP is listed by the member that holds it, and an address that moves is listed
+// by two members while it does. A DNS name as the cluster's endpoint, or a virtual IP that is no
+// endpoint, is not seen here: such a member is told apart by listing a single address, or not at all.
+type shared struct {
+	endpoints map[netip.Addr]bool
+	count     map[netip.Addr]int
+}
+
+func newShared() *shared {
+	return &shared{endpoints: map[netip.Addr]bool{}, count: map[netip.Addr]int{}}
+}
+
+// endpoint notes the host of a cluster endpoint ("https://host:port") that is an IP literal.
+func (s *shared) endpoint(e string) {
+	u, err := url.Parse(e)
+	if err != nil {
+		return
+	}
+	if a, err := netip.ParseAddr(u.Hostname()); err == nil {
+		s.endpoints[a] = true
+	}
+}
+
+// listed notes the addresses one member lists, each counted once.
+func (s *shared) listed(addrs []netip.Addr) {
+	seen := map[netip.Addr]bool{}
+	for _, a := range addrs {
+		if !seen[a] {
+			seen[a] = true
+			s.count[a]++
+		}
+	}
+}
+
+func (s *shared) is(a netip.Addr) bool { return s.endpoints[a] || s.count[a] > 1 }
+
+// probe is what one address of a member answered: ok when it answered as that member (readMember),
+// with what it read, and the cluster endpoint a control-plane member reports there.
+type probe struct {
+	read Member
+	own  string
+	ok   bool
+}
+
+// maxAddressesAtOnce bounds the addresses of one member dialled at the same time.
+const maxAddressesAtOnce = 8
+
+// probeMember reads the member at every address it lists, at most maxAddressesAtOnce at a time and
+// each under its own deadline of memberTimeout, so a silent address does not use up the time of
+// another and a member costs about one timeout for up to eight addresses. The result is in the order
+// of addrs. No address is dialled once the caller's ctx has ended.
+func probeMember(ctx context.Context, creds *clientconfig.Context, addrs []netip.Addr, nodeID string, controlPlane bool) []probe {
+	out := make([]probe, len(addrs))
+	slots := make(chan struct{}, maxAddressesAtOnce)
+	var wg sync.WaitGroup
+	for i, a := range addrs {
+		if ctx.Err() != nil { // strict: an address is still tried while the deadline is near and has not passed
+			break
+		}
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			read, own, ok := readMember(ctx, creds, a, nodeID, controlPlane)
+			out[i] = probe{read: read, own: own, ok: ok}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// firstAnswer is the index of the first address, in the member's order, that answered as the member,
+// or -1.
+func firstAnswer(ps []probe) int {
+	return slices.IndexFunc(ps, func(p probe) bool { return p.ok })
+}
+
+// settle fills m from what its addresses answered and says whether its own address could be told from
+// a shared one. A member that listed one address that answered, or that lists exactly one address that
+// is not shared and that one answered, is told apart: Address is that one. Any other member with an
+// answering address is Uncertain: Address is only a suggestion (the first answering address that is not
+// shared, else the first answering one) and Candidates lists every listed address with whether it
+// answered. A member none of whose addresses answered keeps the first listed as Address and is not
+// Uncertain, since nothing can be recorded for it.
+func settle(m *Member, addrs []netip.Addr, ps []probe, sh *shared) {
+	if len(addrs) == 0 {
+		return
+	}
+	pick := firstAnswer(ps)
+	if pick < 0 {
+		m.Address = addrs[0].String()
+		return
+	}
+	var rest []int // the listed addresses that are not shared
+	for i, a := range addrs {
+		if !sh.is(a) {
+			rest = append(rest, i)
+		}
+	}
+	switch {
+	case len(addrs) == 1, len(rest) == 1 && ps[rest[0]].ok:
+		if len(addrs) > 1 {
+			pick = rest[0]
+		}
+	default:
+		m.Uncertain = true
+		for _, i := range rest {
+			if ps[i].ok {
+				pick = i
+				break
+			}
+		}
+		for i, a := range addrs {
+			m.Candidates = append(m.Candidates, Candidate{Address: a.String(), Answered: ps[i].ok})
+		}
+	}
+	m.Address, m.SMBIOSUUID, m.Platform, m.Answered = addrs[pick].String(), ps[pick].read.SMBIOSUUID, ps[pick].read.Platform, true
 }
 
 // deadlineTolerance is how near the caller's deadline has to be for a read that failed to count as cut by it.
@@ -276,29 +443,6 @@ func version(ctx context.Context, n *node) (string, error) {
 		return "", errors.New("discover: version: the node gave no usable answer")
 	}
 	return msgs[0].GetVersion().GetTag(), nil
-}
-
-// readMemberAt fills m from the first of addrs that answers as m. Every address has its own deadline
-// of memberTimeout, so a silent address does not use up the time of the next one. The total bound for
-// a member is therefore the number of its listed addresses times memberTimeout, or less when the caller's
-// ctx ends first: no address is dialled after that. Address is the one
-// that answered, or the first listed when none did, and a member that did not answer keeps the
-// NodeID of its list entry and nothing else from any address. It returns the cluster endpoint a
-// control-plane member that answered reports (readMember), "" for any other member.
-func readMemberAt(ctx context.Context, creds *clientconfig.Context, addrs []netip.Addr, m *Member) (reported string) {
-	for _, a := range addrs {
-		if m.Address == "" {
-			m.Address = a.String()
-		}
-		if ctx.Err() != nil { // strict: an address is still tried while the deadline is near and has not passed
-			return ""
-		}
-		if read, own, ok := readMember(ctx, creds, a, m.NodeID, m.Role == "controlplane"); ok {
-			m.Address, m.SMBIOSUUID, m.Platform, m.Answered = a.String(), read.SMBIOSUUID, read.Platform, true
-			return own
-		}
-	}
-	return ""
 }
 
 // readMember reads the member at address a under memberTimeout and reports what it said, and whether
