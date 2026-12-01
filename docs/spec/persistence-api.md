@@ -7595,11 +7595,8 @@ design and evidence do not settle the question. Each is marked in place as
     cluster can build can be published, and that is learned when the first
     cluster that takes it is refused. Saving already checks that each document
     loads with Talos and that a shared revision holds no secret reference; how a
-    version combines with a machine is checked only when a cluster takes it.
-    The composition check runs at the first publication that composes the
-    version for a covered machine; a cluster can adopt a version that none of
-    its machines selects, and nothing is checked until one does
-    (`internal/api/pipeline.go` 484-488, 622-627).
+    version combines with a machine is checked only at the first publication
+    that composes it for a covered machine.
     Alternative: a shared change written only inside one cluster's draft, as
     built. The routes, the storage, the version numbers and the checks made when
     a version is published are not designed here. This contract still describes
