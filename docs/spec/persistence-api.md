@@ -4589,7 +4589,6 @@ writing a rule, as it refuses an approval, and serves a revocation (§12.2).
 | --- | --- | --- |
 | `POST /approval-rules` | 201, the rule | `warden`, human only |
 | `POST /approval-rules/{id}/revocations`, body `reason` | 201, the revocation | `warden`, human only |
-| `POST /import-base-revisions/{id}/hides`, body `reason` (§3.2.1; API revision 26) | 201, the hide record | `warden`, human only |
 | `GET /approval-rules[/{id}]`, filters `cluster` and `state` | 200 | any role |
 
 Both `POST`s take an idempotency key and the expected epoch as every mutating
@@ -4862,7 +4861,7 @@ service. Which of the two key permissions a supply needs is unchanged (§3.4).
 every operation of [`api/openapi.yaml`](../../api/openapi.yaml), each once.
 "Human only", "service only", `If-Match` and the start-mode marks of §9.2 did
 not change with the ladder. The second column is what revision 24, before the
-ladder, required.
+ladder, required; a route added since says that it did not exist.
 
 | Floor | At revision 24 | Operations | Count |
 | --- | --- | --- | ---: |
@@ -4879,8 +4878,9 @@ ladder, required.
 | human `warden`; service `author` and *first-key* or *key-replacement* | `author`, a service also one of the two | `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 2 |
 | `warden` | `approver` or `recovery-admin` | `POST /approvals/{id}/revocations` | 1 |
 | `warden` | `approver`; the first three human only | `POST /plans/{id}/approvals`, `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `POST /machines/{id}/unfreezes` | 4 |
+| `warden`, human only | the route did not exist (API revision 26, §3.2.1) | `POST /import-base-revisions/{id}/hides` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
-| **All** | | | **92** |
+| **All** | | | **93** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -4958,7 +4958,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 92 operations, from a table of floors written in the test and not
+1. For all 93 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
