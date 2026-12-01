@@ -259,8 +259,10 @@ records and offers "Review and adopt", a link to the draft. Two states come from
 `step`: "Adopted", for a machine pending convergence whose `Applied` is the adoption of its `Desired` release, with the
 sentence `formOnly` selects; and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
 `Applied`, is not pending, has no open drift and is not frozen or in recovery: "The selected release is applied and no
-change made on the machine is open." That sentence says nothing about what the node runs now. The rendered review keeps
-the table's lines.
+change made on the machine is open. Nothing is left to do." That bar is the one exception to the paragraph above: its
+words are drawn from the machine's fields, which say that nothing waits in Bronzeward, and say nothing about what the
+node runs now. Its import action, like the cluster page's, is off for a person without `warden`. The rendered review
+keeps the table's lines.
 
 The rendered review of a machine for a release (journeys §5.5) reads the same answer in place of the plain machine read,
 and draws the same line when this release is the machine's Desired release and the `step` is `awaiting-approval`,

@@ -104,7 +104,9 @@ describe("the machines", () => {
     expect(await where()).toBe(`${FIXTURE_PAGE}/machines/${id}`);
     // A machine just recorded has no Desired and no Applied: the page says it is not adopted and offers the import.
     await expect($('[data-testid="next-step"]')).toHaveText(expect.stringContaining("Not adopted yet"), { wait: 20_000 });
-    await expect($('[data-testid="next-step"]').$("a=Import this machine")).toBeDisplayed();
+    // This sign-in is a viewer: the bar's button is off and names the role an import needs.
+    await expect($('[data-testid="next-step"]').$("button=Import this machine")).toBeDisabled();
+    await expect($('[data-testid="next-step"]')).toHaveText(expect.stringContaining("Needs warden"));
     await $(`a[title="${cl.id}"]`).click();
     await expect($("main h2")).toHaveText("lab-a");
     // The Clusters entry of the main navigation lists the clusters, and a cluster's page shows its machines, with one

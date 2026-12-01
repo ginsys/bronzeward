@@ -28,7 +28,7 @@ export interface Facts {
 
 export type Tone = "green" | "amber" | "blue" | "red" | "grey";
 type Key =
-  | "unknown" | "waits" | "drift" | "recovery" | "import-stalled" | "import-paused" | "not-imported" | "imported" | "not-applied"
+  | "unknown" | "waits" | "drift" | "recovery" | "import-stalled" | "import-paused" | "not-imported" | "imported" | "reimported" | "not-applied"
   | "approved" | "applying" | "importing" | "adopted" | "up-to-date" | "frozen" | "other" | "unread";
 export interface Badge { key: Key; word: string; tone: Tone }
 
@@ -41,6 +41,7 @@ const KINDS: readonly { key: Key; word: string; tone: Tone; one: string; many: s
   { key: "waits", word: "Waits for approval", tone: "amber", one: "waits for approval", many: "wait for approval" },
   { key: "import-paused", word: "Importing", tone: "amber", one: "import waits for review", many: "imports wait for review" },
   { key: "imported", word: "Imported", tone: "amber", one: "imported", many: "imported" },
+  { key: "reimported", word: "Imported again", tone: "amber", one: "with a new import to publish", many: "with a new import to publish" },
   { key: "not-applied", word: "Release not applied yet", tone: "amber", one: "release not applied yet", many: "releases not applied yet" },
   { key: "not-imported", word: "Not imported", tone: "amber", one: "not imported", many: "not imported" },
   { key: "importing", word: "Importing", tone: "blue", one: "importing", many: "importing" },
@@ -62,14 +63,18 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
   if (p.operation?.state === "unresolved") return "unknown";
   if (inRecovery(m, recovery)) return "recovery";
   if (p.operation !== null) return "applying";
-  if (m.openDrift !== null) return "drift";
-  if (m.frozen) return "frozen";
+  // Work under way comes before an open change and a freeze, in the position's own order (persistence and API §9.3):
+  // a revert's or a drift adoption's plan and import are drawn while the change is still open.
   if (p.plan !== null) return p.plan.state === "approved" && p.plan.approvalCurrent === true ? "approved" : "waits";
   if (p.step === "import-running") return "importing";
   if (p.step === "import-paused" || p.step === "import-stalled") return p.step;
-  if (m.applied === null) return p.step === "draft-to-publish" || m.desired !== null ? "imported" : "not-imported";
+  if (p.step === "draft-to-publish") return m.applied === null ? "imported" : "reimported";
+  if (m.openDrift !== null) return "drift";
+  if (m.frozen) return "frozen";
+  if (m.applied === null) return m.desired !== null ? "imported" : "not-imported";
   if (m.pendingConvergence) return m.applied.source === "adopt" && m.applied.release === m.desired ? "adopted" : "not-applied";
-  return m.desired === null ? "other" : "up-to-date";
+  // Done only where the position names no step; a step this client does not know reads as none.
+  return m.desired === null || p.step === "needs-plan" || p.step === "not-handed-over" ? "other" : "up-to-date";
 }
 
 export const badgeOf = (seen: Seen): Badge => badge(seen === undefined ? "unread" : key(seen));
@@ -116,11 +121,14 @@ export interface Bar { stage: number | undefined; label: "Next step" | "Up to da
 const go = (to: string, label: string, needs: readonly Role[] = []): BarAction => ({ to, label, needs, filled: true });
 const say = (stage: number | undefined, text: string, action?: BarAction): Bar => ({ stage, label: "Next step", text, action });
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const stored = (n: number, of: number) => `${n} of ${of} ${n === 1 ? "imports is" : "imports are"} stored.`;
+const stored = (n: number, of: number) => `${n} of ${of} ${of === 1 ? "import is" : n === 1 ? "imports is" : "imports are"} stored.`;
+// Starting an import is a warden's (the import form).
+const importIt = (machine: string) => go(`/ingestions/new?machine=${machine}`, "Import this machine", ["warden"]);
+const notImported = (n: number) => `${counted(n, "machine is", "machines are")} not imported yet.`;
 const createDraft = (cluster: string, filled: boolean): BarAction => ({ to: `/drafts/new?cluster=${encodeURIComponent(cluster)}`, label: "Create draft", needs: ["author"], filled });
 
 export const ADOPT_MEANS = "Adopting records what each machine runs as its starting point. Nothing is sent to a machine.";
-export const NO_FRAGMENT_YET = "No release of this cluster uses a fragment yet: each machine's configuration is its imported one. What you add is a patch on top of it.";
+export const NO_FRAGMENT_YET = "No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration.";
 export const OPEN_DRAFT_STEP = "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine.";
 export const APPLY_STEP = "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved.";
 
@@ -148,12 +156,15 @@ export function clusterBar(f: Facts): Bar | undefined {
   }
   const unadopted = of("imported");
   const importing = of("importing", "import-paused", "import-stalled");
-  const ready = total - importing.length - of("not-imported").length;
+  const missing = of("not-imported");
+  // The imports there are: a machine nobody started one for is counted on its own.
+  const imports = total - missing.length;
+  const ready = imports - importing.length;
   const stopped = of("import-stalled", "import-paused")[0];
   if (stopped !== undefined) {
     const why = stopped.step === "import-paused" ? "An import waits for review of the staged change."
       : "An import's runner has stopped: its lease lapsed and its staging is encrypted. Take it over to resume it, or abandon it.";
-    return say(1, `${stored(ready, total)} ${why}`, stopped.ingestion === null ? undefined : go(`/ingestions/${stopped.ingestion.id}`, "The import"));
+    return say(1, `${stored(ready, imports)} ${why}`, stopped.ingestion === null ? undefined : go(`/ingestions/${stopped.ingestion.id}`, "The import"));
   }
   const waiting = of("waits");
   const atStage = (p: Position) => (p.machine.applied === null ? 2 : 5);
@@ -162,7 +173,10 @@ export function clusterBar(f: Facts): Bar | undefined {
     if (waiting.length > 1) return say(atStage(p), `${waiting.length} plans wait for approval by a warden.`, go(`/plans/${p.plan!.id}`, "Read the first plan"));
     return say(atStage(p), waitsFor(p, name(p)), go(`/plans/${p.plan!.id}`, "Read the plan"));
   }
-  if (importing.length > 0) return say(1, `${stored(ready, total)} The rest are still reading.`);
+  if (importing.length > 0) {
+    if (missing.length === 0) return say(1, `${stored(ready, imports)} The rest are still reading.`);
+    return say(1, `${stored(ready, imports)} ${counted(importing.length, "is", "are")} still reading. ${notImported(missing.length)}`, importIt(missing[0]!.machine.id));
+  }
   if (unadopted.length > 0) return adopt(f, unadopted, total);
   const running = of("approved", "applying");
   if (running.length > 0) {
@@ -175,16 +189,18 @@ export function clusterBar(f: Facts): Bar | undefined {
     const one = behind.every((p) => p.machine.desired === desired);
     return say(5, one ? APPLY_STEP : `${APPLY_STEP} Machines have different releases selected; this opens ${releaseName(desired, f)}.`, go(applyPath(desired), "Apply to machines", ["publisher"]));
   }
+  const again = of("reimported");
+  if (again.length > 0) {
+    const held = again[0]!.draft;
+    return say(undefined, `${counted(again.length, "machine has", "machines have")} a new import in an open draft. Publishing it sends nothing to a machine.`,
+      held === null ? undefined : go(`/drafts/${held.id}`, "Open the draft"));
+  }
   const open = f.drafts.filter((d) => d.cluster === f.cluster && d.state === "open").at(-1);
   if (open !== undefined) {
     const written = open.entries.some((e) => (e as { kind?: unknown }).kind === "fragment");
     return say(written ? 4 : 3, OPEN_DRAFT_STEP, go(`/drafts/${open.id}`, "Open the draft"));
   }
-  const missing = of("not-imported");
-  if (missing.length > 0) {
-    return say(1, `${counted(missing.length, "machine is", "machines are")} not imported yet. An import reads the node and writes nothing to it.`,
-      go(`/ingestions/new?machine=${missing[0]!.machine.id}`, "Import this machine"));
-  }
+  if (missing.length > 0) return say(1, `${notImported(missing.length)} An import reads the node and writes nothing to it.`, importIt(missing[0]!.machine.id));
   const settled = of("adopted", "up-to-date").length === total;
   if (settled && !fragments) {
     const sent = seen.every((x) => x.p.machine.applied?.source === "adopt") ? "Bronzeward records what each machine runs. Nothing was sent. " : "";
@@ -227,13 +243,18 @@ export function machineBar(seen: Seen, name: string): Bar | undefined {
   const p = seen.position;
   switch (badgeOf(seen).key) {
     case "waits": return say(undefined, waitsFor(p, name), go(`/plans/${p.plan!.id}`, "Read the plan"));
-    case "adopted": if (p.step === "no-step" || p.step === "needs-plan") return say(undefined, rowStep(seen).text); break;
+    case "adopted": {
+      if (p.step !== "no-step" && p.step !== "needs-plan") break;
+      const plan = nextStep(p, seen.recovery)?.links[0];
+      return say(undefined, rowStep(seen).text, plan === undefined ? undefined : go(plan.to, plan.label));
+    }
     case "up-to-date": if (p.step === "no-step") return { stage: undefined, label: "Up to date", text: MACHINE_UP_TO_DATE, action: undefined }; break;
     case "imported": if (p.step === "draft-to-publish" && p.draft !== null) return say(undefined, `Bronzeward holds the configuration of ${name} in an open draft. ${ADOPT_MEANS}`, go(`/drafts/${p.draft.id}`, "Review and adopt", ["warden"])); break;
   }
   const step = nextStep(p, seen.recovery);
   const link = step?.links[0];
-  return step === undefined ? undefined : say(undefined, step.text, link === undefined ? undefined : go(link.to, link.label));
+  if (step === undefined) return undefined;
+  return say(undefined, step.text, link === undefined ? undefined : p.step === "not-handed-over" ? importIt(p.machine.id) : go(link.to, link.label));
 }
 
 // A machine's own next step, for its row.
@@ -248,6 +269,7 @@ export function rowStep(seen: Seen): { text: string; to?: string } {
     case "import-paused": return p!.ingestion === null ? { text: "Open the machine" } : { text: "Open the import", to: `/ingestions/${p!.ingestion.id}` };
     case "waits": return { text: "Approve the plan", to: `/plans/${p!.plan!.id}` };
     case "imported": return { text: "Adopt it" };
+    case "reimported": return p!.draft === null ? { text: "Publish its draft" } : { text: "Publish its draft", to: `/drafts/${p!.draft.id}` };
     case "not-applied": return { text: "Apply the release", to: applyPath(m!.desired!) };
     case "not-imported": return { text: "Import it", to: `/ingestions/new?machine=${m!.id}` };
     case "importing": return { text: "Wait for the import" };

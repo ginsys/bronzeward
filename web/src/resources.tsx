@@ -784,7 +784,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   // A draft's page is keyed by its id: a move to another draft keeps none of the last one's reads,
   // ETag or editor text (ginsys/bronzeward#517 H2).
   const items: Record<string, () => ReactNode> = {
-    machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} />,
+    machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} />,
     plans: () => <PlanItem key={id} id={id} />, operations: () => <OperationItem id={id} />, dependencies: () => <DependencyItem id={id} />,
     ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />, rules: () => <RuleItem key={id} id={id} />,
   };
