@@ -5353,7 +5353,7 @@ floor does not change; it is checked on the cluster named here.
 | the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 3 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document` | 10 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications` | 13 |
-| the ingestion | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
+| the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
 | the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review` | 2 |
 | the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 5 |
 | the rule | `GET /approval-rules/{id}`, `POST /approval-rules/{id}/revocations` | 2 |
@@ -5380,6 +5380,27 @@ refused with the resource. `GET /acts`, `GET /recovery` and the five dependency
 reads need `viewer` installation-wide. Reason: a scope that did not limit reading
 would show a person of one cluster every other. Not chosen: reads that ignore the
 scope; filtering the dependency and alert reads row by row.
+
+**Confirming the epoch** (choice §17.70). A person without `viewer`
+installation-wide cannot read `GET /recovery`, which clients use today to learn
+the epoch in three places: before the first send, where a client has seen none;
+before a repeat, one the operator asks for included (both
+[client contracts §8.4](client-contracts.md#84-idempotency-and-ambiguous-responses)
+item 3); and before acting on a change of epoch (§9.1; the web client, when a
+write's answer names another epoch than one it recorded after the send,
+[client contracts §8.5](client-contracts.md#85-epoch-changes)). The change that
+scopes roles owes the move of all three to `GET /identity`, in §9.1, in the
+client contracts and in both clients; it is not built. `GET /identity` needs no
+role and carries `Bronzeward-Epoch`, and the principal and epoch checks stay.
+Under the recovery-start flag before the entry commits it is refused as `GET
+/recovery` is (`409 recovery-mode-active`, §12.2), and it answers `401` and `503`
+as every read does: a client treats these as it does today, and a confirming read
+that yields no epoch sets the write aside. The two differ for a credential that
+holds no role, which `GET /identity` answers: a person who has lost every role
+then sends the repeat, which is refused `403 forbidden` and runs nothing. `GET
+/recovery` still needs `viewer` installation-wide, so the command-line `status`
+command and the web's recovery banner show what it says to such a viewer only,
+and show the rest without it, which the same change owes too.
 
 **Reads for a role on any cluster** (owner decision, 30 November 2026, 22:16
 CET,
@@ -7513,8 +7534,10 @@ design and evidence do not settle the question. Each is marked in place as
     dependency and grant reads need `viewer` installation-wide. The owner
     decided on 30 November 2026, 22:16 CET, that a role on any one cluster reads
     the server information, the names behind identifiers and the shared
-    library. Alternatives: reads that ignore the scope; grant reads for any
-    role; naming other clusters without detail.
+    library. Clients confirm the epoch with `GET /identity`, not `GET /recovery`.
+    Alternatives: reads that ignore the scope; grant reads for any role; naming
+    other clusters without detail; `GET /recovery` for a role on any cluster,
+    which would show it other clusters' recovery records.
 
 71. **Creating a cluster and discovery need `warden` installation-wide** (§10.6;
     decided, not built). Alternative: `warden` on any cluster.
