@@ -48,7 +48,8 @@ func (e *env) importBaseHide(args []string) error {
 	body, _ := json.Marshal(apitypes.ReasonInput{Reason: reason.v})
 	path := "/import-base-revisions/" + url.PathEscape(pos[0])
 	return e.write(&client.Write{Method: http.MethodPost, Path: path + "/hides", Body: body, Repeat: rp, HumanOnly: true,
-		Check: "GET /api/v1" + path,
+		// No command reads the summary alone: the hide's act names the revision.
+		Check: "act list",
 		Read: func(c *client.Client) (string, error) {
 			var x apitypes.ImportBaseSummary
 			err := getJSON(c, path, &x)

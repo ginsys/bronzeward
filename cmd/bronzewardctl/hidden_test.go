@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -57,6 +58,19 @@ func TestImportBaseHide(t *testing.T) {
 	}
 	if code, out, errOut := ruleRun(t, "", "help", "import-base", "hide"); code != 0 || !strings.Contains(out+errOut, "never hold the value") {
 		t.Fatalf("help: %d\n%s%s", code, out, errOut)
+	}
+}
+
+// After an unknown outcome, the line that says how to read it again names a command this client has.
+func TestImportBaseHideUnknownOutcome(t *testing.T) {
+	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 26, answers: map[string]string{
+		"/identity":                          `{"kind":"human","principal":"idn_w","roles":["warden"]}`,
+		"/import-base-revisions/ibr_BWSYNTH": `{"hidden":null}`,
+	}, post: `500 {"type":"urn:bronzeward:problem:internal-error","title":"Internal error","status":500}`}
+	f.start(t)
+	code, out, errOut := ruleRun(t, "", "import-base", "hide", "ibr_BWSYNTH", "--reason", "found a token")
+	if code != 3 || !regexp.MustCompile(`read it again with: bronzewardctl --context \S+ act list`).MatchString(out+errOut) {
+		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 }
 
