@@ -822,9 +822,13 @@ Each names a whole document, `doc[<n>]`, or a key of a mapping. Refused,
 `422 validation-failed` with `rule: import-base` and the `path`: a path that
 names no such node; one inside a list or inside an identified embedded document
 (a list is removed whole or kept whole, because composition appends to lists);
-one whose node holds a `!bwref` at any depth, so **every reference stays in the
-base**; one that removes an anchor a kept alias uses; two paths of one request
-of which one holds the other; and a removal that leaves no document. A mapping
+one whose node holds a `!bwref` at any depth, **reading aliases as the nodes
+they stand for**, so that an alias of a reference, and of a container that holds
+one, is a site of that reference too and **every site of every reference stays
+in the base** (composition protects each site,
+[compilation §8.1](compilation.md#81-provenance-by-tracer-composition)); one
+that removes an anchor a kept alias uses; two paths of one request of which one
+holds the other; and a removal that leaves no document. A mapping
 that loses its last key stays, empty. The documents keep their order, and the
 positions in the kept declarations are renumbered.
 
@@ -935,8 +939,8 @@ release that was compared, or `null`) and `verdict`:
   §6.2 defines and redacts them.
 - `cannot-decide`, with `reason`. It is not an `equal`.
 
-**Decided from stored records, before anything is resolved.** The first that
-holds is the `reason`:
+**Decided from stored records, after the act below and before anything is
+resolved.** The first that holds is the `reason`:
 
 | Reason | Holds when |
 | --- | --- |
@@ -967,18 +971,25 @@ or event, no node is dialled, and nothing but the answer leaves that code.
 **Nothing of the answer is stored or logged**: no verdict, reason, difference or
 configuration.
 
-**The asking is recorded.** After the comparison, one transaction takes
-installation state `FOR SHARE`, the caller's principal `FOR SHARE` (not
-revoked) and the machine row `FOR SHARE`, reads that the machine's `Applied`
-release, `Applied` digest and open drift record are still what the comparison
-read (`409 stale-input` otherwise), takes the act-order lock and writes the act:
-action `release.equivalence-check`, subjects the release and the machine, role
-`warden`, no idempotency key, the request id, epoch and time. Only after the
-commit is the answer sent, so no answer exists without its act. The act is the
-same for every verdict. **Every role can read acts, so anyone can see that a
-`warden` asked, for which release and machine, though never what the answer
-was.** A refused request writes none. The request is not replayed: a repeat is a
-new asking, composed afresh, with a second act (§7.1).
+**The asking is recorded, before any value is resolved.** After the refusals of
+the route above, one transaction takes installation state `FOR SHARE` and the
+caller's principal `FOR SHARE` (not revoked), takes the act-order lock and
+writes the act: action `release.equivalence-check`, subjects the release and the
+machine, role `warden`, no idempotency key, the request id, epoch and time. Only
+after it commits does the server decide the reasons above and compose, so no
+answer exists without its act, and the act's time says nothing about how long
+the comparison took. **Nothing is written after the act**: no second act, no
+event, no change of it and no counter. **Every role can read acts, so anyone can
+see that a `warden` asked, for which release and machine, though never what the
+answer was.**
+
+**Before the answer** the server reads again, with the machine row `FOR SHARE`,
+that the machine's `Applied` release, `Applied` digest and open drift record are
+still what it read before composing, and that the caller is not revoked and
+still holds `warden` on the machine. Otherwise it answers `409 stale-input` and
+no verdict; its act stays, because the asking happened. A request refused before
+the act writes none. The request is not replayed: a repeat is a new asking,
+composed afresh, with a second act (§7.1).
 
 **Not a gate.** Nothing reads the verdict: publication, planning, approval,
 standing rules and apply are unchanged by it, and a person can approve without
@@ -995,8 +1006,9 @@ the verdict out of URLs, browser storage and logs.
 - A `warden` who may not read another person's file import (choice §17.41) sees
   where a release differs from it once it is `Applied`; with the handout they
   could read the same on the node.
-- The size of the response differs with the verdict, and whoever reads a proxy's
-  logs or traffic metadata can see it.
+- The size of the response and the duration of the request differ with what is
+  compared and with the verdict. Whoever reads the server's own log line for the
+  request, a proxy's logs or traffic metadata can see them.
 - E3 can refuse a refactoring that is in fact equivalent (compilation §6.2).
 - A release that adds or rotates a secret is `cannot-decide`.
 - Nothing here is built or measured.
@@ -6734,7 +6746,9 @@ Owed by the build of thinning (§3.2.2), which is not built:
 - **The route**: only a `warden` person is admitted; a `warden` who may not read
   the root gets the document read's refusal for an existing path, a missing one
   and one holding a reference alike, with a control that checks the paths first
-  and must then fail; each path refusal; the derived document differs from the
+  and must then fail; each path refusal, an alias of a reference and an alias of
+  a container that holds one included, with a control that reads aliases as
+  plain nodes and must then fail; the derived document differs from the
   root by the removed nodes only; no provider request and no generation; no path
   in any table or log line, with a control that logs one.
 - **Readers**: a thinned revision is read by its parent's readers; a hide
@@ -6767,9 +6781,12 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   control that skips its test and must then fail; a regeneration that differs by
   one byte from the recorded digest is `not-reproduced`.
 - **Who learns it**: only a `warden` person; no answer when the act does not
-  commit; the same act and request log line for each verdict; a full data dump
-  before and after shows the act and nothing else, with a control that stores the
-  verdict; `stale-input` when `Applied` moves between the comparison and the act.
+  commit; the act row for `equal`, `not-equal`, `cannot-decide` and `409` is the
+  same in every column but its identifier, order number, request id and time, and
+  its time precedes the first provider read; a full data dump before and after
+  shows the act and nothing else, with a control that stores the verdict;
+  `409 stale-input` and no verdict when `Applied` moves, and when the caller
+  loses the role, between the act and the answer.
 
 Evidence gaps this contract carries rather than closes:
 
