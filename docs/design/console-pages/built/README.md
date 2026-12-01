@@ -7,7 +7,9 @@ palette.
 
 The real page components and stylesheet in headless Chrome at 1280 and 1600 px, on made-up answers for a ten-machine
 cluster "orchard". **They are not the running console and show no live behaviour**; the header and navigation around
-the page are written by hand, without icons.
+the page are written by hand, without icons. They were drawn before two corrections: the up-to-date sentence now says
+that the applied configuration matches the selected release's, and where the machine picture reads "by adopt" a server
+reports an adoption as "adoption".
 
 | State | 1280 px | 1600 px |
 | --- | --- | --- |

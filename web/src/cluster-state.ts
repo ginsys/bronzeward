@@ -56,7 +56,10 @@ const KINDS: readonly { key: Key; word: string; tone: Tone; one: string; many: s
 const kind = (key: Key) => KINDS.find((k) => k.key === key)!;
 const badge = (key: Key): Badge => ({ key, word: kind(key).word, tone: kind(key).tone });
 
-const inRecovery = (m: S["MachineBody"], recovery: boolean) => m.scopeState !== "normal" && m.scopeState !== "released" ? true : recovery && m.scopeState !== "released";
+// `applied.source` of an adoption, as the database stores it (`applied_source`: operation or adoption).
+export const ADOPTED = "adoption";
+
+const inRecovery =(m: S["MachineBody"], recovery: boolean) => m.scopeState !== "normal" && m.scopeState !== "released" ? true : recovery && m.scopeState !== "released";
 
 function key({ position: p, recovery }: NonNullable<Seen>): Key {
   const m = p.machine;
@@ -72,7 +75,7 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
   if (m.openDrift !== null) return "drift";
   if (m.frozen) return "frozen";
   if (m.applied === null) return m.desired !== null ? "imported" : "not-imported";
-  if (m.pendingConvergence) return m.applied.source === "adopt" && m.applied.release === m.desired ? "adopted" : "not-applied";
+  if (m.pendingConvergence) return m.applied.source === ADOPTED && m.applied.release === m.desired ? "adopted" : "not-applied";
   // Done only where the position says no-step: a step this client does not know claims nothing (§2.3).
   return m.desired !== null && p.step === "no-step" ? "up-to-date" : "other";
 }
@@ -206,12 +209,13 @@ export function clusterBar(f: Facts): Bar | undefined {
   if (missing.length > 0) return say(1, `${notImported(missing.length)} An import reads the node and writes nothing to it.`, importIt(missing[0]!.machine.id));
   const settled = of("adopted", "up-to-date").length === total;
   if (settled && !fragments) {
-    const sent = seen.every((x) => x.p.machine.applied?.source === "adopt") ? "Bronzeward records what each machine runs. Nothing was sent. " : "";
+    const sent = seen.every((x) => x.p.machine.applied?.source === ADOPTED) ? "Bronzeward records what each machine runs. Nothing was sent. " : "";
     return say(3, `${sent}${NO_FRAGMENT_YET}`, createDraft(f.cluster, true));
   }
   if (of("up-to-date").length === total) {
-    const text = total === 1 ? "The machine has the selected release applied, and no change made on it is open. Nothing is left to do."
-      : `All ${total} machines have the selected release applied, and no change made on a machine is open. Nothing is left to do.`;
+    // Configurations are compared, not release names: a later release can need nothing while an earlier one is Applied.
+    const text = total === 1 ? "On the machine the applied configuration matches the selected release's, and no change made on it is open. Nothing is left to do."
+      : `On all ${total} machines the applied configuration matches the selected release's, and no change made on a machine is open. Nothing is left to do.`;
     return { stage: 7, label: "Up to date", text, action: createDraft(f.cluster, false) };
   }
   const parts = chips(f).sort((a, b) => b.count - a.count)
@@ -229,15 +233,19 @@ function adopt(f: Facts, unadopted: readonly Position[], total: number): Bar {
   const draft = f.drafts.find((d) => d.id === first);
   const release = f.releases.find((r) => r.id === first);
   const where = draft !== undefined ? `the draft “${draftTitle(draft)}”` : `the release “${releaseName(first ?? "", f)}”`;
-  const target = draft?.id ?? release?.draft;
+  // The draft page adopts the machines its own draft imported (client contracts A11): a release published from a later
+  // draft may have none of them, and then the bar names no link: each machine's own page makes its adopt plan.
+  const offering = draft ?? f.drafts.find((d) => d.id === release?.draft);
+  const offers = offering !== undefined && unadopted.filter((p) => holder(p) === first)
+    .every((p) => offering.entries.some((e) => (e as { kind?: unknown }).kind === "import-base" && (e as { machine?: unknown }).machine === p.machine.id));
   return say(2, `Bronzeward holds the configuration of ${whom} in ${where}. ${ADOPT_MEANS}`,
-    target === undefined ? undefined : go(`/drafts/${target}`, "Review and adopt", ["warden"]));
+    offering !== undefined && (draft !== undefined || offers) ? go(`/drafts/${offering.id}`, "Review and adopt", ["warden"]) : undefined);
 }
 
 const waitsFor = (p: Position, name: string) =>
   `A plan for ${name} waits for approval by a warden. ${p.plan!.approvalCurrent === false ? "Its approval is from an earlier epoch: it must be approved again." : `This plan has sent nothing to ${name}.`}`;
 
-export const MACHINE_UP_TO_DATE = "The selected release is applied and no change made on the machine is open. Nothing is left to do.";
+export const MACHINE_UP_TO_DATE = "The applied configuration matches the selected release's, and no change made on the machine is open. Nothing is left to do.";
 
 // A machine page's bar. The sentence is the position's own (nextstep.tsx), except where the cluster page
 // has words for the same state, and for the two states the position names no step for. Undefined says nothing.

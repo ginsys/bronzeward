@@ -258,8 +258,9 @@ proposed plan, says that this plan has sent nothing to it (an earlier plan may h
 records and offers "Review and adopt", a link to the draft. Two states come from the machine's own fields and not from
 `step`: "Adopted", for a machine pending convergence whose `Applied` is the adoption of its `Desired` release, with the
 sentence `formOnly` selects; and "Up to date", only where the `step` is `no-step` and the machine has a `Desired` and an
-`Applied`, is not pending, has no open drift and is not frozen or in recovery: "The selected release is applied and no
-change made on the machine is open. Nothing is left to do." That bar is the one exception to the paragraph above: its
+`Applied`, is not pending, has no open drift and is not frozen or in recovery: "The applied configuration matches the
+selected release's, and no change made on the machine is open. Nothing is left to do." It compares configurations, not
+release identifiers ([persistence and API §9.3](persistence-api.md#93-examples)). That bar is the one exception to the paragraph above: its
 words are drawn from the machine's fields, which say that nothing waits in Bronzeward, and say nothing about what the
 node runs now. Its import action, like the cluster page's, is off for a person without `warden`. The rendered review
 keeps the table's lines.
@@ -2015,6 +2016,8 @@ because `GET /plans` has no cluster filter (G20). It lists no releases: they are
 the [client contracts](client-contracts.md#4-api-gap-audit)), for the strip, the next step and the names of the releases
 applied. The next step's button is a link: the page writes nothing. "Review and adopt" opens the draft page, whose
 button does the adoption ([client contracts A11](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
+It is shown only where that draft offers the adoption: the open draft that holds the imports, or the published draft of
+the selected release where it holds an import of every machine the sentence names. Otherwise the sentence has no button.
 While a machine's position is not read, the page names no step for the cluster.
 The page also links **Standing approval rules** ([§5.10](#510-standing-approval-rules),
 `web/src/cluster-page.tsx`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads

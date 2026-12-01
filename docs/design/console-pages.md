@@ -173,7 +173,7 @@ Each of these stays in the console, and the page shows its sentence where a pers
 | Word | The sentence shown at its first use |
 | --- | --- |
 | Adopt | "Adopting records what a machine runs now as its starting point. Nothing is sent to the machine." |
-| Up to date | "The selected release is applied and no change made on the machine is open." |
+| Up to date | "The applied configuration matches the selected release's, and no change made on the machine is open." |
 | Release | "A release is the finished configuration of a cluster's machines, built by publishing a draft." |
 | Plan | "A plan is one action on one machine. Nothing runs until it is approved." |
 | Draft | "A draft collects changes to one cluster. Nothing reaches a machine from a draft." |
@@ -203,7 +203,7 @@ machine page gets the same line for its machine.
 | 3. Adopted | "Bronzeward records what each machine runs. Nothing was sent. No release of this cluster uses a fragment yet. What you add is a patch on top of each machine's imported configuration." | **Create draft** (**New fragment** once row 6 of section 9 lands) |
 | 4. Draft open | "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine." | on the draft: **Add fragment**, **Add assignment**, then **Publish this draft** |
 | 5. Released, not applied | "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved." | **Apply to machines** |
-| 6. Up to date | "All 10 machines have the selected release applied, and no change made on a machine is open. Nothing is left to do." | nothing |
+| 6. Up to date | "On all 10 machines the applied configuration matches the selected release's, and no change made on a machine is open. Nothing is left to do." | nothing |
 
 An adopted machine for which the server answers `pendingConvergence` true does not read as up to date. Its badge
 reads "Adopted", and the sentence under it follows the server's answer. Where `formOnly` is true: "Same settings; the

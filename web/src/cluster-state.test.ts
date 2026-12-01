@@ -3,7 +3,8 @@
 
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
-import { badgeOf, chips, clusterBar, machineBar, releaseName, rowStep, showsStrip, titleBadge, type Facts } from "./cluster-state.ts";
+import { readFileSync } from "node:fs";
+import { ADOPTED, badgeOf, chips, clusterBar, machineBar, releaseName, rowStep, showsStrip, titleBadge, type Facts } from "./cluster-state.ts";
 import type { Position } from "./nextstep.tsx";
 
 type S = components["schemas"];
@@ -20,7 +21,7 @@ const pos = (n: number, over: Over = {}): Position => ({
 } as Position);
 const applied = (release: string, source: string) => ({ release, source, importBase: null });
 const upToDate = (n: number) => pos(n, { machine: { desired: "rel_2", applied: applied("rel_2", "operation") } });
-const adopted = (n: number, over: Partial<S["MachineBody"]> = {}) => pos(n, { machine: { desired: "rel_1", applied: applied("rel_1", "adopt"), ...over } });
+const adopted = (n: number, over: Partial<S["MachineBody"]> = {}) => pos(n, { machine: { desired: "rel_1", applied: applied("rel_1", "adoption"), ...over } });
 const toAdopt = (n: number) => pos(n, { step: "draft-to-publish", draft: { id: "drf_1", state: "open", revision: 3 } });
 const plan = (n: number, over: object = {}) => ({ id: `pln_${n}`, state: "proposed", operation: "apply-config", release: "rel_2", approvalCurrent: null, createdAt: "", expiresAt: "", ...over }) as Position["plan"];
 const operation = (state: string) => ({ id: "op_1", kind: "apply-config", state, plan: "pln_1", createdAt: "" }) as Position["operation"];
@@ -60,7 +61,7 @@ describe("a machine's badge is the first state that holds", () => {
     ["a later release over an adoption", adopted(0, { desired: "rel_2", pendingConvergence: true }), "Release not applied yet", "amber"],
     ["a release over an apply", pos(0, { machine: { desired: "rel_3", applied: applied("rel_2", "operation"), pendingConvergence: true } }), "Release not applied yet", "amber"],
     ["nothing left", upToDate(0), "Up to date", "green"],
-    ["an applied machine with no Desired", pos(0, { machine: { applied: applied("rel_1", "adopt") } }), "State not shown", "grey"],
+    ["an applied machine with no Desired", pos(0, { machine: { applied: applied("rel_1", "adoption") } }), "State not shown", "grey"],
   ];
   test.each(cases)("%s", (_, p, word, tone) => {
     expect(badgeOf({ position: p, recovery: false })).toMatchObject({ word, tone });
@@ -89,7 +90,7 @@ describe("the counts", () => {
     expect(titleBadge(first([toAdopt(0), adopted(1)]))).toMatchObject({ word: "1 imported", tone: "amber" });
   });
   test("a mix that holds a state with no name still reads as a sentence", () => {
-    const odd = pos(1, { machine: { applied: applied("rel_1", "adopt") } });
+    const odd = pos(1, { machine: { applied: applied("rel_1", "adoption") } });
     expect(clusterBar(facts([upToDate(0), odd]))!.text).toBe("1 machine is up to date; 1 is without a state shown.");
   });
 });
@@ -120,9 +121,37 @@ describe("the next step of a cluster", () => {
 
   test("stage 2: the import is published and nothing is adopted yet", () => {
     const published = (n: number) => pos(n, { step: "needs-plan", machine: { desired: "rel_1" } });
-    const b = bar(first(all(published, 2)));
+    const imports = draft("drf_1", "Onboard orchard", "published", [{ kind: "import-base", machine: "mch_0" }, { kind: "import-base", machine: "mch_1" }]);
+    const b = bar(first(all(published, 2), { drafts: [imports] }));
     expect(b.text).toContain("the configuration of all 2 machines in the release “Onboard orchard, published ");
     expect(b.action).toMatchObject({ to: "/drafts/drf_1", label: "Review and adopt" });
+  });
+
+  // The draft page adopts only the machines its own draft imported: a later release's draft may hold none of them.
+  test("stage 2: a selected release whose draft does not hold every import gets the sentence and no link", () => {
+    const published = (n: number) => pos(n, { step: "needs-plan", machine: { desired: "rel_2" } });
+    const assignments = draft("drf_2", "Assign", "published", [{ kind: "assignment", machine: "mch_0" }]);
+    const partial = draft("drf_2", "Assign", "published", [{ kind: "import-base", machine: "mch_0" }]);
+    for (const d of [assignments, partial]) {
+      const b = bar(first(all(published, 2), { drafts: [onboard, d], releases: [release("rel_2", "drf_2")] }));
+      expect(b.text).toContain("Bronzeward holds the configuration of all 2 machines in the release “Assign, published ");
+      expect(b.action).toBeUndefined();
+    }
+  });
+
+  // pendingConvergence compares configuration digests, never release identifiers (persistence and API §9.3).
+  test("an older Applied release with the selected release's configuration is not called the selected release applied", () => {
+    const same = pos(0, { machine: { desired: "rel_2", applied: applied("rel_1", "operation"), pendingConvergence: false } });
+    expect(bar(facts([same])).text).toBe("On the machine the applied configuration matches the selected release's, and no change made on it is open. Nothing is left to do.");
+    expect(machineBar({ position: same, recovery: false }, "ash")!.text).toBe("The applied configuration matches the selected release's, and no change made on the machine is open. Nothing is left to do.");
+  });
+
+  // The value is the schema's own: a made-up one passed every test here once.
+  test("an adoption is told by the source the database stores", () => {
+    const schema = readFileSync(`${import.meta.dirname}/../../internal/migrate/migrations/0001_schema.sql`, "utf8");
+    const stored = /applied_source\s+text CHECK \(applied_source IN \(([^)]*)\)\)/.exec(schema)![1]!;
+    expect(stored.split(",").map((v) => v.trim().replaceAll("'", ""))).toContain(ADOPTED);
+    expect(badgeOf({ position: adopted(0, { pendingConvergence: true }), recovery: false }).word).toBe("Adopted");
   });
 
   test("stage 3: every machine adopted, nothing but the import published", () => {
@@ -157,10 +186,11 @@ describe("the next step of a cluster", () => {
   test("stage 6: up to date, with Create draft outlined", () => {
     expect(bar(facts(all(upToDate)))).toMatchObject({
       stage: 7, label: "Up to date",
-      text: "All 10 machines have the selected release applied, and no change made on a machine is open. Nothing is left to do.",
+      // The comparison is of configurations, not of release names (persistence and API §9.3).
+      text: "On all 10 machines the applied configuration matches the selected release's, and no change made on a machine is open. Nothing is left to do.",
       action: { label: "Create draft", filled: false },
     });
-    expect(bar(facts([upToDate(0)])).text).toBe("The machine has the selected release applied, and no change made on it is open. Nothing is left to do.");
+    expect(bar(facts([upToDate(0)])).text).toBe("On the machine the applied configuration matches the selected release's, and no change made on it is open. Nothing is left to do.");
   });
 
   test("waiting plans, one and many", () => {
@@ -173,7 +203,7 @@ describe("the next step of a cluster", () => {
   });
 
   test("approved and applying wait for Bronzeward, with what holds one plan", () => {
-    const behind = { desired: "rel_2", applied: applied("rel_1", "adopt"), pendingConvergence: true };
+    const behind = { desired: "rel_2", applied: applied("rel_1", "adoption"), pendingConvergence: true };
     const approved = (n: number, over: Over = {}) => pos(n, { step: "awaiting-dispatch", plan: plan(n, { state: "approved", approvalCurrent: true }), machine: behind, ...over });
     expect(bar(facts([approved(0), approved(1)]))).toMatchObject({ stage: 5, text: "2 plans are approved or running. Wait for Bronzeward.", action: undefined });
     expect(bar(facts([approved(0, { rolloutHeldBy: { id: "op_9", machine: "mch_9" } })])).text).toBe("1 plan is approved or running. Wait for Bronzeward. Held now: another machine's operation holds the cluster's rollout scope.");
@@ -244,7 +274,7 @@ describe("a machine's state follows the position's order", () => {
     expect(machineBar({ position: none, recovery: false }, "birch")?.action).toMatchObject({ label: "Import this machine", needs: ["warden"] });
   });
   test("an adopted machine pending its release keeps the link that makes the plan", () => {
-    const pending = pos(0, { step: "needs-plan", machine: { desired: "rel_1", applied: applied("rel_1", "adopt"), pendingConvergence: true } });
+    const pending = pos(0, { step: "needs-plan", machine: { desired: "rel_1", applied: applied("rel_1", "adoption"), pendingConvergence: true } });
     expect(machineBar({ position: pending, recovery: false }, "ash")).toMatchObject({ text: "The selected release is not applied yet.", action: { label: "Create the apply-config plan" } });
   });
 });
