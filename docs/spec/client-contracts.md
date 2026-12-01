@@ -822,7 +822,10 @@ shown after the sentences as "The server says: …", except where the table abov
 in it (a refused mark: the position only), where it is shown nowhere, copy included. A code with no
 entry shows the server's `title`. The status, `code`, `rule`, `scope` (when text), `instance` and
 the `request` and `epoch` of an earlier record sit in a closed reference block ("Reference for a bug
-report") with one Copy control that copies them as plain text and says whether it copied. Where
+report") with one Copy control that copies them as plain text and says whether it copied. Under
+[A7 to A10](#14-proposed-api-gap-issues-and-downstream-refinement) the web client prints none of them in that block:
+it is the Copy control and its outcome only, so where the browser will not copy, it says so and the report cannot be
+taken from the page. Where
 the outcome of a write is unknown, the notice says so and says how to check ("Check the current
 state before you do it again.") and never says to try again, whatever the code: the next step of a
 code's sentence is left out there. (Sources: the table and its rule narrowing, `web/src/problems.tsx:19-76`;
@@ -3132,12 +3135,26 @@ refused by its own first step when another entry has committed since the process
 own-entry check still bounds that repeat, and its residual (a repeat with no record becoming a
 later start's entry) stays open. Closes G21.
 
+**The web client shows no machine-made identifier** (applies to A7 to A10;
+[ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357)). An identifier stays in the address bar,
+the API and `-o json` / `-o yaml`. The web client puts none in a heading, a list, a detail line, a title attribute, a
+copy control or a message. Where a name or title is missing, not safe to show, or not read, it says what kind of thing
+it is and what tells it apart from the facts it holds (its cluster, machine, date, state or revision number), never the
+identifier and never a protected name. The copy control of a refusal's fault report stays and prints nothing of the
+report (§8.2). Two values an outside system gives stay, only where nothing else tells two things apart: the identity
+provider's subject of a person with no display name (A7), which an audit needs, and a few characters of a node's own
+identity for two unnamed machines on one address (A9). Neither is a Bronzeward identifier. The CLI still prints
+identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
+or profile's path, a cluster in the rule commands). The web client is built to this change by change
+([console pages §9](../design/console-pages.md#9-order-of-the-changes)); until a page is changed it still shows what
+it showed before.
+
 **A7. Principal display names.** A way to show a principal identifier as a person or service:
 either a read that maps an identifier to its kind and issuer and subject or service name, or that
 name served next to the identifier in the bodies that carry one (acts, releases, plans,
 approvals, recovery entries). Which identities a caller may resolve is part of the issue. Closes
-G23; until a client resolves them, it shows principal identifiers as it shows every identifier,
-the web client shortened and the CLI whole. Specified by
+G23; until a client resolves them, the CLI shows principal identifiers whole and the web client
+says "an operator". Specified by
 [#335](https://github.com/ginsys/bronzeward/issues/335): `GET /principals`, any role, mapping up
 to 100 identifiers in one read, in [persistence and API §9.2](persistence-api.md#92-resources-and-routes);
 the batch read was chosen over names in the bodies (choice
@@ -3145,14 +3162,14 @@ the batch read was chosen over names in the bodies (choice
 web view or a table output shows in requests of at most 100 identifiers each, each given once, and shows a human by its
 `display` name, served from API revision 5, or, when `display` is `null`, by subject and issuer (the web client words it "an operator with no name on record, subject <subject> at <issuer>" and says "you" for the signed-in person; the CLI keeps `<subject> at <issuer>`)
 ([persistence and API §10](persistence-api.md#10-authentication-and-authorization)), a service
-by its name, and the identifier for one answered `unknown` or when the read fails: shortened in
-the web client, whole in the CLI, which prints every identifier whole. The text is the same in both clients for the same answer, except the web client's "you" for the signed-in person and its wording for a person with no display name, and it is remote text like any other
+by its name. For one answered `unknown`, or when the read fails, the web client says "a person with
+no name on record" and the CLI prints the identifier, as it prints every identifier whole. The text is the same in both clients for the same answer, except the web client's "you" for the signed-in person and its wording for a person with no display name, and it is remote text like any other
 (§6 item 8). `-o json` and `-o yaml` print the resource with the same values, full identifiers included
 ([operator experience §4](operator-experience.md#4-command-tree)).
 
 **A8. Titles of plans, releases and operations (client rule, no API change).** Closes G26. Both
-clients show a title built from fields the body already carries, with the identifier kept as the
-stable reference (the whole identifier as the title attribute in the web client; in the CLI the
+clients show a title built from fields the body already carries. The identifier stays the stable
+reference (in the web client only in the link's address; in the CLI the
 identifier keeps its own column of a table and the heading of a detail, for example
 `Plan <id>  <state>`, and the title is a TITLE column beside it in a list and a `Title` line under
 the heading of a detail, with a dash in the column and no line where no title could be built).
@@ -3176,43 +3193,43 @@ one. The rule is one for both clients:
    answers.
 2. Each distinct draft, release, plan and machine is read once for each web view, each read again and each
    return to a view after one with no title, as A7 says of names, by the same store and the same
-   safe-text rule; the CLI reads each once for each command. A read that fails keeps the
-   identifier (a machine's, in a title: rule 1), under the retry bound the 503 row states for the names read (the web client keeps it
-   behind the identifier, the CLI tries once). A draft ends `published` or `discarded` and is never
+   safe-text rule; the CLI reads each once for each command. A read that fails leaves the kind of
+   thing in the web client ("a release", with the facts the view holds) and the identifier in the CLI
+   (a machine's, in a title: rule 1), under the retry bound the 503 row states for the names read (the web client keeps
+   retrying behind that text, the CLI tries once). A draft ends `published` or `discarded` and is never
    deleted ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)), so a missing
    draft is a failed read, not a fallback of its own.
 3. A draft title is remote text typed by an author, and it is shown as A7's names are: a text node
    in the web client, with no control or format character and at most 300 code points. In the web client a
-   draft whose title is not safe text reads "Untitled draft", with the whole identifier as the title
-   attribute and the shortened identifier beside it where the view shows no other; a release's title and a
+   draft whose title is not safe text reads "Untitled draft", with its cluster and revision where the view
+   shows no other fact; a release's title and a
    publish operation's title built on it read the same words, where the draft is read, and a draft whose read
-   failed still leaves the shortened identifier (rule 2). The CLI shows the identifier (§6 item 8 for the CLI,
+   failed reads "a draft" (rule 2). The CLI shows the identifier (§6 item 8 for the CLI,
    as A7 cites it).
 4. A title can name a person, so a client keeps it in memory for the web view's generation or for
    the command, and never in storage, a log or an error.
 5. `-o json` and `-o yaml` print the resource unchanged.
 6. **Applied in the web client** ([#987](https://github.com/ginsys/bronzeward/issues/987)): a release's, plan's and operation's
    list link and item heading show the title (the heading keeps the plan's state and the
-   operation's kind and state), the identifier is the title attribute, and a failed read other than a machine's (rule 1) or a
-   `subject` lacking what its kind needs leaves the shortened identifier, and an unsafe draft title reads "Untitled draft" (rule 3). A view reads at most four title bodies
-   at a time, each distinct one once. A view that names a release, plan, operation, draft, import or cluster by its
-   identifier shows the same title, the identifier as the title attribute and the shortened identifier where the read
+   operation's kind and state), and a failed read other than a machine's (rule 1) or a
+   `subject` lacking what its kind needs leaves the kind of thing and the facts the view holds, and an unsafe draft title reads "Untitled draft" (rule 3). A view reads at most four title bodies
+   at a time, each distinct one once. A view that refers to a release, plan, operation, draft, import or cluster
+   shows the same title, and the kind of thing where the read
    does not answer (a cluster reads "This cluster" there) ([#996](https://github.com/ginsys/bronzeward/issues/996)): a plan's release, committed operation and
    change, a release's draft and publication, an import's draft and operation, the plans, imports and dependency
    tables, an act's subjects, an operation's Subject cell (its machine, plan, draft and import), the applied release of
    its outcome line, the review's release and the publication's result line and progress heading. A
    release named in a sentence built as plain text is its title too (the machine, review, plan and approval sentences);
-   any other identifier inside such a sentence stays one. A machine
+   no other identifier stands in such a sentence. A machine
    a view names by identifier is shown by its name (A9) in the plan, operation, import, draft, assignment,
    release, review, recovery and dependency views, read through the same store, or taken from the machine body
    or list the view already holds.
    The drafts lists (the Drafts and releases page and a cluster's open drafts) open with the draft's name by
-   rule 3, as the link, with the identifier last under Identifier, and the first of them shows the cluster by its
+   rule 3, as the link, with no identifier column, and the first of them shows the cluster by its
    name; the Start import choice shows a draft's name by rule 3 too, never the received text. The dependency alert list opens each row with a sentence
    built from the alert's kind and its dependency's object and version, the dependency named once (the link of
    the dependency's page; "This dependency" on that page), then the Kind, Class, Reason, the releases by their
-   titles and the time; the identifier is the last column, under Identifier, since an alert has no page of its
-   own. A word the server sets and a page prints as a state, kind, class, reason, mode, source, role, action,
+   titles and the time; an alert has no page of its own and no identifier column. A word the server sets and a page prints as a state, kind, class, reason, mode, source, role, action,
    route, cause, operation, platform, hostname, validation result, the way an act came in (Via) or the name of an
    unread field is shown only when it is safe text (item 1, A8 rule 3: no control or format
    character, at most 300 code points), and otherwise reads "(not shown)"; one the server leaves out reads "none"
@@ -3244,23 +3261,23 @@ one. The rule is one for both clients:
 
 **A9. A machine's name (client rule; the API revision that adds the name).** Closes G8. A client shows a machine by its
 name where the body carries one, with the identifier kept as the stable reference: in the web
-client the name as the text and the whole identifier as the title attribute, in the CLI the name
+client the name as the text and the identifier only in the link's address, in the CLI the name
 beside the identifier as a cluster's is (`mch_9fd… (node-a)`, [operator experience §4](operator-experience.md#4-command-tree)).
 A machine with no name, and a server older than the revision that adds it, which serves no member, read the same
 way: in the CLI the identifier, the Talos endpoint and the node ID, as before.
 
-Once its body is read, the web client shows no identifier as a machine's text ([#1055](https://github.com/ginsys/bronzeward/issues/1055)):
-until then, and where the read gave none, a link shows the shortened identifier as every other object's does (A8 item 6).
+The web client shows no identifier as a machine's text ([#1055](https://github.com/ginsys/bronzeward/issues/1055)):
+until its body is read, and where the read gave none, a link reads "the machine".
 A machine with no name shows its address: the host of its stored endpoint, without the port, shown only
 when the endpoint is `a.b.c.d:port` or `[v6]:port` and otherwise not at all. Where one list holds two unnamed
 machines on one address, each gets a suffix, `(node 4c1f…)` from its Talos node ID or `(UUID 9a3e…)` from its
 SMBIOS UUID (a machine holds one of the two), cut to four characters when longer than eight, or longer where machines
 of one address would otherwise read alike, and `unknown` where the value is not safe text
-(item 1); a list on another page does not count. A choice list that spans clusters gives the same suffix to
-named machines whose choices would read alike, since a name is unique only within its cluster. A machine with
-no usable address reads "an unnamed machine" in a sentence and "Unnamed machine" as a heading. Its identifier
-stays as the title attribute of its link, and on a machine's own page on a detail line with a Copy button that
-says "Copied", or "Select the identifier to copy it" where the browser would not copy.
+(item 1); a list on another page does not count. A choice list that spans clusters adds the cluster's name to
+named machines whose choices would read alike, since a name is unique only within its cluster, and the node suffix
+only where the choices still read alike. A machine with
+no usable address reads "an unnamed machine" in a sentence and "Unnamed machine" as a heading. The machine's own
+page has no identifier line; its address holds the identifier.
 A cluster's link on that page shows its name where the read gives a safe one, preceded by the word "Cluster",
 else "This cluster" alone.
 The machine's page names its role after the platform on that line, "control plane" or "worker" in a person's words, and
@@ -3268,16 +3285,16 @@ The machine's page names its role after the platform on that line, "control plan
 ([#1096](https://github.com/ginsys/bronzeward/issues/1096), persistence and API choice §17.49).
 
 The draft, import and import-base pages follow the same rule ([#1055](https://github.com/ginsys/bronzeward/issues/1055)).
-A draft page's heading is "Draft: `<title>`" (the shortened identifier where the draft has no safe title), with a line
-under it giving its state, revision and cluster (named as above), and the identifier on a detail line with Copy. A draft's
+A draft page's heading is "Draft: `<title>`" ("Untitled draft" where the draft has no safe title), with a line
+under it giving its state, revision and cluster (named as above). A draft's
 entries read as the machine's name, or the fragment's. A publication page heads "Publish draft: `<title>`" with the same
 line. An import page heads "Import of `<machine>`: `<state>`" (A8 gives the first part; the state stays so a person sees
-at once where it stands), with the identifier on a detail line, and its sentences name the draft by its title and the
+at once where it stands), and its sentences name the draft by its title and the
 imported configuration as "Imported configuration of `<machine>`", never by identifier or revision number. An
 imported configuration's page heads "Imported configuration of `<machine>`, imported `<date>`", and a fragment or
-assignment revision's "Fragment `<name>`, saved `<date>`" or "Assignment of `<machine>`, saved `<date>`", each with
-the identifier on a detail line. A name or title that is not safe text (item 1, A8 rule 3) is not shown: the heading
-carries the shortened identifier, as it does until the draft, machine or revision is read, and a draft entry for a
+assignment revision's "Fragment `<name>`, saved `<date>`" or "Assignment of `<machine>`, saved `<date>`". A name or
+title that is not safe text (item 1, A8 rule 3) is not shown: the heading carries the kind of thing and its date or
+number, as it does with the kind alone until the draft, machine or revision is read, and a draft entry for a
 fragment or profile reads "(name not shown)". A machine whose read gave
 no body reads "the machine" (A8 rule 1), so the heading survives. The words that show a mark or a rule on an import page, the document view and the publish shortcut are
 not part of this rule.
@@ -3425,7 +3442,7 @@ outcome line, and under it the next step an operator can take, from the steps of
    so no principal made the request. The list's "Started by" column and the page's "Created" row name the principal and role
    for a publish or an import, and for an apply or an adoption "the controller, committing plan" or "adopting under plan",
    the plan's title as a link, and "created by" the plan's creator where the plan's read gave one. A plan that cannot be
-   read leaves the controller and the plan's identifier. The plan is read once with its title (A8 rule 3). A null
+   read leaves the controller and a link reading "the plan" (the CLI: the plan's identifier). The plan is read once with its title (A8 rule 3). A null
    `createdBy` on a `publish` or an `ingest`, which the server never writes, shows as none.
 5. An adopt operation's outcome line says the machine's configuration was recorded as Applied, from the adoption record its
    result names. It does not say that no applied release is recorded, which was true of no adopt operation.
