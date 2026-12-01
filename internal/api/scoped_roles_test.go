@@ -181,6 +181,10 @@ func TestScopedRoleReplayAfterLoss(t *testing.T) {
 	if again := s.do(s.api, req); again.Code != http.StatusCreated || again.Body.String() != first.Body.String() {
 		t.Fatalf("replay with the role: %d %s", again.Code, again.Body)
 	}
+	// The caller keeps author on the other cluster, so the first admission (a role on some cluster)
+	// still passes and only the check on A's cluster, before the idempotency lookup, can refuse.
+	keep := s.grant("h-viewer", roleOf("author"), s.b)
+	defer s.endGrant(keep)
 	s.endGrant(g)
 	if rec := s.do(s.api, req); roleRefusal(t, rec) == nil {
 		t.Fatalf("replay after the role ended: %d %s; want the role refusal, not the stored answer", rec.Code, rec.Body)
