@@ -320,7 +320,8 @@ a use of the parsed display of section 5 and is not part of this specification.
   stays as it is; a parsed view there would amend that choice, and the owner can ask for it later.
 - This specification does not touch the draft render and per-field provenance of
   [ginsys/bronzeward#336](https://github.com/ginsys/bronzeward/issues/336). That item can use the same tree
-  later. It decides nothing about it, nor about the assisted proposals of
+  later. That design is [compilation §8.5](compilation.md#85-draft-preview), specified and not
+  built. This specification decides nothing about it, nor about the assisted proposals of
   [ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919).
 
 ## 6. Where a form sits in the console layout
