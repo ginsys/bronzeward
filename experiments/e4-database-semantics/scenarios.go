@@ -532,6 +532,10 @@ type WorkOptions struct {
 	Worker string
 	Mode   ClaimMode
 	Lease  time.Duration
+	// OnClaimed, when set, is called after every committed claim and before its completion begins.
+	OnClaimed func()
+	// OnBusy, when set, is called for every busy outcome, whether the claim or the completion met it.
+	OnBusy func()
 }
 
 type WorkStats struct {
@@ -540,8 +544,12 @@ type WorkStats struct {
 }
 
 // Work claims and completes jobs until none is eligible. A claim that matches nothing while jobs
-// remain eligible lost its row to another claimer and is retried; SQLITE_BUSY is counted and
-// retried.
+// remain eligible lost its row to another claimer and is retried; SQLITE_BUSY, from the claim or
+// from the completion, is counted and retried. Neither retry is bounded: a write lock that is
+// never released retries forever, as RaceOptions.RetryBusy warns. A busy completion is safe to run
+// again because it wrote nothing: a transaction that cannot get the write lock fails at BEGIN, and
+// the driver rolls a failed COMMIT back, so the retry is the whole transaction and a refused fence
+// stays refused.
 func Work(ctx context.Context, db *DB, opt WorkOptions) (st WorkStats, err error) {
 	start := time.Now()
 	defer func() { st.Elapsed = time.Since(start) }()
@@ -549,6 +557,9 @@ func Work(ctx context.Context, db *DB, opt WorkOptions) (st WorkStats, err error
 		c, err := Claim(ctx, db, opt.Worker, opt.Mode, opt.Lease)
 		if Classify(err) == ClassBusy {
 			st.Busy++
+			if opt.OnBusy != nil {
+				opt.OnBusy()
+			}
 			continue
 		}
 		if err != nil {
@@ -566,7 +577,17 @@ func Work(ctx context.Context, db *DB, opt WorkOptions) (st WorkStats, err error
 			continue
 		}
 		st.Claims++
+		if opt.OnClaimed != nil {
+			opt.OnClaimed()
+		}
 		ok, err := Complete(ctx, db, c.Job, c.Fence, opt.Worker)
+		for Classify(err) == ClassBusy {
+			st.Busy++
+			if opt.OnBusy != nil {
+				opt.OnBusy()
+			}
+			ok, err = Complete(ctx, db, c.Job, c.Fence, opt.Worker)
+		}
 		if err != nil {
 			return st, err
 		}

@@ -463,6 +463,63 @@ func TestS5WorkersClaimEachJobOnce(t *testing.T) {
 	}
 }
 
+// A completion that waits past the busy timeout for the write lock gets SQLITE_BUSY, and Work must
+// wait it out as it does for a claim: the completion began no write, so running it again is exact.
+// This is the likely reason TestS5WorkersClaimEachJobOnce failed on a stalled CI runner, where one
+// writer held the lock past the 5 s timeout. The test forces the outcome instead of waiting for a
+// stall: after the claim commits it holds the write lock past a 50 ms timeout, and releases it when
+// Work reports the busy outcome (OnBusy), so no timer decides what the completion meets.
+func TestWorkWaitsOutABusyCompletion(t *testing.T) {
+	if os.Getenv("E4_TEST_PG_DSN") != "" {
+		t.Skip("SQLite-only: a write lock held past the busy timeout")
+	}
+	db := testDBWaiting(t, 50)
+	ms, err := Migrations(db.D)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := Migrate(ctx, db, ms, MigrateOptions{Runner: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedJobs(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	var (
+		holder  *Tx
+		release sync.Once
+	)
+	unlock := func() {
+		release.Do(func() {
+			if holder != nil {
+				_ = holder.Rollback()
+			}
+		})
+	}
+	t.Cleanup(unlock)
+	st, err := Work(ctx, db, WorkOptions{Worker: "w", Mode: ClaimGuarded, Lease: time.Minute,
+		OnClaimed: func() {
+			var err error
+			if holder, err = db.Begin(ctx); err != nil {
+				t.Error(err)
+			}
+		},
+		OnBusy: unlock,
+	})
+	if err != nil {
+		t.Fatalf("Work: %v (claims %d completed %d busy %d)", err, st.Claims, st.Completed, st.Busy)
+	}
+	if st.Completed != 1 || st.Busy < 1 {
+		t.Fatalf("completed %d busy %d, want 1 and at least 1", st.Completed, st.Busy)
+	}
+	r := read(t, db, "s5.sql")
+	want(t, r, "done", "1")
+	want(t, r, "claims", "1")
+	want(t, r, "jobs_claimed_twice", "0")
+	want(t, r, "completions", "1")
+	want(t, r, "jobs_completed_twice", "0")
+}
+
 func TestS5ExpiredLeaseIsReclaimedAndLateCompletionFenced(t *testing.T) {
 	db := migrated(t)
 	ctx := context.Background()
