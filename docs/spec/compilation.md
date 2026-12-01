@@ -1657,7 +1657,10 @@ after the later publication is not noticed.
 **Evidence.** A probe, not kept, composed five generated configurations (three
 control planes, two workers) of one Talos version with the pinned machinery, with
 stand-ins at the places it marks secret and at one registry password, and held
-each result against the same change composed with the synthetic values.
+each result against the same change composed with the synthetic values. Its
+counts below cannot be rerun. The build owes, among the owed tests of the
+persistence and API contract, the generated test of writes beside every key's
+field, with its controls, which reproduces what those counts support.
 
 - 401 moves of a block that holds no key out of the base into a fragment: 372
   *same* with stand-ins and with values; 29 different both ways, because a patch
