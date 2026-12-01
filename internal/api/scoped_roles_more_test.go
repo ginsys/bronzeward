@@ -183,10 +183,21 @@ func TestScopedHiddenCopyReader(t *testing.T) {
 	if d := plan(s.human("h-author")).Evidence.Diff; d == nil || !d.Withheld {
 		t.Errorf("an author reads the diff: %+v; want it withheld", d)
 	}
+	// The review data of a release machine is the same read, on the release's cluster.
+	review := func(token string) reviewBody {
+		return decode[reviewBody](t, s.do(s.api, call{method: "GET", token: token,
+			path: prefix + "/releases/" + s.target.rel + "/machines/" + s.machine + "/review"}), http.StatusOK)
+	}
+	if r := review(viewer); r.Hidden {
+		t.Errorf("a warden on the release's cluster reads its review: %+v; want it shown", r)
+	}
 	s.endGrant(ga)
 	gb = s.grant("h-viewer", roleOf("warden"), s.b)
 	if d := plan(viewer).Evidence.Diff; d == nil || !d.Withheld {
 		t.Errorf("a warden on another cluster reads the diff: %+v; want it withheld", d)
+	}
+	if r := review(viewer); !r.Hidden {
+		t.Errorf("a warden on another cluster reads the review: %+v; want it withheld", r)
 	}
 	s.endGrant(gb)
 }
