@@ -126,8 +126,10 @@ closing paragraph.
    identifier whose record need not exist, and it holds whether or not the route's own handler has
    landed. Last, as PA §10.4 requires, the operator adds `h-all`'s subject to `deniedSubjects`,
    then `h-recovery` records the identity revocation of `h-all`.
-5. Request a dispatch, token-issuing or role-granting path: the table's rows denying a direct
-   dispatch and a token issued or revoked through the API.
+5. Request a dispatch, token-issuing or role-setting path: the table's rows denying a direct
+   dispatch and a token issued or revoked through the API. The grant routes
+   ([PA §10.6](persistence-api.md#106-stored-grants-decided-not-built)), which give a person a
+   role by a grant of its own, are among the human-only routes step 4 calls.
 
 Every other row of that table is exercised in the scenario whose issue builds its route, since its
 outcome needs that route's handler, state S0 does not create, or both: the adopted-baseline approval
