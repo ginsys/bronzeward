@@ -3727,7 +3727,7 @@ components:
         smbiosUuid: {type: string, description: Empty when the member did not answer or reported none.}
         platform: {type: string, description: 'metal, container or cloud; empty when the member did not answer or reported none.'}
         answered: {type: boolean}
-        addressUncertain: {type: boolean, description: 'True when the member lists more than one address and the walk could not tell its own from one that members share (a virtual IP). A client records the machine only at an address a person chose from addresses.'}
+        addressUncertain: {type: boolean, description: 'True when the walk could not tell the member''s own address from one that members share (a virtual IP): it lists several addresses, or the one it lists is also listed by another member or is the endpoint of several control-plane members. A client records the machine only at an address a person chose from addresses.'}
         addresses:
           type: array
           description: 'Every address the member lists, in the order listed, when addressUncertain is true; empty otherwise.'
