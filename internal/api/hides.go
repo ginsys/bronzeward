@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/auth"
@@ -79,25 +81,41 @@ func permittedReader(q *request) bool {
 
 // withholdHiddenDiffs withholds, for a caller who is not a permitted reader, the diff of every plan
 // whose machine has a hidden base in the diff's from release or its to release. It asks the records
-// as they are when the answer is made; the stored evidence is unchanged.
+// as they are when the answer is made; the stored evidence is unchanged. It is one statement for a
+// whole page, since a list reads it while its transaction holds the installation state.
 func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*planBody) error {
 	if permittedReader(q) {
 		return nil
 	}
+	var diffs []*planDiff
+	var machines, from, to []string
 	for _, p := range plans {
-		d := p.Evidence.Diff
-		if d == nil {
-			continue
+		if d := p.Evidence.Diff; d != nil {
+			diffs, machines, from, to = append(diffs, d), append(machines, p.Machine), append(from, d.From), append(to, d.To)
 		}
-		var hidden bool
-		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM release_machine m
-				JOIN import_copy_hide h ON h.revision = m.import_base_revision
-				WHERE m.machine = $1 AND m.release IN ($2, $3))`, p.Machine, d.From, d.To).Scan(&hidden); err != nil {
+	}
+	if len(diffs) == 0 {
+		return nil
+	}
+	// The positions, from 1, of the diffs a hide covers.
+	var covered string
+	if err := db.QueryRowContext(ctx, `SELECT coalesce(string_agg(d.n::text, ','), '')
+		FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS d(machine, from_release, to_release, n)
+		WHERE EXISTS (SELECT FROM release_machine m JOIN import_copy_hide h ON h.revision = m.import_base_revision
+			WHERE m.machine = d.machine AND m.release IN (d.from_release, d.to_release))`,
+		machines, from, to).Scan(&covered); err != nil {
+		return err
+	}
+	if covered == "" {
+		return nil
+	}
+	for _, s := range strings.Split(covered, ",") {
+		n, err := strconv.Atoi(s)
+		if err != nil {
 			return err
 		}
-		if hidden {
-			d.Withheld, d.Hidden, d.Unified, d.FromFormOnly = true, true, "", false
-		}
+		d := diffs[n-1]
+		d.Withheld, d.Hidden, d.Unified, d.FromFormOnly = true, true, "", false
 	}
 	return nil
 }
