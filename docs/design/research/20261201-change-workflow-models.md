@@ -231,15 +231,15 @@ a **new refusal**. It is not proposed, and it would be the owner's decision.
 | A shared profile: each revision it names is that fragment's newest shared one, or proposed by the same draft | Run at publication (F8). **Model 2 would have to keep it** at "publish version"; with no draft, only "the newest published version" is left |
 | **Proposed:** the version declares each Talos contract (the Talos configuration version) it is written for, and is checked against the schema of each before it can be published | **Not built.** A fragment declares no contract, and the PoC compiles v1.14 only (CC:1283-1286), so with one contract this is the load check above. Whether the pinned library can check a lone patch against another contract's schema was not measured |
 
-Not checked until a cluster takes the version: how it combines with a machine's imported configuration, whether
+Not checked until the first publication that composes the version for a covered machine: how it combines with a machine's imported configuration, whether
 it overrides a value that configuration holds as a secret, Talos's validation of the whole result, agreement on
 the Kubernetes version, the hostname checks, and clashes between profiles (CC §6 steps 5 to 8; PA:468-475).
 This model makes no new rule about which cluster may take which version. A rule such as "only a version that
 declares this cluster's contract" would be a new refusal and is not proposed.
 
-**What the first cluster's refusal looks like** (read from the console's source, not seen). That cluster's
-publication ends as failed: no release is made, the machines' Desired release is unchanged, and the draft stays
-open (`publish.tsx:140`). The publication page says "The publication failed: validation-failed", gives the
+**What a refusal looks like at the first publication that composes the version for a covered machine** (read from
+the console's source, not seen). That publication ends as failed: no release is made, the machines' Desired release
+is unchanged, and the draft stays open (`publish.tsx:140`). The publication page says "The publication failed: validation-failed", gives the
 reason, says "Nothing has been sent to any machine." and names the machine (`publish.tsx:31, 39, 146`).
 
 That is what the page can say for a refusal from **building** the configuration. It shows only the rule, the
@@ -270,7 +270,8 @@ publishes a version.
 section 7). Today a shared change becomes the library's newest
 revision, the one the console offers to other clusters, only through a publication, which builds it wherever the
 author's cluster selects it (F6, F7; PA:474-475: a profile that no covered machine selects is not built). In this
-model a version no cluster can build can become the newest; the refusal moves to the first cluster that takes it.
+model a version no cluster can build can become the newest; the refusal moves to the first publication that composes
+it for a covered machine.
 Model 2 does not work without that.
 
 **It reopens a rejected alternative.** On 25 November 2026 the owner chose that each cluster takes a shared change
@@ -376,7 +377,7 @@ these questions are about how things work. Sizes are estimates.
 - A (RECOMMENDED): On its own, as version 1 in the shared library. Each cluster then takes it. Cost: about 5 to 7 more changes.
 - REVERSES: On 25 November you rejected "a library change in a draft of its own": no cluster, no release, no plan to review. A brings that back for the writing step. Each cluster still reads it in its own plan.
 - ONE CHECK COMES LATER: Today the console offers others only a shared change that was published by a cluster, and built there if used. With A, it can offer a version that no cluster can build.
-- WHY NOT A: You can finish and announce a version that no cluster can use, and learn it only when the first cluster is refused.
+- WHY NOT A: You can finish and announce a version that no cluster can use, and learn it only when the first publication that composes it for a covered machine is refused.
 - B: Only inside one cluster's change, as today. Cost: nothing more to build.
 - WHY NOT B: To write a shared setting you must pick a cluster, and that cluster takes it when you publish.
 
