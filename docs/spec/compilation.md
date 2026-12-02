@@ -1815,9 +1815,10 @@ two changes: the machine's import base is the root less the moved leaves, and
 the new fragments stand in the layers the machine's assignment selects them in,
 with the machine's own fragments and profiles as that release recorded them. So
 the proposal is judged on its own effect on that record. A machine whose
-assignment already selects so many names that the new fragments would take it
-past the 256 an assignment may hold (persistence and API §3.1) is left out the
-same way. Everything §6.2 says applies: the stand-ins, "Which compositions are
+assignment already selects so many names that one fragment for each group the
+machine belongs to (at most two) would take it past the 256 an assignment may
+hold (persistence and API §3.1) is left out the same way, whether or not a
+proposal is offered for those groups. Everything §6.2 says applies: the stand-ins, "Which compositions are
 decided", the normalisation, the result and its reasons. **One definition, two callers**: the check (§6.2) compares a
 published release with the applied one, and this projection compares a proposed
 result with the applied release; §6.2 is unchanged. The proposed result is not a
