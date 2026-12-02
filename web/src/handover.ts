@@ -19,7 +19,10 @@ type Draft = components["schemas"]["DraftBody"];
 export const HANDOVER_TITLE = "Adopt these machines";
 export const HANDOVER_SENTENCE =
   "Adopting records what each machine runs as its starting point. This adds an assignment that selects nothing for each machine that has none, publishes the draft, then creates an adopt plan for each machine and approves each plan as you, recorded as your own approval. It sends nothing to any machine. A change you apply later keeps its own plan and approval.";
-export const UNSAVED = "The draft editor holds text you have not saved, and a press publishes only what is saved. Save it or discard it, then press again. Nothing was sent.";
+// Adopt and Publish write under one ETag of one draft, so the one that is running holds the other (the draft page's panels).
+export const PUBLISH_WAITS_FOR_ADOPT = "Publish waits until the adoption has finished and the entries are shown again.";
+export const ADOPT_WAITS_FOR_PUBLISH = "Adopt waits until the publication has finished.";
+export const UNSAVED ="The draft editor holds text you have not saved, and a press publishes only what is saved. Save it or discard it, then press again. Nothing was sent.";
 // A write of an earlier press that stays open (in flight, of unknown outcome, or set aside) may still commit or be
 // repeated, so a new press would send the same act under a new key: it waits for the notice's resolution.
 export const UNRESOLVED = "A request of an earlier press has not finished: its outcome is unknown or it is still being sent. Repeat it from its notice or dismiss the notice, then press again, so no step is sent twice. Nothing was sent.";

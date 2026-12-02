@@ -438,7 +438,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     copy, only a warden or an admin reads it, and a file only if its author is one too." The import's summary does not say
     whether it came from a node or a file, so the sentence is general and no entry claims more.
   - **Adopt** is the one filled button of an open draft that holds an import (Publish is then outlined); a published
-    draft keeps it only for a machine of its imports that records nothing applied, with the reason.
+    draft keeps it only for a machine of its imports that records nothing applied, with the reason. Adopt and Publish write
+    under one ETag of the draft, so each is off, with a sentence saying why, while the other runs, and Publish stays off
+    after an adoption until the page has read the entries again.
+  - The page shows no identifier, also as hover text or where a name is not read: a link has no title attribute, and a
+    machine whose name is not read says "name unavailable".
   - The "Rendered configuration" panel is gone: a machine's configuration exists only in a release.
 
 ![An open draft](console-pages/new-draft-open-1280.webp)

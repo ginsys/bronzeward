@@ -150,7 +150,7 @@ export function PinNote({ pin }: { pin: Pin }) {
   return <> {pinSentence(pin, profile, shown === null ? "a fragment whose name could not be read" : `the fragment ${shown}`)}</>;
 }
 
-function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void; onPublished: () => void }) {
+function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void; onPublished: () => void; onEnd: (op: string) => void }) {
   const client = useWrites()?.client;
   const reads = useReads();
   const now = useRef(reads);
@@ -169,8 +169,8 @@ function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draf
       signal: abort.signal,
     }).then((r) => {
       if (r.kind === "stopped" || abort.signal.aborted) return;
-      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) });
-      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() });
+      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) }), onEnd(op);
+      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() }), onEnd(op);
       const e = publishEnd(r.operation);
       // A published draft takes no write: its ETag is forgotten once the operation is known to have succeeded,
       // whether or not its result names the release (the CLI does the same).
@@ -184,10 +184,11 @@ function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draf
         setRefusedAt(changesRevision(r.operation));
         onFailed(op);
       }
-      show({ type: "end", text: "release" in e ? <>Publication succeeded: <ReleaseName id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} />.</>}</> });
+      onEnd(op);
+      show({ type: "end", text: "release" in e ? <>Publication succeeded: <ReleaseName id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} plain />.</>}</> });
     });
     return () => abort.abort();
-  }, [client, op, draft, onFailed, onPublished]);
+  }, [client, op, draft, onFailed, onPublished, onEnd]);
   return (
     <section aria-label="Progress">
       <h3>Progress of the publication</h3>
@@ -202,7 +203,7 @@ function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draf
 // end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
 // `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
 // when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
-export function PublishPanel({ draft, primary, shown, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; seeChange: () => void; started: () => void; published: () => void }) {
+export function PublishPanel({ draft, primary, shown, waiting, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
@@ -257,11 +258,20 @@ export function PublishPanel({ draft, primary, shown, seeChange, started, publis
   const closed = draft.state !== "open";
   // A write stores its ETag at once and the page shows its entries again a read later: until then Publish would send under
   // an ETag whose entries the person has not seen.
-  const busy = empty || closed || !shown || publishLocked(writes !== undefined && w !== undefined && !startsNew(writes, w), o, failed);
+  // `waiting` is the page's reason to hold Publish while Adopt writes under the same ETag.
+  const open = writes !== undefined && w !== undefined && !startsNew(writes, w);
+  const busy = empty || closed || !shown || waiting !== undefined || publishLocked(open, o, failed);
+  // The page holds Adopt from the press until the publication has ended (one ETag, one writer).
+  const [ended, setEnded] = useState<string>();
+  const on = open || (op !== undefined && ended !== op);
+  useEffect(() => {
+    running?.(on);
+    return () => running?.(false);
+  }, [on, running]);
   return (
     <Panel title={PUBLISH_THIS_DRAFT}>
       <p data-testid="publish-sentence">{PUBLISH_NOTE} {SENT_NOTHING}</p>
-      <p><Action label="Publish" needs={["publisher"]} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
+      <p><Action label="Publish" needs={["publisher"]} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : waiting !== undefined ? <span data-testid="publish-waiting"> {waiting}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
       {note !== undefined && <Status testid="no-etag">{note} <button type="button" onClick={again}>Read the draft again</button></Status>}
       <div ref={answer} tabIndex={-1} data-testid="publish-answer">
         <WriteResult
@@ -270,7 +280,7 @@ export function PublishPanel({ draft, primary, shown, seeChange, started, publis
           conflict={<Status testid="write-result" role="alert">Not published: someone changed this draft since this page read it.{now !== undefined && ` The draft is now: ${now}.`} <button type="button" onClick={again}>Read the draft again</button></Status>}
         />
         {o?.kind === "done" && typeof o.data === "object" && op === undefined && <Status testid="no-operation">The publication was accepted without naming its operation. Find it in the operations list, kind publish.</Status>}
-        {op !== undefined && <Progress key={op} op={op} draft={id} held={draft} onFailed={setFailed} onPublished={published} />}
+        {op !== undefined && <Progress key={op} op={op} draft={id} held={draft} onFailed={setFailed} onPublished={published} onEnd={setEnded} />}
       </div>
     </Panel>
   );
