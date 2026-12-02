@@ -3,7 +3,7 @@
 // redaction token as a badge whose kind is spelled out, a withheld review as its own state, the
 // provenance records exactly as served, and what the machine needs next (B18). It sends no write.
 
-import { Fragment as Group, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { components } from "./api/v1";
 import { Head, Id, type Load, Ref, Scroll, short, useItem, usePending, useReads, viewOf } from "./list.tsx";
 import { NO_KEEP, positionShown } from "./machine.tsx";
@@ -15,6 +15,8 @@ import { HIDDEN, Status, Withheld } from "./states.tsx";
 import { Named, useBody, useReleaseNames, useReleaseTitle } from "./titles.tsx";
 import { type Applied, HostnameLines } from "./hostname.tsx";
 import { safeWord } from "./safe.ts";
+import { ConfigSections } from "./config-sections.tsx";
+import { Marked, type Part, parts, tokenLabel } from "./redaction.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
 
@@ -46,40 +48,8 @@ export function reviewIds(path: string): [release: string, machine: string] | un
   }
 }
 
-// compilation §8.3: `<redacted:REF@VERSION>`, `<redacted:REF@VERSION#N>`, `<redacted:schema>`, `<redacted:value>`,
-// `<redacted:paired>` and `<redacted>`. A name is segments of lowercase letters, digits and hyphens joined by `/`
-// (compilation §5.1), so text outside that grammar stays text. A token inside embedded JSON has its angle brackets
-// written as Unicode escapes (§8.3); the page cannot tell that from a YAML value that spells the same characters,
-// so it shows the escaped form as the text it is and never as a badge.
-const SEGMENT = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
-const TOKEN = new RegExp(`<redacted(?::(?:(schema|value|paired)|(${SEGMENT}(?:/${SEGMENT})*)@([1-9][0-9]*)(?:#([0-9]+))?))?>`, "g");
-
-export type Part = { text: string } | { token: string; label: string };
-
-// What a token says in words, so no reader takes it for a literal value.
-export function tokenLabel(ref: string | undefined, version: string | undefined, member: string | undefined): string {
-  if (ref === undefined) return "redacted";
-  if (version !== undefined) return `secret ${ref}, version ${version}${member === undefined ? "" : `, member ${member}`}`;
-  if (ref === "schema") return "secret, marked by the pinned machinery";
-  if (ref === "value") return "secret, a copy of a resolved value";
-  if (ref === "paired") return "redacted, paired with a secret";
-  return "redacted";
-}
-
-// The configuration split into its text and its tokens, in order. Concatenating the text and the tokens
-// gives the configuration back.
-export function parts(configuration: string): Part[] {
-  const out: Part[] = [];
-  let at = 0;
-  for (const m of configuration.matchAll(TOKEN)) {
-    const i = m.index as number;
-    if (i > at) out.push({ text: configuration.slice(at, i) });
-    out.push({ token: m[0], label: tokenLabel(m[1] ?? m[2], m[3], m[4]) });
-    at = i + m[0].length;
-  }
-  if (at < configuration.length) out.push({ text: configuration.slice(at) });
-  return out;
-}
+// The token grammar and its badge moved to redaction.tsx, so the machine page draws them with no import of this page.
+export { type Part, parts, tokenLabel };
 
 // The steps of the machine's position that name a plan or an operation open on it. For the machine's Desired
 // release the page draws the position's own line then (operator experience §2.3) and nothing from `releaseNote`:
@@ -114,11 +84,6 @@ export const EMPTY_NOTE = "A field that shows as empty is empty in the rendered 
 export const PROVENANCE_LIMIT = "Provenance covers secret references only; other fields are not traced.";
 export const NO_PROVENANCE = "No secret reference was rendered into this configuration.";
 
-// Text with each redaction token as a badge, so a path with a redacted segment reads as the document does.
-function Marked({ text }: { text: string }) {
-  return <>{parts(text).map((p, i) => ("text" in p ? <Group key={i}>{p.text}</Group> : <span key={i} className="badge" title={p.token}>[{p.label}]</span>))}</>;
-}
-
 const outcome = (r: Prov): ReactNode =>
   r.overriddenBy == null ? (r.output == null ? "none" : <Marked text={r.output} />) : <>overridden by <Id id={r.overriddenBy.revision} /></>;
 
@@ -149,16 +114,6 @@ function Provenance({ records }: { records: readonly Prov[] }) {
   );
 }
 
-export function Document({ configuration }: { configuration: string }) {
-  return (
-    <section aria-label="Rendered configuration, redacted">
-      <pre data-testid="document">
-        <Marked text={configuration} />
-      </pre>
-    </section>
-  );
-}
-
 // What the machine's last applied release recorded for its hostname, from the position and that release's read. Only a
 // hostname taken from the machine's name is compared, so any other source reads nothing: a position not read yet is
 // pending, and one that failed, or a release that gave no body or no entry for the machine, is unread.
@@ -186,7 +141,7 @@ export function ReviewBody({ r, machine, applied = { state: "pending" } }: { r: 
         <HostnameLines hostname={r.hostname} applied={applied} current={machine?.name === undefined ? undefined : typeof machine.name === "string" ? machine.name : null} />
       </Panel>
       <Panel title="Rendered configuration" label="The rendered configuration">
-        {r.hidden === true ? <Status testid="hidden-copy">{HIDDEN}</Status> : r.configuration === null ? <Withheld /> : <><Document configuration={r.configuration} /><p>{EMPTY_NOTE}</p></>}
+        {r.hidden === true ? <Status testid="hidden-copy">{HIDDEN}</Status> : r.configuration === null ? <Withheld /> : <><ConfigSections text={r.configuration} machine={r.machine} label={`Configuration of ${machine === undefined ? THE_MACHINE : machineText(machine)}`} /><p>{EMPTY_NOTE}</p></>}
       </Panel>
       {r.hidden !== true && <Provenance records={r.provenance} />}
     </>

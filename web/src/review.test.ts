@@ -72,10 +72,10 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     }
   });
 
-  test("the page shows the document with badges, the empty-value note and the provenance exactly as served", () => {
+  test("the page draws the configuration as fields (read on arrival; the fields and the text are config-sections.test.ts's), the empty-value note and the provenance exactly as served", () => {
     const page = html(h(ReviewBody, { r: served() }));
-    expect(page).toContain("[secret registry/example-pass, version 1]");
-    expect(page).toContain("team: &quot;&quot;");
+    expect(page).toContain("Reading the fields.");
+    expect(page).not.toContain("registry.example.test");
     expect(page).toContain(EMPTY_NOTE);
     expect(page).toContain(PROVENANCE_LIMIT);
     expect(page).toContain("doc[0]/machine/registries/auth/password");
@@ -91,7 +91,7 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     expect(page).not.toContain("&lt;redacted&gt;/auth");
     expect(page).toContain("registries/config/");
     expect(page).toContain("/auth/password");
-    expect(page.match(/class="badge"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(page.match(/class="badge ended"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   test("a withheld review is its own state: no document area, no empty-value note", () => {

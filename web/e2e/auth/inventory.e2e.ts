@@ -864,9 +864,19 @@ describe("the rendered review of a release's machine", () => {
     const { s, m } = await served();
     await open(s.rel.id, m);
     expect(await where()).toBe(`${FIXTURE_PAGE}/releases/${s.rel.id}/machines/${m}`);
+    // The fields come first (docs/design/console-pages.md §2.4): the contract's schema places `token`, and the rest of `machine` shows
+    // as the raw lines of Other settings. Each secret is a badge in either, and no token is drawn as text.
+    await expect($('[data-testid="config-fields"]')).toHaveText(expect.stringContaining('team: ""'));
+    expect(await texts("main .config-fields .badge")).toEqual(["[secret, marked by the pinned machinery]", "[secret registry/example-pass, version 1]"]);
+    // once: the fields are drawn in one render from the served review (web/src/config-sections.tsx), and the same element's text was awaited above.
+    await expect($('[data-testid="config-fields"]')).not.toHaveText(expect.stringContaining("<redacted"));
+    // once: the text is drawn only after the Text press, and the fields element was awaited above, so the text area has had its turn.
+    await expect($('[data-testid="document"]')).not.toBeExisting();
+    // The text is one press away, as it was served, each token a badge.
+    await $("main").$("button=Text").click();
     await expect($('[data-testid="document"]')).toHaveText(expect.stringContaining('team: ""'));
     expect(await texts("main pre .badge")).toEqual(["[secret registry/example-pass, version 1]", "[secret, marked by the pinned machinery]"]);
-    // once: the document's text is drawn in one render from the served review (web/src/review.tsx:144-160), and the same element's text was awaited above.
+    // once: the document's text is drawn in one render from the served review (web/src/config-sections.tsx), and the same element's text was awaited above.
     await expect($('[data-testid="document"]')).not.toHaveText(expect.stringContaining("<redacted"));
     await expect($("main")).toHaveText(expect.stringContaining(EMPTY_NOTE));
     await expect($('[data-testid="provenance"]')).toHaveText(expect.stringContaining("registry/example-pass"));
@@ -875,6 +885,21 @@ describe("the rendered review of a release's machine", () => {
     await expect($('[data-testid="next-step"]')).toHaveText(expect.stringContaining("Adopt it first (an adopt plan)"));
     // once: the case opens pages and clicks links only, and the page sends a write only from a submit.
     // The page reads and sends nothing: no write left the browser.
+    expect(await (await fetch(`${CONTROL}/writes`)).json()).toEqual([]);
+  });
+
+  it("the machine page shows the configuration it would receive as fields, a secret as a badge, the text one press away and a link to the full review [step publication.4]", async () => {
+    const { s, m } = await served();
+    await browser.url(`${FIXTURE_PAGE}/machines/${m}`);
+    const panel = 'section[aria-label="Configuration it would receive"]';
+    await expect($(`${panel} [data-testid="config-fields"]`)).toBeExisting({ wait: 20_000 });
+    expect(await texts(`${panel} .badge`)).toEqual(["[secret, marked by the pinned machinery]", "[secret registry/example-pass, version 1]"]);
+    // once: the panel's fields are drawn in one render from the served review (web/src/config-sections.tsx), and their element was awaited above.
+    await expect($(panel)).not.toHaveText(expect.stringContaining("<redacted"));
+    await $(panel).$("button=Text").click();
+    await expect($(`${panel} [data-testid="document"]`)).toHaveText(expect.stringContaining('team: ""'));
+    await expect($(panel).$("a=Open the full review")).toHaveAttribute("href", expect.stringContaining(`/releases/${s.rel.id}/machines/${m}`));
+    // once: the case opens a page and presses chips, and the page sends a write only from a submit.
     expect(await (await fetch(`${CONTROL}/writes`)).json()).toEqual([]);
   });
 
@@ -920,7 +945,7 @@ describe("the rendered review of a release's machine", () => {
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in release ${short(s.rel.id)}`);
     await focusSettles(onMain, "the new page");
-    await expect($('[data-testid="document"]')).toBeExisting();
+    await expect($('[data-testid="config-fields"]')).toBeExisting({ wait: 20_000 });
     await loaded();
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
@@ -936,7 +961,7 @@ describe("the rendered review of a release's machine", () => {
       await loaded();
       expect(["the release", await overflows()]).toEqual(["the release", 0]);
       await $("main").$(`a=Rendered configuration of ${ADDRESS}`).click();
-      await expect($('[data-testid="document"]')).toBeExisting();
+      await expect($('[data-testid="config-fields"]')).toBeExisting({ wait: 20_000 });
       await loaded();
       expect(["the review", await overflows()]).toEqual(["the review", 0]);
     });

@@ -46,6 +46,11 @@ export type Adding = { readonly add: Adds; readonly secrets: Secrets; readonly d
 export type Places = WeakMap<Place, HTMLElement>;
 const Editing = createContext<{ readonly change: Change; readonly rows: RowsChange | undefined; readonly secrets: Secrets | undefined; readonly add: Adds | undefined; readonly places: Places | undefined; readonly disabled: boolean } | undefined>(undefined);
 
+// How a value, a map key or a raw line is drawn: as the text it is, unless the page passes `show` (the rendered configuration of a
+// release draws each redaction token as a badge, so a secret is never drawn as text); and whether each field carries the schema's help
+// text, which a page that only reads the configuration leaves out.
+const Display = createContext<{ readonly text: (text: string) => ReactNode; readonly help: boolean }>({ text: (text) => text, help: true });
+
 const placed = (places: Places | undefined, what: Place) => (el: HTMLElement | null) => void (el !== null && places?.set(what, el));
 
 // What takes the focus inside the row of a node, the first that is there; with none, the row itself.
@@ -215,9 +220,10 @@ function Control({ id, node, describedBy }: { id: string; node: Extract<Node, { 
 // rows' places is the editor below.
 function Value({ node, name }: { node: Node; name: string }): ReactNode {
   const editing = useContext(Editing);
+  const show = useContext(Display).text;
   switch (node.kind) {
     case "text":
-      return <span className="value">{node.text}</span>;
+      return <span className="value">{show(node.text)}</span>;
     case "secret":
       return <Secret node={node} name={name} />;
     case "ref":
@@ -231,7 +237,7 @@ function Value({ node, name }: { node: Node; name: string }): ReactNode {
       if (editing?.rows !== undefined && node.edit !== undefined) return <MapRows name={name} node={node} edit={node.edit} />;
       return (
         <dl className="rows">
-          {node.rows.map((r, i) => <div key={i}><dt>{r.key}</dt><dd><Value node={r.node} name={`${name} ${r.key}`} /></dd></div>)}
+          {node.rows.map((r, i) => <div key={i}><dt>{show(r.key)}</dt><dd><Value node={r.node} name={`${name} ${r.key}`} /></dd></div>)}
         </dl>
       );
   }
@@ -333,11 +339,13 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
   const id = useId();
   const ed = useContext(Editing);
   const editing = ed !== undefined;
+  const withHelp = useContext(Display).help;
   return (
     <dl>
       {fields.map((f, i) => {
         const help = `${prefix ?? id}-h${i}`;
-        const describedBy = f.help === undefined ? undefined : help;
+        const helpText = withHelp ? f.help : undefined;
+        const describedBy = helpText === undefined ? undefined : help;
         // A control is labelled by its key (a real label, tied by id), and carries its help text as its description.
         if (editing && f.node.kind === "text" && f.node.edit !== undefined) {
           const control = `${help}-c`;
@@ -345,7 +353,7 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
             <div key={i} ref={placed(ed.places, f.node)}>
               <dt><label id={`${help}-l`} htmlFor={control}>{f.name}</label></dt>
               <dd><Control id={control} node={f.node} describedBy={describedBy} /> <MarkButton path={f.node.mark!} describedBy={`${help}-l`} /></dd>
-              {f.help !== undefined && <dd id={help} className="help">{f.help}</dd>}
+              {helpText !== undefined && <dd id={help} className="help">{helpText}</dd>}
             </div>
           );
         }
@@ -353,7 +361,7 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
           <div key={i} ref={placed(ed?.places, f.node)}>
             <dt>{f.name}</dt>
             <dd aria-describedby={describedBy}><Value node={f.node} name={f.name} /></dd>
-            {f.help !== undefined && <dd id={help} className="help">{f.help}</dd>}
+            {helpText !== undefined && <dd id={help} className="help">{helpText}</dd>}
           </div>
         );
       })}
@@ -366,6 +374,7 @@ function Items({ fields, prefix }: { fields: readonly Field[]; prefix?: string }
 function Group({ fields, depth, add, name }: { fields: readonly Field[]; depth: number; add: AddTarget | undefined; name: string }) {
   const id = useId();
   const places = useContext(Editing)?.places;
+  const withHelp = useContext(Display).help;
   const runs: (readonly Field[] | Field)[] = [];
   for (const f of fields) {
     const last = runs[runs.length - 1];
@@ -383,7 +392,7 @@ function Group({ fields, depth, add, name }: { fields: readonly Field[]; depth: 
         return (
           <section key={i} aria-labelledby={head} ref={placed(places, f.node)}>
             <Heading id={head}>{f.name}</Heading>
-            {f.help !== undefined && <p className="help" id={`${head}-help`}>{f.help}</p>}
+            {withHelp && f.help !== undefined && <p className="help" id={`${head}-help`}>{f.help}</p>}
             <Group fields={(f.node as Extract<Node, { kind: "object" }>).fields} depth={depth + 1} add={(f.node as Extract<Node, { kind: "object" }>).add} name={f.name} />
           </section>
         );
@@ -397,8 +406,9 @@ function Group({ fields, depth, add, name }: { fields: readonly Field[]; depth: 
  * The documents of a parsed view, one section each, then each one's Other settings with their raw lines. With `change` the fields
  * that carry an edit are controls (`disabled` while the page takes no edit), and an Other settings row says it is edited as text.
  */
-export function ConfigFields({ docs, label, ref, change, rows, secrets, add, places, disabled = false }: { docs: readonly DocView[]; label: string; ref?: Ref<HTMLDivElement>; change?: Change; rows?: RowsChange; secrets?: Secrets; add?: Adds; places?: Places; disabled?: boolean }) {
+export function ConfigFields({ docs, label, ref, change, rows, secrets, add, places, disabled = false, show, help = true }: { docs: readonly DocView[]; label: string; ref?: Ref<HTMLDivElement>; change?: Change; rows?: RowsChange; secrets?: Secrets; add?: Adds; places?: Places; disabled?: boolean; show?: (text: string) => ReactNode; help?: boolean }) {
   const id = useId();
+  const shown = (text: string) => (show === undefined ? text : show(text));
   const tree = (
     <>
       {docs.length === 0 && <p>There are no settings in this text: it holds comments only, or nothing.</p>}
@@ -412,7 +422,7 @@ export function ConfigFields({ docs, label, ref, change, rows, secrets, add, pla
               <h5 id={`${id}-o${i}`}>Other settings</h5>
               {change !== undefined && <p className="help">These are shown as they are stored and are edited as text.</p>}
               <ul className="other">
-                {d.other.map((o, j) => <li key={j} ref={placed(places, o)}><code>{o.path}</code>{o.hidden === true ? <p className="help">{OTHER_HIDDEN}</p> : <pre>{o.lines}</pre>}</li>)}
+                {d.other.map((o, j) => <li key={j} ref={placed(places, o)}><code>{shown(o.path)}</code>{o.hidden === true ? <p className="help">{OTHER_HIDDEN}</p> : <pre>{shown(o.lines)}</pre>}</li>)}
               </ul>
             </section>
           )}
@@ -423,7 +433,7 @@ export function ConfigFields({ docs, label, ref, change, rows, secrets, add, pla
   // `ref` is where focus lands when the fields appear in place of a button that took it away (tabIndex -1: reachable by a move, not by Tab).
   return (
     <div ref={ref} tabIndex={-1} className="config-fields" data-testid="config-fields" role="group" aria-label={label}>
-      {change === undefined ? tree : <Editing value={{ change, rows, secrets, add, places, disabled }}>{tree}</Editing>}
+      <Display value={{ text: shown, help }}>{change === undefined ? tree : <Editing value={{ change, rows, secrets, add, places, disabled }}>{tree}</Editing>}</Display>
     </div>
   );
 }
