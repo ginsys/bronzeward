@@ -48,6 +48,9 @@ func (r *Roles) UnmarshalYAML(n *yaml.Node) error {
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key, val := n.Content[i], n.Content[i+1]
+		if err := plainKey("auth.roles", key); err != nil {
+			return err
+		}
 		switch key.Value {
 		case "approver":
 			r.Approver = *val
@@ -69,6 +72,18 @@ func (r *Roles) UnmarshalYAML(n *yaml.Node) error {
 			return err
 		}
 		*dst = entries
+	}
+	return nil
+}
+
+// plainKey refuses a mapping key that is not a plain string. The key of an alias carries its
+// anchor's name, not the name it stands for, so reading it would read another key than the one the
+// YAML says: an anchor named installation on the group's own name would grant that group the whole
+// installation. A merge key and a tagged key are refused with it, since this file reads each key by
+// the text it is written as.
+func plainKey(path string, key *yaml.Node) error {
+	if key.Kind != yaml.ScalarNode || key.Tag != "!!str" {
+		return fmt.Errorf("%s: the key at line %d must be a plain name, not an alias, a merge key or a tagged value", path, key.Line)
 	}
 	return nil
 }
@@ -107,6 +122,9 @@ func roleEntry(role, path string, el *yaml.Node) (RoleEntry, error) {
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(el.Content); i += 2 {
 		key, val := el.Content[i], el.Content[i+1]
+		if err := plainKey(path, key); err != nil {
+			return RoleEntry{}, err
+		}
 		if seen[key.Value] {
 			return RoleEntry{}, fmt.Errorf("%s: %q is given twice (line %d)", path, key.Value, key.Line)
 		}
