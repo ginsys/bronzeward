@@ -1,0 +1,122 @@
+// What the draft page says (docs/design/console-pages.md §5.9, ginsys/bronzeward#1352): one badge, the draft's four
+// steps and one next step, drawn from the draft's `state`, the release built from it and, for a published draft, where
+// each machine of that release stands (§4). Nothing here reads; no text holds an identifier or a revision number.
+// A fact not read gives no claim.
+
+import type { components } from "./api/v1";
+import { applyPath } from "./apply.ts";
+import { type Bar, type BarAction, type Tone, ADOPT_MEANS, APPLY_STEP } from "./cluster-state.ts";
+import type { Seen } from "./cluster-state.ts";
+import { driftPath } from "./plan.tsx";
+import { when } from "./states.tsx";
+
+type S = components["schemas"];
+type Draft = S["DraftBody"];
+
+export type DraftState = "open" | "published" | "discarded" | "other";
+export const stateOf = (d: Pick<Draft, "state">): DraftState => (d.state === "open" || d.state === "published" || d.state === "discarded" ? d.state : "other");
+
+// An imported configuration the draft holds: it still waits to be adopted while the draft is open.
+export const holdsImports = (d: Pick<Draft, "entries">) => d.entries.some((e) => (e as { kind?: unknown }).kind === "import-base");
+
+export function draftBadge(d: Pick<Draft, "state" | "entries">): { word: string; tone: Tone } {
+  switch (stateOf(d)) {
+    case "open": return { word: holdsImports(d) ? "Open, imports not adopted" : "Open, not published", tone: "amber" };
+    case "published": return { word: "Published", tone: "grey" };
+    case "discarded": return { word: "Discarded", tone: "grey" };
+    case "other": return { word: "State not shown", tone: "grey" };
+  }
+}
+
+export const DISCARDED_LINE = "Discarded. Nothing from it was published.";
+export const OPEN_STEP = "Read what this draft changes, then publish it at the end of the list.";
+export const ADOPT_STEP = `Read the entries, then adopt the machines below. ${ADOPT_MEANS}`;
+export const EMPTY_STEP = "Nothing to publish: add an entry.";
+export const NOTHING_LEFT = "Nothing is left to do here.";
+export const RELEASE_NOT_READ = "The release was not read.";
+export const NO_RELEASE = "No release of this draft was found.";
+
+// The release built from a published draft, as the search over the releases found it.
+export type ReleaseRead = { kind: "reading" } | { kind: "unread" } | { kind: "none" } | { kind: "found"; release: S["ReleaseBody"] };
+
+// One machine of the release against that release (design §4, lines 1 to 6): the first that holds gives the reading.
+export type Reading = "unknown" | "running" | "waits" | "approved" | "replaced" | "drift" | "applied" | "nothing" | "not-applied" | "unread";
+export interface Standing { machine: string; reading: Reading; operation?: string; plan?: string }
+
+// `plans` maps a plan id to its body, or null where that read failed.
+export function standingOf(machine: string, seen: Seen, release: string, plans: Readonly<Record<string, S["PlanBody"] | null | undefined>>): Standing {
+  if (seen === undefined) return { machine, reading: "unread" };
+  const p = seen.position;
+  const m = p.machine;
+  if (p.operation !== null) {
+    const plan = plans[p.operation.plan];
+    if (plan === undefined || plan === null) return { machine, reading: "unread" };
+    if (plan.release === release) return { machine, reading: p.operation.state === "unresolved" ? "unknown" : "running", operation: p.operation.id };
+  }
+  if (p.plan !== null && p.plan.release === release) return { machine, reading: p.plan.state === "approved" && p.plan.approvalCurrent === true ? "approved" : "waits", plan: p.plan.id };
+  if (m.desired !== null && m.desired !== release) return { machine, reading: "replaced" };
+  if (m.openDrift !== null) return { machine, reading: "drift" };
+  if (!m.pendingConvergence && m.applied !== null) return { machine, reading: m.applied.release === release ? "applied" : "nothing" };
+  return { machine, reading: "not-applied" };
+}
+
+export const READING_WORDS: Record<Reading, string> = {
+  unknown: "outcome unknown", running: "applying", waits: "waits for approval", approved: "approved", replaced: "replaced by a later release",
+  drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", "not-applied": "not applied yet", unread: "not read",
+};
+const ORDER = Object.keys(READING_WORDS) as Reading[];
+// "9 applied, 1 waits for approval", in the order a person acts.
+export function groups(s: readonly Standing[]): { reading: Reading; machines: readonly string[] }[] {
+  return ORDER.flatMap((r) => { const machines = s.filter((x) => x.reading === r).map((x) => x.machine); return machines.length === 0 ? [] : [{ reading: r, machines }]; });
+}
+
+export type Mark = "done" | "current" | "later" | "unread";
+export interface Step { name: "Change" | "Publish" | "Approve" | "Applied"; mark: Mark }
+const NAMES = ["Change", "Publish", "Approve", "Applied"] as const;
+const steps = (...marks: Mark[]): Step[] => NAMES.map((name, i) => ({ name, mark: marks[i]! }));
+
+// Standings undefined: not read yet. The steps past Publish then claim nothing.
+export function draftSteps(state: DraftState, release: ReleaseRead, standings: readonly Standing[] | undefined): Step[] {
+  if (state === "open") return steps("current", "later", "later", "later");
+  if (state !== "published") return [];
+  if (release.kind !== "found" || standings === undefined || standings.some((s) => s.reading === "unread")) return steps("done", "done", "unread", "unread");
+  const is = (...r: Reading[]) => standings.some((s) => r.includes(s.reading));
+  if (is("waits", "not-applied")) return steps("done", "done", "current", "later");
+  if (is("running", "unknown", "approved", "drift")) return steps("done", "done", "done", "current");
+  return steps("done", "done", "done", "done");
+}
+
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const open = (to: string, label: string, needs: BarAction["needs"] = []): BarAction => ({ to, label, needs, filled: true });
+const say = (text: string, action?: BarAction): Bar => ({ stage: undefined, label: "Next step", text, action });
+
+// A draft's one next step. The press of Publish and of Adopt stands after the entries (design §2.2), so an open draft's bar
+// names it and carries no button.
+export function draftBar(d: Pick<Draft, "state" | "entries">, release: ReleaseRead, standings: readonly Standing[] | undefined): Bar {
+  switch (stateOf(d)) {
+    case "other": return say("This draft's state is not one this page knows, so no step is named.");
+    case "discarded": return say(NOTHING_LEFT);
+    case "open": return say(d.entries.length === 0 ? EMPTY_STEP : holdsImports(d) ? ADOPT_STEP : OPEN_STEP);
+  }
+  if (release.kind === "reading") return say("Published. Reading its release.");
+  if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);
+  if (release.kind === "none") return say(`Published. ${NO_RELEASE}`);
+  const r = release.release;
+  const published = `Published ${when(r.publishedAt)}.`;
+  if (standings === undefined) return say(`${published} Reading where each machine stands.`);
+  const of = (...k: Reading[]) => standings.filter((s) => k.includes(s.reading));
+  const unread = of("unread").length;
+  if (unread > 0) return say(`${published} The state of ${counted(unread, "machine", "machines")} was not read, so no step is named.`);
+  const [unknown] = of("unknown");
+  if (unknown !== undefined) return say(`${published} The outcome of an operation on ${counted(of("unknown").length, "machine", "machines")} is not yet established. The controller keeps examining it.`, open(`/operations/${unknown.operation}`, "Open the operation"));
+  const drifted = of("drift");
+  if (drifted.length > 0) return say(`${published} ${counted(drifted.length, "machine was", "machines were")} changed on the machine: adopt or revert.`, open(driftPath(drifted[0]!.machine), "Decide on the change"));
+  const waiting = of("waits");
+  if (waiting.length > 0) return say(`${published} ${counted(waiting.length, "plan waits", "plans wait")} for approval by a warden.`, open(`/plans/${waiting[0]!.plan}`, waiting.length > 1 ? "Read the first plan" : "Read the plan"));
+  const running = of("running", "approved");
+  if (running.length > 0) return say(`${published} ${counted(running.length, "plan is", "plans are")} approved or running. Wait for Bronzeward.`);
+  if (of("not-applied").length > 0) return say(`${published} ${APPLY_STEP}`, open(applyPath(r.id), "Apply to machines", ["publisher"]));
+  const replaced = of("replaced").length;
+  const later = replaced === 0 ? "" : ` A later release replaced this one on ${counted(replaced, "machine", "machines")}.`;
+  return { stage: undefined, label: "Up to date", text: `${published}${later} ${NOTHING_LEFT}`, action: undefined };
+}

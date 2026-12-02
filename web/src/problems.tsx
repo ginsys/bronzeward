@@ -172,6 +172,15 @@ const MAX_PATHS = 20;
 const RULE_INVALID = "The configuration of the machine as a whole, its adopted configuration plus the fragments selected for it, did not pass Talos's validation; the server's message is Talos's.";
 const INPUT = /^fragment\[(\d+)\]$/;
 const ended = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+// The pin a refused publication names: a profile and the fragment revision it pins, at `fragments[<position>]`
+// (internal/api/pipeline.go, the 422 of a profile's pin). The caller shows the fragment by name, which the refusal lacks.
+export interface Pin { profile: string; revision: string }
+export function pinOf(e: Record<string, unknown> | null | undefined): Pin | undefined {
+  const profile = e?.["profile"];
+  const revision = e?.["revision"];
+  const path = e?.["path"];
+  return typeof profile === "string" && profile !== "" && typeof revision === "string" && revision !== "" && typeof path === "string" && path.startsWith("fragments[") ? { profile, revision } : undefined;
+}
 export function whyRefused(e: Record<string, unknown> | null | undefined): { facts: string; machine?: string } {
   const text = (k: string) => (typeof e?.[k] === "string" && e[k] !== "" ? (e[k] as string) : undefined);
   const rule = text("rule");

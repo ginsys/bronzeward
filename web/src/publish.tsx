@@ -6,18 +6,19 @@
 
 import { Fragment, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { EntryName, forgetETag, isAdoption, isChange, keepETag, keptETag, keyOf, lastGood, NO_ETAG, WriteResult } from "./drafts.tsx";
+import { DraftItem, EntryName, forgetETag, isAdoption, isChange, keptETag, keyOf, NO_ETAG, showTheirChange, WriteResult } from "./drafts.tsx";
 import { startsNew, useSend, useWrites } from "./forms.tsx";
 import { settledReads, watchView } from "./imports.tsx";
-import { Ref, short, useItem, usePending, useReads, useSettled } from "./list.tsx";
-import { PageNote } from "./page-note.tsx";
+import { useReads, useSettled } from "./list.tsx";
+import { Panel } from "./layout.tsx";
 import { eventLine, refusalOf, terminal, watch } from "./progress.ts";
 import { Action, useFocusOn } from "./shell.tsx";
 import { Status } from "./states.tsx";
-import { safeWord } from "./safe.ts";
-import { operationNext, staleWords, whyRefused, wordsOfCode } from "./problems.tsx";
-import { DraftHead, MachineById, Named } from "./titles.tsx";
-import { PUBLISH_NOTE } from "./words.ts";
+import { safeText, safeWord } from "./safe.ts";
+import { operationNext, type Pin, pinOf, staleWords, whyRefused, wordsOfCode } from "./problems.tsx";
+import { MachineById, Named } from "./titles.tsx";
+import { draftBadge, EMPTY_STEP } from "./draft-state.ts";
+import { PUBLISH_NOTE, PUBLISH_THIS_DRAFT } from "./words.ts";
 import type { Outcome } from "./write.ts";
 
 type S = components["schemas"];
@@ -29,13 +30,12 @@ type Adoption = S["AdoptionEntry"];
 const enc = encodeURIComponent;
 
 export const SENT_NOTHING = "Nothing has been sent to any machine.";
-export const NOT_OPEN = (state: string) => `This draft is ${state}, not open: it cannot be published.`;
 export const NO_DRAFT = "Not read: the address names no draft. Open the draft and choose Publish.";
 
 // What the publish operation's end says: the release it names, or the text that explains why none is
 // named. A failed operation sent nothing to any machine, whatever its code.
 // A refusal's machine is named by the page that shows the text, which can read its name.
-export type Ended = { release: string } | { text: string; machine?: string };
+export type Ended = { release: string } | { text: string; machine?: string; pin?: Pin };
 export function publishEnd(o: Operation): Ended {
   if (o.state === "succeeded") {
     const r = o.result as S["PublishResult"] | null;
@@ -49,15 +49,12 @@ export function publishEnd(o: Operation): Ended {
   // names a source head says when the change has to be made again in a new draft.
   const moved = code === "stale-input" && o.error !== null && typeof o.error === "object" ? staleWords(o.error as Record<string, unknown>) : undefined;
   const next = moved !== undefined ? ` ${moved.what} ${moved.next}` : operationNext(code === undefined ? undefined : wordsOfCode(code, rule));
-  return { text: `The publication ${safeWord(o.state)}${code === undefined ? "" : `: ${code}`}. ${why.facts === "" ? "" : `${why.facts} `}${SENT_NOTHING}${next}`, ...(why.machine !== undefined && { machine: why.machine }) };
+  const pin = pinOf(o.error as Record<string, unknown> | null);
+  return { text: `The publication ${safeWord(o.state)}${code === undefined ? "" : `: ${code}`}. ${why.facts === "" ? "" : `${why.facts} `}${SENT_NOTHING}${next}`, ...(why.machine !== undefined && { machine: why.machine }), ...(pin !== undefined && { pin }) };
 }
 
-// What the accepted answer says: the draft's revision and the operation, each only when the answer names it.
-export function accepted(draft: string, data: unknown): string {
-  const o = typeof data === "object" && data !== null ? (data as Partial<Operation>) : {};
-  const rev = o.subject?.draftRevision;
-  return `Publishing this draft at revision ${rev ?? "?"}.`;
-}
+// What the accepted answer says: no revision, which a person has no number for (design §6).
+export const accepted = (_draft: string, _data: unknown): string => "Publishing this draft.";
 
 // The id of the operation a publication's answer names, when it can be read and names one.
 export const operationId = (data: unknown): string | undefined => {
@@ -113,7 +110,24 @@ export function DraftChanges({ d, revision }: { d: Draft | undefined; revision: 
   );
 }
 
-function Progress({ op, draft, held, onFailed }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void }) {
+// A profile's pin the publication was refused for, in words: the fragment by its name, which the refusal lacks. The refusal
+// says the pinned revision is not the one the draft leaves, so only "another revision" is claimed, and no revision is shown.
+export function PinNote({ pin }: { pin: Pin }) {
+  const read = useSettled();
+  const [name, setName] = useState<string | null | undefined>();
+  useEffect(() => {
+    let live = true;
+    void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(pin.revision)}`, () => live).then((r) => {
+      if (live && r !== undefined) setName(r.kind === "ok" ? safeText(r.data.name) ?? null : null);
+    });
+    return () => void (live = false);
+  }, [read, pin.revision]);
+  const profile = safeText(pin.profile) ?? "a profile";
+  if (name === undefined) return null;
+  return <> {name === null ? `Profile ${profile} pins another revision of a fragment whose name could not be read.` : `Profile ${profile} pins another revision of the fragment ${name} than the draft leaves.`}</>;
+}
+
+function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void; onPublished: () => void }) {
   const client = useWrites()?.client;
   const reads = useReads();
   const now = useRef(reads);
@@ -137,17 +151,20 @@ function Progress({ op, draft, held, onFailed }: { op: string; draft: string; he
       const e = publishEnd(r.operation);
       // A published draft takes no write: its ETag is forgotten once the operation is known to have succeeded,
       // whether or not its result names the release (the CLI does the same).
-      if (r.operation.state === "succeeded") forgetETag(draft);
+      if (r.operation.state === "succeeded") {
+        forgetETag(draft);
+        onPublished();
+      }
       // A publication that definitively failed left the draft open: Publish may send again (the server
       // reuses only a queued or running operation).
       else {
         setRefusedAt(changesRevision(r.operation));
         onFailed(op);
       }
-      show({ type: "end", text: "release" in e ? <>Publication succeeded: release <Named id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} />.</>}</> });
+      show({ type: "end", text: "release" in e ? <>Publication succeeded: release <Named id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} />.</>}</> });
     });
     return () => abort.abort();
-  }, [client, op, draft, onFailed]);
+  }, [client, op, draft, onFailed, onPublished]);
   return (
     <section aria-label="Progress">
       <h3>Progress of operation <Named id={op} /></h3>
@@ -158,22 +175,14 @@ function Progress({ op, draft, held, onFailed }: { op: string; draft: string; he
   );
 }
 
-function Publish({ id }: { id: string }) {
+// The draft page's publish panel (docs/design/console-pages.md §5.10): what publishing does, one press, the progress and the
+// end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
+// `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
+// when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
+export function PublishPanel({ draft, primary, seeChange, published }: { draft: Draft; primary: boolean; seeChange: () => void; published: () => void }) {
+  const id = draft.id;
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
-  const [n, reread] = useState(0);
-  const item = useItem<Draft>(`/drafts/${enc(id)}`, undefined, n);
-  // Whether the next read's ETag is kept: the first, and one the operator asked for after a refusal.
-  const keep = useRef(true);
-  useEffect(() => {
-    if (item.kind !== "ok" || !keep.current) return;
-    keep.current = false;
-    if (item.etag !== undefined && item.data.state === "open") keepETag(id, item.etag, epoch);
-  }, [item, id, epoch]);
-  const pending = usePending(item, "the draft");
-  const last = useRef<{ id: string; data: Draft }>(undefined);
-  last.current = lastGood(last.current, id, item);
-  const d = last.current?.data;
   const [w, send] = useSend();
   const [note, setNote] = useState<string | undefined>();
   const o = w?.outcome;
@@ -181,25 +190,18 @@ function Publish({ id }: { id: string }) {
   // Publish is disabled once the write is accepted (publishLocked), so focus falls to the page: it goes to the answer (WCAG 2.4.3).
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(o, answer);
-  // The newest refusal's read is the only one shown: a read still pending when the person reads the draft again or
-  // publishes again answers a refusal that is no longer the page's, so a later start invalidates it.
+  // The newest refusal's read is the only one shown: a read still pending when the person reads the draft again or publishes
+  // again answers a refusal that is no longer the page's, so a later start invalidates it.
   const newest = useRef(0);
-  const readAgain = () => {
-    keep.current = true;
-    newest.current++;
-    setNote(undefined);
-    setNow(undefined);
-    reread((x) => x + 1);
-  };
-  // The draft as one plain read answered after a 412 (§8.3): shown under the refusal. It is no re-read of the page
-  // (`keep` stays false), so it keeps no ETag and Publish sends nothing until the person reads the draft again.
-  const [now, setNow] = useState<{ revision: number; state: string }>();
+  // The draft's state as one plain read answered after a 412 (§8.3): shown under the refusal. It is no re-read of the page, so
+  // it keeps no ETag and Publish sends nothing until the person reads the draft again. Its revision is not shown (design §6).
+  const [now, setNow] = useState<string>();
   const read = useSettled();
   const showNow = () => {
     const mine = ++newest.current;
     // The read is live only while it is the newest: the shell settles every read before it answers, so a superseded or
     // unmounted page's read must not reach it (it would restore or raise the offline banner).
-    void read<Draft>(`/drafts/${enc(id)}`, () => mine === newest.current).then((r) => r?.kind === "ok" && setNow({ revision: r.data.revision, state: r.data.state }));
+    void read<Draft>(`/drafts/${enc(id)}`, () => mine === newest.current).then((r) => r?.kind === "ok" && setNow(draftBadge(r.data).word));
   };
   useEffect(() => () => void newest.current++, []);
   const publish = () => {
@@ -216,33 +218,35 @@ function Publish({ id }: { id: string }) {
     };
     if (ifMatch !== undefined) send({ method: "POST", path: `/drafts/${enc(id)}/publications`, body: {}, ifMatch, resource: `/drafts/${id}`, settled });
   };
+  const again = () => {
+    newest.current++;
+    setNow(undefined);
+    setNote(showTheirChange(seeChange));
+  };
   const [failed, setFailed] = useState<string | undefined>();
-  const busy = publishLocked(writes !== undefined && w !== undefined && !startsNew(writes, w), o, failed);
+  const empty = draft.entries.length === 0;
+  const busy = empty || publishLocked(writes !== undefined && w !== undefined && !startsNew(writes, w), o, failed);
   return (
-    <>
-      <DraftHead id={id} d={d} lead="Publish draft" />
-      {d !== undefined && d.state === "open" && <PageNote parts={[PUBLISH_NOTE, SENT_NOTHING]} />}
-      {pending}
-      {d !== undefined && d.state !== "open" && <Status testid="not-open">{NOT_OPEN(safeWord(d.state))}</Status>}
-      {d !== undefined && d.state === "open" && <p><Action label="Publish" needs={["publisher"]} onClick={publish} busy={busy} /></p>}
-      {note !== undefined && <Status testid="no-etag">{note} <button type="button" onClick={readAgain}>Read the draft again</button></Status>}
+    <Panel title={PUBLISH_THIS_DRAFT}>
+      <p data-testid="publish-sentence">{PUBLISH_NOTE} {SENT_NOTHING}</p>
+      <p><Action label="Publish" needs={["publisher"]} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{empty && <span data-testid="publish-empty"> {EMPTY_STEP}</span>}</p>
+      {note !== undefined && <Status testid="no-etag">{note} <button type="button" onClick={again}>Read the draft again</button></Status>}
       <div ref={answer} tabIndex={-1} data-testid="publish-answer">
         <WriteResult
           w={w}
           done={(data): ReactNode => accepted(id, data)}
-          conflict={<Status testid="write-result" role="alert">Not published: someone changed this draft since this page read it.{now !== undefined && ` The draft is now at revision ${now.revision}, state ${safeWord(now.state)}.`} <button type="button" onClick={readAgain}>Read the draft again</button></Status>}
+          conflict={<Status testid="write-result" role="alert">Not published: someone changed this draft since this page read it.{now !== undefined && ` The draft is now: ${now}.`} <button type="button" onClick={again}>Read the draft again</button></Status>}
         />
         {o?.kind === "done" && typeof o.data === "object" && op === undefined && <Status testid="no-operation">The publication was accepted without naming its operation. Find it in the operations list, kind publish.</Status>}
-        {op !== undefined && <Progress key={op} op={op} draft={id} held={d} onFailed={setFailed} />}
+        {op !== undefined && <Progress key={op} op={op} draft={id} held={draft} onFailed={setFailed} onPublished={published} />}
       </div>
-      <p><Ref to={`/drafts/${id}`} id={id}>Back to the draft</Ref></p>
-    </>
+    </Panel>
   );
 }
 
-// /publications/new?draft=<id>: one page per draft, keyed by it so a move to another draft keeps none
-// of the last one's reads or ETag (as the draft page does).
+// /publications/new?draft=<id>: the draft's page, which carries the publish panel. Keyed by the draft so a move to another
+// keeps none of the last one's reads or ETag.
 export function PublishDraft({ query }: { query: string }) {
   const draft = new URLSearchParams(query).get("draft") ?? "";
-  return draft === "" ? <Status testid="no-draft">{NO_DRAFT}</Status> : <Publish key={draft} id={draft} />;
+  return draft === "" ? <Status testid="no-draft">{NO_DRAFT}</Status> : <DraftItem key={draft} id={draft} />;
 }

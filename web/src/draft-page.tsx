@@ -1,0 +1,122 @@
+// The parts of the one-draft page (docs/design/console-pages.md §5.9, ginsys/bronzeward#1352): the reads a published draft
+// needs (its release, then where each machine of that release stands) and the badge line, the steps and "What it did". What
+// each says is draft-state.ts's; drafts.tsx composes them and draws the entries and the writes.
+
+import { useEffect, useState } from "react";
+import type { components } from "./api/v1";
+import { StateBadge, usePositions } from "./cluster-page.tsx";
+import { DISCARDED_LINE, draftBadge, groups, READING_WORDS, type ReleaseRead, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
+import { Ref, useSettled } from "./list.tsx";
+import { Status, when } from "./states.tsx";
+import { ClusterRef, MachineById } from "./titles.tsx";
+import { releaseTitle } from "./titles.ts";
+
+type S = components["schemas"];
+type Draft = S["DraftBody"];
+const enc = encodeURIComponent;
+
+// The release built from a draft: `GET /releases` has no filter, so the pages are read in turn and the search stops at the
+// first page that holds a release naming the draft. A draft whose release is far back reads more pages (a limit, stated in
+// docs/design/console-pages.md §5.9). `n` read again starts the search again.
+export function useRelease(draft: string, wanted: boolean, n: number): ReleaseRead {
+  const read = useSettled();
+  const key = `${draft} ${n}`;
+  const [got, setGot] = useState<{ key: string; release: ReleaseRead }>();
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void (async () => {
+      for (let cursor: string | undefined; ; ) {
+        const r = await read<{ items: S["ReleaseBody"][]; next?: string }>(cursor === undefined ? "/releases" : `/releases?cursor=${enc(cursor)}`, () => live);
+        if (!live) return;
+        if (r?.kind !== "ok") return setGot({ key, release: { kind: "unread" } });
+        const hit = r.data.items.find((x) => x.draft === draft);
+        if (hit !== undefined) return setGot({ key, release: { kind: "found", release: hit } });
+        if (r.data.next === undefined) return setGot({ key, release: { kind: "none" } });
+        cursor = r.data.next;
+      }
+    })();
+    return () => void (live = false);
+  }, [read, draft, wanted, n, key]);
+  return !wanted || got?.key !== key ? { kind: "reading" } : got.release;
+}
+
+// The plans the machines' operations name, one read each; undefined until every read answered, null for one that failed.
+export function usePlans(ids: readonly string[] | undefined): Readonly<Record<string, S["PlanBody"] | null>> | undefined {
+  const read = useSettled();
+  const wanted = ids === undefined ? undefined : [...new Set(ids)].sort().join(" ");
+  const [got, setGot] = useState<{ of: string; by: Readonly<Record<string, S["PlanBody"] | null>> }>();
+  useEffect(() => {
+    if (wanted === undefined || wanted === "") return;
+    let live = true;
+    for (const id of wanted.split(" ")) {
+      void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live).then((r) => {
+        if (live && r !== undefined) setGot((was) => ({ of: wanted, by: { ...(was?.of === wanted ? was.by : {}), [id]: r.kind === "ok" ? r.data : null } }));
+      });
+    }
+    return () => void (live = false);
+  }, [read, wanted]);
+  if (wanted === undefined) return undefined;
+  if (wanted === "") return {};
+  return got?.of === wanted && wanted.split(" ").every((id) => id in got.by) ? got.by : undefined;
+}
+
+// A published draft's facts: its release and where each machine of it stands. `unadopted` are the machines of the release
+// that record no Applied configuration.
+export function usePublishedFacts(d: Draft | undefined, n: number): { release: ReleaseRead; standings: readonly Standing[] | undefined; unadopted: ReadonlySet<string> | undefined } {
+  const release = useRelease(d?.id ?? "", d !== undefined && stateOf(d) === "published", n);
+  const ids = release.kind === "found" ? release.release.machines.map((m) => m.machine) : undefined;
+  const positions = usePositions(ids);
+  const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])));
+  if (release.kind !== "found" || ids === undefined || positions === undefined) return { release, standings: undefined, unadopted: undefined };
+  const unadopted = new Set(ids.filter((_, i) => positions[i]?.position.machine.applied === null));
+  const standings = plans === undefined ? undefined : ids.map((id, i) => standingOf(id, positions[i], release.release.id, plans));
+  return { release, standings, unadopted };
+}
+
+// The state, the cluster and, as the state needs it, the discard sentence or the release.
+export function DraftLines({ d, release }: { d: Draft; release: ReleaseRead }) {
+  const state = stateOf(d);
+  return (
+    <>
+      <p data-testid="draft-state"><StateBadge of={draftBadge(d)} /> <ClusterRef id={d.cluster} />.</p>
+      {state === "discarded" && <p data-testid="discarded-line">{DISCARDED_LINE}</p>}
+      {state === "published" && release.kind === "found" && (
+        <p data-testid="release-line">Release: <Ref to={`/releases/${enc(release.release.id)}`} id={release.release.id} plain>{releaseTitle(release.release, d) ?? `a release published ${when(release.release.publishedAt)}`}</Ref></p>
+      )}
+    </>
+  );
+}
+
+export function StepsStrip({ steps }: { steps: readonly Step[] }) {
+  if (steps.length === 0) return null;
+  return (
+    <ol className="path" aria-label="Steps of this draft" data-testid="draft-steps">
+      {steps.map((s, i) => (
+        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {s.name}{s.mark === "unread" && " (not read)"}</li>
+      ))}
+    </ol>
+  );
+}
+
+// What publishing did: the machines of the release grouped by where they stand, the list one press away.
+export function WhatItDid({ standings }: { standings: readonly Standing[] | undefined }) {
+  if (standings === undefined) return <Status>Reading where each machine stands.</Status>;
+  if (standings.length === 0) return <Status>The release covers no machine.</Status>;
+  return (
+    <>
+      <p data-testid="what-it-did">{standings.length === 1 ? "1 machine" : `${standings.length} machines`}: {groups(standings).map((g) => `${g.machines.length} ${READING_WORDS[g.reading]}`).join(", ")}.</p>
+      <details>
+        <summary>The machines</summary>
+        <ul>{standings.map((s) => <li key={s.machine}><MachineById id={s.machine} />: {READING_WORDS[s.reading]}</li>)}</ul>
+      </details>
+    </>
+  );
+}
+
+// What a person who cannot read an imported configuration is told, from the specification as it stands (persistence and API
+// §9.2 `GET /import-base-revisions/{id}/document`, §3.2.1 "The stored copy"). The summary does not say whether the copy came
+// from a node or a file, so the sentence is general and no entry claims more.
+export const IMPORT_READERS = "Authors read an import taken from a node. An imported file is read only by the author who made it and continued its review. Once a warden hides a copy, only a warden or an admin reads it, and a file only if its author is one too.";
+
+export const UNADOPTED_REASON = "These machines are not adopted yet: nothing is recorded as applied on them.";

@@ -11,7 +11,7 @@ import { DraftItem } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
-import { DISCARD_SENTENCE, DRAFT_NOTE, DRAFT_NOTE_OPEN, RENDERED_TITLE } from "./words.ts";
+import { DISCARD_SENTENCE, DRAFT_NOTE, DRAFT_NOTE_OPEN } from "./words.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,9 +28,12 @@ const adoption = { kind: "adoption", of: "fragment", name: "chrony", head: "frv_
 let root: Root;
 let box: HTMLElement;
 let served: Record<string, unknown>;
+// Every path the page read, to say what it did not read.
+let readPaths: string[] = [];
 const reads = (): Reads => ({
   client: {
     read: async (path: string) => {
+      readPaths.push(path);
       const bare = path.split("?")[0]!;
       if (path in served) return { kind: "ok", data: served[path] };
       if (bare in served) return { kind: "ok", data: served[bare] };
@@ -62,6 +65,7 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   served = {};
+  readPaths = [];
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -69,13 +73,18 @@ afterEach(async () => {
 });
 
 describe("the open draft page, panel by panel", () => {
-  test("the panels come in the design's order: Entries, Shared names, Adopt these machines, the rendered configuration, Discard this draft", async () => {
+  test("the panels come in the design's order: Entries, Shared names, Adopt these machines, Publish this draft, Discard this draft", async () => {
     await shown("open", [fragment, imported]);
-    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["Entries", "Shared names", "Adopt these machines", RENDERED_TITLE, "Discard this draft"]);
+    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["Entries", "Shared names", "Adopt these machines", "Publish this draft", "Discard this draft"]);
   });
-  test("a published draft with an import keeps Entries, Adopt these machines and the rendered configuration, and no Shared names or Discard", async () => {
+  test("a published draft shows What it did and What it held, and no Entries, Shared names, Adopt, Publish or Discard", async () => {
     await shown("published", [imported]);
-    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["Entries", "Adopt these machines", RENDERED_TITLE]);
+    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["What it did", "What it held"]);
+  });
+  test("a discarded draft shows what it held and nothing to press", async () => {
+    await shown("discarded", [fragment]);
+    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["What it held"]);
+    expect(text(box.querySelector('[data-testid="discarded-line"]'))).toBe("Discarded. Nothing from it was published.");
   });
   test("every panel title is an h3 in the panel's band, and the page's own title is the one h2", async () => {
     await shown("open", [fragment]);
@@ -85,24 +94,28 @@ describe("the open draft page, panel by panel", () => {
 });
 
 describe("the page header and its one filled button", () => {
-  test("Publish this draft is a link drawn as the filled button, in the header, and is the only filled control of an open draft's page", async () => {
-    await shown("open", [fragment, imported, adoption]);
-    const publish = [...box.querySelectorAll("a")].find((a) => a.textContent === "Publish this draft")!;
-    expect(publish.getAttribute("href")).toBe(`/publications/new?draft=${DRF}`);
-    expect(publish.className).toBe("button");
-    expect(publish.closest(".page-head .actions")).not.toBeNull();
-    const filled = [...box.querySelectorAll("button, a.button")].filter((c) => !c.classList.contains("outline"));
-    expect(filled.map((c) => text(c))).toEqual(["Publish this draft"]);
+  const filled = () => [...box.querySelectorAll("button, a.button")].filter((c) => !c.classList.contains("outline"));
+  test("an open draft with nothing to adopt has Publish in its panel as the page's only filled control", async () => {
+    await shown("open", [fragment]);
+    expect(filled().map((c) => text(c))).toEqual(["Publish"]);
+    expect(filled()[0]!.closest('section[aria-label="Publish this draft"]')).not.toBeNull();
   });
-  test("the identifier line's Copy is a secondary button there, and the header keeps the state line and the identifier line", async () => {
+  test("an open draft holding an import has Adopt these machines as the only filled control, and Publish outlined", async () => {
+    await shown("open", [fragment, imported, adoption]);
+    expect(filled().map((c) => text(c))).toEqual(["Adopt these machines"]);
+    const publish = [...panel("Publish this draft").querySelectorAll("button")].find((b) => b.textContent === "Publish")!;
+    expect(publish.className).toBe("outline");
+  });
+  test("the header keeps the state badge and the cluster, and shows no revision and no identifier", async () => {
     await shown("open", [fragment]);
     const head = box.querySelector(".page-head .titles")!;
-    expect(head.querySelector('[data-testid="draft-line"]')).not.toBeNull();
-    expect(head.querySelector("small button")!.className).toBe("outline");
+    expect(text(head.querySelector('[data-testid="draft-state"]'))).toMatch(/^.{1,3}Open, not published/);
+    expect(text(head)).not.toMatch(/revision|drf_/);
+    expect(head.querySelector("small")).toBeNull();
   });
-  test("a draft that is not open has no Publish this draft", async () => {
+  test("a draft that is not open has no Publish", async () => {
     await shown("published", [fragment]);
-    expect([...box.querySelectorAll("a")].some((a) => a.textContent === "Publish this draft")).toBe(false);
+    expect([...box.querySelectorAll("button, a")].some((a) => a.textContent === "Publish")).toBe(false);
   });
 });
 
@@ -166,7 +179,19 @@ describe("Entries: one panel, one table, one action per row", () => {
   });
   test("a draft that is not open has no Add buttons and no actions in its band", async () => {
     await shown("published", [fragment]);
-    expect(panel("Entries").querySelector(".panel-head .actions")).toBeNull();
+    expect(panel("What it held").querySelector(".panel-head .actions")).toBeNull();
+    expect(panel("What it held").querySelector("tbody button")).toBeNull();
+  });
+  test("a closed draft's entries sit in a closed disclosure, and the row has no Open button", async () => {
+    await shown("published", [fragment, changed]);
+    const held = panel("What it held");
+    expect(text(held.querySelector("details summary"))).toBe("2 entries");
+    expect(held.querySelector("details")!.hasAttribute("open")).toBe(false);
+  });
+  test("a draft holding an import says who may read it, from the specification, and loads no document", async () => {
+    await shown("open", [imported]);
+    expect(text(box.querySelector('[data-testid="import-readers"]'))).toBe("Authors read an import taken from a node. An imported file is read only by the author who made it and continued its review. Once a warden hides a copy, only a warden or an admin reads it, and a file only if its author is one too.");
+    expect(readPaths.some((p) => p.includes("/document"))).toBe(false);
   });
   test("an import is one row with one Open link to its page: no second button, no protected-document section on the draft page", async () => {
     await shown("open", [imported]);
@@ -213,21 +238,21 @@ describe("Shared names: its own panel, still read only on request", () => {
   });
 });
 
-describe("Adopt these machines: its own panel, its button outlined", () => {
-  test("the sentence stays whole above the button, and the page's filled button stays Publish this draft", async () => {
+describe("Adopt these machines: its own panel, its button the page's filled one", () => {
+  test("the sentence stays whole above the button, and the page's filled button is Adopt these machines", async () => {
     await shown("open", [imported]);
     const adopt = panel("Adopt these machines");
     expect(adopt.querySelector('[data-testid="handover-sentence"]')).not.toBeNull();
     const press = [...adopt.querySelectorAll("button")].find((b) => b.textContent === "Adopt these machines")!;
-    expect(press.className).toBe("outline");
+    expect(press.className).toBe("");
   });
 });
 
-describe("the rendered configuration: a panel that holds today's line", () => {
-  test("the not-rendered line is inside its panel, with its test id", async () => {
+describe("the rendered configuration panel is gone: a machine's configuration exists only in a release", () => {
+  test("no panel and no not-rendered line on an open draft", async () => {
     await shown("open", [fragment]);
-    const p = panel(RENDERED_TITLE);
-    expect(p.querySelector('[data-testid="not-rendered"]')).not.toBeNull();
+    expect(box.querySelector('[data-testid="not-rendered"]')).toBeNull();
+    expect(panels().map((p) => p.getAttribute("aria-label"))).not.toContain("Rendered configuration");
   });
 });
 
@@ -243,24 +268,21 @@ describe("Discard this draft: the last panel, one sentence above one outlined re
     expect(buttons[0]!.getAttribute("data-variant")).toBe("danger");
     before(last.querySelector('[data-testid="discard-sentence"]')!, buttons[0]!);
   });
-  test("it is never next to the primary: Publish this draft is in the header, the whole page above", async () => {
+  test("it is never next to the primary: Publish follows the entries and comes before Discard, and the sentence above Discard is its own", async () => {
     await shown("open", [fragment]);
-    const publish = [...box.querySelectorAll("a")].find((a) => a.textContent === "Publish this draft")!;
-    before(publish, panel("Entries"));
-    before(panel("Entries"), panel("Discard this draft"));
+    before(panel("Entries"), panel("Publish this draft"));
+    before(panel("Publish this draft"), panel("Discard this draft"));
   });
 });
 
 describe("the Tab order is the markup order (client contracts §10.4 item 6)", () => {
-  test("Publish this draft, then the note's disclosure, then the Add buttons, then the first Open, Shared names, Adopt these machines and Discard draft", async () => {
+  test("the Add buttons, then the first Open, Shared names, Adopt these machines, Publish and Discard draft, and the note's disclosure last", async () => {
     await shown("open", [fragment, imported]);
     const tabbable = [...box.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), summary")];
     const names = tabbable.map((e) => (e.tagName === "SUMMARY" ? "summary" : text(e)));
     const at = (n: string) => names.indexOf(n);
-    expect(at("Publish this draft")).toBeGreaterThan(-1);
-    expect([at("Publish this draft"), at("summary"), at("Add fragment"), at("Add profile"), at("Add assignment"), at("Open"), at("Show shared names"), at("Adopt these machines"), at("Discard draft")]).toEqual(
-      [...[at("Publish this draft"), at("summary"), at("Add fragment"), at("Add profile"), at("Add assignment"), at("Open"), at("Show shared names"), at("Adopt these machines"), at("Discard draft")]].sort((a, b) => a - b),
-    );
-    expect(at("Copy")).toBeLessThan(at("Publish this draft"));
+    const order = [at("Add fragment"), at("Add profile"), at("Add assignment"), at("Open"), at("Show shared names"), at("Adopt these machines"), at("Publish"), at("Discard draft"), names.lastIndexOf("summary")];
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });

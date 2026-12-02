@@ -976,7 +976,7 @@ neither client does anything repeat the request. Built for the next step, at the
 ginsys/bronzeward#1176: the web client words a failed operation by the row's `what` and its `next`, and
 leaves out a `next` that points at a server explanation or at a reference block the text does not show
 (the rows marked `explains` and `refers`: `web/src/problems.tsx:93-101`, `web/src/imports.tsx:132`), with
-"Import again" beside it (`web/src/imports.tsx:133`), and the publication page words a failed publication
+"Import again" beside it (`web/src/imports.tsx:133`), and the draft page's publish panel words a failed publication
 by the same `next` after its own sentence, which includes `recovery-mode-entered`
 (`web/src/publish.tsx:44-48`); the CLI
 shows the operation's identifier and state with the raw error and
@@ -1041,15 +1041,13 @@ web `web/src/drafts.tsx:44-52`, in page memory. An ETag kept under another epoch
 
 Built, on a `412`, where the clause says the client "shows the current state": the CLI prints the
 revision the draft has now and the command that reads it (`internal/client/write.go:577-587`). At the
-revision that lands ginsys/bronzeward#1176 the web publication page does too: it reads the draft once,
-with a plain read that sends no `If-Match`, and says its revision and state under the refusal, which
-stays shown whatever the read answers (`web/src/publish.tsx:193-198`, `web/src/publish.tsx:207-211`,
-`web/src/publish.tsx:228`); a read answered after a newer press or re-read, or after the page is gone,
+revision that lands ginsys/bronzeward#1176 the web publish panel of the draft's page does too: it reads the
+draft once, with a plain read that sends no `If-Match`, and says its state under the refusal, in words and
+with no revision number (ginsys/bronzeward#1352, the console pages design section 6), which stays shown
+whatever the read answers; a read answered after a newer press or re-read, or after the page is gone,
 is not live, so the shell does not settle it and the page does not show it, and a refusal that answers
-after that starts no read (`web/src/publish.tsx:179-184`, `web/src/publish.tsx:194-199`,
-`web/src/publish.tsx:201`, `web/src/publish.tsx:210`). That read keeps no ETag: Publish still
-sends nothing until the operator presses "Read the draft again" (`web/src/publish.tsx:164-165`,
-`web/src/publish.tsx:182-188`).
+after that starts no read (`PublishPanel` in `web/src/publish.tsx`). That read keeps no ETag: Publish still
+sends nothing until the operator presses "Read the draft again".
 
 ### 8.4 Idempotency and ambiguous responses
 
@@ -3341,9 +3339,9 @@ The machine's page names its role after the platform on that line, "control plan
 
 The draft, import and import-base pages follow the same rule ([#1055](https://github.com/ginsys/bronzeward/issues/1055)).
 A draft page's heading is "Draft: `<title>`" ("Untitled draft" where the draft has no safe title), with a line
-under it giving its state, revision and cluster (named as above). A draft's
-entries read as the machine's name, or the fragment's. A publication page heads "Publish draft: `<title>`" with the same
-line. An import page heads "Import of `<machine>`: `<state>`" (A8 gives the first part; the state stays so a person sees
+under it giving its state and cluster (named as above), and no revision number. A draft's
+entries read as the machine's name, or the fragment's. The address `/publications/new?draft=` opens the draft's page,
+which carries the publish panel. An import page heads "Import of `<machine>`: `<state>`" (A8 gives the first part; the state stays so a person sees
 at once where it stands), and its sentences name the draft by its title and the
 imported configuration as "Imported configuration of `<machine>`", never by identifier or revision number. An
 imported configuration's page heads "Imported configuration of `<machine>`, imported `<date>`", and a fragment or
@@ -3534,8 +3532,8 @@ The web client's draft page offers "Adopt these machines" for a draft that holds
    second press, after a closed page or a failed step, therefore sends no act whose result exists. The one request that
    can meet a result is the publication: the server answers a publication already queued or running for the draft's
    revision with that operation ([persistence and API §7.3](persistence-api.md#73-natural-keys)), and the press follows
-   it with the progress reader the publication page uses, ending in its words. The publication carries the draft's
-   ETag as the page showed it (the one the publication page and the discard keep), so a draft another author changed
+   it with the progress reader the publish panel uses, ending in its words. The publication carries the draft's
+   ETag as the page showed it (the one the publish panel and the discard keep), so a draft another author changed
    is refused with 412 and never published unseen. The draft's line then says so and offers "Show their change", the
    page's own route for a refused draft write: it reads the draft again and keeps that read's ETag (and asks first while
    the editor holds unsaved text), and the next press sends that ETag. With no ETag kept the press sends nothing and

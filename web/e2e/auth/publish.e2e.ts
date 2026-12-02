@@ -72,12 +72,11 @@ describe("the publication page (#342)", () => {
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
     await $(`main a[title="${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
-    await $("main").$("a=Publish this draft").click();
-    await expect($("main h2")).toHaveText(expect.stringContaining("Publish draft: "), { wait: 20_000 });
+    // The draft's page carries the publish panel: one press, no page of its own to open first.
     await $("main").$("button=Publish").click();
     // The server accepts the write (202, which needs the kept ETag as If-Match) and the operation fails
     // at its node evidence check: the page names the operation, then says nothing was sent.
-    await expect($('[data-testid="write-result"]')).toHaveText(expect.stringMatching(/^Publishing this draft at revision \d+\.$/), { wait: 60_000 });
+    await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
     await expect($('[data-testid="ended"]')).toHaveText(expect.stringMatching(/^The publication (failed|rejected)(: .+)?\. Nothing has been sent to any machine\.( The machine it names: .+\.)?$/), { wait: 120_000 });
     // The operation failed and left the draft open, so Publish is available again.
     await expect($("main").$("button=Publish")).toBeEnabled({ wait: 20_000 });
@@ -128,10 +127,9 @@ describe("the publication page (#342)", () => {
     expect(await fixtureSignIn("h-publisher", {}, { upstream: at, bodies })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
     await $(`main a[title="${id}"]`).click();
-    await $("main").$("a=Publish this draft").click();
-    await expect($("main h2")).toHaveText(expect.stringContaining("Publish draft: "), { wait: 20_000 });
+    await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "), { wait: 20_000 });
     await $("main").$("button=Publish").click();
-    await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft at revision 2.", { wait: 60_000 });
+    await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
     await expect($('[data-testid="ended"]')).toHaveText(releasePublished(), { wait: 120_000 });
     await expect($(`main a[title="${REL}"]`)).toBeExisting();
     // A published draft takes no second write: Publish stays disabled.
@@ -144,7 +142,7 @@ describe("the publication page (#342)", () => {
   // write is accepted, so a keyboard user's focus must move here and not fall to the body (2.4.3).
   const ANSWER = '[data-testid="publish-answer"]';
 
-  it("keyboard only (T3): the draft's Publish this draft link, Publish and the release link are reached and operated, focus follows the new content", async function () {
+  it("keyboard only (T3): the draft page's Publish and the release link are reached and operated, focus follows the new content", async function () {
     this.timeout(180_000);
     const id = await staged(`synthetic ${hex()}`);
     expect(await fixtureSignIn("h-publisher", {}, { upstream: at, bodies: succeeded(id) })).toMatch(SERVER);
@@ -157,16 +155,12 @@ describe("the publication page (#342)", () => {
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
     await focusSettles(onMain, "the new page");
-    await tabTo((f) => f.tag === "A" && f.text === "Publish this draft", "the Publish this draft link");
-    await browser.keys("Enter");
-    await expect($("main h2")).toHaveText(expect.stringContaining("Publish draft: "), { wait: 20_000 });
-    await focusSettles(onMain, "the new page");
     await tabTo((f) => f.tag === "BUTTON" && f.text === "Publish", "Publish");
     await browser.keys("Enter");
-    await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft at revision 2.", { wait: 60_000 });
+    await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
     // The accepted line is a status, announced without moving focus; the button that had focus is now disabled.
     await eventually(async () => (await mirrored()).some((t) => t.includes("Publishing this draft")), "the accepted line mirrored");
-    // once: the busy state and the accepted line come from one operation in one render (web/src/publish.tsx:145,163), so the button is already disabled here.
+    // once: the busy state and the accepted line come from one operation in one render (the publish panel of web/src/publish.tsx), so the button is already disabled here.
     expect(await $("main").$("button=Publish").isEnabled()).toBe(false);
     await focusSettles(focusKept, "the page, not the body");
     await focusSettles(() => focusIn(ANSWER), "the answer");
@@ -196,11 +190,10 @@ describe("the publication page (#342)", () => {
       await link.waitForExist({ timeout: 20_000 });
       await link.scrollIntoView({ block: "center", inline: "start" });
       await browser.execute((e: HTMLElement) => e.click(), (await link) as unknown as HTMLElement);
-      await $("main").$("a=Publish this draft").click();
-      await expect($("main h2")).toHaveText(expect.stringContaining("Publish draft: "), { wait: 20_000 });
-      expect(["the publication page", await overflows()]).toEqual(["the publication page", 0]);
+      await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "), { wait: 20_000 });
+      expect(["the draft page", await overflows()]).toEqual(["the draft page", 0]);
       await $("main").$("button=Publish").click();
-      await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft at revision 2.", { wait: 60_000 });
+      await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
       expect(["the accepted line", await overflows()]).toEqual(["the accepted line", 0]);
       await expect($('[data-testid="ended"]')).toHaveText(releasePublished(), { wait: 120_000 });
       expect(["the end", await overflows()]).toEqual(["the end", 0]);

@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { components } from "./api/v1";
-import { change, type Clash, createdId, WriteResult, declaredOf, DiscardRefused, EDITOR_FIRST, NOT_DISCARDED, showTheirChange, doneOnce, type Editor, type EditorEvent, editor, EMPTY, FRESH, FragmentPane, forgetETag, type Held, holdsUnsaved, inUse, keepETag, keepOnDone, keptETag, LAYERS, lastGood, markLine, mayDrop, mayRevert, maySend, NOT_RENDERED, NOT_REVERTED, NOT_SENT_CONFLICT, NOT_SENT_UNREAD, NOT_SENT_UNSHOWN, paneEntry, releasedSent, rows, selection, sendRefusal, settledFragment, spotOfMark, staleRead, unread, watchWrites, where } from "./drafts.tsx";
+import { change, type Clash, createdId, WriteResult, declaredOf, DiscardRefused, EDITOR_FIRST, NOT_DISCARDED, showTheirChange, doneOnce, type Editor, type EditorEvent, editor, EMPTY, FRESH, FragmentPane, forgetETag, type Held, holdsUnsaved, inUse, keepETag, keepOnDone, keptETag, LAYERS, lastGood, markLine, mayDrop, mayRevert, maySend, NOT_REVERTED, NOT_SENT_CONFLICT, NOT_SENT_UNREAD, NOT_SENT_UNSHOWN, paneEntry, releasedSent, rows, selection, sendRefusal, settledFragment, spotOfMark, staleRead, unread, watchWrites, where } from "./drafts.tsx";
 import { leaving, signingOut, startsNew, unsaved, WritesProvider } from "./forms.tsx";
 import { type Load, type Reads, ReadsProvider } from "./list.tsx";
 import { references, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
@@ -1566,7 +1566,4 @@ describe("the fragment entry (W4, §11.4 item 2)", () => {
     for (const a of out.match(/<textarea[^>]*>/g)!) expect(a).toContain("readOnly");
   });
 
-  test("the footer text names the release as the place, and no gap", () => {
-    expect(NOT_RENDERED).toBe("Not rendered yet. A machine's configuration exists only in a release, once this draft is published.");
-  });
 });
