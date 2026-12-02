@@ -137,10 +137,10 @@ func TestDraftReadShowsSourceEntries(t *testing.T) {
 		t.Fatalf("entries %v", b.Entries)
 	}
 	want := []map[string]any{
-		{"kind": "fragment", "name": "registries", "head": frg, "base": float64(2), "revision": nil},
-		{"kind": "profile", "name": "storage", "head": nil, "base": nil, "revision": *prv},
-		{"kind": "profile", "name": "workers", "head": prf, "base": float64(1), "revision": nil},
-		{"kind": "assignment", "machine": d.machine, "head": nil, "base": nil, "revision": *asr},
+		{"kind": "fragment", "name": "registries", "head": frg, "base": float64(2), "revision": nil, "number": nil},
+		{"kind": "profile", "name": "storage", "head": nil, "base": nil, "revision": *prv, "number": float64(1)},
+		{"kind": "profile", "name": "workers", "head": prf, "base": float64(1), "revision": nil, "number": nil},
+		{"kind": "assignment", "machine": d.machine, "head": nil, "base": nil, "revision": *asr, "number": float64(1)},
 	}
 	for i, w := range want {
 		if len(b.Entries[i]) != len(w) {
