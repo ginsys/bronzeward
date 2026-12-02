@@ -69,9 +69,12 @@ export function PathStrip({ stage }: { stage: number | undefined }) {
 
 // Every machine's position, one read each (§4 "Reads"): undefined until each has answered, then one
 // entry per machine, itself undefined where its read gave no position.
-export function usePositions(ids: readonly string[] | undefined): readonly Seen[] | undefined {
+// `generation` names the caller's own re-read count: an answer read under another generation is not one, so a caller that
+// reads again (the draft page) never rests on what was true before. The cluster page passes none and keeps its answers.
+export function usePositions(ids: readonly string[] | undefined, generation = ""): readonly Seen[] | undefined {
   const { client, settle, undropped, again, view } = useReads();
   const wanted = ids?.join(" ");
+  const key = `${wanted} ${generation}`;
   const [read, setRead] = useState<{ of: string; by: Readonly<Record<string, Load<Position>>> }>({ of: "", by: {} });
   // A read again that finds no answer keeps nothing: an old position could still say that nothing is left to do
   // (as the machine page's own position read keeps nothing).
@@ -81,15 +84,15 @@ export function usePositions(ids: readonly string[] | undefined): readonly Seen[
     let live = true;
     for (const id of wanted.split(" ").filter((x) => x !== "")) {
       void client.read<Position>(`/machines/${encodeURIComponent(id)}/position`).then((res) => {
-        const put = (r: Load<Position>) => setRead((was) => ({ of: wanted, by: { ...(was.of === wanted ? was.by : {}), [id]: r } }));
+        const put = (r: Load<Position>) => setRead((was) => ({ of: key, by: { ...(was.of === key ? was.by : {}), [id]: r } }));
         settle(res, put, () => live && ok(), () => false);
       });
     }
     return () => void (live = false);
-  }, [client, settle, undropped, wanted, view, again]);
+  }, [client, settle, undropped, wanted, key, view, again]);
   if (ids === undefined) return undefined;
   if (ids.length === 0) return [];
-  if (read.of !== wanted || ids.some((id) => read.by[id] === undefined)) return undefined;
+  if (read.of !== key || ids.some((id) => read.by[id] === undefined)) return undefined;
   return ids.map((id) => {
     const r = read.by[id]!;
     return r.kind === "ok" ? { position: r.data, recovery: r.recoveryMode === true } : undefined;

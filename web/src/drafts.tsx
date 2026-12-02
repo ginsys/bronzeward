@@ -305,11 +305,9 @@ export function DraftItem({ id }: { id: string }) {
   const state = d === undefined ? undefined : stateOf(d);
   const open = state === "open";
   const { release, standings, unadopted } = usePublishedFacts(d, n);
+  // The publish panel stays from the press on: a re-read that reports the draft published must not unmount it while it watches.
   const [here, setHere] = useState(false);
-  const published = useCallback(() => {
-    setHere(true);
-    written();
-  }, [written]);
+  const pressed = useCallback(() => setHere(true), []);
   const imports = d !== undefined && holdsImports(d);
   // Entries the page lists: an open draft's are opened here, a closed draft's are only read.
   const table = d !== undefined && (
@@ -370,8 +368,8 @@ export function DraftItem({ id }: { id: string }) {
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{UNADOPTED_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {(open || here) && <PublishPanel draft={d} primary={!imports} seeChange={seeChange} published={published} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || stillHeld.length > 0} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {(open || here) && <PublishPanel draft={d} primary={!imports} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
             line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}

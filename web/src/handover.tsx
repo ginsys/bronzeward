@@ -10,7 +10,7 @@ import { settledReads } from "./imports.tsx";
 import { Panel } from "./layout.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { watch } from "./progress.ts";
-import { established, notEstablished, publishEnd } from "./publish.tsx";
+import { established, notEstablished, PinNote, publishEnd } from "./publish.tsx";
 import { useGate, useRoles } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { MachineById } from "./titles.tsx";
@@ -27,7 +27,7 @@ function LineView({ k, line, show }: { k: string; line: Line; show: () => void }
   return (
     <li data-testid="handover-line" data-state={line.state}>
       {k === DRAFT ? "Draft" : <MachineById id={k} />}: {STATES[line.state]}.{" "}
-      {line.write === undefined ? line.text : k === DRAFT && changed(line) ? <>{NOT_PUBLISHED} <button type="button" onClick={show}>Show their change</button></> : <Result w={line.write} done={() => null} />}
+      {line.write === undefined ? <>{line.text}{line.pin !== undefined && <PinNote pin={line.pin} />}</> : k === DRAFT && changed(line) ? <>{NOT_PUBLISHED} <button type="button" onClick={show}>Show their change</button></> : <Result w={line.write} done={() => null} />}
       {k !== DRAFT && line.state !== "working" && <>{" "}<Ref to={`/machines/${k}`} id={k}>Open the machine</Ref></>}
     </li>
   );
@@ -37,7 +37,9 @@ function LineView({ k, line, show }: { k: string; line: Line; show: () => void }
 // "Show their change" for a draft that changed under it: it reads the draft again and keeps that read's ETag, and
 // answers the note to show where it did not read.
 // `started` is told when a press begins, so the page keeps this panel and its lines after publishing turns the draft published.
-export function Handover({ draft, machines, primary = false, started, etag, seeChange, written }: { draft: string; machines: readonly string[]; primary?: boolean; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
+// `eligible` is whether a press may start now: a published draft's machines all read adopted leave the lines of the press that
+// finished on view and the button off.
+export function Handover({ draft, machines, primary = false, eligible = true, started, etag, seeChange, written }: { draft: string; machines: readonly string[]; primary?: boolean; eligible?: boolean; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
   const writes = useWrites()!;
   const read = useSettled();
   const reads = useReads();
@@ -100,7 +102,7 @@ export function Handover({ draft, machines, primary = false, started, etag, seeC
       if (r.kind === "failed") return { kind: "unread" };
       if (!established(r, client.currentEpoch)) return { kind: "ended", text: notEstablished() };
       const e = publishEnd(r.operation);
-      return "release" in e ? { kind: "released" } : { kind: "ended", text: e.text };
+      return "release" in e ? { kind: "released" } : { kind: "ended", text: e.text, ...(e.pin !== undefined && { pin: e.pin }) };
     };
     const io: Io = {
       read: (path) => read(path, current),
@@ -129,7 +131,7 @@ export function Handover({ draft, machines, primary = false, started, etag, seeC
     <Panel title={HANDOVER_TITLE}>
       <p data-testid="handover-sentence">{HANDOVER_SENTENCE}</p>
       <p>
-        <button type="button" {...(!primary && { className: "outline" })} onClick={press} disabled={reason !== undefined || running}>{HANDOVER_TITLE}</button>
+        <button type="button" {...(!primary && { className: "outline" })} onClick={press} disabled={reason !== undefined || running || !eligible}>{HANDOVER_TITLE}</button>
         {reason !== undefined && <span data-testid="handover-reason"> {reason}</span>}
       </p>
       {held && <p role="alert" data-testid="handover-unsaved">{UNSAVED}</p>}

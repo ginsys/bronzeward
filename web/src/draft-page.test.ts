@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { DraftItem } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { PinNote } from "./publish.tsx";
+import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 
@@ -28,21 +28,26 @@ let root: Root;
 let box: HTMLElement;
 let served: Record<string, unknown>;
 let readPaths: string[] = [];
-const reads = (): Reads => ({
-  client: {
-    read: async (path: string) => {
-      readPaths.push(path);
-      if (path in served) return { kind: "ok", data: served[path] };
-      return { kind: "refused", status: 404, problem: null };
-    },
+// The shell's refresh generation, and the paths whose read never answers.
+let againN = 0;
+let hold = new Set<string>();
+// The client, settle and undropped are one object each for the whole case, as the shell's are: only `again` moves.
+// A new one for each case: the page's store of read bodies is kept per client.
+const newClient = () => ({
+  read: async (path: string) => {
+    readPaths.push(path);
+    if (hold.has(path)) return new Promise(() => {});
+    if (path in served) return { kind: "ok", data: served[path] };
+    return { kind: "refused", status: 404, problem: null };
   },
-  settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => {
-    if (live()) set(res);
-    return false;
-  },
-  undropped: () => () => true,
-  view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
-}) as unknown as Reads;
+});
+let client = newClient();
+const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => {
+  if (live()) set(res);
+  return false;
+};
+const undropped = () => () => true;
+const reads = (): Reads => ({ client, settle, undropped, view: "v", again: againN, regained: 0, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
 const shown = async (state = "published") => {
   served[`/drafts/${DRF}`] = draft(state);
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false }}, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
@@ -57,6 +62,9 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   readPaths = [];
+  againN = 0;
+  hold = new Set();
+  client = newClient();
   served = {
     "/releases": { items: [other], next: "c1" },
     "/releases?cursor=c1": { items: [release], next: "c2" },
@@ -128,6 +136,45 @@ describe("where the machines stand", () => {
   });
 });
 
+describe("a read again of the page", () => {
+  test("a release read that failed is made again once the shell refreshes", async () => {
+    delete served["/releases"];
+    await shown();
+    expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("The release was not read.");
+    served["/releases"] = { items: [other], next: "c1" };
+    againN = 1;
+    await shown();
+    expect(text("release-line")).toMatch(/^Release: /);
+    expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).not.toContain("not read");
+  });
+  test("positions read before are no claim while the refreshed ones are pending", async () => {
+    await shown();
+    expect(steps()).toEqual(["Change:done", "Publish:done", "Approve:done", "Applied:done"]);
+    hold.add("/machines/mch_b/position");
+    againN = 1;
+    await shown();
+    expect(steps()).toEqual(["Change:done", "Publish:done", "Approve (not read):other", "Applied (not read):other"]);
+    expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("Reading where each machine stands.");
+  });
+});
+
+describe("the release a publication made", () => {
+  const show = async () => {
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(ReleaseName, { id: REL }))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    return box.textContent;
+  };
+  test("is named neither by a title nor by an identifier while its title is not read", async () => {
+    expect(await show()).toBe("the release");
+    expect(box.querySelector("a")!.getAttribute("title")).toBe(REL);
+  });
+  test("is named by its title once read", async () => {
+    served[`/releases/${REL}`] = release;
+    served[`/drafts/${DRF}`] = draft("published");
+    expect(await show()).toBe("release onboard office, published 1 Dec 2026, 11:12");
+  });
+});
+
 describe("a publication refused for a profile's pin", () => {
   const pin = { profile: "edge", revision: "frv_old" };
   const mountPin = async () => {
@@ -155,6 +202,18 @@ describe("Adopt on a published draft", () => {
     expect(text("unadopted-reason")).toBe("These machines are not adopted yet: nothing is recorded as applied on them.");
     expect(button("Adopt these machines")).toBeDefined();
     expect(button("Adopt these machines")!.className).toBe("outline");
+  });
+  test("a press that started keeps its panel, and its button is off once the machines read adopted", async () => {
+    served["/machines/mch_a/position"] = stand("mch_a", { applied: null, pendingConvergence: true });
+    await shown();
+    expect(button("Adopt these machines")!.disabled).toBe(false);
+    await act(async () => void button("Adopt these machines")!.click());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    served["/machines/mch_a/position"] = stand("mch_a");
+    againN = 1;
+    await shown();
+    expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
+    expect(button("Adopt these machines")!.disabled).toBe(true);
   });
   test("with every machine applied there is no Adopt and no reason", async () => {
     await shown();
