@@ -83,7 +83,7 @@ afterEach(async () => {
 // Each page: its component, title, note, the label of the panel that holds its table, the panel's first toolbar filters and the page's filled button.
 const pages = [
   { name: "Drafts and releases", page: () => h(Changes, {}), title: "Drafts and releases", note: CHANGES_NOTE, panels: ["The draft list", "The release list"], filters: ["Cluster"], filled: ["Create draft"] },
-  { name: "Plans", page: () => h(Plans, { query: "", go }), title: "Plans", note: PLANS_NOTE, panels: ["The plan list"], filters: ["State"], filled: [] },
+  { name: "Plans", page: () => h(Plans, { query: "", go }), title: "Plans", note: PLANS_NOTE, panels: ["The plan list"], filters: [], filled: [] },
   { name: "Operations", page: () => h(Operations, { query: "", go }), title: "Operations", note: OPERATIONS_NOTE, panels: ["The operation list"], filters: ["Kind", "State"], filled: [] },
   { name: "Imports", page: () => h(Imports, { query: "", go }), title: "Imports", note: IMPORTS_NOTE, panels: ["The import list"], filters: ["State"], filled: ["Start import"] },
   { name: "Fragments and profiles", page: () => h(Sources, { query: "", go }), title: "Fragments and profiles", note: SOURCES_NOTE, panels: ["The fragment list", "The profile list", "The assignment list", "The dependency list", "The dependency alert list"], filters: ["Class"], filled: [] },
@@ -133,7 +133,7 @@ describe("empty lists say so inside their panel, as a status line", () => {
   test.each([
     ["The draft list", () => h(Changes, {}), "No drafts."],
     ["The release list", () => h(Changes, {}), "No releases published yet."],
-    ["The plan list", () => h(Plans, { query: "", go }), "No plans created yet."],
+    ["The plan list", () => h(Plans, { query: "", go }), "No plan yet."],
     ["The operation list", () => h(Operations, { query: "", go }), "No operations recorded yet."],
     ["The import list", () => h(Imports, { query: "", go }), "No imports recorded yet."],
     ["The assignment list", () => h(Sources, { query: "", go }), "No assignments recorded yet."],
@@ -197,15 +197,18 @@ describe("Imports", () => {
 });
 
 describe("a filter set by a link from another view stays the first thing in the toolbar, and Show all still moves focus to the next filter", () => {
-  test("Plans: Machine, then State", async () => {
+  test("Plans: the Machine pin is the toolbar's first thing, a State in the address is a second line, and each Show all clears its own", async () => {
     // The focus move looks for the page's own controls, so the page is drawn inside the shell's main element.
-    await shown(h("main", null, h(Plans, { query: `machine=${MCH}`, go })));
+    await shown(h("main", null, h(Plans, { query: `machine=${MCH}&state=approved`, go })));
     const bar = panel("The plan list").querySelector(".toolbar")!;
-    expect(text(bar.firstElementChild)).toContain("Show all");
-    expect(bar.querySelectorAll("select")).toHaveLength(1);
+    expect([...bar.children].map(text)).toEqual([expect.stringContaining("Show all"), "State: approved Show all"]);
+    expect(bar.querySelectorAll("select")).toHaveLength(0);
     await act(async () => void [...bar.querySelectorAll("button")].find((b) => text(b) === "Show all")!.click());
-    expect(went).toEqual(["/plans"]);
-    expect(document.activeElement).toBe(bar.querySelector("select"));
+    expect(went).toEqual([`/plans?state=approved`]);
+    // The focus moves on to the page's next control, the State line's Show all.
+    expect(document.activeElement).toBe(bar.querySelectorAll("button")[1]);
+    await act(async () => void bar.querySelectorAll("button")[1]!.click());
+    expect(went.at(-1)).toBe(`/plans?machine=${MCH}`);
   });
   test("Operations: Machine, Plan, then Kind and State", async () => {
     await shown(h(Operations, { query: `plan=${PLN}&machine=${MCH}`, go }));

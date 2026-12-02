@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 1 December 2026 |
-| Status | **Proposed**, except row 1 of section 9, which is built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
+| Status | **Proposed**, except rows 1 and 3 of section 9, which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
 | Work item | [Review every console page, ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357) |
 | Reads | `origin/main` at `9452b3af` |
 | Pictures | Static renders on synthetic data (a cluster "orchard" of ten machines), not the running console |
@@ -455,6 +455,18 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 ![Plans](console-pages/new-plans-1280.webp)
 
+**As built** ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), row 3; pictures in
+[built](console-pages/built/README.md)):
+
+- A fifth group, **Not read**, holds a plan whose needed read gave nothing and a plan or operation state the console does
+  not know; it claims no step.
+- An approved plan needs a read too: its approval and the identity's epoch (one read each, the identity once), so a page of
+  50 plans adds at most 51 reads.
+- The counts are those of the plans loaded, and the list says so beside Show more. A `state` in the address still filters on
+  the server and shows as a line with Show all.
+- No bulk read of operations exists, so one read per committed plan stays; a read that returns each committed plan's operation
+  result would make it one, and is not built.
+
 ### 5.14 One plan: `/plans/{id}`, and a new plan: `/plans/new`
 
 - **Who:** a warden to approve; the person who prepared it; anyone asking "was it done?"
@@ -473,6 +485,20 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ![A plan that waits for approval](console-pages/new-plan-1280.webp)
 
 ![Today](console-pages/today-plan-proposed-1280.webp)
+
+**As built** (row 3):
+
+- The heading is the title that lists and the command line use ("Apply of oak to Add time servers, published 29 Nov, 11:05"),
+  so the two clients keep one title; the state is the badge beside it.
+- **Done** has no date of its own and "approved by" no time: an operation's `createdAt` is its commitment and no body serves
+  an end time or the time of an approval. The page says "Committed <date>" and "approved by <person or rule>".
+- A committed plan has a panel, **What happened**: when it was committed, the release it applied, the cause of a failure and a
+  link to the operation. No observation or adoption record is named.
+- Cancel plan and Revoke approval are not drawn once the operation has ended. The API and the command line still accept both, so
+  no text says they cannot be done. Running and unresolved operations keep both.
+- "Bound to" is gone, and "assignment revision n" waits for the revision numbers of
+  [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353); the baseline reads "Based on: imported
+  configuration of oak, imported <date>" where both are read, and is left out where they are not.
 
 ### 5.15 Operations: `/operations`, `/operations/{id}`
 

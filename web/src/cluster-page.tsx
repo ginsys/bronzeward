@@ -46,7 +46,7 @@ const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} id={acti
 // The one next step: a sentence and at most one button (§2.2 item 3).
 export function NextBar({ bar, testid }: { bar: Bar; testid?: string }) {
   return (
-    <section className="next" aria-label="Next step" data-testid={testid ?? "next-step-bar"} data-done={bar.label === "Up to date"}>
+    <section className="next" aria-label="Next step" data-testid={testid ?? "next-step-bar"} data-done={bar.label !== "Next step"}>
       <div>
         <h3>{bar.label}</h3>
         <p>{bar.text}</p>

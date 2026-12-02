@@ -1,0 +1,164 @@
+// What the plan list and the plan page say (docs/design/console-pages.md §5.13 and §5.14, ginsys/bronzeward#1352): the group,
+// the badge and the next step of a plan, from the plan, its operation and whether its approval is current.
+
+import { describe, expect, test } from "vitest";
+import type { components } from "./api/v1";
+import { barOf, GROUPS, resultOf, stateOf, whenOf, type Facts } from "./plan-state.ts";
+import { when } from "./states.tsx";
+
+type S = components["schemas"];
+
+const plan = (state: string, over: Partial<S["PlanBody"]> = {}) =>
+  ({ id: "pln_1", state, committedOperation: state === "committed" ? "op_1" : null, approval: state === "approved" ? "apr_1" : null, cluster: "cl_a", machine: "mch_1", release: "rel_1",
+    operation: "apply-config", createdAt: "2026-11-30T11:00:00Z", expiresAt: "2026-12-01T11:00:00Z", ...over }) as S["PlanBody"];
+const op = (state: string, over: Partial<S["OperationBody"]> = {}) =>
+  ({ id: "op_1", kind: "apply-config", state, createdAt: "2026-11-30T12:00:00Z", result: null, error: null, subject: { plan: "pln_1" }, ...over }) as S["OperationBody"];
+const facts = (p: S["PlanBody"], operation?: S["OperationBody"] | null, current?: boolean | null): Facts => ({ plan: p, operation, current });
+
+describe("a plan is in one group, with one badge", () => {
+  const cases: [string, Facts, string, string, string][] = [
+    ["proposed", facts(plan("proposed")), "needs", "Waits for approval", "amber"],
+    ["approved in an earlier epoch", facts(plan("approved"), undefined, false), "needs", "Waits for approval", "amber"],
+    ["approved in the current epoch", facts(plan("approved"), undefined, true), "waiting", "Approved", "blue"],
+    ["committed, operation committed", facts(plan("committed"), op("committed")), "waiting", "Running", "blue"],
+    ["committed, operation sending", facts(plan("committed"), op("sending")), "waiting", "Running", "blue"],
+    ["committed, operation verifying", facts(plan("committed"), op("verifying")), "waiting", "Running", "blue"],
+    ["committed, operation unresolved", facts(plan("committed"), op("unresolved")), "waiting", "Outcome unknown", "red"],
+    ["committed, operation completed", facts(plan("committed"), op("completed")), "ran", "Done", "green"],
+    ["committed, operation rejected", facts(plan("committed"), op("rejected")), "ran", "Rejected", "red"],
+    ["committed, operation failed", facts(plan("committed"), op("failed")), "ran", "Failed", "red"],
+    ["committed, operation cancelled", facts(plan("committed"), op("cancelled")), "ran", "Cancelled", "grey"],
+    ["revoked", facts(plan("revoked")), "wont", "Revoked", "grey"],
+    ["cancelled", facts(plan("cancelled")), "wont", "Cancelled", "grey"],
+    ["expired", facts(plan("expired")), "wont", "Expired", "grey"],
+  ];
+  test.each(cases)("%s", (_, f, group, word, tone) => {
+    expect(stateOf(f)).toMatchObject({ group, word, tone });
+  });
+
+  test("an adopt plan is done when its operation is completed, as an apply plan is", () => {
+    expect(stateOf(facts(plan("committed", { operation: "adopt" }), op("completed", { kind: "adopt" })))).toMatchObject({ group: "ran", word: "Done" });
+  });
+
+  test("a read that has not answered gives no state, and a read that gave no body is not read", () => {
+    expect(stateOf(facts(plan("approved"), undefined, undefined))).toBeUndefined();
+    expect(stateOf(facts(plan("committed"), undefined))).toBeUndefined();
+    for (const f of [facts(plan("approved"), undefined, null), facts(plan("committed"), null), facts(plan("committed", { committedOperation: null }), null)]) {
+      expect(stateOf(f)).toMatchObject({ group: "unread", word: "State not read", tone: "grey" });
+    }
+  });
+
+  test("a plan or operation state this client does not know claims nothing: its safe word as written, else (not shown)", () => {
+    expect(stateOf(facts(plan("paused")))).toMatchObject({ group: "unread", word: "paused", tone: "grey" });
+    expect(stateOf(facts(plan("committed"), op("paused")))).toMatchObject({ group: "unread", word: "paused" });
+    expect(stateOf(facts(plan("bad\nword")))).toMatchObject({ group: "unread", word: "(not shown)" });
+    // A word that names a property of every object is still an unknown state, never a lookup.
+    expect(stateOf(facts(plan("constructor")))).toMatchObject({ group: "unread", word: "constructor" });
+    expect(stateOf(facts(plan("committed"), op("toString")))).toMatchObject({ group: "unread", word: "toString" });
+  });
+
+  test("every group a state can name has a title", () => {
+    expect(GROUPS.map((g) => g.key)).toEqual(["needs", "waiting", "ran", "wont", "unread"]);
+    expect(GROUPS.map((g) => g.title)).toEqual(["Needs you", "Waiting for Bronzeward", "Ran", "Will not run", "Not read"]);
+  });
+});
+
+describe("what happens next, as the list says it", () => {
+  const next = (f: Facts) => stateOf(f)!.next;
+  test.each([
+    ["proposed", facts(plan("proposed")), "A warden approves it"],
+    ["approved earlier", facts(plan("approved"), undefined, false), "A warden approves it again"],
+    ["approved now", facts(plan("approved"), undefined, true), "Bronzeward runs it when its checks pass"],
+    ["running", facts(plan("committed"), op("sending")), "Wait for Bronzeward"],
+    ["unresolved", facts(plan("committed"), op("unresolved")), "Bronzeward keeps examining it"],
+    ["done", facts(plan("committed"), op("completed")), "Nothing to do"],
+    ["rejected", facts(plan("committed"), op("rejected")), "Create a new plan"],
+    ["failed", facts(plan("committed"), op("failed")), "Read the machine, then create a new plan"],
+    ["cancelled operation", facts(plan("committed"), op("cancelled")), "Create a new plan if the change is still wanted"],
+    ["revoked", facts(plan("revoked")), "Nothing runs from it"],
+    ["not read", facts(plan("committed"), null), "Not read"],
+  ])("%s", (_, f, text) => expect(next(f)).toBe(text));
+});
+
+describe("when", () => {
+  test("a plan that waits says when it expires, a committed one when it was committed, a plan that will not run when it expired or was made", () => {
+    expect(whenOf(facts(plan("proposed")))).toMatch(/^expires 1 Dec 2026, \d\d:\d\d$/);
+    expect(whenOf(facts(plan("approved"), undefined, true))).toMatch(/^expires /);
+    expect(whenOf(facts(plan("committed"), op("completed")))).toMatch(/^committed 30 Nov 2026, \d\d:\d\d$/);
+    expect(whenOf(facts(plan("committed"), null))).toMatch(/^created 30 Nov 2026/);
+    expect(whenOf(facts(plan("expired")))).toMatch(/^expired 1 Dec 2026/);
+    expect(whenOf(facts(plan("revoked")))).toMatch(/^created 30 Nov 2026/);
+  });
+});
+
+describe("the plan page's next step", () => {
+  const bar = (f: Facts) => barOf(f, "oak")!;
+  test("a proposed plan says a warden approves it after reading the change, and has no button", () => {
+    const b = bar(facts(plan("proposed")));
+    expect(b).toMatchObject({ label: "Next step", action: undefined });
+    expect(b.text).toBe("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
+  });
+  test("an approval from an earlier epoch says it must be approved again", () => {
+    expect(bar(facts(plan("approved"), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
+  });
+  test("an approved plan waits for Bronzeward and asks nothing of the person", () => {
+    const b = bar(facts(plan("approved"), undefined, true));
+    expect(b).toMatchObject({ label: "Next step", action: undefined, text: "Bronzeward commits it when its own checks pass. Nothing is left for you to do." });
+  });
+  test("a running operation is worded by the operation's own sentence and next step", () => {
+    expect(bar(facts(plan("committed"), op("sending"))).text).toBe("A request is in flight, or its outcome is unknown. Wait for the controller.");
+  });
+  test("an unresolved operation links the operation, and says nothing is done", () => {
+    const b = bar(facts(plan("committed"), op("unresolved")));
+    expect(b.text).toBe("The controller keeps examining it and may settle it on its own.");
+    expect(b.action).toMatchObject({ to: "/operations/op_1", label: "Open the operation", needs: [] });
+  });
+  test("a finished plan says nothing is left to do, with no button", () => {
+    const b = bar(facts(plan("committed"), op("completed")));
+    expect(b).toMatchObject({ label: "Nothing to do", action: undefined });
+    expect(b.text).toBe("Nothing is left to do. The machine's Applied configuration is updated.");
+  });
+  test("an adopt plan that is done says what an adoption did", () => {
+    expect(bar(facts(plan("committed", { operation: "adopt" }), op("completed", { kind: "adopt" }))).text).toBe(
+      "Nothing is left to do. The machine's running configuration is recorded as Applied, by observation. Nothing was sent.");
+  });
+  test.each([["rejected", "The machine was not changed. Correct the release and create a new plan."], ["failed", "The machine may have been changed wrongly or not changed at all; its Applied configuration was not updated. Read the machine's drift and observations, then create a new plan."]])(
+    "an operation that %s says what happened and offers a new plan", (state, text) => {
+      const b = bar(facts(plan("committed"), op(state)));
+      expect(b.text).toBe(text);
+      expect(b.action).toMatchObject({ label: "Create a new plan", needs: ["publisher"], filled: false });
+      expect(b.action!.to).toBe("/plans/new?release=rel_1&machine=mch_1&operation=apply-config");
+    });
+  test.each([
+    ["revoked", "Revoked: its approval, the approving identity or the rule that approved it ended. Nothing runs from it."],
+    ["cancelled", "Cancelled. Nothing runs from it."],
+    ["expired", `Expired at ${when("2026-12-01T11:00:00Z")}. Nothing runs from it.`],
+  ])("a %s plan will not run and offers a new plan", (state, text) => {
+    const b = bar(facts(plan(state)));
+    expect(b.text).toBe(text);
+    expect(b.action).toMatchObject({ label: "Create a new plan" });
+  });
+  test("a read that has not answered claims nothing, and one that gave none or a state not known names no step", () => {
+    expect(barOf(facts(plan("committed"), undefined), "oak")).toBeUndefined();
+    const none = { label: "Next step", action: undefined, text: "No step is named: what this plan's state means was not read." };
+    expect(bar(facts(plan("committed"), null))).toMatchObject(none);
+    expect(bar(facts(plan("approved"), undefined, null))).toMatchObject(none);
+    expect(bar(facts(plan("paused")))).toMatchObject(none);
+    expect(bar(facts(plan("committed"), op("paused")))).toMatchObject(none);
+  });
+});
+
+describe("what the operation did", () => {
+  test("a completed apply names the release it applied, and shows no observation", () => {
+    const r = resultOf(op("completed", { result: { appliedRelease: "rel_9", observation: "obs_1" } as never }));
+    expect(r).toEqual({ cause: undefined, release: "rel_9" });
+  });
+  test("a failed or rejected operation carries its cause as safe text and nothing else of its error", () => {
+    expect(resultOf(op("failed", { error: { outcome: "failed", cause: "a completion observation contradicts the postconditions", observation: "obs_1", attempts: 2 } as never })).cause)
+      .toBe("a completion observation contradicts the postconditions");
+    expect(resultOf(op("rejected", { error: { outcome: "rejected", cause: "bad\nline", attempts: 1 } as never })).cause).toBeUndefined();
+  });
+  test("an adoption result names no release", () => {
+    expect(resultOf(op("completed", { kind: "adopt", result: { adoptionRecord: "ado_1" } as never })).release).toBeUndefined();
+  });
+});

@@ -13,8 +13,8 @@ The `text` block on this page shows the shape of the output, read from the sourc
 not claim that a run printed it.
 
 An **operation** is one run of something: a publication, an import, an apply or an adoption. An
-approved apply or adopt plan becomes an operation when the controller commits it, so a plan page
-that says "Committed: operation <operation>" gives you the one to follow. The operation's state
+approved apply or adopt plan becomes an operation when the controller commits it, so the page of a
+committed plan links the one to follow, under "What happened". The operation's state
 moves on its own. Reading it never changes it.
 
 ## Command line
@@ -104,8 +104,8 @@ which revision the server has and sends nothing.
 
 <!-- bw-web-steps: operation-tracking -->
 
-1. Open the operation. A plan page that has committed names it ("Committed: operation
-   <operation>"). The page opens with a sentence for the
+1. Open the operation. The page of a plan that has committed links it, under "What happened", as
+   "Open the operation". The page opens with a sentence for the
    operation's kind and state, the outcome, and the next step.
 2. The "Timeline" lists each event live. The page says "Live: connected (resumes after a drop)"
    while it follows, and "Live: ended." after the end. The outcome line reads, for example,

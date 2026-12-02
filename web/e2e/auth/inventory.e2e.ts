@@ -644,7 +644,7 @@ describe("the read-only lists and items", () => {
     await loaded();
     expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragments recorded yet\. .* Drafts and releases and press Add fragment/), expect.stringMatching(/^No profiles recorded yet\. .* Drafts and releases and press Add profile/), "No assignments recorded yet.", "No dependency alerts raised."]));
     await expect($('[data-testid="last-pass"]')).toHaveText(/^(Last completed monitor pass: .+|No monitor pass has completed yet)\.$/);
-    for (const [page, empty] of [["Drafts and releases", "No releases published yet."], ["Plans", "No plans created yet."], ["Operations", "No operations recorded yet."]] as const) {
+    for (const [page, empty] of [["Drafts and releases", "No releases published yet."], ["Plans", "No plan yet."], ["Operations", "No operations recorded yet."]] as const) {
       await nav(page);
       // Changes shows the drafts list's own status too, before the releases list's.
       await browser.waitUntil(async () => (await texts('main [data-testid="status"]')).includes(empty), { timeout: 20_000, timeoutMsg: `${page} did not show ${empty}` });
@@ -730,7 +730,9 @@ describe("the read-only lists and items", () => {
     await expect($$(`main a[title="${m}"]`)).toBeElementsArrayOfSize(2);
     await nav("Plans");
     await $(`a[title="${s.plan.id}"]`).click();
-    await expect($("main h2")).toHaveText(`Plan ${short(s.plan.id)}: proposed`);
+    // No release or machine is readable here, so the title cannot be built: the heading is the kind of thing, and the state is the badge.
+    await expect($("main h2")).toHaveText("Plan");
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"));
     await expect($('[data-testid="diff"]')).toHaveText(expect.stringContaining("+    team: storage"));
     await expect($("main")).toHaveText(expect.stringContaining("transport 1 min, verification 10 min, observation age 5 min, check validity 2 min, attempts 3, rollout limit 1"));
     await $("a=Operations of this plan").click();

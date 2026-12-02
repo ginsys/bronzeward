@@ -231,7 +231,7 @@ describe("approval and revocation (#358)", () => {
       await browser.keys("seeded reason");
       await tabTo((f) => f.tag === "BUTTON" && f.text === "Revoke approval", "Revoke approval");
       await browser.keys("Enter");
-      await expect($("main h2")).toHaveText(expect.stringMatching(/^Plan(: .+ \(revoked\)| \S+: revoked)$/), { wait: 20_000 });
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Revoked"), { wait: 20_000 });
       await focusSettles(focusKept, "the page, not the body");
       await focusSettles(() => focusIn(REVOKE_ANSWER), "the revocation's answer");
       await expect($('[data-testid="revocation-reason"]')).toHaveText(expect.stringMatching(/^Revoked by (you|an operator with no name on record, subject h-\S+ at \S+): seeded reason$/), { wait: 20_000 });
@@ -270,7 +270,7 @@ describe("approval and revocation (#358)", () => {
       await $('main form[aria-label="Revoke approval"] input[name="reason"]').setValue("seeded reason");
       await $("main").$("button=Revoke approval").click();
       // The page reads the plan again and shows it revoked, with the reason on the machine's timeline.
-      await expect($("main h2")).toHaveText(expect.stringMatching(/^Plan(: .+ \(revoked\)| \S+: revoked)$/), { wait: 20_000 });
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Revoked"), { wait: 20_000 });
       await expect($('[data-testid="revocation-reason"]')).toHaveText(expect.stringMatching(/^Revoked by (you|an operator with no name on record, subject h-\S+ at \S+): seeded reason$/), { wait: 20_000 });
       expect(await posts()).toEqual([expect.stringMatching(/^POST \/approvals\/apr_\w+\/revocations$/)]);
       expect((await api(at, "h-viewer", "GET", `/plans/${seed.plans.approved}`)).body!["state"]).toBe("revoked");
