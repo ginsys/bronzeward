@@ -226,10 +226,11 @@ in an earlier epoch and so to be approved again), **Waiting for Bronzeward** (ap
 committed with an operation still running or unresolved), **Ran** (committed with an operation that
 ended, with its result) and **Will not run** (revoked, cancelled or expired). The counts above the
 table filter the groups, and count the plans shown. A plan whose state could not be read is under
-**Not read**, with no step named. The page of a plan whose operation ended says "Nothing is left
-to do." and offers neither **Cancel plan** nor **Revoke approval**; the API and the command line
-still accept both. The time beside a plan that ran is when it was committed, not when it finished:
-no read serves that.
+**Not read**, with no step named. The page of a plan whose operation completed says "Nothing is left
+to do." The page of one whose operation was rejected, failed or cancelled says what happened and
+offers **Create a new plan**. Neither offers **Cancel plan** or **Revoke approval** once the
+operation has ended; the API and the command line still accept both. The time beside a plan that
+ran is when it was committed, not when it finished: no read serves that.
 
 **Several machines.** On the release page choose **Apply this release to machines**.
 
