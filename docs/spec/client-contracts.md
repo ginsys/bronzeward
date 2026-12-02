@@ -268,7 +268,7 @@ release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
 request, `web/src/rule-new.tsx:147`; the revocation, `web/src/rules.tsx:209`.
 
-1. The rule routes need API revision 23. Each client's minimum, 28
+1. The rule routes need API revision 23. Each client's minimum, 29
    ([§7](#7-compatibility-and-versioning) item 3), covers them and the approval by rule, so neither
    the `rule` verbs nor the pages have a gate or a note of their own.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
@@ -1708,10 +1708,10 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 28
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 29
    as its minimum, which includes revision 3 (`web/src/shell.tsx:36`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
-   then polls forward from `tail` every 5 s; the CLI's minimum, 28, includes revision 3, so a
+   then polls forward from `tail` every 5 s; the CLI's minimum, 29, includes revision 3, so a
    server below it is refused before any request (`internal/client/client.go:18-23`,
    `cmd/bronzewardctl/timeline.go:109-139`). What W3 keeps when a read again of the machine or its
    observations fails ([#442](https://github.com/ginsys/bronzeward/issues/442)); each test citation

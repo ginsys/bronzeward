@@ -81,7 +81,7 @@ func TestContextAddStoresScopesAndNeedsAnAudience(t *testing.T) {
 		"give --server, --issuer, --client-id and --audience by hand instead of --from")
 }
 
-// TestMinimumRevision: the CLI declares its minimum revision, 28, the one that added the uncertain
+// TestMinimumRevision: the CLI declares its minimum revision, 29, the one that added the uncertain
 // address of a discovered member (persistence-api.md §9.2); 25 changed the role values in place
 // (§10.3.4, choice §17.66). It refuses a server below it with both revisions named before the
 // command's own request (§7 items 1 and 3).
@@ -97,7 +97,7 @@ func TestMinimumRevision(t *testing.T) {
 		})
 	}
 	serve(24)
-	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 24", "needs revision 28 or later")
+	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 24", "needs revision 29 or later")
 	if slices.Contains(in.requests(), "GET /api/v1/identity") {
 		t.Error("the identity read was sent after the refusal")
 	}
