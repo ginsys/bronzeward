@@ -126,7 +126,7 @@ var refusingMembers = []talostest.Member{
 	{NodeID: "n2", Hostname: "w-1", Addresses: []string{"127.0.0.3"}},
 }
 
-// PA §9.2 (API revision 28): a member that lists two addresses, both answering as it, whose own the
+// PA §9.2 (API revision 29): a member that lists two addresses, both answering as it, whose own the
 // walk cannot tell from a shared one, is answered `addressUncertain` with its suggestion in `address` and
 // every listed address, in the order listed, with whether it answered. A member that is not uncertain
 // answers `addressUncertain` false and `addresses` as an empty array, never null. Both stand-ins of n1 listen

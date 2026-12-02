@@ -5,5 +5,5 @@ Fixed
   no address preselected, `bronzewardctl cluster discover` prints no ready `machine add` line for it,
   and `cluster onboard` stops before any write until each such node has a
   `--machine-address <node ID or hostname>=<ip>`. An onboarding that finds a node already recorded at
-  another address says so and changes nothing. API revision 28, which both clients now require.
+  another address says so and changes nothing. API revision 29, which both clients now require.
   Closes ginsys/bronzeward#1356.
