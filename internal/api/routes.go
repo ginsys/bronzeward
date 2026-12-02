@@ -142,11 +142,13 @@ func routes() []*route {
 	}
 
 	// An item read, and a list under one resource, judges viewer on the resource's cluster (§10.6
-	// "Reads and lists"). The lists, GET /drafts/{id}/impact and the adoption reads, which name other
-	// clusters, keep the installation-wide role until their filter is built.
+	// "Reads and lists"). A list of rows of several clusters admits a role on any cluster and holds
+	// the rows of the clusters its reader may read (readable). The dependency reads, GET /acts and
+	// GET /recovery keep the installation-wide role.
+	rows := func(rt *route) *route { return scopedTo(fromRows, rt) }
 	rs := []*route{
-		list("/clusters", listClusters), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
-		list("/machines", listMachines, "cluster"), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
+		rows(list("/clusters", listClusters)), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
+		rows(list("/machines", listMachines, "cluster")), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
 		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
 		scopedTo(fromMachine, list("/machines/{id}/observations", listObservations)),
 		scopedTo(fromMachine, list("/machines/{id}/timeline", listTimeline, "order")),
@@ -158,24 +160,24 @@ func routes() []*route {
 	}{{"fragment", fromFragment, fromFragmentRevision}, {"profile", fromProfile, fromProfileRevision},
 		{"assignment", fromAssignment, fromAssignmentRevision}} {
 		p := "/" + kind.name
-		rs = append(rs, list(p+"s", sourceReads[p+"s"]), scopedTo(kind.head, read(g(p+"s/{id}"), sourceReads[p+"s/{id}"])),
+		rs = append(rs, rows(list(p+"s", sourceReads[p+"s"])), scopedTo(kind.head, read(g(p+"s/{id}"), sourceReads[p+"s/{id}"])),
 			scopedTo(kind.head, list(p+"s/{id}/revisions", sourceReads[p+"s/{id}/revisions"])),
 			scopedTo(kind.revision, read(g(p+"-revisions/{id}"), sourceReads[p+"-revisions/{id}"])))
 	}
 	rs = append(rs,
-		list("/fragments/{id}/adoptions", adoptionsRead("fragment"), "behind"),
-		list("/profiles/{id}/adoptions", adoptionsRead("profile"), "behind"),
-		read(g("/drafts/{id}/impact"), getImpact),
-		list("/drafts", listDrafts), scopedTo(fromDraft, read(g("/drafts/{id}"), getDraft)),
-		list("/ingestions", listIngestions, "state", "machine"), scopedTo(fromIngestion, read(g("/ingestions/{id}"), getIngestion)),
-		list("/releases", listReleases),
+		scopedTo(fromFragment, list("/fragments/{id}/adoptions", adoptionsRead("fragment"), "behind")),
+		scopedTo(fromProfile, list("/profiles/{id}/adoptions", adoptionsRead("profile"), "behind")),
+		scopedTo(fromDraft, read(g("/drafts/{id}/impact"), getImpact)),
+		rows(list("/drafts", listDrafts)), scopedTo(fromDraft, read(g("/drafts/{id}"), getDraft)),
+		rows(list("/ingestions", listIngestions, "state", "machine")), scopedTo(fromIngestion, read(g("/ingestions/{id}"), getIngestion)),
+		rows(list("/releases", listReleases)),
 		scopedTo(fromRelease, read(g("/releases/{id}"), getRelease)),
 		scopedTo(fromRelease, read(g("/releases/{id}/machines/{m}/review"), getReview)),
-		list("/plans", listPlans, "state", "machine"), scopedTo(fromPlan, read(g("/plans/{id}"), getPlan)),
+		rows(list("/plans", listPlans, "state", "machine")), scopedTo(fromPlan, read(g("/plans/{id}"), getPlan)),
 		scopedTo(fromApproval, read(g("/approvals/{id}"), getApproval)),
-		list("/approval-rules", listRules, "cluster", "state"), scopedTo(fromRule, read(g("/approval-rules/{id}"), getRule)),
+		rows(list("/approval-rules", listRules, "cluster", "state")), scopedTo(fromRule, read(g("/approval-rules/{id}"), getRule)),
 		list("/grants", listGrants, "principal", "state"), read(g("/grants/{id}"), getGrant),
-		list("/operations", listOperations, "plan", "machine", "state", "kind"),
+		rows(list("/operations", listOperations, "plan", "machine", "state", "kind")),
 		scopedTo(fromOperation, read(g("/operations/{id}"), getOperation)),
 		scopedTo(fromOperation, list("/operations/{id}/events", getOperationEvents)),
 		list("/acts", listActs), read(g("/recovery"), getRecovery),

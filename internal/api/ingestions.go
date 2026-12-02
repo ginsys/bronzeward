@@ -260,7 +260,7 @@ func (b ingestionBody) subjects() []string {
 func selectIngestionsAt(clock string) string {
 	return `SELECT c.id, c.kind, c.mode, c.state, c.machine, COALESCE(o.draft, c.draft), o.id, c.review, c.owner_gen,
 		c.lease_until, c.expires_at, c.created_at
-	FROM (SELECT id, kind, mode, ` + staging.EffectiveStateAtSQL(clock) + ` AS state, machine, draft, review, owner_gen, lease_until,
+	FROM (SELECT id, kind, mode, ` + staging.EffectiveStateAtSQL(clock) + ` AS state, machine, cluster, draft, review, owner_gen, lease_until,
 		expires_at, created_at FROM staging_claim) c
 	LEFT JOIN operation o ON o.ingestion = c.id`
 }
@@ -297,11 +297,11 @@ func listIngestions(a *API, w http.ResponseWriter, q *request) {
 			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "state and machine each name a value of their kind")
 		}
 		out, err := pageRows(ctx, tx, q, limit, after, selectIngestions+` WHERE c.id > $1 AND ($3 = '' OR c.state = $3)
-			AND ($4 = '' OR c.machine = $4) ORDER BY c.id LIMIT $2`,
+			AND ($4 = '' OR c.machine = $4) AND `+readable{}.term("c.cluster", 5)+` ORDER BY c.id LIMIT $2`,
 			func(r *sql.Rows) (ingestionBody, string, error) {
 				b, err := scanIngestion(r)
 				return b, b.ID, err
-			}, state, machine)
+			}, append([]any{state, machine}, readableBy(q).args()...)...)
 		return "", out, err
 	})
 }

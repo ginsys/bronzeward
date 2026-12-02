@@ -286,8 +286,14 @@ func idOf(b any) string {
 	return ""
 }
 
-func headList[T any](p id.Prefix, query string, scan func(scanner) (T, error)) readFunc {
-	return listed(p, query+` WHERE id > $1 ORDER BY id LIMIT $2`, func(r *sql.Rows) (T, string, error) {
+// headList answers the heads the reader may read: a cluster's, and a shared head, which belongs to
+// no cluster and is read with a role on any cluster (§10.6), where shared.
+func headList[T any](p id.Prefix, query string, shared bool, scan func(scanner) (T, error)) readFunc {
+	visible := readable{}.term("cluster", 3)
+	if shared {
+		visible = `(cluster IS NULL OR ` + visible + `)`
+	}
+	return listed(p, query+` WHERE id > $1 AND `+visible+` ORDER BY id LIMIT $2`, func(r *sql.Rows) (T, string, error) {
 		b, err := scan(r)
 		return b, idOf(b), err
 	})
@@ -306,7 +312,7 @@ func revisionItem[T any](p id.Prefix, query string, scan func(scanner) (T, error
 
 // sourceReads are the routes' read functions by pattern.
 var sourceReads = map[string]readFunc{
-	"/fragments": headList(id.Fragment, selectFragment, scanFragment),
+	"/fragments": headList(id.Fragment, selectFragment, true, scanFragment),
 	"/fragments/{id}": headItem(id.Fragment, selectFragment, scanFragment,
 		func(b *fragmentBody) string { return etag(b.HeadRevision, b.token) }),
 	"/fragments/{id}/revisions": revisionsOf(id.Fragment, id.FragmentRevision, "fragment", selectFragmentRevision+
@@ -314,7 +320,7 @@ var sourceReads = map[string]readFunc{
 		scanFragmentRevision, withReferences),
 	"/fragment-revisions/{id}": revisionItem(id.FragmentRevision, selectFragmentRevision, scanFragmentRevision, withReferences),
 
-	"/profiles": headList(id.Profile, selectProfile, scanProfile),
+	"/profiles": headList(id.Profile, selectProfile, true, scanProfile),
 	"/profiles/{id}": headItem(id.Profile, selectProfile, scanProfile,
 		func(b *profileBody) string { return etag(b.HeadRevision, b.token) }),
 	"/profiles/{id}/revisions": revisionsOf(id.Profile, id.ProfileRevision, "profile", selectProfileRevision+
@@ -322,7 +328,7 @@ var sourceReads = map[string]readFunc{
 		scanProfileRevision, withPins),
 	"/profile-revisions/{id}": revisionItem(id.ProfileRevision, selectProfileRevision, scanProfileRevision, withPins),
 
-	"/assignments": headList(id.Assignment, selectAssign, scanAssignment),
+	"/assignments": headList(id.Assignment, selectAssign, false, scanAssignment),
 	"/assignments/{id}": headItem(id.Assignment, selectAssign, scanAssignment,
 		func(b *assignmentBody) string { return etag(b.HeadRevision, b.token) }),
 	"/assignments/{id}/revisions": revisionsOf(id.Assignment, id.AssignmentRevision, "assignment", selectAssignmentRevision+

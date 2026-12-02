@@ -493,14 +493,15 @@ func listPlans(a *API, w http.ResponseWriter, q *request) {
 			return "", nil, err
 		}
 		out, err := pageRows(ctx, tx, q, limit, after, selectPlan("$5")+` WHERE p.id > $1
-			AND ($3 = '' OR `+planStateAt("c.t", "$5")+` = $3) AND ($4 = '' OR p.machine = $4) ORDER BY p.id LIMIT $2`,
+			AND ($3 = '' OR `+planStateAt("c.t", "$5")+` = $3) AND ($4 = '' OR p.machine = $4)
+			AND `+readable{}.term("p.cluster", 6)+` ORDER BY p.id LIMIT $2`,
 			func(r *sql.Rows) (*planBody, string, error) {
 				b, err := scanPlan(r)
 				if err != nil {
 					return nil, "", err
 				}
 				return b, b.ID, nil
-			}, state, machine, denied)
+			}, append([]any{state, machine, denied}, readableBy(q).args()...)...)
 		if err != nil {
 			return "", nil, err
 		}

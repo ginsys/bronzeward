@@ -330,11 +330,16 @@ func inventoryMachine(ctx context.Context, _ *API, tx *sql.Tx, q *request) (resu
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) ON CONFLICT DO NOTHING RETURNING id`,
 		b.ID, b.Cluster, in.Name, b.Hardware.SMBIOSUUID, b.Hardware.TalosNodeID, b.Hardware.Serial, b.ScopeState, b.TalosEndpoint, b.Platform).Scan(&inserted)
 	if errors.Is(err, sql.ErrNoRows) {
-		var existing string
-		switch err := tx.QueryRowContext(ctx, `SELECT id FROM machine WHERE smbios_uuid = $1 OR talos_node_id = $2`,
-			b.Hardware.SMBIOSUUID, b.Hardware.TalosNodeID).Scan(&existing); {
+		var existing, existingCluster string
+		switch err := tx.QueryRowContext(ctx, `SELECT id, cluster FROM machine WHERE smbios_uuid = $1 OR talos_node_id = $2`,
+			b.Hardware.SMBIOSUUID, b.Hardware.TalosNodeID).Scan(&existing, &existingCluster); {
 		case err == nil:
-			return result{}, refuse(http.StatusConflict, "conflict", "a machine with this identity key is already inventoried").with("machine", existing)
+			ref := refuse(http.StatusConflict, "conflict", "a machine with this identity key is already inventoried")
+			// The machine is named only to a caller that may read its cluster (§10.6 "Other clusters' names").
+			if readableBy(q).reads(existingCluster) {
+				ref = ref.with("machine", existing)
+			}
+			return result{}, ref
 		case !errors.Is(err, sql.ErrNoRows):
 			return result{}, err
 		}
