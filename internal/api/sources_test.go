@@ -61,8 +61,8 @@ func TestSourceReads(t *testing.T) {
 		t.Fatalf("fragments %+v", list)
 	}
 	revs := decode[listPage[fragmentRevisionBody]](t, d.get("/fragments/"+frg+"/revisions"), http.StatusOK)
+	// In the order of the numbers, which is the order the revisions were stored: old, then frv.
 	want := []string{old, frv}
-	slices.Sort(want)
 	if len(revs.Items) != 2 || revs.Items[0].ID != want[0] || revs.Items[1].ID != want[1] {
 		t.Fatalf("revisions %+v; want %v", revs, want)
 	}

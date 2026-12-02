@@ -245,9 +245,10 @@ func head(w *tabwriter.Writer, kind, id, what, owner string, rev *string, num *i
 
 // numbered is a revision identifier with its number beside it (persistence-api.md §3.1): the
 // identifier is what a command takes, the number what a person says. An answer that carries no
-// number (a read that failed, a server before API revision 33) shows the identifier alone.
+// number (a read that failed, a body that omits it) shows the identifier alone: a number is 1 or
+// more, so a zero is an absent one.
 func numbered(rev string, n *int) string {
-	if n == nil {
+	if n == nil || *n < 1 {
 		return rev
 	}
 	return fmt.Sprintf("%s (revision %d)", rev, *n)
