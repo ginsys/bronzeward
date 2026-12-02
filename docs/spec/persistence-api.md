@@ -5872,13 +5872,15 @@ omission. A cluster identifier that no row holds covers nothing: only its form
 is checked at start, since the database is not read then, and each request
 keeps of a token's mapped clusters only those a row holds, so such an entry
 gives no role on any cluster, reads nothing that a role on any cluster reads
-and is not listed by `GET /identity`. Every node under `auth.roles`
-is written plain: an alias, an anchor, an explicit tag, a merge key or a key that
-is no string is refused at start, since an alias stands for another name than
-the one it is written as and a tag changes how a value is read. The `installation`
-key takes the YAML boolean `true`, never a word such as `yes` or `on`. Each entry
-is checked again after it is decoded, so no way of writing the file reaches the
-server with an entry the parser would refuse. A person's roles on a
+and is not listed by `GET /identity`. `auth.roles` is read in one
+path, from the parsed document and its source text, never by struct decoding, so
+no way of writing the file skips a check. Every node under it is written plain:
+an alias, an anchor, an explicit tag (a bare `!` included, which the parsed tree
+does not keep, so each node must begin where its own value begins), a merge key
+or a key that is no string is refused at start, since an alias stands for another
+name than the one it is written as and a tag changes how a value is read. The
+`installation` key takes the YAML boolean `true`, never a word such as `yes` or
+`on`. Each entry is checked once more on the value that was read. A person's roles on a
 cluster are those of every entry whose group their token names and every active
 stored grant that covers it, as a union (§10.6 "A request's roles"); a token
 that names a group of a scoped entry gains that role on those clusters at its
