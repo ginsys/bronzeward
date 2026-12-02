@@ -304,7 +304,7 @@ export function DraftItem({ id }: { id: string }) {
   // did" and what it held; the note last.
   const state = d === undefined ? undefined : stateOf(d);
   const open = state === "open";
-  const { release, standings, unadopted } = usePublishedFacts(d, n);
+  const { release, standings, unadopted, adoptionKnown } = usePublishedFacts(d, n);
   // The publish panel stays from the press on: a re-read that reports the draft published must not unmount it while it watches.
   const [here, setHere] = useState(false);
   const pressed = useCallback(() => setHere(true), []);
@@ -328,7 +328,8 @@ export function DraftItem({ id }: { id: string }) {
   );
   // A published draft's machines that record nothing applied keep Adopt, with the reason. A press that started keeps the
   // panel and its lines to the end, also once publishing turned the draft published and the machines read adopted. The
-  // button is off only where every machine is read adopted: where that is not read, a press reads it and acts again.
+  // button is off only where every machine was read and none is unadopted: a machine not read is not adopted, and a press
+  // reads it and acts again.
   const [adopting, setAdopting] = useState(false);
   const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
@@ -369,8 +370,8 @@ export function DraftItem({ id }: { id: string }) {
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{UNADOPTED_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || unadopted === undefined || stillHeld.length > 0} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {(open || here) && <PublishPanel draft={d} primary={!imports} seeChange={seeChange} started={pressed} published={written} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || !adoptionKnown || stillHeld.length > 0} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
             line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}

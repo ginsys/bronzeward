@@ -5,7 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { DraftItem } from "./drafts.tsx";
+import { DraftItem, settledFragment } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { PinNote, ReleaseName } from "./publish.tsx";
@@ -32,12 +32,18 @@ let readPaths: string[] = [];
 let againN = 0;
 let regainedN = 0;
 let hold = new Set<string>();
+// The reads waiting on a held path, answered when it is released.
+let waiting: (() => void)[] = [];
+const release_ = (path: string) => {
+  hold.delete(path);
+  for (const r of waiting.splice(0)) r();
+};
 // The client, settle and undropped are one object each for the whole case, as the shell's are: only `again` moves.
 // A new one for each case: the page's store of read bodies is kept per client.
 const newClient = () => ({
   read: async (path: string) => {
     readPaths.push(path);
-    if (hold.has(path)) return new Promise(() => {});
+    if (hold.has(path)) await new Promise<void>((r) => waiting.push(r));
     if (path in served) return { kind: "ok", data: served[path] };
     return { kind: "refused", status: 404, problem: null };
   },
@@ -66,6 +72,7 @@ beforeEach(() => {
   againN = 0;
   regainedN = 0;
   hold = new Set();
+  waiting = [];
   client = newClient();
   served = {
     "/releases": { items: [other], next: "c1" },
@@ -206,6 +213,24 @@ describe("a publication refused for a profile's pin", () => {
   });
 });
 
+describe("Publish after a change the page has not shown yet", () => {
+  const publish = () => button("Publish")!;
+  test("a held re-read of the draft keeps Publish off, and the released one turns it on", async () => {
+    await shown("open");
+    expect(publish().disabled).toBe(false);
+    hold.add(`/drafts/${DRF}`);
+    // A write's done answer keeps its ETag and has the page read the draft again, as the editors' Save does.
+    await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-unshown")).toBe(" Publish waits until the entries are shown again after your change.");
+    await act(async () => release_(`/drafts/${DRF}`));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect(publish().disabled).toBe(false);
+    expect(text("publish-unshown")).toBeUndefined();
+  });
+});
+
 describe("Adopt on a published draft", () => {
   test("a machine of its imports with nothing applied keeps Adopt, with the reason; one applied does not", async () => {
     served["/machines/mch_a/position"] = stand("mch_a", { applied: null, pendingConvergence: true });
@@ -234,6 +259,19 @@ describe("Adopt on a published draft", () => {
     hold.add("/machines/mch_a/position");
     againN = 1;
     await shown();
+    expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
+    expect(button("Adopt these machines")!.disabled).toBe(false);
+  });
+  test("one machine not read is not taken as adopted: after a press the button stays on while the others read adopted", async () => {
+    served["/machines/mch_a/position"] = stand("mch_a", { applied: null, pendingConvergence: true });
+    await shown();
+    await act(async () => void button("Adopt these machines")!.click());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    // The one machine of the draft's imports now answers nothing, and the other nine read applied.
+    delete served["/machines/mch_a/position"];
+    againN = 1;
+    await shown();
+    expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("The state of 1 machine was not read");
     expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
     expect(button("Adopt these machines")!.disabled).toBe(false);
   });
