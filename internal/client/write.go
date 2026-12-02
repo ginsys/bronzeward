@@ -645,9 +645,7 @@ func (c *Client) principal(rp *Repeat) (string, error) {
 	return who, nil
 }
 
-// confirm is the epoch one GET /identity shows, with what it showed when it shows none. That read
-// needs no role, so a person who holds roles on one cluster only, who may not read GET /recovery,
-// has the epoch confirmed too (§8.4 item 3, persistence and API §10.6).
+// confirm is the epoch one GET /identity shows (no role needed, §10.6), with what it showed when it shows none.
 func (c *Client) confirm() (string, string) {
 	r, _, err := c.once(context.Background(), "/identity") // inside a write: never cancelled
 	if err != nil {

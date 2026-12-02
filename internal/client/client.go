@@ -53,7 +53,7 @@ type Client struct {
 	Revision int
 
 	// crossed: an answer showed a new epoch, so the context's kept ETags are dropped (§8.5 item 1).
-	changed, newEpoch, recovery, crossed bool
+	changed, newEpoch, recovery, crossed, mode bool
 
 	// moves counts the answers that showed another epoch than the one before, a failed answer
 	// included, and the events in an open stream that showed another epoch than the stream, so a change
@@ -402,16 +402,12 @@ func (c *Client) observe(route string, r *http.Response) {
 			c.moves++
 		}
 	}
-	c.recovery = c.recovery || r.Header.Get("Bronzeward-Recovery-Mode") == "true"
+	c.noteMode(r)
 	if d := r.Header.Get("Deprecation"); d != "" && !c.warned[route] {
 		c.warned[route] = true
 		fmt.Fprintf(c.Notices, "%s: %s is deprecated (Deprecation: %s)\n", c.Context.Where(), route, printable(d))
 	}
 }
-
-// RecoveryMode says whether an answer so far carried Bronzeward-Recovery-Mode: true (§9.1), the
-// mode every authenticated answer shows, which a person who may not read GET /recovery is told by.
-func (c *Client) RecoveryMode() bool { return c.recovery }
 
 // banner shows the recovery banner once per command, with the start mode last shown.
 func (c *Client) banner() {
@@ -444,3 +440,19 @@ func (c *Client) Save() error {
 	}
 	return nil
 }
+
+// noteMode applies the Bronzeward-Recovery-Mode header of an answer: the banner's flag stays on once
+// any answer carried it, and mode follows the latest authenticated answer (§9.1), which only an answer
+// that carries Bronzeward-Epoch is.
+func (c *Client) noteMode(r *http.Response) {
+	on := r.Header.Get("Bronzeward-Recovery-Mode") == "true"
+	c.recovery = c.recovery || on
+	if r.Header.Get("Bronzeward-Epoch") != "" {
+		c.mode = on
+	}
+}
+
+// RecoveryMode says whether the latest authenticated answer carried Bronzeward-Recovery-Mode: true,
+// the mode every such answer shows, which a person who may not read GET /recovery is told by. Unlike
+// the banner's flag it follows the mode back to off: a recovery exit keeps the epoch.
+func (c *Client) RecoveryMode() bool { return c.mode }
