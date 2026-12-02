@@ -903,7 +903,7 @@ true` and `formOnly: true` here, since its text carries comments the compilation
 ```text
 $ bronzewardctl fragment set worker-labels --draft drf_8kdq…z6pa --layer role \
     --file worker-labels.yaml --declarations worker-labels.refs.yaml --base frv_1ab…
-Fragment worker-labels saved in draft drf_8kdq…z6pa (revision frv_3jn…k4ma (revision 2); draft revision 4).
+Fragment worker-labels saved in draft drf_8kdq…z6pa as frv_3jn…k4ma (revision 2); draft revision 4.
 $ bronzewardctl profile set workers --draft drf_8kdq…z6pa --fragments worker-labels,worker-sysctls
 Profile workers saved: pins worker-labels frv_3jn…k4ma, worker-sysctls frv_8wq…c3ra (draft revision 5).
 A profile pins revisions: after changing either fragment, set the profile again to use it.
@@ -993,7 +993,7 @@ change to it reaches no cluster by itself: this cluster takes it in its own draf
 
 ```text
 $ bronzewardctl fragment set ntp-servers --library --draft drf_8kdq…z6pa --layer global --file ntp.yaml
-Shared fragment ntp-servers saved in draft drf_8kdq…z6pa (revision frv_6tn…2qba (revision 3)). Publishing this draft
+Shared fragment ntp-servers saved in draft drf_8kdq…z6pa as frv_6tn…2qba (revision 3); draft revision 5. Publishing this draft
 moves cluster cl_9fd… (lab-a) to it. No other cluster changes.
 $ bronzewardctl draft impact drf_8kdq…z6pa
 fragment ntp-servers  shared  gains in lab-a: 4 machines (mch_b3c…aa2q and 3 more; assignment)
@@ -1108,7 +1108,7 @@ Plan pln_f645…cawy  proposed  expires 2026-10-22 10:05 (in 23h59m)
   Machine       mch_b3c…aa2q  10.5.0.5:50000  cluster cl_9fd… (lab-a)  route 10.5.0.5:50000
   Operation     apply-config, mode no-reboot
   Release       rel_h7rt…2bd   (machine Desired: rel_h7rt…2bd)
-  Assignment    asr_5qp…d7fa   baseline revision 4    drift record: none
+  Assignment    asr_5qp…d7fa (revision 3)   baseline revision 4, drift record none
   Deadlines     transport 1m, verification 10m, observation age 5m, attempts 3
   Created by    ops-ben (publisher)   epoch ep_bqek…ekgi
 Evidence

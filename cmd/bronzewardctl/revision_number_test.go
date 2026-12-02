@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
@@ -17,10 +18,16 @@ import (
 // impact tables, a plan's assignment and the answers of a write. An answer with no number shows the
 // identifier alone.
 
-// numberFake serves canned answers by path; a path it does not hold is a 404.
-func numberFake(t *testing.T, answers map[string]any) {
+// numberFake serves canned answers by path; a path it does not hold is a 404. It answers how many
+// times a path with the given prefix was asked.
+func numberFake(t *testing.T, answers map[string]any) (asked func(prefix string) int) {
 	t.Helper()
+	var mu sync.Mutex
+	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, strings.TrimPrefix(r.URL.Path, "/api/v1"))
+		mu.Unlock()
 		w.Header().Set("Bronzeward-Epoch", "ep_1")
 		w.Header().Set("ETag", `"2-x"`)
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
@@ -42,6 +49,17 @@ func numberFake(t *testing.T, answers map[string]any) {
 	}))
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)
+	return func(prefix string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for _, p := range paths {
+			if strings.HasPrefix(p, prefix) {
+				n++
+			}
+		}
+		return n
+	}
 }
 
 // squashed is out with each run of blanks a single space, so a table's column widths do not matter.
@@ -163,6 +181,35 @@ func TestAdoptionsAndImpactPrintTheNumber(t *testing.T) {
 	})
 	wantIn(t, ctl(t, "fragment", "adoptions", "ntp"), frv1+" (revision 1)", frv2+" (revision 2)")
 	wantIn(t, ctl(t, "draft", "impact", "drf_1"), "on "+frv1+" (revision 1)")
+}
+
+// The reads that find a revision's number are for the table only: -o json and -o yaml print the body
+// as served, so they read no revision body (the number is not in the answers they print).
+func TestStructuredOutputReadsNoRevisionBody(t *testing.T) {
+	asked := numberFake(t, map[string]any{
+		"/fragments": map[string]any{"items": []any{map[string]any{"id": "frg_s", "cluster": nil, "scope": "library", "name": "ntp", "layer": "cluster",
+			"revision": frv2, "revisionNumber": 2, "headRevision": 2, "createdAt": "2026-12-01T10:00:00Z"}}},
+		"/fragments/frg_s/adoptions": map[string]any{"items": []any{
+			map[string]any{"cluster": "cl_1", "revision": frv1, "adoptionRevision": 4, "behind": true, "release": nil, "via": nil, "machines": []any{}}}},
+		"/fragment-revisions/" + frv1: fragmentRevisionBody(frv1, 1),
+		"/fragment-revisions/" + frv2: fragmentRevisionBody(frv2, 2),
+		"/drafts/drf_1":               map[string]any{"id": "drf_1", "cluster": "cl_1", "title": "t", "state": "open", "revision": 2, "entries": []any{}},
+		"/drafts/drf_1/impact": map[string]any{"items": []any{map[string]any{"kind": "fragment", "name": "ntp", "scope": "library", "machines": []any{},
+			"otherClusters": []any{map[string]any{"cluster": "cl_2", "revision": frv1, "via": nil, "unchanged": true}}}}},
+	})
+	for _, output := range []string{"json", "yaml"} {
+		ctl(t, "-o", output, "fragment", "adoptions", "ntp")
+		ctl(t, "-o", output, "draft", "impact", "drf_1")
+	}
+	if n := asked("/fragment-revisions/"); n != 0 {
+		t.Errorf("-o json and -o yaml read %d revision bodies for a number they do not print", n)
+	}
+	// The control: the table reads them, so the count above can tell a read from none.
+	ctl(t, "fragment", "adoptions", "ntp")
+	ctl(t, "draft", "impact", "drf_1")
+	if n := asked("/fragment-revisions/"); n == 0 {
+		t.Error("the table read no revision body: the count cannot see a read")
+	}
 }
 
 // plan show names the plan's assignment revision with its number, read from the revision; a revision

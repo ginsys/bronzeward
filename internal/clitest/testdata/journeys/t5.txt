@@ -15,7 +15,7 @@ Not rendered: publish to see each machine's configuration.
 [exit 0]
 
 $ bronzewardctl --context other fragment set worker-sysctls --draft {draft} --layer role --file worker-sysctls.yaml
-Fragment worker-sysctls saved in draft drf_… (revision frv_… (revision 1); draft revision 5).
+Fragment worker-sysctls saved in draft drf_… as frv_… (revision 1); draft revision 5.
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels-2.yaml
@@ -34,5 +34,5 @@ Not rendered: publish to see each machine's configuration.
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels-2.yaml
-Fragment worker-labels saved in draft drf_… (revision frv_… (revision 2); draft revision 6).
+Fragment worker-labels saved in draft drf_… as frv_… (revision 2); draft revision 6.
 [exit 0]

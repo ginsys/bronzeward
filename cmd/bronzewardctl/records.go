@@ -279,6 +279,16 @@ func revisionNumbersOf(c *client.Client, ids ...string) map[string]*int {
 	return out
 }
 
+// revisionNumbers is revisionNumbersOf for the table only: -o json and -o yaml print the answer as served,
+// which holds no number for these revisions, so they read none (the idiom of apply, e.output != "table").
+// The map it answers then is nil, and a lookup in it finds no number.
+func (e *env) revisionNumbers(c *client.Client, ids ...string) map[string]*int {
+	if e.output != "table" {
+		return nil
+	}
+	return revisionNumbersOf(c, ids...)
+}
+
 // revisionOf is numbered for a revision that may be none.
 func revisionOf(rev *string, n *int, none string) string {
 	if rev == nil {

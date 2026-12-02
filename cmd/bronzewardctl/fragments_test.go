@@ -66,7 +66,7 @@ func TestFragmentEditing(t *testing.T) {
 
 	setStdin(t, "machine.nodeLabels.BWSYNTH-mark\r\nmachine.files\n\nnot a mark\n")
 	step("a file, declarations and marks from standard input", append(set, "--file", doc, "--declarations", decl, "--marks"), 0,
-		"Fragment worker-labels saved in draft drf_BWSYNTH (revision frv_BWSYNTH-new; draft revision 4).", "",
+		"Fragment worker-labels saved in draft drf_BWSYNTH as frv_BWSYNTH-new; draft revision 4.", "",
 		`PUT /drafts/drf_BWSYNTH/fragments/worker-labels if-match="3-BWSYNTH" type=application/json body=`+
 			`{"declarations":{"embedded":[{"format":"yaml","path":"machine.files"}]},"document":"machine:\n  nodeLabels:\n    BWSYNTH-doc: x\n",`+
 			`"layer":"role","marks":["machine.nodeLabels.BWSYNTH-mark","machine.files"]}`)
