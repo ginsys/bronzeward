@@ -10,6 +10,7 @@ import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
+import { when } from "./states.tsx";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -255,7 +256,8 @@ describe("the release a publication made", () => {
   test("is named by its title once read", async () => {
     served[`/releases/${REL}`] = release;
     served[`/drafts/${DRF}`] = draft("published");
-    expect(await show()).toBe("release onboard office, published 1 Dec 2026, 11:12");
+    // The time is the host's own zone, as the console shows it: the pod runs in UTC and a developer's machine does not.
+    expect(await show()).toBe(`release onboard office, published ${when(release.publishedAt)}`);
   });
 });
 
