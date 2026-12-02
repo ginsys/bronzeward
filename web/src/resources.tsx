@@ -104,7 +104,7 @@ type Row = readonly [string, ReactNode];
 const Fields = ({ rows, children }: { rows: readonly Row[]; children?: ReactNode }) => <dl>{rows.map(([k, v]) => <Group key={k}><dt>{k}</dt><dd>{v}</dd></Group>)}{children}</dl>;
 // Each object is shown by its title (A8 rule 6).
 const Ids = ({ ids }: { ids: readonly string[] | null }) =>
-  ids === null || ids.length === 0 ? "none" : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}<Named id={id} /></Group>);
+  ids === null || ids.length === 0 ? "none" : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}{/^(frv|prv|asr)_/.test(id) ? <RevisionNumber id={id} /> : <Named id={id} />}</Group>);
 export const by = (c: { principal: string; role: string } | null) => (c === null ? "none" : <><Who id={c.principal} /> ({safeWord(c.role)})</>);
 // Who started an operation (client contracts A10): the principal that made the request, or for an apply or an
 // adoption, which the controller creates itself, the controller, the plan it committed and who created that plan.

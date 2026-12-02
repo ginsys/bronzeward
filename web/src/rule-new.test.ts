@@ -201,8 +201,8 @@ describe("the content offered", () => {
     await chooseMachines();
     const rows = contentRows();
     expect(rows.map((r) => r.slice(1, 4))).toEqual([
-      ["profile", "worker-base", "shared"], ["fragment", "ntp (pinned by worker-base)", "shared"],
-      ["fragment", "sysctls", "cluster's own"], ["fragment", "labels", "cluster's own"],
+      ["profile", "worker-base revision 1", "shared"], ["fragment", "ntp revision 1 (pinned by worker-base)", "shared"],
+      ["fragment", "sysctls revision 1", "cluster's own"], ["fragment", "labels revision 1", "cluster's own"],
     ]);
     expect(rows[0]![4]).toMatch(/28 Nov 2026.* by Ben Okafor/);
     expect(rows.map((r) => r[5])).toEqual(["worker-1, worker-2", "worker-1, worker-2", "worker-2", "worker-2"]);

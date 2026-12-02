@@ -63,7 +63,7 @@ function ContentRow({ row, r, pin, machines, ticked, toggle, disabled }: {
   row: Listing; r: Revision | null | undefined; pin: Revision | null | undefined; machines: string; ticked: boolean; toggle: () => void; disabled: boolean;
 }) {
   const kind = row.id.startsWith("prv_") ? "profile" : "fragment";
-  const name = r == null ? short(row.id) : safeText(r.name) ?? `${short(row.id)} ${NAME_NOT_SHOWN}`;
+  const name = r == null ? revisionWords(undefined) : `${safeText(r.name) ?? `${short(row.id)} ${NAME_NOT_SHOWN}`} ${revisionWords(r.number)}`;
   return (
     <tr>
       <td><input type="checkbox" name="content" value={row.id} checked={ticked} onChange={toggle} disabled={disabled} aria-label={`Tick ${revisionText(row.id, r)}`} /></td>

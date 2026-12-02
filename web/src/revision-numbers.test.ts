@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import type { ReadResult } from "./request.ts";
+import { ACTS } from "./resources.tsx";
 import { Conflict } from "./states.tsx";
 import { RevisionNumber } from "./titles.tsx";
 import { revisionWords } from "./words.ts";
@@ -76,9 +77,18 @@ describe("RevisionNumber reads the number of a revision the page holds only an i
     expect(box.textContent).not.toContain(FRV.slice(0, 12));
   });
 
-  test("an identifier that is no revision's reads nothing and says `a revision`", async () => {
-    expect(await show("rel_k2pq3rstuvwxyz234567abcdef")).toBe("a revision");
+  test.each(["rel_k2pq3rstuvwxyz234567abcdef", "xyz_k2pq3rstuvwxyz234567abcdef", "nounderscore"])("an identifier that is no revision's (%s) reads nothing and says `a revision`", async (id) => {
+    expect(await show(id)).toBe("a revision");
     expect(asked).toEqual([]);
+  });
+
+  test("an act's subjects that are revisions read as their numbers, the other subjects as they were", async () => {
+    answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, number: 4 });
+    answers[`/assignment-revisions/${ASR}`] = ok({ id: ASR, number: 2 });
+    const subjects = ACTS.find(([name]) => name === "Subjects")![1];
+    await act(async () => root.render(h(ReadsProvider, { value: reads() }, subjects({ subjects: [FRV, ASR] } as never))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect(box.textContent).toBe("revision 4, revision 2");
   });
 });
 

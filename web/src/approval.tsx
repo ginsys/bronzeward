@@ -43,7 +43,9 @@ export const recordedReasons = (a: Approval) => `Recorded self-approval reasons:
 export type Source = { kind: string; revision: string; load: Load<{ author: string; createdAt?: string; name?: string; number?: number }> };
 // A revision is named by its number: "fragment network-base revision 2, saved 21 Nov, 14:02". Before it is read, its kind only.
 const revisionName = (s: Source) => {
-  const what = s.load.kind === "ok" && s.load.data.name !== undefined ? `${safeWord(s.kind)} ${safeText(s.load.data.name) ?? ""} ${revisionWords(s.load.data.number)}`.replace(/ +/g, " ").trim() : `${safeWord(s.kind)} revision`;
+  // An assignment revision has a number and no name: its number is worded on its own.
+  const numbered = s.load.kind === "ok" ? revisionWords(s.load.data.number).replace(/^a /, "") : "revision";
+  const what = `${safeWord(s.kind)} ${s.load.kind === "ok" && s.load.data.name !== undefined ? safeText(s.load.data.name) ?? "" : ""} ${numbered}`.replace(/ +/g, " ").trim();
   return s.load.kind === "ok" && s.load.data.createdAt !== undefined ? savedTitle(what, s.load.data.createdAt) : what;
 };
 
