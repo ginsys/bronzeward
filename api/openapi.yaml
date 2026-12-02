@@ -1347,7 +1347,7 @@ paths:
       operationId: postGrants
       tags: [grants]
       description: An admin grants a role to a person (persistence and API §10.6, API revision 27). A grant of clusters is
-        accepted since API revision 30; a cluster that does not exist, a repeated one and more than 256 are 422.
+        accepted since API revision 31; a cluster that does not exist, a repeated one and more than 256 are 422.
       x-bronzeward-roles: [admin]
       x-bronzeward-human-only: true
       parameters:
@@ -4096,7 +4096,7 @@ components:
         clusters:
           type: [array, 'null']
           items: {type: string}
-          description: 1 to 256 distinct clusters, each existing (API revision 30); the role is held on these clusters only.
+          description: 1 to 256 distinct clusters, each existing (API revision 31); the role is held on these clusters only.
         reason: {type: string, description: 1 to 1024 bytes of UTF-8 and not blank.}
       additionalProperties: false
     GrantRevocationBody:
@@ -4236,7 +4236,7 @@ components:
         clusterRoles:
           type: array
           description: Each cluster, in identifier order, on which the credential holds a role that roles lacks, with the effective
-            roles there (persistence and API §10.6, API revision 30); empty for none and for a service. A cluster whose roles
+            roles there (persistence and API §10.6, API revision 31); empty for none and for a service. A cluster whose roles
             add nothing to roles is not listed.
           items: {$ref: '#/components/schemas/IdentityClusterRoles'}
         expiresAt: {type: string, format: date-time}
