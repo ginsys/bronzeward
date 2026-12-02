@@ -36,6 +36,22 @@ hand, and the machine page's identifier line stays until row 5.
 
 ![The machine page with its configuration as sections, 1280 px, synthetic data](config-machine-1280.png)
 
+## Row 2, part A: the one-draft page
+
+The real draft page component and stylesheet in headless Chrome at 1280 and 1600 px, on made-up answers for the same
+ten-machine cluster "orchard": three imports for the adopt picture, nine machines applied and one plan waiting for the
+published one. **They are not the running console and show no live behaviour**; the page's own header and navigation
+are left out. The Entries table still reads "What changes" as before: the entry differences are a later part (A2).
+
+| State | 1280 px | 1600 px |
+| --- | --- | --- |
+| Open, nothing to adopt: Publish is the one filled button | [open](draft-open-1280.png) | [open](draft-open-1600.png) |
+| Open, holding imports: Adopt is the one filled button | [imports](draft-imports-1280.png) | |
+| Published: one plan waits, the release, what it did | [published](draft-published-1280.png) | [published](draft-published-1600.png) |
+| Discarded | [discarded](draft-discarded-1280.png) | |
+
+![A published draft: one plan waits, 1280 px, synthetic data](draft-published-1280.png)
+
 ## The running console
 
 The two-node fixture, onboarded with imports, in headless Chrome at 1280 px. The console in this one picture was built
