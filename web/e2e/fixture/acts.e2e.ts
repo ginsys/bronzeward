@@ -245,19 +245,19 @@ describe(`fixture act ${act}`, () => {
       await press(form, "Create plan");
       await browser.waitUntil(async () => /\/plans\/pln_[a-z2-7]+$/.test(await browser.getUrl()), { timeout: 60_000, timeoutMsg: "the plan page did not open within 60 s" });
       const plan = (await browser.getUrl()).split("/").at(-1)!;
-      await expect($("main h2")).toHaveText(expect.stringMatching(/\(proposed\)$/), { wait: 30_000 });
-      say(`plan ${plan}: ${await $("main h2").getText()}`);
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"), { wait: 30_000 });
+      say(`plan ${plan}: ${await $("main h2").getText()}, ${await $('[data-testid="plan-state-badge"]').getText()}`);
     });
   } else if (act === "approve") {
     it("approves the plan on its page", async function () {
       this.timeout(120_000);
       await go(`/plans/${need("BW_FIXTURE_PLAN")}`);
-      await expect($("main h2")).toHaveText(expect.stringMatching(/\(proposed\)$/), { wait: 30_000 });
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"), { wait: 30_000 });
       const unseen = $('[data-testid="unseen-overwrite"]');
       say(`unseen overwrite: ${(await unseen.isExisting()) ? await unseen.getText() : "none"}`);
       await (await control($("main"), "button=Approve", "the Approve button")).click();
-      await expect($("main h2")).toHaveText(expect.stringMatching(/\(approved\)$/), { wait: 60_000 });
-      say(`approved: ${await $("main h2").getText()}`);
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Approved"), { wait: 60_000 });
+      say(`approved: ${await $("main h2").getText()}, ${await $('[data-testid="plan-state-badge"]').getText()}`);
     });
   } else {
     throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, exit, freeze, unfreeze, unfreeze-off, plan, approve, not ${act}`);
