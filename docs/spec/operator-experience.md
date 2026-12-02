@@ -2064,7 +2064,7 @@ The page is titled "Settings your machines share". It says, in this order:
    machines" or "Control plane machines" or "Workers"); how many settings it moves; the settings
    themselves, as parsed fields and, on **Show raw text**, as text, with the rules of
    [client contracts §11.4](client-contracts.md#114-web-review-and-document-input) item 1; and the
-   machines it covers, each with "Projected: the same configuration as it runs now."
+   machines it covers, each with "Projected: the same configuration as the release applied to it."
 3. Beside every verdict, always: "Projected means Bronzeward compared the texts as the proposal would
    leave them with those of the applied release. It does not show what a machine receives or runs. After
    publishing, ask the check on each machine."
@@ -2076,19 +2076,23 @@ The page is titled "Settings your machines share". It says, in this order:
 
 | Left out because | Said to the person |
 | --- | --- |
-| `not-same` | "This machine would get different settings: <paths, as the check shows them>." |
-| `unsupported-reference`, `key-differs` | "A secret of this machine sits where a shared setting would be written, so the two cannot be compared." |
+| `not-same` | "This machine would get different settings: <paths, as the check shows them>." The paths are source text and are shown on the page and by `show` only, under the rules of the settings themselves, never in `list` |
+| `unsupported-reference`, `key-differs` | "This machine's configuration holds a secret where a comparison of texts cannot decide, so it is left out." |
 | `renderer` | "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet." |
 | `not-composed` | "Bronzeward could not compose this machine's configuration, or not in time." |
 | `not-readable` | "You may not read this machine's imported configuration." |
 | `release-waits` | "A release is waiting to be applied to this machine. Apply it first." |
+| `inputs-moved` | "Something this machine's configuration is built from changed since it was applied: its name, its assignment or a fragment. Apply that first." |
+| `assignment-full` | "This machine already selects the most fragments and profiles an assignment may hold." |
 | `no-applied` | "This machine has no applied configuration yet." |
 | `recovery-mode-active` | "This machine's recovery is not accounted for yet." |
 
-A group that offers nothing says why: "Only one machine" for `one-machine`, "No setting is shared" for
-`nothing-common`, "Too large for one fragment" for `too-large`. With no proposal at all the page says "No
-setting repeats on enough machines." and offers nothing. No identifier is shown to a person: a proposal
-is its name, a machine its name or hostname.
+A group that offers nothing says why, with its left out machines listed as above: "Only one machine" for
+`one-machine`, "No setting is shared" for `nothing-common`, "Too large for one fragment" for `too-large`,
+"Fewer than two machines could be compared as the same" for `none-covered`. With no proposal at all the
+page lists those reasons by group and says "Nothing can be proposed now."; only when every group is
+`nothing-common` or `one-machine` it says "No setting repeats on enough machines." No identifier is shown
+to a person: a proposal is its name, a machine its name or hostname.
 
 #### Accepting
 
@@ -2104,8 +2108,8 @@ typed back:
 > fragments. Bronzeward projected that each of the 4 machines gets the same configuration; that compares
 > texts only.
 
-Where the cluster has an open draft that holds nothing for these machines or names, the console and the
-command offer it as the place; otherwise they make a new draft of the cluster in the same step and say so.
+Where the cluster has an open draft that holds no entry at all, the console and the command offer it as
+the place; otherwise they make a new draft of the cluster in the same step and say so.
 After the answer the page says "Accepted. Publish the draft to continue." and links the draft, where the
 next step is the one every draft shows ([console pages §5.9](../design/console-pages.md)). Asking the
 check for each covered machine after publishing is the check's own client, which is not specified here
@@ -2117,10 +2121,13 @@ check for each covered machine after publishing is the check's own client, which
 bronzewardctl proposal list --cluster <cluster>
 bronzewardctl proposal show <name> --cluster <cluster>
 bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> [--draft <draft>]
+bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> --draft <draft> --fingerprint <value> --idempotency-key <key>   # a repeat, below
 ```
 
-`list` prints the answer without any `document`, `-o json` and `yaml` included, so a pipe holds no
-text. `show` prints a proposal's text, its settings and its covered and left out machines through the
+`list` prints no `document` and no difference path, `-o json` and `yaml` included: the answer is printed
+without those two members, and a left out machine shows its reason and, for `not-same`, "see `proposal
+show`". A pipe therefore holds no text of any base (a difference's path can hold an unmarked value,
+compilation §6.2). `show` prints a proposal's text, its settings and its covered and left out machines through the
 in-process pager of `import review`
 ([client contracts §11.3](client-contracts.md#113-cli-review)), only when standard output is a terminal,
 with no `-o` form. `accept` reads the proposals again, shows each ticked one as `show` does, prints the
@@ -2144,15 +2151,20 @@ Accepted into draft "Share settings of lab-a". Publish it with: bronzewardctl pu
 
 The summary and the question go to standard error. The write carries an idempotency key and the expected
 epoch ([client contracts §8](client-contracts.md#8-request-handling)). When its outcome is unknown, the
-block names `draft show <draft>` as the read, and its repeat gives the cluster, the names and the
-fingerprint as sent and reads nothing again.
+block names `draft show <draft>` as the read and prints the repeat as a command: the second form above,
+with the cluster, the draft, the names, the fingerprint and the idempotency key exactly as sent. That
+form reads no proposal, shows no text and asks nothing, because the person confirmed once; it sends the
+same request with the same key (client contracts §8.4), and `--fingerprint` is accepted only with
+`--draft` and `--idempotency-key`. The CLI keeps nothing between runs: what the repeat needs is in the
+block.
 
 #### When the answer changed, and refusals
 
 | Answer | Said to the person |
 | --- | --- |
 | `409 stale-input` | "These machines changed since you read the proposals, so nothing was written. The proposals are read again below." The page ticks nothing and shows the new ones; the command exits 1 |
-| `409 conflict`, `draft-not-clean` | "That draft already holds changes for these machines or names. Use a new draft, or discard it." |
+| `409 conflict`, `draft-not-clean` | "That draft already holds changes. Use an empty draft, or discard it." |
+| `422 validation-failed`, `proposal` | "Not written: a proposal can be accepted once." |
 | `409 conflict`, `name-taken` | "A fragment with that name exists in lab-a. Choose another name." |
 | `422 validation-failed`, `name` | "Not written: the name is not valid or is used twice." |
 | `403 forbidden` | needs `warden`, or a person (`humanOnly`) |
