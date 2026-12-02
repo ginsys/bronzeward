@@ -96,7 +96,7 @@ func (e *env) fragmentSet(args []string) error {
 		var x apitypes.SourceUpdate
 		err := json.Unmarshal(r.Body, &x)
 		saved := sf("%s %s saved in draft %s (revision %s; draft revision %s).", map[bool]string{true: "Shared fragment", false: "Fragment"}[library], pos[0], x.Draft,
-			or(x.Entry.Revision, "none"), client.DraftRevision(r.Header.Get("ETag")))
+			revisionOf(x.Entry.Revision, x.Entry.Number, "none"), client.DraftRevision(r.Header.Get("ETag")))
 		if library {
 			saved += sf(" Publishing this draft moves cluster %s to it. No other cluster changes.", clusterWords(c, draftCluster(c, x.Draft)))
 		}

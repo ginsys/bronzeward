@@ -35,6 +35,7 @@ type releaseSourceBody struct {
 	Scope            string  `json:"scope"`
 	Head             string  `json:"head"`
 	Revision         *string `json:"revision"`
+	Number           *int    `json:"number"` // Revision's number (§3.1), null with it
 	HeadRevision     *int    `json:"headRevision"`
 	Previous         *string `json:"previous"`
 	AdoptionRevision *int    `json:"adoptionRevision"`
@@ -269,13 +270,17 @@ func withReleaseParts(ctx context.Context, tx *sql.Tx, rs []*releaseBody) error 
 		ids = append(ids, r.ID)
 	}
 	err := eachRow(ctx, tx, `SELECT release, kind, COALESCE(fragment, profile, assignment) AS head,
-			COALESCE(fragment_revision, profile_revision, assignment_revision), head_revision, scope,
+			COALESCE(fragment_revision, profile_revision, assignment_revision),
+			COALESCE((SELECT number FROM fragment_revision r WHERE r.id = release_source.fragment_revision),
+				(SELECT number FROM profile_revision r WHERE r.id = release_source.profile_revision),
+				(SELECT number FROM assignment_revision r WHERE r.id = release_source.assignment_revision)),
+			head_revision, scope,
 			COALESCE(previous_fragment_revision, previous_profile_revision), adoption_revision
 		FROM release_source WHERE release = ANY (string_to_array($1, ',')) ORDER BY release, head, 4`,
 		strings.Join(ids, ","), func(row *sql.Rows) error {
 			var rel string
 			var s releaseSourceBody
-			if err := row.Scan(&rel, &s.Kind, &s.Head, &s.Revision, &s.HeadRevision, &s.Scope, &s.Previous,
+			if err := row.Scan(&rel, &s.Kind, &s.Head, &s.Revision, &s.Number, &s.HeadRevision, &s.Scope, &s.Previous,
 				&s.AdoptionRevision); err != nil {
 				return err
 			}

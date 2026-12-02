@@ -12,8 +12,8 @@ type Adoption = components["schemas"]["AdoptionEntry"];
 
 // A draft holds a cluster entry and a shared (library) entry of one name in two slots. The console
 // writes the cluster's slot alone, so the shared entry never stands for it.
-const shared: Source = { kind: "fragment", name: "ntp", scope: "library", head: "frg_2", base: 2, adoptionBase: null, revision: "frv_shared" };
-const own: Source = { kind: "fragment", name: "ntp", head: "frg_1", base: 1, revision: "frv_own" };
+const shared: Source = { kind: "fragment", name: "ntp", scope: "library", head: "frg_2", base: 2, adoptionBase: null, revision: "frv_shared", number: 2 };
+const own: Source = { kind: "fragment", name: "ntp", head: "frg_1", base: 1, revision: "frv_own", number: 1 };
 const draft = (...entries: Source[]) => ({ cluster: "cl_1", entries });
 // EntryName reads a machine's name through the page's reads; these answer nothing.
 const reads: Reads = { client: { read: () => new Promise(() => {}) }, settle: () => true, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null };
@@ -54,7 +54,7 @@ describe("shared draft entries", () => {
   });
 
   test("the pickers offer none of it, and a shared entry hides no cluster head", () => {
-    const head = { id: "frg_1", cluster: "cl_1", scope: "cluster", name: "ntp", layer: "cluster", revision: "frv_head", headRevision: 1, createdAt: "2026-11-02T00:00:00Z" };
+    const head = { id: "frg_1", cluster: "cl_1", scope: "cluster", name: "ntp", layer: "cluster", revision: "frv_head", revisionNumber: 1, headRevision: 1, createdAt: "2026-11-02T00:00:00Z" };
     const library = { ...head, id: "frg_2", cluster: null, scope: "library", name: "dns" };
     expect(choices(draft(shared), [head, library]).map((c) => c.revision)).toEqual(["frv_head"]);
     expect(fragmentOffers(draft(shared), [head, library], { frv_shared: "cluster" }).cluster).toEqual(["ntp"]);

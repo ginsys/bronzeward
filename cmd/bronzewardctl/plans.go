@@ -372,6 +372,12 @@ func (e *env) planView(c *client.Client, p *apitypes.PlanBody) []string {
 	if mErr == nil {
 		endpoint, desired = pr(m.TalosEndpoint), pr(or(e.refp("release", m.Desired), "none"))
 	}
+	// The assignment revision with its number, where the read answers; its identifier alone where it does not.
+	assignment := p.AssignmentRevision
+	var ar apitypes.AssignmentRevisionBody
+	if getJSON(c, "/assignment-revisions/"+url.PathEscape(p.AssignmentRevision), &ar) == nil {
+		assignment = numbered(assignment, &ar.Number)
+	}
 	what := sf(", mode %s", or(p.Mode, "none"))
 	if p.Operation == "adopt" {
 		what = ": records Applied from the node's own bytes and sends nothing to the machine"
@@ -383,7 +389,7 @@ func (e *env) planView(c *client.Client, p *apitypes.PlanBody) []string {
 		sf("  Machine\t%s  ", p.Machine) + endpoint + "\tcluster " + cluster + sf(", route %s", p.Route),
 		sf("  Operation\t%s", p.Operation) + what,
 		sf("  Release\t%s\tmachine Desired: %s at plan creation, ", e.ref("release", p.Release), or(e.refp("release", p.DesiredRelease), "none")) + desired + " now",
-		sf("  Assignment\t%s\tbaseline revision %s, drift record %s", p.AssignmentRevision, orInt(p.BaselineRevision, "none"), orInt(p.DriftRecord, "none")),
+		sf("  Assignment\t%s\tbaseline revision %s, drift record %s", assignment, orInt(p.BaselineRevision, "none"), orInt(p.DriftRecord, "none")),
 		sf("  Limits\ttransport %s, verification %s, observation age %ds, check validity %ds, attempts %s, rollout %d",
 			secs(p.TransportDeadlineSeconds), secs(p.VerificationDeadlineSeconds), p.MaxObservationAgeSeconds, p.CheckValiditySeconds,
 			orInt(p.MaxAttempts, "-"), p.RolloutLimit),

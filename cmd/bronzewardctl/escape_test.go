@@ -220,9 +220,9 @@ func (f *filler) routes() []route {
 	add := func(re, body, last string) { rs = append(rs, route{regexp.MustCompile("^" + re + "$"), body, last}) }
 	one := func(re string, v any) { b := f.answer(v); add(re, b, b) }
 	list := func(re string, v any) { b, last := f.page(v); add(re, b, last) }
-	// The sweep's server serves API revision 30, the CLI's minimum (client contracts §7 item 3);
+	// The sweep's server serves API revision 33, the CLI's minimum (client contracts §7 item 3);
 	// the filler would write 2 for every integer.
-	server := strings.Replace(f.answer(apitypes.ServerBody{}), `"apiRevision":2`, `"apiRevision":30`, 1)
+	server := strings.Replace(f.answer(apitypes.ServerBody{}), `"apiRevision":2`, `"apiRevision":33`, 1)
 	add(`GET /server`, server, server)
 	one(`GET /recovery`, apitypes.RecoveryBody{})
 	one(`GET /identity`, apitypes.IdentityBody{})
@@ -458,7 +458,7 @@ func TestRemoteTextInOwnErrors(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/server":
-			fmt.Fprint(w, `{"version":"v","apiRevision":30,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
 		case "/api/v1/fragments":
 			fmt.Fprint(w, `{"items":[]}`)
 		default:

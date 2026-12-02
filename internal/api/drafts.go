@@ -143,6 +143,8 @@ type sourceEntry struct {
 	Head     *string `json:"head"`
 	Base     *int    `json:"base"`
 	Revision *string `json:"revision"`
+	// Number is the proposed revision's number (§3.1), null for a removal.
+	Number   *int    `json:"number"`
 	Document *string `json:"document,omitempty"` // a fragment update's sanitized document
 	Scope    string  `json:"scope,omitempty"`
 	// AdoptionBase is a number or null on a shared edit, and absent on every other entry.
@@ -155,6 +157,14 @@ func adoptionBase(counter sql.NullInt64) json.RawMessage {
 		return json.RawMessage("null")
 	}
 	return json.RawMessage(strconv.FormatInt(counter.Int64, 10))
+}
+
+// revisionNumber is the number of the revision rev of a fragment, profile or assignment (§3.1), which
+// the entry that proposes it answers.
+func revisionNumber(ctx context.Context, tx *sql.Tx, kind, rev string) (*int, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT number FROM `+kind+`_revision WHERE id = $1`, rev).Scan(&n)
+	return &n, err
 }
 
 // sourceUpdate is a draft update's answer (§9.3); a fragment update names its ingestion.
@@ -496,6 +506,10 @@ func setEntry(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, rev s
 	e := sourceEntry{Kind: k.kind, Name: k.name, Machine: k.machine, Head: h.id}
 	if rev != "" {
 		e.Revision = &rev
+		var err error
+		if e.Number, err = revisionNumber(ctx, tx, k.kind, rev); err != nil {
+			return e, err
+		}
 	}
 	headRev := h.counter
 	if k.shared {

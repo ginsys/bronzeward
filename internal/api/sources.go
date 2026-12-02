@@ -19,36 +19,42 @@ import (
 
 // fragmentBody is a fragment head; Revision is null once removed (§3.1).
 type fragmentBody struct {
-	ID           string    `json:"id"`
-	Cluster      *string   `json:"cluster"`
-	Scope        string    `json:"scope"`
-	Name         string    `json:"name"`
-	Layer        string    `json:"layer"`
-	Revision     *string   `json:"revision"`
-	HeadRevision int       `json:"headRevision"`
-	CreatedAt    time.Time `json:"createdAt"`
-	token        string
+	ID       string  `json:"id"`
+	Cluster  *string `json:"cluster"`
+	Scope    string  `json:"scope"`
+	Name     string  `json:"name"`
+	Layer    string  `json:"layer"`
+	Revision *string `json:"revision"`
+	// RevisionNumber is Revision's number (§3.1), null with it.
+	RevisionNumber *int      `json:"revisionNumber"`
+	HeadRevision   int       `json:"headRevision"`
+	CreatedAt      time.Time `json:"createdAt"`
+	token          string
 }
 
 type profileBody struct {
-	ID           string    `json:"id"`
-	Cluster      *string   `json:"cluster"`
-	Scope        string    `json:"scope"`
-	Name         string    `json:"name"`
-	Revision     *string   `json:"revision"`
-	HeadRevision int       `json:"headRevision"`
-	CreatedAt    time.Time `json:"createdAt"`
-	token        string
+	ID       string  `json:"id"`
+	Cluster  *string `json:"cluster"`
+	Scope    string  `json:"scope"`
+	Name     string  `json:"name"`
+	Revision *string `json:"revision"`
+	// RevisionNumber is Revision's number (§3.1), null with it.
+	RevisionNumber *int      `json:"revisionNumber"`
+	HeadRevision   int       `json:"headRevision"`
+	CreatedAt      time.Time `json:"createdAt"`
+	token          string
 }
 
 type assignmentBody struct {
-	ID           string    `json:"id"`
-	Cluster      string    `json:"cluster"`
-	Machine      string    `json:"machine"`
-	Revision     *string   `json:"revision"`
-	HeadRevision int       `json:"headRevision"`
-	CreatedAt    time.Time `json:"createdAt"`
-	token        string
+	ID       string  `json:"id"`
+	Cluster  string  `json:"cluster"`
+	Machine  string  `json:"machine"`
+	Revision *string `json:"revision"`
+	// RevisionNumber is Revision's number (§3.1), null with it.
+	RevisionNumber *int      `json:"revisionNumber"`
+	HeadRevision   int       `json:"headRevision"`
+	CreatedAt      time.Time `json:"createdAt"`
+	token          string
 }
 
 type fragmentRevisionBody struct {
@@ -95,9 +101,12 @@ type assignmentRevisionBody struct {
 type scanner interface{ Scan(...any) error }
 
 const (
-	selectFragment = `SELECT id, cluster, scope, name, layer, head_revision_id, head_revision, created_at, etag_token FROM fragment`
-	selectProfile  = `SELECT id, cluster, scope, name, head_revision_id, head_revision, created_at, etag_token FROM profile`
-	selectAssign   = `SELECT id, cluster, machine, head_revision_id, head_revision, created_at, etag_token FROM assignment`
+	selectFragment = `SELECT id, cluster, scope, name, layer, head_revision_id,
+		(SELECT r.number FROM fragment_revision r WHERE r.id = fragment.head_revision_id), head_revision, created_at, etag_token FROM fragment`
+	selectProfile = `SELECT id, cluster, scope, name, head_revision_id,
+		(SELECT r.number FROM profile_revision r WHERE r.id = profile.head_revision_id), head_revision, created_at, etag_token FROM profile`
+	selectAssign = `SELECT id, cluster, machine, head_revision_id,
+		(SELECT r.number FROM assignment_revision r WHERE r.id = assignment.head_revision_id), head_revision, created_at, etag_token FROM assignment`
 
 	selectFragmentRevision   = `SELECT r.id, r.number, r.cluster, r.name, r.layer, r.document, r.embedded, r.author, r.created_at FROM fragment_revision r`
 	selectProfileRevision    = `SELECT r.id, r.number, r.cluster, r.name, r.author, r.created_at FROM profile_revision r`
@@ -106,21 +115,21 @@ const (
 
 func scanFragment(r scanner) (*fragmentBody, error) {
 	b := &fragmentBody{}
-	err := r.Scan(&b.ID, &b.Cluster, &b.Scope, &b.Name, &b.Layer, &b.Revision, &b.HeadRevision, &b.CreatedAt, &b.token)
+	err := r.Scan(&b.ID, &b.Cluster, &b.Scope, &b.Name, &b.Layer, &b.Revision, &b.RevisionNumber, &b.HeadRevision, &b.CreatedAt, &b.token)
 	b.CreatedAt = b.CreatedAt.UTC()
 	return b, err
 }
 
 func scanProfile(r scanner) (*profileBody, error) {
 	b := &profileBody{}
-	err := r.Scan(&b.ID, &b.Cluster, &b.Scope, &b.Name, &b.Revision, &b.HeadRevision, &b.CreatedAt, &b.token)
+	err := r.Scan(&b.ID, &b.Cluster, &b.Scope, &b.Name, &b.Revision, &b.RevisionNumber, &b.HeadRevision, &b.CreatedAt, &b.token)
 	b.CreatedAt = b.CreatedAt.UTC()
 	return b, err
 }
 
 func scanAssignment(r scanner) (*assignmentBody, error) {
 	b := &assignmentBody{}
-	err := r.Scan(&b.ID, &b.Cluster, &b.Machine, &b.Revision, &b.HeadRevision, &b.CreatedAt, &b.token)
+	err := r.Scan(&b.ID, &b.Cluster, &b.Machine, &b.Revision, &b.RevisionNumber, &b.HeadRevision, &b.CreatedAt, &b.token)
 	b.CreatedAt = b.CreatedAt.UTC()
 	return b, err
 }
@@ -241,9 +250,10 @@ func headItem[T any](p id.Prefix, query string, scan func(scanner) (T, error), t
 	})
 }
 
-// revisionsOf answers the revisions of the head the route's {id} names, published or not, in
-// identifier order; a head the database does not hold is 404. query takes the last identifier
-// listed ($1), the row limit ($2) and the head ($3).
+// revisionsOf answers the revisions of the head the route's {id} names, published or not, in the
+// order of their numbers, oldest first (§3.1); a head the database does not hold is 404. query
+// takes the last identifier listed ($1, a cursor that stays an identifier; its number is the
+// place to continue from), the row limit ($2) and the head ($3).
 func revisionsOf[T any](head, p id.Prefix, table, query string, scan func(scanner) (T, error), fill func(context.Context, *sql.Tx, []T) error) readFunc {
 	return func(a *API, w http.ResponseWriter, q *request) {
 		v := q.r.PathValue("id")
@@ -319,7 +329,8 @@ var sourceReads = map[string]readFunc{
 	"/fragments/{id}": headItem(id.Fragment, selectFragment, scanFragment,
 		func(b *fragmentBody) string { return etag(b.HeadRevision, b.token) }),
 	"/fragments/{id}/revisions": revisionsOf(id.Fragment, id.FragmentRevision, "fragment", selectFragmentRevision+
-		` JOIN fragment h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3 AND r.id > $1 ORDER BY r.id LIMIT $2`,
+		` JOIN fragment h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3
+		AND r.number > COALESCE((SELECT number FROM fragment_revision WHERE id = $1), 0) ORDER BY r.number LIMIT $2`,
 		scanFragmentRevision, withReferences),
 	"/fragment-revisions/{id}": revisionItem(id.FragmentRevision, selectFragmentRevision, scanFragmentRevision, withReferences),
 
@@ -327,7 +338,8 @@ var sourceReads = map[string]readFunc{
 	"/profiles/{id}": headItem(id.Profile, selectProfile, scanProfile,
 		func(b *profileBody) string { return etag(b.HeadRevision, b.token) }),
 	"/profiles/{id}/revisions": revisionsOf(id.Profile, id.ProfileRevision, "profile", selectProfileRevision+
-		` JOIN profile h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3 AND r.id > $1 ORDER BY r.id LIMIT $2`,
+		` JOIN profile h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3
+		AND r.number > COALESCE((SELECT number FROM profile_revision WHERE id = $1), 0) ORDER BY r.number LIMIT $2`,
 		scanProfileRevision, withPins),
 	"/profile-revisions/{id}": revisionItem(id.ProfileRevision, selectProfileRevision, scanProfileRevision, withPins),
 
@@ -335,7 +347,8 @@ var sourceReads = map[string]readFunc{
 	"/assignments/{id}": headItem(id.Assignment, selectAssign, scanAssignment,
 		func(b *assignmentBody) string { return etag(b.HeadRevision, b.token) }),
 	"/assignments/{id}/revisions": revisionsOf(id.Assignment, id.AssignmentRevision, "assignment", selectAssignmentRevision+
-		` JOIN assignment h ON h.machine = r.machine WHERE h.id = $3 AND r.id > $1 ORDER BY r.id LIMIT $2`,
+		` JOIN assignment h ON h.machine = r.machine WHERE h.id = $3
+		AND r.number > COALESCE((SELECT number FROM assignment_revision WHERE id = $1), 0) ORDER BY r.number LIMIT $2`,
 		scanAssignmentRevision, withSelections),
 	"/assignment-revisions/{id}": revisionItem(id.AssignmentRevision, selectAssignmentRevision, scanAssignmentRevision, withSelections),
 }

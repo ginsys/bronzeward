@@ -22,8 +22,10 @@ import (
 // draft write, which --base sends and an earlier server refuses as an unknown member (§3.1),
 // revision 29 the discovery's uncertain member address, which cluster discover and cluster onboard
 // read: against an older server they would record a shared address as a machine's own without knowing it,
-// and revision 30 the adoptedRevision of an adoption write, which --following sends (§3.1.1).
-const MinRevision = 30
+// revision 30 the adoptedRevision of an adoption write, which --following sends (§3.1.1), and
+// revision 33 the number of a revision on the heads, release sources and draft entries that name
+// one, which show, history and the release and draft reads print beside the identifier (§3.1).
+const MinRevision = 33
 
 const problemPrefix = "urn:bronzeward:problem:"
 

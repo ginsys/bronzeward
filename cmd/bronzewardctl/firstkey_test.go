@@ -54,7 +54,7 @@ func (f *firstKeyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	switch {
 	case path == "/server":
-		fmt.Fprint(w, `{"version":"FK","apiRevision":30,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"FK","apiRevision":33,"startMode":"normal"}`)
 	case path == "/identity":
 		fmt.Fprint(w, `{"kind":"human","principal":"h_FK","roles":["viewer","author","publisher","warden"]}`)
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/first-keys"):

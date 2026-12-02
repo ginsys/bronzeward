@@ -16,8 +16,8 @@ import { Writes } from "./write.ts";
 
 type Source = components["schemas"]["SourceEntry"];
 type Fragment = components["schemas"]["FragmentBody"];
-const src = (e: Partial<Source>): Source => ({ kind: "fragment", name: "f", head: "frg_1", base: 1, revision: "frv_2", document: "a: 1\n", ...e });
-const frag = (e: Partial<Fragment>): Fragment => ({ id: "frg_1", cluster: "cl_1", scope: "s", name: "f", layer: "role", revision: "frv_1", headRevision: 1, createdAt: "2026-11-02T00:00:00Z", ...e });
+const src = (e: Partial<Source>): Source => ({ kind: "fragment", name: "f", head: "frg_1", base: 1, revision: "frv_2", number: 2, document: "a: 1\n", ...e });
+const frag = (e: Partial<Fragment>): Fragment => ({ id: "frg_1", cluster: "cl_1", scope: "s", name: "f", layer: "role", revision: "frv_1", revisionNumber: 1, headRevision: 1, createdAt: "2026-11-02T00:00:00Z", ...e });
 
 describe("a profile's pins, as a list the keyboard moves (W4)", () => {
   test("move up and down swap with the neighbour and change nothing at an end", () => {
@@ -258,10 +258,10 @@ describe("what the pickers offer", () => {
   });
   test("profiles: the draft's own, then the cluster's with a head, never a removed one", () => {
     const list: components["schemas"]["ProfileBody"][] = [
-      { id: "prf_1", cluster: "cl_1", scope: "s", name: "base", revision: "prv_b", headRevision: 1, createdAt: "t" },
-      { id: "prf_2", cluster: "cl_1", scope: "s", name: "pgone", revision: "prv_g", headRevision: 1, createdAt: "t" },
-      { id: "prf_3", cluster: "cl_1", scope: "s", name: "nohead", revision: null, headRevision: 1, createdAt: "t" },
-      { id: "prf_4", cluster: "cl_2", scope: "s", name: "else", revision: "prv_e", headRevision: 1, createdAt: "t" },
+      { id: "prf_1", cluster: "cl_1", scope: "s", name: "base", revision: "prv_b", revisionNumber: 1, headRevision: 1, createdAt: "t" },
+      { id: "prf_2", cluster: "cl_1", scope: "s", name: "pgone", revision: "prv_g", revisionNumber: 1, headRevision: 1, createdAt: "t" },
+      { id: "prf_3", cluster: "cl_1", scope: "s", name: "nohead", revision: null, revisionNumber: null, headRevision: 1, createdAt: "t" },
+      { id: "prf_4", cluster: "cl_2", scope: "s", name: "else", revision: "prv_e", revisionNumber: 1, headRevision: 1, createdAt: "t" },
     ];
     expect(profileOffers(draft, list)).toEqual(["base", "pmine"]);
   });
@@ -289,7 +289,7 @@ describe("the composition order (operator-experience §5.4)", () => {
 
   test("the source key changes with a draft revision of a name and with the head of a cluster name", () => {
     const lists = { ...noLists(), profile: ["p"], role: ["f"] };
-    const profile = (revision: string | null): components["schemas"]["ProfileBody"] => ({ id: "prf_1", cluster: "cl_1", scope: "s", name: "p", revision, headRevision: 1, createdAt: "t" });
+    const profile = (revision: string | null): components["schemas"]["ProfileBody"] => ({ id: "prf_1", cluster: "cl_1", scope: "s", name: "p", revision, revisionNumber: revision === null ? null : 1, headRevision: 1, createdAt: "t" });
     const base = sourceKey({ cluster: "cl_1", entries: [] }, lists, [profile("prv_1")], [frag({ name: "f", revision: "frv_1" })]);
     expect(sourceKey({ cluster: "cl_1", entries: [] }, lists, [profile("prv_2")], [frag({ name: "f", revision: "frv_1" })])).not.toBe(base);
     expect(sourceKey({ cluster: "cl_1", entries: [src({ name: "f", revision: "frv_9" })] }, lists, [profile("prv_1")], [frag({ name: "f", revision: "frv_1" })])).not.toBe(base);
@@ -358,7 +358,7 @@ describe("reading the composition, one read at a time", () => {
     "/fragment-revisions/frv_y": { id: "frv_y", name: "y", layer: "site", document: "b: !bwref k\n", declarations: { references: {}, embedded: [] } },
     "/fragment-revisions/frv_f": { id: "frv_f", name: "f", layer: "site", document: "c: 1\n", declarations: { references: {}, embedded: [] } },
   };
-  const profiles: components["schemas"]["ProfileBody"][] = [{ id: "prf_1", cluster: "cl_1", scope: "s", name: "pbase", revision: "prv_base", headRevision: 1, createdAt: "t" }];
+  const profiles: components["schemas"]["ProfileBody"][] = [{ id: "prf_1", cluster: "cl_1", scope: "s", name: "pbase", revision: "prv_base", revisionNumber: 1, headRevision: 1, createdAt: "t" }];
   const fragments = [frag({ name: "f", layer: "site", revision: "frv_f" })];
   const lists = { ...noLists(), profile: ["pown", "pbase"], site: ["f"] };
   const asked: string[] = [];
