@@ -2121,7 +2121,7 @@ check for each covered machine after publishing is the check's own client, which
 bronzewardctl proposal list --cluster <cluster>
 bronzewardctl proposal show <name> --cluster <cluster>
 bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> [--draft <draft>]
-bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> --draft <draft> --fingerprint <value> --idempotency-key <key> --expect-epoch <epoch> --expect-principal <principal> --if-match <etag>   # a repeat, below
+bronzewardctl proposal accept <name>[=<fragment name>]@<machine>,<machine>... --cluster <cluster> --draft <draft> --fingerprint <value> --idempotency-key <key> --expect-epoch <epoch> --expect-principal <principal> --if-match <etag>   # a repeat, below: the machines are the ones the person confirmed
 ```
 
 `list` prints no `document` and no `differences` member at all, which is no kind, name or path, `-o json`
@@ -2152,7 +2152,7 @@ Accepted into draft "Share settings of lab-a". Publish it with: bronzewardctl pu
 The summary and the question go to standard error. The write carries an idempotency key and the expected
 epoch ([client contracts §8](client-contracts.md#8-request-handling)). When its outcome is unknown, the
 block names `draft show <draft>` as the read and prints the repeat as a command: the second form above,
-with the cluster, the draft, the names, the fingerprint, the idempotency key, the epoch, the principal
+with the cluster, the draft, the names with the machines each covers, the fingerprint, the idempotency key, the epoch, the principal
 and the draft's `If-Match` exactly as sent. That form reads no proposal, shows no text and asks nothing,
 because the person confirmed once; it sends the same request with the same key, and the client refuses,
 as for any repeat, when one of the printed values is missing or the principal or epoch differs, after only
@@ -2168,6 +2168,8 @@ The CLI keeps nothing between runs: what the repeat needs is in the block.
 | `409 stale-input` | "These machines changed since you read the proposals, so nothing was written. The proposals are read again below." The page ticks nothing and shows the new ones; the command exits 1 |
 | `409 conflict`, `draft-not-clean` | "That draft already holds changes. Use an empty draft, or discard it." |
 | `422 validation-failed`, `proposal` | "Not written: a proposal can be accepted once." |
+| `422 validation-failed`, `machines` | "Not written: a proposal needs at least two of its own machines." |
+| `503 dependency-unavailable`, `deadline` | "Bronzeward could not finish checking in time, so nothing was written. Try again." The page keeps the ticks and offers the press again; the command exits 1 and the person runs it again |
 | `409 conflict`, `name-taken` | "A fragment with that name exists in lab-a. Choose another name." |
 | `422 validation-failed`, `name` | "Not written: the name is not valid or is used twice." |
 | `403 forbidden` | needs `warden`, or a person (`humanOnly`) |
