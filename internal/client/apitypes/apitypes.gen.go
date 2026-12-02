@@ -422,6 +422,33 @@ func (e IdentityBodyRoles) Valid() bool {
 	}
 }
 
+// Defines values for IdentityClusterRolesRoles.
+const (
+	IdentityClusterRolesRolesAdmin     IdentityClusterRolesRoles = "admin"
+	IdentityClusterRolesRolesAuthor    IdentityClusterRolesRoles = "author"
+	IdentityClusterRolesRolesPublisher IdentityClusterRolesRoles = "publisher"
+	IdentityClusterRolesRolesViewer    IdentityClusterRolesRoles = "viewer"
+	IdentityClusterRolesRolesWarden    IdentityClusterRolesRoles = "warden"
+)
+
+// Valid indicates whether the value is a known member of the IdentityClusterRolesRoles enum.
+func (e IdentityClusterRolesRoles) Valid() bool {
+	switch e {
+	case IdentityClusterRolesRolesAdmin:
+		return true
+	case IdentityClusterRolesRolesAuthor:
+		return true
+	case IdentityClusterRolesRolesPublisher:
+		return true
+	case IdentityClusterRolesRolesViewer:
+		return true
+	case IdentityClusterRolesRolesWarden:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImpactItemKind.
 const (
 	ImpactItemKindFragment ImpactItemKind = "fragment"
@@ -2315,7 +2342,7 @@ type GrantEnd struct {
 
 // GrantInput Exactly one of installation, which must be true, and clusters. admin takes installation only.
 type GrantInput struct {
-	// Clusters Not accepted in this revision.
+	// Clusters 1 to 256 distinct clusters, each existing (API revision 30); the role is held on these clusters only.
 	Clusters     *[]string `json:"clusters,omitempty"`
 	Installation *bool     `json:"installation,omitempty"`
 
@@ -2376,6 +2403,9 @@ type HostnameBodySource string
 
 // IdentityBody A member that does not apply to the caller's kind is null. Nothing else of the credential is served.
 type IdentityBody struct {
+	// ClusterRoles Each cluster, in identifier order, on which the credential holds a role that roles lacks, with the effective roles there (persistence and API §10.6, API revision 30); empty for none and for a service. A cluster whose roles add nothing to roles is not listed.
+	ClusterRoles []IdentityClusterRoles `json:"clusterRoles"`
+
 	// Epoch The epoch the read held, as its Bronzeward-Epoch.
 	Epoch     string    `json:"epoch"`
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -2402,6 +2432,17 @@ type IdentityBodyKind string
 
 // IdentityBodyRoles defines model for IdentityBody.Roles.
 type IdentityBodyRoles string
+
+// IdentityClusterRoles defines model for IdentityClusterRoles.
+type IdentityClusterRoles struct {
+	Cluster string `json:"cluster"`
+
+	// Roles The effective roles on the cluster, lowest first, those held installation-wide included.
+	Roles []IdentityClusterRolesRoles `json:"roles"`
+}
+
+// IdentityClusterRolesRoles defines model for IdentityClusterRoles.Roles.
+type IdentityClusterRolesRoles string
 
 // ImpactBody defines model for ImpactBody.
 type ImpactBody struct {

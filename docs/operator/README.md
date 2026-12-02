@@ -93,7 +93,7 @@ The blocks:
 | `listen` | The address to serve on. Plain HTTP: terminate TLS in front of it. Port `0` takes a free port, which `serve` reports when it starts (see [Migrate, then serve](#migrate-then-serve)). |
 | `database.dsn` | Your PostgreSQL DSN, with credentials. |
 | `auth.oidc` | Your identity provider's issuer, the audience, the groups claim, the claim a person's display name is read from (default `name`, else `preferred_username`), the longest token lifetime accepted (default 15 minutes). |
-| `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `warden` and `admin` ([Identities and roles](#identities-and-roles)). |
+| `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `warden` and `admin`, each on the whole installation or on named clusters ([Identities and roles](#identities-and-roles)). |
 | `auth.deniedSubjects` | Subjects refused from configuration, which survives a database restore; list a subject here before revoking it: a human as `{iss: ..., sub: ...}`, a service identity as `{identity: idn_..., name: ...}`, both in one entry (persistence API §10.4). |
 | `execution` | `maxTransportDeadline` (required), and the defaults a plan binds when its request leaves a value out. |
 | `provider` | OpenBao's address, the four Transit key names and one token file per identity. Without it, ingestion and publication answer `503`. |
@@ -151,6 +151,24 @@ covered with recovery, not here.
 `Authorization: Bearer <token>` on every request. Their roles come from the groups claim through
 `auth.roles`. `warden` and `admin` are held only by humans.
 
+Each entry of a role names a group and where it gives the role, on the whole installation or on
+named clusters:
+
+```yaml
+auth:
+  roles:
+    viewer: [{group: bw-viewers, installation: true}]
+    warden:
+      - {group: bw-approvers, installation: true}
+      - {group: bw-site-a, clusters: [cl_aaaaaaaaaaaaaaaaaaaaaaaaaa]}  # warden on this cluster only
+    admin: [{group: bw-recovery, installation: true}]
+```
+
+`admin` takes `installation: true` only. A person whose token names `bw-site-a` is a `warden` of that
+cluster and holds nothing on the others. The cluster identifiers are the `cl_...` ones Bronzeward
+returns when a cluster is recorded. A cluster that does not exist yet covers nothing, and adding a
+cluster to an entry is a configuration change that takes effect when the server restarts.
+
 The five roles are a ladder, `viewer` < `author` < `publisher` < `warden` < `admin`, and each
 includes every role below it, so a group is mapped to the highest role it needs. `viewer` reads.
 `author` edits drafts, freezes a machine and reads an import base. `publisher` publishes, creates
@@ -158,6 +176,14 @@ plans and cancels its own. `warden` records clusters and machines, supplies clus
 approves, writes standing approval rules, cancels any plan and unfreezes. `admin` does the
 recovery acts and revokes identities, and everything a `warden` does
 ([persistence and API §10.3.4](../spec/persistence-api.md#1034-the-role-ladder)).
+
+**From a configuration that lists group names alone.** Before API revision 30, `auth.roles` took
+`viewer: [bw-viewers]`. The server now refuses that file at start and names the entry
+(`auth.roles.viewer[0]`) and the two shapes that replace it. Rewrite every group as
+`{group: bw-viewers, installation: true}` to keep exactly the role it had. Nothing is read as
+installation-wide for you, so a file you have not rewritten never starts, and no role is kept or
+widened by accident. Do this before you replace the binary (the [upgrade](deployment/upgrade.md)
+page), and keep the old file for a rollback.
 
 **From an installation with the earlier role names.** `auth.roles` no longer takes `approver` or
 `recovery-admin`: the server refuses to start with either, and its message names the replacement.
@@ -196,8 +222,12 @@ job that onboards clusters. What stays with a person is listed in
 stores and takes it back, through the API only: `POST /api/v1/grants`,
 `POST /api/v1/grants/{id}/revocations` and `GET /api/v1/grants`
 ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants-decided-not-built)). A
-grant covers the whole installation; no client command or page for grants exists yet. Revoking a
-`warden` or `admin` grant also ends the standing approval rules that person wrote.
+grant covers the whole installation (`"installation": true`) or one to 256 named clusters
+(`"clusters": ["cl_..."]`, each existing, none twice; `admin` takes the whole installation only). No
+client command or page for grants exists yet. `GET /api/v1/identity` shows a person their own roles,
+and for each cluster where a grant or the mapping gives more than they hold on the whole
+installation, a `clusterRoles` entry. Revoking a `warden` or `admin` grant also ends the standing
+approval rules that person wrote on the clusters it covered.
 
 Where no group maps to `admin`, or no `admin` can act, grant the role on the server host. Like the
 token tool, the command talks to the database directly:

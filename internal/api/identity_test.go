@@ -17,7 +17,7 @@ import (
 )
 
 // identityMembers is §9.2's answer of GET /identity, every member always present.
-var identityMembers = []string{"epoch", "expiresAt", "issuer", "kind", "principal", "roles", "service", "subject"}
+var identityMembers = []string{"clusterRoles", "epoch", "expiresAt", "issuer", "kind", "principal", "roles", "service", "subject"}
 
 // identity reads GET /identity with tok, checks the answer's member set and its epoch against
 // its Bronzeward-Epoch header, and returns it.

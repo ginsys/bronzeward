@@ -275,7 +275,7 @@ func TestExampleConfigMapsEveryGroup(t *testing.T) {
 	mapped := slices.Concat(r.Viewer, r.Author, r.Publisher, r.Warden, r.Admin)
 	for human, groups := range Humans {
 		for _, g := range groups {
-			if !slices.Contains(mapped, g) {
+			if !slices.ContainsFunc(mapped, func(e config.RoleEntry) bool { return e.Group == g }) {
 				t.Errorf("%s's group %s grants no role in the example", human, g)
 			}
 		}

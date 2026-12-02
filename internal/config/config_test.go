@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,8 +58,8 @@ func TestLoadAuth(t *testing.T) {
     groupsClaim: roles
     maxTokenLifetime: 10m
   roles:
-    viewer: [bw-viewers]
-    admin: [bw-recovery]
+    viewer: [{group: bw-viewers, installation: true}]
+    admin: [{group: bw-recovery, installation: true}]
   deniedSubjects:
     - {iss: https://idp.example.test/realms/ops, sub: alice}
     - {identity: idn_fgqvcvz3ck7h7234ljgdbzsj6m, name: ci}
@@ -71,7 +72,8 @@ func TestLoadAuth(t *testing.T) {
 		a.OIDC.GroupsClaim != "roles" || a.OIDC.MaxTokenLifetime != 10*time.Minute {
 		t.Fatalf("oidc: %+v", a.OIDC)
 	}
-	if !slices.Equal(a.Roles.Viewer, []string{"bw-viewers"}) || !slices.Equal(a.Roles.Admin, []string{"bw-recovery"}) || a.Roles.Author != nil {
+	if !reflect.DeepEqual(a.Roles.Viewer, []RoleEntry{{Group: "bw-viewers", Installation: true}}) ||
+		!reflect.DeepEqual(a.Roles.Admin, []RoleEntry{{Group: "bw-recovery", Installation: true}}) || a.Roles.Author != nil {
 		t.Fatalf("roles: %+v", a.Roles)
 	}
 	want := []DeniedSubject{{Iss: "https://idp.example.test/realms/ops", Sub: "alice"}, {Identity: "idn_fgqvcvz3ck7h7234ljgdbzsj6m", Name: "ci"}}
@@ -94,7 +96,8 @@ func TestLoadAcceptsLoopbackHTTPIssuer(t *testing.T) {
 // another name, and the refusal names the replacement. The control is that the replacements load.
 func TestLoadRefusesOldRoleNames(t *testing.T) {
 	load := func(role string) error {
-		_, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: https://idp.example.test\n    audience: bronzeward\n  roles:\n    " + role + ": [x]\n"))
+		_, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: https://idp.example.test\n    audience: bronzeward\n  roles:\n    " + role +
+			": [{group: x, installation: true}]\n"))
 		return err
 	}
 	for old, replacement := range map[string]string{"approver": "warden", "recovery-admin": "admin"} {

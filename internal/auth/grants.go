@@ -45,6 +45,23 @@ func ClusterRoles(stored string) map[string][]Role {
 	return out
 }
 
+// MergeClusterRoles is the effective roles on each cluster that two sources give together, as the
+// mapped and the stored ones are on a request (persistence-api.md §10.6 "A request's roles"):
+// neither removes what the other grants. It changes neither argument and answers nil for none.
+func MergeClusterRoles(mapped, stored map[string][]Role) map[string][]Role {
+	if len(mapped) == 0 && len(stored) == 0 {
+		return nil
+	}
+	out := make(map[string][]Role, len(mapped)+len(stored))
+	for _, from := range []map[string][]Role{mapped, stored} {
+		for cluster, roles := range from {
+			has := rolesSet(out[cluster], roles)
+			out[cluster] = effective(has)
+		}
+	}
+	return out
+}
+
 // WithStored is the effective roles of a human whose token maps to mapped and whose grants give
 // stored (StoredRolesSQL): neither source removes what the other grants.
 func WithStored(mapped []Role, stored string) []Role {

@@ -58,10 +58,33 @@ func (in *grantInput) check(a *API) error {
 	case in.Clusters != nil && in.Role == string(auth.Admin):
 		return invalid("admin takes installation only")
 	case in.Clusters != nil:
-		// Until every route checks its cluster, a scoped grant would show a role nobody can use.
-		return invalid("a grant of clusters is not accepted yet")
+		if detail := clustersDetail(in.Clusters); detail != "" {
+			return invalid(detail)
+		}
 	}
 	return (&reasonInput{Reason: in.Reason}).check(a)
+}
+
+// maxGrantClusters is the most clusters one grant names (§10.6 "Records").
+const maxGrantClusters = 256
+
+// clustersDetail is what is wrong with a grant's clusters, or "": 1 to maxGrantClusters cluster
+// identifiers, each once. That each exists is T5h's read (writeGrant).
+func clustersDetail(clusters []string) string {
+	if len(clusters) == 0 || len(clusters) > maxGrantClusters {
+		return fmt.Sprintf("clusters must name 1 to %d clusters", maxGrantClusters)
+	}
+	seen := make(map[string]bool, len(clusters))
+	for _, c := range clusters {
+		switch {
+		case id.MustHave(c, id.Cluster) != nil:
+			return "clusters must name clusters by their cl identifiers"
+		case seen[c]:
+			return "clusters names " + c + " more than once"
+		}
+		seen[c] = true
+	}
+	return ""
 }
 
 // subjectRevoked is the refusal of a grant to a subject that is revoked or listed in
@@ -109,14 +132,27 @@ func writeGrant(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, er
 	if revoked[in.principal] {
 		return result{}, subjectRevoked()
 	}
+	// The named clusters are read without a lock: none is deleted (§3).
+	var clusters any // NULL for an installation-wide grant
+	if in.Clusters != nil {
+		clusters = in.Clusters
+		var unknown string
+		switch err := tx.QueryRowContext(ctx, `SELECT c FROM unnest($1::text[]) WITH ORDINALITY AS t(c, n)
+			WHERE NOT EXISTS (SELECT FROM cluster WHERE id = c) ORDER BY n LIMIT 1`, in.Clusters).Scan(&unknown); {
+		case err == nil:
+			return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", "clusters names a cluster that does not exist: "+unknown)
+		case !errors.Is(err, sql.ErrNoRows):
+			return result{}, err
+		}
+	}
 	role := string(q.role)
-	b := &grantBody{ID: id.New(id.Grant), Principal: in.principal, Role: in.Role, Installation: true, Reason: in.Reason,
-		GrantedBy: q.principal.ID, GrantedRole: &role, Epoch: q.epoch, Act: q.actID, State: "active"}
+	b := &grantBody{ID: id.New(id.Grant), Principal: in.principal, Role: in.Role, Installation: in.Clusters == nil, Clusters: in.Clusters,
+		Reason: in.Reason, GrantedBy: q.principal.ID, GrantedRole: &role, Epoch: q.epoch, Act: q.actID, State: "active"}
 	// §5 rule 4: the grant's time follows every lock wait, the act-order lock's included.
 	write := func(ctx context.Context, tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO role_grant (id, subject, role, installation, reason, granted_by, granted_role,
-				epoch, act, at) VALUES ($1, $2, $3, true, $4, $5, $6, $7, $8, clock_timestamp()) RETURNING at`,
-			b.ID, b.Principal, b.Role, b.Reason, b.GrantedBy, role, b.Epoch, b.Act).Scan(&b.At)
+		err := tx.QueryRowContext(ctx, `INSERT INTO role_grant (id, subject, role, installation, clusters, reason, granted_by,
+				granted_role, epoch, act, at) VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8, $9, $10, clock_timestamp()) RETURNING at`,
+			b.ID, b.Principal, b.Role, b.Installation, clusters, b.Reason, b.GrantedBy, role, b.Epoch, b.Act).Scan(&b.At)
 		b.At = b.At.UTC()
 		return err
 	}

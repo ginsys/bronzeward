@@ -36,8 +36,11 @@ func testAuth(issuerURL string) config.Auth {
 	return config.Auth{
 		OIDC: config.OIDC{Issuer: issuerURL, Audience: "bronzeward", GroupsClaim: "groups", MaxTokenLifetime: 15 * time.Minute},
 		Roles: config.Roles{
-			Viewer: []string{"bw-viewers"}, Author: []string{"bw-authors"}, Publisher: []string{"bw-publishers"},
-			Warden: []string{"bw-approvers"}, Admin: []string{"bw-recovery"},
+			Viewer:    []config.RoleEntry{{Group: "bw-viewers", Installation: true}},
+			Author:    []config.RoleEntry{{Group: "bw-authors", Installation: true}},
+			Publisher: []config.RoleEntry{{Group: "bw-publishers", Installation: true}},
+			Warden:    []config.RoleEntry{{Group: "bw-approvers", Installation: true}},
+			Admin:     []config.RoleEntry{{Group: "bw-recovery", Installation: true}},
 		},
 	}
 }

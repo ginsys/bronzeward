@@ -1347,7 +1347,7 @@ paths:
       operationId: postGrants
       tags: [grants]
       description: An admin grants a role to a person (persistence and API §10.6, API revision 27). A grant of clusters is
-        refused 422 in this revision.
+        accepted since API revision 30; a cluster that does not exist, a repeated one and more than 256 are 422.
       x-bronzeward-roles: [admin]
       x-bronzeward-human-only: true
       parameters:
@@ -4096,7 +4096,7 @@ components:
         clusters:
           type: [array, 'null']
           items: {type: string}
-          description: Not accepted in this revision.
+          description: 1 to 256 distinct clusters, each existing (API revision 30); the role is held on these clusters only.
         reason: {type: string, description: 1 to 1024 bytes of UTF-8 and not blank.}
       additionalProperties: false
     GrantRevocationBody:
@@ -4220,7 +4220,7 @@ components:
     IdentityBody:
       description: A member that does not apply to the caller's kind is null. Nothing else of the credential is served.
       type: object
-      required: [kind, issuer, subject, service, principal, roles, expiresAt, epoch]
+      required: [kind, issuer, subject, service, principal, roles, clusterRoles, expiresAt, epoch]
       properties:
         kind: {type: string, enum: [human, service]}
         issuer: {type: [string, 'null'], description: A human's token issuer; null for automation.}
@@ -4233,8 +4233,24 @@ components:
           description: The credential's effective roles, those it maps to and every role below any of them, lowest first (persistence and
             API §10.3.4); empty for none.
           items: {type: string, enum: [viewer, author, publisher, warden, admin]}
+        clusterRoles:
+          type: array
+          description: Each cluster, in identifier order, on which the credential holds a role that roles lacks, with the effective
+            roles there (persistence and API §10.6, API revision 30); empty for none and for a service. A cluster whose roles
+            add nothing to roles is not listed.
+          items: {$ref: '#/components/schemas/IdentityClusterRoles'}
         expiresAt: {type: string, format: date-time}
         epoch: {type: string, description: 'The epoch the read held, as its Bronzeward-Epoch.'}
+      additionalProperties: false
+    IdentityClusterRoles:
+      type: object
+      required: [cluster, roles]
+      properties:
+        cluster: {type: string}
+        roles:
+          type: array
+          description: The effective roles on the cluster, lowest first, those held installation-wide included.
+          items: {type: string, enum: [viewer, author, publisher, warden, admin]}
       additionalProperties: false
     IngestionBody:
       type: object

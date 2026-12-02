@@ -122,7 +122,7 @@ func (r *ruleEnv) mapped(o options, edit func(*config.Roles)) *API {
 
 // demoteApprovers maps the wardens' group to viewer alone.
 func demoteApprovers(m *config.Roles) {
-	m.Warden, m.Viewer = []string{"bw-nobody"}, []string{"bw-viewers", "bw-approvers"}
+	m.Warden, m.Viewer = wholeInstallation("bw-nobody"), wholeInstallation("bw-viewers", "bw-approvers")
 }
 
 // roleless is an API where a token of a warden authenticates without the role, as a viewer
@@ -354,7 +354,7 @@ func TestApprovalRuleAuthorRevokedOrDenied(t *testing.T) {
 		t.Fatalf("%d rules read revoked; want 2", len(out.Items))
 	}
 	// Either may still be revoked by hand, by a warden who is neither.
-	third := r.mapped(options{}, func(m *config.Roles) { m.Warden = []string{"bw-approvers", "bw-recovery"} })
+	third := r.mapped(options{}, func(m *config.Roles) { m.Warden = wholeInstallation("bw-approvers", "bw-recovery") })
 	decode[struct{}](t, r.revokeRule(third, r.human("h-recovery"), r.key(), byDenied.ID), http.StatusCreated)
 }
 
@@ -432,12 +432,14 @@ func TestApprovalRuleLostRoleUnderTheLadder(t *testing.T) {
 			t.Fatalf("the author's read: %d %s", rec.Code, rec.Body)
 		}
 	}
-	granted(func(m *config.Roles) { m.Warden, m.Admin = []string{"bw-nobody"}, []string{"bw-approvers"} })
+	granted(func(m *config.Roles) {
+		m.Warden, m.Admin = wholeInstallation("bw-nobody"), wholeInstallation("bw-approvers")
+	})
 	if s := r.state(rule.ID); s != "active" {
 		t.Fatalf("after a request granted only admin, the rule reads %s; want active", s)
 	}
 	granted(func(m *config.Roles) {
-		m.Warden, m.Publisher = []string{"bw-nobody"}, []string{"bw-publishers", "bw-approvers"}
+		m.Warden, m.Publisher = wholeInstallation("bw-nobody"), wholeInstallation("bw-publishers", "bw-approvers")
 	})
 	if n := r.ends(rule.ID, "author-role-lost"); n != 1 {
 		t.Fatalf("after a request granted only publisher: %d ends; want 1", n)
