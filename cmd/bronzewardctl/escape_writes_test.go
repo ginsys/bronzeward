@@ -134,7 +134,7 @@ func TestRemoteTextInDraftSourceWrites(t *testing.T) {
 		{[]string{"assignment", "rm", machine, "--draft", "d1"},
 			"Assignment mch_" + tailEsc + " removed from draft d1 (draft revision 2).", "with assignment mch_" + tailEsc + " at asr_9"},
 		{[]string{"fragment", "set", fragment, "--draft", "d1", "--layer", "role", "--file", doc},
-			"Fragment f" + tailEsc + " saved in draft d" + tailEsc + " (revision frv_8" + tailEsc + "; draft revision 2).", "with fragment f" + tailEsc + " at frv_9"},
+			"Fragment f" + tailEsc + " saved in draft d" + tailEsc + " as frv_8" + tailEsc + "; draft revision 2.", "with fragment f" + tailEsc + " at frv_9"},
 		{[]string{"fragment", "rm", fragment, "--draft", "d1"},
 			"Fragment f" + tailEsc + " removed from draft d1 (draft revision 2).", "with fragment f" + tailEsc + " at frv_9"},
 	} {

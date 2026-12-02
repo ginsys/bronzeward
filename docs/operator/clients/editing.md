@@ -34,7 +34,7 @@ bronzewardctl draft show <draft>
 ```
 
 Each write answers with what it saved and the draft's revision, for example "Fragment `<name>`
-saved in draft `<draft>` (revision `<revision>` (revision `<number>`); draft revision 4)." and "Assignment saved (draft
+saved in draft `<draft>` as `<revision>` (revision `<number>`); draft revision 4." and "Assignment saved (draft
 revision 6)." These sentences are read from the source; this page does not claim that a run
 printed them. Three things to know:
 

@@ -3,7 +3,7 @@ Draft drf_… open, revision 1.
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels.yaml
-Fragment worker-labels saved in draft drf_… (revision frv_… (revision 1); draft revision 2).
+Fragment worker-labels saved in draft drf_… as frv_… (revision 1); draft revision 2.
 [exit 0]
 
 $ bronzewardctl --context human profile set workers --draft {draft} --fragments worker-labels,frv_…

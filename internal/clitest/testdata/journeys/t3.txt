@@ -35,7 +35,7 @@ Import ing_… released into draft drf_… (revision 2), import base ibr_….
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels.yaml
-Fragment worker-labels saved in draft drf_… (revision frv_… (revision 1); draft revision 3).
+Fragment worker-labels saved in draft drf_… as frv_… (revision 1); draft revision 3.
 [exit 0]
 
 $ bronzewardctl --context human assignment set {machine} --draft {draft} --fragment role=worker-labels

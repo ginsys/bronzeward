@@ -46,7 +46,7 @@ func (e *env) sharedAdoptions(k sharedKind, args []string) error {
 		for _, a := range items {
 			ids = append(ids, a.Revision)
 		}
-		nums = revisionNumbersOf(c, ids...)
+		nums = e.revisionNumbers(c, ids...)
 	}, "CLUSTER\tADOPTED\tHEAD\tRELEASE\tMACHINES\tVIA", "", func(w *tabwriter.Writer, a *apitypes.ClusterAdoptionBody) {
 		tf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", named(names, a.Cluster), numbered(a.Revision, nums[a.Revision]),
 			revisionOf(head.Revision, nums[or(head.Revision, "")], "removed"), or(a.Release, "-"), len(a.Machines), or(a.Via, "-"))
@@ -76,7 +76,7 @@ func (e *env) draftImpact(args []string) error {
 				ids = append(ids, o.Revision)
 			}
 		}
-		nums = revisionNumbersOf(c, ids...)
+		nums = e.revisionNumbers(c, ids...)
 		return nil
 	}, func(w *tabwriter.Writer, b *apitypes.ImpactBody) {
 		if len(b.Items) == 0 {
