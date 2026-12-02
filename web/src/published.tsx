@@ -8,13 +8,18 @@ import { useSettled } from "./list.tsx";
 
 export type Noun = "fragment" | "profile" | "assignment";
 
-interface Head { cluster: string | null; name?: string; machine?: string; revision: string | null; headRevision: number }
+interface Head { id: string; cluster: string | null; name?: string; machine?: string; revision: string | null; headRevision: number }
 
-/** The published head of one source, as the pane has it: `none` where nothing is published (no head, or removed). */
+/** A cluster's use of a shared head, as `GET /{kind}s/{id}/adoptions` lists it: a row with a `via` is no adoption. */
+interface Use { cluster: string; revision: string; via: string | null }
+
+/** The published head of one source, as the pane has it: `none` where nothing is published (no head, or removed). A shared
+ *  name also carries `adopted`, the library revision this draft's cluster's adoption holds (undefined: it holds none),
+ *  read in the same state as the head, since a shared Save names both. */
 export type Published<T> =
   | { state: "reading" | "failed" }
-  | { state: "none"; counter: number | null }
-  | { state: "shown"; counter: number; revision: string; content: T };
+  | { state: "none"; counter: number | null; adopted: string | undefined }
+  | { state: "shown"; counter: number; revision: string; content: T; adopted: string | undefined };
 
 /** The head of `key` (a name, or a machine) in the list: a shared one is the library's, else the draft's cluster's. */
 export const headOf = <H extends Head>(heads: readonly H[], key: string, shared: boolean, cluster: string): H | undefined =>
@@ -47,6 +52,27 @@ export function usePublished<T>(noun: Noun, key: string, shared: boolean, cluste
   const head = current?.items === undefined ? undefined : headOf(current.items, key, shared, cluster);
   const revision = head?.revision ?? null;
   const wanted = revision === null ? "" : `${revision} ${n}`;
+  // A shared head's adoption by this cluster, read for the head found now (a removed head is still a head, and a cluster
+  // that follows it keeps its revision). `uses` is undefined where a page was not read.
+  const adoptionOf = shared && head !== undefined ? `${head.id} ${n}` : "";
+  const [adoption, setAdoption] = useState<{ wanted: string; uses: readonly Use[] | undefined }>();
+  useEffect(() => {
+    if (adoptionOf === "" || head === undefined) return;
+    let live = true;
+    void (async () => {
+      const uses: Use[] = [];
+      for (let cursor: string | undefined; ; ) {
+        const path = `/${noun}s/${encodeURIComponent(head.id)}/adoptions`;
+        const r = await read<{ items: Use[]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${encodeURIComponent(cursor)}`, () => live);
+        if (!live) return;
+        if (r?.kind !== "ok") return setAdoption({ wanted: adoptionOf, uses: undefined });
+        uses.push(...r.data.items);
+        if (r.data.next === undefined) return setAdoption({ wanted: adoptionOf, uses });
+        cursor = r.data.next;
+      }
+    })();
+    return () => void (live = false);
+  }, [read, noun, adoptionOf]);
   const [body, setBody] = useState<{ wanted: string; content: T | undefined }>();
   useEffect(() => {
     if (revision === null) return;
@@ -56,13 +82,20 @@ export function usePublished<T>(noun: Noun, key: string, shared: boolean, cluste
     });
     return () => void (live = false);
   }, [read, noun, wanted]);
-  if (!wanting) return { state: "none", counter: null };
+  if (!wanting) return { state: "none", counter: null, adopted: undefined };
   if (current === undefined) return { state: "reading" };
   if (current.items === undefined) return { state: "failed" };
-  if (head === undefined || revision === null) return { state: "none", counter: head?.headRevision ?? null };
+  // Only for the head found now: an answer for a name no longer typed is another `adoptionOf` and is not read here.
+  let adopted: string | undefined;
+  if (adoptionOf !== "") {
+    if (adoption?.wanted !== adoptionOf) return { state: "reading" };
+    if (adoption.uses === undefined) return { state: "failed" };
+    adopted = adoption.uses.find((u) => u.cluster === cluster && u.via === null)?.revision;
+  }
+  if (head === undefined || revision === null) return { state: "none", counter: head?.headRevision ?? null, adopted };
   if (body?.wanted !== wanted) return { state: "reading" };
   if (body.content === undefined) return { state: "failed" };
-  return { state: "shown", counter: head.headRevision, revision, content: body.content };
+  return { state: "shown", counter: head.headRevision, revision, content: body.content, adopted };
 }
 
 /** Why the pane shows the published text: the entry is new over it, or the shared head moved since the entry's text. */
@@ -71,7 +104,7 @@ export type Why = "new" | "moved";
 /** What a Save or Remove names as read, or why it cannot be sent yet. `view` is what the pane shows beside the text. */
 export type Reading =
   | { ready: false; why: string }
-  | { ready: true; base: string | undefined; view: Why | undefined };
+  | { ready: true; base: string | undefined; view: Why | undefined; adopted: string | undefined };
 
 export const notReading = (noun: Noun) => `Not sent: the published ${noun} is still being read.`;
 export const notReadFailed = (noun: Noun) => `Not sent: the published ${noun} could not be read. Read it again.`;
@@ -80,14 +113,24 @@ export const READ_PUBLISHED_AGAIN = "Read the published one again";
 /** `entry` is the draft's entry the pane edits, if any: a cluster entry keeps its base, so its writes name nothing; a
  *  shared one takes a new base at every write. It reads only what the pane shows now, for the name typed now. */
 export function readingOf<T>(noun: Noun, entry: { base: number | null } | undefined, shared: boolean, published: Published<T>): Reading {
-  if (entry !== undefined && !shared) return { ready: true, base: undefined, view: undefined };
+  if (entry !== undefined && !shared) return { ready: true, base: undefined, view: undefined, adopted: undefined };
   if (published.state === "reading") return { ready: false, why: notReading(noun) };
   if (published.state === "failed") return { ready: false, why: notReadFailed(noun) };
   const base = published.state === "shown" ? published.revision : undefined;
-  if (entry === undefined) return { ready: true, base, view: base === undefined ? undefined : "new" };
+  // A shared write also names the adoption the pane read, which a cluster's own write never takes a base from.
+  const adopted = shared && (published.state === "shown" || published.state === "none") ? published.adopted : undefined;
+  if (entry === undefined) return { ready: true, base, view: base === undefined ? undefined : "new", adopted };
   // The head the entry was written over, shown by the entry's own text, needs no second view.
   const counter = published.state === "shown" || published.state === "none" ? published.counter : null;
-  return { ready: true, base, view: counter === entry.base ? undefined : "moved" };
+  return { ready: true, base, view: counter === entry.base ? undefined : "moved", adopted };
+}
+
+/** What this cluster follows of the shared name the pane read, in one sentence: the adoption a shared Save names. */
+export function followedSentence(noun: Noun, called: string, published: Published<unknown>): string | undefined {
+  if (published.state !== "shown" && published.state !== "none") return undefined;
+  if (published.adopted === undefined) return `This cluster does not follow the shared ${noun} ${called}. Saving makes it follow what you save.`;
+  if (published.state === "shown" && published.adopted === published.revision) return `This cluster follows the published shared ${noun} ${called}. Saving moves it to what you save.`;
+  return `This cluster follows another revision of the shared ${noun} ${called} than the published one. Saving moves it to what you save.`;
 }
 
 /** Whether the pane reads the published head at all. */
@@ -96,6 +139,11 @@ export const readsPublished = (entry: object | undefined, shared: boolean) => en
 /** Whether a settled write's answer is the server's refusal of a revision that is no longer current. */
 export const isStaleBase = (o: { kind: string; problem?: { readonly [member: string]: unknown } | null } | undefined) =>
   o?.kind === "refused" && o.problem?.["rule"] === "stale-base";
+
+/** The sentence of followedSentence, once the pane has read what this cluster follows. */
+export function FollowedNow({ sentence }: { sentence: string | undefined }) {
+  return sentence === undefined ? null : <p role="status" data-testid="followed-now">{sentence}</p>;
+}
 
 const sentence = (noun: Noun, called: string, why: Why, published: boolean) => {
   if (!published) return `The ${noun} ${called} is no longer published: it was removed after the text you wrote from.`;

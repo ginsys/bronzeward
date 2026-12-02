@@ -32,9 +32,10 @@ export type Role = Identity["roles"][number];
 // skipStandingRules, which the apply page and the adopt button send; revision 25 the role ladder's names and effective
 // roles (persistence and API §10.3.4); revision 28 a draft write's baseRevision, which the editors send (§3.1);
 // revision 29 the uncertain address of a discovered member (persistence and API §9.2), which the Connect page asks a
-// person to choose. The minimum is the highest revision of any route or request field the client uses, raised in the
+// person to choose; revision 30 an adoption write's adoptedRevision, which the adoption page and the shared editors
+// send (§3.1.1). The minimum is the highest revision of any route or request field the client uses, raised in the
 // same pull request that adds such a use.
-export const MIN_API_REVISION = 29;
+export const MIN_API_REVISION = 30;
 
 declare const __BW_VERSION__: string;
 export const clientVersion = () => __BW_VERSION__;

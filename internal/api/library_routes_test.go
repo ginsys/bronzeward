@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -13,18 +14,32 @@ import (
 // The adoption, adoption removal and detachment routes of a draft (persistence-api.md §3.1.1,
 // §9.2, §9.3). The cases speak HTTP and SQL alone.
 
-// adopts is PUT on the draft's adoption of a fragment or profile name.
+// adoptedNow is the library revision the cluster's adoption of a fragment or profile name holds
+// now, "" for none: what an author who read it names as adoptedRevision (§3.1.1).
+func (d *draftEnv) adoptedNow(kinds, name string) string {
+	d.t.Helper()
+	var revision string
+	err := d.db.QueryRow(`SELECT coalesce(fragment_revision, profile_revision, '') FROM library_adoption
+		WHERE cluster = $1 AND kind = $2 AND name = $3`, d.cluster, strings.TrimSuffix(kinds, "s"), name).Scan(&revision)
+	if err != nil && err != sql.ErrNoRows {
+		d.t.Fatal(err)
+	}
+	return revision
+}
+
+// adopts is PUT on the draft's adoption of a fragment or profile name, from a reading of the
+// adoption as it is now.
 func (d *draftEnv) adopts(kinds, name, revision, ifMatch, k string) *httptest.ResponseRecorder {
-	return d.put("/adoptions/"+kinds+"/"+name, `{"revision":"`+revision+`"}`, ifMatch, k)
+	return d.put("/adoptions/"+kinds+"/"+name, withMember(`{"revision":"`+revision+`"}`, "adoptedRevision", d.adoptedNow(kinds, name)), ifMatch, k)
 }
 
 func (d *draftEnv) unadopts(kinds, name, ifMatch, k string) *httptest.ResponseRecorder {
-	return d.del("/adoptions/"+kinds+"/"+name, ifMatch, k)
+	return d.del("/adoptions/"+kinds+"/"+name+query(d.adoptedNow(kinds, name)), ifMatch, k)
 }
 
 func (d *draftEnv) detaches(kinds, name, ifMatch, k string) *httptest.ResponseRecorder {
-	return d.do(d.api, call{method: "POST", path: prefix + "/drafts/" + d.draft + "/adoptions/" + kinds + "/" + name + "/detachments",
-		token: d.human("h-author"), key: k, ifMatch: ifMatch})
+	return d.do(d.api, call{method: "POST", path: prefix + "/drafts/" + d.draft + "/adoptions/" + kinds + "/" + name + "/detachments" +
+		query(d.adoptedNow(kinds, name)), token: d.human("h-author"), key: k, ifMatch: ifMatch})
 }
 
 // slot is a draft entry as stored: its revision ("" a removal), base and marks.
@@ -548,7 +563,7 @@ func TestLibraryProfileSlot(t *testing.T) {
 			rec := first(d, prv)
 			d.etag = rec.Header().Get("ETag")
 			e := updated(t, &d.etag, d.put("/profiles/shared-set",
-				based(`{"scope":"library","fragments":["`+f.newer+`"]}`, prv), d.etag, d.key()))
+				withMember(based(`{"scope":"library","fragments":["`+f.newer+`"]}`, prv), "adoptedRevision", d.adoptedNow("profiles", "shared-set")), d.etag, d.key()))
 			want := slot{revision: e["revision"].(string), base: counter(1), adoptionBase: counter(4)}
 			if got, _ := d.stored("profile", "shared-set", "library"); got != want {
 				t.Fatalf("shared slot %+v; want %+v", got, want)

@@ -13,7 +13,7 @@ const hiddenWords = "A warden hid this stored copy. The value is still stored: r
 
 // hiddenReviewFake serves a review a hide withholds.
 func hiddenReviewFake(t *testing.T) {
-	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 29, answers: map[string]string{
+	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 30, answers: map[string]string{
 		"/releases/rel_BWSYNTH/machines/mch_a/review": `{"release":"rel_BWSYNTH","machine":"mch_a","mode":"metal","configuration":null,` +
 			`"hidden":true,"notice":"a warden hid the stored copy this release was compiled from, so the configuration is not shown",` +
 			`"hostname":{"source":"none"},"provenance":[]}`,
@@ -41,7 +41,7 @@ func TestReleaseReviewHidden(t *testing.T) {
 
 // import-base hide sends the reason once, and the command's help says it must never hold the value.
 func TestImportBaseHide(t *testing.T) {
-	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 29, answers: map[string]string{
+	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 30, answers: map[string]string{
 		"/identity": `{"kind":"human","principal":"idn_w","roles":["warden"]}`,
 	}, post: `{"revision":"ibr_BWSYNTH","reason":"found a token",` +
 		`"principal":"idn_w","principalKind":"human","role":"warden","act":"act_h","epoch":"ep_BWSYNTH-2","at":"2026-11-30T21:00:00Z"}`}
@@ -63,7 +63,7 @@ func TestImportBaseHide(t *testing.T) {
 
 // After an unknown outcome, the line that says how to read it again names a command this client has.
 func TestImportBaseHideUnknownOutcome(t *testing.T) {
-	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 29, answers: map[string]string{
+	f := &ruleFake{epoch: "ep_BWSYNTH-2", revision: 30, answers: map[string]string{
 		"/identity":                          `{"kind":"human","principal":"idn_w","roles":["warden"]}`,
 		"/import-base-revisions/ibr_BWSYNTH": `{"hidden":null}`,
 	}, post: `500 {"type":"urn:bronzeward:problem:internal-error","title":"Internal error","status":500}`}

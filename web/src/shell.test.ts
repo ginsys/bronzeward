@@ -237,14 +237,15 @@ describe("the shell", () => {
     // revision each is served from: position 6 (machine and release review pages), base document 7 (imported-configuration
     // page), discoveries 11 (Connect page), Talos access 12 (cluster page), skipStandingRules 24 (apply page), the role
     // ladder's names and effective roles 25 (every gated control), the hide of a stored copy 26, a draft write's
-    // baseRevision 28 (the editors), the uncertain address of a discovered member 29 (ginsys/bronzeward#1356).
-    expect(MIN_API_REVISION).toBe(29);
+    // baseRevision 28 (the editors), the uncertain address of a discovered member 29 (ginsys/bronzeward#1356), an adoption
+    // write's adoptedRevision 30 (the adoption page and the shared editors).
+    expect(MIN_API_REVISION).toBe(30);
     const loading = { kind: "loading" } as const;
     const served = (apiRevision: number) => ({ kind: "ok", data: { version: "v", apiRevision } }) as unknown as Parameters<typeof keepsPage>[1];
-    // keepsPage keeps a page only for a server the client accepts: one at 28 is refused, one at 29 is not.
-    expect(keepsPage(true, served(28), loading)).toBe(false);
-    expect(keepsPage(true, served(29), loading)).toBe(true);
-    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 29 or later.");
+    // keepsPage keeps a page only for a server the client accepts: one at 29 is refused, one at 30 is not.
+    expect(keepsPage(true, served(29), loading)).toBe(false);
+    expect(keepsPage(true, served(30), loading)).toBe(true);
+    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 30 or later.");
   });
 
   test("ginsys/bronzeward#517 H10: a page holding unsaved text stays shown while a new epoch's server and identity are read", () => {

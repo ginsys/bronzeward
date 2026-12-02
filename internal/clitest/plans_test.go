@@ -237,6 +237,7 @@ func newPlanEnvExec(t *testing.T, execution string) *planEnv {
 // no draft entry (persistence-api.md §3.1).
 func (e *planEnv) based(t *testing.T, step []string) []string {
 	t.Helper()
+	step = e.following(t, step)
 	if len(step) < 3 || step[1] != "set" && step[1] != "rm" || step[0] != "fragment" && step[0] != "profile" && step[0] != "assignment" {
 		return step
 	}
@@ -257,6 +258,30 @@ func (e *planEnv) based(t *testing.T, step []string) []string {
 		return step
 	}
 	return append(slices.Clone(step), "--base", revision)
+}
+
+// following is a draft write's command with --following, the library revision the cluster's adoption of
+// the name holds now, as an author who read it gives it, for a command that takes the adoption as a base
+// (adopt, detach, and a shared set), and step itself where the cluster follows none or step takes no
+// adoption (persistence-api.md §3.1.1).
+func (e *planEnv) following(t *testing.T, step []string) []string {
+	t.Helper()
+	if len(step) < 3 || step[0] != "fragment" && step[0] != "profile" {
+		return step
+	}
+	if step[1] != "adopt" && step[1] != "detach" && !(step[1] == "set" && slices.Contains(step, "--library")) {
+		return step
+	}
+	var revision string
+	err := e.f.db.QueryRow(`SELECT coalesce(fragment_revision, profile_revision, '') FROM library_adoption
+		WHERE cluster = $1 AND kind = $2 AND name = $3`, e.s.cluster, step[0], step[2]).Scan(&revision)
+	if err != nil && err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if revision == "" {
+		return step
+	}
+	return append(slices.Clone(step), "--following", revision)
 }
 
 // planEnvOf is newPlanEnvExec, with assigned false stopping after rel0, so that the machine has no

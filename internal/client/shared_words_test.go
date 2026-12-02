@@ -41,6 +41,12 @@ func TestSharedRefusalWords(t *testing.T) {
 		// The head is the server's text: it goes into the suggested command quoted, so a copy cannot substitute.
 		{"a head with shell metacharacters", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp","head":"frg_$(printf BWSYNTH_EXPANDED)"}`,
 			[]string{"Next: read what is published now with fragment show 'frg_$(printf BWSYNTH_EXPANDED)', make your change"}},
+		// An adoption write that did not name the adoption the cluster holds now: the shared head says which adoptions
+		// command reads it, and the name goes in quoted, as the server chose it.
+		{"an adoption write that read an older adoption", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","scope":"adoption","name":"ntp","head":"frg_ntp"}`,
+			[]string{"Next: read what this cluster follows now with fragment adoptions 'ntp', then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none."}},
+		{"a shared profile's adoption write", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","scope":"adoption","name":"$(printf BWSYNTH_EXPANDED)","head":"prf_base"}`,
+			[]string{"Next: read what this cluster follows now with profile adoptions '$(printf BWSYNTH_EXPANDED)', then run the command again with --following"}},
 		{"a write that named a revision of nothing", `{"type":"urn:bronzeward:problem:conflict","title":"BWSYNTH","status":409,"instance":"req_1","rule":"stale-base","name":"ntp"}`,
 			[]string{"Next: nothing is published under this name or machine: run the command again without --base."}},
 	} {

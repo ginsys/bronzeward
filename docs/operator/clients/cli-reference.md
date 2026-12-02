@@ -650,7 +650,7 @@ Global flags and exit codes: bronzewardctl help global.
 
 ```text
 usage: bronzewardctl fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]
-                     [--marks] [--library] [--base <frv_ ID>] [--ingest-wait <duration>]
+                     [--marks] [--library [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]
 
 set a fragment in a draft.
 
@@ -663,13 +663,17 @@ A shared document holds no secret reference, so a fragment with a secret stays i
 write would be the draft's first of that name or machine (every write of a shared one) and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
+--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
+one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
+names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --base, --declarations, --draft, --expect-epoch, --expect-principal, --file, --idempotency-key, --if-match, --ingest-wait, --layer, --library, --marks
+Flags: --base, --declarations, --draft, --expect-epoch, --expect-principal, --file, --following, --idempotency-key, --if-match, --ingest-wait, --layer, --library, --marks
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -700,20 +704,24 @@ Global flags and exit codes: bronzewardctl help global.
 ### fragment adopt
 
 ```text
-usage: bronzewardctl fragment adopt <name> --draft <draft> [--revision <frv_ ID>]
-       bronzewardctl fragment adopt <name> --draft <draft> --remove
+usage: bronzewardctl fragment adopt <name> --draft <draft> [--revision <frv_ ID>] [--following <frv_ ID>]
+       bronzewardctl fragment adopt <name> --draft <draft> --remove [--following <frv_ ID>]
 
 adopt a shared fragment in a draft.
 
 the draft's cluster takes the shared fragment at --revision, the head's revision when none is given, and prints the machines it
 reaches. --remove stops following it, and the cluster loses the name unless it holds its own. A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.
+--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
+one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
+names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --remove, --revision
+Flags: --draft, --expect-epoch, --expect-principal, --following, --idempotency-key, --if-match, --remove, --revision
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -721,18 +729,22 @@ Global flags and exit codes: bronzewardctl help global.
 ### fragment detach
 
 ```text
-usage: bronzewardctl fragment detach <name> --draft <draft>
+usage: bronzewardctl fragment detach <name> --draft <draft> [--following <frv_ ID>]
 
 copy an adopted fragment into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own fragment of that name.
+--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
+one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
+names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match
+Flags: --draft, --expect-epoch, --expect-principal, --following, --idempotency-key, --if-match
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -802,7 +814,7 @@ Global flags and exit codes: bronzewardctl help global.
 ### profile set
 
 ```text
-usage: bronzewardctl profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library] [--base <prv_ ID>]
+usage: bronzewardctl profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library [--following <prv_ ID>]] [--base <prv_ ID>]
 
 set a profile in a draft.
 
@@ -814,13 +826,17 @@ A shared document holds no secret reference, so a fragment with a secret stays i
 write would be the draft's first of that name or machine (every write of a shared one) and something is published
 there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,
 so a change published since you read is not overwritten; the refusal names the head.
+--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
+one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
+names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --base, --draft, --expect-epoch, --expect-principal, --fragments, --idempotency-key, --if-match, --library
+Flags: --base, --draft, --expect-epoch, --expect-principal, --following, --fragments, --idempotency-key, --if-match, --library
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -851,20 +867,24 @@ Global flags and exit codes: bronzewardctl help global.
 ### profile adopt
 
 ```text
-usage: bronzewardctl profile adopt <name> --draft <draft> [--revision <prv_ ID>]
-       bronzewardctl profile adopt <name> --draft <draft> --remove
+usage: bronzewardctl profile adopt <name> --draft <draft> [--revision <prv_ ID>] [--following <prv_ ID>]
+       bronzewardctl profile adopt <name> --draft <draft> --remove [--following <prv_ ID>]
 
 adopt a shared profile in a draft.
 
 the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it
 reaches. --remove stops following it.
+--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
+one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
+names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --remove, --revision
+Flags: --draft, --expect-epoch, --expect-principal, --following, --idempotency-key, --if-match, --remove, --revision
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -872,18 +892,22 @@ Global flags and exit codes: bronzewardctl help global.
 ### profile detach
 
 ```text
-usage: bronzewardctl profile detach <name> --draft <draft>
+usage: bronzewardctl profile detach <name> --draft <draft> [--following <prv_ ID>]
 
 copy an adopted profile into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own profile of that name.
+--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;
+leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another
+one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal
+names the shared head.
 A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
 changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
 --if-match included.
 
 Roles: author.
 
-Flags: --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match
+Flags: --draft, --expect-epoch, --expect-principal, --following, --idempotency-key, --if-match
 
 Global flags and exit codes: bronzewardctl help global.
 ```

@@ -217,6 +217,7 @@ no role included (`internal/api/api.go:339`).
 | The six writes above, over a published head | `--base <revision ID>` in the CLI; the revision the pane showed in the web. Sent as `baseRevision` (a body member, or the `DELETE` query), never looked up by the client for the write ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)) | | | | `409 conflict` `rule: stale-base` | | |
 | `fragment adopt`, `profile adopt`; `adopt --remove` | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` | author | | yes | 200, ETag | | |
 | `fragment detach`, `profile detach` | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | | yes | 200, ETag | | |
+| The four adoption writes above and a shared (`--library`) `fragment set` / `profile set`, over a cluster that follows a name | `--following <revision ID>` in the CLI; the revision of the cluster's own row that the adoption page, or the shared editor's sentence, showed in the web. Sent as `adoptedRevision` (a body member, or the query of the `DELETE` and the detachment's `POST`), never looked up by the client for the write ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)) | | | | `409 conflict` `rule: stale-base` `scope: adoption` | | |
 | `draft discard` | `POST /drafts/{id}/discard` | author | | yes | 200 | | |
 | `publish` | `POST /drafts/{id}/publications` | publisher | | yes | 202 | | |
 | `plan create`, `drift revert` | `POST /plans` | publisher | | | 201 | | normal |
@@ -251,7 +252,7 @@ when its gates allow, with no person's approval. The web apply page and `bronzew
 their plans to show them before they ask the person, and the web "Adopt these machines" button
 ([A11](#14-proposed-api-gap-issues-and-downstream-refinement)) approves its plans as the person, so
 all three send `skipStandingRules` `true`: neither an interactive apply nor that press ever uses a
-rule. `bronzewardctl apply` always sends it: each client's minimum revision, 28, is above the
+rule. `bronzewardctl apply` always sends it: each client's minimum revision, 30, is above the
 revision that took the field ([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
@@ -731,9 +732,10 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients: each declares the minimum 29, which adds the uncertain address of a
-   discovered member ([persistence and API §3.3](persistence-api.md#33-talos-access)); 28 added a draft
-   write's `baseRevision` ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
+   served API revision. (Built in both clients: each declares the minimum 30, which adds an adoption
+   write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
+   29 added the uncertain address of a discovered member ([persistence and API §3.3](persistence-api.md#33-talos-access));
+   28 added a draft write's `baseRevision` ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
    26 added the hide of a stored copy ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)); at 25
    the role ladder changed the role values in place ([persistence and API
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
@@ -759,7 +761,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; both clients' is 29, for the uncertain address of a discovered member. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   such a use; both clients' is 30, for an adoption write's `adoptedRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
@@ -1726,10 +1728,10 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 29
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 30
    as its minimum, which includes revision 3 (`web/src/shell.tsx:36`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
-   then polls forward from `tail` every 5 s; the CLI's minimum, 29, includes revision 3, so a
+   then polls forward from `tail` every 5 s; the CLI's minimum, 30, includes revision 3, so a
    server below it is refused before any request (`internal/client/client.go:18-23`,
    `cmd/bronzewardctl/timeline.go:109-139`). What W3 keeps when a read again of the machine or its
    observations fails ([#442](https://github.com/ginsys/bronzeward/issues/442)); each test citation

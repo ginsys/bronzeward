@@ -19,21 +19,30 @@ func adoptionUpdateRoute() effectRoute {
 }
 
 func adoptionRemovalRoute() effectRoute {
-	return effectRoute{action: "draft.adoption.remove", input: func() input { return &noBody{} }, effect: removeAdoption}
+	return effectRoute{action: "draft.adoption.remove", input: func() input { return &noBody{} }, effect: removeAdoption, adopted: true}
 }
 
 func detachmentRoute() effectRoute {
-	return effectRoute{action: "draft.adoption.detach", input: func() input { return &noBody{} }, effect: detach}
+	return effectRoute{action: "draft.adoption.detach", input: func() input { return &noBody{} }, effect: detach, adopted: true}
 }
 
 // adoptionKinds is the kind each value of the routes' {kind} names.
 var adoptionKinds = map[string]string{"fragments": "fragment", "profiles": "profile"}
 
+// adoptionPrefixes is the revision identifier each kind's adoption holds.
+var adoptionPrefixes = map[string]id.Prefix{"fragment": id.FragmentRevision, "profile": id.ProfileRevision}
+
 // adoptionInput is an adoption entry's body (§9.3). Whether revision is one of the name's is
-// checked in the transaction.
+// checked in the transaction, and so is adoptedRevision, which names the library revision the
+// cluster's adoption held when the author read it ("" none, §3.1.1).
 type adoptionInput struct {
-	Revision string `json:"revision"`
+	Revision        string     `json:"revision"`
+	AdoptedRevision baseMember `json:"adoptedRevision,omitempty"`
 }
+
+// adoptedRead is the adoptedRevision a removal or a detachment names in its query: "" when it
+// names none, and a value mutationQuery already holds to be one revision identifier.
+func adoptedRead(q *request) baseMember { return baseMember(q.r.URL.Query().Get(adoptedQuery)) }
 
 func (in *adoptionInput) check(*API) error {
 	if in.Revision == "" {
@@ -85,7 +94,11 @@ type adoptionState struct {
 	introduced string
 }
 
-func readAdoption(ctx context.Context, tx *sql.Tx, q *request) (adoptionState, error) {
+// readAdoption locks the draft and reads what an adoption write reads, and refuses the write by
+// staleAdoption unless read, the library revision its author read as the adoption's, is the one
+// the row holds: the comparison and the counter a write records come from this one read of the
+// row, so a publication between them cannot part them.
+func readAdoption(ctx context.Context, tx *sql.Tx, q *request, read baseMember) (adoptionState, error) {
 	var s adoptionState
 	var err error
 	if s.d, err = lockDraft(ctx, tx, q); err != nil {
@@ -104,15 +117,20 @@ func readAdoption(ctx context.Context, tx *sql.Tx, q *request) (adoptionState, e
 		return s, err
 	}
 	// One read of the row: its counter and its revision are of one publication.
-	var counter int
-	var adopted sql.NullString
-	switch err := tx.QueryRowContext(ctx, `SELECT adoption_revision, coalesce(fragment_revision, profile_revision)
-		FROM library_adoption WHERE cluster = $1 AND kind = $2 AND name = $3`, s.d.cluster, kind, s.name).
-		Scan(&counter, &adopted); {
-	case err == nil:
-		s.counter, s.adopted = &counter, adopted.String
-	case !errors.Is(err, sql.ErrNoRows):
+	row, err := adoptionOf(ctx, tx, s.d.cluster, kind, s.name)
+	if err != nil {
 		return s, err
+	}
+	if row.counter.Valid {
+		n := int(row.counter.Int64)
+		s.counter = &n
+	}
+	s.adopted = row.revision
+	if err := read.checkAdopted(adoptionPrefixes[kind], scopeLibrary); err != nil {
+		return s, refuse(http.StatusBadRequest, "invalid-request", err.Error())
+	}
+	if ref := staleAdoption(s.d, s.name, s.head, string(read), s.adopted); ref != nil {
+		return s, ref
 	}
 	_, _, introduced, err := entryOf(ctx, tx, s.d, k)
 	if introduced != nil {
@@ -160,7 +178,7 @@ func (s adoptionState) unadopt(ctx context.Context, tx *sql.Tx) (e adoptionEntry
 // that name, in its layer, with no reference rows.
 func putAdoption(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*adoptionInput)
-	s, err := readAdoption(ctx, tx, q)
+	s, err := readAdoption(ctx, tx, q, in.AdoptedRevision)
 	if err != nil {
 		return result{}, err
 	}
@@ -213,7 +231,7 @@ func putAdoption(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, e
 }
 
 func removeAdoption(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
-	s, err := readAdoption(ctx, tx, q)
+	s, err := readAdoption(ctx, tx, q, adoptedRead(q))
 	if err != nil {
 		return result{}, err
 	}
@@ -229,7 +247,7 @@ func removeAdoption(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 // revision it followed, marked so that publication holds a profile's pins under
 // detach-pin-not-in-view. The copy is a new revision of the cluster's, authored by the caller.
 func detach(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
-	s, err := readAdoption(ctx, tx, q)
+	s, err := readAdoption(ctx, tx, q, adoptedRead(q))
 	if err != nil {
 		return result{}, err
 	}

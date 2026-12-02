@@ -120,8 +120,15 @@ describe("this cluster's view of a shared name and what a press may do", () => {
 
 describe("the request of a press", () => {
   test("Adopt puts the head's revision, Stop following deletes, and the name is escaped", () => {
-    expect(adoptionWrite("drf_1", "fragment", "ntp-servers", "frv_h")).toEqual({ method: "PUT", path: "/drafts/drf_1/adoptions/fragments/ntp-servers", body: { revision: "frv_h" } });
-    expect(adoptionWrite("drf_1", "profile", "a/b c", null)).toEqual({ method: "DELETE", path: "/drafts/drf_1/adoptions/profiles/a%2Fb%20c", body: undefined });
+    expect(adoptionWrite("drf_1", "fragment", "ntp-servers", "frv_h", undefined)).toEqual({ method: "PUT", path: "/drafts/drf_1/adoptions/fragments/ntp-servers", body: { revision: "frv_h" } });
+    expect(adoptionWrite("drf_1", "profile", "a/b c", null, undefined)).toEqual({ method: "DELETE", path: "/drafts/drf_1/adoptions/profiles/a%2Fb%20c", body: undefined });
+  });
+
+  // The adoption the page showed is named by the write (persistence and API §3.1.1, adoptedRevision), as a body member of Adopt and a
+  // query of Stop following; a cluster that follows none names none.
+  test("each names the adoption the page showed, and none where it showed none", () => {
+    expect(adoptionWrite("drf_1", "fragment", "ntp", "frv_h", "frv_old")).toEqual({ method: "PUT", path: "/drafts/drf_1/adoptions/fragments/ntp", body: { revision: "frv_h", adoptedRevision: "frv_old" } });
+    expect(adoptionWrite("drf_1", "profile", "edge", null, "prv_old")).toEqual({ method: "DELETE", path: "/drafts/drf_1/adoptions/profiles/edge?adoptedRevision=prv_old", body: undefined });
   });
 });
 

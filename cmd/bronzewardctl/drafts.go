@@ -85,12 +85,13 @@ func baseOf(v string) *string {
 // profileSet puts a profile in a draft (PUT /drafts/{id}/profiles/{name}). It pins revisions, and
 // --fragments names them by fragment name or frv_ ID (T17).
 func (e *env) profileSet(args []string) error {
-	var draft, fragments, base string
+	var draft, fragments, base, following string
 	var library bool
 	var rf repeatFlags
 	pos, err := e.parse("profile set", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
 		fs.StringVar(&base, "base", "", "")
+		fs.StringVar(&following, "following", "", "")
 		fs.StringVar(&fragments, "fragments", "", "")
 		fs.BoolVar(&library, "library", false, "")
 		rf.flags(fs)
@@ -100,6 +101,9 @@ func (e *env) profileSet(args []string) error {
 	}
 	if draft == "" || fragments == "" {
 		return usageError{errors.New("profile set needs --draft and --fragments")}
+	}
+	if following != "" && !library {
+		return usageError{errors.New("--following names the adoption a shared profile is written over: it goes with --library")}
 	}
 	rp, err := rf.repeat(true)
 	if err != nil {
@@ -125,7 +129,7 @@ func (e *env) profileSet(args []string) error {
 		} else if pinned, err = pins(c, w, draft, names, library); err != nil {
 			return err
 		}
-		in := apitypes.ProfileInput{Fragments: pinned, BaseRevision: baseOf(base)}
+		in := apitypes.ProfileInput{Fragments: pinned, BaseRevision: baseOf(base), AdoptedRevision: baseOf(following)}
 		if library {
 			in.Scope = ptr(apitypes.ProfileInputScopeLibrary)
 		}

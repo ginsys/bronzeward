@@ -2,12 +2,13 @@
 // profile with this cluster's view of it, and Adopt and Stop following, which record an entry in this draft and
 // nothing else. A cluster is never moved from a shared page; adopting is an entry of the cluster's own draft.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { isAdoption, isShared, isSource, keptETag, NO_ETAG, settledFragment, showTheirChange, WriteResult } from "./drafts.tsx";
 import { useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
 import { useList, usePending } from "./list.tsx";
+import { isStaleBase } from "./published.tsx";
 import { safeText } from "./safe.ts";
 import { SavedRevision } from "./shared.tsx";
 import { Action } from "./shell.tsx";
@@ -58,26 +59,33 @@ export const shownName = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
 export const recorded = (kind: Kind, name: string, stops: boolean) =>
   stops ? `Recorded: this cluster stops following ${kind} ${shownName(name)}.` : `Recorded: this cluster adopts ${kind} ${shownName(name)}.${kind === "fragment" ? ` ${ADOPT_PIN_NOTE}` : ""}`;
 
-/** The request of a press: Adopt puts the head's revision, Stop following removes the adoption. */
-export const adoptionWrite = (draft: string, kind: Kind, name: string, revision: string | null) => ({
+/** The request of a press: Adopt puts the head's revision, Stop following removes the adoption. `following` is the revision of
+ *  this cluster's adoption the page showed (undefined: it showed none), which the write names (persistence and API §3.1.1). */
+export const adoptionWrite = (draft: string, kind: Kind, name: string, revision: string | null, following: string | undefined) => ({
   method: revision === null ? ("DELETE" as const) : ("PUT" as const),
-  path: `/drafts/${encodeURIComponent(draft)}/adoptions/${kind}s/${encodeURIComponent(name)}`,
-  body: revision === null ? undefined : { revision },
+  path: `/drafts/${encodeURIComponent(draft)}/adoptions/${kind}s/${encodeURIComponent(name)}${revision === null && following !== undefined ? `?adoptedRevision=${encodeURIComponent(following)}` : ""}`,
+  body: revision === null ? undefined : { revision, ...(following !== undefined && { adoptedRevision: following }) },
 });
 
 export const NOT_RECORDED = "Not recorded: someone changed this draft since this page read it.";
 
-function Press({ draft, kind, name, revision, label, seeChange }: { draft: Draft; kind: Kind; name: string; revision: string | null; label: string; seeChange: () => void }) {
+function Press({ draft, kind, name, revision, following, label, seeChange, reread }: { draft: Draft; kind: Kind; name: string; revision: string | null; following: string | undefined; label: string; seeChange: () => void; reread: () => void }) {
   const [w, send] = useSend();
   const writes = useWrites();
   const [note, setNote] = useState<string | undefined>();
+  // A press the server refused because this cluster's adoption moved since the page read it: the page reads it again, and shows
+  // the adoption as it is now. Nothing is written for the person, and the next press names what that read shows.
+  const o = w?.outcome;
+  useEffect(() => {
+    if (isStaleBase(o)) reread();
+  }, [o]);
   const press = () => {
     const epoch = writes?.client?.currentEpoch;
     const ifMatch = keptETag(draft.id, epoch);
     setNote(ifMatch === undefined ? NO_ETAG : undefined);
     // The settled hook keeps the answer's ETag and reads the draft again on whichever page shows it when the write settles, so a
     // page opened again after this one was left is not shown old entries under the newer ETag (ginsys/bronzeward#517 H3).
-    if (ifMatch !== undefined) send({ ...adoptionWrite(draft.id, kind, name, revision), ifMatch, resource: `/drafts/${draft.id}`, settled: settledFragment(draft.id, () => writes?.client?.currentEpoch) });
+    if (ifMatch !== undefined) send({ ...adoptionWrite(draft.id, kind, name, revision, following), ifMatch, resource: `/drafts/${draft.id}`, settled: settledFragment(draft.id, () => writes?.client?.currentEpoch) });
   };
   const refused = (
     <Status testid="write-result" role="alert" actions={<button type="button" onClick={() => setNote(showTheirChange(seeChange))}>Show their change</button>}>{NOT_RECORDED}</Status>
@@ -105,9 +113,15 @@ function Words({ kind, state, gone }: { kind: Kind; state: State; gone: boolean 
 }
 
 function NameRow({ kind, head, draft, seeChange }: { kind: Kind; head: Head; draft: Draft; seeChange: () => void }) {
-  const [list] = useList<Adoption>(`/${kind}s/${encodeURIComponent(head.id)}/adoptions`, "", true);
+  // Reads again after a press the server refused as stale (`reread`), keeping what it shows until the read answers.
+  const [reads, setReads] = useState(0);
+  const [list] = useList<Adoption>(`/${kind}s/${encodeURIComponent(head.id)}/adoptions`, "", true, undefined, reads);
   const pending = usePending(list, "who follows this name");
-  const state = stateOf(slotOf(draft.entries, kind, head.name), list.kind === "ok" ? list.data.items : [], draft.cluster, head.revision ?? "");
+  const rows = list.kind === "ok" ? list.data.items : [];
+  const state = stateOf(slotOf(draft.entries, kind, head.name), rows, draft.cluster, head.revision ?? "");
+  // The adoption of this cluster the page shows, which a press names; none where it shows no row.
+  const following = rows.find((r) => r.cluster === draft.cluster && r.via === null)?.revision;
+  const reread = () => setReads((x) => x + 1);
   const shown = safeText(head.name) ?? NAME_NOT_SHOWN;
   // A name that is not read yet offers nothing: its view decides what a press does.
   const ready = list.kind === "ok";
@@ -119,10 +133,10 @@ function NameRow({ kind, head, draft, seeChange }: { kind: Kind; head: Head; dra
     <li>
       {kind} {shown}: {pending ?? <Words kind={kind} state={state} gone={gone} />}
       {ready && head.revision !== null && canAdopt(state) && (
-        <div>{adoptSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={head.revision} label={`Adopt ${shown}`} seeChange={seeChange} /></div>
+        <div>{adoptSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={head.revision} following={following} label={`Adopt ${shown}`} seeChange={seeChange} reread={reread} /></div>
       )}
       {ready && canStop(state) && (
-        <div>{stopSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={null} label={`Stop following ${shown}`} seeChange={seeChange} /></div>
+        <div>{stopSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={null} following={following} label={`Stop following ${shown}`} seeChange={seeChange} reread={reread} /></div>
       )}
     </li>
   );

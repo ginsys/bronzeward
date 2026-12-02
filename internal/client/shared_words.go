@@ -25,10 +25,24 @@ func SharedNext(code string, doc map[string]any) string {
 		return fmt.Sprintf("a profile of this cluster pins the fragment %s at a revision the cluster does not hold: adopt that fragment at the pinned revision (fragment adopt %s --revision <the pinned one>), or set the profile again, then publish again.", or(s("fragment"), "name"), or(s("fragment"), "<name>"))
 	case code == "stale-input":
 		return staleInput(doc)
+	case code == "conflict" && s("rule") == "stale-base" && s("scope") == "adoption":
+		return staleAdoptionNext(s("head"), s("name"))
 	case code == "conflict" && s("rule") == "stale-base":
 		return staleBaseNext(s("head"))
 	}
 	return ""
+}
+
+// staleAdoptionNext is the next step after a draft write that did not name the revision the cluster's
+// adoption holds now (§3.1.1). The shared head's identifier says which adoptions command reads it; the
+// name goes into that command quoted, as the server chose it.
+func staleAdoptionNext(head, name string) string {
+	for prefix, noun := range map[string]string{"frg_": "fragment", "prf_": "profile"} {
+		if strings.HasPrefix(head, prefix) {
+			return fmt.Sprintf("read what this cluster follows now with %s adoptions %s, then run the command again with --following <the revision shown for this cluster>, or without --following where it shows the cluster follows none.", noun, ShellWord(name))
+		}
+	}
+	return "this cluster's adoption of the shared name changed after you read it: run the command again with the revision it holds now in --following, or without it where it holds none."
 }
 
 // staleBaseNext is the next step after a draft write that did not name the revision its source's

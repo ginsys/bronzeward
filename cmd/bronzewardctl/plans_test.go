@@ -125,7 +125,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.gets[path]++
 	switch path {
 	case "/server":
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":29,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":30,"startMode":"normal"}`)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/plans/pln_BWSYNTH":

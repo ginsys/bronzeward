@@ -126,13 +126,14 @@ func (a *API) mutate(w http.ResponseWriter, q *request) {
 }
 
 // mutationQuery refuses a mutating request's query, unless its route takes one: scope, once,
-// cluster or library, on a scoped route, and baseRevision, once, a revision identifier of the
-// route's kind, on a removal.
+// cluster or library, on a scoped route, baseRevision, once, a revision identifier of the route's
+// kind, on a removal, and adoptedRevision, once, a fragment's or a profile's revision identifier,
+// on an adoption removal or a detachment (whether it is the path's kind is the transaction's).
 func mutationQuery(q *request) *refusal {
 	switch {
 	case q.r.URL.RawQuery == "":
 		return nil
-	case !q.route.scoped && q.route.base == "":
+	case !q.route.scoped && q.route.base == "" && !q.route.adopted:
 		return refuse(http.StatusBadRequest, "invalid-request", "a mutating request takes no query")
 	}
 	v, err := url.ParseQuery(q.r.URL.RawQuery)
@@ -145,13 +146,15 @@ func mutationQuery(q *request) *refusal {
 			ok = ok && (s[0] == scopeCluster || s[0] == scopeLibrary)
 		case name == baseQuery && q.route.base != "":
 			ok = ok && id.MustHave(s[0], q.route.base) == nil
+		case name == adoptedQuery && q.route.adopted:
+			ok = ok && (id.MustHave(s[0], id.FragmentRevision) == nil || id.MustHave(s[0], id.ProfileRevision) == nil)
 		default:
 			ok = false
 		}
 	}
 	if !ok {
 		return refuse(http.StatusBadRequest, "invalid-request",
-			"the query a removal takes is baseRevision, once, a revision identifier of its kind, and for a fragment or profile also scope, once: cluster or library")
+			"the query a removal takes is baseRevision, once, a revision identifier of its kind, and for a fragment or profile also scope, once: cluster or library; an adoption removal or a detachment takes adoptedRevision, once, a revision identifier")
 	}
 	return nil
 }

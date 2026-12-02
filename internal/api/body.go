@@ -303,5 +303,12 @@ func material(q *request, canon []byte) []byte {
 			put(base)
 		}
 	}
+	// An adoption removal's or a detachment's adoptedRevision.
+	if q.route.adopted {
+		if adopted := q.r.URL.Query().Get(adoptedQuery); adopted != "" {
+			put(adoptedQuery)
+			put(adopted)
+		}
+	}
 	return b
 }

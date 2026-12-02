@@ -21,6 +21,8 @@ const MCH = "mch_k2pq3rstuvwxyz234567abcdef";
 const draftOf = (entries: unknown[] = []) => ({ id: DRF, cluster: "cl_a", title: "t", state: "open", revision: 3, entries }) as never;
 const head = (name: string, cluster: string | null, revision: string | null, headRevision = 1) => ({ id: `frg_${name}`, name, cluster, revision, headRevision, scope: cluster === null ? "library" : "cluster", layer: "global", createdAt: "2026-11-02T00:00:00Z" });
 const fragmentRevision = (id: string, document: string) => ({ id, cluster: "cl_a", name: "ntp", layer: "global", document, declarations: { references: {}, embedded: [] }, author: "idn_a", createdAt: "2026-11-02T00:00:00Z" });
+/** A cluster's use of a shared head, as `GET /fragments/{id}/adoptions` lists it. */
+const use = (cluster: string, revision: string, via: string | null) => ({ cluster, revision, via, adoptionRevision: 3, behind: false, release: null, machines: [] });
 /** No revision identifier is text a person reads. */
 const IDENTIFIER = /\b(frv|prv|asr)_/;
 
@@ -49,6 +51,8 @@ describe("a Save names the published revision the pane showed", () => {
     failing = new Set();
     answers = {
       "/fragments": { items: [head("ntp", "cl_a", "frv_new", 2), head("ntp", "cl_other", "frv_elsewhere"), head("ntp", null, "frv_lib", 4), head("gone", "cl_a", null, 3), head("ntp-servers", "cl_a", "frv_servers", 1)] },
+      // The shared ntp, which this cluster follows at the published revision and another cluster at an older one.
+      "/fragments/frg_ntp/adoptions": { items: [use("cl_a", "frv_lib", null), use("cl_other", "frv_old", null)] },
       "/fragment-revisions/frv_new": fragmentRevision("frv_new", "ntp: published\n"),
       "/fragment-revisions/frv_servers": fragmentRevision("frv_servers", "ntp: servers\n"),
       "/fragment-revisions/frv_lib": fragmentRevision("frv_lib", "ntp: library\n"),
@@ -189,6 +193,89 @@ describe("a Save names the published revision the pane showed", () => {
     expect(sent().body).toMatchObject({ scope: "library", baseRevision: "frv_lib", document: "ntp: mine\n" });
   });
 
+  // A shared Save also names the adoption of this cluster the pane read (persistence and API §3.1.1, adoptedRevision), and says
+  // in words what that is; a Remove writes no adoption and names none.
+  describe("a shared entry also names the adoption of this cluster", () => {
+    const entry = { kind: "fragment", name: "ntp", scope: "library", head: "frg_ntp", base: 4, adoptionBase: 3, revision: "frv_mine" };
+    const followed = () => box.querySelector('[data-testid="followed-now"]')?.textContent;
+
+    test("the Save names the revision this cluster follows, and the pane says so without an identifier", async () => {
+      await mount(fragmentPane(entry));
+      await settled();
+      expect(followed()).toContain("This cluster follows the published shared fragment ntp.");
+      expect(seen()).not.toMatch(IDENTIFIER);
+      await press("Save");
+      expect(sent().body).toMatchObject({ scope: "library", baseRevision: "frv_lib", adoptedRevision: "frv_lib" });
+    });
+
+    test("a cluster on another revision names that one, and a cluster that follows none names none", async () => {
+      answers["/fragments/frg_ntp/adoptions"] = { items: [use("cl_a", "frv_older", null)] };
+      await mount(fragmentPane(entry));
+      await settled();
+      expect(followed()).toContain("follows another revision of the shared fragment ntp");
+      await press("Save");
+      expect(sent().body).toMatchObject({ adoptedRevision: "frv_older" });
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      submit.mockClear();
+      // A row with a via is no adoption, and another cluster's row is none of this cluster's.
+      answers["/fragments/frg_ntp/adoptions"] = { items: [use("cl_a", "frv_pinned", "prf_edge"), use("cl_other", "frv_old", null)] };
+      await mount(fragmentPane(entry));
+      await settled();
+      expect(followed()).toContain("This cluster does not follow the shared fragment ntp.");
+      await press("Save");
+      expect(Object.hasOwn(sent().body!, "adoptedRevision")).toBe(false);
+    });
+
+    test("nothing is sent while the adoption is unread, and then the Save names it", async () => {
+      held.set("/fragments/frg_ntp/adoptions", []);
+      await mount(fragmentPane(entry));
+      await press("Save");
+      expect(submit).not.toHaveBeenCalled();
+      expect(note()).toBe(notReading("fragment"));
+      await release("/fragments/frg_ntp/adoptions");
+      await press("Save");
+      expect(sent().body).toMatchObject({ adoptedRevision: "frv_lib" });
+    });
+
+    test("a failed read of the adoption blocks the Save and the Remove until it is read again, and a Remove names no adoption", async () => {
+      failing.add("/fragments/frg_ntp/adoptions");
+      await mount(fragmentPane(entry));
+      await settled();
+      await press("Save");
+      await press("Remove");
+      expect(submit).not.toHaveBeenCalled();
+      expect(note()).toBe(notReadFailed("fragment"));
+      failing.clear();
+      await press(READ_PUBLISHED_AGAIN);
+      await press("Remove");
+      expect(sent().path).toBe(`/drafts/${DRF}/fragments/ntp?scope=library&baseRevision=frv_lib`);
+    });
+
+    test("a refused stale Save reads the head and the adoption again, and the next Save names what that read shows", async () => {
+      // The first write is refused as the server refuses a Save over an adoption that moved; the second is let through.
+      submit.mockRestore();
+      const bodies: Record<string, unknown>[] = [];
+      vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation(async (w) => {
+        bodies.push(w.spec.body);
+        return bodies.length === 1
+          ? { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", scope: "adoption", name: "ntp", head: "frg_ntp", draft: DRF } }
+          : { kind: "unknown" };
+      });
+      await mount(fragmentPane(entry));
+      await settled();
+      // Another publication moves this cluster's adoption after the pane read it.
+      answers["/fragments/frg_ntp/adoptions"] = { items: [use("cl_a", "frv_mid", null)] };
+      await press("Save");
+      await settled();
+      expect(bodies[0]).toMatchObject({ adoptedRevision: "frv_lib" });
+      expect(box.textContent).toContain("This cluster's adoption of the shared name changed since this page read it.");
+      expect(followed()).toContain("follows another revision of the shared fragment ntp");
+      await press("Save");
+      expect(bodies[1]).toMatchObject({ adoptedRevision: "frv_mid" });
+    });
+  });
+
   test.each(["Save", "Remove"])("a shared entry whose head moved shows the published text, and the next %s names it", async (label) => {
     const entry = { kind: "fragment", name: "ntp", scope: "library", head: "frg_ntp", base: 3, adoptionBase: null, revision: "frv_mine" };
     await mount(fragmentPane(entry));
@@ -280,6 +367,29 @@ describe("a Save names the published revision the pane showed", () => {
       expect(note()).toBe(PINS_NOT_READ);
       failing.clear();
       await press(READ_PIN_NAMES_AGAIN);
+      await press("Save");
+      expect(sent().body).toMatchObject({ baseRevision: "prv_new" });
+    });
+
+    // The control asks for the names that failed: a name whose read is still in flight is left to answer, not asked twice.
+    test("reading the failed names again leaves a name still being read alone", async () => {
+      answers["/profile-revisions/prv_new"] = { id: "prv_new", cluster: "cl_a", name: "workers", fragments: ["frv_old", "frv_older"], author: "idn_a", createdAt: "2026-11-02T00:00:00Z" };
+      answers["/fragment-revisions/frv_old"] = fragmentRevision("frv_old", "ntp: old\n");
+      answers["/fragment-revisions/frv_older"] = fragmentRevision("frv_older", "ntp: older\n");
+      failing.add("/fragment-revisions/frv_old");
+      held.set("/fragment-revisions/frv_older", []);
+      await mount(h(ProfilePane, { draft: draftOf(), entry: undefined, seeChange: () => {} }));
+      await type(nameField(), "workers");
+      await type(box.querySelector("select")!, "frv_new");
+      await press("Add to profile");
+      const asks = (path: string) => read.mock.calls.filter((c) => c[0] === path).length;
+      expect(asks("/fragment-revisions/frv_older")).toBe(1);
+      failing.clear();
+      const failedBefore = asks("/fragment-revisions/frv_old");
+      await press(READ_PIN_NAMES_AGAIN);
+      expect(asks("/fragment-revisions/frv_old")).toBe(failedBefore + 1);
+      expect(asks("/fragment-revisions/frv_older")).toBe(1);
+      await release("/fragment-revisions/frv_older");
       await press("Save");
       expect(sent().body).toMatchObject({ baseRevision: "prv_new" });
     });

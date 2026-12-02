@@ -208,7 +208,7 @@ func (f *apiFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case path == "/server":
-		fmt.Fprint(w, `{"version":"OB","apiRevision":29,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"OB","apiRevision":30,"startMode":"normal"}`)
 	case path == "/identity": // also the read a repeat of a write is confirmed by
 		fmt.Fprint(w, f.roles)
 	case r.Method == http.MethodPost && path == "/clusters":

@@ -31,8 +31,8 @@ import { DraftLink } from "./draft-link.tsx";
 import { ClusterLink, ClusterOption, ClusterRef, DraftHead, useMachineText } from "./titles.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
-import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
+import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, PUBLISH_THIS_DRAFT, RENDERED_TITLE, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
@@ -1128,7 +1128,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
+    send({ method: "PUT", path, ifMatch: m, ingests: true, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), layer: held.layer, document: held.document, marks: lines.length === 0 ? null : lines, declarations }, settled, released: releasedSent(act) });
   };
   const remove = () => {
     const m = ifMatch();
@@ -1267,6 +1267,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       <EmbeddedList embedded={held.embedded} set={(embedded) => hold({ ...held, embedded })} open={editable} />
       {open && held.document !== "" && <Unmarked document={held.document} marks={held.marks} listed={parsed?.state === "fields" ? parsed.listed : undefined} shared={shared} mark={mark} disabled={!editable} />}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
+      {open && shared && name !== "" && <FollowedNow sentence={followedSentence("fragment", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
         <PublishedView noun="fragment" called={called} why={named.view} published={publishedText !== undefined} same={publishedText !== undefined && same({ ...held, marks: "", unconfirmed: [] }, publishedText)}>

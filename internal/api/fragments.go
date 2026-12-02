@@ -38,7 +38,10 @@ type fragmentInput struct {
 	Marks        []string            `json:"marks"`
 	Declarations ingest.Declarations `json:"declarations"`
 	BaseRevision baseMember          `json:"baseRevision,omitempty"`
-	marks        []ingest.Path
+	// AdoptedRevision is the library revision the cluster's adoption held when the author read it,
+	// of a shared entry alone (§3.1.1).
+	AdoptedRevision baseMember `json:"adoptedRevision,omitempty"`
+	marks           []ingest.Path
 }
 
 func (in *fragmentInput) check(*API) error {
@@ -46,6 +49,9 @@ func (in *fragmentInput) check(*API) error {
 		return err
 	}
 	if err := in.BaseRevision.check(id.FragmentRevision); err != nil {
+		return err
+	}
+	if err := in.AdoptedRevision.checkAdopted(id.FragmentRevision, in.Scope); err != nil {
 		return err
 	}
 	switch {
@@ -271,7 +277,7 @@ func updateFragment(ctx context.Context, a *API, tx *sql.Tx, q *request) (result
 		return g.refused(ctx, a, tx, q, layerRefusal("The fragment's name keeps the layer it was published in.", k.name))
 	}
 	// Before any row is written: a refusal here commits with the abandoned claim.
-	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision))
+	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision), string(in.AdoptedRevision))
 	if ref := (*refusal)(nil); errors.As(err, &ref) {
 		return g.refused(ctx, a, tx, q, ref)
 	} else if err != nil {
