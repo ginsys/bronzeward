@@ -14,9 +14,10 @@ const root = fileURLToPath(new URL("../../..", import.meta.url));
 
 // The heading of a plan page and its state (ginsys/bronzeward#987, ginsys/bronzeward#1352): the heading is the derived title
 // alone, or "Plan" where a read the title needs failed, and no identifier; the state is the badge beside it. An approved plan reads
-// "Waits for approval" where its approval is from an earlier epoch.
+// "Waits for approval" where its approval is from an earlier epoch, and a committed plan reads its operation's state.
 const BADGE: Record<string, RegExp> = {
   proposed: /Waits for approval/, approved: /Approved|Waits for approval/, revoked: /Revoked/, cancelled: /Cancelled/, expired: /Expired/,
+  committed: /Running|Outcome unknown|Done|Rejected|Failed|Cancelled/,
 };
 export async function planHeading(_id: string, state: string, wait = 20_000) {
   await expect($("main h2")).toHaveText(expect.stringMatching(/^(Plan|(Apply|Adopt) of .+)$/), { wait });
