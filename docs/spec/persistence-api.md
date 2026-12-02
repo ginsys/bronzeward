@@ -5879,8 +5879,13 @@ an alias, an anchor, an explicit tag (a bare `!` included, which the parsed tree
 does not keep, so each node must begin where its own value begins), a merge key
 or a key that is no string is refused at start, since an alias stands for another
 name than the one it is written as and a tag changes how a value is read. The
-`installation` key takes the YAML boolean `true`, never a word such as `yes` or
-`on`. Each entry is checked once more on the value that was read. A person's roles on a
+file is read by lines too, so it ends each line with `\n` or `\r\n` and holds no
+byte order mark: any other line break (a lone carriage return, U+0085, U+2028,
+U+2029) or a byte order mark, anywhere in the file, is refused at start with its
+line number. An `auth.roles` that is empty, `~` or `null`, written with no tag, is
+no roles; any other null form is refused. The `installation` key takes the YAML
+boolean `true`, never a word such as `yes` or `on`. Each entry is checked once
+more on the value that was read. A person's roles on a
 cluster are those of every entry whose group their token names and every active
 stored grant that covers it, as a union (§10.6 "A request's roles"); a token
 that names a group of a scoped entry gains that role on those clusters at its

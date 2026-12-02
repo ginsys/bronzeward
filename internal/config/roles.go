@@ -34,7 +34,7 @@ type rolesReader struct{ lines [][]rune }
 
 func parseRoles(src []byte, n *yaml.Node) (Roles, error) {
 	var r Roles
-	if n.Kind == 0 || n.Kind == yaml.ScalarNode && n.Tag == "!!null" { // no auth.roles, or an empty one
+	if n.Kind == 0 { // no auth.roles
 		return r, nil
 	}
 	var lines [][]rune
@@ -42,6 +42,11 @@ func parseRoles(src []byte, n *yaml.Node) (Roles, error) {
 		lines = append(lines, []rune(l))
 	}
 	p := rolesReader{lines}
+	// An empty roles block is empty or a null spelling yaml reads with no tag, written as it is.
+	if n.Kind == yaml.ScalarNode && n.Tag == "!!null" && n.Anchor == "" && n.Style&yaml.TaggedStyle == 0 &&
+		slices.Contains([]string{"", "~", "null", "Null", "NULL"}, n.Value) && p.begins(n) {
+		return r, nil
+	}
 	if err := p.plain("auth.roles", n); err != nil {
 		return r, err
 	}
@@ -72,6 +77,28 @@ func parseRoles(src []byte, n *yaml.Node) (Roles, error) {
 		}
 	}
 	return r, nil
+}
+
+// checkLineBreaks refuses a source whose lines the check below could mis-index: yaml.v3 counts a lone
+// carriage return, NEL, LS and PS as line breaks, and a line split on \n does not, so a node's
+// position would point into another line. Only \n and \r\n end a line, and no byte order mark begins
+// one, so for every file that is read the two counts agree.
+func checkLineBreaks(src []byte) error {
+	line := 1
+	rs := []rune(string(src))
+	for i, c := range rs {
+		switch {
+		case c == '\n':
+			line++
+		case c == '\r' && (i+1 >= len(rs) || rs[i+1] != '\n'):
+			return fmt.Errorf("line %d: a carriage return that does not end a \\r\\n line break is a line break this file does not read; end each line with \\n or \\r\\n", line)
+		case c == 0x85 || c == 0x2028 || c == 0x2029:
+			return fmt.Errorf("line %d: the line break U+%04X is not read; end each line with \\n or \\r\\n", line, c)
+		case c == 0xfeff:
+			return fmt.Errorf("line %d: a byte order mark is not read; save the file as UTF-8 without one", line)
+		}
+	}
+	return nil
 }
 
 // plain refuses a node that stands for something other than what it is written as.
