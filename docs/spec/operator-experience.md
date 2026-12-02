@@ -903,7 +903,7 @@ true` and `formOnly: true` here, since its text carries comments the compilation
 ```text
 $ bronzewardctl fragment set worker-labels --draft drf_8kdq…z6pa --layer role \
     --file worker-labels.yaml --declarations worker-labels.refs.yaml --base frv_1ab…
-Fragment worker-labels saved in draft drf_8kdq…z6pa (revision frv_3jn…k4ma; draft revision 4).
+Fragment worker-labels saved in draft drf_8kdq…z6pa (revision frv_3jn…k4ma (revision 2); draft revision 4).
 $ bronzewardctl profile set workers --draft drf_8kdq…z6pa --fragments worker-labels,worker-sysctls
 Profile workers saved: pins worker-labels frv_3jn…k4ma, worker-sysctls frv_8wq…c3ra (draft revision 5).
 A profile pins revisions: after changing either fragment, set the profile again to use it.
@@ -993,7 +993,7 @@ change to it reaches no cluster by itself: this cluster takes it in its own draf
 
 ```text
 $ bronzewardctl fragment set ntp-servers --library --draft drf_8kdq…z6pa --layer global --file ntp.yaml
-Shared fragment ntp-servers saved in draft drf_8kdq…z6pa (revision frv_6tn…2qba). Publishing this draft
+Shared fragment ntp-servers saved in draft drf_8kdq…z6pa (revision frv_6tn…2qba (revision 3)). Publishing this draft
 moves cluster cl_9fd… (lab-a) to it. No other cluster changes.
 $ bronzewardctl draft impact drf_8kdq…z6pa
 fragment ntp-servers  shared  gains in lab-a: 4 machines (mch_b3c…aa2q and 3 more; assignment)

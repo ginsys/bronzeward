@@ -24,7 +24,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          apply-config, mode no-reboot
   Release                            rel_… (plans, published <local time>)  machine Desired: rel_… (plans, published <local time>) at plan creation, rel_… (plans, published <local time>) now
-  Assignment                         asr_…                                             baseline revision 1, drift record <n>
+  Assignment                         asr_… (revision 1)                                baseline revision 1, drift record <n>
   Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
   Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                               policy one-approver, committed operation none
@@ -49,7 +49,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          apply-config, mode no-reboot
   Release                            rel_… (plans, published <local time>)  machine Desired: rel_… (plans, published <local time>) at plan creation, rel_… (plans, published <local time>) now
-  Assignment                         asr_…                                             baseline revision 1, drift record <n>
+  Assignment                         asr_… (revision 1)                                baseline revision 1, drift record <n>
   Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
   Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                               policy one-approver, committed operation none
@@ -93,7 +93,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          adopt: records Applied from the node's own bytes and sends nothing to the machine
   Release                            rel_… (adopt drift, published <local time>)  machine Desired: rel_… (adopt drift, published <local time>) at plan creation, rel_… (adopt drift, published <local time>) now
-  Assignment                         asr_…                                                   baseline revision 2, drift record <n>
+  Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record <n>
   Limits                             transport -, verification -, observation age 300s, check validity 300s, attempts -, rollout 1
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                         policy one-approver, committed operation none
@@ -113,7 +113,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          adopt: records Applied from the node's own bytes and sends nothing to the machine
   Release                            rel_… (adopt drift, published <local time>)  machine Desired: rel_… (adopt drift, published <local time>) at plan creation, rel_… (adopt drift, published <local time>) now
-  Assignment                         asr_…                                                   baseline revision 2, drift record <n>
+  Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record <n>
   Limits                             transport -, verification -, observation age 300s, check validity 300s, attempts -, rollout 1
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision <n>
   Approval                           none                                         policy one-approver, committed operation none

@@ -224,9 +224,9 @@ Provenance covers secret references only; other fields are not traced.
 
 $ bronzewardctl --context human draft show {draft}
 Draft drf_… "worker labels" published, revision 6, cluster cl_…
-  import-base  mch_…  ibr_…  import base
-  fragment     worker-labels                   frv_…  changed (based on head revision none)
-  profile      workers                         prv_…  changed (based on head revision none)
-  assignment   mch_…  asr_…  changed (based on head revision none)
+  import-base  mch_…  ibr_…               import base
+  fragment     worker-labels                   frv_… (revision 1)  changed (based on head revision none)
+  profile      workers                         prv_… (revision 1)  changed (based on head revision none)
+  assignment   mch_…  asr_… (revision 1)  changed (based on head revision none)
 Not rendered: publish to see each machine's configuration.
 [exit 0]

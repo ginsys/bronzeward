@@ -3,7 +3,7 @@ Draft drf_… open, revision 1.
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels.yaml
-Fragment worker-labels saved in draft drf_… (revision frv_…; draft revision 2).
+Fragment worker-labels saved in draft drf_… (revision frv_… (revision 1); draft revision 2).
 [exit 0]
 
 $ bronzewardctl --context human profile set workers --draft {draft} --fragments worker-labels,frv_…
@@ -22,9 +22,9 @@ Assignment saved (draft revision 4).
 
 $ bronzewardctl --context human draft show {draft}
 Draft drf_… "worker labels" open, revision 4, cluster cl_…
-  fragment    worker-labels                   frv_…  new
-  profile     workers                         prv_…  new
-  assignment  mch_…  asr_…  new
+  fragment    worker-labels                   frv_… (revision 1)  new
+  profile     workers                         prv_… (revision 1)  new
+  assignment  mch_…  asr_… (revision 1)  new
 Not rendered: publish to see each machine's configuration.
 [exit 0]
 

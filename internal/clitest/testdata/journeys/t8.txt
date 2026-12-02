@@ -3,7 +3,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          apply-config, mode no-reboot
   Release                            rel_… (worker tier, published <local time>)  machine Desired: rel_… (worker tier, published <local time>) at plan creation, rel_… (worker tier, published <local time>) now
-  Assignment                         asr_…                                                   baseline revision 2, drift record none
+  Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record none
   Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
   Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 41
   Approval                           none                                               policy one-approver, committed operation none
@@ -94,7 +94,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          apply-config, mode no-reboot
   Release                            rel_… (worker tier, published <local time>)  machine Desired: rel_… (worker tier, published <local time>) at plan creation, rel_… (worker tier, published <local time>) now
-  Assignment                         asr_…                                                   baseline revision 2, drift record none
+  Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record none
   Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
   Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 41
   Approval                           none                                               policy one-approver, committed operation none
