@@ -1179,8 +1179,11 @@ no further rule.
 
 **A machine is also left out** with the reason `release-waits` when its
 `Desired` release is not its `Applied` one, with the reason `assignment-full`
-when the new fragments would take its assignment past the 256 names one may
-select (§3.1), and with a verdict and reason where compilation §6.3 leaves it
+when its assignment selects so many names that one fragment for each group the
+machine belongs to (at most two: the group of all machines and its role's)
+would take it past the 256 names one may select (§3.1), **whether or not a
+proposal is offered for those groups**, so that the reason rests on stored
+inputs alone, and with a verdict and reason where compilation §6.3 leaves it
 out. The projection is of the `Applied` release's record, so a later change of
 what a publication reads (a rename, a fragment head another draft advanced, a
 first key supplied again) is not in it: the check after publication, which is
@@ -1190,7 +1193,7 @@ the verdict of record, can answer differently (compilation §6.3).
 
 | Member | Content |
 | --- | --- |
-| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of **identifiers only**: for every machine it read, included or left out, the identifier of its root and of its `Applied` release, and each **group's** default name, layer, role and machines (the ones its settings were classed over), whether or not a proposal is offered for the group, since offering one depends on composing and so on time, and, for each machine left out for a reason that needs no composition (`not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`), that reason. **It holds no text and no digest of text**, since the roots fix the text, so a fingerprint a pipe keeps lets nobody test a guess about a base's content; and **it holds no verdict and no reason that composing decided**, `not-composed` for time included, so the same inputs give the same fingerprint however slow the read was. The acceptance names it |
+| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of **stored inputs only**, each read from a record or from the caller's own reads and none an outcome of composing or of a deadline: for every machine it read, included or left out, the identifier of its root and of its `Applied` release, its stored role, whether its `Desired` release is its `Applied` one, its scope's recovery state, whether the caller may read its root, and the count of names its assignment selects; and each **group's** default name, layer, role and machines (the ones its settings were classed over), whether or not a proposal is offered for the group. A reason that is a function of these (`not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`) is therefore in it by its inputs, and a group's text, whether it has a common leaf and whether it fits are functions of the roots and need no composing. **It holds no text and no digest of text**, since the roots fix the text, so a fingerprint a pipe keeps lets nobody test a guess about a base's content; and **it holds no verdict and no reason that composing decided**, `not-composed` for time included, so the same inputs give the same fingerprint however slow the read was. The acceptance names it |
 | `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
 | `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
 | `notOffered` | each group with no proposal, with `why`: `one-machine`, `nothing-common`, `too-large`, or `none-covered` (fewer than two machines were `same`), and, as a proposal's has, its `leftOut`: every machine of the group that was left out, with `verdict` and `reason`. So a machine left out of a proposal that is not offered is still told why |
@@ -7198,8 +7201,9 @@ built:
   again, each between the accept and the publication, with a control that
   returns the projection's answer after publication and must then fail. A
   `Desired` that is not the machine's `Applied` is `release-waits`; a machine
-  whose assignment holds 256 names, and one that holds 255 with two new
-  fragments, is `assignment-full`, and one that holds 254 is covered.
+  whose assignment holds 256 or 255 names, in two groups, is `assignment-full`
+  whether or not a proposal is offered for them, and one that holds 254 is not;
+  a machine in one group only is `assignment-full` from 256 names.
 - **Who learns it**: an `author` person is answered, a `viewer`, a service and a
   caller with no `author` are refused; a machine whose root fails each check of
   the document read, a hidden one and another person's file import included, is
@@ -7207,10 +7211,17 @@ built:
   root, tested with a sentinel; the answer is `no-store` and nothing is stored
   (a full data dump before and after shows no write, with a control that stores
   the verdict).
-- **The fingerprint and the deadlines**: the same inputs give the same
-  fingerprint with a read that finishes at once and one that runs to its
-  deadline, including a group that a fast read offers as a proposal and a slow
-  one reports as `none-covered`, with a control that puts a deadline-caused
+- **The fingerprint and the deadlines**: **one test over every reason the answer
+  can carry**, so that the class is closed and not each instance: the same inputs
+  give the same fingerprint with a read that finishes at once and one that runs
+  to its deadline, run once for each of `not-readable`, `release-waits`,
+  `assignment-full` (at 254, 255 and 256 names), `no-applied`,
+  `recovery-mode-active`, each verdict and each `notOffered.why`, including a
+  group that a fast read offers as a proposal and a slow one reports as
+  `none-covered`; every input of the fingerprint is a stored one, tested by a
+  control that adds any outcome of composing (a verdict, a covered set, a
+  `not-composed`, an offered proposal) and must then differ between the two
+  reads, and by a control that puts a deadline-caused
   `not-composed`, or only the offered proposals, into it and must then answer
   `409 stale-input`; the fingerprint holds no text and no digest
   of text, tested by changing a base's text without changing its root's identifier
