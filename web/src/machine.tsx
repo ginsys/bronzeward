@@ -449,9 +449,9 @@ type Review = components["schemas"]["ReviewBody"];
 
 // The configuration the machine's Desired release would give it, from that release's review of the machine. It is read once for a
 // Desired release, and again when the page reads again (`pageAgain`, the page's own count before the timeline's advances are added to
-// it), and not for each poll tick or advance: a release's review does not change. A read that gave no answer (the shell holds the
-// offline banner) is asked again at the next advance. The read settles through the shell's own settle, as host-waits.tsx's does, so it
-// is none of the page's three counted reads; it is not offered to the bodies store, which a read under another count would reset.
+// it), and not for each poll tick or advance: a release's review does not change. So a read that gave no answer is read again when the
+// page reads again, and not before. The read settles through the shell's own settle, as host-waits.tsx's does, so it is none of the
+// page's three counted reads; it is not offered to the bodies store, which a read under another count would reset.
 function MachineConfiguration({ machine, pageAgain }: { machine: Machine; pageAgain: number }) {
   const reads = useReads();
   const latest = useRef(reads);
@@ -462,31 +462,18 @@ function MachineConfiguration({ machine, pageAgain }: { machine: Machine; pageAg
   const review: Load<Review> = held !== undefined && held.path === path ? held.load : { kind: "loading" };
   // The path an answer is held for, so that a read again that fails keeps it under the banner, as every read of the page does.
   const have = useRef<string | undefined>(undefined);
-  // Whether the last read gave no answer, and how often an advance asked again for it. A ref and a counter, never state the read
-  // depends on: the read's own outcome must not start another read.
-  const unanswered = useRef(false);
-  const [asked, ask] = useState(0);
-  // An advance asks again only when the page's own count stood still: a page that read again starts its read below by itself.
-  const base = useRef(pageAgain);
-  useEffect(() => {
-    const same = base.current === pageAgain;
-    base.current = pageAgain;
-    if (unanswered.current && same) ask((n) => n + 1);
-  }, [reads.again, pageAgain]);
+  // The read depends on the path and the page's own count and on nothing its outcome sets.
   useEffect(() => {
     if (path === undefined) return;
     let live = true;
     const r = latest.current;
-    unanswered.current = false;
     void settledRead<Review>({ client: r.client, settle: r.shell ?? r.settle, undropped: r.undropped }, path, () => live, () => have.current === path).then((res) => {
-      if (!live) return;
-      unanswered.current = res === undefined;
-      if (res === undefined) return;
+      if (!live || res === undefined) return;
       have.current = res.kind === "ok" ? path : undefined;
       setHeld({ path, load: res });
     });
     return () => void (live = false);
-  }, [path, pageAgain, asked]);
+  }, [path, pageAgain]);
   const pending = usePending(review, "the configuration this machine would receive");
   return (
     <Panel title={CONFIG_IT_WOULD_RECEIVE} actions={path === undefined ? undefined : <Ref to={`/releases/${encodeURIComponent(machine.desired!)}/machines/${encodeURIComponent(machine.id)}`} id={machine.desired!} plain>{OPEN_THE_FULL_REVIEW}</Ref>}>
