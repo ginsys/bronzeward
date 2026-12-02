@@ -5,12 +5,13 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { DraftItem, settledFragment } from "./drafts.tsx";
+import { DraftItem, keepETag, settledFragment } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { when } from "./states.tsx";
+import { ADOPT_WAITS_FOR_PUBLISH, PUBLISH_WAITS_FOR_ADOPT } from "./handover.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -357,5 +358,56 @@ describe("Adopt on a published draft", () => {
     await shown();
     expect(text("unadopted-reason")).toBeUndefined();
     expect(button("Adopt these machines")).toBeUndefined();
+  });
+});
+
+// Adopt and Publish write under one ETag of one draft: the one that runs holds the other (the finding of the last review).
+describe("Adopt and Publish on an open draft hold each other", () => {
+  const mount = async (writes: Writes) => {
+    served[`/drafts/${DRF}`] = draft("open");
+    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+  };
+  const publish = () => button("Publish")!;
+  const adopt = () => button("Adopt these machines")!;
+  const pause = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+
+  test("while an adoption runs Publish is off with its reason, and it stays off until the entries are read again", async () => {
+    await mount(new Writes(() => "p"));
+    expect(publish().disabled).toBe(false);
+    expect(text("publish-waiting")).toBeUndefined();
+    // The press's first read waits, so the adoption is running.
+    hold.add(`/drafts/${DRF}`);
+    await act(async () => void adopt().click());
+    await pause();
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
+    // The press ends (its next read finds no assignment list and stops); the draft's ETag may have moved under it, so the
+    // entries shown are older than the ETag: Publish stays off until the page has read the draft again.
+    await act(async () => {
+      release_(`/drafts/${DRF}`);
+      hold.add(`/drafts/${DRF}`);
+    });
+    await pause();
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-waiting")).toBeUndefined();
+    expect(text("publish-unshown")).toBe(" Publish waits until the entries are shown again after your change.");
+    await act(async () => release_(`/drafts/${DRF}`));
+    await pause();
+    expect(publish().disabled).toBe(false);
+    expect(text("publish-unshown")).toBeUndefined();
+  });
+
+  test("while a publication is sent Adopt is off with its reason", async () => {
+    const writes = new Writes(() => "p");
+    writes.client = { currentEpoch: "e1", attempt: () => new Promise(() => {}) } as never;
+    keepETag(DRF, '"t1"', "e1");
+    await mount(writes);
+    expect(adopt().disabled).toBe(false);
+    expect(text("handover-waiting")).toBeUndefined();
+    await act(async () => void publish().click());
+    await pause();
+    expect(adopt().disabled).toBe(true);
+    expect(text("handover-waiting")).toBe(` ${ADOPT_WAITS_FOR_PUBLISH}`);
   });
 });

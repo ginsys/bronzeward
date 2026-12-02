@@ -834,14 +834,42 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
     expect(text()).not.toContain(DRF);
   });
 
-  test("its entries name the machine, and the imported configuration is one Open link titled by the import base", async () => {
+  test("its entries name the machine, and the imported configuration is one Open link with no identifier", async () => {
     await mount(providers(h(DraftItem, { id: DRF })));
     await settled();
     const entries = [...box.querySelectorAll('[data-testid="entries"] tbody tr')];
     expect(entries.map((e) => e.firstElementChild?.textContent)).toEqual(["worker-1", "Imported configuration of worker-1"]);
     expect(entries.map((e) => e.querySelector("button, a")?.getAttribute("aria-label"))).toEqual(["Open assignment worker-1", "Open imported configuration of worker-1"]);
-    expect(entries[1]!.querySelector("a")?.getAttribute("title")).toBe(IBR);
+    expect(entries[1]!.querySelector("a")?.getAttribute("title")).toBeNull();
     expect(entries[1]!.textContent).not.toContain("ibr_");
+  });
+
+  // No element of the page carries an identifier, as text or as a hover title: the cluster link of the state line, the import's
+  // Open link and the machine's name, each with its read answering and with it failing.
+  const IDENTIFIER = /\b(cl|mch|ibr|drf|rel|pln|asr|frv)_[a-z0-9]+/;
+  const titles = () => [...box.querySelectorAll("[title]")].map((e) => e.getAttribute("title"));
+  test("no element carries an identifier as its title, and no read failure brings one back", async () => {
+    await mount(providers(h(DraftItem, { id: DRF })));
+    await settled();
+    expect(titles()).toEqual([]);
+    expect(text()).not.toMatch(IDENTIFIER);
+  });
+  test("with the cluster and machine reads failing the page still shows no identifier", async () => {
+    answers["/clusters/cl_a"] = missing;
+    answers[`/machines/${MCH}`] = missing;
+    await mount(providers(h(DraftItem, { id: DRF })));
+    await settled();
+    expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/This cluster\.$/);
+    expect(titles()).toEqual([]);
+    expect(text()).not.toMatch(IDENTIFIER);
+  });
+  test("a machine named by identifier on a page that shows none reads \"name unavailable\" when its name is not read", async () => {
+    answers[`/machines/${MCH}`] = missing;
+    await mount(providers(h("p", null, h(MachineById, { id: MCH, plain: true }), " / ", h(MachineById, { id: "not-a-machine", plain: true }))));
+    await settled();
+    expect(box.querySelector("p")!.textContent).toBe("name unavailable / name unavailable");
+    expect(titles()).toEqual([]);
+    expect(box.querySelector("a")?.getAttribute("href")).toBe(`/machines/${MCH}`);
   });
 
   test("a title that is not safe text reads Untitled draft", async () => {

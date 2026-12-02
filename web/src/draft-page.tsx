@@ -89,7 +89,7 @@ export function DraftLines({ d, release }: { d: Draft; release: ReleaseRead }) {
   const state = stateOf(d);
   return (
     <>
-      <p data-testid="draft-state"><StateBadge of={draftBadge(d)} /> <ClusterRef id={d.cluster} />.</p>
+      <p data-testid="draft-state"><StateBadge of={draftBadge(d)} /> <ClusterRef id={d.cluster} plain />.</p>
       {state === "discarded" && <p data-testid="discarded-line">{DISCARDED_LINE}</p>}
       {state === "published" && release.kind === "found" && (
         <p data-testid="release-line">Release: <Ref to={`/releases/${enc(release.release.id)}`} id={release.release.id} plain>{releaseTitle(release.release, d) ?? `a release published ${when(release.release.publishedAt)}`}</Ref></p>

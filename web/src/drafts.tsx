@@ -15,7 +15,7 @@ import { markLines, withMark } from "./marks.tsx";
 import { Unmarked } from "./unmarked.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { useClusterContract, useParsed } from "./parsed-document.ts";
-import { NO_ETAG } from "./handover.ts";
+import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLISH_WAITS_FOR_ADOPT } from "./handover.ts";
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -331,6 +331,9 @@ export function DraftItem({ id }: { id: string }) {
   // button is off only where every machine was read and none is unadopted: a machine not read is not adopted, and a press
   // reads it and acts again.
   const [adopting, setAdopting] = useState(false);
+  // Adopt and Publish write under one ETag of this draft: the one that is running holds the other, and each tells the page when it runs.
+  const [adoptRunning, setAdoptRunning] = useState(false);
+  const [publishRunning, setPublishRunning] = useState(false);
   const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
@@ -370,8 +373,8 @@ export function DraftItem({ id }: { id: string }) {
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{UNADOPTED_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || !adoptionKnown || stillHeld.length > 0} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} seeChange={seeChange} started={pressed} published={written} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || !adoptionKnown || stillHeld.length > 0} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} running={setAdoptRunning} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} running={setPublishRunning} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
             line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}
@@ -413,7 +416,7 @@ function ImportRow({ machine, revision }: { machine: string; revision: string })
       <td>import</td>
       <td>{THIS_CLUSTER_WHERE}</td>
       <td>nothing</td>
-      <td className="action"><Ref to={`/import-base-revisions/${enc(revision)}`} id={revision} button="outline" label={`Open ${named.charAt(0).toLowerCase()}${named.slice(1)}`}>Open</Ref></td>
+      <td className="action"><Ref to={`/import-base-revisions/${enc(revision)}`} id={revision} plain button="outline" label={`Open ${named.charAt(0).toLowerCase()}${named.slice(1)}`}>Open</Ref></td>
     </tr>
   );
 }

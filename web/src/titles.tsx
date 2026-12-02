@@ -48,14 +48,15 @@ export function useClusterText(id: string | null | undefined): string | undefine
 }
 
 // A cluster as a link: its name where the read gives a safe one, preceded by the word "Cluster", else "This cluster" alone.
-export function ClusterRef({ id }: { id: string }) {
+// `plain` leaves the identifier off the link, for a page that shows none (design console-pages §6).
+export function ClusterRef({ id, plain = false }: { id: string; plain?: boolean }) {
   const text = useClusterText(id);
-  return <>{text !== undefined && "Cluster "}<ClusterLink id={id} /></>;
+  return <>{text !== undefined && "Cluster "}<ClusterLink id={id} plain={plain} /></>;
 }
 // The same link without the word "Cluster", for a row or sentence that already has one.
-export function ClusterLink({ id }: { id: string }) {
+export function ClusterLink({ id, plain = false }: { id: string; plain?: boolean }) {
   const text = useClusterText(id);
-  return <Ref to={`/clusters/${encodeURIComponent(id)}`} id={id}>{text ?? THIS_CLUSTER}</Ref>;
+  return <Ref to={`/clusters/${encodeURIComponent(id)}`} id={id} plain={plain}>{text ?? THIS_CLUSTER}</Ref>;
 }
 
 // A machine's imported configuration as a link: "Imported configuration of cp1" once the machine is read, "Imported
@@ -72,12 +73,16 @@ export function ImportedConfigurationRef({ machine, revision }: { machine: strin
 // The view's own read of the machine: its body, null once it answered with no body (an HTTP failure), and undefined
 // until it answers (a transport failure the shell holds keeps the view as it is).
 export type Held = { body: S["MachineBody"] | null | undefined };
-export function MachineById({ id, none = "none", held }: { id: string | null | undefined; none?: string; held?: Held }): ReactNode {
+// `plain` is for a page that shows no identifier: the link has no title attribute, and a machine whose name is not read
+// (pending, failed, or an identifier of another shape) reads "a machine" or "name unavailable", never the identifier.
+export const NAME_UNAVAILABLE = "name unavailable";
+export function MachineById({ id, none = "none", held, plain = false }: { id: string | null | undefined; none?: string; held?: Held; plain?: boolean }): ReactNode {
   const asked = id != null && viewOf(id) === "machines";
   const m = useBody<S["MachineBody"]>(asked && held === undefined ? at("machines", id) : undefined);
   if (id == null) return none;
   const body = held === undefined ? m : held.body;
-  if (!asked) return <Id id={id} />;
+  if (!asked) return plain ? <>{NAME_UNAVAILABLE}</> : <Id id={id} />;
+  if (plain) return <Ref to={`/machines/${encodeURIComponent(id)}`} id={id} plain>{body === undefined ? "a machine" : body === null ? NAME_UNAVAILABLE : machineText(body)}</Ref>;
   // A machine not read yet shows as any identifier does, until its body arrives. It is the one link throughout, so
   // the answer changes its text and replaces no element: a person's focus on it stays (ginsys/bronzeward#1121).
   return <Ref to={`/machines/${encodeURIComponent(id)}`} id={id}>{body == null ? undefined : machineText(body)}</Ref>;
