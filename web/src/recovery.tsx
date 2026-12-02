@@ -60,21 +60,32 @@ export const EPOCH_MEANS = " (entering recovery mode starts a new one)";
 
 // Shown while responses carry Bronzeward-Recovery-Mode: true. It never disables an action: only a
 // scope's state or the process refuses one, and the server's refusal says which.
-export function RecoveryBanner({ recovery, mode }: { recovery: Recovery | undefined; mode: StartMode }) {
+export function RecoveryBanner({ recovery, mode, withheld = false }: { recovery: Recovery | undefined; mode: StartMode; withheld?: boolean }) {
   const since = recovery?.entry != null ? ` since ${clock(new Date(recovery.entry.enteredAt))}` : "";
   return (
     <Status testid="recovery">
-      Recovery mode{since}{recovery !== undefined ? `, epoch ${recovery.epoch}${EPOCH_MEANS}. ${scopeSummary(recovery.scopes)}` : "."} Drafts can be edited.{" "}
+      Recovery mode{since}{recovery !== undefined ? `, epoch ${recovery.epoch}${EPOCH_MEANS}. ${scopeSummary(recovery.scopes)}` : "."}{withheld ? WITHHELD : ""} Drafts can be edited.{" "}
       {mode === "recovery" ? RECOVERY_START : mode === "unknown" ? UNKNOWN_START : ""}
     </Status>
   );
 }
 
+// What the banner says when GET /recovery was refused to a person who holds roles on some clusters only:
+// it needs viewer on the whole installation (persistence and API §10.6), and the banner shows the mode alone.
+const WITHHELD = " What recovery holds is shown only to someone with the viewer role on the whole installation.";
+
+// The banner's read refused as a `403 forbidden`: the person lacks viewer on the whole installation. Any
+// other 403, identity-revoked included, is not this and keeps its own handling.
+export function recoveryWithheld(res: ReadResult<unknown> | { kind: "loading" }): boolean {
+  return res.kind === "refused" && res.status === 403 && res.problem?.type === "urn:bronzeward:problem:forbidden";
+}
+
 // The banner's own read when it found no data, under the banner, so the missing entry and scopes
 // are explained with the catalogue's text (W11). Once its data was shown, a read without answer
-// keeps that data under the offline banner instead.
+// keeps that data under the offline banner instead. A read withheld from this person is said in the
+// banner itself, so nothing is shown under it.
 export function RecoveryRead({ res }: { res: ReadResult<Recovery> }) {
-  if (res.kind === "ok" || res.kind === "discarded") return null;
+  if (res.kind === "ok" || res.kind === "discarded" || recoveryWithheld(res)) return null;
   if (res.kind === "transport") return <Disconnected testid="recovery-read" />;
   if (res.kind === "defect") return <Status testid="recovery-read">Not read: {res.message}.</Status>;
   return <Refused testid="recovery-read" problem={res.problem} status={"status" in res ? res.status : 0} verb="read" />;

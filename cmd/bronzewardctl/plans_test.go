@@ -128,8 +128,6 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":29,"startMode":"normal"}`)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
-	case "/recovery":
-		fmt.Fprint(w, `{"epoch":"ep_BWSYNTH-2","recoveryMode":false,"scopes":[]}`)
 	case "/plans/pln_BWSYNTH":
 		f.mu.Unlock()
 		fmt.Fprint(w, f.plan())

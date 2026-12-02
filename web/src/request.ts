@@ -406,7 +406,8 @@ export class Client {
   }
 
   // Epochs are unordered (§8.5). An answer that names another epoch than one recorded after its
-  // send may be the older one, so it is not adopted: GET /recovery is read, at most MAX_TRIES times,
+  // send may be the older one, so it is not adopted: GET /identity is read (it needs no role, so a person
+  // who may not read GET /recovery learns the epoch too, §10.6), at most MAX_TRIES times,
   // until an answer names the epoch recorded last or nothing was recorded since its own send, as a
   // read is sent again. The write itself is never sent again here. Each read's credential refusals
   // are a read's (§8.2): a 401 renews once and reads again; a second 401 or identity-revoked stops
@@ -423,7 +424,7 @@ export class Client {
       }
       if (tries + 1 >= MAX_TRIES) return undefined;
       const sent = this.epochRecords;
-      const next = await this.send("/recovery", "GET", {}, undefined, within);
+      const next = await this.send("/identity", "GET", {}, undefined, within);
       // Not sent, the sign-in ended: the epoch stays unlearned, and the answer still settles the write.
       if (next === undefined || next === NOT_SENT) return undefined;
       // Only a credential refusal's or a 409's body is read: any other answer names its epoch in its

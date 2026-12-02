@@ -26,7 +26,10 @@ import (
 type fake struct {
 	mu       sync.Mutex
 	epoch    string
-	recovery func(n int) string // the epoch the nth GET /recovery shows; nil: epoch
+	identity func(n int) string // the epoch the nth GET /identity shows (the first is an automation client's principal read); nil: epoch
+	// noViewer refuses GET /recovery as it does a credential without viewer on the whole installation (§10.6),
+	// while GET /identity answers it.
+	noViewer bool
 	post     func(n int, w http.ResponseWriter, r *http.Request)
 	server   string // GET /server's answer; "" for the default
 	// pathEpoch names the epoch a path's answers show, in place of epoch.
@@ -53,11 +56,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if e, ok := f.pathEpoch[r.URL.Path]; ok {
 		epoch = e
 	}
-	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/recovery" {
-		n = len(slices.DeleteFunc(slices.Clone(f.seen), func(q *http.Request) bool { return q.URL.Path != "/api/v1/recovery" }))
-		if f.recovery != nil {
-			epoch = f.recovery(n)
-		}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/identity" && f.identity != nil {
+		epoch = f.identity(len(slices.DeleteFunc(slices.Clone(f.seen), func(q *http.Request) bool { return q.URL.Path != "/api/v1/identity" })))
 	}
 	if r.Method == http.MethodPost {
 		f.posts++
@@ -84,11 +84,27 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH","service":"ci","roles":["author"],"epoch":"`+epoch+`"}`)
 	case "GET /api/v1/recovery":
+		if f.noViewer {
+			problemAnswer(w, http.StatusForbidden, "forbidden", `,"roles":["viewer"]`)
+			return
+		}
 		fmt.Fprint(w, `{"recoveryMode":false,"epoch":"`+epoch+`","scopes":[]}`)
 	case "GET /api/v1/clusters":
 		fmt.Fprint(w, `{"items":[]}`)
 	default:
 		f.post(n, w, r)
+	}
+}
+
+// confirmShows is a fake's identity hook for a test of the confirming read: the first GET /identity
+// is an automation client's principal read and shows the context's epoch, every later one, the
+// confirming reads, shows epoch.
+func confirmShows(epoch string) func(n int) string {
+	return func(n int) string {
+		if n == 1 {
+			return "ep_BWSYNTH-1"
+		}
+		return epoch
 	}
 }
 
@@ -304,7 +320,7 @@ func TestRepeatBounds(t *testing.T) {
 	}
 	want := []string{"GET /api/v1/identity", "GET /api/v1/server", "POST /api/v1/clusters"}
 	for range 3 {
-		want = append(want, "GET /api/v1/recovery", "POST /api/v1/clusters")
+		want = append(want, "GET /api/v1/identity", "POST /api/v1/clusters")
 	}
 	if got := f.requests(); len(posts) != 4 || !slices.Equal(got, want) {
 		t.Errorf("requests %v, want %v", got, want)
@@ -316,7 +332,7 @@ func TestOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		post     func(n int, w http.ResponseWriter, r *http.Request)
-		recovery func(n int) string
+		identity func(n int) string
 		posts    int
 		unknown  bool // the outcome is unknown or set aside, exit 3
 		setAside bool
@@ -329,13 +345,13 @@ func TestOutcomes(t *testing.T) {
 			}},
 		{name: "a confirming read without an epoch after a 503 sets the write aside, nothing committed", posts: 1, unknown: true, setAside: true,
 			says:     "No attempt of it can have committed anything",
-			recovery: func(int) string { return "" },
+			identity: confirmShows(""),
 			post: func(_ int, w http.ResponseWriter, _ *http.Request) {
 				problemAnswer(w, http.StatusServiceUnavailable, "dependency-unavailable", "")
 			}},
 		{name: "a confirming read without an epoch after a dropped attempt sets it aside, maybe committed", posts: 1, unknown: true, setAside: true,
 			says:     "it may already have been committed",
-			recovery: func(int) string { return "" },
+			identity: confirmShows(""),
 			post:     func(_ int, w http.ResponseWriter, _ *http.Request) { drop(w) }},
 		{name: "a repeat refused for its input says nothing of the attempt it repeats", repeat: true, posts: 1, unknown: true,
 			says: "answered 422 BWSYNTH (validation-failed) (instance req_BWSYNTH)) and did nothing; the original outcome is still unknown",
@@ -375,7 +391,7 @@ func TestOutcomes(t *testing.T) {
 			}},
 		{name: "a new epoch at the confirming read sets the write aside (AMB-05)", posts: 1, unknown: true, setAside: true,
 			says:     "the epoch is now ep_BWSYNTH-2, not the reference epoch",
-			recovery: func(int) string { return "ep_BWSYNTH-2" },
+			identity: confirmShows("ep_BWSYNTH-2"),
 			post:     func(_ int, w http.ResponseWriter, _ *http.Request) { drop(w) }},
 		{name: "an earlier-epoch record sets the write aside (AMB-07)", posts: 2, unknown: true, setAside: true,
 			says: "the key's record is from an earlier epoch (ep_BWSYNTH-1)",
@@ -459,7 +475,7 @@ func TestOutcomes(t *testing.T) {
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fake{epoch: "ep_BWSYNTH-1", post: tc.post, recovery: tc.recovery}
+			f := &fake{epoch: "ep_BWSYNTH-1", post: tc.post, identity: tc.identity}
 			c, notices, _ := writeClient(t, f, "ep_BWSYNTH-1")
 			w := clusterWrite()
 			if tc.repeat {
@@ -630,21 +646,21 @@ func TestRepeatRefusals(t *testing.T) {
 	if _, err := c.Send(w); !errors.As(err, &refused) || !strings.Contains(err.Error(), "the epoch is now ep_BWSYNTH-2, not the given --expect-epoch ep_BWSYNTH-1") {
 		t.Errorf("another epoch: %v", err)
 	}
-	if got := f.requests(); !slices.Equal(got, []string{"GET /api/v1/recovery"}) {
+	if got := f.requests(); !slices.Equal(got, []string{"GET /api/v1/identity"}) {
 		t.Errorf("another epoch sent %v", got)
 	}
 	// The confirming read shows the repeat's epoch, but the context-use read after it shows another.
 	f.mu.Lock()
-	f.seen, f.recovery = nil, func(int) string { return "ep_BWSYNTH-1" }
+	f.seen, f.identity = nil, func(int) string { return "ep_BWSYNTH-1" }
 	f.mu.Unlock()
 	if _, err := c.Send(w); !errors.As(err, &refused) || !strings.Contains(err.Error(), "the epoch is now ep_BWSYNTH-2, not the given --expect-epoch ep_BWSYNTH-1") {
 		t.Errorf("an epoch the context-use read shows: %v", err)
 	}
-	if got := f.requests(); !slices.Equal(got, []string{"GET /api/v1/recovery", "GET /api/v1/server"}) {
+	if got := f.requests(); !slices.Equal(got, []string{"GET /api/v1/identity", "GET /api/v1/server"}) {
 		t.Errorf("an epoch the context-use read shows sent %v", got)
 	}
 	f.mu.Lock()
-	f.seen, f.recovery = nil, nil
+	f.seen, f.identity = nil, nil
 	f.mu.Unlock()
 	w.Repeat.Epoch = "ep_BWSYNTH-2"
 	if _, err := c.Send(w); err != nil {
@@ -807,8 +823,8 @@ func TestStartedState(t *testing.T) {
 // TestRepeatCheckServesOneSend: a passed CheckRepeat covers the next Send of the write only. A
 // second Send of the same write confirms the epoch again and refuses once it moved (§8.4 item 3).
 func TestRepeatCheckServesOneSend(t *testing.T) {
-	f := &fake{epoch: "ep_BWSYNTH-1", recovery: func(n int) string {
-		if n == 1 { // n counts this read
+	f := &fake{epoch: "ep_BWSYNTH-1", identity: func(n int) string {
+		if n <= 2 { // n counts this read: the principal read, then the first confirming read
 			return "ep_BWSYNTH-1"
 		}
 		return "ep_BWSYNTH-2"
@@ -828,20 +844,20 @@ func TestRepeatCheckServesOneSend(t *testing.T) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	recoveries := 0
+	identities := 0
 	for _, q := range f.seen {
-		if q.URL.Path == "/api/v1/recovery" {
-			recoveries++
+		if q.URL.Path == "/api/v1/identity" {
+			identities++
 		}
 	}
-	if recoveries != 2 || f.posts != 1 {
-		t.Errorf("%d recovery reads and %d sends, want 2 and 1", recoveries, f.posts)
+	if identities != 3 || f.posts != 1 {
+		t.Errorf("%d identity reads and %d sends, want 3 (the principal, then one confirming read for each send) and 1", identities, f.posts)
 	}
 }
 
 // TestDeleteNotReplayedByTransport:Go's transport replays an http.NoBody request that carries
 // Idempotency-Key on a reused connection the server closed (Request.isReplayable). A body-less
-// DELETE must not be one, or that replay skips the recovery read before every repeat (§8.4 item 3).
+// DELETE must not be one, or that replay skips the confirming read before every repeat (§8.4 item 3).
 func TestDeleteNotReplayedByTransport(t *testing.T) {
 	var deletes atomic.Int32
 	f := &fake{epoch: "ep_BWSYNTH-1", post: func(_ int, w http.ResponseWriter, _ *http.Request) {
@@ -857,9 +873,9 @@ func TestDeleteNotReplayedByTransport(t *testing.T) {
 	if _, err := c.Send(w); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"GET /api/v1/identity", "GET /api/v1/server", "DELETE /api/v1" + path, "GET /api/v1/recovery", "DELETE /api/v1" + path}
+	want := []string{"GET /api/v1/identity", "GET /api/v1/server", "DELETE /api/v1" + path, "GET /api/v1/identity", "DELETE /api/v1" + path}
 	if got := f.requests(); !slices.Equal(got, want) {
-		t.Errorf("requests %v, want %v: a DELETE sent again with no recovery read is the transport's replay", got, want)
+		t.Errorf("requests %v, want %v: a DELETE sent again with no confirming read is the transport's replay", got, want)
 	}
 	for _, r := range f.seen {
 		if r.Method == http.MethodDelete && (r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.Header.Get("Content-Type") != "") {
@@ -928,7 +944,7 @@ func TestInProgress(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		server   string
-		recovery func(n int) string
+		identity func(n int) string
 		wait     time.Duration
 		answer   func(n int, w http.ResponseWriter)
 		posts    int
@@ -978,9 +994,10 @@ func TestInProgress(t *testing.T) {
 			}},
 		{name: "no repeat starts after the bound", wait: 15 * time.Second, posts: 2, waits: []time.Duration{time.Second, time.Second},
 			says: "outcome unknown: the first request with this key was still ingesting (ingestion ing_BWSYNTH) after 21s",
-			// The epoch read before the first waited repeat takes 20 s and passes the bound.
-			recovery: func(n int) string {
-				if n == 2 {
+			// The epoch read before the first waited repeat takes 20 s and passes the bound: the third GET /identity,
+			// after the principal read and the confirming read of the first repeat.
+			identity: func(n int) string {
+				if n == 3 {
 					fakeNow.Add(int64(20 * time.Second))
 				}
 				return "ep_BWSYNTH-1"
@@ -1018,7 +1035,7 @@ func TestInProgress(t *testing.T) {
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fake{epoch: "ep_BWSYNTH-1", server: tc.server, recovery: tc.recovery, post: func(n int, w http.ResponseWriter, _ *http.Request) { tc.answer(n, w) }}
+			f := &fake{epoch: "ep_BWSYNTH-1", server: tc.server, identity: tc.identity, post: func(n int, w http.ResponseWriter, _ *http.Request) { tc.answer(n, w) }}
 			c, notices, waits := writeClient(t, f, "ep_BWSYNTH-1")
 			w := clusterWrite()
 			w.Ingests, w.Wait = true, tc.wait

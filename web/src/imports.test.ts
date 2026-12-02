@@ -267,7 +267,7 @@ describe("the start's body and its protected input (G5, §11.2)", () => {
   function sending(answers: (Response | Error)[]) {
     const queue = [...answers];
     const fetchMock = (async (url: RequestInfo | URL) => {
-      if (String(url).endsWith("/recovery")) return epochAnswer();
+      if (String(url).endsWith("/identity")) return epochAnswer();
       const next = queue.shift();
       if (next === undefined) throw new Error("no answer left");
       if (next instanceof Error) throw next;

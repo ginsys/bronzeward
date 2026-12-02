@@ -508,7 +508,7 @@ test("a write's identity-revoked ends the page: another write waiting to repeat 
     currentEpoch: "e1",
     revoked: () => {},
     attempt: async (_m: string, path: string) => {
-      if (path === "/recovery") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: null };
+      if (path === "/identity") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: null };
       sent++;
       return posts.shift();
     },

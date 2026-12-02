@@ -54,7 +54,7 @@ test("B11: a dropped attempt shows the unknown notice at once, while the automat
   writes.client = {
     currentEpoch: "e1",
     attempt: (_m: string, path: string) => {
-      if (path === "/recovery") return Promise.resolve({ status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} });
+      if (path === "/identity") return Promise.resolve({ status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} });
       // The first send drops; the repeat gets no answer until the test gives one.
       return ++sends === 1 ? Promise.resolve(undefined) : new Promise((r) => (answer = r));
     },
@@ -96,7 +96,7 @@ test("journeys §8 Replayed: a [Repeat exactly] from the notice shows its result
   writes.client = {
     currentEpoch: "e1",
     attempt: async (_m: string, path: string) =>
-      path === "/recovery" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : answer,
+      path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : answer,
   } as unknown as Client;
   const w = new Write({ method: "POST", path: "/clusters", body: { name: "lab" }, resource: "/clusters" });
   await writes.submit(w);

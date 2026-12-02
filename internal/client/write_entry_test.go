@@ -30,8 +30,8 @@ func entered(epoch string, replayed bool) func(int, http.ResponseWriter, *http.R
 // (REC-04 (a)), and the start mode its answers show (§8.5; REC-02).
 func TestEntry(t *testing.T) {
 	t.Run("lost 201", func(t *testing.T) {
-		// The first answer is lost after the commit; the confirming read shows the new epoch.
-		f := &fake{epoch: "ep_BWSYNTH-1", beforeEntry: true, entered: "ep_BWSYNTH-2", recovery: func(int) string { return "ep_BWSYNTH-2" },
+		// The first answer is lost after the commit; the entry confirms no epoch, so the repeat goes out under its key.
+		f := &fake{epoch: "ep_BWSYNTH-1", beforeEntry: true, entered: "ep_BWSYNTH-2",
 			post: func(n int, w http.ResponseWriter, r *http.Request) {
 				if n == 1 {
 					drop(w)

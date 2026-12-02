@@ -3289,7 +3289,7 @@ Design: [§11](../design/Talos_Configuration_and_Machine_Management_Design.md#11
   the headers report replaces the epoch they carry, so an answer that carries
   them, a refusal such as `503 epoch-superseded` included, can carry the epoch
   that entry replaced; a client confirms the epoch with
-  `GET /recovery` before acting on a change (client contracts §8.4 item 3). A
+  `GET /identity` before acting on a change (client contracts §8.4 item 3). A
   `401`, a `403 identity-revoked` and the liveness probe carry neither: they
   answer a caller who has not authenticated, and the epoch is data (§10). A
   `503 dependency-unavailable` answering a failed read of the installation
@@ -5833,25 +5833,33 @@ would show a person of one cluster every other. Not chosen: reads that ignore th
 scope; filtering the dependency and alert reads row by row.
 
 **Confirming the epoch** (choice §17.70). A person without `viewer`
-installation-wide cannot read `GET /recovery`, which clients use today to learn
-the epoch in three places: before the first send, where a client has seen none;
-before a repeat, one the operator asks for included (both
+installation-wide cannot read `GET /recovery`, which clients read to learn the
+epoch before the scoped roles of this section, in three places: before the first
+send, where a client has seen none; before a repeat, one the operator asks for
+included (both
 [client contracts §8.4](client-contracts.md#84-idempotency-and-ambiguous-responses)
 item 3); and before acting on a change of epoch (§9.1; the web client, when a
 write's answer names another epoch than one it recorded after the send,
-[client contracts §8.5](client-contracts.md#85-epoch-changes)). The change that
-scopes roles owes the move of all three to `GET /identity`, in §9.1, in the
-client contracts and in both clients; it is not built. `GET /identity` needs no
-role and carries `Bronzeward-Epoch`, and the principal and epoch checks stay.
+[client contracts §8.5](client-contracts.md#85-epoch-changes)). Both clients
+confirm the epoch with `GET /identity` in all three, and that is built: it needs
+no server change and takes no API revision. `GET /identity` needs no role and
+carries `Bronzeward-Epoch`, and the principal and epoch checks stay.
 Under the recovery-start flag before the entry commits it is refused as `GET
 /recovery` is (`409 recovery-mode-active`, §12.2), and it answers `401` and `503`
 as every read does: a client treats these as it does today, and a confirming read
 that yields no epoch sets the write aside. The two differ for a credential that
 holds no role, which `GET /identity` answers: a person who has lost every role
-then sends the repeat, which is refused `403 forbidden` and runs nothing. `GET
-/recovery` still needs `viewer` installation-wide, so the command-line `status`
-command and the web's recovery banner show what it says to such a viewer only,
-and show the rest without it, which the same change owes too.
+then sends the repeat, which is refused `403 forbidden` and runs nothing. For a
+credential that reads both, the two reads decide alike, since each names the
+epoch of one installation-state read (§9.1). `GET /recovery` still needs
+`viewer` installation-wide, so the command-line `status` command and the web's
+recovery banner show what it says to such a viewer only, and show the rest
+without it, which is built too. `status` shows the epoch and whether recovery
+mode is on from the headers of its other answers, says that the entry and the
+scopes need `viewer` on the whole installation, and in `json` and `yaml` carries
+`recovery` as `null`; the banner shows the recovery mode and says the same in one
+sentence, and names no epoch or scope. A refusal of `GET /recovery` other than
+`403 forbidden` is not this case and keeps its own handling in both.
 
 **Reads for a role on any cluster** (owner decision, 30 November 2026, 22:16
 CET,

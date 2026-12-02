@@ -17,7 +17,7 @@
   exchange:
     - GET /api/v1/server
     - "POST /api/v1/clusters, headers: Idempotency-Key, Bronzeward-Expected-Epoch"
-    - GET /api/v1/recovery, the confirming read
+    - GET /api/v1/identity, the confirming read
     - POST /api/v1/clusters, the same key
   fault: the injector closes the first POST's connection before its TLS handshake
   expect:
@@ -31,7 +31,7 @@
   action: cluster add --name amb-03 ...
   exchange:
     - POST /api/v1/clusters
-    - GET /api/v1/recovery
+    - GET /api/v1/identity
     - POST /api/v1/clusters, the same key
   fault: the first POST reaches the server, which commits it; the injector replaces its 201 with 500 internal-error
   expect:
@@ -45,7 +45,7 @@
   action: cluster add --name amb-05 ...
   exchange:
     - POST /api/v1/clusters, committed, its answer dropped
-    - GET /api/v1/recovery, the confirming read, under the new epoch
+    - GET /api/v1/identity, the confirming read, under the new epoch
     - GET /api/v1/clusters, the resource read
   fault: the injector drops the first POST's connection after the server answered it, then commits a new epoch
   expect:
@@ -59,7 +59,7 @@
   action: cluster add --name amb-07 ...
   exchange:
     - POST /api/v1/clusters, committed, its answer dropped
-    - GET /api/v1/recovery, the confirming read, still the reference epoch
+    - GET /api/v1/identity, the confirming read, still the reference epoch
     - POST /api/v1/clusters, the same key and Bronzeward-Expected-Epoch, after the new epoch
     - GET /api/v1/clusters
   fault: as AMB-05, but the new epoch is committed after the confirming read, when the repeat arrives
@@ -74,8 +74,8 @@
   action: cluster add --name amb-09 ...; then the same input with the printed repeat flags
   exchange:
     - POST /api/v1/clusters, committed, its answer dropped
-    - three times GET /api/v1/recovery and POST /api/v1/clusters, the same key, answered 503
-    - "the operator's repeat: GET /api/v1/recovery, GET /api/v1/server, POST /api/v1/clusters, the printed key and epoch"
+    - three times GET /api/v1/identity and POST /api/v1/clusters, the same key, answered 503
+    - "the operator's repeat: GET /api/v1/identity, GET /api/v1/server, POST /api/v1/clusters, the printed key and epoch"
   fault: the first POST's answer dropped; the injector answers every repeat 503 dependency-unavailable without forwarding it
   expect:
     client: repeats three times after 1 s, 2 s and 4 s; reports the outcome unknown, not "Not done"; the operator's repeat is replayed
@@ -88,7 +88,7 @@
   action: cluster add --name amb-11 ... with the printed --idempotency-key, --expect-epoch and --expect-principal
   exchange:
     - "principal variant: none"
-    - "epoch variant: GET /api/v1/recovery only"
+    - "epoch variant: GET /api/v1/identity only"
   fault: another principal signed in; the epoch changed from the printed --expect-epoch
   expect:
     client: refuses before sending the write
@@ -101,7 +101,7 @@
   action: cluster add --name amb-12 ...
   exchange:
     - POST /api/v1/clusters, dropped before the server receives it
-    - GET /api/v1/recovery, still the reference epoch
+    - GET /api/v1/identity, still the reference epoch
     - POST /api/v1/clusters, the same key and Bronzeward-Expected-Epoch, after the new epoch
     - GET /api/v1/clusters
   fault: the injector reads the first POST and closes its connection without forwarding it; it commits a new epoch when the repeat arrives

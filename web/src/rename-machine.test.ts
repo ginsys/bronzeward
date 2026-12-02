@@ -48,7 +48,7 @@ const mount = async (machine: never) => {
 const made = () => {
   const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url).replace("/api/v1", "");
-    if (path === "/recovery") return recovery();
+    if (path === "/identity") return recovery();
     sent.push({ method: init?.method ?? "GET", path, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
     return answers.shift()!;
   });

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
 import {
-  ConfirmationLine, ENTRY_EFFECTS, EnterRecovery, Entered, ExitRecovery, nextStep, NORMAL_START, noteEntry, PRE_ENTRY, PreEntry, RECOVERY_START, RecoveryBanner, RecoveryRead, REVOCATION_LIMITS, Revocation, revocationConfirmation, scopeSummary,
+  ConfirmationLine, ENTRY_EFFECTS, EnterRecovery, Entered, ExitRecovery, nextStep, NORMAL_START, noteEntry, PRE_ENTRY, PreEntry, RECOVERY_START, RecoveryBanner, RecoveryRead, recoveryWithheld, REVOCATION_LIMITS, Revocation, revocationConfirmation, scopeSummary,
   stamp, startModeOf, startRefusal, UNKNOWN_START, unreleased,
 } from "./recovery.tsx";
 import { type Problem, type ReadResult, TRANSPORT_FAILURE } from "./request.ts";
@@ -64,6 +64,22 @@ describe("the recovery banner", () => {
     expect(status(h(RecoveryRead, { res: { kind: "unavailable", status: 500, problem: p } }))).toBe("Not read. The server failed while handling the request. Report it with the reference below.");
     expect(status(h(RecoveryRead, { res: { kind: "refused", status: 502, problem: null } }))).toBe("Not read: the server answered 502.");
     expect(html(h(RecoveryRead, { res: { kind: "discarded" } }))).toBe("");
+  });
+
+  // GET /recovery needs viewer on the whole installation: a person who holds roles on one cluster only is
+  // refused it, and the banner shows the mode without it (persistence and API §10.6). It names no epoch.
+  test("a person who may not read what recovery holds is told so in one sentence, and the refusal is not shown", () => {
+    const forbidden = { kind: "refused", status: 403, problem: { ...problem("forbidden"), status: 403 } } as const;
+    expect(recoveryWithheld(forbidden)).toBe(true);
+    expect(recoveryWithheld({ kind: "refused", status: 403, problem: { ...problem("identity-revoked"), status: 403 } })).toBe(false);
+    expect(recoveryWithheld({ kind: "refused", status: 502, problem: null })).toBe(false);
+    expect(recoveryWithheld({ kind: "transport" })).toBe(false);
+    const text = status(h(RecoveryBanner, { recovery: undefined, mode: "normal", withheld: true }));
+    expect(text).toBe("Recovery mode. What recovery holds is shown only to someone with the viewer role on the whole installation. Drafts can be edited.");
+    expect(text).not.toMatch(/epoch|scope/i);
+    expect(html(h(RecoveryRead, { res: forbidden }))).toBe("");
+    // Another 403 stays a refusal the page shows.
+    expect(html(h(RecoveryRead, { res: { kind: "refused", status: 403, problem: { ...problem("identity-revoked"), status: 403 } } }))).not.toBe("");
   });
 
   test("before the entry: the process's restriction, and a read again", () => {

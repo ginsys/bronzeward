@@ -286,7 +286,7 @@ describe("the outcome of a sent action stays after its verb leaves the offered l
     const posts: string[] = [];
     const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       const path = String(url).replace("/api/v1", "");
-      if (path === "/recovery") return new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } });
+      if (path === "/identity") return new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } });
       posts.push(`${init?.method ?? "GET"} ${path}`);
       return new Response(JSON.stringify({ type: "urn:bronzeward:problem:conflict", title: "conflict", status: 409 }), { status: 409, headers: { "Content-Type": "application/problem+json", "Bronzeward-Epoch": "e1" } });
     });

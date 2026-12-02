@@ -153,7 +153,7 @@ var planCases = map[string]func(*testing.T, *planEnv){
 		e.f.store(e.f.humanFile(), e.f.mint("h-all", ""), "")
 		e.in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { e.in.proxy.ServeHTTP(w, r) }), nil)
 		e.f.want(e.ctl(e.create("adopt", flags...)...), 2, "POST /api/v1/plans not sent: the epoch is now", "not the given --expect-epoch "+flags[3])
-		if seen := e.in.requests(); !slices.Equal(seen, []string{"GET /api/v1/recovery"}) {
+		if seen := e.in.requests(); !slices.Equal(seen, []string{"GET /api/v1/identity"}) {
 			t.Errorf("in another epoch the injector saw %v, want the confirming read only", seen)
 		}
 		s.one(t, 1)

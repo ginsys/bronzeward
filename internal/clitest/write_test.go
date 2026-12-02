@@ -172,7 +172,7 @@ var writeCases = map[string]func(*testing.T, *fixture, *injector, func(...string
 		r := ctl(clusterAdd("amb-01")...)
 		f.want(r, 0, "repeat 1 of 3 with the same key in 1s", "Cluster cl_")
 		s.one(t, 1)
-		if want := []string{"GET /api/v1/server", "GET /api/v1/recovery", "POST /api/v1/clusters"}; !slices.Equal(in.requests(), want) {
+		if want := []string{"GET /api/v1/server", "GET /api/v1/identity", "POST /api/v1/clusters"}; !slices.Equal(in.requests(), want) {
 			t.Errorf("the injector saw %v, want %v", in.requests(), want)
 		}
 		if n := f.actCount(); n != before+1 {
@@ -251,7 +251,7 @@ var writeCases = map[string]func(*testing.T, *fixture, *injector, func(...string
 		in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { in.proxy.ServeHTTP(w, r) }), nil)
 		f.want(ctl(clusterAdd("amb-09", repeatFlags(t, r.err)...)...), 0, "already done earlier; showing that result.", "Cluster cl_")
 		s.one(t, 5)
-		if want := []string{"GET /api/v1/recovery", "GET /api/v1/server", "POST /api/v1/clusters"}; !slices.Equal(in.requests(), want) {
+		if want := []string{"GET /api/v1/identity", "GET /api/v1/server", "POST /api/v1/clusters"}; !slices.Equal(in.requests(), want) {
 			t.Errorf("the repeat sent %v, want %v", in.requests(), want)
 		}
 		if n := f.actCount(); n != before+1 {
@@ -277,7 +277,7 @@ var writeCases = map[string]func(*testing.T, *fixture, *injector, func(...string
 		f.store(f.humanFile(), f.mint("h-all", ""), "")
 		in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { in.proxy.ServeHTTP(w, r) }), nil)
 		f.want(ctl(clusterAdd("amb-11", flags...)...), 2, "POST /api/v1/clusters not sent: the epoch is now", "not the given --expect-epoch "+flags[3])
-		if seen := in.requests(); !slices.Equal(seen, []string{"GET /api/v1/recovery"}) {
+		if seen := in.requests(); !slices.Equal(seen, []string{"GET /api/v1/identity"}) {
 			t.Errorf("in another epoch the injector saw %v, want the confirming read only", seen)
 		}
 		s.one(t, 1)

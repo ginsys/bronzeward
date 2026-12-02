@@ -85,6 +85,15 @@ func setEpochHeader(t *testing.T, epoch string) {
 	recoveryEpochHeader = epoch
 }
 
+// recoveryModeHeader makes every answer of recoveryServer carry Bronzeward-Recovery-Mode: true, as
+// the server's answers do while recovery mode is in effect (§9.1); a test sets it with setRecoveryModeHeader.
+var recoveryModeHeader bool
+
+func setRecoveryModeHeader(t *testing.T) {
+	t.Cleanup(func() { recoveryModeHeader = false })
+	recoveryModeHeader = true
+}
+
 // recoveryEpochByPath names the epoch that every answer carries from the first read of a path on, and
 // recoveryRevision is the API revision GET /server shows; a test sets them with setServerFacts.
 var (
@@ -169,6 +178,9 @@ func recoveryServer(t *testing.T, answers map[string]string, post string) func()
 		revision := recoveryRevision
 		mu.Unlock()
 		w.Header().Set("Bronzeward-Epoch", epoch)
+		if recoveryModeHeader {
+			w.Header().Set("Bronzeward-Recovery-Mode", "true")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		key := r.Method + " " + r.URL.Path
 		if cur := r.URL.Query().Get("cursor"); cur != "" {
@@ -590,6 +602,53 @@ func TestStatusRefusesAStaleSnapshot(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestStatusWithoutViewer: GET /recovery needs viewer on the whole installation, so a person who holds
+// roles on one cluster only is refused it (persistence and API §10.6). status then shows the rest,
+// the epoch and recovery mode from the headers of the other answers, and says what it leaves out; in
+// json and yaml the recovery member is null. A refusal of another kind still ends the command.
+func TestStatusWithoutViewer(t *testing.T) {
+	forbidden := `403 {"type":"urn:bronzeward:problem:forbidden","title":"forbidden","status":403,"roles":["viewer"],"instance":"req_BWSYNTH"}`
+	answers := func(recovery string) map[string]string {
+		return map[string]string{
+			"GET /api/v1/recovery":   recovery,
+			"GET /api/v1/machines":   `{"items":[]}`,
+			"GET /api/v1/operations": `{"items":[]}`,
+		}
+	}
+	for _, mode := range []bool{true, false} {
+		t.Run(fmt.Sprintf("table, recovery mode %t", mode), func(t *testing.T) {
+			if mode {
+				setRecoveryModeHeader(t)
+			}
+			recoveryServer(t, answers(forbidden), "")
+			var out, errb bytes.Buffer
+			rc := run([]string{"status"}, &out, &errb)
+			want := map[bool]string{true: `Recovery mode\s+on`, false: `Recovery mode\s+off`}[mode]
+			if rc != 0 || !strings.Contains(out.String(), "ep_BWSYNTH-1") || !regexp.MustCompile(want).MatchString(out.String()) ||
+				!strings.Contains(out.String(), "need the viewer role on the whole installation") || strings.Contains(errb.String(), "forbidden") {
+				t.Errorf("rc %d, out %q, err %q; want the snapshot with the epoch, %q and what is left out", rc, out.String(), errb.String(), want)
+			}
+		})
+	}
+	for _, form := range []string{"json", "yaml"} {
+		t.Run(form, func(t *testing.T) {
+			recoveryServer(t, answers(forbidden), "")
+			var out, errb bytes.Buffer
+			rc := run([]string{"-o", form, "status"}, &out, &errb)
+			if rc != 0 || !regexp.MustCompile(`"?recovery"?: ?null`).MatchString(out.String()) {
+				t.Errorf("rc %d, out %q, err %q; want the snapshot with a null recovery member", rc, out.String(), errb.String())
+			}
+		})
+	}
+	t.Run("any other refusal ends the command", func(t *testing.T) {
+		recoveryServer(t, answers(`500 {"type":"urn:bronzeward:problem:internal-error","title":"x","status":500}`), "")
+		var out, errb bytes.Buffer
+		if rc := run([]string{"status"}, &out, &errb); rc == 0 || out.Len() != 0 {
+			t.Errorf("rc %d, out %q, err %q; want a failure that shows no snapshot", rc, out.String(), errb.String())
+		}
+	})
 }
 
 // TestRecoveryTextIsEscaped: every string of a server's answer that the recovery commands print is

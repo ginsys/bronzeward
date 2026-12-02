@@ -16,7 +16,7 @@ async function openWrite(): Promise<Writes> {
   const writes = new Writes(() => PRINCIPAL, async () => {});
   writes.client = {
     currentEpoch: "e1",
-    attempt: async (_m: string, path: string) => (path === "/recovery" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : undefined),
+    attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : undefined),
   } as unknown as Client;
   await writes.submit(new Write({ method: "POST", path: "/clusters", body: { name: "lab" }, resource: "/clusters" }));
   return writes;

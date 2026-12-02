@@ -19,19 +19,23 @@ function created(body: unknown, replayed = false): Response {
   return new Response(JSON.stringify(body), { status: 201, headers });
 }
 
-const recovery = (epoch: string | null = EPOCH) =>
-  new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", ...(epoch === null ? {} : { "Bronzeward-Epoch": epoch }) } });
+// What GET /identity answers: the read that confirms the epoch, which needs no role (§10.6).
+const identity = (epoch: string | null = EPOCH) =>
+  new Response(JSON.stringify({ kind: "human", roles: [] }), { status: 200, headers: { "Content-Type": "application/json", ...(epoch === null ? {} : { "Bronzeward-Epoch": epoch }) } });
 
 // A page whose writes are answered from `answers`, a function called at its send, and whose
-// GET /recovery from `epochs`: an epoch, none (null), or a whole answer, given or made at its send.
-function page(answers: (Response | Error | (() => Response | Error))[], epochs: (string | null | Response | (() => Response))[] = [], opts: ClientOptions = {}) {
+// GET /identity, the confirming read, from `epochs`: an epoch, none (null), or a whole answer, given or
+// made at its send. With `noViewer` GET /recovery is refused 403, as it is a person who holds roles on
+// one cluster only (it needs viewer on the whole installation).
+function page(answers: (Response | Error | (() => Response | Error))[], epochs: (string | null | Response | (() => Response))[] = [], opts: ClientOptions = {}, noViewer = false) {
   const sent: { method: string; path: string; headers: Record<string, string>; body: unknown }[] = [];
   const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url).replace("/api/v1", "");
     const method = init?.method ?? "GET";
     sent.push({ method, path, headers: { ...(init?.headers as Record<string, string>) }, body: init?.body });
-    const read = (e: string | null | Response | (() => Response)) => (typeof e === "function" ? e() : e instanceof Response ? e : recovery(e));
-    const given = path === "/recovery" ? (epochs.length > 0 ? read(epochs.shift()!) : recovery()) : answers.shift();
+    const read = (e: string | null | Response | (() => Response)) => (typeof e === "function" ? e() : e instanceof Response ? e : identity(e));
+    if (noViewer && path === "/recovery") return problem(403, "forbidden", { roles: ["viewer"] });
+    const given = path === "/identity" ? (epochs.length > 0 ? read(epochs.shift()!) : identity()) : answers.shift();
     const next = typeof given === "function" ? given() : given;
     if (next === undefined) throw new Error("no answer left");
     if (next instanceof Error) throw next;
@@ -42,7 +46,7 @@ function page(answers: (Response | Error | (() => Response | Error))[], epochs: 
   const waits: number[] = [];
   const writes = new Writes(() => who, async (ms) => void waits.push(ms));
   writes.client = client;
-  return { client, writes, sent, waits, fetch: fetchMock as unknown as typeof fetch, signIn: (p: string | undefined) => (who = p), writesSent: () => sent.filter((s) => s.path !== "/recovery") };
+  return { client, writes, sent, waits, fetch: fetchMock as unknown as typeof fetch, signIn: (p: string | undefined) => (who = p), writesSent: () => sent.filter((s) => s.path !== "/identity") };
 }
 
 const spec = () => new Write({ method: "POST", path: "/clusters", body: { name: "lab" }, resource: "/clusters" });
@@ -78,11 +82,11 @@ describe("the spec's settled hook (§8.3)", () => {
 });
 
 describe("each send (§8.4 item 3)", () => {
-  test("carries the key, the reference epoch, JSON and If-Match where given; reads GET /recovery once when no epoch was seen", async () => {
+  test("carries the key, the reference epoch, JSON and If-Match where given; reads GET /identity once when no epoch was seen", async () => {
     const { writes, sent } = page([created({ id: "c1" })]);
     const w = new Write({ method: "PUT", path: "/clusters/c1", body: { name: "lab" }, ifMatch: '"v1"', resource: "/clusters/c1" });
     expect(await writes.submit(w)).toEqual({ kind: "done", status: 201, data: { id: "c1" }, replayed: false });
-    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["GET /recovery", "PUT /clusters/c1"]);
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["GET /identity", "PUT /clusters/c1"]);
     expect(sent[1]!.headers).toEqual({
       Accept: "application/json",
       Authorization: "Bearer SYNTH-token",
@@ -109,7 +113,7 @@ describe("each send (§8.4 item 3)", () => {
 
   test("a spec that names its epoch sends that one, though the client has seen a later one, and reads none", async () => {
     const { client, writes, sent } = page([problem(412, "epoch-mismatch", {}, "e2")], []);
-    await client.attempt("GET", "/recovery");
+    await client.attempt("GET", "/identity");
     expect(client.currentEpoch).toBe(EPOCH);
     sent.length = 0;
     // The press began under "e0"; the client has since seen "e1": the write carries "e0" and the refusal is the server's.
@@ -130,7 +134,7 @@ describe("each send (§8.4 item 3)", () => {
 
   test("uses the last epoch the page saw, without a read, and sends no If-Match where none is given", async () => {
     const { client, writes, sent } = page([created({})], []);
-    await client.attempt("GET", "/recovery");
+    await client.attempt("GET", "/identity");
     sent.length = 0;
     await writes.submit(spec());
     expect(sent.map((s) => s.path)).toEqual(["/clusters"]);
@@ -165,6 +169,53 @@ describe("each send (§8.4 item 3)", () => {
   });
 });
 
+// A person who holds roles on one cluster only may not read GET /recovery (it needs viewer on the whole
+// installation) and still has the epoch confirmed, by GET /identity, which needs no role (§10.6).
+describe("confirming the epoch without viewer on the whole installation (§8.4 item 3, §8.5)", () => {
+  const drop = () => new TypeError("Failed to fetch");
+
+  test("a first send that has seen no epoch reads GET /identity, never GET /recovery", async () => {
+    const { writes, sent } = page([created({ id: "c1" })], [], {}, true);
+    expect(await writes.submit(spec())).toMatchObject({ kind: "done", status: 201 });
+    expect(sent.map((s) => s.path)).toEqual(["/identity", "/clusters"]);
+    expect(sent[1]!.headers["Bronzeward-Expected-Epoch"]).toBe(EPOCH);
+  });
+
+  test("a write whose answer was lost is repeated after one confirming read of GET /identity", async () => {
+    const { writes, sent } = page([drop(), created({ id: "c1" }, true)], [], {}, true);
+    expect(await writes.submit(spec())).toEqual({ kind: "done", status: 201, data: { id: "c1" }, replayed: true });
+    expect(sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity", "/clusters"]);
+  });
+
+  test("[Repeat exactly] of an unknown write is checked by GET /identity and sent", async () => {
+    const p = page([drop(), drop(), drop(), drop(), created({ id: "c1" }, true)], [], {}, true);
+    const w = spec();
+    expect((await p.writes.submit(w)).kind).toBe("unknown");
+    p.sent.length = 0;
+    expect(await p.writes.submit(w)).toMatchObject({ kind: "done", replayed: true });
+    expect(p.sent.map((s) => s.path)).toEqual(["/identity", "/clusters"]);
+  });
+
+  test("a write answered after the page saw another epoch learns the current one from GET /identity", async () => {
+    const p = page(
+      [() => ((p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(identity("e2")), created({ id: "c1" }))],
+      [EPOCH, "e2"],
+      {},
+      true,
+    );
+    expect(await p.writes.submit(spec())).toMatchObject({ kind: "done", status: 201 });
+    expect(p.sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity"]);
+  });
+
+  // The lost-update guard: a person who may read GET /recovery gets the same decision, because both
+  // routes name the epoch of one installation-state read (persistence and API §9.1).
+  test.each([true, false])("a repeat is set aside, nothing sent again, when GET /identity shows another epoch (noViewer %s)", async (noViewer) => {
+    const { writes, writesSent } = page([drop()], [EPOCH, "e2"], {}, noViewer);
+    expect(await writes.submit(spec())).toMatchObject({ kind: "set-aside", why: EPOCH_CHANGED_ASIDE, ambiguous: true });
+    expect(writesSent()).toHaveLength(1);
+  });
+});
+
 describe("repeats (§8.2, §8.4 item 2)", () => {
   test("AMB-03: a 500 is repeated with the same key; the replay is reported as already done", async () => {
     const { writes, waits } = page([problem(500, "internal-error"), created({ id: "c1" }, true)]);
@@ -179,7 +230,7 @@ describe("repeats (§8.2, §8.4 item 2)", () => {
     const o = await writes.submit(w);
     expect(o.kind).toBe("unknown");
     expect(waits).toEqual(BACKOFF);
-    expect(sent.map((s) => s.path)).toEqual(["/recovery", "/clusters", "/recovery", "/clusters", "/recovery", "/clusters", "/recovery", "/clusters"]);
+    expect(sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity", "/clusters", "/identity", "/clusters", "/identity", "/clusters"]);
     expect(writes.open).toEqual([w]);
     expect(writes.repeatable(w)).toBe(true);
   });
@@ -348,7 +399,7 @@ describe("the confirming read's credential refusals (§8.2)", () => {
     const { writes, sent } = page([new TypeError("Failed to fetch"), created({ id: "c1" }, true)], [EPOCH, problem(401, "unauthenticated", {}, null), EPOCH], { renew });
     expect(await writes.submit(spec())).toMatchObject({ kind: "done", replayed: true });
     expect(renew).toHaveBeenCalledTimes(1);
-    expect(sent.map((s) => s.path)).toEqual(["/recovery", "/clusters", "/recovery", "/recovery", "/clusters"]);
+    expect(sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity", "/identity", "/clusters"]);
   });
 
   test("before the first send, a 401 the renewal does not clear sends nothing and ends the page", async () => {
@@ -365,7 +416,7 @@ describe("the confirming read's credential refusals (§8.2)", () => {
     writes.client = {
       currentEpoch: EPOCH,
       attempt: async (_m: string, path: string, h: Record<string, string>) => {
-        if (path === "/recovery") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": EPOCH }), data: {} };
+        if (path === "/identity") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": EPOCH }), data: {} };
         keys.push(h["Idempotency-Key"]!);
         // A status line cut off over plain HTTP, as a browser reads it (fixtures/webhost).
         return { status: 5, headers: new Headers(), data: null };
@@ -386,7 +437,7 @@ describe("the confirming read's credential refusals (§8.2)", () => {
       currentEpoch: EPOCH,
       attempt: async (_m: string, path: string, _h: unknown, _b: unknown, end: { e?: unknown }) => {
         sends.push(path);
-        if (path === "/recovery") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": EPOCH }), data: {} };
+        if (path === "/identity") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": EPOCH }), data: {} };
         end.e = ending;
         return answer;
       },
@@ -453,7 +504,7 @@ describe("a fragment write's in-progress 409 (§8.4 item 2, AMB-02)", () => {
     expect(waits).toEqual([1000, 1000, 2000, 4000, 4000]);
     expect(new Set(writesSent().filter((s) => s.method === "PUT").map((s) => s.headers["Idempotency-Key"]))).toEqual(new Set([w.key]));
     expect(sent.filter((s) => s.path === "/server")).toHaveLength(1);
-    expect(sent.filter((s) => s.path === "/recovery")).toHaveLength(6);
+    expect(sent.filter((s) => s.path === "/identity")).toHaveLength(6);
     expect(w.ingesting).toBeUndefined();
   });
 
@@ -604,7 +655,7 @@ describe("set aside (§8.4 item 3, §8.5 item 2, journeys §8)", () => {
   test("AMB-05: the confirming read shows another epoch, so the write is not repeated", async () => {
     const { writes, sent } = page([new TypeError("Failed to fetch")], [EPOCH, "e2"]);
     expect(await writes.submit(spec())).toEqual({ kind: "set-aside", why: EPOCH_CHANGED_ASIDE, ambiguous: true, problem: null });
-    expect(sent.map((s) => s.path)).toEqual(["/recovery", "/clusters", "/recovery"]);
+    expect(sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity"]);
   });
 
   test("set aside before any attempt that may have committed, it is not open: nothing committed, with the last 503's problem", async () => {
@@ -652,7 +703,7 @@ describe("set aside (§8.4 item 3, §8.5 item 2, journeys §8)", () => {
     const go = () => {
       if (signOut) p.signIn(undefined);
       p.writes.disconnect(p.client);
-      return recovery();
+      return identity();
     };
     // The read before a repeat: the write is set aside after its one dropped attempt.
     let p = page([new TypeError("Failed to fetch")], [EPOCH, go]);
@@ -711,16 +762,16 @@ describe("set aside (§8.4 item 3, §8.5 item 2, journeys §8)", () => {
   test.each([
     ["without a scope, a recovery start: the shell is told once", undefined, 1],
     ["with a scope, no recovery start: the shell is told nothing", "mch_a", 0],
-  ])("a write answered after the page saw another epoch, whose GET /recovery is a 409 recovery-mode-active %s", async (_, scope, times) => {
+  ])("a write answered after the page saw another epoch, whose GET /identity is a 409 recovery-mode-active %s", async (_, scope, times) => {
     // The first epoch read shows e1; the page sees e2 while the write is answered under e1, so the
-    // client reads GET /recovery to learn which is current (request.ts learnEpoch).
+    // client reads GET /identity to learn which is current (request.ts learnEpoch).
     const p = page(
-      [() => ((p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(recovery("e2")), created({ id: "c1" }))],
+      [() => ((p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(identity("e2")), created({ id: "c1" }))],
       [EPOCH, problem(409, "recovery-mode-active", scope === undefined ? {} : { scope }, null)],
     );
     p.writes.onPreEntry = vi.fn();
     expect(await p.writes.submit(spec())).toMatchObject({ kind: "done", status: 201 });
-    expect(p.sent.map((s) => s.path)).toEqual(["/recovery", "/clusters", "/recovery"]);
+    expect(p.sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity"]);
     expect(p.writes.onPreEntry).toHaveBeenCalledTimes(times);
   });
 
@@ -729,7 +780,7 @@ describe("set aside (§8.4 item 3, §8.5 item 2, journeys §8)", () => {
     const stalled = () =>
       new Response(new ReadableStream<Uint8Array>({ start: (c) => void (body = c) }), { status: 201, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": EPOCH } });
     const p = page(
-      [() => ((p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(recovery("e2")), stalled())],
+      [() => ((p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(identity("e2")), stalled())],
       [EPOCH, problem(409, "recovery-mode-active", {}, null)],
     );
     p.writes.onPreEntry = vi.fn();
@@ -776,7 +827,7 @@ describe("[Repeat exactly]", () => {
     await p.writes.submit(w);
     p.sent.length = 0;
     expect(await p.writes.submit(w)).toMatchObject({ kind: "done", replayed: true });
-    expect(p.sent.map((s) => s.path)).toEqual(["/recovery", "/clusters"]);
+    expect(p.sent.map((s) => s.path)).toEqual(["/identity", "/clusters"]);
     expect(p.sent[1]!.headers["Idempotency-Key"]).toBe(w.key);
     expect(p.writes.open).toEqual([]);
   });
@@ -917,7 +968,7 @@ describe("a body that never ends does not hold a write", () => {
   test("after a dropped write, the confirming read's success names the epoch in its headers: the repeat is sent and settles", async () => {
     const p = page([new TypeError("Failed to fetch"), created({ id: "c1" }, true)], [stalled(200, "application/json"), stalled(200, "application/json")]);
     expect(await p.writes.submit(spec())).toMatchObject({ kind: "done", replayed: true });
-    expect(p.sent.map((s) => s.path)).toEqual(["/recovery", "/clusters", "/recovery", "/clusters"]);
+    expect(p.sent.map((s) => s.path)).toEqual(["/identity", "/clusters", "/identity", "/clusters"]);
   });
 
   test("a confirming read refused other than for the sign-in is not waited for: the write is set aside", async () => {
@@ -988,7 +1039,7 @@ describe("a sign-in that ends stops every other write of its client at once", ()
   // shell handling: no POST leaves without it.
   test("a send whose credential is gone ends as not sent", async () => {
     let token: string | undefined = "SYNTH-token";
-    const drop = () => ((token = undefined), recovery());
+    const drop = () => ((token = undefined), identity());
     const { writes, sent, writesSent } = page([new TypeError("Failed to fetch"), created({ id: "c1" })], [EPOCH, drop], { token: () => token });
     expect(await writes.submit(spec())).toEqual({ kind: "set-aside", why: NO_CREDENTIAL, ambiguous: true, problem: null });
     expect(writesSent()).toHaveLength(1);
@@ -999,7 +1050,7 @@ describe("a sign-in that ends stops every other write of its client at once", ()
 describe("the recovery entry's exception (§8.4 item 3, REC-04 (a))", () => {
   const entry = () => new Write({ method: "POST", path: "/recovery/entries", body: { reason: "SYNTH" }, resource: "/recovery", entry: true });
   const drop = () => new TypeError("Failed to fetch");
-  const observe = (p: ReturnType<typeof page>, epoch: string) => (p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(recovery(epoch));
+  const observe = (p: ReturnType<typeof page>, epoch: string) => (p.client as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(identity(epoch));
   // The entry's answer names the epoch its commit minted.
   const minted = (replayed = true) => new Response("{}", { status: 201, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e2", ...(replayed ? { "Idempotent-Replayed": "true" } : {}) } });
 
@@ -1085,7 +1136,7 @@ describe("the recovery entry's exception (§8.4 item 3, REC-04 (a))", () => {
 
 // §8.4 items 2, 5 and 8 (ginsys/bronzeward#487): the bound of each attempt, on a fake clock. The
 // write's own answers come from `answers`, called with the request's init so that a stall can end
-// with the attempt's abort signal; the confirming GET /recovery before each repeat is answered at once.
+// with the attempt's abort signal; the confirming GET /identity before each repeat is answered at once.
 describe("the attempt bound on a write (§8.4 item 8)", () => {
   afterEach(() => vi.useRealTimers());
 
@@ -1098,7 +1149,7 @@ describe("the attempt bound on a write (§8.4 item 8)", () => {
       const path = String(url).replace("/api/v1", "");
       const method = init?.method ?? "GET";
       sent.push({ method, path, key: (init?.headers as Record<string, string>)["Idempotency-Key"] });
-      if (path === "/recovery") return recovery();
+      if (path === "/identity") return identity();
       const next = answers.shift()?.(init);
       if (next === undefined) throw new Error("no answer left");
       if (next instanceof Error) throw next;
@@ -1107,7 +1158,7 @@ describe("the attempt bound on a write (§8.4 item 8)", () => {
     const client = new Client({ token: () => "SYNTH-token", fetch: fetchMock as unknown as typeof fetch });
     const writes = new Writes(() => PRINCIPAL, async () => {});
     writes.client = client;
-    return { writes, writesSent: () => sent.filter((s) => s.path !== "/recovery") };
+    return { writes, writesSent: () => sent.filter((s) => s.path !== "/identity") };
   }
 
   // The outcome of `w` as far as the run has got.
@@ -1177,7 +1228,7 @@ describe("release of the body of a write that can no longer be repeated (#653)",
   const DOCUMENT = "SYNTH-document-text-653";
   const drops = () => [0, 1, 2, 3].map(() => new TypeError("Failed to fetch"));
   const SECOND = "https://idp.invalid SYNTH-sub-2";
-  const observeEpoch = (c: Client) => (c as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(recovery(EPOCH));
+  const observeEpoch = (c: Client) => (c as unknown as { observeEpoch(r: Response): boolean }).observeEpoch(identity(EPOCH));
   const bound = (p: ReturnType<typeof page>) => {
     const c = new Client({ token: () => "SYNTH-token", fetch: p.fetch });
     observeEpoch(c);
@@ -1309,7 +1360,7 @@ describe("release of the body of a write that can no longer be repeated (#653)",
     const p = page(drops(), epochs);
     const i = await unknownInput(p);
     bound(p);
-    epochs.push(() => (p.client.endWrites(), recovery()));
+    epochs.push(() => (p.client.endWrites(), identity()));
     const before = p.writesSent().length;
     expect(await p.writes.submit(i.w)).toMatchObject({ kind: "set-aside", why: SIGN_IN_CHANGED });
     expect(p.writesSent()).toHaveLength(before);

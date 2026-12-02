@@ -6,7 +6,7 @@
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useId, useReducer, useRef, useState } from "react";
 import { leaving, type SignInDue, SignInDueNotice, signingOut, unsaved, WriteNotices } from "./forms.tsx";
 import { type Load, ReadsProvider } from "./list.tsx";
-import { Entered, PreEntry, type Recovery, RecoveryBanner, RecoveryRead, type StartMode, startModeOf, startRefusal } from "./recovery.tsx";
+import { Entered, PreEntry, type Recovery, RecoveryBanner, RecoveryRead, recoveryWithheld, type StartMode, startModeOf, startRefusal } from "./recovery.tsx";
 import { Client, type ClientOptions, EPOCH_CHANGED, type Problem, type ReadResult } from "./request.ts";
 import { view } from "./resources.tsx";
 import { type IconName, Icon } from "./icons.tsx";
@@ -569,7 +569,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
           </p>
         )}
         <button type="button" className="outline" onClick={() => signingOut() && reads.signOut(signOut)}><Icon name="signOut" />Sign out</button>
-        {recoveryMode && <RecoveryBanner recovery={recovery.kind === "ok" ? recovery.data : undefined} mode={mode} />}
+        {recoveryMode && <RecoveryBanner recovery={recovery.kind === "ok" ? recovery.data : undefined} mode={mode} withheld={recoveryWithheld(recovery)} />}
         {recoveryMode && recovery.kind !== "loading" && <RecoveryRead res={recovery} />}
         <Entered />
         {epochs > 0 && <Status testid="epoch-changed">{EPOCH_CHANGED}.</Status>}

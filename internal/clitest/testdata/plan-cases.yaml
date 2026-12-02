@@ -14,7 +14,7 @@
   action: plan create --release rel_... --machine mch_... --operation adopt
   exchange:
     - "POST /api/v1/plans, headers: Idempotency-Key, Bronzeward-Expected-Epoch"
-    - GET /api/v1/recovery
+    - GET /api/v1/identity
     - POST /api/v1/plans, the same key
   fault: the first POST reaches the server, which commits it; the injector replaces its 201 with 500 internal-error
   expect:
@@ -41,7 +41,7 @@
   action: plan create ... with the printed --idempotency-key, --expect-epoch and --expect-principal
   exchange:
     - "principal variant: none"
-    - "epoch variant: GET /api/v1/recovery only"
+    - "epoch variant: GET /api/v1/identity only"
   fault: the first POST commits, its answer dropped, then a new epoch; then another principal signed in; then the epoch changed from the printed --expect-epoch
   expect:
     client: sets the first send aside; refuses each repeat before sending the write
@@ -54,7 +54,7 @@
   action: plan create ... --operation adopt
   exchange:
     - POST /api/v1/plans, dropped before the server receives it
-    - GET /api/v1/recovery, still the reference epoch
+    - GET /api/v1/identity, still the reference epoch
     - POST /api/v1/plans, the same key and Bronzeward-Expected-Epoch, after the new epoch
     - GET /api/v1/plans?machine=mch_...
   fault: the injector reads the first POST and closes its connection without forwarding it; it commits a new epoch when the repeat arrives

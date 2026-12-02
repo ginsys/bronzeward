@@ -32,7 +32,7 @@
   exchange:
     - GET /api/v1/server, refused 409 recovery-mode-active without scope
     - "POST /api/v1/recovery/entries, headers: Idempotency-Key; no Bronzeward-Expected-Epoch"
-    - GET /api/v1/recovery, the confirming read
+    - GET /api/v1/identity, the confirming read
     - POST /api/v1/recovery/entries, the same key
     - GET /api/v1/server, after the entry committed
   fault: >-

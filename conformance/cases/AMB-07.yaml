@@ -4,7 +4,7 @@ action: send Add cluster
 exchange:
   - request: POST /api/v1/clusters
     headers: ["Authorization: Bearer <token>", "Content-Type: application/json", "Idempotency-Key: <key>", "Bronzeward-Expected-Epoch: <epoch>"]
-  - request: GET /api/v1/recovery
+  - request: GET /api/v1/identity
     headers: ["Authorization: Bearer <token>", "Accept: application/json"]
 fault: the injector forwards the write and closes the connection without its answer; after the confirming read, and before forwarding the repeat, it commits a new epoch in the deployment's database
 expect:

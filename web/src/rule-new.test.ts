@@ -125,7 +125,7 @@ beforeEach(() => {
   };
   const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url).replace("/api/v1", "");
-    if (path === "/recovery") return json(200, { mode: "normal" });
+    if (path === "/identity") return json(200, { mode: "normal" });
     sent.push({ method: init?.method ?? "GET", path, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
     return answers.shift()!;
   });

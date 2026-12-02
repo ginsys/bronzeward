@@ -409,6 +409,10 @@ func (c *Client) observe(route string, r *http.Response) {
 	}
 }
 
+// RecoveryMode says whether an answer so far carried Bronzeward-Recovery-Mode: true (§9.1), the
+// mode every authenticated answer shows, which a person who may not read GET /recovery is told by.
+func (c *Client) RecoveryMode() bool { return c.recovery }
+
 // banner shows the recovery banner once per command, with the start mode last shown.
 func (c *Client) banner() {
 	if c.recovery && !c.warned["recovery"] {

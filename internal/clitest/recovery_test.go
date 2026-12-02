@@ -172,8 +172,8 @@ func TestRecovery(t *testing.T) {
 	if posts.expected[0] != "" {
 		t.Errorf("REC-04: the entry was sent with Bronzeward-Expected-Epoch %q", posts.expected[0])
 	}
-	if want := []string{"GET /api/v1/server", "POST /api/v1/recovery/entries", "GET /api/v1/recovery", "POST /api/v1/recovery/entries", "GET /api/v1/server"}; !slices.Equal(in.requests(), want) {
-		t.Errorf("REC-04: the injector saw %v, want %v", in.requests(), want)
+	if want := []string{"GET /api/v1/server", "POST /api/v1/recovery/entries", "GET /api/v1/identity", "POST /api/v1/recovery/entries", "GET /api/v1/server"}; !slices.Equal(in.requests(), want) {
+		t.Errorf("REC-04:the injector saw %v, want %v", in.requests(), want)
 	}
 	if c := contexts(); minted == previous || !strings.Contains(c, `"lastEpoch":"`+minted+`"`) || !strings.Contains(c, `"startMode":"recovery"`) {
 		t.Errorf("REC-04: epoch %s, was %s; the context does not keep the minted epoch and a recovery start:\n%s", minted, previous, c)
@@ -293,7 +293,7 @@ func TestRecoveryLostReply(t *testing.T) {
 	minted := epoch()
 	f.want(r, 0, "repeat 1 of 3 with the same key", "already done earlier; showing that result",
 		"Recovery mode entered (act act_", "Epoch "+minted+", was "+previous+".")
-	if want := []string{"GET /api/v1/server", "POST /api/v1/recovery/entries", "GET /api/v1/recovery", "POST /api/v1/recovery/entries", "GET /api/v1/server"}; !slices.Equal(in.requests(), want) {
+	if want := []string{"GET /api/v1/server", "POST /api/v1/recovery/entries", "GET /api/v1/identity", "POST /api/v1/recovery/entries", "GET /api/v1/server"}; !slices.Equal(in.requests(), want) {
 		t.Errorf("REC-04 (b): the injector saw %v, want %v", in.requests(), want)
 	}
 	if after := acts(); minted == previous || after != before+1 {

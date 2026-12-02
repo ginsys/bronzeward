@@ -33,7 +33,7 @@ const writes = () => {
     token: () => "SYNTH-token",
     fetch: (async (url: RequestInfo | URL, init?: RequestInit) => {
       const path = String(url).replace("/api/v1", "");
-      if (path === "/recovery") return json(200, "application/json", { mode: "normal" });
+      if (path === "/identity") return json(200, "application/json", { mode: "normal" });
       sent.push({ method: init?.method ?? "GET", path, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
       return answers.shift() ?? json(500, "application/problem+json", {});
     }) as typeof fetch,

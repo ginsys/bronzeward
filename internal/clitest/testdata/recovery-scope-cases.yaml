@@ -16,7 +16,7 @@
   action: recovery scope-account <machine> --start <start> --end <end>
   exchange:
     - POST /api/v1/recovery/accountings, committed, its answer dropped
-    - GET /api/v1/recovery, the confirming read, under the new epoch
+    - GET /api/v1/identity, the confirming read, under the new epoch
     - GET /api/v1/machines/<machine>/timeline, newest first, the resource read
   fault: the injector drops the POST's connection after the server answered it, then commits a new epoch
   expect:
@@ -30,7 +30,7 @@
   action: recovery scope-account <machine> --start <start> --end <end>
   exchange:
     - POST /api/v1/recovery/accountings, committed, its answer dropped
-    - GET /api/v1/recovery, the confirming read, under the first epoch
+    - GET /api/v1/identity, the confirming read, under the first epoch
     - POST /api/v1/recovery/accountings, the same key, after the injector commits a new epoch
     - GET /api/v1/machines/<machine>/timeline, newest first, the resource read
   fault: as AMB-05, but the new epoch is committed after the confirming read, when the repeat arrives
@@ -45,7 +45,7 @@
   action: recovery scope-account <machine> --start <start> --end <end>
   exchange:
     - POST /api/v1/recovery/accountings, its connection dropped before the server read it
-    - GET /api/v1/recovery, the confirming read, under the first epoch
+    - GET /api/v1/identity, the confirming read, under the first epoch
     - POST /api/v1/recovery/accountings, the same key, after the injector commits a new epoch
     - GET /api/v1/machines/<machine>/timeline, newest first, the resource read
   fault: the injector drops the first POST without sending it on, then commits a new epoch when the repeat arrives

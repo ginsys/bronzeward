@@ -63,9 +63,9 @@ func TestWriteAnswerOfNewEpochReadsServer(t *testing.T) {
 		}
 	})
 	t.Run("a read between two sends that shows the new epoch is no answer of the write", func(t *testing.T) {
-		// The first POST is refused as unavailable, at the epoch known; the confirming GET /recovery before the
+		// The first POST is refused as unavailable, at the epoch known; the confirming GET /identity before the
 		// repeat shows e2 and stops the write. The POST itself showed nothing new, so nothing reads GET /server.
-		f := &fake{epoch: e1, recovery: func(int) string { return e2 },
+		f := &fake{epoch: e1, identity: confirmShows(e2),
 			post: func(_ int, w http.ResponseWriter, _ *http.Request) {
 				problemAnswer(w, http.StatusServiceUnavailable, "dependency-unavailable", "")
 			}}
@@ -73,7 +73,7 @@ func TestWriteAnswerOfNewEpochReadsServer(t *testing.T) {
 		if _, err := c.Send(clusterWrite()); err == nil {
 			t.Fatal("send succeeded; want the stop at the confirming read")
 		}
-		if n := serverReadsAfterPost(f); n != 0 || !slices.Contains(f.requests(), "GET /api/v1/recovery") {
+		if n := serverReadsAfterPost(f); n != 0 || strings.Count(strings.Join(f.requests(), " "), "GET /api/v1/identity") != 2 {
 			t.Errorf("%d reads of GET /server after the write, requests %q, notices %q; want none after a confirming read that showed e2", n, f.requests(), notices)
 		}
 	})
