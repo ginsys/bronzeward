@@ -355,14 +355,14 @@ func listRules(a *API, w http.ResponseWriter, q *request) {
 			return "", nil, err
 		}
 		out, err := pageRows(ctx, tx, q, limit, after, selectRule("$3")+` WHERE r.id > $1 AND ($4 = '' OR r.cluster = $4)
-				AND ($5 = '' OR `+ruleStateSQL("$3")+` = $5) ORDER BY r.id LIMIT $2`,
+				AND ($5 = '' OR `+ruleStateSQL("$3")+` = $5) AND `+readable{}.term("r.cluster", 6)+` ORDER BY r.id LIMIT $2`,
 			func(r *sql.Rows) (*ruleBody, string, error) {
 				b, err := scanRule(r)
 				if err != nil {
 					return nil, "", err
 				}
 				return b, b.ID, nil
-			}, denied, cluster, state)
+			}, append([]any{denied, cluster, state}, readableBy(q).args()...)...)
 		return "", out, err
 	})
 }

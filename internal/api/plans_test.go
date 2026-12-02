@@ -96,7 +96,15 @@ func newPlanEnv(t *testing.T, setup ...func(*draftEnv)) *planEnv {
 // setup runs on the draft environment before the releases are written.
 func newPlanEnvWith(t *testing.T, applied, target string, setup ...func(*draftEnv)) *planEnv {
 	t.Helper()
-	p := &planEnv{draftEnv: newDraftEnv(t), appliedDigest: bytes.Repeat([]byte{7}, 32)}
+	return newPlanEnvOn(newDraftEnv(t), "", applied, target, setup...)
+}
+
+// newPlanEnvOn is newPlanEnvWith on a draft environment made in a database that may hold another
+// cluster's (newDraftEnvOn), with the tag that made it.
+func newPlanEnvOn(d *draftEnv, tag, applied, target string, setup ...func(*draftEnv)) *planEnv {
+	t := d.t
+	t.Helper()
+	p := &planEnv{draftEnv: d, appliedDigest: bytes.Repeat([]byte{7}, 32)}
 	for _, s := range setup {
 		s(p.draftEnv)
 	}
@@ -106,7 +114,7 @@ func newPlanEnvWith(t *testing.T, applied, target string, setup ...func(*draftEn
 	p.applied = p.release(p.draft, 1, releaseProvenance)
 	p.artifact = nil
 	p.redacted = target
-	p.target = p.release(p.secondDraft("k-draft2-0123456789"), 1, releaseProvenance)
+	p.target = p.release(p.secondDraft("k-draft2-"+tag+"0123456789"), 1, releaseProvenance)
 	mustExec(t, p.db, `UPDATE machine_state SET desired = $2, applied_release = $3, applied_digest = $4, applied_source = 'adoption',
 		baseline_revision = 4 WHERE machine = $1`, p.machine, p.target.rel, p.applied.rel, p.appliedDigest)
 	return p

@@ -105,11 +105,12 @@ func listOperations(a *API, w http.ResponseWriter, q *request) {
 			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "plan, machine, state and kind each name a value of their kind")
 		}
 		out, err := pageRows(ctx, tx, q, limit, after, selectOperation+` WHERE id > $1 AND ($3 = '' OR plan = $3)
-			AND ($4 = '' OR machine = $4) AND ($5 = '' OR state = $5) AND ($6 = '' OR kind = $6) ORDER BY id LIMIT $2`,
+			AND ($4 = '' OR machine = $4) AND ($5 = '' OR state = $5) AND ($6 = '' OR kind = $6)
+			AND `+readable{}.term(`coalesce(cluster, (SELECT d.cluster FROM draft d WHERE d.id = operation.draft))`, 7)+` ORDER BY id LIMIT $2`,
 			func(r *sql.Rows) (operationBody, string, error) {
 				b, err := scanOperation(r)
 				return b, b.ID, err
-			}, plan, machine, state, kind)
+			}, append([]any{plan, machine, state, kind}, readableBy(q).args()...)...)
 		return "", out, err
 	})
 }

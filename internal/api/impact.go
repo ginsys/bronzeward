@@ -42,7 +42,14 @@ type impactCluster struct {
 	Unchanged bool    `json:"unchanged"`
 }
 
-var getImpact = itemOn(readSnapshot, id.Draft, func(ctx context.Context, tx *sql.Tx, draft string) (string, any, error) {
+func getImpact(a *API, w http.ResponseWriter, q *request) {
+	itemOn(readSnapshot, id.Draft, func(ctx context.Context, tx *sql.Tx, draft string) (string, any, error) {
+		return readImpact(ctx, tx, draft, readableBy(q))
+	})(a, w, q)
+}
+
+// readImpact answers the draft's impact, leaving out each other cluster the reader may not read.
+func readImpact(ctx context.Context, tx *sql.Tx, draft string, reader readable) (string, any, error) {
 	var state, cluster string
 	if err := tx.QueryRowContext(ctx, `SELECT state, cluster FROM draft WHERE id = $1`, draft).Scan(&state, &cluster); err != nil {
 		return "", nil, err
@@ -88,13 +95,13 @@ var getImpact = itemOn(readSnapshot, id.Draft, func(ctx context.Context, tx *sql
 			it.Machines = append(it.Machines, x)
 		}
 		if it.Scope == scopeLibrary {
-			if it.OtherClusters, err = otherClusters(ctx, tx, it.Kind, it.Name, cluster); err != nil {
+			if it.OtherClusters, err = otherClusters(ctx, tx, it.Kind, it.Name, cluster, reader); err != nil {
 				return "", nil, err
 			}
 		}
 	}
 	return "", out, nil
-})
+}
 
 // reasons are why a machine's composition holds a name, the first that applies first: its
 // assignment selects the name, a cluster profile it selects pins it, or only a shared profile's
@@ -133,9 +140,9 @@ func (c composition) uses(m snapshotMachine, kind, name, scope string) ([]string
 	return out, reasons[by]
 }
 
-// otherClusters is each cluster but own that uses the shared name of the kind, as the adoptions
-// read lists it; none where the library has no head of the name yet.
-func otherClusters(ctx context.Context, tx *sql.Tx, kind, name, own string) ([]impactCluster, error) {
+// otherClusters is each cluster but own that the reader may read and that uses the shared name of the
+// kind, as the adoptions read lists it; none where the library has no head of the name yet.
+func otherClusters(ctx context.Context, tx *sql.Tx, kind, name, own string, reader readable) ([]impactCluster, error) {
 	out := []impactCluster{}
 	var head string
 	err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT id FROM `+headKinds[kind].table+`
@@ -143,7 +150,7 @@ func otherClusters(ctx context.Context, tx *sql.Tx, kind, name, own string) ([]i
 	if err != nil || head == "" {
 		return out, err
 	}
-	rows, err := tx.QueryContext(ctx, selectClusterAdoptions, "", math.MaxInt32, head, false)
+	rows, err := tx.QueryContext(ctx, selectClusterAdoptions, append([]any{"", math.MaxInt32, head, false}, reader.args()...)...)
 	if err != nil {
 		return out, err
 	}

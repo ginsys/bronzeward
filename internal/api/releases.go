@@ -308,11 +308,11 @@ func withReleaseParts(ctx context.Context, tx *sql.Tx, rs []*releaseBody) error 
 
 func listReleases(a *API, w http.ResponseWriter, q *request) {
 	readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
-		out, err := listRows(ctx, tx, q, id.Release, selectRelease+` WHERE id > $1 ORDER BY id LIMIT $2`,
+		out, err := listRows(ctx, tx, q, id.Release, selectRelease+` WHERE id > $1 AND `+readable{}.term("cluster", 3)+` ORDER BY id LIMIT $2`,
 			func(r *sql.Rows) (*releaseBody, string, error) {
 				b, err := scanRelease(r)
 				return b, b.ID, err
-			})
+			}, readableBy(q).args()...)
 		if err != nil {
 			return "", nil, err
 		}

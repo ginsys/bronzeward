@@ -30,7 +30,9 @@ type clusterAdoptionBody struct {
 }
 
 // selectClusterAdoptions pages the uses of the shared head $3, in the order of cluster, via and
-// revision ($1 the last one listed); $4 keeps only those behind the head. A use is a cluster's
+// revision ($1 the last one listed); $4 keeps only those behind the head; $5 and $6 are the
+// readable clusters (readable.args): a use by a cluster the reader may not read is left out,
+// whatever else it says about that cluster. A use is a cluster's
 // adoption that holds a revision, and, for a fragment, each pin of it in a shared profile revision
 // a cluster adopts, unless that cluster adopts the pinned revision itself. The release that set an
 // adoption is the one at its counter whose draft held the entry that set it: a release that only
@@ -60,7 +62,7 @@ const selectClusterAdoptions = `WITH direct AS (
 				AND (e.adoption OR coalesce(e.fragment_revision, e.profile_revision) IS NOT NULL)
 			WHERE l.via = '' AND s.cluster = l.cluster AND coalesce(s.fragment, s.profile) = $3
 				AND s.adoption_revision = l.adoption_revision)
-	FROM listed l WHERE l.key > $1 AND (l.behind OR NOT $4) ORDER BY l.key LIMIT $2`
+	FROM listed l WHERE l.key > $1 AND (l.behind OR NOT $4) AND ($5 OR l.cluster = ANY (string_to_array($6, ','))) ORDER BY l.key LIMIT $2`
 
 // adoptionsRead answers GET /fragments/{id}/adoptions, or /profiles/{id}/adoptions for kind
 // "profile": the uses of the shared name whose head {id} names. A cluster-scope head is 404.
@@ -106,7 +108,7 @@ func adoptionsRead(kind string) readFunc {
 						b.Via = &via
 					}
 					return b, key, err
-				}, v, query.Has("behind"))
+				}, append([]any{v, query.Has("behind")}, readableBy(q).args()...)...)
 			if err != nil {
 				return "", nil, err
 			}

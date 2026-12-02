@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/id"
@@ -42,6 +44,7 @@ const (
 	fromProfile            // the path's profile head: none for a shared one
 	fromProfileRevision    // the path's profile revision: none for a shared one
 	onAnyCluster           // no cluster: a role on any cluster reads it (§10.6 "Reads for a role on any cluster")
+	fromRows               // a list: a role on any cluster admits it, and the list holds the rows of the clusters its reader may read
 )
 
 // fromBody reports whether the source is in the request body, which is read before the check.
@@ -159,7 +162,7 @@ func (a *API) clusterCheck(ctx context.Context, q *request) *refusal {
 	if q.route.cluster == installationWide || (q.route.cluster.fromBody() && q.input == nil) {
 		return nil
 	}
-	if q.route.cluster == onAnyCluster {
+	if q.route.cluster == onAnyCluster || q.route.cluster == fromRows {
 		q.anywhere = true
 		return nil
 	}
@@ -175,6 +178,43 @@ func (a *API) clusterCheck(ctx context.Context, q *request) *refusal {
 	q.cluster = cluster
 	return judge(q, cluster, false)
 }
+
+// readable is the clusters a reader may read (§10.6 "Reads and lists"): every cluster for a principal
+// that holds a role installation-wide, since such a role holds on each cluster, and else those it has
+// a grant of clusters on, each of which includes viewer. A list filters its rows by it inside its
+// query, so each page fills from the rows the reader may read.
+type readable struct {
+	all      bool
+	clusters []string
+}
+
+// readableBy is the clusters q's principal may read, as its roles stand now.
+func readableBy(q *request) readable {
+	if len(q.principal.Roles) > 0 {
+		return readable{all: true}
+	}
+	r := readable{}
+	for cluster, roles := range q.principal.ClusterRoles {
+		if len(roles) > 0 {
+			r.clusters = append(r.clusters, cluster)
+		}
+	}
+	slices.Sort(r.clusters)
+	return r
+}
+
+// reads reports whether the reader may read the resources of cluster.
+func (r readable) reads(cluster string) bool { return r.all || slices.Contains(r.clusters, cluster) }
+
+// term is the SQL that keeps the rows whose column col names a readable cluster: it takes the
+// parameters $n and $n+1, which args supplies in that order.
+func (r readable) term(col string, n int) string {
+	return fmt.Sprintf(`($%d OR %s = ANY (string_to_array($%d, ',')))`, n, col, n+1)
+}
+
+// args are the parameters of term: whether every cluster is readable, and else the readable ones,
+// comma-separated (an identifier holds no comma).
+func (r readable) args() []any { return []any{r.all, strings.Join(r.clusters, ",")} }
 
 // bodyScopeCheck is the checks of a mutating route that need its decoded body: the cluster the body
 // names, and the library rule.

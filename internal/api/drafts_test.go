@@ -50,15 +50,29 @@ const noRedacted = "\x00none"
 
 func newDraftEnv(t *testing.T) *draftEnv {
 	t.Helper()
-	e := newEnv(t, options{})
+	return newDraftEnvOn(newEnv(t, options{}), "")
+}
+
+// newDraftEnvOn is a cluster, a machine and a draft of it in e's database. The tag, empty for the
+// first cluster of a database, makes the keys and the machine's identity another's, so a second
+// cluster can be made beside the first.
+func newDraftEnvOn(e *env, tag string) *draftEnv {
+	t := e.t
+	t.Helper()
 	d := &draftEnv{env: e, seed: id.New(id.Principal)}
-	d.cluster = e.createCluster(e.api, e.human("h-importer"), "k-cluster-0123456789")
-	rec := e.do(e.api, machineCall(e.human("h-importer"), "k-machine-0123456789", d.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"))
+	uuid := "0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"
+	if tag != "" {
+		uuid = "1b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"
+		d.keys = 1000 // the releases' machines get identities that the first cluster's do not
+	}
+	d.cluster = e.createCluster(e.api, e.human("h-importer"), "k-cluster-"+tag+"0123456789")
+	rec := e.do(e.api, machineCall(e.human("h-importer"), "k-machine-"+tag+"0123456789", d.cluster, uuid))
 	d.machine = decode[machineBody](t, rec, http.StatusCreated).ID
-	rec = e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: e.human("h-author"), key: "k-draft-0123456789",
+	rec = e.do(e.api, call{method: "POST", path: prefix + "/drafts", token: e.human("h-author"), key: "k-draft-" + tag + "0123456789",
 		body: `{"cluster":"` + d.cluster + `","title":"workers"}`})
 	d.draft, d.etag = decode[draftBody](t, rec, http.StatusCreated).ID, rec.Header().Get("ETag")
-	mustExec(t, e.db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', 'seed', now())`, d.seed)
+	mustExec(t, e.db, `INSERT INTO principal (id, kind, iss, sub, created_at) VALUES ($1, 'human', 'https://idp.test', $2, now())`,
+		d.seed, "seed"+tag)
 	return d
 }
 

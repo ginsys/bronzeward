@@ -111,12 +111,13 @@ type listPage[T any] struct {
 }
 
 // listed answers a collection of entity p in identifier order. query selects the page: its $1 is
-// the last identifier listed (the empty string for the first page), $2 the row limit, and it
-// orders by the identifier; scan returns one row's item and identifier.
+// the last identifier listed (the empty string for the first page), $2 the row limit, $3 and $4 the
+// readable clusters (readable.term), and it orders by the identifier; scan returns one row's item
+// and identifier.
 func listed[T any](p id.Prefix, query string, scan func(*sql.Rows) (T, string, error)) readFunc {
 	return func(a *API, w http.ResponseWriter, q *request) {
 		readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
-			out, err := listRows(ctx, tx, q, p, query, scan)
+			out, err := listRows(ctx, tx, q, p, query, scan, readableBy(q).args()...)
 			return "", out, err
 		})
 	}
@@ -195,7 +196,7 @@ func scanCluster(r interface{ Scan(...any) error }) (clusterBody, error) {
 }
 
 var (
-	listClusters = listed(id.Cluster, selectCluster+` WHERE id > $1 ORDER BY id LIMIT $2`, func(r *sql.Rows) (clusterBody, string, error) {
+	listClusters = listed(id.Cluster, selectCluster+` WHERE id > $1 AND `+readable{}.term("id", 3)+` ORDER BY id LIMIT $2`, func(r *sql.Rows) (clusterBody, string, error) {
 		b, err := scanCluster(r)
 		return b, b.ID, err
 	})
@@ -269,11 +270,11 @@ var (
 				return "", nil, refuse(http.StatusBadRequest, "invalid-request", "cluster names a cluster")
 			}
 			out, err := pageRows(ctx, tx, q, limit, after,
-				selectMachine+` WHERE m.id > $1 AND ($3 = '' OR m.cluster = $3) ORDER BY m.id LIMIT $2`,
+				selectMachine+` WHERE m.id > $1 AND ($3 = '' OR m.cluster = $3) AND `+readable{}.term("m.cluster", 4)+` ORDER BY m.id LIMIT $2`,
 				func(r *sql.Rows) (machineBody, string, error) {
 					b, err := scanMachine(r)
 					return b, b.ID, err
-				}, cluster)
+				}, append([]any{cluster}, readableBy(q).args()...)...)
 			return "", out, err
 		})
 	})
@@ -379,7 +380,8 @@ func listDrafts(a *API, w http.ResponseWriter, q *request) {
 		}
 		out := listPage[*draftBody]{Items: []*draftBody{}}
 		err := func() error {
-			rows, err := tx.QueryContext(ctx, selectDraft+` WHERE id > $1 ORDER BY id LIMIT $2`+draftLock(a), after, limit+1)
+			args := append([]any{after, limit + 1}, readableBy(q).args()...)
+			rows, err := tx.QueryContext(ctx, selectDraft+` WHERE id > $1 AND `+readable{}.term("cluster", 3)+` ORDER BY id LIMIT $2`+draftLock(a), args...)
 			if err != nil {
 				return err
 			}

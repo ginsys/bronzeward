@@ -25,7 +25,7 @@ var scopedReadOps = []scopedOp{
 	{"GET /clusters/{id}", "cluster"},
 	{"GET /machines/{id}", "machine"}, {"GET /machines/{id}/position", "machine"},
 	{"GET /machines/{id}/observations", "machine"}, {"GET /machines/{id}/timeline", "machine"},
-	{"GET /drafts/{id}", "draft"}, {"GET /ingestions/{id}", "ingestion"},
+	{"GET /drafts/{id}", "draft"}, {"GET /drafts/{id}/impact", "openDraft"}, {"GET /ingestions/{id}", "ingestion"},
 	{"GET /releases/{id}", "release"}, {"GET /releases/{id}/machines/{m}/review", "release"},
 	{"GET /plans/{id}", "plan"}, {"GET /approvals/{id}", "approval"}, {"GET /approval-rules/{id}", "rule"},
 	{"GET /operations/{id}", "publishOperation"}, {"GET /operations/{id}/events", "publishOperation"},
@@ -45,27 +45,28 @@ var sharedReadOps = []scopedOp{
 	{"GET /fragment-revisions/{id}", "sharedFragmentRevision"},
 	{"GET /profiles/{id}", "sharedProfile"}, {"GET /profiles/{id}/revisions", "sharedProfile"},
 	{"GET /profile-revisions/{id}", "sharedProfileRevision"},
+	{"GET /fragments/{id}/adoptions", "sharedFragment"}, {"GET /profiles/{id}/adoptions", "sharedProfile"},
 }
+
+// rowReads are the lists of rows of several clusters: a role on any cluster admits them, and each
+// holds the rows of the clusters its reader may read (scoped_lists_test.go).
+var rowReads = []string{"GET /clusters", "GET /machines", "GET /drafts", "GET /ingestions", "GET /releases", "GET /plans",
+	"GET /operations", "GET /approval-rules", "GET /assignments", "GET /fragments", "GET /profiles"}
 
 var (
 	// anyClusterReads need a role on some cluster and nothing of its own: the owner's decision of
 	// 30 November 2026.
 	anyClusterReads = []string{"GET /server", "GET /principals"}
 
-	// installationReads need viewer installation-wide. Of these, the lists, the impact read and the
-	// adoption reads name other clusters or hold rows of several; they move to a cluster check
-	// with their filter, in the change that builds it.
+	// installationReads need viewer installation-wide (§10.6 "Reads and lists").
 	installationReads = []string{"GET /acts", "GET /recovery", "GET /dependencies", "GET /dependencies/{id}",
-		"GET /dependencies/{id}/releases", "GET /dependencies/{id}/alerts", "GET /dependency-alerts", "GET /grants", "GET /grants/{id}",
-		"GET /clusters", "GET /machines", "GET /drafts", "GET /ingestions", "GET /releases", "GET /plans", "GET /operations",
-		"GET /approval-rules", "GET /assignments", "GET /fragments", "GET /profiles",
-		"GET /drafts/{id}/impact", "GET /fragments/{id}/adoptions", "GET /profiles/{id}/adoptions"}
+		"GET /dependencies/{id}/releases", "GET /dependencies/{id}/alerts", "GET /dependency-alerts", "GET /grants", "GET /grants/{id}"}
 )
 
 // readKinds are the identifier prefixes of the kinds a missing resource is made of.
 var readKinds = map[string]id.Prefix{"cluster": id.Cluster, "machine": id.Machine, "draft": id.Draft, "ingestion": id.Ingestion,
 	"release": id.Release, "plan": id.Plan, "approval": id.Approval, "rule": id.ApprovalRule, "publishOperation": id.Operation,
-	"planOperation": id.Operation, "assignment": id.Assignment, "assignmentRevision": id.AssignmentRevision,
+	"planOperation": id.Operation, "openDraft": id.Draft, "assignment": id.Assignment, "assignmentRevision": id.AssignmentRevision,
 	"fragment": id.Fragment, "fragmentRevision": id.FragmentRevision, "profile": id.Profile, "profileRevision": id.ProfileRevision}
 
 // newScopedReadEnv is the scoped environment with the resources the reads need: a release's publish
@@ -97,7 +98,8 @@ func newScopedReadEnv(t *testing.T) *scopedEnv {
 	for k, v := range map[string]string{"release": s.target.rel, "publishOperation": s.target.op, "planOperation": planOp,
 		"assignment": asg[0], "assignmentRevision": asg[1], "fragment": s.fragmentHead("reads", "override", frv, 1),
 		"fragmentRevision": frv, "profile": prf, "profileRevision": profileRev,
-		"sharedFragment": sfrg, "sharedFragmentRevision": sfrv, "sharedProfile": sprf, "sharedProfileRevision": sprv} {
+		"sharedFragment": sfrg, "sharedFragmentRevision": sfrv, "sharedProfile": sprf, "sharedProfileRevision": sprv,
+		"openDraft": s.secondDraft("k-open-draft-0123456789")} {
 		s.ids[k] = v
 	}
 	return s
@@ -233,9 +235,8 @@ func TestScopedReadsAcrossAnEntry(t *testing.T) {
 	}
 }
 
-// §10.6 "Reads and lists": the dependency reads, GET /acts and GET /recovery need viewer
-// installation-wide, as do the lists and the reads that name other clusters until their filter is
-// built; a role on A is not enough, and an installation-wide viewer is not refused.
+// §10.6 "Reads and lists": the dependency reads, GET /acts, GET /recovery and the grant reads need
+// viewer installation-wide; a role on A is not enough, and an installation-wide viewer is not refused.
 func TestScopedReadsInstallationWide(t *testing.T) {
 	s := newScopedReadEnv(t)
 	token, viewer := s.roleless(), s.human("h-viewer")
@@ -246,12 +247,6 @@ func TestScopedReadsInstallationWide(t *testing.T) {
 		switch op {
 		case "GET /grants/{id}":
 			res = id.New(id.Grant)
-		case "GET /drafts/{id}/impact":
-			res = s.ids["draft"]
-		case "GET /fragments/{id}/adoptions":
-			res = s.ids["sharedFragment"]
-		case "GET /profiles/{id}/adoptions":
-			res = s.ids["sharedProfile"]
 		}
 		if rec := s.do(s.api, s.readRequest(op, res, token)); roleRefusal(t, rec) == nil {
 			t.Errorf("%s as a role on A only: %d %s; want the role refusal", op, rec.Code, rec.Body)
@@ -309,6 +304,9 @@ func TestScopedReadsCoverEveryRoute(t *testing.T) {
 	}
 	for _, op := range anyClusterReads {
 		add("any cluster", op)
+	}
+	for _, op := range rowReads {
+		add("rows", op)
 	}
 	for _, op := range installationReads {
 		add("installation-wide", op)
