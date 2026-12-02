@@ -167,6 +167,25 @@ describe("the machine page's configuration it would receive", () => {
     expect(reviewReads()).toHaveLength(3);
   });
 
+  test("a page that reads again after a read that gave no answer starts one read, not two", async () => {
+    await mount(0);
+    await fieldsShown();
+    reviewAnswer = () => ({ kind: "transport" });
+    await mount(1);
+    await settled();
+    expect(reviewReads()).toHaveLength(2);
+    reviewAnswer = review;
+    await mount(2);
+    await settled();
+    expect(reviewReads()).toHaveLength(3);
+    await settled();
+    expect(reviewReads()).toHaveLength(3);
+    // The answered read leaves nothing to ask again at an advance.
+    await tick(POLL_MS);
+    await settled();
+    expect(reviewReads()).toHaveLength(3);
+  });
+
   test("with no Desired release it says there is no configuration it would receive, reads no review and offers no link", async () => {
     desired = null;
     await mount();
