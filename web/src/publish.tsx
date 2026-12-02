@@ -114,14 +114,21 @@ export function DraftChanges({ d, revision }: { d: Draft | undefined; revision: 
 }
 
 // The release a publication made, as a link: "release <title>" once its title is read, else "the release", never its identifier
-// (design §6; the whole identifier stays the link's title attribute).
+// (design §6, which counts a link's hover text: the link is `plain`, with no title attribute).
 export function ReleaseName({ id }: { id: string }) {
   const title = useReleaseTitle(id);
-  return title === undefined ? <Ref to={`/releases/${enc(id)}`} id={id}>the release</Ref> : <>release <Ref to={`/releases/${enc(id)}`} id={id}>{title}</Ref></>;
+  return title === undefined ? <Ref to={`/releases/${enc(id)}`} id={id} plain>the release</Ref> : <>release <Ref to={`/releases/${enc(id)}`} id={id} plain>{title}</Ref></>;
 }
 
-// A profile's pin the publication was refused for, in words: the fragment by its name, which the refusal lacks. The refusal
-// says the pinned revision is not the one the draft leaves, so only "another revision" is claimed, and no revision is shown.
+// What each of the three pin refusals says, and only what its rule says; `fragment` is the fragment by its name, or says it
+// could not be read. No revision is shown, since revisions have no number yet.
+export const pinSentence = (pin: Pick<Pin, "kind">, profile: string, fragment: string): string =>
+  pin.kind === "detached" ? `Profile ${profile}, which this cluster stopped following, pins a revision of ${fragment} that the cluster's view does not hold.`
+    : pin.kind === "shared" ? `The shared profile ${profile} pins a revision of ${fragment} that is neither its shared head nor proposed by this draft.`
+      : `Profile ${profile} pins another revision of ${fragment} than the draft leaves.`;
+
+// A profile's pin the publication was refused for, in words: the fragment by its name, which only a detached profile's refusal
+// carries, else read from the pinned revision.
 export function PinNote({ pin }: { pin: Pin }) {
   const read = useSettled();
   // Read again with the shell's refresh and after an offline spell; `held` false makes a read with no answer a failed one,
@@ -129,15 +136,18 @@ export function PinNote({ pin }: { pin: Pin }) {
   const { again, regained } = useReads();
   const [name, setName] = useState<string | null | undefined>();
   useEffect(() => {
+    if (pin.fragment !== undefined) return;
     let live = true;
     void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(pin.revision)}`, () => live, () => false).then((r) => {
       if (live && r !== undefined) setName(r.kind === "ok" ? safeText(r.data.name) ?? null : null);
     });
     return () => void (live = false);
-  }, [read, pin.revision, again, regained]);
+  }, [read, pin.revision, pin.fragment, again, regained]);
   const profile = safeText(pin.profile) ?? "a profile";
-  if (name === undefined) return null;
-  return <> {name === null ? `Profile ${profile} pins another revision of a fragment whose name could not be read.` : `Profile ${profile} pins another revision of the fragment ${name} than the draft leaves.`}</>;
+  const given = pin.fragment === undefined ? undefined : safeText(pin.fragment) ?? null;
+  const shown = pin.fragment === undefined ? name : given;
+  if (shown === undefined) return null;
+  return <> {pinSentence(pin, profile, shown === null ? "a fragment whose name could not be read" : `the fragment ${shown}`)}</>;
 }
 
 function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void; onPublished: () => void }) {

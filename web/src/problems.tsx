@@ -174,12 +174,22 @@ const INPUT = /^fragment\[(\d+)\]$/;
 const ended = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 // The pin a refused publication names: a profile and the fragment revision it pins, at `fragments[<position>]`
 // (internal/api/pipeline.go, the 422 of a profile's pin). The caller shows the fragment by name, which the refusal lacks.
-export interface Pin { profile: string; revision: string }
+// The server has three such refusals, each with its own rule, and a sentence says only what its rule says: a cluster profile's
+// pin that is not its fragment's revision after the draft (`cluster`); a detached profile's pin the cluster's view does not hold,
+// rule `detach-pin-not-in-view`, which also names the fragment (`detached`); and a shared profile's pin that is neither the
+// fragment's shared head nor proposed by the draft (`shared`, told by its detail text, internal/api/pipeline.go sharedPinDetail).
+export interface Pin { profile: string; revision: string; kind: "cluster" | "detached" | "shared"; fragment?: string }
+const SHARED_PIN_DETAIL = "Publication refused: a shared profile's pin is neither its fragment's shared head nor proposed by the draft.";
 export function pinOf(e: Record<string, unknown> | null | undefined): Pin | undefined {
   const profile = e?.["profile"];
   const revision = e?.["revision"];
   const path = e?.["path"];
-  return typeof profile === "string" && profile !== "" && typeof revision === "string" && revision !== "" && typeof path === "string" && path.startsWith("fragments[") ? { profile, revision } : undefined;
+  if (typeof profile !== "string" || profile === "" || typeof revision !== "string" || revision === "" || typeof path !== "string" || !path.startsWith("fragments[")) return undefined;
+  if (e?.["rule"] === "detach-pin-not-in-view") {
+    const fragment = e["fragment"];
+    return { profile, revision, kind: "detached", ...(typeof fragment === "string" && fragment !== "" && { fragment }) };
+  }
+  return { profile, revision, kind: e?.["detail"] === SHARED_PIN_DETAIL ? "shared" : "cluster" };
 }
 export function whyRefused(e: Record<string, unknown> | null | undefined): { facts: string; machine?: string } {
   const text = (k: string) => (typeof e?.[k] === "string" && e[k] !== "" ? (e[k] as string) : undefined);

@@ -190,7 +190,16 @@ describe("every read the page adds, failing in turn", () => {
     fails = (p) => p.startsWith("/releases");
     await shown();
     expect(bar()).toContain("The release was not read.");
+    // What it did says the same, and not that it is reading.
+    expect(box.querySelector('section[aria-label="What it did"]')!.textContent).toContain("The release was not read.");
+    expect(box.querySelector('section[aria-label="What it did"]')!.textContent).not.toContain("Reading");
     noIdentifier();
+  });
+  test("a release no page names says so in What it did too", async () => {
+    served["/releases?cursor=c1"] = { items: [other], next: undefined };
+    await shown();
+    expect(box.querySelector('section[aria-label="What it did"]')!.textContent).toContain("No release of this draft was found.");
+    expect(box.querySelector('section[aria-label="What it did"]')!.textContent).not.toContain("Reading");
   });
   test("a position says its machine was not read, and no step is named", async () => {
     fails = (p) => p === "/machines/mch_b/position";
@@ -219,13 +228,13 @@ describe("every read the page adds, failing in turn", () => {
   });
   test("a profile pin's fragment name that cannot be read says so, and is read again after an offline spell", async () => {
     fails = (p) => p.startsWith("/fragment-revisions/");
-    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old" } }))));
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "cluster" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(box.textContent).toBe(" Profile edge pins another revision of a fragment whose name could not be read.");
+    expect(box.textContent).toBe(" Profile edge pins another revision of a fragment whose name could not be read than the draft leaves.");
     fails = () => false;
     served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
     regainedN = 1;
-    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old" } }))));
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "cluster" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
     expect(box.textContent).toBe(" Profile edge pins another revision of the fragment ntp than the draft leaves.");
   });
@@ -239,7 +248,9 @@ describe("the release a publication made", () => {
   };
   test("is named neither by a title nor by an identifier while its title is not read", async () => {
     expect(await show()).toBe("the release");
-    expect(box.querySelector("a")!.getAttribute("title")).toBe(REL);
+    // The link's hover text is no place for the identifier either (design section 6).
+    expect(box.querySelector("a")!.getAttribute("title")).toBeNull();
+    expect(box.querySelector("a")!.getAttribute("href")).toBe(`/releases/${REL}`);
   });
   test("is named by its title once read", async () => {
     served[`/releases/${REL}`] = release;
@@ -249,7 +260,7 @@ describe("the release a publication made", () => {
 });
 
 describe("a publication refused for a profile's pin", () => {
-  const pin = { profile: "edge", revision: "frv_old" };
+  const pin = { profile: "edge", revision: "frv_old", kind: "cluster" as const };
   const mountPin = async () => {
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
@@ -259,12 +270,22 @@ describe("a publication refused for a profile's pin", () => {
     served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
     expect(await mountPin()).toBe(" Profile edge pins another revision of the fragment ntp than the draft leaves.");
   });
+  test("a detached profile's refusal names its fragment itself, and a shared profile's says only its own rule", async () => {
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "detached", fragment: "ntp" } }))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(box.textContent).toBe(" Profile edge, which this cluster stopped following, pins a revision of the fragment ntp that the cluster's view does not hold.");
+    expect(readPaths.some((p) => p.startsWith("/fragment-revisions/"))).toBe(false);
+    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "shared" } }))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(box.textContent).toBe(" The shared profile edge pins a revision of the fragment ntp that is neither its shared head nor proposed by this draft.");
+  });
   test("a fragment whose name cannot be read or is not safe text is not named", async () => {
-    expect(await mountPin()).toBe(" Profile edge pins another revision of a fragment whose name could not be read.");
+    expect(await mountPin()).toBe(" Profile edge pins another revision of a fragment whose name could not be read than the draft leaves.");
     served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "a‮b" };
     await act(async () => root.unmount());
     root = createRoot(box);
-    expect(await mountPin()).toBe(" Profile edge pins another revision of a fragment whose name could not be read.");
+    expect(await mountPin()).toBe(" Profile edge pins another revision of a fragment whose name could not be read than the draft leaves.");
   });
 });
 

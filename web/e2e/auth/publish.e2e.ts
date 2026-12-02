@@ -131,7 +131,8 @@ describe("the publication page (#342)", () => {
     await $("main").$("button=Publish").click();
     await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
     await expect($('[data-testid="ended"]')).toHaveText(releasePublished(), { wait: 120_000 });
-    await expect($(`main a[title="${REL}"]`)).toBeExisting();
+    // The release link carries no identifier, so it is found in the end line, by its href.
+    await expect($(`[data-testid="ended"] a[href="/releases/${REL}"]`)).toBeExisting();
     // A published draft takes no second write: Publish stays disabled.
     await expect($("main").$("button=Publish")).toBeDisabled();
     // The page sent the one POST and reads: no apply-config, adopt or other write came from the client.
@@ -171,7 +172,7 @@ describe("the publication page (#342)", () => {
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);
     // On to the release, by keyboard: the next Tab leaves the answer, and the link opens the release's page.
-    await tabTo((f) => f.title === REL, "the release link");
+    await tabTo((f) => f.tag === "A" && f.text.startsWith("synthetic "), "the release link");
     await browser.keys("Enter");
     await releaseHeading(REL);
     await expect($("main").$("h3=Machines covered (0)")).toBeExisting({ wait: 20_000 });
@@ -197,7 +198,7 @@ describe("the publication page (#342)", () => {
       expect(["the accepted line", await overflows()]).toEqual(["the accepted line", 0]);
       await expect($('[data-testid="ended"]')).toHaveText(releasePublished(), { wait: 120_000 });
       expect(["the end", await overflows()]).toEqual(["the end", 0]);
-      await $(`main a[title="${REL}"]`).click();
+      await $(`[data-testid="ended"] a[href="/releases/${REL}"]`).click();
       await releaseHeading(REL);
       // The heading shows while the release loads: wait for its tables, then measure.
       await expect($("main").$("h3=Machines covered (0)")).toBeExisting({ wait: 20_000 });
