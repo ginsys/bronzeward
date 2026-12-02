@@ -252,8 +252,9 @@ func headItem[T any](p id.Prefix, query string, scan func(scanner) (T, error), t
 
 // revisionsOf answers the revisions of the head the route's {id} names, published or not, in the
 // order of their numbers, oldest first (§3.1); a head the database does not hold is 404. query
-// takes the last identifier listed ($1, a cursor that stays an identifier; its number is the
-// place to continue from), the row limit ($2) and the head ($3).
+// takes the last identifier listed ($1, a cursor that stays an identifier; its number in the head's
+// own series is the place to continue from, and a revision of another series is none, so the list
+// starts from its first), the row limit ($2) and the head ($3).
 func revisionsOf[T any](head, p id.Prefix, table, query string, scan func(scanner) (T, error), fill func(context.Context, *sql.Tx, []T) error) readFunc {
 	return func(a *API, w http.ResponseWriter, q *request) {
 		v := q.r.PathValue("id")
@@ -330,7 +331,8 @@ var sourceReads = map[string]readFunc{
 		func(b *fragmentBody) string { return etag(b.HeadRevision, b.token) }),
 	"/fragments/{id}/revisions": revisionsOf(id.Fragment, id.FragmentRevision, "fragment", selectFragmentRevision+
 		` JOIN fragment h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3
-		AND r.number > COALESCE((SELECT number FROM fragment_revision WHERE id = $1), 0) ORDER BY r.number LIMIT $2`,
+		AND r.number > COALESCE((SELECT c.number FROM fragment_revision c WHERE c.id = $1 AND c.owner = h.owner AND c.name = h.name), 0)
+		ORDER BY r.number LIMIT $2`,
 		scanFragmentRevision, withReferences),
 	"/fragment-revisions/{id}": revisionItem(id.FragmentRevision, selectFragmentRevision, scanFragmentRevision, withReferences),
 
@@ -339,7 +341,8 @@ var sourceReads = map[string]readFunc{
 		func(b *profileBody) string { return etag(b.HeadRevision, b.token) }),
 	"/profiles/{id}/revisions": revisionsOf(id.Profile, id.ProfileRevision, "profile", selectProfileRevision+
 		` JOIN profile h ON h.owner = r.owner AND h.name = r.name WHERE h.id = $3
-		AND r.number > COALESCE((SELECT number FROM profile_revision WHERE id = $1), 0) ORDER BY r.number LIMIT $2`,
+		AND r.number > COALESCE((SELECT c.number FROM profile_revision c WHERE c.id = $1 AND c.owner = h.owner AND c.name = h.name), 0)
+		ORDER BY r.number LIMIT $2`,
 		scanProfileRevision, withPins),
 	"/profile-revisions/{id}": revisionItem(id.ProfileRevision, selectProfileRevision, scanProfileRevision, withPins),
 
@@ -348,7 +351,8 @@ var sourceReads = map[string]readFunc{
 		func(b *assignmentBody) string { return etag(b.HeadRevision, b.token) }),
 	"/assignments/{id}/revisions": revisionsOf(id.Assignment, id.AssignmentRevision, "assignment", selectAssignmentRevision+
 		` JOIN assignment h ON h.machine = r.machine WHERE h.id = $3
-		AND r.number > COALESCE((SELECT number FROM assignment_revision WHERE id = $1), 0) ORDER BY r.number LIMIT $2`,
+		AND r.number > COALESCE((SELECT c.number FROM assignment_revision c WHERE c.id = $1 AND c.machine = h.machine), 0)
+		ORDER BY r.number LIMIT $2`,
 		scanAssignmentRevision, withSelections),
 	"/assignment-revisions/{id}": revisionItem(id.AssignmentRevision, selectAssignmentRevision, scanAssignmentRevision, withSelections),
 }
