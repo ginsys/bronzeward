@@ -31,7 +31,8 @@ const enc = encodeURIComponent;
 
 export const SENT_NOTHING = "Nothing has been sent to any machine.";
 export const UNSAVED_EDITOR = "Not published: the editor holds unsaved text, which the release would leave out. Save it or switch entries first.";
-export const CLOSED_DRAFT = "This draft is no longer open, so it takes no publication.";
+export const NOT_SHOWN_YET = "Publish waits until the entries are shown again after your change.";
+export const CLOSED_DRAFT ="This draft is no longer open, so it takes no publication.";
 export const NO_DRAFT ="Not read: the address names no draft. Open the draft and choose Publish.";
 
 // What the publish operation's end says: the release it names, or the text that explains why none is
@@ -188,7 +189,7 @@ function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draf
 // end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
 // `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
 // when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
-export function PublishPanel({ draft, primary, seeChange, started, published }: { draft: Draft; primary: boolean; seeChange: () => void; started: () => void; published: () => void }) {
+export function PublishPanel({ draft, primary, shown, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
@@ -241,11 +242,13 @@ export function PublishPanel({ draft, primary, seeChange, started, published }: 
   const empty = draft.entries.length === 0;
   // The panel stays from the press on for its progress, but a draft that is no longer open takes no publication.
   const closed = draft.state !== "open";
-  const busy = empty || closed || publishLocked(writes !== undefined && w !== undefined && !startsNew(writes, w), o, failed);
+  // A write stores its ETag at once and the page shows its entries again a read later: until then Publish would send under
+  // an ETag whose entries the person has not seen.
+  const busy = empty || closed || !shown || publishLocked(writes !== undefined && w !== undefined && !startsNew(writes, w), o, failed);
   return (
     <Panel title={PUBLISH_THIS_DRAFT}>
       <p data-testid="publish-sentence">{PUBLISH_NOTE} {SENT_NOTHING}</p>
-      <p><Action label="Publish" needs={["publisher"]} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty && <span data-testid="publish-empty"> {EMPTY_STEP}</span>}</p>
+      <p><Action label="Publish" needs={["publisher"]} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
       {note !== undefined && <Status testid="no-etag">{note} <button type="button" onClick={again}>Read the draft again</button></Status>}
       <div ref={answer} tabIndex={-1} data-testid="publish-answer">
         <WriteResult

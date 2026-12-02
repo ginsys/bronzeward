@@ -66,9 +66,9 @@ export function usePlans(ids: readonly string[] | undefined, generation: string)
   return got?.of === key && wanted.split(" ").every((id) => id in got.by) ? got.by : undefined;
 }
 
-// A published draft's facts: its release and where each machine of it stands. `unadopted` are the machines of the release
-// that record no Applied configuration.
-export function usePublishedFacts(d: Draft | undefined, n: number): { release: ReleaseRead; standings: readonly Standing[] | undefined; unadopted: ReadonlySet<string> | undefined } {
+// A published draft's facts: its release and where each machine of it stands. `unadopted` are the machines read to record no
+// Applied configuration; `adoptionKnown` says every machine was read, so a machine not read is never taken as adopted.
+export function usePublishedFacts(d: Draft | undefined, n: number): { release: ReleaseRead; standings: readonly Standing[] | undefined; unadopted: ReadonlySet<string> | undefined; adoptionKnown: boolean } {
   const release = useRelease(d?.id ?? "", d !== undefined && stateOf(d) === "published", n);
   const { again, regained } = useReads();
   // The machines' positions and their plans are read again with each re-read of the page or refresh of the shell, and an
@@ -77,10 +77,10 @@ export function usePublishedFacts(d: Draft | undefined, n: number): { release: R
   const ids = release.kind === "found" ? release.release.machines.map((m) => m.machine) : undefined;
   const positions = usePositions(ids, generation);
   const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])), generation);
-  if (release.kind !== "found" || ids === undefined || positions === undefined) return { release, standings: undefined, unadopted: undefined };
+  if (release.kind !== "found" || ids === undefined || positions === undefined) return { release, standings: undefined, unadopted: undefined, adoptionKnown: false };
   const unadopted = new Set(ids.filter((_, i) => positions[i]?.position.machine.applied === null));
   const standings = plans === undefined ? undefined : ids.map((id, i) => standingOf(id, positions[i], release.release.id, plans));
-  return { release, standings, unadopted };
+  return { release, standings, unadopted, adoptionKnown: positions.every((s) => s !== undefined) };
 }
 
 // The state, the cluster and, as the state needs it, the discard sentence or the release.
