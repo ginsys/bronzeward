@@ -632,15 +632,37 @@ func TestStatusWithoutViewer(t *testing.T) {
 			}
 		})
 	}
+	// The structured forms carry the facts the table shows beside the null recovery member: the epoch of the
+	// answers and whether they carried recovery mode, so automation loses nothing the person sees.
 	for _, form := range []string{"json", "yaml"} {
-		t.Run(form, func(t *testing.T) {
-			recoveryServer(t, answers(forbidden), "")
-			var out, errb bytes.Buffer
-			rc := run([]string{"-o", form, "status"}, &out, &errb)
-			if rc != 0 || !regexp.MustCompile(`"?recovery"?: ?null`).MatchString(out.String()) {
-				t.Errorf("rc %d, out %q, err %q; want the snapshot with a null recovery member", rc, out.String(), errb.String())
-			}
-		})
+		for _, mode := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, recovery mode %t", form, mode), func(t *testing.T) {
+				if mode {
+					setRecoveryModeHeader(t)
+				}
+				recoveryServer(t, answers(forbidden), "")
+				var out, errb bytes.Buffer
+				rc := run([]string{"-o", form, "status"}, &out, &errb)
+				if rc != 0 {
+					t.Fatalf("rc %d, out %q, err %q; want the snapshot", rc, out.String(), errb.String())
+				}
+				if form == "json" {
+					var st map[string]any
+					if err := json.Unmarshal(out.Bytes(), &st); err != nil {
+						t.Fatalf("out %q: %v", out.String(), err)
+					}
+					if v, present := st["recovery"]; !present || v != nil || st["epoch"] != "ep_BWSYNTH-1" || st["recoveryMode"] != mode {
+						t.Errorf("members recovery %v (present %t), epoch %v, recoveryMode %v; want null, ep_BWSYNTH-1, %t", v, present, st["epoch"], st["recoveryMode"], mode)
+					}
+					return
+				}
+				for _, line := range []string{`(?m)^recovery: null$`, `(?m)^epoch: ep_BWSYNTH-1$`, fmt.Sprintf(`(?m)^recoveryMode: %t$`, mode)} {
+					if !regexp.MustCompile(line).MatchString(out.String()) {
+						t.Errorf("yaml %q lacks a line matching %s", out.String(), line)
+					}
+				}
+			})
+		}
 	}
 	t.Run("any other refusal ends the command", func(t *testing.T) {
 		recoveryServer(t, answers(`500 {"type":"urn:bronzeward:problem:internal-error","title":"x","status":500}`), "")

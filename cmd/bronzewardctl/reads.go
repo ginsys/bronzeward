@@ -485,8 +485,13 @@ func (e *env) statusCmd(args []string) error {
 			return fmt.Errorf("the epoch changed from %s to %s while the status was read; nothing is shown. Read it again with: status",
 				client.ShellWord(first), client.ShellWord(now))
 		}
-		raw, err := json.Marshal(map[string]any{"server": json.RawMessage(sr.Body), "recovery": recBody,
-			"driftedMachines": drifted, "unresolvedOperations": ops})
+		snapshot := map[string]any{"server": json.RawMessage(sr.Body), "recovery": recBody,
+			"driftedMachines": drifted, "unresolvedOperations": ops}
+		if rec == nil {
+			// Beside the null recovery member, the facts the table shows from the answers' headers (§9.1).
+			snapshot["epoch"], snapshot["recoveryMode"] = c.Context.LastEpoch, c.RecoveryMode()
+		}
+		raw, err := json.Marshal(snapshot)
 		if err != nil {
 			return err
 		}

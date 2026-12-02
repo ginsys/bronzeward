@@ -1405,7 +1405,9 @@ who holds roles on some clusters only ([persistence and API §10.6](persistence-
 Then `status` ends with no error and shows the rest: the epoch of its answers, and the recovery mode
 those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:403`, `internal/client/client.go:442-456`),
 with one line saying that the entry and the scopes need `viewer` on the whole installation; in `json` and
-`yaml` its `recovery` member is `null` (`cmd/bronzewardctl/reads.go:437-455`, `cmd/bronzewardctl/reads.go:488`). A refusal of that read of any other
+`yaml` its `recovery` member is `null`, with the same two facts beside it as the members `epoch` and `recoveryMode`
+(`cmd/bronzewardctl/reads.go:437-455`, `cmd/bronzewardctl/reads.go:488-493`), so automation loses nothing the table
+shows. A refusal of that read of any other
 kind ends `status` with its own error, and `recovery status` stays an `admin` command. The web client's recovery
 banner shows the mode and, in one sentence, that what recovery holds is shown only to someone with that role, with no
 epoch or scope named, and nothing under it for that refusal (`web/src/recovery.tsx`, `recoveryWithheld` and
