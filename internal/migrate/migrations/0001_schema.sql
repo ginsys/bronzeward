@@ -783,6 +783,33 @@ CREATE DOMAIN source_name AS text
 CREATE DOMAIN fragment_layer AS text
   CONSTRAINT fragment_layer_known CHECK (VALUE IN ('global', 'site', 'cluster', 'role', 'workload', 'override'));
 
+-- A source revision's number (§3.1): the next of its series, set whatever the INSERT supplies, so
+-- no insert site assigns one. A series is a fragment's or a profile's name in one cluster or in the
+-- library, or one machine's assignments; the unique index of each table is its backstop. The
+-- advisory lock (class 0x62777276, "bwrv") is held to the end of the transaction, so a second store
+-- of the series waits for the first to commit and then reads its number: numbers grow in commit
+-- order and none repeats. The number is read by its own statement after the lock: at read committed,
+-- the level of every request transaction (§5 rule 3), that statement takes a fresh snapshot and sees
+-- the store it waited for. At REPEATABLE READ the old snapshot would miss it, and the unique index
+-- refuses the duplicate. NEW.owner is not generated yet in a BEFORE trigger, hence the coalesce.
+CREATE FUNCTION stamp_revision_number() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'fragment_revision' THEN
+    PERFORM pg_advisory_xact_lock(1651995254, hashtext('fragment/' || coalesce(NEW.cluster, 'library') || '/' || NEW.name));
+    SELECT coalesce(max(number), 0) + 1 INTO NEW.number FROM fragment_revision
+      WHERE owner = coalesce(NEW.cluster, 'library') AND name = NEW.name;
+  ELSIF TG_TABLE_NAME = 'profile_revision' THEN
+    PERFORM pg_advisory_xact_lock(1651995254, hashtext('profile/' || coalesce(NEW.cluster, 'library') || '/' || NEW.name));
+    SELECT coalesce(max(number), 0) + 1 INTO NEW.number FROM profile_revision
+      WHERE owner = coalesce(NEW.cluster, 'library') AND name = NEW.name;
+  ELSE
+    PERFORM pg_advisory_xact_lock(1651995254, hashtext('assignment/' || NEW.machine));
+    SELECT coalesce(max(number), 0) + 1 INTO NEW.number FROM assignment_revision WHERE machine = NEW.machine;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
 -- A fragment revision (§3; compilation §2, §5): its sanitized document, written by a draft update,
 -- and the embedded documents it identifies, as compilation §5.2 declares them: a JSON array of
 -- {"path", "format"}, which its reference rows do not hold. It names its fragment by cluster and
@@ -801,13 +828,16 @@ CREATE TABLE fragment_revision (
   author     text NOT NULL REFERENCES principal (id),
   created_at timestamptz NOT NULL,
   writer     xid8 NOT NULL,
+  number     integer NOT NULL CHECK (number >= 1),
   embedded   jsonb NOT NULL CHECK (jsonb_typeof(embedded) = 'array'),
   UNIQUE (id, owner),
   UNIQUE (id, owner, name),
-  UNIQUE (id, owner, name, layer)
+  UNIQUE (id, owner, name, layer),
+  UNIQUE (owner, name, number)
 );
 CALL make_immutable('fragment_revision');
 CREATE TRIGGER writer BEFORE INSERT ON fragment_revision FOR EACH ROW EXECUTE FUNCTION stamp_revision_writer();
+CREATE TRIGGER number BEFORE INSERT ON fragment_revision FOR EACH ROW EXECUTE FUNCTION stamp_revision_number();
 
 -- A fragment revision's reference rows, as import_base_reference's (compilation §5.1, §5.2; §6.4).
 CREATE TABLE fragment_reference (
@@ -835,11 +865,14 @@ CREATE TABLE profile_revision (
   author     text NOT NULL REFERENCES principal (id),
   created_at timestamptz NOT NULL,
   writer     xid8 NOT NULL,
+  number     integer NOT NULL CHECK (number >= 1),
   UNIQUE (id, owner),
-  UNIQUE (id, owner, name)
+  UNIQUE (id, owner, name),
+  UNIQUE (owner, name, number)
 );
 CALL make_immutable('profile_revision');
 CREATE TRIGGER writer BEFORE INSERT ON profile_revision FOR EACH ROW EXECUTE FUNCTION stamp_revision_writer();
+CREATE TRIGGER number BEFORE INSERT ON profile_revision FOR EACH ROW EXECUTE FUNCTION stamp_revision_number();
 
 CREATE TABLE profile_revision_fragment (
   revision          text NOT NULL,
@@ -867,12 +900,15 @@ CREATE TABLE assignment_revision (
   author     text NOT NULL REFERENCES principal (id),
   created_at timestamptz NOT NULL,
   writer     xid8 NOT NULL,
+  number     integer NOT NULL CHECK (number >= 1),
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster),
   UNIQUE (id, cluster),
-  UNIQUE (id, cluster, machine)
+  UNIQUE (id, cluster, machine),
+  UNIQUE (machine, number)
 );
 CALL make_immutable('assignment_revision');
 CREATE TRIGGER writer BEFORE INSERT ON assignment_revision FOR EACH ROW EXECUTE FUNCTION stamp_revision_writer();
+CREATE TRIGGER number BEFORE INSERT ON assignment_revision FOR EACH ROW EXECUTE FUNCTION stamp_revision_number();
 
 CREATE TABLE assignment_revision_profile (
   revision text NOT NULL REFERENCES assignment_revision (id),

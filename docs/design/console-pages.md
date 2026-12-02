@@ -146,10 +146,10 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
   of thing it is and what tells it apart: "Untitled draft" with its cluster and revision, "(name not shown)", "a person
   with no name on record", or, where even the kind is not known, "a person or service not named". Never the identifier
   in its place.
-- **A revision has a number.** "time-servers revision 2". No answer serves it yet: revision lists and revision bodies
-  need a `number` field on `GET /fragments|profiles|assignments/{id}/revisions` and
-  `GET /{fragment|profile|assignment}-revisions/{id}`
-  ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). A head shows the `number` of the
+- **A revision has a number.** "time-servers revision 2". Revision lists and revision bodies serve it as a `number` field on
+  `GET /fragments|profiles|assignments/{id}/revisions` and `GET /{fragment|profile|assignment}-revisions/{id}`, from API
+  revision 31 ([persistence and API §3.1](../spec/persistence-api.md); [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)).
+  No other body carries it: a page that names a revision by its identifier reads that revision. A head shows the `number` of the
   revision it points at (`revision`), so a page that shows it reads that revision. A head's `headRevision` is not this
   number: it counts the publications that moved the head, so it can read 1 for a name saved twice before its first
   publication. It stays what writes and the draft page compare (section 5.9) and is never shown as a revision's number.

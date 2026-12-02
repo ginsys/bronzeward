@@ -53,6 +53,7 @@ type assignmentBody struct {
 
 type fragmentRevisionBody struct {
 	ID           string               `json:"id"`
+	Number       int                  `json:"number"`
 	Cluster      *string              `json:"cluster"`
 	Name         string               `json:"name"`
 	Layer        string               `json:"layer"`
@@ -72,6 +73,7 @@ type fragmentDeclarations struct {
 
 type profileRevisionBody struct {
 	ID        string    `json:"id"`
+	Number    int       `json:"number"`
 	Cluster   *string   `json:"cluster"`
 	Name      string    `json:"name"`
 	Fragments []string  `json:"fragments"`
@@ -81,6 +83,7 @@ type profileRevisionBody struct {
 
 type assignmentRevisionBody struct {
 	ID        string              `json:"id"`
+	Number    int                 `json:"number"`
 	Cluster   string              `json:"cluster"`
 	Machine   string              `json:"machine"`
 	Profiles  []string            `json:"profiles"`
@@ -96,9 +99,9 @@ const (
 	selectProfile  = `SELECT id, cluster, scope, name, head_revision_id, head_revision, created_at, etag_token FROM profile`
 	selectAssign   = `SELECT id, cluster, machine, head_revision_id, head_revision, created_at, etag_token FROM assignment`
 
-	selectFragmentRevision   = `SELECT r.id, r.cluster, r.name, r.layer, r.document, r.embedded, r.author, r.created_at FROM fragment_revision r`
-	selectProfileRevision    = `SELECT r.id, r.cluster, r.name, r.author, r.created_at FROM profile_revision r`
-	selectAssignmentRevision = `SELECT r.id, r.cluster, r.machine, r.author, r.created_at FROM assignment_revision r`
+	selectFragmentRevision   = `SELECT r.id, r.number, r.cluster, r.name, r.layer, r.document, r.embedded, r.author, r.created_at FROM fragment_revision r`
+	selectProfileRevision    = `SELECT r.id, r.number, r.cluster, r.name, r.author, r.created_at FROM profile_revision r`
+	selectAssignmentRevision = `SELECT r.id, r.number, r.cluster, r.machine, r.author, r.created_at FROM assignment_revision r`
 )
 
 func scanFragment(r scanner) (*fragmentBody, error) {
@@ -125,7 +128,7 @@ func scanAssignment(r scanner) (*assignmentBody, error) {
 func scanFragmentRevision(r scanner) (*fragmentRevisionBody, error) {
 	b := &fragmentRevisionBody{Declarations: fragmentDeclarations{References: map[string]ingest.Reference{}}}
 	var embedded []byte
-	if err := r.Scan(&b.ID, &b.Cluster, &b.Name, &b.Layer, &b.Document, &embedded, &b.Author, &b.CreatedAt); err != nil {
+	if err := r.Scan(&b.ID, &b.Number, &b.Cluster, &b.Name, &b.Layer, &b.Document, &embedded, &b.Author, &b.CreatedAt); err != nil {
 		return b, err
 	}
 	b.CreatedAt = b.CreatedAt.UTC()
@@ -153,14 +156,14 @@ func withReferences(ctx context.Context, tx *sql.Tx, bs []*fragmentRevisionBody)
 
 func scanProfileRevision(r scanner) (*profileRevisionBody, error) {
 	b := &profileRevisionBody{Fragments: []string{}}
-	err := r.Scan(&b.ID, &b.Cluster, &b.Name, &b.Author, &b.CreatedAt)
+	err := r.Scan(&b.ID, &b.Number, &b.Cluster, &b.Name, &b.Author, &b.CreatedAt)
 	b.CreatedAt = b.CreatedAt.UTC()
 	return b, err
 }
 
 func scanAssignmentRevision(r scanner) (*assignmentRevisionBody, error) {
 	b := &assignmentRevisionBody{Profiles: []string{}, Fragments: map[string][]string{}}
-	err := r.Scan(&b.ID, &b.Cluster, &b.Machine, &b.Author, &b.CreatedAt)
+	err := r.Scan(&b.ID, &b.Number, &b.Cluster, &b.Machine, &b.Author, &b.CreatedAt)
 	b.CreatedAt = b.CreatedAt.UTC()
 	return b, err
 }

@@ -3506,9 +3506,10 @@ components:
       pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
     AssignmentRevisionBody:
       type: object
-      required: [id, cluster, machine, profiles, fragments, author, createdAt]
+      required: [id, number, cluster, machine, profiles, fragments, author, createdAt]
       properties:
         id: {type: string}
+        number: {type: integer, minimum: 1, description: 'The revision''s number among the revisions of its machine, from 1, in the order they were stored. It never changes and is not the head''s headRevision (persistence and API §3.1).'}
         cluster: {type: string}
         machine: {type: string}
         profiles:
@@ -4020,9 +4021,10 @@ components:
       additionalProperties: false
     FragmentRevisionBody:
       type: object
-      required: [id, cluster, name, layer, document, declarations, author, createdAt]
+      required: [id, number, cluster, name, layer, document, declarations, author, createdAt]
       properties:
         id: {type: string}
+        number: {type: integer, minimum: 1, description: 'The revision''s number among the revisions of its name in its cluster, or among the shared revisions of the name, from 1, in the order they were stored. It never changes and is not the head''s headRevision (persistence and API §3.1).'}
         cluster: {type: [string, 'null'], description: 'Null for a shared (library) record.'}
         name: {type: string}
         layer: {type: string}
@@ -4812,9 +4814,10 @@ components:
       additionalProperties: false
     ProfileRevisionBody:
       type: object
-      required: [id, cluster, name, fragments, author, createdAt]
+      required: [id, number, cluster, name, fragments, author, createdAt]
       properties:
         id: {type: string}
+        number: {type: integer, minimum: 1, description: 'The revision''s number among the revisions of its name in its cluster, or among the shared revisions of the name, from 1, in the order they were stored. It never changes and is not the head''s headRevision (persistence and API §3.1).'}
         cluster: {type: [string, 'null'], description: 'Null for a shared (library) record.'}
         name: {type: string}
         fragments:
