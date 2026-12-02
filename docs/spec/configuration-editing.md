@@ -321,8 +321,10 @@ a use of the parsed display of section 5 and is not part of this specification.
   `configuration`. Each redaction token
   ([compilation §8.3](compilation.md#83-redaction)) is a badge that says what it is, wherever the view puts it (a value, a
   mapping key, a list row or a raw line of Other settings), so no secret is drawn as text; the fields carry no help text;
-  the text is one press away (Fields and Text), as served. The parser reads that text unchanged: the same fields and the
-  same Other settings rows as the text with plain values. The limits are those of this view: the schema is that of the
+  the text is one press away (Fields and Text), as served. The parser reads that text unchanged: every token stays in the
+  view, and a token in a string field gives the fields and Other settings rows of the text with plain values, while a
+  token in a field the schema types otherwise or lists values for (such as `machine.type`) moves that key to Other
+  settings, shown as stored. The limits are those of this view: the schema is that of the
   cluster's current contract, so a release rendered under another one shows some fields under Other settings or as the
   text, and the contract's schema describes few keys of a document
   ([ginsys/bronzeward#1387](https://github.com/ginsys/bronzeward/issues/1387)). Nothing is dropped either way. The view

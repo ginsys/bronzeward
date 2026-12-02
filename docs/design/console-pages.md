@@ -110,7 +110,9 @@ policy requires. Their contrast was not measured in a browser.
   press away. It reuses the parsed view the console already draws for an imported configuration
   ([configuration editing §5](../spec/configuration-editing.md)). **That parser reads a release's redacted text
   unchanged** (row 8, `web/src/redacted-release-parse.test.ts`): each of the six redaction tokens, as a value, a key or
-  part of a longer value, stays in the view, and the fields are those of the same text with plain values. Which fragment
+  part of a longer value, stays in the view. A token in a string field gives the fields of the same text with plain
+  values; a token in a field the schema types otherwise or lists values for (such as `machine.type`) moves that key to
+  Other settings, shown as stored. Which fragment
   set a field is **not** shown: the server does not say ([client contracts §14, L1](../spec/client-contracts.md)).
   Two limits, neither of them redaction: the contract's schema describes few keys (for `v1alpha1.MachineConfig` only
   `type`, `token`, `ca`, `acceptedCAs`, `certSANs`, `features`, `logging` and `seccompProfiles`), so the rest shows

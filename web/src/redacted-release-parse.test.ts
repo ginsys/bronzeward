@@ -80,7 +80,23 @@ describe("a release's redacted rendered configuration, read as fields", () => {
     expect(count(v.docs.map(docText).join("\n"))).toBe(count(DOC));
   });
 
-  test("reads it as it reads the same document with plain values: the same fields, the same Other settings rows, whatever a token stands in", async () => {
+  test("a token in a field the schema lists values for (`machine.type`) moves that key to Other settings with its line, and loses no token", async () => {
+    const text = "machine:\n  type: <redacted:schema>\n  token: <redacted:schema>\n";
+    const v = buildConfigView(text, await schema());
+    if (!v.ok) throw new Error(`parse error ${v.code}`);
+    const machine = v.docs[0]!.fields.find((f) => f.name === "machine")!.node;
+    if (machine.kind !== "object") throw new Error("machine is not an object");
+    expect(machine.fields.map((f) => f.name)).toEqual(["token"]);
+    expect(v.docs[0]!.other).toEqual([{ path: "machine/type", lines: "  type: <redacted:schema>" }]);
+    expect(count(v.docs.map(docText).join("\n"))).toBe(count(text));
+    // The plain value is a field: so the placement of a key can differ between the redacted text and the same text with plain values.
+    const plain = buildConfigView("machine:\n  type: worker\n  token: x\n", await schema());
+    if (!plain.ok) throw new Error("parse error");
+    const pm = plain.docs[0]!.fields.find((f) => f.name === "machine")!.node;
+    expect(pm.kind === "object" && pm.fields.map((f) => f.name)).toEqual(["type", "token"]);
+  });
+
+  test("reads it as it reads the same document with plain values where each token stands in a string field: the same fields, the same Other settings rows", async () => {
     const [red, plain] = [buildConfigView(DOC, await schema()), buildConfigView(PLAIN, await schema())];
     if (!red.ok || !plain.ok) throw new Error("parse error");
     const shape = (d: DocView) => ({ fields: d.fields.map((f) => [f.name, f.node.kind]), other: d.other.map((o) => o.path) });

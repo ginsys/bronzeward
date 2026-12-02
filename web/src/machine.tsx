@@ -462,21 +462,27 @@ function MachineConfiguration({ machine, pageAgain }: { machine: Machine; pageAg
   const review: Load<Review> = held !== undefined && held.path === path ? held.load : { kind: "loading" };
   // The path an answer is held for, so that a read again that fails keeps it under the banner, as every read of the page does.
   const have = useRef<string | undefined>(undefined);
-  const [unanswered, setUnanswered] = useState(false);
-  const retry = unanswered ? reads.again : 0;
+  // Whether the last read gave no answer, and how often an advance asked again for it. A ref and a counter, never state the read
+  // depends on: the read's own outcome must not start another read.
+  const unanswered = useRef(false);
+  const [asked, ask] = useState(0);
+  useEffect(() => {
+    if (unanswered.current) ask((n) => n + 1);
+  }, [reads.again]);
   useEffect(() => {
     if (path === undefined) return;
     let live = true;
     const r = latest.current;
+    unanswered.current = false;
     void settledRead<Review>({ client: r.client, settle: r.shell ?? r.settle, undropped: r.undropped }, path, () => live, () => have.current === path).then((res) => {
       if (!live) return;
-      setUnanswered(res === undefined);
+      unanswered.current = res === undefined;
       if (res === undefined) return;
       have.current = res.kind === "ok" ? path : undefined;
       setHeld({ path, load: res });
     });
     return () => void (live = false);
-  }, [path, pageAgain, retry]);
+  }, [path, pageAgain, asked]);
   const pending = usePending(review, "the configuration this machine would receive");
   return (
     <Panel title={CONFIG_IT_WOULD_RECEIVE} actions={path === undefined ? undefined : <Ref to={`/releases/${encodeURIComponent(machine.desired!)}/machines/${encodeURIComponent(machine.id)}`} id={machine.desired!} plain>{OPEN_THE_FULL_REVIEW}</Ref>}>
