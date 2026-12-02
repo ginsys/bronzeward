@@ -161,7 +161,7 @@ func reread(ctx context.Context, db querier, q *request) error {
 		return err
 	}
 	q.principal.Roles = auth.WithStored(q.mapped, stored)
-	q.principal.ClusterRoles = auth.ClusterRoles(onClusters)
+	q.principal.ClusterRoles = auth.MergeClusterRoles(q.mappedOn, auth.ClusterRoles(onClusters))
 	if q.route.pattern == identityPattern {
 		return nil
 	}

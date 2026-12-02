@@ -3552,11 +3552,12 @@ API revisions:
 | 24 | `POST /plans` approves a plan that fits a standing approval rule in its creating transaction and answers it `approved`, and takes `skipStandingRules`, which creates it `proposed` whatever fits. The approval resource's `approver` is `null` for such an approval, and every approval carries `rule`, `null` or the rule's `id` and `author`; the machine's approval entry of one names `rule` and `author` in place of `principal` and `role`. A plan reads `revoked` when its rule or the rule's author ends (§10.3.3). A commitment or adoption record of one refuses a machine that is not a worker with the cause `not-a-worker`. The web client needs this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) (§9.2, §10.3.3) |
 | 25 | The role ladder (§10.3.4), changed in place within `v1` (choice §17.66). The role values `approver` and `recovery-admin` are gone: `warden` and `admin` replace them, in every role enumeration. Each role includes every role below it, so `GET /identity` answers the effective roles, an act records the lowest role that admits it, and each route lists every role that qualifies. The six ingestion routes that were `author`, and for a person the five inventory routes, the first-key supply and the talos-access read, need `warden`. The name `warden` replaces `approver` in words and in role members, not in the approval's `approver` member or `approvalPolicy` `one-approver`. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 26 | Hiding a stored copy (§3.2.1): `POST /import-base-revisions/{id}/hides`; `hidden` on the import base summary, on a plan diff and on a release machine review; the document's `403 forbidden` `rule: copy-hidden` and the route's `409 conflict` `rule: already-hidden`. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
-| 27 | Stored grants (§10.6): `POST /grants`, `POST /grants/{id}/revocations`, `GET /grants` and `GET /grants/{id}`, with the grant states `revoked`, `subject-revoked`, `earlier-epoch` and `active` and the `409 conflict` `rule: subject-revoked`; the rule end cause and plan reason `author-grant-revoked`, and `grant` on a rule's `end`. A grant of clusters is refused `422` (§9.2, §10.3.3, §10.6) |
+| 27 | Stored grants (§10.6): `POST /grants`, `POST /grants/{id}/revocations`, `GET /grants` and `GET /grants/{id}`, with the grant states `revoked`, `subject-revoked`, `earlier-epoch` and `active` and the `409 conflict` `rule: subject-revoked`; the rule end cause and plan reason `author-grant-revoked`, and `grant` on a rule's `end`. A grant of clusters is refused `422` until revision 30 (§9.2, §10.3.3, §10.6) |
 | 28 | `baseRevision` on the `PUT` of a draft's fragment, profile and assignment entries, and the `baseRevision` query on their `DELETE`; a write that takes a base from a published head is refused `409 conflict` `rule: stale-base` unless it names that head's current revision, so a client that sends none can no longer write over a published name (§3.1, choice §17.78). Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 29 | A discovered member's own address (§3.3, §9.2): `addressUncertain` and `addresses` on each member of the `POST /discoveries` answer, so that a person chooses the address of a member whose own address the walk cannot tell from one the control-plane members share. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 30 | `adoptedRevision` on the `PUT` of a draft's adoption entry and of a shared (library) fragment or profile entry, and the `adoptedRevision` query on the `DELETE` of an adoption and the `POST` of a detachment; a write that takes the cluster's adoption counter as a base is refused `409 conflict` `rule: stale-base` `scope: adoption` unless it names the revision that adoption holds now, so a client that sends none can no longer write over an adoption another publication moved (§3.1.1, choice §17.78). Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 31 | `number` on a fragment revision, a profile revision and an assignment revision, in the lists `GET /fragments/{id}/revisions`, `GET /profiles/{id}/revisions` and `GET /assignments/{id}/revisions` and in `GET /fragment-revisions/{id}`, `GET /profile-revisions/{id}` and `GET /assignment-revisions/{id}`: the revision's number in its series, from 1, in the order the revisions committed, never changing and never reused (§3.1). No other body carries it, and a list keeps its identifier order |
+>>>>>>> 0433a7ff (feat(api): accept grants of clusters and a scope on the group mapping)
 
 ### 9.2 Resources and routes
 
@@ -3600,7 +3601,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason`, `act` and `grant` (API revision 27), `revokedBy`, `role`, `reason` and `act` `null` for `author-role-lost` and for `author-grant-revoked`, and `grant` the revoked grant for the latter, `null` otherwise; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /grants[/{id}]` (the stored grants, §10.6; API revision 27; the list takes the filters `principal` and `state`, is paged and is in identifier order): each grant as §10.6 "The grant resource" states it; no ETag. `404 not-found` for no such grant | 200 | `viewer`, installation-wide (§10.6) |
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
-| `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, its effective roles (§10.3.4), in ladder order from `viewer`, `[]` for none; `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
+| `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, its effective roles (§10.3.4) held installation-wide, in ladder order from `viewer`, `[]` for none; `clusterRoles`, one `{cluster, roles}` for each cluster, in identifier order, where the caller holds a role that `roles` lacks, with its effective roles there, `[]` for none and for a service (API revision 30, §10.6); `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
 | `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
@@ -3636,7 +3637,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /operations/{id}/attempts/{attempt}/accountings`, `/operations/{id}/takeovers`, `/operations/{id}/resolutions` | 201 | `admin`, human only (EaR) |
 | `POST /identity-revocations` | 201 | `admin`, human only (§10.4) |
 | `POST /identity/token-renewals` (an automation renews its own token, §10.3.1; API revision 20; no body): the new token, shown once, with the caller's roles and permissions and the lifetime of the token it replaces, at most 90 days; the replaced token is revoked in the same transaction. `401 unauthenticated` where the caller's token is no longer the identity's valid token when the transaction reads it, `403 identity-revoked` for a revoked or denied identity. The idempotency record keeps a `409 conflict` "renewed; shown once", which a repeat of the request answers, and never the token | 201 | `viewer`, `author`, `publisher`, service only: a human is refused `403 forbidden` naming `serviceOnly` (§10.3, §10.3.1) |
-| `POST /grants` (grants a role to a person, §10.6; API revision 27; body `subject`, an object of `issuer` and `subject`, `role`, `installation` or `clusters`, `reason`): the grant, with its `Location`. `422 validation-failed` and `409 conflict` with `rule: subject-revoked` as §10.6 "Routes" states; a grant of clusters is `422` until every route checks its cluster. Accepted in recovery mode after entry | 201 | `admin`, human only (§10.6) |
+| `POST /grants` (grants a role to a person, §10.6; API revision 27; body `subject`, an object of `issuer` and `subject`, `role`, `installation` or `clusters`, `reason`): the grant, with its `Location`. `422 validation-failed` and `409 conflict` with `rule: subject-revoked` as §10.6 "Routes" states; `clusters` is accepted since API revision 30. Accepted in recovery mode after entry | 201 | `admin`, human only (§10.6) |
 | `POST /grants/{id}/revocations` (body `reason`, as an approval revocation's; API revision 27): `grant`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such grant, `409 conflict` for one that reads `revoked` or `earlier-epoch`. It may end standing approval rules (§10.6). Accepted in recovery mode after entry | 201 | `admin`, human only (§10.6) |
 
 A list takes only its own filters, each at most once; any other parameter is
@@ -4782,17 +4783,24 @@ auth:
     # displayClaim: name  # unset: name, else preferred_username (§10)
     maxTokenLifetime: 15m
   roles:
-    viewer: [bw-viewers]
-    author: [bw-authors]
-    publisher: [bw-publishers]
-    warden: [bw-approvers]
-    admin: [bw-recovery]
+    viewer: [{group: bw-viewers, installation: true}]
+    author: [{group: bw-authors, installation: true}]
+    publisher: [{group: bw-publishers, installation: true}]
+    warden:
+      - {group: bw-approvers, installation: true}
+      - {group: bw-site-a, clusters: [cl_aaaaaaaaaaaaaaaaaaaaaaaaaa]}  # warden on one cluster
+    admin: [{group: bw-recovery, installation: true}]
   deniedSubjects: []    # §10.4
 ```
 
-`auth.roles` takes those five names and no others. The server refuses to start
-with `approver` or `recovery-admin`, and its message names the replacement,
-`warden` or `admin`; there is no alias (§10.3.4, choice §17.62).
+`auth.roles` takes those five names and no others. Each entry names a `group`
+and a scope, exactly one of `installation: true` and `clusters` (§10.6 "The
+mapping"). The server refuses to start with `approver` or `recovery-admin`, and
+its message names the replacement, `warden` or `admin`; there is no alias
+(§10.3.4, choice §17.62). It refuses a group name written alone, as every
+configuration before the scope wrote it, naming the field and both shapes that
+replace it: reading it as installation-wide would keep a role the operator
+never scoped.
 
 The server reaches the identity provider over https, over plain http to its
 own host, or over plain http to a host the deployment lists in
@@ -4807,8 +4815,8 @@ use one, since the proxy only tunnels its TLS.
 
 A human's granted roles are those the token's groups map to and those of its
 active stored grants (§10.6), evaluated per request; its effective roles add
-every role below any of them (§10.3.4). (No route writes a grant yet, and a
-mapping with a scope is decided and not built.)
+every role below any of them (§10.3.4), on the whole installation or on the
+clusters their scopes name (§10.6).
 This answers how an identity-provider change reaches Bronzeward (design §13.7,
 "not settled here"): a disabled account or a removed group takes effect when
 the client's current token expires, within the configured maximum lifetime.
@@ -5518,7 +5526,8 @@ read under another name: the server refuses to start with either, as it refuses
 any unknown field, and its message names the replacement. There is no alias and
 no period in which both are read **(choice §17.62)**. An operator moves a group
 to `warden` or `admin` knowing that `admin` approves, which `recovery-admin`
-did not.
+did not. Each entry of a role names its group and a scope since API revision 30
+(§10.1, §10.6 "The mapping").
 
 **Tokens.** No token holds an old name: the tool and the `automation_token`
 constraint refused `approver` and `recovery-admin` before the ladder, and
@@ -5703,9 +5712,9 @@ including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
 **Built so far** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
-its first five code changes): the records and their schema; a request's roles
-from both sources, with those a grant of clusters gives on each cluster read
-beside the installation-wide ones; the lost role reading them, judged for the
+its first six code changes): the records and their schema; a request's roles
+from both sources, with those a grant of clusters or a mapping of clusters gives
+on each cluster read beside the installation-wide ones; the lost role reading them, judged for the
 rule's own cluster; the grant routes (API revision 27) with T5h and T5i, the rule
 ends of a revoked grant, the first-`admin` subcommand and both in recovery mode;
 the actor's second reading in the transactions named below under "One lock covers
@@ -5719,14 +5728,13 @@ under it, `GET /server`, `GET /principals` and the shared library with a role on
 any cluster, the lists with a filter of their rows, and the omission of other
 clusters' names in the adoption reads, a draft's impact and the refusal of a
 duplicate machine identity key ("Reads and lists", "Reads for a role on any
-cluster", "Other clusters' names").
-`POST /grants` still refuses a grant of clusters `422 validation-failed`, since
-the mapping has no scope and `GET /identity` answers no scoped role, so a grant
-of clusters can be stored only by the database and none reaches a client.
+cluster", "Other clusters' names"); the move of the epoch confirmation to
+`GET /identity`; and the scope itself (API revision 30): `POST /grants` takes
+`clusters`, each group of `auth.roles` carries a scope, and `GET /identity`
+answers `clusterRoles`.
 
-**The rest is not built:** the move of the
-epoch confirmation to `GET /identity`, scoped grants and the mapping's
-scope, and the commands and page for grants. §3.1.1, §9.2, §12.2 and §15 items
+**The rest is not built:** the commands and the page for grants. This heading
+keeps "decided, not built" until they land. §3.1.1, §9.2, §12.2 and §15 items
 11 and 12 describe what the server does today, and each change that builds a
 part of this section changes, in the same change, what they say about that part
 (choice §17.68). Everything below is *derived*, except where it names a
@@ -5764,7 +5772,8 @@ that a person can be granted a role before their first sign-in: the principal
 row is created as an identity revocation creates one (§10), except that a
 subject `deniedSubjects` lists gets no row. A subject that is revoked or listed
 is refused `409 conflict` with a `rule` of `subject-revoked`. An issuer other
-than the configured one, an empty subject, an unknown cluster, a body with both
+than the configured one, an empty subject, an unknown cluster, a repeated
+cluster, `clusters` that is empty or names more than 256, a body with both
 scopes or neither, and `admin` with `clusters` are `422 validation-failed`. A
 revocation of a grant that does not exist is `404 not-found`, and of one that
 reads `revoked` or `earlier-epoch` is `409 conflict`. A person who holds no role reads their own
@@ -5782,8 +5791,10 @@ those six. The list's `principal` filter is an `idn` identifier, and a filter
 that names no value of its kind is `400 invalid-request`. In a body,
 `installation` is `true` where it is given; a role that is none of the five is
 `422 validation-failed`; and a `reason` that is blank or longer than 1,024 bytes
-is `400 invalid-request`, as an approval revocation's. While a grant of clusters
-is refused, no cluster is looked up.
+is `400 invalid-request`, as an approval revocation's. A grant of clusters is
+answered with `installation` `false` and its `clusters` in the order sent; the
+clusters are looked up in T5h without a lock, and one that no row holds is named
+in the `422`.
 
 **Reading grants** (the lead's decision under the lead's mandate, 30 November
 2026, not the owner's, and the owner may reverse it) needs `viewer`
@@ -5794,9 +5805,13 @@ chosen: a role on any one cluster.
 
 **`GET /identity`** (the lead's decision, as above). `roles` stays the effective
 roles (§10.3.4) held installation-wide, `[]` for none. A new member,
-`clusterRoles`, lists each cluster on which the person holds a role beyond
-those: `cluster`, and `roles`, the effective roles there; `[]` where there is
-none, and for a service. Reason: `roles` keeps its meaning for a client that
+`clusterRoles`, lists each cluster, in identifier order, on which the person
+holds a role beyond those: `cluster`, and `roles`, the effective roles there,
+those held installation-wide included; `[]` where there is none, and for a
+service. A cluster whose roles add nothing to `roles` is not listed, so a
+cluster may be absent from the list that a grant of the same role on it, or a
+mapping of one, names: a client reads one list per cluster and merges nothing.
+Both sources count, the mapping's and the stored grants'. Reason: `roles` keeps its meaning for a client that
 reads it. Not chosen: a scope beside each role in `roles`.
 
 **Audit.** Each change is an act (§10.5), in the transaction that makes it:
@@ -5845,7 +5860,20 @@ auth:
 ```
 
 `admin` takes `installation` only, and the server refuses to start with any
-other shape. A cluster identifier that no row holds covers nothing.
+other shape (API revision 30): a group name written alone, as an earlier
+configuration wrote it; a key other than `group`, `installation` and
+`clusters`; both scopes or neither; `installation: false`; no group;
+`clusters` that is empty, longer than 256, not a list of `cl` identifiers or
+repeating one; and `admin` with `clusters`. Each message names the field and the
+entry (`auth.roles.warden[1]`), and a group name alone is told both shapes that
+replace it. It is never read as installation-wide, so a deployment that does
+not rewrite its file does not start, and none keeps or widens a role by
+omission. A cluster identifier that no row holds covers nothing: only its form
+is checked at start, since the database is not read then. A person's roles on a
+cluster are those of every entry whose group their token names and every active
+stored grant that covers it, as a union (§10.6 "A request's roles"); a token
+that names a group of a scoped entry gains that role on those clusters at its
+next request, and loses it when its token no longer names the group.
 
 **Transactions**, in §5 rule 5's order. A transaction here that reads "still
 `admin`" reads the actor's grants by a statement after it locks the actor's

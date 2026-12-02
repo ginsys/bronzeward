@@ -51,7 +51,9 @@ with ([`fixtures/dev-idp`](../../../fixtures/dev-idp)):
 Create a project with `projectRoleAssertion` on. Add one role per group that `auth.roles` maps,
 and grant each person the roles they hold. The fixture's role keys are `bw-viewers`,
 `bw-authors`, `bw-publishers`, `bw-approvers` and `bw-recovery`, as
-[`examples/bronzeward.yaml`](../../../examples/bronzeward.yaml) maps them. The project's ID is the
+[`examples/bronzeward.yaml`](../../../examples/bronzeward.yaml) maps them, each on the whole
+installation. A role on named clusters is one more group: map it with `clusters: [cl_...]` in
+`auth.roles` ([Identities and roles](../README.md#identities-and-roles)). The project's ID is the
 audience.
 
 ## 3. The two applications

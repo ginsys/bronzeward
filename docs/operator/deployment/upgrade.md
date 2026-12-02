@@ -20,6 +20,10 @@ Migrations change the schema, only through `migrate`, with every server stopped
 ([persistence and API §11](../../spec/persistence-api.md#11-migrations)). `serve` refuses a schema
 that is not exactly its own binary's, so no instance runs across a migration.
 
+0. If you upgrade across API revision 30, rewrite `auth.roles` first: each group becomes
+   `{group: <name>, installation: true}`, or `{group: <name>, clusters: [cl_...]}` for a role on named
+   clusters ([Identities and roles](../README.md#identities-and-roles)). The new binary refuses a file
+   that lists group names alone.
 1. Take matched backups of the three things [recovery](../recovery.md#before-you-need-it) names:
    PostgreSQL, the OpenBao node and the credential store holding provider tokens, with the OpenBao
    backup taken no earlier than the database one. Check that you can restore them: they are the only

@@ -263,10 +263,19 @@ func testAuth(issuerURL string) config.Auth {
 	return config.Auth{
 		OIDC: config.OIDC{Issuer: issuerURL, Audience: "bronzeward", GroupsClaim: "groups", MaxTokenLifetime: 15 * time.Minute},
 		Roles: config.Roles{
-			Viewer: []string{"bw-viewers"}, Author: []string{"bw-authors"}, Publisher: []string{"bw-publishers"},
-			Warden: []string{"bw-approvers"}, Admin: []string{"bw-recovery"},
+			Viewer: wholeInstallation("bw-viewers"), Author: wholeInstallation("bw-authors"), Publisher: wholeInstallation("bw-publishers"),
+			Warden: wholeInstallation("bw-approvers"), Admin: wholeInstallation("bw-recovery"),
 		},
 	}
+}
+
+// wholeInstallation maps each group to a role on the whole installation.
+func wholeInstallation(groups ...string) []config.RoleEntry {
+	out := make([]config.RoleEntry, len(groups))
+	for i, g := range groups {
+		out[i] = config.RoleEntry{Group: g, Installation: true}
+	}
+	return out
 }
 
 // fataler is what fatalf needs of a *testing.T, so a test can pass a recording stand-in.

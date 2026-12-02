@@ -113,7 +113,9 @@ function server(name: string, listen: string, oidc: string, extra: string, flags
     ...oidc.split("\n").map((l) => `    ${l}`),
     "    groupsClaim: groups",
     "    maxTokenLifetime: 15m",
-    "  roles: {viewer: [bw-viewers], author: [bw-authors], publisher: [bw-publishers], warden: [bw-approvers], admin: [bw-recovery]}",
+    "  roles: {viewer: [{group: bw-viewers, installation: true}], author: [{group: bw-authors, installation: true}], " +
+      "publisher: [{group: bw-publishers, installation: true}], warden: [{group: bw-approvers, installation: true}], " +
+      "admin: [{group: bw-recovery, installation: true}]}",
     extra,
     "execution:",
     "  maxTransportDeadline: 1m",

@@ -22,12 +22,19 @@ auth:
     # needs no entry. A Kubernetes deployment with TLS terminated at its ingress might list the
     # issuer's service name here.
     # plainHTTPHosts: []
+  # Each entry maps one group to a role on a scope: `installation: true` for the whole installation,
+  # or `clusters: [cl_...]` for named clusters (persistence-api.md §10.6). admin takes installation
+  # only. A group name alone, as an earlier version wrote it, is refused at start. Example of a
+  # scoped entry, which gives warden on one cluster to the members of a group:
+  #   warden:
+  #     - {group: bw-approvers, installation: true}
+  #     - {group: bw-site-a, clusters: [cl_aaaaaaaaaaaaaaaaaaaaaaaaaa]}
   roles:
-    viewer: [bw-viewers]
-    author: [bw-authors]
-    publisher: [bw-publishers]
-    warden: [bw-approvers]
-    admin: [bw-recovery]
+    viewer: [{group: bw-viewers, installation: true}]
+    author: [{group: bw-authors, installation: true}]
+    publisher: [{group: bw-publishers, installation: true}]
+    warden: [{group: bw-approvers, installation: true}]
+    admin: [{group: bw-recovery, installation: true}]
   deniedSubjects: []
 # Execution timing (execution-recovery.md §5.2). maxTransportDeadline has no default: the longest
 # a machine-facing call may take, which the deployment knows, in whole seconds of at least 1s.

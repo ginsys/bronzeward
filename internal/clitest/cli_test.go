@@ -167,7 +167,9 @@ func startConfigExec(t *testing.T, roles, issuerURL, audience, execution, extra 
 	// listenOn writes the server's configuration listening on addr.
 	listenOn := func(addr string) {
 		body := "listen: " + addr + "\ndatabase:\n  dsn: " + dsn + "\nauth:\n  oidc:\n    issuer: " + issuerURL + "\n    audience: " + audience + "\n" +
-			"  roles: {viewer: [bw-viewers], author: [bw-authors], publisher: [bw-publishers], warden: [bw-approvers], admin: [bw-recovery]}\n" +
+			"  roles: {viewer: [{group: bw-viewers, installation: true}], author: [{group: bw-authors, installation: true}], " +
+			"publisher: [{group: bw-publishers, installation: true}], warden: [{group: bw-approvers, installation: true}], " +
+			"admin: [{group: bw-recovery, installation: true}]}\n" +
 			"  deniedSubjects: [{iss: \"" + f.iss.URL + "\", sub: h-denied}]\n" +
 			"execution: {maxTransportDeadline: 5m" + execution + "}\n" + extra
 		if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {

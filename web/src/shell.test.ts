@@ -381,7 +381,7 @@ describe("the shell's reads", () => {
 
 // #513: an identity read that fails after a good one keeps the page mounted, with its unsaved text.
 describe("an identity read that fails after a good one", () => {
-  const identity: Identity = { kind: "human", issuer: "i", subject: "s", service: null, principal: "p", roles: ["author"], expiresAt: "2026-11-02T12:00:00Z", epoch: "e" };
+  const identity: Identity = { kind: "human", issuer: "i", subject: "s", service: null, principal: "p", roles: ["author"], clusterRoles: [], expiresAt: "2026-11-02T12:00:00Z", epoch: "e" };
   const ok = { kind: "ok", data: identity } as const;
   const unavailable = { kind: "unavailable", status: 503, problem: null } as const;
   const reads = () => {

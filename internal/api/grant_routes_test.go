@@ -102,7 +102,7 @@ func TestGrantWritingRefusals(t *testing.T) {
 		"no scope":               e.grantFor("h-viewer", `"role":"viewer","reason":"r"`),
 		"installation false":     e.grantFor("h-viewer", `"role":"viewer","installation":false,"reason":"r"`),
 		"both scopes":            e.grantFor("h-viewer", `"role":"viewer","installation":true,"clusters":[`+cl+`],"reason":"r"`),
-		"clusters, not yet":      e.grantFor("h-viewer", `"role":"viewer","clusters":[`+cl+`],"reason":"r"`),
+		"an unknown cluster":     e.grantFor("h-viewer", `"role":"viewer","clusters":[`+cl+`],"reason":"r"`),
 		"no cluster in clusters": e.grantFor("h-viewer", `"role":"viewer","clusters":[],"reason":"r"`),
 		"admin of clusters":      e.grantFor("h-viewer", `"role":"admin","clusters":[`+cl+`],"reason":"r"`),
 	} {

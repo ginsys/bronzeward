@@ -177,10 +177,11 @@ type request struct {
 	r            *http.Request
 	route        *route
 	principal    auth.Principal
-	mapped       []auth.Role // principal's roles without its stored grants: what its token maps to
-	role         auth.Role   // the first qualifying role (choice §17.20)
-	cluster      string      // the cluster the route's role was judged on; "" for the installation (§10.6)
-	anywhere     bool        // the route's role was judged on any cluster: a read of the shared library, the server or the principals (§10.6)
+	mapped       []auth.Role            // principal's roles without its stored grants: what its token maps to
+	mappedOn     map[string][]auth.Role // the roles its token maps to on each cluster, beyond mapped (§10.6 "The mapping")
+	role         auth.Role              // the first qualifying role (choice §17.20)
+	cluster      string                 // the cluster the route's role was judged on; "" for the installation (§10.6)
+	anywhere     bool                   // the route's role was judged on any cluster: a read of the shared library, the server or the principals (§10.6)
 	epoch        string
 	recovery     bool
 	key, ifMatch string
@@ -314,7 +315,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, q, authRefusal(err))
 		return
 	}
-	q.principal, q.mapped = p, p.Roles
+	q.principal, q.mapped, q.mappedOn = p, p.Roles, p.ClusterRoles
 	// A human's stored roles are read in the statement that reads the epoch, so that the grants are
 	// those of the epoch the request runs in (§10.6).
 	var human, stored, onClusters string
@@ -330,7 +331,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if stored != "" {
 		q.principal.Roles = auth.WithStored(p.Roles, stored)
 	}
-	q.principal.ClusterRoles = auth.ClusterRoles(onClusters)
+	q.principal.ClusterRoles = auth.MergeClusterRoles(q.mappedOn, auth.ClusterRoles(onClusters))
 	if ref := staleToken(q); ref != nil {
 		a.problem(w, q, ref)
 		return

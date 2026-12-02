@@ -12,11 +12,11 @@ auth:
     groupsClaim: groups
     maxTokenLifetime: 15m
   roles: # the fixture issuer's groups (fixtures/oidc/issuer, Humans)
-    viewer: [bw-viewers]
-    author: [bw-authors]
-    publisher: [bw-publishers]
-    warden: [bw-approvers]
-    admin: [bw-recovery]
+    viewer: [{group: bw-viewers, installation: true}]
+    author: [{group: bw-authors, installation: true}]
+    publisher: [{group: bw-publishers, installation: true}]
+    warden: [{group: bw-approvers, installation: true}]
+    admin: [{group: bw-recovery, installation: true}]
   deniedSubjects: []
 execution:
   settleFloor: 30s

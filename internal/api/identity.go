@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/auth"
@@ -26,8 +28,31 @@ type identityBody struct {
 	Service   *string     `json:"service"`
 	Principal *string     `json:"principal"` // null for a human with no row yet; the read creates none (§10)
 	Roles     []auth.Role `json:"roles"`
-	ExpiresAt time.Time   `json:"expiresAt"`
-	Epoch     string      `json:"epoch"`
+	// ClusterRoles lists each cluster on which the caller holds a role that Roles lacks, with the
+	// effective roles there (§10.6 "GET /identity"): [] for none, and for a service.
+	ClusterRoles []identityCluster `json:"clusterRoles"`
+	ExpiresAt    time.Time         `json:"expiresAt"`
+	Epoch        string            `json:"epoch"`
+}
+
+// identityCluster is one cluster of a caller's clusterRoles.
+type identityCluster struct {
+	Cluster string      `json:"cluster"`
+	Roles   []auth.Role `json:"roles"`
+}
+
+// clusterRolesOf is the clusters on which p holds a role beyond its installation-wide ones, in
+// identifier order, each with the effective roles there. A cluster where the grants add nothing to
+// Roles is left out, so a client reads one list per cluster and no merge.
+func clusterRolesOf(p auth.Principal) []identityCluster {
+	out := []identityCluster{}
+	for _, cluster := range slices.Sorted(maps.Keys(p.ClusterRoles)) {
+		on := p.RolesOn(cluster)
+		if slices.ContainsFunc(on, func(r auth.Role) bool { return !slices.Contains(p.Roles, r) }) {
+			out = append(out, identityCluster{Cluster: cluster, Roles: slices.Clone(on)})
+		}
+	}
+	return out
 }
 
 func getIdentity(a *API, w http.ResponseWriter, q *request) {
@@ -36,7 +61,7 @@ func getIdentity(a *API, w http.ResponseWriter, q *request) {
 			return "", nil, refuse(http.StatusBadRequest, "invalid-request", "the identity read takes no query")
 		}
 		p := q.principal
-		b := identityBody{Kind: p.Kind, Roles: append([]auth.Role{}, p.Roles...), ExpiresAt: p.Expiry.UTC(), Epoch: q.epoch}
+		b := identityBody{Kind: p.Kind, Roles: append([]auth.Role{}, p.Roles...), ClusterRoles: clusterRolesOf(p), ExpiresAt: p.Expiry.UTC(), Epoch: q.epoch}
 		if p.Kind == auth.Human {
 			b.Issuer, b.Subject = &p.Issuer, &p.Subject
 			var idn string

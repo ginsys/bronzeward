@@ -175,9 +175,16 @@ var asymmetric = []jose.SignatureAlgorithm{
 	jose.ES256, jose.ES384, jose.ES512, jose.EdDSA,
 }
 
+// mapping is one role a group gives and where: on the clusters it names, or, with none, on the
+// whole installation (persistence-api.md §10.6 "The mapping").
+type mapping struct {
+	role     Role
+	clusters []string
+}
+
 type Verifier struct {
 	oidc   config.OIDC
-	groups map[string][]Role
+	groups map[string][]mapping
 	denied Denied
 	db     *sql.DB
 	keys   KeySet
@@ -185,13 +192,20 @@ type Verifier struct {
 }
 
 func NewVerifier(a config.Auth, db *sql.DB, keys KeySet) *Verifier {
-	groups := map[string][]Role{}
-	for role, gs := range map[Role][]string{
+	groups := map[string][]mapping{}
+	for role, entries := range map[Role][]config.RoleEntry{
 		Viewer: a.Roles.Viewer, Author: a.Roles.Author, Publisher: a.Roles.Publisher,
 		Warden: a.Roles.Warden, Admin: a.Roles.Admin,
 	} {
-		for _, g := range gs {
-			groups[g] = append(groups[g], role)
+		for _, e := range entries {
+			// config.Load admits exactly one scope. An entry built by hand with both gives the narrower
+			// one, and one with neither gives nothing: a scope is never widened here.
+			switch {
+			case len(e.Clusters) > 0:
+				groups[e.Group] = append(groups[e.Group], mapping{role: role, clusters: slices.Clone(e.Clusters)})
+			case e.Installation:
+				groups[e.Group] = append(groups[e.Group], mapping{role: role})
+			}
 		}
 	}
 	clock := func(ctx context.Context) (time.Time, error) {
@@ -255,14 +269,14 @@ func (v *Verifier) human(ctx context.Context, raw string) (Principal, error) {
 	case c.ID == "":
 		return Principal{}, fmt.Errorf("%w: no jti", ErrUnauthenticated)
 	}
-	roles, all, err := v.roles(payload)
+	roles, onClusters, all, err := v.roles(payload)
 	if err != nil {
 		return Principal{}, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
 	}
 	if v.denied.Human(c.Issuer, c.Subject) {
 		return Principal{}, fmt.Errorf("%w: %s is in deniedSubjects", ErrIdentityRevoked, c.Subject)
 	}
-	p := Principal{Kind: Human, Issuer: c.Issuer, Subject: c.Subject, Display: v.display(all), Roles: roles, Expiry: c.Expiry.Time(), Checked: now, CheckedLocal: local}
+	p := Principal{Kind: Human, Issuer: c.Issuer, Subject: c.Subject, Display: v.display(all), Roles: roles, ClusterRoles: onClusters, Expiry: c.Expiry.Time(), Checked: now, CheckedLocal: local}
 	var revoked bool
 	err = v.db.QueryRowContext(ctx, `SELECT id, revoked FROM principal WHERE kind = 'human' AND iss = $1 AND sub = $2`,
 		c.Issuer, c.Subject).Scan(&p.ID, &revoked)
@@ -281,30 +295,47 @@ func (v *Verifier) human(ctx context.Context, raw string) (Principal, error) {
 // not an array whose every element is a string is a defect. It decodes into []any, not
 // []string: encoding/json leaves a string untouched for a JSON null element, without error
 // (encoding/json/decode.go:94-97, Go 1.27). It also returns the decoded claims.
-func (v *Verifier) roles(payload []byte) ([]Role, map[string]any, error) {
+func (v *Verifier) roles(payload []byte) ([]Role, map[string][]Role, map[string]any, error) {
 	var all map[string]any
 	if err := json.Unmarshal(payload, &all); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	claim := all[v.oidc.GroupsClaim]
 	if claim == nil {
-		return nil, all, nil
+		return nil, nil, all, nil
 	}
 	elems, ok := claim.([]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("claim %s is not an array", v.oidc.GroupsClaim)
+		return nil, nil, nil, fmt.Errorf("claim %s is not an array", v.oidc.GroupsClaim)
 	}
 	has := map[Role]bool{}
+	on := map[string]map[Role]bool{}
 	for _, e := range elems {
 		g, ok := e.(string)
 		if !ok {
-			return nil, nil, fmt.Errorf("claim %s holds a non-string element", v.oidc.GroupsClaim)
+			return nil, nil, nil, fmt.Errorf("claim %s holds a non-string element", v.oidc.GroupsClaim)
 		}
-		for _, r := range v.groups[g] {
-			has[r] = true
+		for _, m := range v.groups[g] {
+			if m.clusters == nil {
+				has[m.role] = true
+				continue
+			}
+			for _, c := range m.clusters {
+				if on[c] == nil {
+					on[c] = map[Role]bool{}
+				}
+				on[c][m.role] = true
+			}
 		}
 	}
-	return effective(has), all, nil
+	var onClusters map[string][]Role
+	if len(on) > 0 {
+		onClusters = make(map[string][]Role, len(on))
+		for c, granted := range on {
+			onClusters[c] = effective(granted)
+		}
+	}
+	return effective(has), onClusters, all, nil
 }
 
 // display is a human's display name from its token (§10, choice §17.40): the claim
