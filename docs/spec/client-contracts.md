@@ -1220,7 +1220,7 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    revision of at least 2, CLI `internal/client/client.go:19-21` (10), web `web/src/shell.tsx:33` (12); the one `GET /identity`
    before the first send, CLI `internal/client/write.go:294-299`, web `web/src/write.ts:344`,
    `web/src/write.ts:573-577`; the confirming read before a repeat, CLI
-   `internal/client/write.go:342-345`, `internal/client/write.go:648-661`, web
+   `internal/client/write.go:342-345`, `internal/client/write.go:648-658`, web
    `web/src/write.ts:529`, `web/src/write.ts:536`; setting the write aside, CLI
    `internal/client/write.go:335-345`, `internal/client/write.go:455-460`, `internal/client/write.go:558`,
    web `web/src/write.ts:306`, `web/src/write.ts:397-398`, `web/src/write.ts:472-475`,
@@ -1403,7 +1403,7 @@ the CLI: `status` (`cmd/bronzewardctl/reads.go:436`, `cmd/bronzewardctl/reads.go
 **Without `viewer` on the whole installation.** `GET /recovery` is refused `403 forbidden` to a person
 who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)).
 Then `status` ends with no error and shows the rest: the epoch of its answers, and the recovery mode
-those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:410-412`),
+those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:403`, `internal/client/client.go:442-456`),
 with one line saying that the entry and the scopes need `viewer` on the whole installation; in `json` and
 `yaml` its `recovery` member is `null` (`cmd/bronzewardctl/reads.go:437-455`, `cmd/bronzewardctl/reads.go:488`). A refusal of that read of any other
 kind ends `status` with its own error, and `recovery status` stays an `admin` command. The web client's recovery

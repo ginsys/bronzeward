@@ -85,6 +85,24 @@ func TestConfirmWithoutViewer(t *testing.T) {
 	})
 }
 
+// TestRecoveryModeIsTheLatestAnswers: what status says of a person who may not read GET /recovery is the
+// recovery mode the latest authenticated answer carried, so a recovery exit, which keeps the epoch,
+// turns it off, while the banner's flag stays on for the command (§9.1, §8.5).
+func TestRecoveryModeIsTheLatestAnswers(t *testing.T) {
+	f := &fake{epoch: "ep_BWSYNTH-1", modeOn: func(n int) bool { return n == 1 }}
+	c, notices, _ := writeClient(t, f, "ep_BWSYNTH-1")
+	if _, err := c.Get("/clusters"); err != nil || !c.RecoveryMode() {
+		t.Fatalf("first answer in recovery mode: err %v, RecoveryMode %t; want it on", err, c.RecoveryMode())
+	}
+	if _, err := c.Get("/clusters"); err != nil || c.RecoveryMode() {
+		t.Errorf("second answer without the mode: err %v, RecoveryMode %t; want it off", err, c.RecoveryMode())
+	}
+	c.banner()
+	if !strings.Contains(notices.String(), "RECOVERY MODE is on") {
+		t.Errorf("the banner of a command that saw recovery mode: %q", notices)
+	}
+}
+
 // TestConfirmDecidesAsGetRecoveryDid: for a credential that reads both routes, the confirming read
 // decides as GET /recovery did, since both name the epoch of one installation-state read (§9.1): a
 // repeat goes out when it shows the reference epoch and is refused, nothing sent, when it shows another.

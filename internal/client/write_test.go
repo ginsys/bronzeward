@@ -27,6 +27,7 @@ type fake struct {
 	mu       sync.Mutex
 	epoch    string
 	identity func(n int) string // the epoch the nth GET /identity shows (the first is an automation client's principal read); nil: epoch
+	modeOn   func(n int) bool   // whether the nth request's answer carries Bronzeward-Recovery-Mode: true; nil: it does not
 	// noViewer refuses GET /recovery as it does a credential without viewer on the whole installation (§10.6),
 	// while GET /identity answers it.
 	noViewer bool
@@ -63,8 +64,12 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.posts++
 		n = f.posts
 	}
+	mode := f.modeOn != nil && f.modeOn(len(f.seen))
 	f.mu.Unlock()
 	w.Header().Set("Bronzeward-Epoch", epoch)
+	if mode {
+		w.Header().Set("Bronzeward-Recovery-Mode", "true")
+	}
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/v1/server":
