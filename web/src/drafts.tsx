@@ -345,7 +345,7 @@ export function DraftItem({ id }: { id: string }) {
       {unshown && item.kind !== "loading" && <p><button type="button" onClick={() => reread((x) => x + 1)}>{READ_DRAFT_AGAIN}</button></p>}
       {d !== undefined && (
         <>
-          {state === "published" && <Panel title={WHAT_IT_DID}><WhatItDid standings={standings} /></Panel>}
+          {state === "published" && <Panel title={WHAT_IT_DID}><WhatItDid release={release} standings={standings} /></Panel>}
           <Panel
             title={open || state === "other" ? ENTRIES_TITLE : ENTRIES_HELD}
             actions={open ? (

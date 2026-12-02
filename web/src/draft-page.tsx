@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { StateBadge, usePositions } from "./cluster-page.tsx";
-import { DISCARDED_LINE, draftBadge, groups, READING_WORDS, type ReleaseRead, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
+import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
 import { ClusterRef, useMachineText } from "./titles.tsx";
@@ -117,7 +117,11 @@ function MachineName({ id }: { id: string }) {
 }
 
 // What publishing did: the machines of the release grouped by where they stand, the list one press away.
-export function WhatItDid({ standings }: { standings: readonly Standing[] | undefined }) {
+export function WhatItDid({ release, standings }: { release: ReleaseRead; standings: readonly Standing[] | undefined }) {
+  // Where the release was not read or none names the draft, no machine is read: say so, never that it is reading.
+  if (release.kind === "unread") return <Status>{RELEASE_NOT_READ}</Status>;
+  if (release.kind === "none") return <Status>{NO_RELEASE}</Status>;
+  if (release.kind === "reading") return <Status>Reading its release.</Status>;
   if (standings === undefined) return <Status>Reading where each machine stands.</Status>;
   if (standings.length === 0) return <Status>The release covers no machine.</Status>;
   return (

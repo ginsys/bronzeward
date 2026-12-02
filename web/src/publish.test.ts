@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { pinOf } from "./problems.tsx";
+import { pinSentence } from "./publish.tsx";
 import { type Reads, ReadsProvider, short } from "./list.tsx";
 import { accepted, changesRevision, DraftChanges, NO_DRAFT, notEstablished, operationId, PublishDraft, publishEnd, publishLocked, SENT_NOTHING } from "./publish.tsx";
 import type { Outcome } from "./write.ts";
@@ -110,6 +111,21 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     for (const data of [null, undefined, "text", 7, {}, { id: "op_x", subject: { draftRevision: 3 } }]) expect(accepted("drf_a", data)).toBe("Publishing this draft.");
   });
 
+  test("the three pin refusals are told apart, and each sentence says only what its rule says", () => {
+    const base = { profile: "edge", revision: "frv_old", path: "fragments[0]" };
+    const shared = "Publication refused: a shared profile's pin is neither its fragment's shared head nor proposed by the draft.";
+    expect(pinOf({ ...base, detail: "Publication refused: a pin is not its fragment's revision after the draft." })!.kind).toBe("cluster");
+    expect(pinOf({ ...base, detail: shared })).toEqual({ profile: "edge", revision: "frv_old", kind: "shared" });
+    expect(pinOf({ ...base, rule: "detach-pin-not-in-view", fragment: "ntp" })).toEqual({ profile: "edge", revision: "frv_old", kind: "detached", fragment: "ntp" });
+    expect(pinOf({ ...base, rule: "detach-pin-not-in-view" })).toEqual({ profile: "edge", revision: "frv_old", kind: "detached" });
+    const f = "the fragment ntp";
+    expect(pinSentence({ kind: "cluster" }, "edge", f)).toBe("Profile edge pins another revision of the fragment ntp than the draft leaves.");
+    expect(pinSentence({ kind: "shared" }, "edge", f)).toBe("The shared profile edge pins a revision of the fragment ntp that is neither its shared head nor proposed by this draft.");
+    expect(pinSentence({ kind: "detached" }, "edge", f)).toBe("Profile edge, which this cluster stopped following, pins a revision of the fragment ntp that the cluster's view does not hold.");
+    // The shared rule never claims "another revision than the draft leaves": a cluster may hold the pinned revision.
+    expect(pinSentence({ kind: "shared" }, "edge", f)).not.toContain("than the draft leaves");
+  });
+
   test("an operation read under another epoch is not an outcome", () => {
     expect(notEstablished()).toContain("its outcome is not established");
     expect(notEstablished()).not.toContain("succeeded");
@@ -124,8 +140,8 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
 
   test("a refusal for a profile's pin names the profile, and the fragment by its read name, never a revision", () => {
     const e = publishEnd(op("failed", null, { type: "urn:bronzeward:problem:validation-failed", status: 422, profile: "edge", path: "fragments[1]", revision: "frv_old" }));
-    expect((e as { pin?: unknown }).pin).toEqual({ profile: "edge", revision: "frv_old" });
-    expect(pinOf({ profile: "edge", revision: "frv_old", path: "fragments[0]" })).toEqual({ profile: "edge", revision: "frv_old" });
+    expect((e as { pin?: unknown }).pin).toEqual({ profile: "edge", revision: "frv_old", kind: "cluster" });
+    expect(pinOf({ profile: "edge", revision: "frv_old", path: "fragments[0]" })).toEqual({ profile: "edge", revision: "frv_old", kind: "cluster" });
     for (const bad of [null, {}, { profile: "edge", revision: "frv_old" }, { profile: "", revision: "frv_old", path: "fragments[0]" }, { profile: "edge", revision: "frv_old", path: "profiles[0]" }, { profile: 1, revision: "x", path: "fragments[0]" }]) expect(pinOf(bad), JSON.stringify(bad)).toBeUndefined();
   });
 

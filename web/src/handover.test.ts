@@ -366,7 +366,7 @@ describe("the handover button (ginsys/bronzeward#1066): one press, every act the
   });
 
   test("a profile's pin the publication was refused for travels with the draft's line, so the page names the profile and the fragment", async () => {
-    const pin = { profile: "edge", revision: "frv_old" };
+    const pin = { profile: "edge", revision: "frv_old", kind: "cluster" as const };
     const w = world({ state: "open", followed: { kind: "ended", text: "The publication failed: validation-failed. Nothing has been sent to any machine.", pin } }, { [A]: fresh() });
     await handOver("drf_1", [A], w.io, SHOWN);
     expect(w.lines[DRAFT]!.pin).toEqual(pin);

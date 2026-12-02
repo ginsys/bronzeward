@@ -454,10 +454,14 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - The confirmation and its progress move into the draft page as its next-step panel: read what publishing does, one
   press, watch, end on the release. The address keeps working and opens the draft page with that panel. A refusal names
   the entry and stays. **[model]** Built: a refusal for a profile's pin (the server names the profile and the pinned
-  fragment revision) reads "Profile <name> pins another revision of the fragment <name> than the draft leaves." The
-  fragment is shown by its name, read from the pinned revision, and no revision is shown, since revisions have no number
-  yet ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). The server's refusal does not say the
-  pinned revision is older, so the sentence does not either.
+  fragment revision) says what its own rule says, and no more. A cluster profile's pin that is not its fragment's
+  revision after the draft reads "Profile <name> pins another revision of the fragment <name> than the draft leaves."; a
+  detached profile's, which the server names the fragment of, "Profile <name>, which this cluster stopped following, pins a
+  revision of the fragment <name> that the cluster's view does not hold."; a shared profile's "The shared profile <name>
+  pins a revision of the fragment <name> that is neither its shared head nor proposed by this draft." The fragment is shown
+  by its name, read from the pinned revision where the refusal does not carry it, and no revision is shown, since
+  revisions have no number yet ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). The server's
+  refusal does not say the pinned revision is older, so no sentence does.
 
 ### 5.11 One release: `/releases/{id}`
 
