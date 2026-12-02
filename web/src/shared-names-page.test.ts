@@ -30,6 +30,10 @@ const answers: Record<string, unknown> = {
   "/fragments/frg_3/adoptions": { items: [] },
   "/profiles": { items: [head("prf_1", "edge", "prv_edge")] },
   "/profiles/prf_1/adoptions": { items: [adoption({ revision: "prv_edge", behind: false })] },
+  "/fragment-revisions/frv_old": { id: "frv_old", name: "ntp", number: 1 },
+  "/fragment-revisions/frv_gone": { id: "frv_gone", name: "gone", number: 3 },
+  "/fragment-revisions/frv_head": { id: "frv_head", name: "ntp", number: 4 },
+  "/fragment-revisions/frv_dns": { id: "frv_dns", name: "dns", number: 2 },
 };
 
 describe("the Shared names block on a draft's page", () => {
@@ -110,7 +114,7 @@ describe("the Shared names block on a draft's page", () => {
     await settled();
     const row = [...box.querySelectorAll("li")].find((li) => li.textContent?.startsWith("fragment gone"));
     expect(row).toBeDefined();
-    expect(row!.textContent).toContain("Followed at the revision");
+    expect(row!.textContent).toContain("Followed at revision 3");
     expect(row!.textContent).toContain("The shared name was removed from the library");
     expect(row!.textContent).not.toContain("behind the shared head");
     expect(button("Stop following gone")).toBeDefined();
@@ -221,10 +225,10 @@ describe("the Shared names block on a draft's page", () => {
     const rows = [...box.querySelectorAll("li")].map((li) => li.textContent ?? "");
     const ntp = rows.find((t) => t.includes("fragment ntp"))!;
     const dns = rows.find((t) => t.includes("fragment dns"))!;
-    expect(ntp).toContain("This draft adopts the revision");
-    expect(ntp).toContain("This cluster follows the revision");
+    expect(ntp).toContain("This draft adopts revision 4");
+    expect(ntp).toContain("This cluster follows revision 1");
     expect(dns).toContain("This draft stops this cluster following it.");
-    expect(dns).toContain("This cluster follows the revision");
+    expect(dns).toContain("This cluster follows revision 2");
   });
 
   // While the row is read again, the list still holds the adoption it read before: nothing is sent, so no press names it.

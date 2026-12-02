@@ -1005,22 +1005,22 @@ describe("ginsys/bronzeward#1055: the import and the import base pages", () => {
   });
 
   test("a fragment revision and an assignment revision are headed by what they revise and the day they were saved", async () => {
-    answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, name: "network-base", cluster: "cl_a", layer: "base", author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at, document: "a: 1", declarations: { references: {}, embedded: [] } });
+    answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, name: "network-base", number: 3, cluster: "cl_a", layer: "base", author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at, document: "a: 1", declarations: { references: {}, embedded: [] } });
     await mount(providers(h(RevisionItem, { kind: "fragment", id: FRV })));
     await settled();
-    expect(headings()[0]).toBe(`Fragment network-base, saved ${when(at)}`);
-    answers[`/assignment-revisions/${ASR}`] = ok({ id: ASR, machine: MCH, cluster: "cl_a", profiles: [], fragments: {}, author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at });
+    expect(headings()[0]).toBe(`Fragment network-base revision 3, saved ${when(at)}`);
+    answers[`/assignment-revisions/${ASR}`] = ok({ id: ASR, number: 2, machine: MCH, cluster: "cl_a", profiles: [], fragments: {}, author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at });
     await mount(providers(h(RevisionItem, { kind: "assignment", id: ASR })));
     await settled();
-    expect(headings()[0]).toBe(`Assignment of worker-1, saved ${when(at)}`);
+    expect(headings()[0]).toBe(`Assignment of worker-1 revision 2, saved ${when(at)}`);
   });
 
-  test("a fragment name that is not safe text leaves the shortened identifier, and the cluster row names the cluster", async () => {
+  test("a fragment name that is not safe text leaves the heading without a name, and the cluster row names the cluster", async () => {
     answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, name: "network‮evil", cluster: "cl_a", layer: "base", author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at, document: "a: 1", declarations: { references: {}, embedded: [] } });
     answers["/clusters/cl_a"] = ok({ id: "cl_a", name: "office" });
     await mount(providers(h(RevisionItem, { kind: "fragment", id: FRV })));
     await settled();
-    expect(headings()[0]).toBe(`Fragment revision ${short(FRV)}`);
+    expect(headings()[0]).toBe("Fragment revision");
     expect(text()).toContain("Clusteroffice");
     expect(text()).not.toContain("cl_a");
   });

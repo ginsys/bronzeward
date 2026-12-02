@@ -142,7 +142,7 @@ describe("Entries: one panel, one table, one action per row", () => {
     expect(cols).toEqual(["Name", "Kind", "Where", "What changes", "Action"]);
     const rows = [...region.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => text(c)));
     expect(rows[0]).toEqual(["ntp", "fragment", "this cluster", "new", "Open"]);
-    expect(rows[1]).toEqual(["dns", "fragment", "this cluster", "changed (base revision 2)", "Open"]);
+    expect(rows[1]).toEqual(["dns", "fragment", "this cluster", "changed", "Open"]);
     expect(rows[2]).toEqual(["edge", "profile", "this cluster", "removed", "Open"]);
     expect(rows[3]).toEqual(["chrony", "fragment", "shared library", "this cluster adopts it (base adoption none)", "No editor"]);
   });

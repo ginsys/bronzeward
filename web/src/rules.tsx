@@ -19,11 +19,11 @@ import { Action, useFocusOn, useGate, useRecoveryState } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { savedTitle } from "./titles.ts";
 import { MachineById, useBody } from "./titles.tsx";
-import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULES_NOTE, WRITE_A_RULE } from "./words.ts";
+import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULES_NOTE, revisionWords, WRITE_A_RULE } from "./words.ts";
 
 type S = components["schemas"];
 type Rule = S["ApprovalRuleBody"];
-type Revision = { cluster: string | null; name: string; author: string; createdAt: string };
+type Revision = { cluster: string | null; name: string; number?: number; author: string; createdAt: string };
 
 const enc = encodeURIComponent;
 
@@ -56,10 +56,10 @@ const REVISIONS: Record<string, string> = { "profile-revisions": "profile", "fra
 const kindOf = (id: string) => REVISIONS[viewOf(id) ?? ""] ?? "revision";
 const useRevision = (id: string) => useBody<Revision>(REVISIONS[viewOf(id) ?? ""] === undefined ? undefined : `/${viewOf(id)}/${enc(id)}`);
 
-// A revision in a list: what it is, its name and when it was saved, as the draft page names one.
+// A revision in a list: what it is, its name, its number and when it was saved, as the draft page names one.
 function RevisionName({ id }: { id: string }) {
   const r = useRevision(id);
-  return <><Id id={id} text={r == null ? undefined : savedTitle(`${kindOf(id)} ${safeText(r.name) ?? NAME_NOT_SHOWN}`, r.createdAt)} />{unread(r)}</>;
+  return <><Id id={id} text={r == null ? revisionWords(undefined) : savedTitle(`${kindOf(id)} ${safeText(r.name) ?? NAME_NOT_SHOWN} ${revisionWords(r.number)}`, r.createdAt)} />{unread(r)}</>;
 }
 
 const MachineNames = ({ r }: { r: Rule }) =>
@@ -162,7 +162,7 @@ function ContentRow({ id }: { id: string }) {
   return (
     <tr>
       <th scope="row">{kindOf(id)}</th>
-      <td><Id id={id} text={r == null ? undefined : given(id, r.name)} />{unread(r)}</td>
+      <td><Id id={id} text={r == null ? revisionWords(undefined) : <>{given(id, r.name)} {revisionWords(r.number)}</>} />{unread(r)}</td>
       <td>{r == null ? without : r.cluster === null ? "shared" : "cluster's own"}</td>
       <td>{r == null ? without : <>{when(r.createdAt)} by <Person id={r.author} /></>}</td>
     </tr>

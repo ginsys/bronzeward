@@ -19,7 +19,7 @@ import { Writes } from "./write.ts";
 const DRF = "drf_k2pq3rstuvwxyz234567abcdef";
 const MCH = "mch_k2pq3rstuvwxyz234567abcdef";
 const draftOf = (entries: unknown[] = []) => ({ id: DRF, cluster: "cl_a", title: "t", state: "open", revision: 3, entries }) as never;
-const head = (name: string, cluster: string | null, revision: string | null, headRevision = 1) => ({ id: `frg_${name}`, name, cluster, revision, headRevision, scope: cluster === null ? "library" : "cluster", layer: "global", createdAt: "2026-11-02T00:00:00Z" });
+const head = (name: string, cluster: string | null, revision: string | null, headRevision = 1) => ({ id: `frg_${name}`, name, cluster, revision, revisionNumber: 3, headRevision, scope: cluster === null ? "library" : "cluster", layer: "global", createdAt: "2026-11-02T00:00:00Z" });
 const fragmentRevision = (id: string, document: string) => ({ id, cluster: "cl_a", name: "ntp", layer: "global", document, declarations: { references: {}, embedded: [] }, author: "idn_a", createdAt: "2026-11-02T00:00:00Z" });
 /** A cluster's use of a shared head, as `GET /fragments/{id}/adoptions` lists it. */
 const use = (cluster: string, revision: string, via: string | null) => ({ cluster, revision, via, adoptionRevision: 3, behind: false, release: null, machines: [] });
@@ -356,8 +356,12 @@ describe("a Save names the published revision the pane showed", () => {
     expect(unsaved.size).toBe(0);
     expect(view()!.textContent).not.toMatch(IDENTIFIER);
     // A profile needs a pin: the person adds one, and the Save names the revision shown for the name typed.
+    // The choice and the pin say the revision by its number, which the fragment's head carries; no identifier is shown.
+    expect(box.querySelector("select")!.textContent).toContain("ntp (base, revision 3)");
     await type(box.querySelector("select")!, "frv_new");
     await press("Add to profile");
+    expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')!.textContent).toContain("ntp revision 3");
+    expect(box.querySelector('ol[aria-label="Pinned fragment revisions"]')!.textContent).not.toMatch(IDENTIFIER);
     await press("Save");
     expect(sent().body).toEqual({ baseRevision: "prv_new", fragments: ["frv_new"] });
   });

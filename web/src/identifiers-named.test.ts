@@ -113,10 +113,12 @@ describe("a cluster is named on the release page and the plan page", () => {
     expect(field("Target")).toContain("cluster office");
     expect(field("Target")).not.toContain("cl_k2pq");
   });
-  test("the plan page shows no epoch, no assignment revision and no row of identifiers (docs/design/console-pages.md §6)", async () => {
+  test("the plan page shows no epoch and no row of identifiers, and its assignment revision as a number (docs/design/console-pages.md §6)", async () => {
     answers[`/plans/${PLN}`] = ok({ ...plan, epoch: "ep_whole_epoch_value_01", assignmentRevision: "asr_whole_revision_value_01" });
+    answers["/assignment-revisions/asr_whole_revision_value_01"] = ok({ id: "asr_whole_revision_value_01", number: 5 });
     await mount(h(PlanItem, { id: PLN }));
     await settled();
+    expect(field("Assignment")).toContain("revision 5 of the assignment of machine");
     const labels = [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
     expect(labels).not.toEqual(expect.arrayContaining(["Bound to"]));
     expect(labels).not.toEqual(expect.arrayContaining(["Committed operation"]));
@@ -235,8 +237,8 @@ describe("a release's sources are named by what they are", () => {
   const ASG = "asg_k2pq3rstuvwxyz234567abcdef";
   const FRG = "frg_k2pq3rstuvwxyz234567abcdef";
   const sources = [
-    { kind: "assignment", head: ASG, revision: "asr_k2pq3rstuvwxyz234567abcdef", headRevision: 2 },
-    { kind: "fragment", head: FRG, revision: "frr_k2pq3rstuvwxyz234567abcdef", headRevision: 1 },
+    { kind: "assignment", head: ASG, revision: "asr_k2pq3rstuvwxyz234567abcdef", number: 2, headRevision: 2 },
+    { kind: "fragment", head: FRG, revision: "frv_k2pq3rstuvwxyz234567abcdef", number: 1, headRevision: 1 },
   ];
   beforeEach(() => {
     answers[`/releases/${REL}`] = ok({ ...release, sources });
@@ -244,12 +246,11 @@ describe("a release's sources are named by what they are", () => {
     answers[`/fragments/${FRG}`] = ok({ id: FRG, name: "office-labels", layer: "base" });
     answers["/assignment-revisions/asr_k2pq3rstuvwxyz234567abcdef"] = ok({ id: "asr_k2pq3rstuvwxyz234567abcdef", createdAt: "2026-11-21T14:02:00Z" });
   });
-  test("a source revision reads as when it was saved, with the identifier as title; one not read keeps the short identifier", async () => {
+  test("a source revision reads as its number, which the release itself carries, with the identifier as title", async () => {
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     const cells = [...box.querySelectorAll('[aria-label="Source revisions"] tbody tr td:nth-child(3)')].map((c) => c.textContent);
-    expect(cells[0]).toMatch(/^Saved .*2026/);
-    expect(cells[1]).toBe("frr_k2pq…cdef");
+    expect(cells).toEqual(["revision 2", "revision 1"]);
     expect(titles()).toContain("asr_k2pq3rstuvwxyz234567abcdef");
   });
   test("an assignment reads as the assignment of its machine and a fragment by its name, with the identifier as title", async () => {

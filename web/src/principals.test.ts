@@ -279,7 +279,7 @@ describe("the sites that show a principal (G23): each shows the name, and the sh
     expect(show(by(null))).toBe("none");
     const act = { principal: id(1), principalKind: "human" } as Parameters<(typeof ACTS)[number][1]>[0];
     expect(show(ACTS[1]![1](act))).toBe(`<span title="${id(1)}">${named}</span> (human)`);
-    const revision = { id: "frv_x", author: id(1), createdAt: "2026-11-20T04:00:00Z" };
+    const revision = { id: "frv_x", number: 1, author: id(1), createdAt: "2026-11-20T04:00:00Z" };
     expect(show(REVISIONS[1]![1](revision))).toBe(`<span title="${id(1)}">${named}</span>`);
     expect(make().show(by({ principal: id(1), role: "publisher" }))).toBe(`${shortened} (publisher)`);
   });

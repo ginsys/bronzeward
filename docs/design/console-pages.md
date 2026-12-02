@@ -158,10 +158,14 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
 - **A revision has a number.** "time-servers revision 2". Revision lists and revision bodies serve it as a `number` field on
   `GET /fragments|profiles|assignments/{id}/revisions` and `GET /{fragment|profile|assignment}-revisions/{id}`, from API
   revision 31 ([persistence and API §3.1](../spec/persistence-api.md); [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)).
-  No other body carries it: a page that names a revision by its identifier reads that revision. A head shows the `number` of the
-  revision it points at (`revision`), so a page that shows it reads that revision. A head's `headRevision` is not this
-  number: it counts the publications that moved the head, so it can read 1 for a name saved twice before its first
-  publication. It stays what writes and the draft page compare (section 5.9) and is never shown as a revision's number.
+  From API revision 33 a body that names a revision by its identifier serves its number beside it: a head body as
+  `revisionNumber` (fragment, profile and assignment heads), a release's source and a draft's source entry as `number`, and
+  the revision bodies as `number`. A page that holds only a revision's identifier, where no such body is at hand, reads that
+  revision once; a client that read each revision one by one to say "revision n" would cost a read per revision shown, which
+  is why the bodies carry it. A head's `headRevision` is not this number: it counts the publications that moved the head, so
+  it can read 1 for a name saved twice before its first publication. It stays what writes and the draft page compare
+  (section 5.9) and is never shown as a revision's number. The draft's own counter, an adoption's counter and the timeline,
+  plan and baseline counters are no revision's number either, and keep their words.
   Releases, plans and approval rules get no number: what they do, the machine or cluster, and the date and time name them.
 - **A drawn action a person may not press** stays where it is, disabled, with the role that may: "Needs warden". The
   next step bar then says who acts: "Waits for a publisher".
@@ -445,9 +449,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
     the ETag, also a repeat, has the page read the entries again before Publish may send.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
-    has no title attribute, and a name that is not read says "name unavailable". The embedded editors still show a
-    pinned revision shortened, and a fragment whose name read fails by its shortened identifier, until revision numbers
-    reach the web (part B of [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)).
+    has no title attribute, and a name that is not read says "name unavailable". The embedded editors show a pinned revision
+    as "revision n" (the number the pin's own entry or head carries, else the revision read for its name), and one whose
+    number is not read as "a revision" ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). A
+    write conflict says "Someone changed this draft.", with no counter, and an entry that changed against its base says
+    "changed": the base counter it compared is not a revision's number.
   - The "Rendered configuration" panel is gone: a machine's configuration exists only in a release.
 
 ![An open draft](console-pages/new-draft-open-1280.webp)
@@ -464,14 +470,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   press, watch, end on the release. The address keeps working and opens the draft page with that panel. A refusal names
   the entry and stays. **[model]** Built: a refusal for a profile's pin (the server names the profile and the pinned
   fragment revision) says what its own rule says, and no more. A cluster profile's pin that is not its fragment's
-  revision after the draft reads "Profile <name> pins another revision of the fragment <name> than the draft leaves."; a
-  detached profile's, which the server names the fragment of, "Profile <name>, which this cluster stopped following, pins a
-  revision of the fragment <name> that the cluster's view does not hold."; a shared profile's "The shared profile <name>
-  pins a revision of the fragment <name> that is neither its shared head nor proposed by this draft." The fragment is shown
-  by its name, read from the pinned revision where the refusal does not carry it, and no revision is shown: the API numbers
-  revisions from revision 31 (section 3), and the console shows the numbers only with part B of
-  [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353). The server's
-  refusal does not say the pinned revision is older, so no sentence does.
+  revision after the draft reads "Profile <name> pins revision n of the fragment <name>, not the revision the draft
+  leaves."; a detached profile's, which the server names the fragment of, "Profile <name>, which this cluster stopped
+  following, pins revision n of the fragment <name> that the cluster's view does not hold."; a shared profile's "The shared
+  profile <name> pins revision n of the fragment <name> that is neither its shared head nor proposed by this draft." The
+  fragment is shown by its name, and the revision by its number, both read from the pinned revision (the number reads "a
+  revision" while it is not read). The server's refusal does not say the pinned revision is older, so no sentence does.
 
 ### 5.11 One release: `/releases/{id}`
 
@@ -494,8 +498,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   fragments and revision numbers; next step Plan adopt or Plan apply as today.
 - **Built (row 8):** the sections and Text, each secret a badge, in the panel Rendered configuration
   ([1280 px](console-pages/built/config-review-1280.png), [1600 px](console-pages/built/config-review-1600.png)).
-  Provenance is unchanged: it still shows source revisions by identifier, and names fragments and revision numbers only
-  with row 4 (ginsys/bronzeward#1353).
+  Provenance shows each source revision as "revision n" (read from the revision), its identifier only as hover text until
+  row 5 removes that; naming the fragments it came from stays with row 5 (ginsys/bronzeward#1353).
 
 ### 5.13 Plans: `/plans`
 
@@ -555,8 +559,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - Cancel plan and Revoke approval are not drawn once the operation has ended. The API and the command line still accept both, so
   no text says they cannot be done. Running and unresolved operations keep both.
 - The page draws no history panel and no epoch value (it had no history panel before; the machine's timeline holds the history).
-- "Bound to" is gone, and "assignment revision n" waits for the revision numbers of
-  [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353); the baseline reads "Based on: imported
+- "Bound to" is gone, and Details has an **Assignment** row, "revision n of the assignment of machine oak"
+  ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)); the baseline reads "Based on: imported
   configuration of oak, imported <date>" where both are read, and is left out where they are not.
 
 ### 5.15 Operations: `/operations`, `/operations/{id}`
@@ -604,6 +608,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 - **Shows:** state ("Published", "Changed in an open draft", "Removed"); the published configuration as fields; used
   by (as section 5.18 works it out); revisions with number, time, who. A revision page is the same without actions, with "newer revision n exists".
+  **Built (row 4):** a revision's list row, heading ("Fragment ntp revision 3, saved 19 Nov, 11:00"), a head's Current
+  revision and a release's Built from say "revision n"; the head's Head revision row, which showed the publication counter
+  next to it, is gone.
 - **Actions:** **Edit** (author), filled: opens the editor on the published text, in a draft the person sees and can
   change ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). The sanitized-text notice stays.
 - **Assignment:** the page stays at its address and is linked from the machine; the machine page is where a person
@@ -727,7 +734,7 @@ Each change is at most 600 non-test lines; a change that grows past that is spli
 | 1 | Cluster page: path strip, counts, next step, machine state badges; the machine page's next step in the same words. Its buttons lead to what exists: Create draft and the draft page's Add fragment and Add assignment | tell what to do after an import | ginsys/bronzeward#1352 |
 | 2 | State badges and next-step bar on draft and release; the draft's four steps and entry differences, Publish after them; published draft read-only with its release; draft list filters | read what a draft changes, tell open from published, and find the release | ginsys/bronzeward#1352 |
 | 3 | Plan page and plan list: groups, operation result on the plan | see what waits, what ran and with what result | ginsys/bronzeward#1352 |
-| 4 | Revision numbers: API field and specification; then web and command line | say "revision 3" and compare | ginsys/bronzeward#1353 |
+| 4 | Revision numbers: API field and specification; then web and command line (built) | say "revision 3" and compare | ginsys/bronzeward#1353 |
 | 5 | No identifier in the web console (section 6); Audit and Operations in words; Dependencies page | read every page without codes | ginsys/bronzeward#1353 |
 | 6 | New and Edit from the object; Fragments and profiles page; a machine's profiles on its list and page | change configuration from what they look at | ginsys/bronzeward#1355, ginsys/bronzeward#1352 |
 | 7 | New fragment as a form | write a fragment without YAML | ginsys/bronzeward#1359 |

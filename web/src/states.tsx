@@ -164,8 +164,8 @@ export const ProblemFields = ({ problem, role, next = true }: { problem: Problem
     </>
   );
 
-export const Conflict = ({ what, revision, onShow, role }: { what: string; revision: number; onShow: () => void; role?: "status" | "alert" | undefined }) => (
-  <Status role={role} actions={button("Show their change", onShow)}>Someone changed this {what} (revision {revision}). Your text is not saved.</Status>
+export const Conflict = ({ what, onShow, role }: { what: string; onShow: () => void; role?: "status" | "alert" | undefined }) => (
+  <Status role={role} actions={button("Show their change", onShow)}>Someone changed this {what}. Your text is not saved.</Status>
 );
 
 // A write's notice (B11): `detail` names its key, route and the resource to read, and `onDismiss`

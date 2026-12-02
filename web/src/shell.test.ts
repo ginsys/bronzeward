@@ -91,8 +91,8 @@ describe("W11 state catalogue: every text a status message", () => {
   });
 
   test("write states, exercised from #257 on", () => {
-    expect(status(h(Conflict, { what: "draft", revision: 7, onShow: noop }))).toBe("Someone changed this draft (revision 7). Your text is not saved.");
-    expect(html(h(Conflict, { what: "draft", revision: 7, onShow: noop }))).toContain(">Show their change</button>");
+    expect(status(h(Conflict, { what: "draft", onShow: noop }))).toBe("Someone changed this draft. Your text is not saved.");
+    expect(html(h(Conflict, { what: "draft", onShow: noop }))).toContain(">Show their change</button>");
     expect(status(h(Unknown, { onShow: noop }))).toBe(`${UNKNOWN} ${CHECK_STATE}`);
     // A transport failure of a write names a refused redirect as one possible cause (client contracts §6 item 7).
     expect(UNKNOWN).toBe("Unknown whether this was saved: the connection failed. The network may be down, or the server answered with a redirect, which this page refuses.");
@@ -232,20 +232,21 @@ describe("the shell", () => {
     expect(incompatible(1)).toBe(`This server serves API revision 1; this client needs API revision ${MIN_API_REVISION} or later.`);
   });
 
-  test("ginsys/bronzeward#1080: the client's minimum is revision 30, the highest revision of a route, request field or role name it uses", () => {
+  test("ginsys/bronzeward#1080: the client's minimum is revision 33, the highest revision of a route, request field or role name it uses", () => {
     // The numbers are written out: a case that reads the constant passes at any value. What the client uses, and the
     // revision each is served from: position 6 (machine and release review pages), base document 7 (imported-configuration
     // page), discoveries 11 (Connect page), Talos access 12 (cluster page), skipStandingRules 24 (apply page), the role
     // ladder's names and effective roles 25 (every gated control), the hide of a stored copy 26, a draft write's
     // baseRevision 28 (the editors), the uncertain address of a discovered member 29 (ginsys/bronzeward#1356), an adoption
-    // write's adoptedRevision 30 (the adoption page and the shared editors).
-    expect(MIN_API_REVISION).toBe(30);
+    // write's adoptedRevision 30 (the adoption page and the shared editors), a revision's number 33 (every place the console
+    // says "revision n", ginsys/bronzeward#1353).
+    expect(MIN_API_REVISION).toBe(33);
     const loading = { kind: "loading" } as const;
     const served = (apiRevision: number) => ({ kind: "ok", data: { version: "v", apiRevision } }) as unknown as Parameters<typeof keepsPage>[1];
-    // keepsPage keeps a page only for a server the client accepts: one at 29 is refused, one at 30 is not.
-    expect(keepsPage(true, served(29), loading)).toBe(false);
-    expect(keepsPage(true, served(30), loading)).toBe(true);
-    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 30 or later.");
+    // keepsPage keeps a page only for a server the client accepts: one at 32 is refused, one at 33 is not.
+    expect(keepsPage(true, served(32), loading)).toBe(false);
+    expect(keepsPage(true, served(33), loading)).toBe(true);
+    expect(incompatible(11)).toBe("This server serves API revision 11; this client needs API revision 33 or later.");
   });
 
   test("ginsys/bronzeward#517 H10: a page holding unsaved text stays shown while a new epoch's server and identity are read", () => {

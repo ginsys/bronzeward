@@ -76,8 +76,8 @@ describe("the revisions a pin can name (api: updateProfile)", () => {
       frag({ name: "e", cluster: "cl_2", revision: "frv_e1" }),
     ];
     expect(choices(draft, list)).toEqual([
-      { name: "a", revision: "frv_a2", from: "draft" },
-      { name: "c", revision: "frv_c1", from: "base" },
+      { name: "a", revision: "frv_a2", from: "draft", number: 2 },
+      { name: "c", revision: "frv_c1", from: "base", number: 1 },
     ]);
   });
 

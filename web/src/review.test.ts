@@ -79,7 +79,9 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     expect(page).toContain(EMPTY_NOTE);
     expect(page).toContain(PROVENANCE_LIMIT);
     expect(page).toContain("doc[0]/machine/registries/auth/password");
-    expect(page).toContain(short("frv_BWSYNTH-3jnk4ma"));
+    // The source revision is a link worded as a revision (its number once read), its identifier only the hover text.
+    expect(page).toContain('title="frv_BWSYNTH-3jnk4ma">a revision</a>');
+    expect(page).not.toContain(short("frv_BWSYNTH-3jnk4ma"));
     expect(page).not.toContain(WITHHELD);
     expect(page).not.toContain(NO_PROVENANCE);
   });

@@ -90,14 +90,15 @@ describe.each(["profile", "revision"] as const)("ginsys/bronzeward#997: the %s p
     expect(heads).toEqual(["base (cluster)", "network (scope)", "labels (machine)"]);
   });
 
-  test("a fragment whose read fails shows its identifier and the reason, and the others still show", async () => {
+  test("a fragment whose read fails says a revision (its identifier only as title) and the reason, and the others still show", async () => {
     answers["/fragment-revisions/frv_2"] = { kind: "refused", status: 404, problem: null };
     await mount(page);
     await settled();
     expect(documents()).toEqual(["machine:\n  type: controlplane\n", "machine:\n  nodeLabels: {}\n"]);
     const rows = shown();
     expect(rows).toHaveLength(3);
-    expect(rows[1]!.textContent).toContain("frv_2");
+    expect(rows[1]!.textContent).toContain("a revision");
+    expect(rows[1]!.querySelector('[title="frv_2"]')).not.toBeNull();
     expect(rows[1]!.textContent).toContain("FAILED");
   });
 
@@ -158,11 +159,12 @@ describe("ginsys/bronzeward#997: the profile page with no revision", () => {
     expect(shown()).toHaveLength(0);
   });
 
-  test("a failed read of the revision shows its identifier and the reason, not the documents", async () => {
+  test("a failed read of the revision says a revision (its identifier only as title) and the reason, not the documents", async () => {
     answers["/profile-revisions/prv_a"] = { kind: "refused", status: 404, problem: null };
     await mount("profile");
     await settled();
-    expect(box.textContent).toContain("prv_a");
+    expect(box.textContent).toContain("a revision");
+    expect(box.querySelector('[title="prv_a"]')).not.toBeNull();
     expect(box.textContent).toContain("FAILED");
     expect(shown()).toHaveLength(0);
     expect(fragmentReads()).toHaveLength(0);

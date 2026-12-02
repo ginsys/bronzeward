@@ -11,7 +11,7 @@ import { machineText } from "./machines.tsx";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { SAFE, safeWord } from "./safe.ts";
 import { draftName, draftText, importedConfiguration, operationTitle, planTitle, releaseTitle } from "./titles.ts";
-import { THE_MACHINE, THIS_CLUSTER } from "./words.ts";
+import { revisionWords, THE_MACHINE, THIS_CLUSTER } from "./words.ts";
 
 type S = components["schemas"];
 
@@ -29,6 +29,14 @@ export function useBody<T>(path: string | undefined): T | null | undefined {
   }, [bodies, gen, path, settle, undropped]);
   const snapshot = () => (path === undefined ? undefined : bodies.get(gen, path));
   return useSyncExternalStore(bodies.subscribe, snapshot, snapshot) as T | null | undefined;
+}
+
+// A fragment, profile or assignment revision by its number, read once through the page's store: "a revision" until the
+// read answers or where it gave none, never the identifier, which stays the link's title (console-pages design section 3).
+export function RevisionNumber({ id }: { id: string }) {
+  const view = viewOf(id);
+  const body = useBody<{ number?: number }>(view === "fragment-revisions" || view === "profile-revisions" || view === "assignment-revisions" ? `/${view}/${encodeURIComponent(id)}` : undefined);
+  return <Id id={id} text={revisionWords(body?.number)} />;
 }
 
 const at = (kind: string, id: string | null | undefined) => (id == null ? undefined : `/${kind}/${encodeURIComponent(id)}`);
