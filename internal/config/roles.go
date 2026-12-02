@@ -136,8 +136,9 @@ func roleEntry(role, path string, el *yaml.Node) (RoleEntry, error) {
 			}
 			e.Group = val.Value
 		case "installation":
+			// Only a YAML boolean: a decode into a bool alone also takes the words yes, y and on.
 			var b bool
-			if err := val.Decode(&b); err != nil {
+			if val.Kind != yaml.ScalarNode || val.Tag != "!!bool" || val.Decode(&b) != nil {
 				return RoleEntry{}, fmt.Errorf("%s: installation must be true (line %d)", path, val.Line)
 			}
 			installation = &b
