@@ -106,7 +106,7 @@ describe("the machine page", () => {
     expect(box.querySelector(".page-head h2")).not.toBeNull();
     expect(text(box.querySelector(".page-head small"))).toContain(MCH);
     expect(box.querySelector(".page-head small button")!.className).toBe("outline");
-    expect(titles()).toEqual(["Status", "Details", "Observations", "Timeline (newest first)", "Name this machine", "Change endpoint"]);
+    expect(titles()).toEqual(["Configuration it would receive", "Status", "Details", "Observations", "Timeline (newest first)", "Name this machine", "Change endpoint"]);
     expect(box.querySelectorAll(":scope > h3, :scope > dl, :scope > ul")).toHaveLength(0);
   });
   test("the line is the first sentence of the note; the whole note and the Create a draft link are behind the disclosure, once", async () => {

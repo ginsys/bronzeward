@@ -44,6 +44,10 @@ export const PUBLISH_THIS_DRAFT = "Publish this draft";
 export const PUBLISH_NOTE ="Publishing builds a release from this draft: it renders the configuration of every machine of the cluster whose imported configuration is in this draft or in the release applied to it, and makes the release the Desired release of those machines.";
 export const MACHINE_NOTE = "This page shows where this machine stands: its status, the next step where there is one, what Bronzeward has Desired and Applied for it, what was Observed on it, and its timeline. To change its configuration,";
 export const CREATE_A_DRAFT = "create a draft";
+// The machine page's panel of the configuration its Desired release would give it (docs/design/console-pages.md §5.5).
+export const CONFIG_IT_WOULD_RECEIVE = "Configuration it would receive";
+export const NO_CONFIG_TO_RECEIVE = "No release has been published for this machine, so there is no configuration it would receive.";
+export const OPEN_THE_FULL_REVIEW = "Open the full review";
 export const RELEASE_NOTE = "A release is the finished configuration of the machines of one cluster, built from one draft. The machines it covers are listed below; for each, open its Rendered configuration to read the configuration it would receive.";
 export const REVIEW_NOTE = "This is the configuration this machine would receive from this release. A secret is never shown as its value: it shows as a badge, or as redaction text where it sits inside embedded JSON.";
 export const PLANS_NOTE = "A plan is one proposed action on one machine: apply a release to it, or adopt it as it is. This lists plans with their state. To make one,";

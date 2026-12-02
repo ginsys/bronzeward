@@ -27,7 +27,7 @@ const drift = { revision: 3, observation: "obs_k", lastObservation: "obs_a", lat
 const opened = observation("obs_k", 2, "2026-10-26T09:41:00Z");
 // The page's order when a read failed: the page header (title, identifier line, actions), the note's line and disclosure, the failure, then the
 // Status panel that starts with the machine's cluster line (the console layout, ginsys/bronzeward#1263).
-const STATUS_AFTER_FAILURE = /<h2>Machine 10\.5\.0\.2<\/h2><p><small>.*?<\/details>FAILED<section class="panel" aria-label="Machine status"><div class="panel-head"><h3>Status<\/h3><\/div><p><a href="\/clusters\/cl_a"/;
+const STATUS_AFTER_FAILURE = /<h2>Machine 10\.5\.0\.2<\/h2><p><small>.*?<\/details>FAILED(?:<section class="panel" aria-label="Configuration it would receive">.*?<\/section>)?<section class="panel" aria-label="Machine status"><div class="panel-head"><h3>Status<\/h3><\/div><p><a href="\/clusters\/cl_a"/;
 
 describe("journeys §2.4 status sentences, field by field", () => {
   test("observed = applied, by an operation", () => {

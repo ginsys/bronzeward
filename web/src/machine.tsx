@@ -6,12 +6,13 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { ChangeEndpoint, RenameMachine } from "./forms.tsx";
-import { Detail, type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, Ref, type Reads, ReadsProvider, RESTARTED, RuleWord, Scroll, settling, short, useHeld, useItem, useList, usePending, useReads } from "./list.tsx";
+import { Detail, type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, Ref, type Reads, ReadsProvider, RESTARTED, RuleWord, Scroll, settledRead, settling, short, useHeld, useItem, useList, usePending, useReads } from "./list.tsx";
+import { ConfigSections } from "./config-sections.tsx";
 import { type Machine, machineHeading, machineName, machineText, node, release } from "./machines.tsx";
 import { ClusterRef, Named, useReleaseNames } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { CHANGED_ON_THE_MACHINE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
+import { CHANGED_ON_THE_MACHINE, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { badgeOf, machineBar } from "./cluster-state.ts";
@@ -20,7 +21,7 @@ import { driftPath } from "./plan.tsx";
 import { principalId } from "./principals.ts";
 import { Who } from "./principals.tsx";
 import type { ReadResult } from "./request.ts";
-import { clock, Status } from "./states.tsx";
+import { clock, HIDDEN, Status, Withheld } from "./states.tsx";
 
 export type Observation = components["schemas"]["ObservationBody"];
 export type Entry = components["schemas"]["TimelineEntry"];
@@ -339,7 +340,7 @@ export function MachineItem({ id }: { id: string }) {
   const readAgain = useCallback(() => step("advance"), []);
   return (
     <ReadsProvider value={{ ...reads, settle, shell: reads.shell ?? reads.settle, again: reads.again + again.n }}>
-      <MachineState id={id} path={path} tl={tl} older={older} busy={busy} readAgain={readAgain} changed={readAgain} />
+      <MachineState id={id} path={path} tl={tl} older={older} busy={busy} readAgain={readAgain} changed={readAgain} pageAgain={reads.again} />
     </ReadsProvider>
   );
 }
@@ -426,7 +427,7 @@ export const positionShown = (pos: Load<Position>): { position: Position | undef
 // observations are read again once, as for a timeline advance: one read again at a time, so this
 // read again and the timeline's do not abandon each other, and at most once per POLL_MS from when the
 // last one started (`recovery`).
-function MachineState({ id, path, tl, older, busy, readAgain, changed }: { id: string; path: string; tl: Load<Timeline<Entry>> | Dropped; older: (() => void) | undefined; busy: boolean; readAgain: () => void; changed: () => void }) {
+function MachineState({ id, path, tl, older, busy, readAgain, changed, pageAgain }: { id: string; path: string; tl: Load<Timeline<Entry>> | Dropped; older: (() => void) | undefined; busy: boolean; readAgain: () => void; changed: () => void; pageAgain: number }) {
   const { view, regained, again: n } = useReads();
   const k = useRef<W3Kept>(undefined);
   const lost = useRef<[boolean, boolean]>([false, false]);
@@ -441,13 +442,57 @@ function MachineState({ id, path, tl, older, busy, readAgain, changed }: { id: s
   useEffect(() => stop, [stop]);
   useEffect(() => observe(view, n, regained));
   const [km, ko, kt] = (k.current = keptW3(k.current, m, obs, tl, view));
-  return <MachineShown id={id} m={m} obs={obs} km={km} ko={ko} tl={tl} kt={kt} older={older} busy={busy} changed={changed} {...positionShown(pos)} />;
+  return <MachineShown id={id} m={m} obs={obs} km={km} ko={ko} tl={tl} kt={kt} older={older} busy={busy} changed={changed} pageAgain={pageAgain} {...positionShown(pos)} />;
+}
+
+type Review = components["schemas"]["ReviewBody"];
+
+// The configuration the machine's Desired release would give it, from that release's review of the machine. It is read once for a
+// Desired release, and again when the page reads again (`pageAgain`, the page's own count before the timeline's advances are added to
+// it), and not for each poll tick or advance: a release's review does not change. A read that gave no answer (the shell holds the
+// offline banner) is asked again at the next advance. The read settles through the shell's own settle, as host-waits.tsx's does, so it
+// is none of the page's three counted reads; it is not offered to the bodies store, which a read under another count would reset.
+function MachineConfiguration({ machine, pageAgain }: { machine: Machine; pageAgain: number }) {
+  const reads = useReads();
+  const latest = useRef(reads);
+  latest.current = reads;
+  const path = machine.desired == null ? undefined : `/releases/${encodeURIComponent(machine.desired)}/machines/${encodeURIComponent(machine.id)}/review`;
+  // An answer is for the path it was read at: another Desired release shows loading, never the old release's configuration.
+  const [held, setHeld] = useState<{ path: string; load: Load<Review> }>();
+  const review: Load<Review> = held !== undefined && held.path === path ? held.load : { kind: "loading" };
+  // The path an answer is held for, so that a read again that fails keeps it under the banner, as every read of the page does.
+  const have = useRef<string | undefined>(undefined);
+  const [unanswered, setUnanswered] = useState(false);
+  const retry = unanswered ? reads.again : 0;
+  useEffect(() => {
+    if (path === undefined) return;
+    let live = true;
+    const r = latest.current;
+    void settledRead<Review>({ client: r.client, settle: r.shell ?? r.settle, undropped: r.undropped }, path, () => live, () => have.current === path).then((res) => {
+      if (!live) return;
+      setUnanswered(res === undefined);
+      if (res === undefined) return;
+      have.current = res.kind === "ok" ? path : undefined;
+      setHeld({ path, load: res });
+    });
+    return () => void (live = false);
+  }, [path, pageAgain, retry]);
+  const pending = usePending(review, "the configuration this machine would receive");
+  return (
+    <Panel title={CONFIG_IT_WOULD_RECEIVE} actions={path === undefined ? undefined : <Ref to={`/releases/${encodeURIComponent(machine.desired!)}/machines/${encodeURIComponent(machine.id)}`} id={machine.desired!} plain>{OPEN_THE_FULL_REVIEW}</Ref>}>
+      {path === undefined ? <p data-testid="config-none">{NO_CONFIG_TO_RECEIVE}</p>
+        : review.kind !== "ok" ? pending
+        : review.data.hidden === true ? <Status testid="hidden-copy">{HIDDEN}</Status>
+        : review.data.configuration === null ? <Withheld />
+        : <ConfigSections text={review.data.configuration} machine={machine.id} label={`Configuration of ${machineText(machine)}`} />}
+    </Panel>
+  );
 }
 
 // W3 as read: each read's answer, else what it keeps with its failure above it. The machine's rows
 // need only the machine: with no observations to show, they show without the latest read's line and
 // the observations' list (client contracts §8.6 item 6, case 5).
-export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed, position, recovery }: { id: string; m: Load<Machine>; obs: Load<Listed<Observation>> | Dropped; km: Kept<Machine>; ko: Kept<Listed<Observation>>; tl: Load<Timeline<Entry>> | Dropped; kt: Kept<Timeline<Entry>>; older: (() => void) | undefined; busy: boolean; changed?: () => void; position?: Position | undefined; recovery?: boolean | undefined }) {
+export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed, position, recovery, pageAgain = 0 }: { id: string; m: Load<Machine>; obs: Load<Listed<Observation>> | Dropped; km: Kept<Machine>; ko: Kept<Listed<Observation>>; tl: Load<Timeline<Entry>> | Dropped; kt: Kept<Timeline<Entry>>; older: (() => void) | undefined; busy: boolean; changed?: () => void; position?: Position | undefined; recovery?: boolean | undefined; pageAgain?: number }) {
   const [pm, po, timeline] = [usePending(m, "the machine"), usePending(obs, "the observations"), usePending(tl, "the timeline")];
   const d = m.kind === "ok" ? m.data : km.data;
   const read = obs.kind === "ok" ? obs.data : ko.data;
@@ -473,6 +518,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
       {m.kind !== "ok" && pm}
       {obs.kind !== "ok" && po}
       {bar !== undefined && <NextBar bar={bar} testid="next-step" />}
+      <MachineConfiguration machine={d} pageAgain={pageAgain} />
       {/* Each panel's name differs from its table region's or its list's, so a screen reader never meets two regions of one name. */}
       <Panel title="Status" label="Machine status">
         <p><ClusterRef id={d.cluster} />, {d.talosEndpoint}, {node(d)}, {safeWord(d.platform)}{d.role !== null && d.role !== undefined && <>, {safeWord(roleWords(d.role))}</>}.</p>

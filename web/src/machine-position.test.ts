@@ -45,6 +45,7 @@ const prepared = { id: "pln_1", createdBy: { principal: "prn_cp3aaaaaaaaaaaaaaaa
 const client: Reads["client"] = {
   read: async <T,>(path: string) =>
     (path.endsWith("/position") ? answer
+      : path.endsWith("/review") ? { kind: "refused", status: 404, problem: null } // the page's configuration panel: no release review is served here
       : path.startsWith("/plans/") ? planRead
       : path.includes("/observations") || path.includes("/timeline") ? ok({ items: [] })
       : ok(machine)) as ReadResult<T>,

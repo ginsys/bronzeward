@@ -315,6 +315,19 @@ a use of the parsed display of section 5 and is not part of this specification.
   [section 3](#3-where-the-structure-comes-from)). A value that nobody marked can still be in the stored text
   ([operator experience §9](operator-experience.md#9-secret-handling-in-the-clients)); the notice stays, and the
   parsed view makes no claim that it is clear of one.
+- **The redacted configuration of a release** is shown the same way, read-only, on the release's rendered review and on a
+  machine's page ("Configuration it would receive", the Desired release's review of that machine)
+  ([console pages §2.4 and §5.12](../design/console-pages.md)). It adds no route: the text is the review's own
+  `configuration`. Each redaction token
+  ([compilation §8.3](compilation.md#83-redaction)) is a badge that says what it is, wherever the view puts it (a value, a
+  mapping key, a list row or a raw line of Other settings), so no secret is drawn as text; the fields carry no help text;
+  the text is one press away (Fields and Text), as served. The parser reads that text unchanged: the same fields and the
+  same Other settings rows as the text with plain values. The limits are those of this view: the schema is that of the
+  cluster's current contract, so a release rendered under another one shows some fields under Other settings or as the
+  text, and the contract's schema describes few keys of a document
+  ([ginsys/bronzeward#1387](https://github.com/ginsys/bronzeward/issues/1387)). Nothing is dropped either way. The view
+  names no fragment for a field: the server does not say which set it
+  ([client contracts §14, L1](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
 - The fragment revision pages are outside this specification. Their accepted display (the text in a `pre`, with its
   notice, [operator experience §12](operator-experience.md#12-alternatives-and-recommendations), choice C8)
   stays as it is; a parsed view there would amend that choice, and the owner can ask for it later.

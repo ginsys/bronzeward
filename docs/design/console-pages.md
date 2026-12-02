@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 1 December 2026 |
-| Status | **Proposed**, except rows 1 and 3 of section 9, which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
+| Status | **Proposed**, except rows 1, 3 and 8 of section 9, which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
 | Work item | [Review every console page, ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357) |
 | Reads | `origin/main` at `9452b3af` |
 | Pictures | Static renders on synthetic data (a cluster "orchard" of ten machines), not the running console |
@@ -108,9 +108,16 @@ policy requires. Their contrast was not measured in a browser.
 - **Forms**: labels in a left column, fields in one column, help under the field, one filled button at the end.
 - **Configuration** is shown as sections of key and value, with a secret as a badge and never a value, and the text one
   press away. It reuses the parsed view the console already draws for an imported configuration
-  ([configuration editing §5](../spec/configuration-editing.md)). Whether that parser reads a release's redacted text
-  unchanged is not verified; the build has to show it. Which fragment set a field is **not** shown: the server does not
-  say ([client contracts §14, L1](../spec/client-contracts.md)).
+  ([configuration editing §5](../spec/configuration-editing.md)). **That parser reads a release's redacted text
+  unchanged** (row 8, `web/src/redacted-release-parse.test.ts`): each of the six redaction tokens, as a value, a key or
+  part of a longer value, stays in the view, and the fields are those of the same text with plain values. Which fragment
+  set a field is **not** shown: the server does not say ([client contracts §14, L1](../spec/client-contracts.md)).
+  Two limits, neither of them redaction: the contract's schema describes few keys (for `v1alpha1.MachineConfig` only
+  `type`, `token`, `ca`, `acceptedCAs`, `certSANs`, `features`, `logging` and `seccompProfiles`), so the rest shows
+  under Other settings as stored, with each token a badge
+  ([ginsys/bronzeward#1387](https://github.com/ginsys/bronzeward/issues/1387)); and the schema is that of the cluster's
+  current contract, so a release rendered under another one shows some fields under Other settings or as text. Nothing
+  is dropped either way.
 
 ### 2.5 Three looks, to choose a direction
 
@@ -337,6 +344,13 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   endpoint (warden); Import again (warden).
 - **Wrong today:** four sentences of status text, an observations table of identifiers, the configuration only on a
   release's page, no link to its assignment.
+- **Built (row 8, the configuration part):** the panel **Configuration it would receive** stands under the next-step bar
+  and shows the redacted configuration of the machine's Desired release as sections of key and value, each secret a
+  badge, with **Text** one press away and a link, **Open the full review**. It is read once for a Desired release and
+  again when the page reads again, never for a poll tick. With no Desired release it says so; a hidden or withheld
+  review is its own state. "What this machine gets" (row 4) and the rest of the page are not built; the identifier line
+  and the observations table stay for row 5.
+  ([1280 px](console-pages/built/config-machine-1280.png), [1600 px](console-pages/built/config-machine-1600.png))
 
 ![A machine: what it gets and the configuration as sections](console-pages/new-machine-1280.webp)
 
@@ -439,6 +453,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   why there is none, and says the two things of section 4. After: "n applied, n waiting", with links.
 - **Machine's configuration:** sections of key and value with Text one press away (section 2.4); provenance names
   fragments and revision numbers; next step Plan adopt or Plan apply as today.
+- **Built (row 8):** the sections and Text, each secret a badge, in the panel Rendered configuration
+  ([1280 px](console-pages/built/config-review-1280.png), [1600 px](console-pages/built/config-review-1600.png)).
+  Provenance is unchanged: it still shows source revisions by identifier, and names fragments and revision numbers only
+  with row 4 (ginsys/bronzeward#1353).
 
 ### 5.13 Plans: `/plans`
 
@@ -674,7 +692,7 @@ Each change is at most 600 non-test lines; a change that grows past that is spli
 | 5 | No identifier in the web console (section 6); Audit and Operations in words; Dependencies page | read every page without codes | ginsys/bronzeward#1353 |
 | 6 | New and Edit from the object; Fragments and profiles page; a machine's profiles on its list and page | change configuration from what they look at | ginsys/bronzeward#1355, ginsys/bronzeward#1352 |
 | 7 | New fragment as a form | write a fragment without YAML | ginsys/bronzeward#1359 |
-| 8 | Configuration as sections on machine and release review | read what a machine gets | ginsys/bronzeward#1352 |
+| 8 | Configuration as sections on machine and release review (built) | read what a machine gets | ginsys/bronzeward#1352 |
 | 9 | Examples | learn from something recognisable | ginsys/bronzeward#1354 |
 
 The path comes **first**: it answers the owner's immediate question, needs no API change and depends on no other row,

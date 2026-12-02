@@ -1,4 +1,4 @@
-# Row 1 as built: the cluster page and the machine page's next step
+# Rows 1 and 8 as built: the cluster page, the machine page and the configuration as sections
 
 Pictures for [ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), each reduced to a fixed
 palette.
@@ -20,6 +20,21 @@ reports an adoption as "adoption".
 | One machine with a waiting plan | [machine](machine-1280.webp) | [machine](machine-1600.webp) |
 
 ![One plan waits and one machine is frozen, 1280 px, synthetic data](mixed-1280.webp)
+
+## Row 8 as built: the configuration as sections
+
+The same kind of render for the machine page and the release review, in PNG reduced to 40 colours, on a synthetic
+machine "oak" and a synthetic redacted configuration. Every secret is a badge; no value is in any picture. The sections
+show what the contract's schema describes and the rest under Other settings, as stored
+([ginsys/bronzeward#1387](https://github.com/ginsys/bronzeward/issues/1387)). The header and navigation are written by
+hand, and the machine page's identifier line stays until row 5.
+
+| Page | 1280 px | 1600 px |
+| --- | --- | --- |
+| The machine page, "Configuration it would receive" | [machine](config-machine-1280.png) | [machine](config-machine-1600.png) |
+| The release review, "Rendered configuration" | [review](config-review-1280.png) | [review](config-review-1600.png) |
+
+![The machine page with its configuration as sections, 1280 px, synthetic data](config-machine-1280.png)
 
 ## The running console
 
