@@ -236,9 +236,9 @@ statement.
 | MachineEndpointChange | immutable | a machine's previous Talos endpoint and new one, who changed it, role, epoch, time (§3.3) | this contract |
 | FirstKeyAct | immutable | a cluster's first-key supply or replacement: the cluster, the kind, whether it replaced a key, the CA certificate's fingerprint, the CA key's version identity (path, version, `created_time`), who, role, epoch, time; never a value (§3.4) | this contract |
 | Fragment | mutable head | name, layer, scope (a cluster or the library, §3.1), pointer to the head revision; a library head is the newest shared revision and reaches no cluster by itself | this contract |
-| FragmentRevision | immutable | sanitized YAML text, canonical parsed form, declarations, reference rows, author | compilation §2, §5 |
-| Profile / ProfileRevision | mutable head / immutable | ordered fragment revision ids | this contract |
-| Assignment / AssignmentRevision | mutable head / immutable | per machine: selected profiles and fragments per layer | this contract |
+| FragmentRevision | immutable | sanitized YAML text, canonical parsed form, declarations, reference rows, author, number (§3.1) | compilation §2, §5 |
+| Profile / ProfileRevision | mutable head / immutable | ordered fragment revision ids; for a revision, its number (§3.1) | this contract |
+| Assignment / AssignmentRevision | mutable head / immutable | per machine: selected profiles and fragments per layer; for a revision, its number (§3.1) | this contract |
 | Adoption | mutable, head-like | one per cluster, kind (`fragment` or `profile`) and library name: the library revision the cluster compiles, an adoption counter and token (§4.1); advanced only in the publication commit of that cluster's release (§3.1, choice §17.28); a removal sets the revision to none and advances the counter, never deleting the row | this contract |
 | ImportBaseRevision | immutable | a machine's sanitized imported document with references and the embedded documents the import identified (publication rebuilds the base with them, §6.1), baseline ciphertext, its keyed digest and its configuration digest, and where step 2a removed a `HostnameConfig` or a legacy hostname key, the machine name it compared and whether that document was exactly the fill's own (a removed key never is) | compilation §2.3, §6 |
 | ImportCopyHide | immutable, at most one per import base revision | the hidden revision, the reason, who, role, act, epoch, time; never a value | §3.2.1 |
@@ -286,6 +286,26 @@ machine), backed by a unique index. A removal does not delete the head (§3): it
 sets the head's revision pointer to none and advances its head revision, so the
 releases that used it still name it, a later draft can introduce it again from
 that head revision, and compilation treats it as absent.
+
+**A revision's number.** Each fragment, profile and assignment revision has a
+`number`, so that a person can say "network, revision 3" and tell which of two
+revisions is newer; the identifier, random, tells neither. The database assigns it
+as the revision is stored, from 1, within a series: the revisions of one fragment
+or profile name in one cluster, those of one name in the library (a shared
+revision has a series of its own), or those of one machine's assignment. It counts
+every revision the series stores, published or not, so a series has no gap, and it
+grows in the order the revisions committed: two transactions that store one
+series take their numbers one after the other, the second after the first has
+committed (§5 rule 5). It never changes and is never reused. A removal stores no
+revision and no head or revision is deleted (§3), so a name that a removal ended
+and a draft introduces again continues its series. A detachment's copy (§3.1.1) is a new
+revision of the cluster's series, so it takes the cluster name's next number and
+shows nothing of the shared revision's. The number is not the head's
+`headRevision`, which counts the publications that moved the head: a name saved
+twice since its last publication has a revision numbered two higher, and
+`headRevision` has not moved. Like a head counter (§4.1), it is for reading and
+no request names it: what a request names is the identifier, and a restore can
+reissue a number. The revision answers carry it as `number` (API revision 31, §9.1).
 
 A **draft** belongs to one cluster. It holds entries, each naming a head (or a
 new fragment, profile or assignment, whose base is "absent"), the proposed
@@ -2194,7 +2214,11 @@ Rules for every transaction:
    the cluster's rows in one pass, its own `FOR UPDATE` at its own place in the
    order and the others `FOR SHARE`, execution and recovery §3.2 comparison 6a),
    heads by id, the
-   draft, principals by id, approval rules by id, approvals by id, plan states
+   draft, the revision-number lock of the series a source revision is stored
+   in (§3.1: an advisory lock the database takes as it inserts the revision and
+   holds to the end of the transaction; one transaction stores one source
+   revision, so it holds one, and only the act-order lock follows it),
+   principals by id, approval rules by id, approvals by id, plan states
    by id, then operations by id. A staging claim has no one place in this
    order: an `ingest` job's draft transaction takes its claim before machine
    rows and the draft; a draft update releases its claim after the draft; a
@@ -3532,6 +3556,7 @@ API revisions:
 | 28 | `baseRevision` on the `PUT` of a draft's fragment, profile and assignment entries, and the `baseRevision` query on their `DELETE`; a write that takes a base from a published head is refused `409 conflict` `rule: stale-base` unless it names that head's current revision, so a client that sends none can no longer write over a published name (§3.1, choice §17.78). Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 29 | A discovered member's own address (§3.3, §9.2): `addressUncertain` and `addresses` on each member of the `POST /discoveries` answer, so that a person chooses the address of a member whose own address the walk cannot tell from one the control-plane members share. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 30 | `adoptedRevision` on the `PUT` of a draft's adoption entry and of a shared (library) fragment or profile entry, and the `adoptedRevision` query on the `DELETE` of an adoption and the `POST` of a detachment; a write that takes the cluster's adoption counter as a base is refused `409 conflict` `rule: stale-base` `scope: adoption` unless it names the revision that adoption holds now, so a client that sends none can no longer write over an adoption another publication moved (§3.1.1, choice §17.78). Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
+| 31 | `number` on a fragment revision, a profile revision and an assignment revision, in the lists `GET /fragments/{id}/revisions`, `GET /profiles/{id}/revisions` and `GET /assignments/{id}/revisions` and in `GET /fragment-revisions/{id}`, `GET /profile-revisions/{id}` and `GET /assignment-revisions/{id}`: the revision's number in its series, from 1, in the order the revisions committed, never changing and never reused (§3.1). No other body carries it, and a list keeps its identifier order |
 
 ### 9.2 Resources and routes
 
@@ -3567,7 +3592,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | --- | --- | --- |
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
-| `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null` | 200 | any role |
+| `GET /fragments[/{id}]`, `/fragments/{id}/revisions`, `/fragment-revisions/{id}`; the same for profiles and assignments. A fragment or profile body carries `scope`, `cluster` for a cluster scope and `null` for the library (API revision 19); a library revision answers `cluster: null` too, and a release's library source answers `headRevision: null`. Each revision body carries its `number` (API revision 31, §3.1) | 200 | any role |
 | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (the clusters whose adoption of a library name holds a revision, §3.1.1, so a removed adoption is not listed; API revision 19; `behind=true` keeps those whose revision is not the head's, every one once the head is removed, and any other value of `behind` is `400 invalid-request`; paged like the list reads, in the order of cluster, `via` and revision): `items`, each `cluster`, `revision` (adopted), `adoptionRevision` (the counter), `behind`, `release` (the release that set the adoption at that counter, not a later one that holds it unchanged; `null` before one is published), `via` (`null`, or for a fragment a library profile revision pins, that profile's name: the cluster has no adoption of the fragment at that revision, and one it holds at another is an item of its own, `revision` is the pinned one, `adoptionRevision` and `release` are `null`, `behind` compares the pin with the head), `machines` (the machines of that cluster with an import base, choice §17.33, whose composition holds the item's revision, through the `via` profile where it is set; the composition is read from the cluster's current assignment and profile heads, and a machine published and not yet adopted or applied has no import base there, §3.2). `404 not-found` for a cluster-scope source | 200 | any role |
 | `GET /drafts/{id}/impact` (what the draft changes and reaches, before publication, §3.1.1; no ETag; API revision 19): `items`, one per fragment or profile entry of the draft, in the order of kind, name and scope, each `kind`, `name`, `scope`, `machines` (those the draft's publication would cover whose composition includes the name at that scope before or after the draft, each `machine`, `reason`, `assignment`, `profile` or `adoption`, and `change`, `gains`, `loses` or `keeps`, §3.1.1) and `otherClusters` (empty for a cluster-scope item; each other cluster that has adopted the name, or pins the fragment through an adopted library profile, with its `revision`, `via` as in the adoptions read, and `unchanged: true`). It reads sources only and renders nothing. `404 not-found` for no such draft; `409 conflict` for a draft that is not open | 200 | any role |
 | `GET /drafts[/{id}]`, `/ingestions[/{id}]`, `/releases[/{id}]`, `/releases/{id}/machines/{m}/review` (a hidden base empties a machine review for most callers, `hidden: true`, §3.2.1) | 200 | any role |

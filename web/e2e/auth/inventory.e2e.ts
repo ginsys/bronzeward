@@ -580,7 +580,7 @@ function synthetic(cl: string, machine: string) {
   const author = sid("idn", "a");
   const frg: S["FragmentBody"] = { id: sid("frg", "f"), cluster: cl, scope: "cluster", name: "registries", layer: "cluster", revision: sid("frv", "r"), headRevision: 3, createdAt: T0 };
   const frv: S["FragmentRevisionBody"] = {
-    id: frg.revision!, cluster: cl, name: "registries", layer: "cluster", author, createdAt: T0,
+    id: frg.revision!, number: 3, cluster: cl, name: "registries", layer: "cluster", author, createdAt: T0,
     document: `machine:\n  registries:\n    config:\n      registry.example.test:\n        auth: {username: "${"x".repeat(120)}"}\n`,
     declarations: { references: { "registry/example-pass": { kind: "string", version: 1 } }, embedded: [] },
   };

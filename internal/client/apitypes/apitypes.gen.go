@@ -1821,7 +1821,10 @@ type AssignmentRevisionBody struct {
 	Fragments map[string][]string `json:"fragments"`
 	Id        string              `json:"id"`
 	Machine   string              `json:"machine"`
-	Profiles  []string            `json:"profiles"`
+
+	// Number The revision's number among the revisions of its machine, from 1, in the order they were stored. It never changes and is not the head's headRevision (persistence and API §3.1).
+	Number   int      `json:"number"`
+	Profiles []string `json:"profiles"`
 }
 
 // AttemptAccounting defines model for AttemptAccounting.
@@ -2251,6 +2254,9 @@ type FragmentRevisionBody struct {
 	Id           string               `json:"id"`
 	Layer        string               `json:"layer"`
 	Name         string               `json:"name"`
+
+	// Number The revision's number among the revisions of its name in its cluster, or among the shared revisions of the name, from 1, in the order they were stored. It never changes and is not the head's headRevision (persistence and API §3.1).
+	Number int `json:"number"`
 }
 
 // FreezeBody defines model for FreezeBody.
@@ -2971,6 +2977,9 @@ type ProfileRevisionBody struct {
 	Fragments []string  `json:"fragments"`
 	Id        string    `json:"id"`
 	Name      string    `json:"name"`
+
+	// Number The revision's number among the revisions of its name in its cluster, or among the shared revisions of the name, from 1, in the order they were stored. It never changes and is not the head's headRevision (persistence and API §3.1).
+	Number int `json:"number"`
 }
 
 // ProvenanceOrigin defines model for ProvenanceOrigin.
