@@ -5,7 +5,6 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
-import { short } from "../../src/list.tsx";
 import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE, IDP_PAGE, idpEnv } from "../auth.conf.ts";
 import { binPath } from "../children.ts";
 import type { Faults } from "../injector.ts";
@@ -13,13 +12,15 @@ import type { Counts } from "../provider.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 
-// The heading of a plan page in `state` (ginsys/bronzeward#987): the derived title with the whole identifier
-// as its title attribute, or, where a read the title needs failed, the shortened identifier of the old heading.
-export async function planHeading(id: string, state: string, wait = 20_000) {
-  const h2 = $("main h2");
-  await expect(h2).toHaveText(expect.stringMatching(new RegExp(`^Plan(: .+ \\(${state}\\)| ${short(id)}: ${state})$`)), { wait });
-  // The fallback names the identifier in its text; the derived title carries it as the span's title attribute.
-  if ((await h2.getText()).startsWith("Plan:")) await expect($(`main h2 [title="${id}"]`)).toBeExisting();
+// The heading of a plan page and its state (ginsys/bronzeward#987, ginsys/bronzeward#1352): the heading is the derived title
+// alone, or "Plan" where a read the title needs failed, and no identifier; the state is the badge beside it. An approved plan reads
+// "Waits for approval" where its approval is from an earlier epoch.
+const BADGE: Record<string, RegExp> = {
+  proposed: /Waits for approval/, approved: /Approved|Waits for approval/, revoked: /Revoked/, cancelled: /Cancelled/, expired: /Expired/,
+};
+export async function planHeading(_id: string, state: string, wait = 20_000) {
+  await expect($("main h2")).toHaveText(expect.stringMatching(/^(Plan|(Apply|Adopt) of .+)$/), { wait });
+  await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringMatching(BADGE[state]!), { wait });
 }
 
 // The heading of a release page: the derived title with the whole identifier as its title attribute.
@@ -201,16 +202,17 @@ export async function approvalRoute(at: string, planId: string): Promise<string>
 // web/src/approval.tsx:160 and :204) and for /identity three times (web/src/shell.tsx:454, web/src/plan.tsx:200,
 // web/src/approval.tsx:161). While the approval's answers are held the plan's poll, which restarts only after the
 // reads at plan.tsx:199-201 settle, cannot add a read, so a count of three is exact for those readers. The plan's badge and
-// next step (web/src/plan-page.tsx, usePlanFacts) add a fourth reader of each route through the titles' store. It decides the
-// badge and never the Approve form, so it does not change this wait (at least three); a case that reads the badge waits for it
-// itself. A further reader would only weaken the wait, so a change to those reads changes the numbers here. /identity is
-// never held: the shell mounts no page until it answers (web/src/shell.tsx:121).
+// next step (web/src/plan-page.tsx, usePlanFacts) add a fourth reader of the approval through the titles' store, one read for
+// all of them. It decides the badge and never the Approve form, but the wait counts it, so that the three readers that do
+// decide the form are all among the four held: a count of three could be met by the store's read and two of them. A further
+// reader changes the numbers here. /identity is never held: the shell mounts no page until it answers (web/src/shell.tsx:121),
+// so the three answers it waits for are the ones that decide the form, whichever reader asked first.
 export async function approvalReadsAnswered(route: string, upstream: string) {
-  await browser.waitUntil(async () => (await holding()).filter((p) => p === route).length >= 3, { timeout: 20_000, timeoutMsg: `fewer than three answers to ${route} were held` });
+  await browser.waitUntil(async () => (await holding()).filter((p) => p === route).length >= 4, { timeout: 20_000, timeoutMsg: `fewer than four answers to ${route} were held` });
   await browser.waitUntil(() => answered("/identity", 3), { timeout: 20_000, timeoutMsg: "the page did not take three answers to /identity" });
   await faults({ upstream });
   await release();
-  await browser.waitUntil(() => answered(route, 3), { timeout: 20_000, timeoutMsg: `the page did not take three answers to ${route}` });
+  await browser.waitUntil(() => answered(route, 4), { timeout: 20_000, timeoutMsg: `the page did not take four answers to ${route}` });
 }
 
 // Signs the test provider's page in as human: the page sends the browser to the provider, which has

@@ -14,7 +14,7 @@ import { EPOCH_CHANGED, TRANSPORT_FAILURE } from "../../src/request.ts";
 import { EMPTY_NOTE, NO_PROVENANCE, PROVENANCE_LIMIT } from "../../src/review.tsx";
 import { WITHHELD } from "../../src/states.tsx";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, answers, eventually, faults, fixtureSignIn, focusSettles, fromTitle, holding, itNarrow, measure, mint, mirrored, narrow, newTab, onMain, overflows, param, pickByKeys, release, seen, storageEmpty, tab, tabTo, where } from "./helpers.ts";
+import { absent, answers, eventually, faults, fixtureSignIn, focusSettles, fromTitle, holding, itNarrow, measure, mint, mirrored, narrow, newTab, onMain, overflows, param, release, seen, storageEmpty, tab, tabTo, where } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 
@@ -703,12 +703,12 @@ describe("the read-only lists and items", () => {
         return { tag: note.tagName, first: (note.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, describes: text.getAttribute("aria-describedby") === note.id };
       }),
     ).toEqual({ tag: "P", first: true, describes: true });
-    // A filter set by keyboard lands in the query.
+    // A group chip set by keyboard filters the plan list (the count chips replaced the State select, ginsys/bronzeward#1352).
     await nav("Plans");
     await loaded();
-    await tabTo((f) => f.tag === "SELECT", "the state filter");
-    await pickByKeys("proposed");
-    await browser.waitUntil(async () => (await param("state")) === "proposed", { timeout: 10_000, timeoutMsg: "the state filter did not reach the query" });
+    await tabTo((f) => f.tag === "BUTTON" && f.text.startsWith("Needs you"), "the Needs you chip");
+    await browser.keys("Enter");
+    await expect($('button.chip[aria-pressed="true"]')).toHaveText(expect.stringContaining("Needs you"), { wait: 10_000 });
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);

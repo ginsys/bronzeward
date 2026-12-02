@@ -80,7 +80,7 @@ describe("the drift page (#363)", () => {
     await $("main").$("button=Create plan").click();
     await browser.waitUntil(async () => /\/plans\/pln_[a-z2-7]+$/.test(await where()), { timeout: 30_000, timeoutMsg: "the plan page did not open" });
     const plan = (await where()).split("/").at(-1)!;
-    await expect($("main h2")).toHaveText(expect.stringMatching(/\(proposed\)$/), { wait: 20_000 });
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"), { wait: 20_000 });
     const body = await read(`/plans/${plan}`);
     expect([body["operation"], body["driftRecord"], body["machine"]]).toEqual(["apply-config", opened.revision, m]);
     // The plan page says what the plan overwrites, and that the freeze holds it, with the step that releases it.
@@ -88,7 +88,7 @@ describe("the drift page (#363)", () => {
     await expect($('[data-testid="plan-frozen"]')).toHaveText(expect.stringContaining(PLAN_FROZEN), { wait: 20_000 });
     // Approval records that the approver overwrote a configuration nobody reviewed.
     await $("main").$("button=Approve").click();
-    await expect($("main h2")).toHaveText(expect.stringMatching(/\(approved\)$/), { wait: 30_000 });
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Approved"), { wait: 30_000 });
     const approved = await read(`/plans/${plan}`);
     expect((await read(`/approvals/${approved["approval"] as string}`))["unseenOverwrite"]).toBe(true);
     // Unfreeze from the plan page's own link.

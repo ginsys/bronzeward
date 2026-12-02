@@ -103,7 +103,7 @@ export function barOf(f: Facts, machine: string): Bar | undefined {
   if (p.state === "approved") return say("Bronzeward commits it when its own checks pass.");
   if (op == null) return undefined;
   const now = operationNow(op.kind, op.state), next = operationNext(op.kind, op.state);
-  if (op.state === "unresolved") return say(now, { to: `/operations/${op.id}`, label: "Open the operation", needs: [], filled: true });
+  if (op.state === "unresolved") return say(now, { to: `/operations/${encodeURIComponent(op.id)}`, label: "Open the operation", needs: [], filled: true });
   if (s.group === "waiting") return say(next === undefined ? now : `${now} ${next}`);
   if (op.state === "completed") return { stage: undefined, label: "Nothing to do", text: `Nothing is left to do. ${now}`, action: undefined };
   return say(next === undefined ? now : `${now} ${next}`, ended(op) ? newPlan(p) : undefined);
