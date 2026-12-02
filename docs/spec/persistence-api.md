@@ -1175,19 +1175,23 @@ person reads a fragment only from texts they may already read. Where grants have
 a scope (§10.6), whatever narrows the document read narrows the proposal with
 no further rule.
 
-**A machine is also left out** with the reason `release-waits` when its
-`Desired` release is not its `Applied` one, so that what is projected is what a
-draft made now would hold, and with a verdict and reason where compilation §6.3
-leaves it out.
+**A machine is also left out** where compilation §6.3 says its inputs have
+moved, so that what is projected is what a publication of an empty draft would
+read: with the reason `release-waits` when its `Desired` release is not its
+`Applied` one, and with the reason `inputs-moved` when its name, its assignment
+or a fragment or profile it selects or pins is not as the `Applied` release
+records it. It is left out with the reason `assignment-full` when the new
+fragments would take its assignment past the 256 names one may select (§3.1), and
+with a verdict and reason where compilation §6.3 leaves it out.
 
 **The answer**, `200`:
 
 | Member | Content |
 | --- | --- |
-| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of the answer's proposals as shown, which the acceptance names |
+| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of what the answer rests on: its proposals as shown, and for every machine it read, included or left out, the identifier of the root and of the `Applied` release and the reason it was left out, if any. The acceptance names it |
 | `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
-| `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `no-applied`, `recovery-mode-active`, `not-composed` |
-| `notOffered` | each group with no proposal and why: `one-machine`, `nothing-common` or `too-large` |
+| `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `inputs-moved`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
+| `notOffered` | each group with no proposal, with `why`: `one-machine`, `nothing-common`, `too-large`, or `none-covered` (fewer than two machines were `same`), and, as a proposal's has, its `leftOut`: every machine of the group that was left out, with `verdict` and `reason`. So a machine left out of a proposal that is not offered is still told why |
 
 **`projected` is a label and a limit.** Every verdict in the answer is
 **projected**: it is the check's comparison, run on the proposed result against
@@ -1211,8 +1215,10 @@ client says this beside the text. A field the machinery marks secret never moves
 **Accepting.** `POST /drafts/{id}/proposal-acceptances`: `warden`, human only,
 with `If-Match`, `Idempotency-Key` and `Bronzeward-Expected-Epoch` as the draft's
 other entry routes take them. Body: `fingerprint` and `accept`, 1 to 3 items of
-`proposal` (the answer's default `name`) and `name` (the fragment's name, which
-the person may change). It holds no configuration, no path and no value: the
+`proposal` (the answer's default `name`, each named once: a proposal selected
+twice would put two copies of its fragment, which appends a list twice, and is
+`422 validation-failed` with `rule: proposal`) and `name` (the fragment's name,
+which the person may change). It holds no configuration, no path and no value: the
 server derives every entry, so nothing can be added and a refusal cannot confirm
 a guess. In one transaction it:
 
@@ -1222,14 +1228,19 @@ a guess. In one transaction it:
 2. makes the same proposals again from the roots it now reads, **under the
    caller's own reads**, and refuses `409 stale-input`, naming the cluster and no
    text, when the fingerprint is not the one of that answer or a named proposal
-   is not in it: an adoption, a hide, a role change or a release moved what was
-   shown;
-3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds any
-   entry for a covered machine's import base or assignment or for a chosen
-   fragment name, and `409 conflict` with `rule: name-taken` when the cluster's
-   view of a chosen name has a head. A person starts from a clean draft, or
-   discards one: the simplest rule that never drops earlier work, since a later
-   write to a machine's one import base slot replaces an earlier one (§3.2.2);
+   is not in it: an adoption or a re-import (a new root or `Applied` release), a
+   role change, a release, or a hide that narrows what this caller may read moved
+   what was shown. A hide that this caller may read through changes nothing the
+   answer rests on, and so does not make it stale;
+3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds **any
+   entry at all**, and `409 conflict` with `rule: name-taken` when the cluster's
+   view of a chosen name has a head. A person starts from an empty draft, or
+   discards one. The rule is that wide because the projection judges what a
+   publication of an empty draft would compose (compilation §6.3): an entry the
+   draft already holds for a fragment or profile a covered machine selects, for
+   its assignment or for a library name would change what is published and the
+   check's answer, and a later write to a machine's one import base slot
+   replaces an earlier one (§3.2.2);
 4. writes, all or nothing: each accepted fragment as a cluster-scope entry in its
    layer with no base (its name is new), as an ordinary fragment write whose text
    holds nothing for extraction to move; for each covered machine one thinned
@@ -1257,7 +1268,8 @@ profile, nothing for another cluster and no library entry. It never changes a
 machine's base on its own. It does not say that a proposal is a good split, only
 that its texts compose the same as the applied release's, as far as §6.2's
 argument goes: a machine with a key in any fragment is never decided and is left
-out, and a secret shared by machines is never proposed. Nothing here is built;
+out, and a secret held by a reference never moves, while an unmarked one in text
+does (compilation §6.3). Nothing here is built;
 the builds are the check's (ginsys/bronzeward#1373), thinning's
 (ginsys/bronzeward#1374) and the proposal's own.
 
@@ -7159,20 +7171,30 @@ built:
   must then reproduce the compiler's refusal of the certificate authority
   mapping, and over machines that classify differently, which the research note
   did not measure.
-- **Classes**: common to all, common to a role and own; one machine alone moves
-  nothing; a machine with no role is in no role group; a list equal in a
-  different order is not one leaf; the fragments of one proposal share no leaf.
+- **Classes**: common to all, common to a role and own, with a control that
+  classes by path alone and must then move a leaf whose value differs; one machine
+  alone moves nothing; a machine with no role is in no role group; a list equal in
+  a different order is not one leaf, with a control that compares lists as sets
+  and must then move it; the fragments of one proposal share no leaf.
 - **The verdict**: every machine a proposal covers is `same` as projected, and a
-  machine that is `not-same` (a later fragment that overrides a moved leaf) or
-  `cannot-decide` (a reference in a fragment, a renderer that differs) is left out
-  with its reason, with a control that offers without projecting and must then
-  cover it; leaving a machine out changes no other machine's verdict; a group left
-  with one covered machine is not offered. **The projection and the check agree:**
-  for each offered proposal accepted into a draft and published, the check
-  answers `same` for every covered machine, and a mutant of the projection that
-  answers `same` for a machine the check calls `not-same` is killed. A head that
-  moved after the machine was applied does not change its projected verdict, and
-  a machine whose `Desired` is not its `Applied` is `release-waits`.
+  machine that is `not-same` (an existing fragment in an earlier layer than the
+  proposal's, `global` or `site`, that writes a moved leaf or appends to a moved
+  list, so that the moved text now composes after it) or `cannot-decide` (a
+  reference in a fragment, a renderer that differs) is left out with its reason,
+  with a control that offers without projecting and must then cover it; leaving a
+  machine out changes no other machine's verdict; a group left with one covered
+  machine is not offered, and its machines are told why (`notOffered`, with
+  `leftOut`). **The projection and the check agree:** for each offered proposal
+  accepted into an empty draft and published, the check answers `same` for every
+  covered machine, and a mutant of the projection that answers `same` for a
+  machine the check calls `not-same` is killed. **A machine whose inputs moved is
+  not judged**: a `Desired` that is not its `Applied` is `release-waits`; a
+  machine renamed since its `Applied` release, and one whose assignment or a
+  selected or pinned fragment or profile is at another revision, is `inputs-moved`
+  and its projection is not made, with a control that projects it anyway and must
+  then disagree with the check after publication; a machine whose assignment
+  holds 256 names, and one that holds 255 with two new fragments, is
+  `assignment-full`, and one that holds 254 is covered.
 - **Who learns it**: an `author` person is answered, a `viewer`, a service and a
   caller with no `author` are refused; a machine whose root fails each check of
   the document read, a hidden one and another person's file import included, is
@@ -7180,17 +7202,36 @@ built:
   root, tested with a sentinel; the answer is `no-store` and nothing is stored
   (a full data dump before and after shows no write, with a control that stores
   the verdict).
-- **Accepting**: only a `warden` person; a stale fingerprint after an adoption, a
-  hide, a role change and a release, each `409 stale-input`; a draft that holds an
-  entry for a covered machine or a chosen name is `draft-not-clean`, and a name
-  with a head is `name-taken`; an invalid or repeated name is `422`; **all or
-  nothing**: a failure at any one entry leaves none, with a control that writes
-  entry by entry and must then leave one; the thinned base differs from the root
-  by the moved leaves only, and two accepted proposals covering one machine write
-  one entry holding both; the assignment keeps its earlier selections; a second
-  acceptance into the same draft is refused; no path and no text in any table,
-  act or log line, tested with a sentinel and a control that logs one; after
-  publication `pendingConvergence` and the refused `adopt` plan are §3.2.2's.
+- **Accepting**: only a `warden` person; a stale fingerprint after an adoption
+  that changes only machine-specific settings of one machine's root, a re-import,
+  a role change and a release, each `409 stale-input`, with a control that
+  fingerprints the proposals alone and must then accept; a hide that narrows the
+  caller's read is `409 stale-input` and a hide the caller reads through is not;
+  a draft that holds any entry at all, one for a fragment a covered machine
+  selects included, is `draft-not-clean`, with a control that checks only the
+  covered machines' base and assignment entries and must then accept it, and a
+  name with a head is `name-taken`; an invalid or repeated fragment name is `422`
+  with `rule: name`, and a proposal selected twice under two names is `422` with
+  `rule: proposal`, with a control that accepts it and must then publish a list
+  twice; **all or nothing**: a failure at any one entry leaves none, with a
+  control that writes entry by entry and must then leave one; the thinned base
+  differs from the root by the moved leaves only, and two accepted proposals
+  covering one machine write one entry holding both; the assignment keeps its
+  earlier selections; a second acceptance into the same draft is refused; no path
+  and no text of a proposal in any act, log line, idempotency record or table but
+  the fragment revisions and the import base revisions the acceptance writes,
+  tested with a sentinel and a control that logs one; after publication
+  `pendingConvergence` and the refused `adopt` plan are §3.2.2's.
+- **The clients** (operator experience §5.11, client contracts §11.1), each with
+  a control that does the forbidden thing and must then fail: `proposal list`
+  prints no `document` and no difference path in any form, `-o json` and `yaml`
+  included; `proposal show` refuses a standard output that is not a terminal and
+  has no `-o` form; the whole text is shown before the question, in the command
+  and on the page; nothing is ticked at first and the press is off until
+  something is; an answer other than `y` or `yes`, and the end of input, writes
+  nothing; a repeat after an unknown outcome sends the same key, fingerprint and
+  names and reads nothing; the web page drops the held text on leaving, on
+  `pagehide` and on sign-out; no identifier is shown to a person.
 - **The stated limit**: an unmarked value common to all machines moves into the
   document and is shown whole, so a change that hides it from the answer is
   noticed.
@@ -8406,7 +8447,8 @@ design and evidence do not settle the question. Each is marked in place as
     accepted proposal passes the check on every covered machine, untrue when it
     is accepted; a check that reads a draft, which reverses choice §17.75.
     (b) **Accepting is one request** that derives every entry on the server and
-    refuses a draft that already holds one for the same names or machines. Not
+    refuses a draft that already holds any entry, because the projection is of
+    what a publication of an empty draft would compose. Not
     chosen: a client that replays the ordinary writes, which sends it every
     removal path and lets a second acceptance replace the first one's removals in
     a machine's one import base slot (§3.2.2). (c) **One cluster, fragments only,

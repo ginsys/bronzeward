@@ -1737,6 +1737,19 @@ root is hidden to the caller (persistence and API §3.2.1). The documents of the
 roots are read as source text, with their reference tags, and matched by kind
 and name as §6.2 matches them.
 
+**Only a machine whose inputs have not moved is included.** What a
+publication of an empty draft would read for the machine is what its `Applied`
+release records (§6.2, "Composing with stand-ins"): the machine's `Desired`
+release is its `Applied` one, its name is the one that release records for its
+hostname, and its assignment and every fragment and profile it selects or pins
+stand, at the cluster's view of their heads, at the revision that release
+records. A machine for which one of these differs is left out, because the
+projection below is of the `Applied` release's record and a publication would
+compose something else. With these equal, and a draft that holds no other
+entry (persistence and API §3.2.4), a publication of the accepted entries
+composes the proposed result of this section, and the check's answer after
+publication is the one that stands.
+
 **Leaves and classes.** A **leaf** is a scalar at a path (§2.2), or a whole list,
 which counts as one leaf. Two machines hold one leaf when the same document
 (kind and name) holds the same path with an equal value, a list equal in order.
@@ -1787,9 +1800,12 @@ comparison is made between two compositions: the `Applied` release composed
 from what it records, and the **proposed result**, which is the same record with
 two changes: the machine's import base is the root less the moved leaves, and
 the new fragments stand in the layers the machine's assignment selects them in,
-with the machine's own fragments and profiles as that release recorded them. So
-the proposal is judged on its own effect, and never on what another publication
-changed since the machine was applied. Everything §6.2 says applies: the
+with the machine's own fragments and profiles as that release recorded them,
+which are, for an included machine, the ones a publication would read. So the
+proposal is judged on its own effect. A machine whose assignment already selects
+so many names that the new fragments would take it past the 256 an assignment
+may hold (persistence and API §3.1) is left out the same way. Everything §6.2
+says applies: the
 stand-ins, "Which compositions are decided", the normalisation, the result and
 its reasons. **One definition, two callers**: the check (§6.2) compares a
 published release with the applied one, and this projection compares a proposed
@@ -1811,8 +1827,12 @@ proposal that is offered is `same` on every machine it covers, as projected.
 machine receives or runs, of drift, or of a root that no longer matches the node
 (the proposal reads the applied import base, not the node). A machine with a
 reference in any fragment, or whose fragments write at a key, is `cannot-decide`
-and left out. A secret shared by several machines is never proposed, because
-reference names are random and no two machines share one (research note §5.2).
+and left out. **A secret held by a reference never moves**, shared or not,
+because every reference stays where it stands (the CA key's reference has a
+fixed name, §5.1; the others have random names and no two machines share one,
+research note §5.2); so a comparison of the machines' texts cannot propose a
+shared reference. A secret nobody marked, in a field the machinery does not
+mark, is text, and it moves like any other common leaf (§8.4).
 E3 can leave out a machine whose move is in fact equivalent (§6.2). Rule R2 was
 shown on six synthetic machines that classify alike, at one Talos version; the
 build owes a generated test over machines that do not (persistence and API
