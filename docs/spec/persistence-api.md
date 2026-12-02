@@ -912,7 +912,7 @@ The route, the `hidden` members and the `copy-hidden` rule are API revision 26
 
 **Specified, not built.** A person who moves shared settings out of a machine's
 import base into fragments needs a thinner base beside them. The owner ordered
-the equivalence check (§3.2.3) first and an assisted proposal after it, with no
+the equivalence check (§3.2.3) first and an assisted proposal after it (§3.2.4), with no
 automatic split ([ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/issues/861)),
 and started this specification on 1 December 2026
 ([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)). The
@@ -1138,6 +1138,128 @@ the verdict out of URLs, browser storage and logs.
 - E3 can refuse a refactoring that is in fact equivalent (compilation §6.2).
 - Nothing here is built. The evidence is a probe of the method, with its limits
   in compilation §6.2.
+
+### 3.2.4 Proposing shared fragments (specified, not built)
+
+**Specified, not built** (ginsys/bronzeward#919; choice §17.79). A person who
+imported a cluster asks which settings its machines repeat, sees fragments that
+would carry them with the check's verdict for each machine, and accepts some of
+them into a draft. Which settings, what never moves and the projected verdict are
+[compilation §6.3](compilation.md#63-proposing-shared-settings-specified-not-built)'s
+**(choice §16.44)**. **Everything here is decided by the campaign lead on
+2026-12-02; the owner may reverse it.** The owner's order (check, then an
+assisted proposal, no automatic split,
+[ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/issues/861)) is
+kept: **nothing changes a base unless a person accepts**, and what is accepted
+is a draft entry, which changes nothing on a machine until it is published,
+planned and approved. **No key is opened**: every reference stays in the base it
+stands in (§3.2.2).
+
+**Reading proposals.** `GET /clusters/{id}/proposals`, no query, no ETag. It is a
+request, not an operation, like the preview (§3.1.2): it stores nothing, records
+no act and writes none of its answer to a log; every answer, a refusal included,
+is `Cache-Control: no-store`. It has a deadline of 60 s from the start of its
+handler, which is not measured; a machine not decided by then is left out with
+the reason `not-composed`. An unknown cluster is `404 not-found`; while a
+machine's scope is pre-restore unaccounted the machine is left out with the
+reason `recovery-mode-active`.
+
+**Who may read.** `author`, human only: a service is refused, as it may not read
+a base's document (§9.2). For each machine the caller must pass every check of
+`GET /import-base-revisions/{id}/document` (§9.2, choice §17.41) for the root of
+its `Applied` release, a hidden one included (§3.2.1). A machine that fails them
+is **left out with the reason `not-readable`**, named and never explained further:
+the reason shows nothing that the revision's summary does not show to any
+`author` (§9.2). The proposal is built from the roots the caller passes, so a
+person reads a fragment only from texts they may already read. Where grants have
+a scope (§10.6), whatever narrows the document read narrows the proposal with
+no further rule.
+
+**A machine is also left out** with the reason `release-waits` when its
+`Desired` release is not its `Applied` one, so that what is projected is what a
+draft made now would hold, and with a verdict and reason where compilation §6.3
+leaves it out.
+
+**The answer**, `200`:
+
+| Member | Content |
+| --- | --- |
+| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of the answer's proposals as shown, which the acceptance names |
+| `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
+| `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `no-applied`, `recovery-mode-active`, `not-composed` |
+| `notOffered` | each group with no proposal and why: `one-machine`, `nothing-common` or `too-large` |
+
+**`projected` is a label and a limit.** Every verdict in the answer is
+**projected**: it is the check's comparison, run on the proposed result against
+the machine's `Applied` release, never on a release (compilation §6.3). It says
+what §3.2.3 says of `same`, that it is about texts and never what the machine
+receives or runs. A client says both beside every verdict. After publication the
+person asks the check itself (§3.2.3); its answer is the verdict of record.
+
+**What the person reads, and who else will.** The `document` is shown whole
+before anything is accepted. Once accepted it is a fragment, which every role
+reads (§9.1, the accepted limit of
+[ginsys/bronzeward#974](https://github.com/ginsys/bronzeward/issues/974)).
+**No role gains a read of any import base's text:** whoever accepts passes the
+document read of every root the proposal used and holds `warden`, which includes
+`author`, who can write the same fragment by hand with `PUT /drafts/{id}/fragments/{name}`
+(§9.2). What changes is who reads the moved text afterwards. **A secret in a
+field the machinery does not mark and nothing references can be in it**
+(compilation §8.4): the proposal moves it like any other common leaf, and a
+client says this beside the text. A field the machinery marks secret never moves.
+
+**Accepting.** `POST /drafts/{id}/proposal-acceptances`: `warden`, human only,
+with `If-Match`, `Idempotency-Key` and `Bronzeward-Expected-Epoch` as the draft's
+other entry routes take them. Body: `fingerprint` and `accept`, 1 to 3 items of
+`proposal` (the answer's default `name`) and `name` (the fragment's name, which
+the person may change). It holds no configuration, no path and no value: the
+server derives every entry, so nothing can be added and a refusal cannot confirm
+a guess. In one transaction it:
+
+1. reads the caller's roles and document reads, then the draft (open, the
+   cluster's, its revision equal to `If-Match`, no `queued` or `running` publish
+   operation);
+2. makes the same proposals again from the roots it now reads, **under the
+   caller's own reads**, and refuses `409 stale-input`, naming the cluster and no
+   text, when the fingerprint is not the one of that answer or a named proposal
+   is not in it: an adoption, a hide, a role change or a release moved what was
+   shown;
+3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds any
+   entry for a covered machine's import base or assignment or for a chosen
+   fragment name, and `409 conflict` with `rule: name-taken` when the cluster's
+   view of a chosen name has a head. A person starts from a clean draft, or
+   discards one: the simplest rule that never drops earlier work, since a later
+   write to a machine's one import base slot replaces an earlier one (§3.2.2);
+4. writes, all or nothing: each accepted fragment as a cluster-scope entry in its
+   layer with no base (its name is new), as an ordinary fragment write whose text
+   holds nothing for extraction to move; for each covered machine one thinned
+   import base entry (§3.2.2), made from the union of the leaves of every
+   accepted proposal that covers it; and for each covered machine one assignment
+   entry, the selections of its current assignment plus the new fragments in
+   their layers.
+
+A name that is not valid for a fragment or two equal names are `422
+validation-failed` with `rule: name`. The answer is `200` with `draft` and
+`entries` as `GET /drafts/{id}` shows them. The act (§10.5) records the
+accepted fragment names and the machines and holds no path and no text. A draft
+that is not open, a stale `If-Match` and a cluster other than the draft's are
+refused as for the draft's other entry routes. Nothing is stored beyond those
+entries: no proposal, no verdict.
+
+**After accepting.** A draft with these entries is published, planned and approved
+as any other: `pendingConvergence`, the refusal of an `adopt` plan on a thinned
+base, and that no standing rule approves the first apply are §3.2.2's. The
+person then asks the check (§3.2.3) for each covered machine. It is not a gate:
+nothing reads either verdict, and the person can approve without asking.
+
+**What this does not do.** It opens no key and reads no node. It proposes no
+profile, nothing for another cluster and no library entry. It never changes a
+machine's base on its own. It does not say that a proposal is a good split, only
+that its texts compose the same as the applied release's, as far as §6.2's
+argument goes: a machine with a key in any fragment is never decided and is left
+out, and a secret shared by machines is never proposed. Nothing here is built;
+the builds are the check's (ginsys/bronzeward#1373), thinning's
+(ginsys/bronzeward#1374) and the proposal's own.
 
 ### 3.3 Talos access
 
@@ -7022,6 +7144,57 @@ Owed by the build of the equivalence check (§3.2.3), which is not built:
   no write, with a control that stores the verdict; the answer is `no-store`, and
   pre-restore unaccounted is refused.
 
+Owed by the build of the proposal (§3.2.4, compilation §6.3), which is not
+built:
+
+- **No key is opened**: every answer and every acceptance with the provider
+  unreachable and no provider request, with a control that resolves one value and
+  must then fail.
+- **What never moves**, on generated machines: a reference site, an alias or a
+  merge key of one, and a node that holds one; a field the machinery marks secret
+  with no reference on it, with a control that fixes only reference sites and
+  must then move it; a node inside a list and a list that holds a fixed node; an
+  identified embedded document; a document's identity keys, a document kept as a
+  shell. The rule for mappings (R2), with a control that classes leaf by leaf and
+  must then reproduce the compiler's refusal of the certificate authority
+  mapping, and over machines that classify differently, which the research note
+  did not measure.
+- **Classes**: common to all, common to a role and own; one machine alone moves
+  nothing; a machine with no role is in no role group; a list equal in a
+  different order is not one leaf; the fragments of one proposal share no leaf.
+- **The verdict**: every machine a proposal covers is `same` as projected, and a
+  machine that is `not-same` (a later fragment that overrides a moved leaf) or
+  `cannot-decide` (a reference in a fragment, a renderer that differs) is left out
+  with its reason, with a control that offers without projecting and must then
+  cover it; leaving a machine out changes no other machine's verdict; a group left
+  with one covered machine is not offered. **The projection and the check agree:**
+  for each offered proposal accepted into a draft and published, the check
+  answers `same` for every covered machine, and a mutant of the projection that
+  answers `same` for a machine the check calls `not-same` is killed. A head that
+  moved after the machine was applied does not change its projected verdict, and
+  a machine whose `Desired` is not its `Applied` is `release-waits`.
+- **Who learns it**: an `author` person is answered, a `viewer`, a service and a
+  caller with no `author` are refused; a machine whose root fails each check of
+  the document read, a hidden one and another person's file import included, is
+  left out as `not-readable` and no member of the answer holds any text of its
+  root, tested with a sentinel; the answer is `no-store` and nothing is stored
+  (a full data dump before and after shows no write, with a control that stores
+  the verdict).
+- **Accepting**: only a `warden` person; a stale fingerprint after an adoption, a
+  hide, a role change and a release, each `409 stale-input`; a draft that holds an
+  entry for a covered machine or a chosen name is `draft-not-clean`, and a name
+  with a head is `name-taken`; an invalid or repeated name is `422`; **all or
+  nothing**: a failure at any one entry leaves none, with a control that writes
+  entry by entry and must then leave one; the thinned base differs from the root
+  by the moved leaves only, and two accepted proposals covering one machine write
+  one entry holding both; the assignment keeps its earlier selections; a second
+  acceptance into the same draft is refused; no path and no text in any table,
+  act or log line, tested with a sentinel and a control that logs one; after
+  publication `pendingConvergence` and the refused `adopt` plan are §3.2.2's.
+- **The stated limit**: an unmarked value common to all machines moves into the
+  document and is shown whole, so a change that hides it from the answer is
+  noticed.
+
 Evidence gaps this contract carries rather than closes:
 
 - **Authentication and authorization**: untested by any investigation (FR §9
@@ -8215,6 +8388,41 @@ design and evidence do not settle the question. Each is marked in place as
     is the same loss; keep accepting a write with no `baseRevision`, which leaves
     the loss to every script and earlier client. The server cannot check that
     anyone read what the client names.
+79. **An assisted proposal shows the check's verdict before a person accepts,
+    reads stored texts only where the caller may, and is accepted in one
+    request** (§3.2.4; compilation §6.3 and choice §16.44;
+    [ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919);
+    specified, not built). **Each point below was decided by the campaign lead on
+    2026-12-02; the owner may reverse it.** The owner's order (ginsys/bronzeward#861:
+    the check, then an assisted proposal, no automatic split) is kept, and the
+    check's route and text (§3.2.3, choice §17.75) are unchanged. (a) **The
+    verdict is projected, before accepting.** The check compares a published
+    release, and a proposal is not one; the lead read the owner's decision as
+    asking for the check's answer before a person accepts, and made it the same
+    comparison run on the proposed result, labelled projected, stored nowhere,
+    gating nothing. The verdict of record is the check's, after publication.
+    Not chosen: a verdict only after publication, which a person learns after a
+    release that cannot be withdrawn and which leaves the owner's minimum, that an
+    accepted proposal passes the check on every covered machine, untrue when it
+    is accepted; a check that reads a draft, which reverses choice §17.75.
+    (b) **Accepting is one request** that derives every entry on the server and
+    refuses a draft that already holds one for the same names or machines. Not
+    chosen: a client that replays the ordinary writes, which sends it every
+    removal path and lets a second acceptance replace the first one's removals in
+    a machine's one import base slot (§3.2.2). (c) **One cluster, fragments only,
+    no new size limit.** A library fragment reaches another cluster only through
+    its own adoption (§3.1.1); a profile adds a name and a pin to what an
+    assignment already selects by layer; a fragment is as large as an ordinary
+    entry (1 MiB, client contracts §8.1). Not chosen: a proposal across clusters
+    or of profiles. (d) **Moved text becomes readable by every role, and that is
+    stated, not hidden.** A fragment is read by every role by the owner's
+    decision of ginsys/bronzeward#974 (§9.1); a person who may accept could already
+    read the same roots and write the same fragment by hand, so no role gains a
+    read of a base's text. A field the machinery marks secret never moves; a
+    secret in a field it does not mark can (compilation §8.4), and the accepter
+    sees the whole text first. The lead reports this point to the owner. Not
+    chosen: moving nothing that is not proven public, which proposes nothing;
+    showing the text only after accepting, which cannot be reviewed.
 
 ## 18. Traceability
 
@@ -8226,6 +8434,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §3.1.2 draft preview | §6.6, §11.1, §13.7 | none: choice §17.77; compilation §8.5 and its choice §16.43 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
 | §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | none for the behaviour, which is not built; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
+| §3.2.4 proposing shared fragments | §9.1, §13.7 | none for the behaviour, which is not built; the classes and the sizes: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; the fragment read by every role: choice §17.79 (d) and ginsys/bronzeward#974; choice §17.79 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |
 | §4.2 stale input | §7.4 step 4 | [DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication) rows 010, 011; none for the name check: choice §17.45 |

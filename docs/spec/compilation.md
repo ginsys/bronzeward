@@ -1717,6 +1717,107 @@ written `false` and the same field omitted differ (research note §5.4). The
 note's evidence is of six synthetic machines at one Talos version (research note
 §5.5).
 
+### 6.3 Proposing shared settings (specified, not built)
+
+**Specified, not built** (ginsys/bronzeward#919; choice §16.44). Who may ask, the
+route and how a proposal is accepted into a draft are
+[persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments-specified-not-built);
+this section defines which settings a proposal moves, what it never moves, and
+the verdict it shows before a person accepts. **It opens no key**: every
+reference stays in the base it stands in, and no secret value is read. The
+owner ordered it after the check and with no automatic split
+([ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/issues/861)).
+Everything here is the campaign lead's decision of 2 December 2026, which the
+owner may reverse.
+
+**Input.** For each machine of one cluster that has an `Applied` release, its
+**root**: the import base revision of that release (persistence and API §3.2.2).
+A machine whose root the caller may not read is left out, and so is one whose
+root is hidden to the caller (persistence and API §3.2.1). The documents of the
+roots are read as source text, with their reference tags, and matched by kind
+and name as §6.2 matches them.
+
+**Leaves and classes.** A **leaf** is a scalar at a path (§2.2), or a whole list,
+which counts as one leaf. Two machines hold one leaf when the same document
+(kind and name) holds the same path with an equal value, a list equal in order.
+Per leaf, over the machines included: **common to all** where every one holds it
+and there are at least two; **common to a role** where every included machine of
+that role holds it, there are at least two of them, and it is not common to all
+(the role is the one the import base records, persistence and API choice
+§17.49; a machine with no role has none); otherwise the machine's **own**.
+
+**What never moves.** Each of these is **fixed**: it stays in the base, whatever
+its class.
+
+- a node that is a site of a reference, holds one, or lies inside one, aliases
+  and merge keys read as the nodes they stand for (the thinning route refuses
+  the same nodes, persistence and API §3.2.2);
+- a field the pinned machinery marks secret, and everything below it, whether a
+  reference covers it or not (the schema means of §8.3). This closes the case
+  that a proposal copies a secret nobody marked into a fragment, for every field
+  the machinery knows. A secret in a field it does not mark is §8.4's, and is
+  stated in the proposal's answer (persistence and API §3.2.4);
+- anything inside a list, and any list that holds a fixed node, because
+  composition appends to lists (persistence and API §3.2.2);
+- anything inside an identified embedded document (§5.4), and that document;
+- a document's `apiVersion`, `kind` and `name`, and the document: the base keeps
+  every document, and one whose other keys all moved stays as a shell holding
+  only its identity;
+- **every direct leaf of a mapping that holds leaves of more than one class,
+  fixed counting as a class** (the research note's rule R2, §5.3). A mapping
+  below it is classed on its own. This is what kept `machine.ca.crt` beside its
+  key: a fragment that takes some leaves of a mapping and leaves the others,
+  where one of them is a key, was refused on every machine of the measurement.
+
+**What is proposed.** One fragment of the leaves common to all, at the layer
+`cluster`, and one fragment per role of the leaves common to that role, at the
+layer `role`. A fragment holds the moved leaves at their paths, each document
+with its identity, in the order of the documents of the machine that sorts first
+by name. A leaf is in at most one fragment, so no two fragments of a proposal
+share a leaf and their order changes nothing (the research note's N6). A
+fragment holds no reference and no field the machinery marks secret. A fragment
+with no leaf, or with fewer than two machines, is not proposed, and neither is
+one whose text would not fit an ordinary fragment entry (a request body is at
+most 1 MiB, client contracts §8.1). Each proposal carries a default name
+(`shared-settings` for all, `<role>-settings` for a role), which the person may
+change.
+
+**The projected verdict.** For each machine a fragment would cover, §6.2's
+comparison is made between two compositions: the `Applied` release composed
+from what it records, and the **proposed result**, which is the same record with
+two changes: the machine's import base is the root less the moved leaves, and
+the new fragments stand in the layers the machine's assignment selects them in,
+with the machine's own fragments and profiles as that release recorded them. So
+the proposal is judged on its own effect, and never on what another publication
+changed since the machine was applied. Everything §6.2 says applies: the
+stand-ins, "Which compositions are decided", the normalisation, the result and
+its reasons. **One definition, two callers**: the check (§6.2) compares a
+published release with the applied one, and this projection compares a proposed
+result with the applied release; §6.2 is unchanged. The proposed result is not a
+release, so its verdict is labelled **projected** wherever it is shown, stores
+nothing, records no act and gates nothing. After publication the check's own
+answer, which compares the published release, is the verdict of record.
+
+**The cover.** A machine whose projected verdict is `same` is covered. A machine
+that is `not-same` or `cannot-decide` is **left out of that proposal** with its
+verdict and reason, keeps its own settings, and does not change another
+machine's verdict, because a verdict depends only on the machine's own base, the
+fragment and its own selections. The fragment is not re-made without it. A
+proposal left with fewer than two covered machines is not offered. So every
+proposal that is offered is `same` on every machine it covers, as projected.
+
+**What this does not establish.** The projection is as sound as §6.2, whose
+`same` is argued and not proven. It compares texts: it says nothing of what a
+machine receives or runs, of drift, or of a root that no longer matches the node
+(the proposal reads the applied import base, not the node). A machine with a
+reference in any fragment, or whose fragments write at a key, is `cannot-decide`
+and left out. A secret shared by several machines is never proposed, because
+reference names are random and no two machines share one (research note §5.2).
+E3 can leave out a machine whose move is in fact equivalent (§6.2). Rule R2 was
+shown on six synthetic machines that classify alike, at one Talos version; the
+build owes a generated test over machines that do not (persistence and API
+§16).
+
 ## 7. Validation stages
 
 Design: [§6.9](../design/Talos_Configuration_and_Machine_Management_Design.md#69-secret-references-and-validation-stages).
@@ -3197,6 +3298,29 @@ in place as
     with a `mapping` reference, or whose import base holds a reference of another
     kind or form than a plain `string` or `talos-ca-key` or identifies an
     embedded document, and a design not yet shown to work (§8.5).
+44. **A proposal of shared settings is chosen by classes over the applied import
+    bases, and its verdict is the check's own comparison run on the proposed
+    result** (§6.3; persistence and API §3.2.4 and choice §17.79;
+    [ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919);
+    specified, not built). **Decided by the campaign lead on 2026-12-02; the
+    owner may reverse it.** The owner's order of 19 November 2026
+    ([ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/issues/861))
+    stands: the check first, then an assisted proposal, and no automatic split.
+    The lead read that order as asking for the check's verdict before a person
+    accepts, and §6.2 and the check's route are unchanged by it. Not chosen: a
+    verdict only after publication, which a person learns after a release that
+    cannot be withdrawn and which leaves "every accepted proposal passes the
+    check" untrue when it is accepted; a check that reads a draft, which changes
+    the choice of §16.42 and persistence and API §17.75 that a published
+    release is compared; classing leaf by leaf with no rule for mappings, which
+    the compiler refused on every machine of the measurement (research note
+    §5.3); moving the leaves of a field the machinery marks secret, which
+    copies a secret nobody marked into text every role reads; proposing
+    profiles, which add a name and a pin to what an assignment already
+    selects by layer; making the fragment again without a machine that was left
+    out, which costs a second pass and changes no verdict. Cost: a mapping that
+    holds any fixed or mixed leaf moves nothing, so a proposal is smaller than
+    the leaf-by-leaf split the research note counted (118 leaves against 320).
 
 ## 17. Traceability
 
@@ -3225,6 +3349,7 @@ in place as
 | §2.3 step 2a, §6 step 5a, §6.1 hostname | none | Talos machinery v1.14.5 `config/types/network/hostname.go`, `config/generate/network.go`, `config/container/container.go`, the Talos 1.14 "Hostname" page; a scratch probe on the generated base, not kept (§6.1); none for `container` and `cloud`: choices §16.36 to §16.38 |
 | §6 step 7 literal copies | §6.9 | [SP §6.3](../design/research/20260925-sensitivity-provenance.md#63-criterion-3-remaining-leakage-risks-and-dependency-records), [SP §10](../design/research/20260925-sensitivity-provenance.md#10-hand-off) |
 | §6.2 equivalence (specified, not built) | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
+| §6.3 proposing shared settings (specified, not built) | §9.1 | none for the behaviour, which is not built; the classes and rule R2: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; choice §16.44 |
 | §7 validation stages | §6.9 | [SR §6.3](../design/research/20260924-structural-reference-composition.md#63-criterion-3-parity-validation-collisions-and-rejections) |
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
 | §8.2 provenance record | §6.9 | SP §6.3; [SP §4.4](../design/research/20260925-sensitivity-provenance.md#44-controls) |
