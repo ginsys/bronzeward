@@ -200,8 +200,10 @@ export async function approvalRoute(at: string, planId: string): Promise<string>
 // is read after them and not after a pause. The page asks for the approval three times (web/src/plan.tsx:199,
 // web/src/approval.tsx:160 and :204) and for /identity three times (web/src/shell.tsx:454, web/src/plan.tsx:200,
 // web/src/approval.tsx:161). While the approval's answers are held the plan's poll, which restarts only after the
-// reads at plan.tsx:199-201 settle, cannot add a read, so a count of three is exact. A fourth reader of either route
-// would not fail this wait: it would only weaken it, so a change to those reads changes the numbers here. /identity is
+// reads at plan.tsx:199-201 settle, cannot add a read, so a count of three is exact for those readers. The plan's badge and
+// next step (web/src/plan-page.tsx, usePlanFacts) add a fourth reader of each route through the titles' store. It decides the
+// badge and never the Approve form, so it does not change this wait (at least three); a case that reads the badge waits for it
+// itself. A further reader would only weaken the wait, so a change to those reads changes the numbers here. /identity is
 // never held: the shell mounts no page until it answers (web/src/shell.tsx:121).
 export async function approvalReadsAnswered(route: string, upstream: string) {
   await browser.waitUntil(async () => (await holding()).filter((p) => p === route).length >= 3, { timeout: 20_000, timeoutMsg: `fewer than three answers to ${route} were held` });

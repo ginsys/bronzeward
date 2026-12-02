@@ -133,7 +133,7 @@ describe("the plan page's next step", () => {
     ["revoked", "Revoked: its approval, the approving identity or the rule that approved it ended. Nothing runs from it."],
     ["cancelled", "Cancelled. Nothing runs from it."],
     ["expired", `Expired at ${when("2026-12-01T11:00:00Z")}. Nothing runs from it.`],
-  ])("a %s plan will not run and offers a new plan", (state, text) => {
+  ])("the %s plan will not run and offers a new plan", (state, text) => {
     const b = bar(facts(plan(state)));
     expect(b.text).toBe(text);
     expect(b.action).toMatchObject({ label: "Create a new plan" });
