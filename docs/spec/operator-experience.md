@@ -2066,8 +2066,9 @@ The page is titled "Settings your machines share". It says, in this order:
    [client contracts §11.4](client-contracts.md#114-web-review-and-document-input) item 1; and the
    machines it covers, each with "Projected: the same configuration as the release applied to it."
 3. Beside every verdict, always: "Projected means Bronzeward compared the texts as the proposal would
-   leave them with those of the applied release. It does not show what a machine receives or runs. After
-   publishing, ask the check on each machine."
+   leave them with those of the applied release. It does not show what a machine receives or runs, and a
+   change made since, such as a rename or another draft's change, is not in it. After publishing, ask the
+   check on each machine; its answer is the one that stands."
 4. Beside the settings, always: "Accepting makes these settings a fragment, which everyone who can read
    fragments can read. A secret that nobody marked and that Talos does not mark is shared with them.
    Read the settings first."
@@ -2082,8 +2083,7 @@ The page is titled "Settings your machines share". It says, in this order:
 | `not-composed` | "Bronzeward could not compose this machine's configuration, or not in time." |
 | `not-readable` | "You may not read this machine's imported configuration." |
 | `release-waits` | "A release is waiting to be applied to this machine. Apply it first." |
-| `inputs-moved` | "Something this machine's configuration is built from changed since it was applied: its name, its assignment or a fragment. Apply that first." |
-| `assignment-full` | "This machine already selects the most fragments and profiles an assignment may hold." |
+| `assignment-full` | "Adding these fragments would take this machine past the most fragments and profiles an assignment may hold." |
 | `no-applied` | "This machine has no applied configuration yet." |
 | `recovery-mode-active` | "This machine's recovery is not accounted for yet." |
 
@@ -2121,13 +2121,13 @@ check for each covered machine after publishing is the check's own client, which
 bronzewardctl proposal list --cluster <cluster>
 bronzewardctl proposal show <name> --cluster <cluster>
 bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> [--draft <draft>]
-bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> --draft <draft> --fingerprint <value> --idempotency-key <key>   # a repeat, below
+bronzewardctl proposal accept <name>[=<fragment name>]... --cluster <cluster> --draft <draft> --fingerprint <value> --idempotency-key <key> --expect-epoch <epoch> --expect-principal <principal> --if-match <etag>   # a repeat, below
 ```
 
-`list` prints no `document` and no difference path, `-o json` and `yaml` included: the answer is printed
-without those two members, and a left out machine shows its reason and, for `not-same`, "see `proposal
-show`". A pipe therefore holds no text of any base (a difference's path can hold an unmarked value,
-compilation §6.2). `show` prints a proposal's text, its settings and its covered and left out machines through the
+`list` prints no `document` and no `differences` member at all, which is no kind, name or path, `-o json`
+and `yaml` included: the answer is printed without those two members, and a left out machine shows its
+reason and, for `not-same`, "see `proposal show`". A pipe therefore holds no text of any base (a
+difference's document name and mapping keys can hold an unmarked value, compilation §6.2). `show` prints a proposal's text, its settings and its covered and left out machines through the
 in-process pager of `import review`
 ([client contracts §11.3](client-contracts.md#113-cli-review)), only when standard output is a terminal,
 with no `-o` form. `accept` reads the proposals again, shows each ticked one as `show` does, prints the
@@ -2152,11 +2152,14 @@ Accepted into draft "Share settings of lab-a". Publish it with: bronzewardctl pu
 The summary and the question go to standard error. The write carries an idempotency key and the expected
 epoch ([client contracts §8](client-contracts.md#8-request-handling)). When its outcome is unknown, the
 block names `draft show <draft>` as the read and prints the repeat as a command: the second form above,
-with the cluster, the draft, the names, the fingerprint and the idempotency key exactly as sent. That
-form reads no proposal, shows no text and asks nothing, because the person confirmed once; it sends the
-same request with the same key (client contracts §8.4), and `--fingerprint` is accepted only with
-`--draft` and `--idempotency-key`. The CLI keeps nothing between runs: what the repeat needs is in the
-block.
+with the cluster, the draft, the names, the fingerprint, the idempotency key, the epoch, the principal
+and the draft's `If-Match` exactly as sent. That form reads no proposal, shows no text and asks nothing,
+because the person confirmed once; it sends the same request with the same key, and the client refuses,
+as for any repeat, when one of the printed values is missing or the principal or epoch differs, after only
+the confirming read of
+[client contracts §8.4](client-contracts.md#84-idempotency-and-ambiguous-responses) items 3 and 4. It
+never reads a fresh ETag. `--fingerprint` is accepted only with `--draft` and the other printed values.
+The CLI keeps nothing between runs: what the repeat needs is in the block.
 
 #### When the answer changed, and refusals
 

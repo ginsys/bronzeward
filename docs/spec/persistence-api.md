@@ -1175,14 +1175,14 @@ person reads a fragment only from texts they may already read. Where grants have
 a scope (§10.6), whatever narrows the document read narrows the proposal with
 no further rule.
 
-**A machine is also left out** where compilation §6.3 says its inputs have
-moved, so that what is projected is what a publication of an empty draft would
-read: with the reason `release-waits` when its `Desired` release is not its
-`Applied` one, and with the reason `inputs-moved` when its name, its assignment
-or a fragment or profile it selects or pins is not as the `Applied` release
-records it. It is left out with the reason `assignment-full` when the new
-fragments would take its assignment past the 256 names one may select (§3.1), and
-with a verdict and reason where compilation §6.3 leaves it out.
+**A machine is also left out** with the reason `release-waits` when its
+`Desired` release is not its `Applied` one, with the reason `assignment-full`
+when the new fragments would take its assignment past the 256 names one may
+select (§3.1), and with a verdict and reason where compilation §6.3 leaves it
+out. The projection is of the `Applied` release's record, so a later change of
+what a publication reads (a rename, a fragment head another draft advanced, a
+first key supplied again) is not in it: the check after publication, which is
+the verdict of record, can answer differently (compilation §6.3).
 
 **The answer**, `200`:
 
@@ -1190,7 +1190,7 @@ with a verdict and reason where compilation §6.3 leaves it out.
 | --- | --- |
 | `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of what the answer rests on: its proposals as shown, and for every machine it read, included or left out, the identifier of the root and of the `Applied` release and the reason it was left out, if any. The acceptance names it |
 | `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
-| `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `inputs-moved`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
+| `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
 | `notOffered` | each group with no proposal, with `why`: `one-machine`, `nothing-common`, `too-large`, or `none-covered` (fewer than two machines were `same`), and, as a proposal's has, its `leftOut`: every machine of the group that was left out, with `verdict` and `reason`. So a machine left out of a proposal that is not offered is still told why |
 
 **`projected` is a label and a limit.** Every verdict in the answer is
@@ -1235,12 +1235,10 @@ a guess. In one transaction it:
 3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds **any
    entry at all**, and `409 conflict` with `rule: name-taken` when the cluster's
    view of a chosen name has a head. A person starts from an empty draft, or
-   discards one. The rule is that wide because the projection judges what a
-   publication of an empty draft would compose (compilation §6.3): an entry the
-   draft already holds for a fragment or profile a covered machine selects, for
-   its assignment or for a library name would change what is published and the
-   check's answer, and a later write to a machine's one import base slot
-   replaces an earlier one (§3.2.2);
+   discards one. The rule is that wide because an entry the draft already holds
+   for a fragment or profile a covered machine selects, for its assignment or
+   for a library name changes what is published beyond the proposal, and a later
+   write to a machine's one import base slot replaces an earlier one (§3.2.2);
 4. writes, all or nothing: each accepted fragment as a cluster-scope entry in its
    layer with no base (its name is new), as an ordinary fragment write whose text
    holds nothing for extraction to move; for each covered machine one thinned
@@ -7172,17 +7170,18 @@ built:
   with a control that offers without projecting and must then cover it; leaving a
   machine out changes no other machine's verdict; a group left with one covered
   machine is not offered, and its machines are told why (`notOffered`, with
-  `leftOut`). **The projection and the check agree:** for each offered proposal
-  accepted into an empty draft and published, the check answers `same` for every
-  covered machine, and a mutant of the projection that answers `same` for a
-  machine the check calls `not-same` is killed. **A machine whose inputs moved is
-  not judged**: a `Desired` that is not its `Applied` is `release-waits`; a
-  machine renamed since its `Applied` release, and one whose assignment or a
-  selected or pinned fragment or profile is at another revision, is `inputs-moved`
-  and its projection is not made, with a control that projects it anyway and must
-  then disagree with the check after publication; a machine whose assignment
-  holds 256 names, and one that holds 255 with two new fragments, is
-  `assignment-full`, and one that holds 254 is covered.
+  `leftOut`). **The projection and the check agree when nothing else moved:** for
+  each offered proposal accepted into an empty draft and published with no other
+  change since the `Applied` release, the check answers `same` for every covered
+  machine, and a mutant of the projection that answers `same` for a machine the
+  check calls `not-same` is killed. **Where something else moved, the answers may
+  differ, and the test records that the check's is the one shown:** a machine
+  renamed, a fragment head advanced by another draft and a first key supplied
+  again, each between the accept and the publication, with a control that
+  returns the projection's answer after publication and must then fail. A
+  `Desired` that is not the machine's `Applied` is `release-waits`; a machine
+  whose assignment holds 256 names, and one that holds 255 with two new
+  fragments, is `assignment-full`, and one that holds 254 is covered.
 - **Who learns it**: an `author` person is answered, a `viewer`, a service and a
   caller with no `author` are refused; a machine whose root fails each check of
   the document read, a hidden one and another person's file import included, is
@@ -7212,14 +7211,22 @@ built:
   `pendingConvergence` and the refused `adopt` plan are §3.2.2's.
 - **The clients** (operator experience §5.11, client contracts §11.1), each with
   a control that does the forbidden thing and must then fail: `proposal list`
-  prints no `document` and no difference path in any form, `-o json` and `yaml`
-  included; `proposal show` refuses a standard output that is not a terminal and
-  has no `-o` form; the whole text is shown before the question, in the command
-  and on the page; nothing is ticked at first and the press is off until
-  something is; an answer other than `y` or `yes`, and the end of input, writes
-  nothing; a repeat after an unknown outcome sends the same key, fingerprint and
-  names and reads nothing; the web page drops the held text on leaving, on
-  `pagehide` and on sign-out; no identifier is shown to a person.
+  prints no `document` and no `differences` member (no kind, name or path) in any
+  form, `-o json` and `yaml` included, tested with a sentinel in a document name
+  and in a mapping key; `proposal show` refuses a standard output that is not a
+  terminal and has no `-o` form; the whole text is shown before the question, in
+  the command and on the page; nothing is ticked at first and the press is off
+  until something is; an answer other than `y` or `yes`, and the end of input,
+  writes nothing; a repeat after an unknown outcome sends the same key,
+  fingerprint, names, `If-Match`, epoch and principal as printed, reads no
+  proposal and shows no text (only the epoch-confirming read of client contracts
+  §8.4 item 3), and refuses where one of them is missing, with a control that
+  reads a fresh ETag and must then fail; **every machine reason and every
+  `notOffered.why`, including those of a group that is not offered, renders its
+  own sentence**, with a control that renders each as `no-applied` and one that
+  swaps two reasons, each of which must then fail; the web page drops the held
+  text on leaving, on `pagehide` and on sign-out; no identifier is shown to a
+  person.
 - **The stated limit**: an unmarked value common to all machines moves into the
   document and is shown whole, so a change that hides it from the answer is
   noticed.
@@ -8435,8 +8442,8 @@ design and evidence do not settle the question. Each is marked in place as
     accepted proposal passes the check on every covered machine, untrue when it
     is accepted; a check that reads a draft, which reverses choice §17.75.
     (b) **Accepting is one request** that derives every entry on the server and
-    refuses a draft that already holds any entry, because the projection is of
-    what a publication of an empty draft would compose. Not
+    refuses a draft that already holds any entry, because an entry it holds
+    changes what is published beyond the proposal. Not
     chosen: a client that replays the ordinary writes, which sends it every
     removal path and lets a second acceptance replace the first one's removals in
     a machine's one import base slot (§3.2.2). (c) **One cluster, fragments only,

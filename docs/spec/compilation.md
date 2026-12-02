@@ -1737,18 +1737,26 @@ root is hidden to the caller (persistence and API §3.2.1). The documents of the
 roots are read as source text, with their reference tags, and matched by kind
 and name as §6.2 matches them.
 
-**Only a machine whose inputs have not moved is included.** What a
-publication of an empty draft would read for the machine is what its `Applied`
-release records (§6.2, "Composing with stand-ins"): the machine's `Desired`
-release is its `Applied` one, its name is the one that release records for its
-hostname, and its assignment and every fragment and profile it selects or pins
-stand, at the cluster's view of their heads, at the revision that release
-records. A machine for which one of these differs is left out, because the
-projection below is of the `Applied` release's record and a publication would
-compose something else. With these equal, and a draft that holds no other
-entry (persistence and API §3.2.4), a publication of the accepted entries
-composes the proposed result of this section, and the check's answer after
-publication is the one that stands.
+**Only a machine with nothing waiting is included**: its `Desired` release is
+its `Applied` one. Otherwise it is left out, because what is projected below is
+the `Applied` release, and a release waiting to be applied is what the machine
+is about to become.
+
+**What the projection does not follow.** It judges the `Applied` release's
+record with the base thinned, and nothing else. A publication reads what is
+current when it runs: a machine renamed since (§6.1), a fragment head another
+draft advanced, a library revision adopted, a first key supplied again (§5.1).
+So after accepting, the check of §6.2 on the
+published release can answer differently from the projection, `not-same` or
+`cannot-decide` included. That costs a person one answer they read before
+approving, since nothing reaches a machine until a plan is approved, and the
+check's answer after publication is the one that stands. Not chosen: leaving a
+machine out whenever any of these differs from the `Applied` release's record,
+which needs a rule for each hostname source, for a library profile's pin that
+the cluster never adopted separately, and for a key's version, and which a
+second draft can still change before this one publishes (persistence and API
+§4.2 checks untouched heads against the publication's snapshot, not against the
+acceptance).
 
 **Leaves and classes.** A **leaf** is a scalar at a path (§2.2), or a whole list,
 which counts as one leaf. Two machines hold one leaf when the same document
@@ -1800,14 +1808,12 @@ comparison is made between two compositions: the `Applied` release composed
 from what it records, and the **proposed result**, which is the same record with
 two changes: the machine's import base is the root less the moved leaves, and
 the new fragments stand in the layers the machine's assignment selects them in,
-with the machine's own fragments and profiles as that release recorded them,
-which are, for an included machine, the ones a publication would read. So the
-proposal is judged on its own effect. A machine whose assignment already selects
-so many names that the new fragments would take it past the 256 an assignment
-may hold (persistence and API §3.1) is left out the same way. Everything §6.2
-says applies: the
-stand-ins, "Which compositions are decided", the normalisation, the result and
-its reasons. **One definition, two callers**: the check (§6.2) compares a
+with the machine's own fragments and profiles as that release recorded them. So
+the proposal is judged on its own effect on that record. A machine whose
+assignment already selects so many names that the new fragments would take it
+past the 256 an assignment may hold (persistence and API §3.1) is left out the
+same way. Everything §6.2 says applies: the stand-ins, "Which compositions are
+decided", the normalisation, the result and its reasons. **One definition, two callers**: the check (§6.2) compares a
 published release with the applied one, and this projection compares a proposed
 result with the applied release; §6.2 is unchanged. The proposed result is not a
 release, so its verdict is labelled **projected** wherever it is shown, stores
@@ -3340,7 +3346,10 @@ in place as
     selects by layer; making the fragment again without a machine that was left
     out, which costs a second pass and changes no verdict. Cost: a mapping that
     holds any fixed or mixed leaf moves nothing, so a proposal is smaller than
-    the leaf-by-leaf split the research note counted (118 leaves against 320).
+    the leaf-by-leaf split the research note counted (118 leaves against 320),
+    and the projection is of the `Applied` release's record, so a rename, a head
+    another draft advanced or a first key supplied again after it can make the
+    check answer differently once the proposal is published.
 
 ## 17. Traceability
 
