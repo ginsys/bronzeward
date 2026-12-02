@@ -79,7 +79,8 @@ export function usePublishedFacts(d: Draft | undefined, n: number): { release: R
   const positions = usePositions(ids, generation);
   const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])), generation);
   if (release.kind !== "found" || ids === undefined || positions === undefined) return { release, standings: undefined, unadopted: undefined, adoptionKnown: false };
-  const unadopted = new Set(ids.filter((_, i) => positions[i]?.position.machine.applied === null));
+  // A machine whose position was not read is not taken as adopted either: it keeps Adopt, which reads it again.
+  const unadopted = new Set(ids.filter((_, i) => positions[i] === undefined || positions[i]?.position.machine.applied === null));
   const standings = plans === undefined ? undefined : ids.map((id, i) => standingOf(id, positions[i], release.release.id, plans));
   return { release, standings, unadopted, adoptionKnown: positions.every((s) => s !== undefined) };
 }
@@ -141,3 +142,4 @@ export function WhatItDid({ release, standings }: { release: ReleaseRead; standi
 export const IMPORT_READERS = "Authors read an import taken from a node. An imported file is read only by the author who made it and continued its review. Once a warden hides a copy, only a warden or an admin reads it, and a file only if its author is one too.";
 
 export const UNADOPTED_REASON = "These machines are not adopted yet: nothing is recorded as applied on them.";
+export const UNREAD_ADOPTION_REASON = "Whether these machines are adopted was not read, so Adopt stays available; a press reads them again.";

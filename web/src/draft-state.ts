@@ -40,7 +40,7 @@ export const NO_RELEASE = "No release of this draft was found.";
 export type ReleaseRead = { kind: "reading" } | { kind: "unread" } | { kind: "none" } | { kind: "found"; release: S["ReleaseBody"] };
 
 // One machine of the release against that release (design §4, lines 1 to 6): the first that holds gives the reading.
-export type Reading = "unknown" | "running" | "waits" | "approved" | "replaced" | "drift" | "applied" | "nothing" | "not-applied" | "unread";
+export type Reading = "unknown" | "running" | "waits" | "approved" | "replaced" | "drift" | "applied" | "nothing" | "not-applied" | "unadopted" | "unread";
 export interface Standing { machine: string; reading: Reading; operation?: string; plan?: string }
 
 // `plans` maps a plan id to its body, or null where that read failed.
@@ -57,12 +57,15 @@ export function standingOf(machine: string, seen: Seen, release: string, plans: 
   if (m.desired !== null && m.desired !== release) return { machine, reading: "replaced" };
   if (m.openDrift !== null) return { machine, reading: "drift" };
   if (!m.pendingConvergence && m.applied !== null) return { machine, reading: m.applied.release === release ? "applied" : "nothing" };
+  // No Applied configuration at all: the server refuses an apply-config plan there ("adopt it first", internal/api/plans.go:296-298),
+  // so the machine is told apart from one that only has a release to apply, and its step is adoption.
+  if (m.applied === null) return { machine, reading: "unadopted" };
   return { machine, reading: "not-applied" };
 }
 
 export const READING_WORDS: Record<Reading, string> = {
   unknown: "outcome unknown", running: "applying", waits: "waits for approval", approved: "approved", replaced: "replaced by a later release",
-  drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", "not-applied": "not applied yet", unread: "not read",
+  drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", "not-applied": "not applied yet", unadopted: "not adopted yet", unread: "not read",
 };
 const ORDER = Object.keys(READING_WORDS) as Reading[];
 // "9 applied, 1 waits for approval", in the order a person acts.
@@ -81,7 +84,7 @@ export function draftSteps(state: DraftState, release: ReleaseRead, standings: r
   if (state !== "published") return [];
   if (release.kind !== "found" || standings === undefined || standings.some((s) => s.reading === "unread")) return steps("done", "done", "unread", "unread");
   const is = (...r: Reading[]) => standings.some((s) => r.includes(s.reading));
-  if (is("waits", "not-applied")) return steps("done", "done", "current", "later");
+  if (is("waits", "not-applied", "unadopted")) return steps("done", "done", "current", "later");
   if (is("running", "unknown", "approved", "drift")) return steps("done", "done", "done", "current");
   return steps("done", "done", "done", "done");
 }
@@ -115,6 +118,8 @@ export function draftBar(d: Pick<Draft, "state" | "entries">, release: ReleaseRe
   if (waiting.length > 0) return say(`${published} ${counted(waiting.length, "plan waits", "plans wait")} for approval by a warden.`, open(`/plans/${waiting[0]!.plan}`, waiting.length > 1 ? "Read the first plan" : "Read the plan"));
   const running = of("running", "approved");
   if (running.length > 0) return say(`${published} ${counted(running.length, "plan is", "plans are")} approved or running. Wait for Bronzeward.`);
+  const unadopted = of("unadopted").length;
+  if (unadopted > 0) return say(`${published} ${counted(unadopted, "machine is", "machines are")} not adopted yet: adopt ${unadopted === 1 ? "it" : "them"} below.`);
   if (of("not-applied").length > 0) return say(`${published} ${APPLY_STEP}`, open(applyPath(r.id), "Apply to machines", ["publisher"]));
   const replaced = of("replaced").length;
   const later = replaced === 0 ? "" : ` A later release replaced this one on ${counted(replaced, "machine", "machines")}.`;

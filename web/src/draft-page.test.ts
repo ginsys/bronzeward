@@ -11,6 +11,7 @@ import { type Reads, ReadsProvider } from "./list.tsx";
 import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { when } from "./states.tsx";
+import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
 import { ADOPT_WAITS_FOR_PUBLISH, PUBLISH_WAITS_FOR_ADOPT } from "./handover.ts";
 import { Writes } from "./write.ts";
 
@@ -254,6 +255,19 @@ describe("the release a publication made", () => {
     expect(box.querySelector("a")!.getAttribute("title")).toBeNull();
     expect(box.querySelector("a")!.getAttribute("href")).toBe(`/releases/${REL}`);
   });
+  test("is one link, at one place, whether its title is read or not: a keyboard user's focus on it survives the answer", async () => {
+    served[`/releases/${REL}`] = release;
+    served[`/drafts/${DRF}`] = draft("published");
+    hold.add(`/releases/${REL}`);
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(ReleaseName, { id: REL }))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    const link = box.querySelector("a")!;
+    expect(link.textContent).toBe("the release");
+    await act(async () => release_(`/releases/${REL}`));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(box.textContent).toBe(`release onboard office, published ${when(release.publishedAt)}`);
+    expect(box.querySelector("a")).toBe(link);
+  });
   test("is named by its title once read", async () => {
     served[`/releases/${REL}`] = release;
     served[`/drafts/${DRF}`] = draft("published");
@@ -353,6 +367,23 @@ describe("Adopt on a published draft", () => {
     expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("The state of 1 machine was not read");
     expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
     expect(button("Adopt these machines")!.disabled).toBe(false);
+  });
+  test("a machine whose position was not read keeps Adopt, and the reason says it was not read", async () => {
+    delete served["/machines/mch_a/position"];
+    await shown();
+    expect(button("Adopt these machines")).toBeDefined();
+    expect(button("Adopt these machines")!.disabled).toBe(false);
+    expect(text("unadopted-reason")).toBe(UNREAD_ADOPTION_REASON);
+  });
+  test("after a failed press and a Discard the panel stays for its lines, and Adopt is off: a discarded draft cannot be adopted", async () => {
+    await shown("open");
+    await act(async () => void button("Adopt these machines")!.click());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
+    againN = 1;
+    await shown("discarded");
+    expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
+    expect(button("Adopt these machines")!.disabled).toBe(true);
   });
   test("with every machine applied there is no Adopt and no reason", async () => {
     await shown();

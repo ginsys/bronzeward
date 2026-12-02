@@ -438,7 +438,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     copy, only a warden or an admin reads it, and a file only if its author is one too." The import's summary does not say
     whether it came from a node or a file, so the sentence is general and no entry claims more.
   - **Adopt** is the one filled button of an open draft that holds an import (Publish is then outlined); a published
-    draft keeps it only for a machine of its imports that records nothing applied, with the reason. Adopt and Publish write
+    draft keeps it only for a machine of its imports that records nothing applied, or whose position was not read, with the
+    reason; the next step for a machine with nothing applied is to adopt it, never to apply (the server refuses an
+    apply-config plan there), and a discarded draft offers no Adopt. Adopt and Publish write
     under one ETag of the draft, so one guard of the page lets one of them start, and each is off, with a sentence saying why,
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
     the ETag, also a repeat, has the page read the entries again before Publish may send.
