@@ -13,9 +13,19 @@ import { type Reads, ReadsProvider } from "./list.tsx";
 
 // The schema is a lazy chunk. Here it always arrives late, so the reading state can be seen, and no case passes on a fixed wait: each
 // waits for the state it asserts (`until`).
+// `schema.done` counts the schema reads that have answered, so a case can wait for a parse to complete and not for a time.
+const schema = vi.hoisted(() => ({ done: 0 }));
 vi.mock("./talos-schema.ts", async (importOriginal) => {
   const real = await importOriginal<typeof import("./talos-schema.ts")>();
-  return { ...real, schemaFor: async (contract: string | null | undefined) => (await new Promise((r) => setTimeout(r, 150)), real.schemaFor(contract)) };
+  return {
+    ...real,
+    schemaFor: async (contract: string | null | undefined) => {
+      await new Promise((r) => setTimeout(r, 150));
+      const found = await real.schemaFor(contract);
+      schema.done++;
+      return found;
+    },
+  };
 });
 
 const TEXT = [
@@ -36,7 +46,10 @@ const TEXT = [
 describe("the configuration as sections", () => {
   let box: HTMLDivElement;
   let root: Root;
+  // Whether the cluster can be read: the contract of the parsed view comes from it.
+  let clusterDown: boolean;
   beforeEach(() => {
+    clusterDown = false;
     box = document.createElement("div");
     document.body.append(box);
     root = createRoot(box);
@@ -56,6 +69,7 @@ describe("the configuration as sections", () => {
     return {
       client: { read: vi.fn(async (path: string) => {
         if (slow > 0 && path === "/clusters/cl_a") await new Promise((r) => setTimeout(r, slow));
+        if (clusterDown && path === "/clusters/cl_a") return { kind: "refused", status: 404, problem: null };
         return path in served ? { kind: "ok", data: served[path], etag: undefined } : { kind: "refused", status: 404, problem: null };
       }) },
       settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
@@ -126,22 +140,48 @@ describe("the configuration as sections", () => {
   describe("while the parsed view reads again for the same text and machine", () => {
     const reading = () => box.querySelector('[data-testid="fields-status"]') !== null;
     const readAgain = (r: Reads, again: number) => ({ ...r, again }) as Reads;
-    const settledAgain = () => until(() => !reading());
+    const fields = () => box.querySelector('[data-testid="config-fields"]');
+    // The refreshed parse is complete when its schema read has answered; one more turn lets the page draw it.
+    const parsedAgain = async (since: number) => {
+      await until(() => schema.done > since);
+      await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    };
 
-    test("the fields stay, then are the fields again, never the reading state", async () => {
+    test("the fields stay, then are the fields again from the refreshed parse, never the reading state", async () => {
       const r = serve("v1.14", 80);
       await mount(TEXT, r);
-      await until(() => box.querySelector('[data-testid="config-fields"]') !== null);
-      const before = box.querySelector('[data-testid="config-fields"]')!.textContent;
+      await until(() => fields() !== null);
+      const before = fields()!.textContent;
+      const since = schema.done;
       await mount(TEXT, readAgain(r, 1));
       expect(reading()).toBe(false);
-      expect(box.querySelector('[data-testid="config-fields"]')!.textContent).toBe(before);
+      expect(fields()!.textContent).toBe(before);
       expect(chip("Fields").getAttribute("aria-pressed")).toBe("true");
-      await new Promise((res) => setTimeout(res, 40));
+      // Not yet refreshed: the schema read of the new parse is still to answer.
+      expect(schema.done).toBe(since);
+      await parsedAgain(since);
       expect(reading()).toBe(false);
-      expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
-      await settledAgain();
-      expect(box.querySelector('[data-testid="config-fields"]')!.textContent).toBe(before);
+      expect(fields()!.textContent).toBe(before);
+    });
+
+    test("a state that replaces the fields (no fields) ends them: a later read again does not bring them back", async () => {
+      const r = serve("v1.14", 40);
+      await mount(TEXT, r);
+      await until(() => fields() !== null);
+      clusterDown = true;
+      await mount(TEXT, readAgain(r, 1));
+      await until(() => box.querySelector('[data-testid="no-fields"]') !== null);
+      expect(fields()).toBeNull();
+      expect([...box.querySelectorAll("button")]).toHaveLength(0);
+      // The contract is read again with nothing held: the reading state shows, and never the fields from before.
+      clusterDown = false;
+      const since = schema.done;
+      await mount(TEXT, readAgain(r, 2));
+      expect(reading()).toBe(true);
+      expect(fields()).toBeNull();
+      expect([...box.querySelectorAll("button")]).toHaveLength(0);
+      await parsedAgain(since);
+      expect(fields()).not.toBeNull();
     });
 
     test("the Text choice and the focus on its chip stay", async () => {
