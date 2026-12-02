@@ -597,7 +597,7 @@ export function PlanItem({ id }: { id: string }) {
                 ["Expires", when(p.expiresAt)],
                 ["Target", <>machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} />, cluster <ClusterLink id={p.cluster} />, route {safeWord(p.route)}</>],
                 ["Operation", p.mode === null ? safeWord(p.operation) : `${safeWord(p.operation)}, mode ${safeWord(p.mode)}`],
-                ...(typeof p.assignmentRevision === "string" ? [["Assignment", <><RevisionNumber id={p.assignmentRevision} /> of the assignment of machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} /></>] as const] : []),
+                ...(typeof p.assignmentRevision === "string" ? [["Assignment", <><RevisionNumber id={p.assignmentRevision} /> of this machine's assignment</>] as const] : []),
                 ["Release", <><Named id={p.release} /> (the machine's Desired when planned: <Named id={p.desiredRelease} />)</>],
                 ["Limits", `transport ${seconds(p.transportDeadlineSeconds)}, verification ${seconds(p.verificationDeadlineSeconds)}, observation age ${seconds(p.maxObservationAgeSeconds)}, check validity ${seconds(p.checkValiditySeconds)}, attempts ${p.maxAttempts ?? "none"}, rollout limit ${p.rolloutLimit}`],
                 ["Approval", <>policy {p.approvalPolicy}; <ApprovedBy p={p} /></>],

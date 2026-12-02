@@ -559,7 +559,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - Cancel plan and Revoke approval are not drawn once the operation has ended. The API and the command line still accept both, so
   no text says they cannot be done. Running and unresolved operations keep both.
 - The page draws no history panel and no epoch value (it had no history panel before; the machine's timeline holds the history).
-- "Bound to" is gone, and Details has an **Assignment** row, "revision n of the assignment of machine oak"
+- "Bound to" is gone, and Details has an **Assignment** row, "revision n of this machine's assignment"
   ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)); the baseline reads "Based on: imported
   configuration of oak, imported <date>" where both are read, and is left out where they are not.
 

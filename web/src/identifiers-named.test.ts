@@ -118,7 +118,9 @@ describe("a cluster is named on the release page and the plan page", () => {
     answers["/assignment-revisions/asr_whole_revision_value_01"] = ok({ id: "asr_whole_revision_value_01", number: 5 });
     await mount(h(PlanItem, { id: PLN }));
     await settled();
-    expect(field("Assignment")).toContain("revision 5 of the assignment of machine");
+    expect(field("Assignment")).toContain("revision 5 of this machine's assignment");
+    // The machine is linked once, by the Target row: the browser spec of the plan page finds that link by its title alone.
+    expect(box.querySelectorAll(`main a[title="${MCH}"], a[title="${MCH}"]`)).toHaveLength(1);
     const labels = [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
     expect(labels).not.toEqual(expect.arrayContaining(["Bound to"]));
     expect(labels).not.toEqual(expect.arrayContaining(["Committed operation"]));
