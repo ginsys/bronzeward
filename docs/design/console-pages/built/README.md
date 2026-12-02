@@ -27,3 +27,22 @@ The two-node fixture, onboarded with imports, in headless Chrome at 1280 px. The
 just before the change that puts the state badge beside the cluster's name, so the badge stands under it.
 
 ![The cluster page of the two-node fixture, freshly imported](live-fixture-1280.webp)
+
+# Row 3 as built: the plan list and the plan page
+
+Pictures for [ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), as PNG reduced to 128 colours.
+The real page components and stylesheet in headless Chrome at 1280 and 1600 px, on made-up answers for the cluster
+"orchard": seven plans with at least one in each group, one plan that waits for approval, and one that ran. **They are not the running
+console and show no live behaviour**; the header and navigation are written by hand, without icons, and each picture is
+cut at the shell's height. A plan's title is the one the lists and the command line use, so it reads longer than the
+design's picture.
+
+| Page | 1280 px | 1600 px |
+| --- | --- | --- |
+| The plan list, one group of each | [list](plans-list-1280.png) | [list](plans-list-1600.png) |
+| A plan that waits for approval | [waiting](plan-waiting-1280.png) | not drawn |
+| A plan that ran | [done](plan-done-1280.png) | [done](plan-done-1600.png) |
+
+![The plan list, 1280 px, synthetic data](plans-list-1280.png)
+
+![A plan that ran, 1280 px, synthetic data](plan-done-1280.png)
