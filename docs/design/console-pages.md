@@ -349,7 +349,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Built (row 8, the configuration part):** the panel **Configuration it would receive** stands under the next-step bar
   and shows the redacted configuration of the machine's Desired release as sections of key and value, each secret a
   badge, with **Text** one press away and a link, **Open the full review**. It is read once for a Desired release and
-  again when the page reads again, never for a poll tick. With no Desired release it says so; a hidden or withheld
+  again when the page reads again, never for a poll tick, so a read that gave no answer shows its failure until the
+  page reads again. With no Desired release it says so; a hidden or withheld
   review is its own state. "What this machine gets" (row 4) and the rest of the page are not built; the identifier line
   and the observations table stay for row 5.
   ([1280 px](console-pages/built/config-machine-1280.png), [1600 px](console-pages/built/config-machine-1600.png))

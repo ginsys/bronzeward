@@ -144,46 +144,61 @@ describe("the machine page's configuration it would receive", () => {
     expect(reviewReads()).toEqual(Array(2).fill(`/releases/${REL_A}/machines/${MCH}/review`));
   });
 
-  test("a read again that gave no answer keeps the configuration, is asked once more at the next advance, and neither its failure nor its recovery starts a read", async () => {
+  test("a read again that gave no answer keeps the configuration, and only the page's own read again reads it again, never an advance or the read's own outcome", async () => {
     await mount(0);
     await fieldsShown();
     reviewAnswer = () => ({ kind: "transport" });
     await mount(1);
-    await settled();
-    expect(reviewReads()).toHaveLength(2);
     await settled();
     expect(reviewReads()).toHaveLength(2);
     expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
-    // The next advance asks once more, and this one is answered: nothing follows the recovery.
+    // Advances read the machine again and the review not at all, answered or not.
     reviewAnswer = review;
     await tick(POLL_MS);
     await settled();
-    expect(reviewReads()).toHaveLength(3);
-    await settled();
-    expect(reviewReads()).toHaveLength(3);
-    // The last read was answered, so a further advance asks for nothing.
     await tick(POLL_MS);
-    await settled();
-    expect(reviewReads()).toHaveLength(3);
-  });
-
-  test("a page that reads again after a read that gave no answer starts one read, not two", async () => {
-    await mount(0);
-    await fieldsShown();
-    reviewAnswer = () => ({ kind: "transport" });
-    await mount(1);
     await settled();
     expect(reviewReads()).toHaveLength(2);
-    reviewAnswer = review;
     await mount(2);
     await settled();
     expect(reviewReads()).toHaveLength(3);
     await settled();
     expect(reviewReads()).toHaveLength(3);
-    // The answered read leaves nothing to ask again at an advance.
+  });
+
+  test("a Desired change and an advance landing together start one read for the new release, whether or not the last read was answered", async () => {
+    await mount(0);
+    await fieldsShown();
+    reviewAnswer = () => ({ kind: "transport" });
+    await mount(1);
+    await settled();
+    expect(reviewReads()).toHaveLength(2);
+    reviewAnswer = review;
+    desired = REL_B;
     await tick(POLL_MS);
     await settled();
+    await tick(POLL_MS);
+    await settled();
+    // The machine read again brings Desired, in the same commit as an advance: one read for B, none besides.
+    expect(reviewReads().filter((p) => p.includes(REL_B))).toHaveLength(1);
     expect(reviewReads()).toHaveLength(3);
+  });
+
+  test("a first read that gave no answer shows the page's failure, and the page's read again reads it again, once", async () => {
+    reviewAnswer = () => ({ kind: "transport" });
+    await mount(0);
+    await settled();
+    expect(panel()!.textContent).toContain("FAILED");
+    expect(reviewReads()).toHaveLength(1);
+    reviewAnswer = review;
+    await tick(POLL_MS);
+    await settled();
+    await tick(POLL_MS);
+    await settled();
+    expect(reviewReads()).toHaveLength(1);
+    await mount(1);
+    await fieldsShown();
+    expect(reviewReads()).toHaveLength(2);
   });
 
   test("with no Desired release it says there is no configuration it would receive, reads no review and offers no link", async () => {
