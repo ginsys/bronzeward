@@ -124,14 +124,17 @@ export function ReleaseName({ id }: { id: string }) {
 // says the pinned revision is not the one the draft leaves, so only "another revision" is claimed, and no revision is shown.
 export function PinNote({ pin }: { pin: Pin }) {
   const read = useSettled();
+  // Read again with the shell's refresh and after an offline spell; `held` false makes a read with no answer a failed one,
+  // which the sentence says in words (the fragment's name could not be read) instead of showing nothing.
+  const { again, regained } = useReads();
   const [name, setName] = useState<string | null | undefined>();
   useEffect(() => {
     let live = true;
-    void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(pin.revision)}`, () => live).then((r) => {
+    void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(pin.revision)}`, () => live, () => false).then((r) => {
       if (live && r !== undefined) setName(r.kind === "ok" ? safeText(r.data.name) ?? null : null);
     });
     return () => void (live = false);
-  }, [read, pin.revision]);
+  }, [read, pin.revision, again, regained]);
   const profile = safeText(pin.profile) ?? "a profile";
   if (name === undefined) return null;
   return <> {name === null ? `Profile ${profile} pins another revision of a fragment whose name could not be read.` : `Profile ${profile} pins another revision of the fragment ${name} than the draft leaves.`}</>;
