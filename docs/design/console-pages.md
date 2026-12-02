@@ -442,8 +442,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     under one ETag of the draft, so one guard of the page lets one of them start, and each is off, with a sentence saying why,
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
     the ETag, also a repeat, has the page read the entries again before Publish may send.
-  - Nothing under the page shows an identifier, also as hover text or where a name is not read: a link has no title
-    attribute, and a name that is not read says "name unavailable".
+  - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
+    has no title attribute, and a name that is not read says "name unavailable". The embedded editors still show a
+    pinned revision shortened, and a fragment whose name read fails by its shortened identifier, until revision numbers
+    reach the web (part B of [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)).
   - The "Rendered configuration" panel is gone: a machine's configuration exists only in a release.
 
 ![An open draft](console-pages/new-draft-open-1280.webp)
