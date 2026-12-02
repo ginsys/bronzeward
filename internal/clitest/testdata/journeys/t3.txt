@@ -35,7 +35,7 @@ Import ing_… released into draft drf_… (revision 2), import base ibr_….
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels.yaml
-Fragment worker-labels saved in draft drf_… (revision frv_…; draft revision 3).
+Fragment worker-labels saved in draft drf_… (revision frv_… (revision 1); draft revision 3).
 [exit 0]
 
 $ bronzewardctl --context human assignment set {machine} --draft {draft} --fragment role=worker-labels
@@ -73,7 +73,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          adopt: records Applied from the node's own bytes and sends nothing to the machine
   Release                            rel_… (import worker, published <local time>)  machine Desired: rel_… (import worker, published <local time>) at plan creation, rel_… (import worker, published <local time>) now
-  Assignment                         asr_…                                                     baseline revision none, drift record none
+  Assignment                         asr_… (revision 1)                                        baseline revision none, drift record none
   Limits                             transport -, verification -, observation age 300s, check validity 300s, attempts -, rollout 1
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 4
   Approval                           none                                         policy one-approver, committed operation none
@@ -92,7 +92,7 @@ Plan pln_…  proposed                                         expires <local ti
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          adopt: records Applied from the node's own bytes and sends nothing to the machine
   Release                            rel_… (import worker, published <local time>)  machine Desired: rel_… (import worker, published <local time>) at plan creation, rel_… (import worker, published <local time>) now
-  Assignment                         asr_…                                                     baseline revision none, drift record none
+  Assignment                         asr_… (revision 1)                                        baseline revision none, drift record none
   Limits                             transport -, verification -, observation age 300s, check validity 300s, attempts -, rollout 1
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 4
   Approval                           none                                         policy one-approver, committed operation none
@@ -112,7 +112,7 @@ Plan pln_…  committed  expires <local time> <local time>
   Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
   Operation                          adopt: records Applied from the node's own bytes and sends nothing to the machine
   Release                            rel_… (import worker, published <local time>)  machine Desired: rel_… (import worker, published <local time>) at plan creation, rel_… (import worker, published <local time>) now
-  Assignment                         asr_…                                                     baseline revision none, drift record none
+  Assignment                         asr_… (revision 1)                                        baseline revision none, drift record none
   Limits                             transport -, verification -, observation age 300s, check validity 300s, attempts -, rollout 1
   Created by                         h-all at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 3, timeline revision 4
   Approval                           apr_…               policy one-approver, committed operation op_… (Adopt of mch_… to import worker, published <local time>)

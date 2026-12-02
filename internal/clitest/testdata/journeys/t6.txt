@@ -9,7 +9,7 @@ Not rendered: publish to see each machine's configuration.
 [exit 0]
 
 $ bronzewardctl --context human fragment set worker-labels --draft {draft} --layer role --file worker-labels.yaml
-Fragment worker-labels saved in draft drf_… (revision frv_…; draft revision 3).
+Fragment worker-labels saved in draft drf_… (revision frv_… (revision 1); draft revision 3).
 [exit 0]
 
 $ bronzewardctl --context human profile set workers --draft {draft} --fragments worker-labels
