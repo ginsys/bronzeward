@@ -370,7 +370,7 @@ func (e *env) sharedDetach(k sharedKind, args []string) error {
 				return nil, err
 			}
 			return []string{sf("Cluster %s stops following %s %s; its own %s %s now holds %s (draft revision %s).", clusterWords(c, draftCluster(c, x.Draft)), k.name, name,
-				k.name, name, or(x.Copy.Revision, "none"), client.DraftRevision(r.Header.Get("ETag")))}, nil
+				k.name, name, revisionOf(x.Copy.Revision, x.Copy.Number, "none"), client.DraftRevision(r.Header.Get("ETag")))}, nil
 		})
 }
 

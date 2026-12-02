@@ -31,7 +31,7 @@ const (
 // POST body.
 type ruleFake struct {
 	mu       sync.Mutex
-	revision int // the API revision served, 30 when 0
+	revision int // the API revision served, 33 when 0
 	seen     []string
 	posts    []string
 	answers  map[string]string // path, or path?query, to a body; a leading three-digit status is the status
@@ -154,7 +154,7 @@ func (f *ruleFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path == "/server" {
 		rev := f.revision
 		if rev == 0 {
-			rev = 30
+			rev = 33
 		}
 		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, rev)
 		return
@@ -573,7 +573,7 @@ func TestRuleGate(t *testing.T) {
 		if code != 1 || out != "" {
 			t.Errorf("%v: exit %d, stdout %q", args, code, out)
 		}
-		holds(t, args[1], errOut, "serves API revision 24", "needs revision 30 or later")
+		holds(t, args[1], errOut, "serves API revision 24", "needs revision 33 or later")
 		for _, q := range f.requests() {
 			if q != "GET /server" && q != "GET /identity" {
 				t.Errorf("%v below the minimum sent %s", args, q)

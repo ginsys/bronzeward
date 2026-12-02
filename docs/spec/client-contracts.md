@@ -173,7 +173,7 @@ no role included (`internal/api/api.go:339`).
 | machine position | `GET /machines/{id}/position` | no | no | one snapshot (G25, [persistence and API §9.3](persistence-api.md#93-examples)) |
 | machine observations | `GET /machines/{id}/observations` | yes | no | |
 | machine timeline | `GET /machines/{id}/timeline` | yes, by revision, oldest or newest first | no | JSON only, no stream (G9); `order`, and `tail`, the forward cursor from the newest entry, API revision 3 ([persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
-| fragment, profile, assignment list / show / history / revision | `GET /{kind}s`, `/{kind}s/{id}`, `/{kind}s/{id}/revisions`, `/{kind}-revisions/{id}` | lists | head item only | `internal/api/routes.go:83-87` |
+| fragment, profile, assignment list / show / history / revision | `GET /{kind}s`, `/{kind}s/{id}`, `/{kind}s/{id}/revisions`, `/{kind}-revisions/{id}` | lists | head item only | `internal/api/routes.go:83-87`; a revision list is in the order of its numbers (API revision 33), and the CLI prints a revision's number beside its identifier, `frv_… (revision 3)`, in `show`, `history`, a release's sources and a draft's entries, the identifier staying what a command takes |
 | draft list / show | `GET /drafts`, `/drafts/{id}` | list | item | the item's ETag is the one draft writes need |
 | import list / status | `GET /ingestions`, `/ingestions/{id}` | list | no | filters `state`, `machine` (`internal/api/ingestions.go:280-299`) |
 | import review | `GET /ingestions/{id}/review` | no | no | `warden`, human; `no-store`; only while `paused` (`internal/api/review.go:30-52`) |
@@ -269,7 +269,7 @@ release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
 request, `web/src/rule-new.tsx:147`; the revocation, `web/src/rules.tsx:209`.
 
-1. The rule routes need API revision 23. Each client's minimum, 30
+1. The rule routes need API revision 23. Each client's minimum (the CLI's 33, the web client's 30)
    ([§7](#7-compatibility-and-versioning) item 3), covers them and the approval by rule, so neither
    the `rule` verbs nor the pages have a gate or a note of their own.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
@@ -732,7 +732,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients: each declares the minimum 30, which adds an adoption
+   served API revision. (Built in both clients: the CLI declares the minimum 33, which adds the number
+   of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
+   the web client declares 30 until its change that shows those numbers lands. 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
    29 added the uncertain address of a discovered member ([persistence and API §3.3](persistence-api.md#33-talos-access));
    28 added a draft write's `baseRevision` ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
@@ -761,7 +763,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; both clients' is 30, for an adoption write's `adoptedRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   such a use; the CLI's is 33, for the revision numbers it prints beside identifiers, and the web client's is 30, for an adoption write's `adoptedRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
@@ -1729,7 +1731,7 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 30
    as its minimum, which includes revision 3 (`web/src/shell.tsx:36`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
-   then polls forward from `tail` every 5 s; the CLI's minimum, 30, includes revision 3, so a
+   then polls forward from `tail` every 5 s; the CLI's minimum, 33, includes revision 3, so a
    server below it is refused before any request (`internal/client/client.go:18-23`,
    `cmd/bronzewardctl/timeline.go:109-139`). What W3 keeps when a read again of the machine or its
    observations fails ([#442](https://github.com/ginsys/bronzeward/issues/442)); each test citation

@@ -338,10 +338,13 @@ func withEntries(ctx context.Context, tx *sql.Tx, ds []*draftBody) error {
 		return err
 	}
 	return eachRow(ctx, tx, `SELECT e.draft, e.kind, COALESCE(e.name, ''), COALESCE(e.machine, ''), COALESCE(f.id, p.id, a.id), e.base,
-			COALESCE(e.fragment_revision, e.profile_revision, e.assignment_revision), fr.document, e.scope = 'library',
+			COALESCE(e.fragment_revision, e.profile_revision, e.assignment_revision),
+			COALESCE(fr.number, pr.number, ar.number), fr.document, e.scope = 'library',
 			e.adoption_base, e.adoption
 		FROM draft_source_entry e
 		LEFT JOIN fragment_revision fr ON fr.id = e.fragment_revision
+		LEFT JOIN profile_revision pr ON pr.id = e.profile_revision
+		LEFT JOIN assignment_revision ar ON ar.id = e.assignment_revision
 		LEFT JOIN fragment f ON e.kind = 'fragment' AND f.owner = e.owner AND f.name = e.name
 		LEFT JOIN profile p ON e.kind = 'profile' AND p.owner = e.owner AND p.name = e.name
 		LEFT JOIN assignment a ON e.kind = 'assignment' AND a.machine = e.machine
@@ -352,7 +355,7 @@ func withEntries(ctx context.Context, tx *sql.Tx, ds []*draftBody) error {
 			var e sourceEntry
 			var shared, adoption bool
 			var adopted sql.NullInt64
-			if err := r.Scan(&d, &e.Kind, &e.Name, &e.Machine, &e.Head, &e.Base, &e.Revision, &e.Document, &shared,
+			if err := r.Scan(&d, &e.Kind, &e.Name, &e.Machine, &e.Head, &e.Base, &e.Revision, &e.Number, &e.Document, &shared,
 				&adopted, &adoption); err != nil {
 				return err
 			}

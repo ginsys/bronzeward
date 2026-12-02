@@ -3460,12 +3460,13 @@ components:
       additionalProperties: false
     AssignmentBody:
       type: object
-      required: [id, cluster, machine, revision, headRevision, createdAt]
+      required: [id, cluster, machine, revision, revisionNumber, headRevision, createdAt]
       properties:
         id: {type: string}
         cluster: {type: string}
         machine: {type: string}
         revision: {type: [string, 'null']}
+        revisionNumber: {type: [integer, 'null'], minimum: 1, description: 'The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.'}
         headRevision: {type: integer}
         createdAt: {type: string, format: date-time}
       additionalProperties: false
@@ -3979,7 +3980,7 @@ components:
       additionalProperties: false
     FragmentBody:
       type: object
-      required: [id, cluster, scope, name, layer, revision, headRevision, createdAt]
+      required: [id, cluster, scope, name, layer, revision, revisionNumber, headRevision, createdAt]
       properties:
         id: {type: string}
         cluster: {type: [string, 'null'], description: 'Null for a shared (library) record.'}
@@ -3987,6 +3988,7 @@ components:
         name: {type: string}
         layer: {type: string}
         revision: {type: [string, 'null']}
+        revisionNumber: {type: [integer, 'null'], minimum: 1, description: 'The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.'}
         headRevision: {type: integer}
         createdAt: {type: string, format: date-time}
       additionalProperties: false
@@ -4805,13 +4807,14 @@ components:
       additionalProperties: false
     ProfileBody:
       type: object
-      required: [id, cluster, scope, name, revision, headRevision, createdAt]
+      required: [id, cluster, scope, name, revision, revisionNumber, headRevision, createdAt]
       properties:
         id: {type: string}
         cluster: {type: [string, 'null'], description: 'Null for a shared (library) record.'}
         scope: {type: string}
         name: {type: string}
         revision: {type: [string, 'null']}
+        revisionNumber: {type: [integer, 'null'], minimum: 1, description: 'The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.'}
         headRevision: {type: integer}
         createdAt: {type: string, format: date-time}
       additionalProperties: false
@@ -4999,12 +5002,13 @@ components:
       additionalProperties: false
     ReleaseSourceBody:
       type: object
-      required: [kind, scope, head, revision, headRevision, previous, adoptionRevision]
+      required: [kind, scope, head, revision, number, headRevision, previous, adoptionRevision]
       properties:
         kind: {type: string}
         scope: {type: string, enum: [cluster, library]}
         head: {type: string}
         revision: {type: [string, 'null']}
+        number: {type: [integer, 'null'], minimum: 1, description: 'The number of `revision` (persistence and API §3.1), null with it.'}
         headRevision: {type: [integer, 'null'], description: 'Null for a shared (library) source.'}
         previous: {type: [string, 'null'], description: 'The revision of a shared source the cluster had adopted before this release; null for a first adoption, one after a removal, a cluster source and a fragment only a shared profile pins.'}
         adoptionRevision: {type: [integer, 'null'], description: 'The adoption counter of a shared source; null for a cluster source and a fragment only a shared profile pins.'}
@@ -5290,7 +5294,7 @@ components:
       additionalProperties: false
     SourceEntry:
       type: object
-      required: [kind, head, base, revision]
+      required: [kind, head, base, revision, number]
       properties:
         kind: {type: string, enum: [fragment, profile, assignment]}
         name: {type: string}
@@ -5298,6 +5302,7 @@ components:
         head: {type: [string, 'null']}
         base: {type: [integer, 'null']}
         revision: {type: [string, 'null']}
+        number: {type: [integer, 'null'], minimum: 1, description: 'The number of `revision` (persistence and API §3.1), null with it (a removal).'}
         document: {type: [string, 'null']}
         scope: {type: string, enum: [library], description: 'Present on a shared entry only.'}
         adoptionBase: {type: [integer, 'null'], description: 'A shared edit only.'}

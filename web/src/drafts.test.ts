@@ -12,7 +12,7 @@ import { Conflict, CUT_OFF } from "./states.tsx";
 import { Write, Writes } from "./write.ts";
 
 type Source = components["schemas"]["SourceEntry"];
-const entry = (e: Partial<Source>): Source => ({ kind: "fragment", name: "f", head: "frg_1", base: 3, revision: "frv_2", document: "a: 1\n", ...e });
+const entry = (e: Partial<Source>): Source => ({ kind: "fragment", name: "f", head: "frg_1", base: 3, revision: "frv_2", number: 2, document: "a: 1\n", ...e });
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -14,7 +14,7 @@ import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const src = (over: Partial<Source>): Source => ({ kind: "fragment", scope: "library", head: "frg_1", revision: "frv_new", headRevision: null, previous: "frv_old", adoptionRevision: 3, ...over });
+const src = (over: Partial<Source>): Source => ({ kind: "fragment", scope: "library", head: "frg_1", revision: "frv_new", number: 2, headRevision: null, previous: "frv_old", adoptionRevision: 3, ...over });
 const asg = (over: Partial<Assignment> = {}): Assignment => ({ profiles: [], fragments: {}, ...over });
 
 describe("the sources a release moved", () => {
@@ -101,7 +101,7 @@ describe("the apply page's shared block, mounted", () => {
   }
   const block = () => box.querySelector('[data-testid="apply-shared"]');
   const release = (...more: unknown[]) => ({ id: REL, cluster: "cl_here", sources: sources(...more), machines: [{ machine: A }, { machine: B }] });
-  const moved = { kind: "fragment", scope: "library", head: "frg_1", revision: "frv_new", headRevision: null, previous: "frv_old", adoptionRevision: 3 };
+  const moved = { kind: "fragment", scope: "library", head: "frg_1", revision: "frv_new", number: 2, headRevision: null, previous: "frv_old", adoptionRevision: 3 };
 
   test("a moved fragment names the machines of this release it reaches and the other clusters behind it, with no control and no write", async () => {
     const { submit } = await mount(release(moved), served());

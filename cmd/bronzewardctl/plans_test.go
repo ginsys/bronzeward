@@ -125,7 +125,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.gets[path]++
 	switch path {
 	case "/server":
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":30,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":33,"startMode":"normal"}`)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/plans/pln_BWSYNTH":
@@ -173,8 +173,10 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			`{"kind":"assignment","head":"asg_BWSYNTH","headRevision":1,"revision":"asr_BWSYNTH-1"},{"kind":"fragment","head":"frg_gone","headRevision":2,"revision":null}]}`)
 	case "/drafts/drf_BWSYNTH":
 		fmt.Fprint(w, `{"id":"drf_BWSYNTH","entries":[{"kind":"fragment","name":"a","head":"frg_a","base":null,"revision":"frv_a"},{"kind":"import-base","machine":"mch_a","revision":"ibr_BWSYNTH"}]}`)
-	case "/fragment-revisions/frv_a", "/assignment-revisions/asr_BWSYNTH-1":
+	case "/fragment-revisions/frv_a":
 		fmt.Fprint(w, `{"author":"svc_BWSYNTH"}`)
+	case "/assignment-revisions/asr_BWSYNTH-1":
+		fmt.Fprint(w, `{"author":"svc_BWSYNTH","number":3}`)
 	case "/profile-revisions/prv_b":
 		fmt.Fprint(w, `{"author":"h-other"}`)
 	default:

@@ -30,6 +30,7 @@ func (e *env) sharedAdoptions(k sharedKind, args []string) error {
 	}
 	var head *sourceHead
 	var names map[string]string
+	var nums map[string]*int
 	return listResolved(e, l, func(c *client.Client) (string, url.Values, error) {
 		heads, _, err := readHeads(c, k)
 		if err != nil {
@@ -39,10 +40,16 @@ func (e *env) sharedAdoptions(k sharedKind, args []string) error {
 			return "", nil, ef("there is no shared %s %s; %s set --library makes one", k.name, client.ShellWord(pos[0]), k.name)
 		}
 		return "/" + k.plural + "/" + url.PathEscape(head.Id) + "/adoptions", q, nil
-	}, nil, nil, func(c *client.Client, _ []apitypes.ClusterAdoptionBody) {
+	}, nil, nil, func(c *client.Client, items []apitypes.ClusterAdoptionBody) {
 		names, _ = clusterNames(c)
+		ids := []string{or(head.Revision, "")}
+		for _, a := range items {
+			ids = append(ids, a.Revision)
+		}
+		nums = revisionNumbersOf(c, ids...)
 	}, "CLUSTER\tADOPTED\tHEAD\tRELEASE\tMACHINES\tVIA", "", func(w *tabwriter.Writer, a *apitypes.ClusterAdoptionBody) {
-		tf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", named(names, a.Cluster), a.Revision, or(head.Revision, "removed"), or(a.Release, "-"), len(a.Machines), or(a.Via, "-"))
+		tf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", named(names, a.Cluster), numbered(a.Revision, nums[a.Revision]),
+			revisionOf(head.Revision, nums[or(head.Revision, "")], "removed"), or(a.Release, "-"), len(a.Machines), or(a.Via, "-"))
 	})
 }
 
@@ -55,13 +62,21 @@ func (e *env) draftImpact(args []string) error {
 	}
 	var own string
 	var names map[string]string
-	return showThen(e, "/drafts/"+url.PathEscape(pos[0])+"/impact", func(c *client.Client, _ *client.Response, _ *apitypes.ImpactBody) error {
+	var nums map[string]*int
+	return showThen(e, "/drafts/"+url.PathEscape(pos[0])+"/impact", func(c *client.Client, _ *client.Response, b *apitypes.ImpactBody) error {
 		d, _, _, err := readDraft(c, pos[0])
 		if err != nil {
 			return err
 		}
 		names, _ = clusterNames(c)
 		own = named(names, d.Cluster)
+		var ids []string
+		for _, it := range b.Items {
+			for _, o := range it.OtherClusters {
+				ids = append(ids, o.Revision)
+			}
+		}
+		nums = revisionNumbersOf(c, ids...)
 		return nil
 	}, func(w *tabwriter.Writer, b *apitypes.ImpactBody) {
 		if len(b.Items) == 0 {
@@ -76,7 +91,7 @@ func (e *env) draftImpact(args []string) error {
 			}
 			var same, moved []string
 			for _, o := range it.OtherClusters {
-				text := named(names, o.Cluster) + " on " + o.Revision
+				text := named(names, o.Cluster) + " on " + numbered(o.Revision, nums[o.Revision])
 				if o.Via != nil {
 					text += " via profile " + *o.Via
 				}

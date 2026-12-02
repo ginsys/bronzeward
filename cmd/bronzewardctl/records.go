@@ -233,14 +233,57 @@ func (e *env) machineObservations(args []string) error {
 
 // head prints a source head: what its revision is now, or that it was removed (persistence-api.md
 // §3.1).
-func head(w *tabwriter.Writer, kind, id, what, owner string, rev *string, n int, created time.Time) {
+func head(w *tabwriter.Writer, kind, id, what, owner string, rev *string, num *int, n int, created time.Time) {
 	tf(w, "%s %s\t%s\t%s\n", kind, id, what, owner)
 	if rev == nil {
 		tf(w, "Revision\tnone: removed at head revision %d\n", n)
 	} else {
-		tf(w, "Revision\t%s, head revision %d\tbronzewardctl %s show %s\n", *rev, n, strings.ToLower(kind), *rev)
+		tf(w, "Revision\t%s, head revision %d\tbronzewardctl %s show %s\n", numbered(*rev, num), n, strings.ToLower(kind), *rev)
 	}
 	tf(w, "Created\t%s\n", when(created))
+}
+
+// numbered is a revision identifier with its number beside it (persistence-api.md §3.1): the
+// identifier is what a command takes, the number what a person says. An answer that carries no
+// number (a read that failed, a server before API revision 33) shows the identifier alone.
+func numbered(rev string, n *int) string {
+	if n == nil {
+		return rev
+	}
+	return fmt.Sprintf("%s (revision %d)", rev, *n)
+}
+
+// revisionNumbersOf reads each distinct revision once and answers its number by identifier, for a
+// table whose answers name revisions without one (an adoption row, an impact row). A revision whose
+// read fails, or whose identifier is of no source kind, has none: numbered shows its identifier alone.
+func revisionNumbersOf(c *client.Client, ids ...string) map[string]*int {
+	kinds := map[string]string{"frv": "fragment", "prv": "profile", "asr": "assignment"}
+	out := map[string]*int{}
+	for _, id := range ids {
+		if _, seen := out[id]; seen {
+			continue
+		}
+		out[id] = nil
+		kind, ok := kinds[strings.SplitN(id, "_", 2)[0]]
+		if !ok {
+			continue
+		}
+		var r struct {
+			Number *int `json:"number"`
+		}
+		if getJSON(c, "/"+kind+"-revisions/"+url.PathEscape(id), &r) == nil {
+			out[id] = r.Number
+		}
+	}
+	return out
+}
+
+// revisionOf is numbered for a revision that may be none.
+func revisionOf(rev *string, n *int, none string) string {
+	if rev == nil {
+		return none
+	}
+	return numbered(*rev, n)
 }
 
 // sharedLibrary is what a record of no cluster, a shared fragment or profile, belongs to.
@@ -304,9 +347,9 @@ func (e *env) fragmentCmd(args []string) error {
 		return e.sharedAdoptions(fragmentKind, rest)
 	}
 	return sourceShow(e, "fragment", "frv", args, func(w *tabwriter.Writer, f *apitypes.FragmentBody) {
-		head(w, "Fragment", f.Id, f.Name+", layer "+f.Layer+", scope "+f.Scope, ownerWords(f.Cluster), f.Revision, f.HeadRevision, f.CreatedAt)
+		head(w, "Fragment", f.Id, f.Name+", layer "+f.Layer+", scope "+f.Scope, ownerWords(f.Cluster), f.Revision, f.RevisionNumber, f.HeadRevision, f.CreatedAt)
 	}, func(r *apitypes.FragmentRevisionBody) string { return r.Author }, func(w *tabwriter.Writer, r *apitypes.FragmentRevisionBody) {
-		tf(w, "%s\t%s\t%s\tfragment %s, layer %s\n", r.Id, e.who(r.Author), when(r.CreatedAt), r.Name, r.Layer)
+		tf(w, "%s\t%s\t%s\tfragment %s, layer %s\n", numbered(r.Id, &r.Number), e.who(r.Author), when(r.CreatedAt), r.Name, r.Layer)
 	}, func(w *tabwriter.Writer, r *apitypes.FragmentRevisionBody) {
 		tf(w, "Cluster\t%s\n", or(r.Cluster, "none: "+sharedLibrary))
 		var refs []string
@@ -335,9 +378,9 @@ func (e *env) profileCmd(args []string) error {
 		return e.sharedAdoptions(profileKind, rest)
 	}
 	return sourceShow(e, "profile", "prv", args, func(w *tabwriter.Writer, p *apitypes.ProfileBody) {
-		head(w, "Profile", p.Id, p.Name+", scope "+p.Scope, ownerWords(p.Cluster), p.Revision, p.HeadRevision, p.CreatedAt)
+		head(w, "Profile", p.Id, p.Name+", scope "+p.Scope, ownerWords(p.Cluster), p.Revision, p.RevisionNumber, p.HeadRevision, p.CreatedAt)
 	}, func(r *apitypes.ProfileRevisionBody) string { return r.Author }, func(w *tabwriter.Writer, r *apitypes.ProfileRevisionBody) {
-		tf(w, "%s\t%s\t%s\tprofile %s pins %s\n", r.Id, e.who(r.Author), when(r.CreatedAt), r.Name, strings.Join(r.Fragments, ", "))
+		tf(w, "%s\t%s\t%s\tprofile %s pins %s\n", numbered(r.Id, &r.Number), e.who(r.Author), when(r.CreatedAt), r.Name, strings.Join(r.Fragments, ", "))
 	}, func(w *tabwriter.Writer, r *apitypes.ProfileRevisionBody) {
 		tf(w, "Cluster\t%s\n", or(r.Cluster, "none: "+sharedLibrary))
 	})
@@ -352,7 +395,7 @@ func (e *env) assignmentCmd(args []string) error {
 		return e.sourceRm(apitypes.SourceEntryKindAssignment, rest)
 	}
 	return sourceShow(e, "assignment", "asr", args, func(w *tabwriter.Writer, a *apitypes.AssignmentBody) {
-		head(w, "Assignment", a.Id, "machine "+a.Machine, ownerWords(&a.Cluster), a.Revision, a.HeadRevision, a.CreatedAt)
+		head(w, "Assignment", a.Id, "machine "+a.Machine, ownerWords(&a.Cluster), a.Revision, a.RevisionNumber, a.HeadRevision, a.CreatedAt)
 	}, func(r *apitypes.AssignmentRevisionBody) string { return r.Author }, func(w *tabwriter.Writer, r *apitypes.AssignmentRevisionBody) {
 		parts := []string{"profiles: " + map[bool]string{true: "none"}[len(r.Profiles) == 0] + strings.Join(r.Profiles, ", ")}
 		for _, layer := range []string{"global", "site", "cluster", "role", "workload", "override"} {
@@ -360,7 +403,7 @@ func (e *env) assignmentCmd(args []string) error {
 				parts = append(parts, layer+": "+strings.Join(names, ", "))
 			}
 		}
-		tf(w, "%s\t%s\t%s\tmachine %s, %s\n", r.Id, e.who(r.Author), when(r.CreatedAt), r.Machine, strings.Join(parts, "; "))
+		tf(w, "%s\t%s\t%s\tmachine %s, %s\n", numbered(r.Id, &r.Number), e.who(r.Author), when(r.CreatedAt), r.Machine, strings.Join(parts, "; "))
 	}, func(w *tabwriter.Writer, r *apitypes.AssignmentRevisionBody) {
 		tf(w, "Cluster\t%s\n", r.Cluster)
 	})
@@ -432,7 +475,7 @@ func (e *env) draftCmd(args []string) error {
 			if x.Scope != nil {
 				change = sharedLibrary + ": " + change
 			}
-			tf(w, "  %s\t%s\t%s\t%s\n", x.Kind, name, or(x.Revision, "-"), change)
+			tf(w, "  %s\t%s\t%s\t%s\n", x.Kind, name, revisionOf(x.Revision, x.Number, "-"), change)
 		}
 		fmt.Fprintln(w, "Not rendered: publish to see each machine's configuration.")
 	})
@@ -489,7 +532,7 @@ func (e *env) releaseCmd(args []string) error {
 				// name itself may well remain.
 				at, none = sharedLibrary+": this cluster no longer follows it", "-"
 			}
-			tf(w, "  %s\t%s\t%s\t%s\n", s.Kind, s.Head, or(s.Revision, none), at)
+			tf(w, "  %s\t%s\t%s\t%s\n", s.Kind, s.Head, revisionOf(s.Revision, s.Number, none), at)
 		}
 		tf(w, "Rendered configuration per machine (%d):\n", len(r.Machines))
 		for _, m := range r.Machines {

@@ -578,7 +578,7 @@ const sid = (prefix: string, c: string) => `${prefix}_${c.repeat(26)}`;
 const T0 = "2026-10-26T08:30:00Z";
 function synthetic(cl: string, machine: string) {
   const author = sid("idn", "a");
-  const frg: S["FragmentBody"] = { id: sid("frg", "f"), cluster: cl, scope: "cluster", name: "registries", layer: "cluster", revision: sid("frv", "r"), headRevision: 3, createdAt: T0 };
+  const frg: S["FragmentBody"] = { id: sid("frg", "f"), cluster: cl, scope: "cluster", name: "registries", layer: "cluster", revision: sid("frv", "r"), revisionNumber: 3, headRevision: 3, createdAt: T0 };
   const frv: S["FragmentRevisionBody"] = {
     id: frg.revision!, number: 3, cluster: cl, name: "registries", layer: "cluster", author, createdAt: T0,
     document: `machine:\n  registries:\n    config:\n      registry.example.test:\n        auth: {username: "${"x".repeat(120)}"}\n`,
@@ -587,7 +587,7 @@ function synthetic(cl: string, machine: string) {
   const rel: S["ReleaseBody"] = {
     id: sid("rel", "h"), cluster: cl, draft: sid("drf", "d"), draftRevision: 2, operation: sid("op", "p"), publishedBy: { principal: author, role: "publisher" }, publishedAt: T0,
     renderer: { contract: "v1.13", machineryVersion: "v1.13.6", machineryChecksum: "sha256:synthetic", kubernetesVersion: "v1.34.1" },
-    sources: [{ kind: "fragment", scope: "cluster", head: frg.id, revision: frv.id, headRevision: 3, previous: null, adoptionRevision: null }],
+    sources: [{ kind: "fragment", scope: "cluster", head: frg.id, revision: frv.id, number: 3, headRevision: 3, previous: null, adoptionRevision: null }],
     machines: [{ machine, mode: "metal", review: "redacted", publicationObservation: sid("obs", "o"), hostname: { source: "none" } }],
   };
   const plan: S["PlanBody"] = {

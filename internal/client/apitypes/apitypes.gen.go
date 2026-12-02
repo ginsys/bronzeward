@@ -1812,6 +1812,9 @@ type AssignmentBody struct {
 	Id           string    `json:"id"`
 	Machine      string    `json:"machine"`
 	Revision     *string   `json:"revision"`
+
+	// RevisionNumber The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.
+	RevisionNumber *int `json:"revisionNumber"`
 }
 
 // AssignmentInput Profiles, then fragments per layer by name; 0 to 256 selected in all, each profile once and each fragment once across all layers. A body that selects nothing is accepted - the machine's configuration is then its import base, with its own name as its hostname where the base sets none (compilation §6.1 decision 2). A fragments member is a layer and lists at least one fragment.
@@ -2236,7 +2239,10 @@ type FragmentBody struct {
 	Layer        string    `json:"layer"`
 	Name         string    `json:"name"`
 	Revision     *string   `json:"revision"`
-	Scope        string    `json:"scope"`
+
+	// RevisionNumber The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.
+	RevisionNumber *int   `json:"revisionNumber"`
+	Scope          string `json:"scope"`
 }
 
 // FragmentDeclarations defines model for FragmentDeclarations.
@@ -2989,7 +2995,10 @@ type ProfileBody struct {
 	Id           string    `json:"id"`
 	Name         string    `json:"name"`
 	Revision     *string   `json:"revision"`
-	Scope        string    `json:"scope"`
+
+	// RevisionNumber The number of `revision` (persistence and API §3.1), null with it. It is not headRevision.
+	RevisionNumber *int   `json:"revisionNumber"`
+	Scope          string `json:"scope"`
 }
 
 // ProfileInput defines model for ProfileInput.
@@ -3170,6 +3179,9 @@ type ReleaseSourceBody struct {
 	// HeadRevision Null for a shared (library) source.
 	HeadRevision *int   `json:"headRevision"`
 	Kind         string `json:"kind"`
+
+	// Number The number of `revision` (persistence and API §3.1), null with it.
+	Number *int `json:"number"`
 
 	// Previous The revision of a shared source the cluster had adopted before this release; null for a first adoption, one after a removal, a cluster source and a fragment only a shared profile pins.
 	Previous *string                `json:"previous"`
@@ -3395,7 +3407,10 @@ type SourceEntry struct {
 	Kind         SourceEntryKind `json:"kind"`
 	Machine      *string         `json:"machine,omitempty"`
 	Name         *string         `json:"name,omitempty"`
-	Revision     *string         `json:"revision"`
+
+	// Number The number of `revision` (persistence and API §3.1), null with it (a removal).
+	Number   *int    `json:"number"`
+	Revision *string `json:"revision"`
 
 	// Scope Present on a shared entry only.
 	Scope *SourceEntryScope `json:"scope,omitempty"`
