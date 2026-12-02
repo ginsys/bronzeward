@@ -466,8 +466,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   detached profile's, which the server names the fragment of, "Profile <name>, which this cluster stopped following, pins a
   revision of the fragment <name> that the cluster's view does not hold."; a shared profile's "The shared profile <name>
   pins a revision of the fragment <name> that is neither its shared head nor proposed by this draft." The fragment is shown
-  by its name, read from the pinned revision where the refusal does not carry it, and no revision is shown, since
-  revisions have no number yet ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). The server's
+  by its name, read from the pinned revision where the refusal does not carry it, and no revision is shown: the API numbers
+  revisions from revision 31 (section 3), and the console shows the numbers only with part B of
+  [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353). The server's
   refusal does not say the pinned revision is older, so no sentence does.
 
 ### 5.11 One release: `/releases/{id}`

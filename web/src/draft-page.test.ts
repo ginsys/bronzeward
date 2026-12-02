@@ -6,7 +6,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { DraftItem, keepETag, settledFragment } from "./drafts.tsx";
-import { WritesProvider } from "./forms.tsx";
+import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -480,4 +480,59 @@ describe("Adopt and Publish on an open draft hold each other", () => {
     expect(adopt().disabled).toBe(true);
     expect(text("handover-waiting")).toBe(` ${ADOPT_WAITS_FOR_PUBLISH}`);
   });
+});
+
+// An editor holds text the person typed; a refresh that reports the draft closed must not take it away with its leave warning.
+describe("an editor with typed text when the draft closes", () => {
+  const fragment = { kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null };
+  const pause = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  const type = (el: HTMLTextAreaElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // The profile and assignment editors stay too: what each adds under the entries (its headings) is still there after a close.
+  const profile = { kind: "profile", name: "edge", layer: "role", revision: "prv_a", head: null, base: null };
+  const assignment = { kind: "assignment", machine: "mch_a", name: null, revision: "asr_a", head: null, base: null };
+  const headings = () => [...box.querySelectorAll("h2, h3")].map((e) => e.textContent);
+  for (const [kind, entry] of [["profile", profile], ["assignment", assignment]] as const) {
+    test(`the ${kind} editor stays mounted when a refresh reports the draft published`, async () => {
+      served[`/drafts/${DRF}`] = draft("open", [entry]);
+      served["/fragments"] = { items: [], next: undefined };
+      served["/profiles"] = { items: [], next: undefined };
+      served["/machines"] = { items: [], next: undefined };
+      await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+      await pause();
+      const before = headings();
+      await act(async () => void (button("Open") as HTMLButtonElement).click());
+      await pause();
+      const opened = headings().filter((x) => !before.includes(x));
+      expect(opened.length).toBeGreaterThan(0);
+      served[`/drafts/${DRF}`] = draft("published", [entry]);
+      await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
+      await pause();
+      for (const x of opened) expect(headings()).toContain(x);
+    });
+  }
+  for (const closed of ["published", "discarded"]) {
+    test(`stays mounted, keeps its text and its leave warning when a refresh reports the draft ${closed}`, async () => {
+      served[`/drafts/${DRF}`] = draft("open", [fragment]);
+      served["/fragments"] = { items: [], next: undefined };
+      await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+      await pause();
+      await act(async () => void (button("Open") as HTMLButtonElement).click());
+      await pause();
+      const editor = box.querySelector("textarea") as HTMLTextAreaElement;
+      expect(editor).not.toBeNull();
+      await act(async () => type(editor, "server pool.ntp.org iburst"));
+      expect(unsaved.size).toBeGreaterThan(0);
+      // Another session published (or discarded) the draft: the page reads it again.
+      served[`/drafts/${DRF}`] = draft(closed, [fragment]);
+      await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
+      await pause();
+      expect(text("draft-state")).not.toContain("Open");
+      expect(box.querySelector("textarea")).toBe(editor);
+      expect((box.querySelector("textarea") as HTMLTextAreaElement).value).toBe("server pool.ntp.org iburst");
+      expect(unsaved.size).toBeGreaterThan(0);
+    });
+  }
 });

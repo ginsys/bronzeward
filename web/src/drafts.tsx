@@ -376,13 +376,15 @@ export function DraftItem({ id }: { id: string }) {
           >
             {open || state === "other" ? table : <details><summary>{d.entries.length === 1 ? "1 entry" : `${d.entries.length} entries`}</summary>{table}</details>}
           </Panel>
-          {open && selected !== undefined && selected.startsWith("fragment:") && (
+          {/* An editor stays mounted when a refresh reports the draft closed: the text typed in it and its leave warning must not vanish
+              with the draft's state. A pane can be opened only on an open draft; each editor shows a closed draft read only. */}
+          {selected !== undefined && selected.startsWith("fragment:") && (
             <FragmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} />
           )}
-          {open && selected !== undefined && selected.startsWith("profile:") && (
+          {selected !== undefined && selected.startsWith("profile:") && (
             <ProfilePane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} />
           )}
-          {open && selected !== undefined && selected.startsWith("assignment:") && (
+          {selected !== undefined && selected.startsWith("assignment:") && (
             <AssignmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} />
           )}
           {readsReach(d) && <Reach draft={d.id} n={n} />}
