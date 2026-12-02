@@ -412,6 +412,11 @@ describe("the plan page's note", () => {
     // The always part moved under the last panel (docs/design/console-pages.md §2.2 item 5): it follows the heading, and the page ends with it.
     expect(box.querySelector("h2")!.compareDocumentPosition(notes()[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...box.children].at(-1)!.matches("details.about")).toBe(true);
+    // Drawn under every panel, so it points up to them and never down (ginsys/bronzeward#1352).
+    const panels = [...box.querySelectorAll("section.panel")];
+    expect(panels.every((p) => p.compareDocumentPosition(notes()[1]!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(PLAN_NOTE).toMatch(/ are above\.$/);
+    expect(PLAN_NOTE).not.toMatch(/\bbelow\b/);
     // The always part is the whole note behind the disclosure (its first sentence is the visible line); the approval part is not behind it.
     expect(box.querySelector('[data-testid="page-note-line"]')!.textContent).toBe(firstSentence(PLAN_NOTE));
     expect(box.querySelector("details.about")!.contains(notes()[1]!)).toBe(true);

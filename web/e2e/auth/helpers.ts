@@ -203,14 +203,14 @@ export async function approvalRoute(at: string, planId: string): Promise<string>
 // web/src/approval.tsx:160 and :204) and for /identity three times (web/src/shell.tsx:454, web/src/plan.tsx:200,
 // web/src/approval.tsx:161). While the approval's answers are held the plan's poll, which restarts only after the
 // reads at plan.tsx:199-201 settle, cannot add a read, so a count of three is exact for those readers. The plan's badge and
-// next step (web/src/plan-page.tsx, usePlanFacts) add a fourth reader of the approval through the titles' store, one read for
+// next step (web/src/plan-page.tsx, usePlanFacts) add a fourth reader of each route through the titles' store, one read for
 // all of them. It decides the badge and never the Approve form, but the wait counts it, so that the three readers that do
-// decide the form are all among the four held: a count of three could be met by the store's read and two of them. A further
+// decide the form are all among the four: a count of three could be met by the store's read and two of them. A further
 // reader changes the numbers here. /identity is never held: the shell mounts no page until it answers (web/src/shell.tsx:121),
-// so the three answers it waits for are the ones that decide the form, whichever reader asked first.
+// so its four answers are all given before the page can be read, whichever reader asked first.
 export async function approvalReadsAnswered(route: string, upstream: string) {
   await browser.waitUntil(async () => (await holding()).filter((p) => p === route).length >= 4, { timeout: 20_000, timeoutMsg: `fewer than four answers to ${route} were held` });
-  await browser.waitUntil(() => answered("/identity", 3), { timeout: 20_000, timeoutMsg: "the page did not take three answers to /identity" });
+  await browser.waitUntil(() => answered("/identity", 4), { timeout: 20_000, timeoutMsg: "the page did not take four answers to /identity" });
   await faults({ upstream });
   await release();
   await browser.waitUntil(() => answered(route, 4), { timeout: 20_000, timeoutMsg: `the page did not take four answers to ${route}` });
