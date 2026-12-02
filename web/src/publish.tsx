@@ -117,11 +117,12 @@ export function DraftChanges({ d, revision }: { d: Draft | undefined; revision: 
 // (design §6, which counts a link's hover text: the link is `plain`, with no title attribute).
 export function ReleaseName({ id }: { id: string }) {
   const title = useReleaseTitle(id);
-  return title === undefined ? <Ref to={`/releases/${enc(id)}`} id={id} plain>the release</Ref> : <>release <Ref to={`/releases/${enc(id)}`} id={id} plain>{title}</Ref></>;
+  // The link is the same element at the same place whether the title is read or not, so a keyboard user's focus on it survives the answer.
+  return <>{title === undefined ? null : "release "}<Ref to={`/releases/${enc(id)}`} id={id} plain>{title ?? "the release"}</Ref></>;
 }
 
 // What each of the three pin refusals says, and only what its rule says; `fragment` is the fragment by its name, or says it
-// could not be read. No revision is shown, since revisions have no number yet.
+// could not be read. No revision is shown: the console shows revision numbers only with part B of ginsys/bronzeward#1353.
 export const pinSentence = (pin: Pick<Pin, "kind">, profile: string, fragment: string): string =>
   pin.kind === "detached" ? `Profile ${profile}, which this cluster stopped following, pins a revision of ${fragment} that the cluster's view does not hold.`
     : pin.kind === "shared" ? `The shared profile ${profile} pins a revision of ${fragment} that is neither its shared head nor proposed by this draft.`

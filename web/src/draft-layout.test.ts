@@ -187,6 +187,9 @@ describe("Entries: one panel, one table, one action per row", () => {
     const held = panel("What it held");
     expect(text(held.querySelector("details summary"))).toBe("2 entries");
     expect(held.querySelector("details")!.hasAttribute("open")).toBe(false);
+    // The disclosure holds the entries read only: no Open button (or link named Open) in any row, open or not.
+    expect([...held.querySelectorAll("button, a")].some((e) => e.textContent === "Open")).toBe(false);
+    expect(held.querySelector('tbody [aria-label^="Open "]')).toBeNull();
   });
   test("a draft holding an import says who may read it, from the specification, and loads no document", async () => {
     await shown("open", [imported]);

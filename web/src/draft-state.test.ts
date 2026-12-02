@@ -50,7 +50,7 @@ describe("where one machine stands against the release (design §4, lines 1 to 6
     expect(standingOf("mch_a", position({ plan: { id: "p", release: REL, state: "proposed", approvalCurrent: null } }), REL, {})).toMatchObject({ reading: "waits", plan: "p" });
     expect(standingOf("mch_a", position({ plan: { id: "p", release: REL, state: "approved", approvalCurrent: false } }), REL, {}).reading).toBe("waits");
     expect(standingOf("mch_a", position({ plan: { id: "p", release: REL, state: "approved", approvalCurrent: true } }), REL, {}).reading).toBe("approved");
-    expect(standingOf("mch_a", position({ plan: { id: "p", release: "rel_other", state: "proposed" }, m: { applied: null, pendingConvergence: true } }), REL, {}).reading).toBe("not-applied");
+    expect(standingOf("mch_a", position({ plan: { id: "p", release: "rel_other", state: "proposed" }, m: { applied: null, pendingConvergence: true } }), REL, {}).reading).toBe("unadopted");
   });
   test("another release selected is replaced, whatever else the machine runs", () => {
     expect(standingOf("mch_a", position({ m: { desired: "rel_other" } }), REL, {}).reading).toBe("replaced");
@@ -62,7 +62,7 @@ describe("where one machine stands against the release (design §4, lines 1 to 6
     expect(standingOf("mch_a", position(), REL, {}).reading).toBe("applied");
     expect(standingOf("mch_a", position({ m: { applied: { release: "rel_other" } } }), REL, {}).reading).toBe("nothing");
     expect(standingOf("mch_a", position({ m: { pendingConvergence: true } }), REL, {}).reading).toBe("not-applied");
-    expect(standingOf("mch_a", position({ m: { applied: null } }), REL, {}).reading).toBe("not-applied");
+    expect(standingOf("mch_a", position({ m: { applied: null } }), REL, {}).reading).toBe("unadopted");
   });
   test("a position not read is not read", () => {
     expect(standingOf("mch_a", undefined, REL, {}).reading).toBe("unread");
@@ -128,6 +128,19 @@ describe("the next step", () => {
     const apply = draftBar(d("published"), found, [st("not-applied")]);
     expect(apply.text).toMatch(/Read what each machine would receive, then apply\./);
     expect(apply.action).toMatchObject({ to: `/releases/${REL}/apply`, label: "Apply to machines", needs: ["publisher"], filled: true });
+  });
+  // The server refuses an apply-config plan for a machine with no Applied configuration ("adopt it first", internal/api/plans.go:296-298),
+  // so a machine nothing is applied on is led to adoption, never to the apply flow.
+  test("a machine with no Applied configuration is led to adoption, not to Apply (internal/api/plans.go:296-298)", () => {
+    const one = draftBar(d("published"), found, [st("unadopted")]);
+    expect(one.text).toMatch(/1 machine is not adopted yet: adopt it below\.$/);
+    expect(one.action).toBeUndefined();
+    expect(draftBar(d("published"), found, [st("unadopted"), st("unadopted", "mch_b")]).text).toMatch(/2 machines are not adopted yet: adopt them below\.$/);
+    // Adoption comes before an apply for another machine.
+    const both = draftBar(d("published"), found, [st("not-applied"), st("unadopted", "mch_b")]);
+    expect(both.text).toMatch(/not adopted yet/);
+    expect(both.action).toBeUndefined();
+    expect(draftSteps("published", found, [st("unadopted")]).map((x) => x.mark)).toEqual(["done", "done", "current", "later"]);
   });
   test("a finished draft says nothing is left to do, and a machine a later release replaced is counted", () => {
     expect(draftBar(d("published"), found, [st("applied")])).toMatchObject({ label: "Up to date", action: undefined });

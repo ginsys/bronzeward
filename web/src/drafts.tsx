@@ -34,7 +34,7 @@ import { draftCalled, draftName, draftText, importedConfiguration } from "./titl
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { NextBar } from "./cluster-page.tsx";
-import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
+import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
 import { draftBar, draftSteps, holdsImports, stateOf } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
@@ -389,8 +389,8 @@ export function DraftItem({ id }: { id: string }) {
           )}
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
-          {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{UNADOPTED_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || !adoptionKnown || stillHeld.length > 0} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
           {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
