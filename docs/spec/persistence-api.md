@@ -5878,11 +5878,28 @@ no way of writing the file skips a check. Every node under it is written plain:
 an alias, an anchor, an explicit tag (a bare `!` included, which the parsed tree
 does not keep, so each node must begin where its own value begins), a merge key
 or a key that is no string is refused at start, since an alias stands for another
-name than the one it is written as and a tag changes how a value is read. The
-file is read by lines too, so it ends each line with `\n` or `\r\n` and holds no
-byte order mark: any other line break (a lone carriage return, U+0085, U+2028,
-U+2029) or a byte order mark, anywhere in the file, is refused at start with its
-line number. An `auth.roles` that is empty, `~` or `null`, written with no tag, is
+name than the one it is written as and a tag changes how a value is read. A bare
+`!` in front of an empty value is refused too. The
+file is read by lines too, so it is UTF-8 (a UTF-16 file, with or without a byte
+order mark, a NUL byte and any other byte that is not UTF-8 are refused at
+start), ends each line with `\n` or `\r\n` and holds no byte order mark: any
+other line break (a lone carriage return, U+0085, U+2028, U+2029) or a byte
+order mark, anywhere in the file, is refused at start with its line number.
+**Why that input makes the position check exact.** For a file of that one kind
+the parser (go.yaml.in/yaml/v3 as pinned) numbers a node's line from 1 by the
+very line breaks the check splits on, and its column from 1 in characters
+(code points) from the start of that line, a tab counting as one, which is how
+the check indexes the same lines. A node's position is where its own written
+form begins, a tag, an anchor or an alias included, so a node whose own value
+does not begin there has a property written in front of it and is refused. The
+divergences known are these and each is closed: a file the parser reads in
+another encoding (refused above), line breaks the parser counts and a split on
+`\n` does not (refused above), a node with no text of its own, an empty value,
+which sits where a property in front of it begins (so a `!` there is refused),
+and a literal or folded scalar, whose indicator is no value (refused as a
+role, a group or a cluster). A character the parser itself rejects (a control
+character, a surrogate, U+FFFE, U+FFFF) ends the load before any node exists,
+and a second document is refused before the roles are read. An `auth.roles` that is empty, `~` or `null`, written with no tag, is
 no roles; any other null form is refused. The `installation` key takes the YAML
 boolean `true`, never a word such as `yes` or `on`. Each entry is checked once
 more on the value that was read. A person's roles on a
