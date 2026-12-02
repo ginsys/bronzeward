@@ -108,7 +108,18 @@ func TestNoNumberShowsTheIdentifierAlone(t *testing.T) {
 	numberFake(t, map[string]any{
 		"/fragments/frg_1": map[string]any{"id": "frg_1", "cluster": "cl_1", "scope": "cluster", "name": "ntp", "layer": "cluster",
 			"revision": frv2, "revisionNumber": nil, "headRevision": 5, "createdAt": "2026-12-01T10:00:00Z"},
+		// A revision body that omits its number decodes to zero: the history row shows the identifier alone.
+		"/fragments/frg_1/revisions": map[string]any{"items": []any{func() map[string]any {
+			b := fragmentRevisionBody(frv1, 1)
+			delete(b, "number")
+			return b
+		}()}},
 	})
+	history := ctl(t, "fragment", "history", "frg_1")
+	wantIn(t, history, frv1)
+	if strings.Contains(history, "(revision") {
+		t.Errorf("a revision with no number shows one:\n%s", history)
+	}
 	out := ctl(t, "fragment", "show", "frg_1")
 	wantIn(t, out, "Revision "+frv2+", head revision 5")
 	if strings.Contains(out, "(revision") {
