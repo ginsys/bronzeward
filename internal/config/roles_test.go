@@ -99,7 +99,7 @@ func TestLoadRefusesRoleEntries(t *testing.T) {
 		"a repeated key":           {`{group: g, group: h, installation: true}`, `"group" is given twice`},
 		// An alias used as a key carries its anchor's name in the node, not the name it stands for, so
 		// reading the name would give group "clusters" the installation (the anchor installation).
-		"an alias as a key":       {`{group: &installation clusters, *installation : true}`, "alias"},
+		"an alias as a key":       {`{group: &installation clusters, *installation : true}`, "anchor"},
 		"a merge key":             {`{<<: {installation: true}, group: g}`, "merge"},
 		"a key that is no string": {`{group: g, 1: true}`, "plain"},
 		"a quoted scope key":      {`{group: g, "installation": true}`, ""},
