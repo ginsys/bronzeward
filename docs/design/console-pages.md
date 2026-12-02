@@ -474,7 +474,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   run it", plus what holds it) · for a committed plan, from its operation: Running, **Done <date>**, Failed (cause),
   Outcome unknown · Revoked, Cancelled, Expired ("Will not run", who and why).
 - **Actions:** Approve (warden, after the change it approves); Revoke approval (warden); Cancel plan
-  (publisher own, warden). A finished plan has none: "Nothing is left to do." No scheduling
+  (publisher own, warden). A plan whose operation has ended has none of these: one that completed says "Nothing is left to
+  do.", and one that was rejected, failed or cancelled says what happened and offers a new plan. No scheduling
   ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).
 - **New plan:** unchanged form, names only.
 - **Wrong today:** "state committed" with no button; "Bound to", "Approval" and "Baseline" as identifiers.
@@ -493,6 +494,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   link to the operation. No observation or adoption record is named.
 - Cancel plan and Revoke approval are not drawn once the operation has ended. The API and the command line still accept both, so
   no text says they cannot be done. Running and unresolved operations keep both.
+- The page draws no history panel and no epoch value (it had no history panel before; the machine's timeline holds the history).
 - "Bound to" is gone, and "assignment revision n" waits for the revision numbers of
   [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353); the baseline reads "Based on: imported
   configuration of oak, imported <date>" where both are read, and is left out where they are not.
