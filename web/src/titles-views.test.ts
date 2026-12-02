@@ -1015,12 +1015,12 @@ describe("ginsys/bronzeward#1055: the import and the import base pages", () => {
     expect(headings()[0]).toBe(`Assignment of worker-1 revision 2, saved ${when(at)}`);
   });
 
-  test("a fragment name that is not safe text leaves the heading without a name, and the cluster row names the cluster", async () => {
-    answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, name: "network‮evil", cluster: "cl_a", layer: "base", author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at, document: "a: 1", declarations: { references: {}, embedded: [] } });
+  test("a fragment name that is not safe text leaves the heading with the kind, the number and the day, and no name, and the cluster row names the cluster", async () => {
+    answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, name: "network‮evil", number: 4, cluster: "cl_a", layer: "base", author: "idn_k2pq3rstuvwxyz234567abcdef", createdAt: at, document: "a: 1", declarations: { references: {}, embedded: [] } });
     answers["/clusters/cl_a"] = ok({ id: "cl_a", name: "office" });
     await mount(providers(h(RevisionItem, { kind: "fragment", id: FRV })));
     await settled();
-    expect(headings()[0]).toBe("Fragment revision");
+    expect(headings()[0]).toBe(`Fragment revision 4, saved ${when(at)}`);
     expect(text()).toContain("Clusteroffice");
     expect(text()).not.toContain("cl_a");
   });

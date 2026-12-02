@@ -36,6 +36,8 @@ export function useBody<T>(path: string | undefined): T | null | undefined {
 export function RevisionNumber({ id }: { id: string }) {
   const view = viewOf(id);
   const body = useBody<{ number?: number }>(view === "fragment-revisions" || view === "profile-revisions" || view === "assignment-revisions" ? `/${view}/${encodeURIComponent(id)}` : undefined);
+  // An import-base revision (a provenance source can be one) has no number: it keeps the display it had.
+  if (view === "import-base-revisions") return <Id id={id} />;
   // An identifier that is no revision's has no view to link to, and `Id` would show it shortened: say "a revision" instead.
   return view === undefined ? <>{revisionWords(undefined)}</> : <Id id={id} text={revisionWords(body?.number)} />;
 }

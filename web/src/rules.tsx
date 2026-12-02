@@ -162,7 +162,7 @@ function ContentRow({ id }: { id: string }) {
   return (
     <tr>
       <th scope="row">{kindOf(id)}</th>
-      <td><Id id={id} text={r == null ? revisionWords(undefined) : <>{given(id, r.name)} {revisionWords(r.number)}</>} />{unread(r)}</td>
+      <td><Id id={id} text={r == null ? revisionWords(undefined) : <>{safeText(r.name) ?? NAME_NOT_SHOWN} {revisionWords(r.number)}</>} />{unread(r)}</td>
       <td>{r == null ? without : r.cluster === null ? "shared" : "cluster's own"}</td>
       <td>{r == null ? without : <>{when(r.createdAt)} by <Person id={r.author} /></>}</td>
     </tr>

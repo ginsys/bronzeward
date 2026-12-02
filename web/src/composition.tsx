@@ -92,6 +92,10 @@ export const isCurrent = (pin: string, options: Choice[]) => options.some((c) =>
 export const unknownPins = (pins: string[], known: Map<string, string>, names: Record<string, string>, loading: boolean) =>
   loading ? [] : pins.filter((r) => !known.has(r) && names[r] === undefined);
 
+// The pins a name and number are wanted for: the list as held, the list the person kept aside in a conflict (its
+// revisions may no longer be offered once the draft changed under it), and the published pins, each once.
+export const pinsToName = (held: string[], kept: string[], published: string[]) => [...new Set([...held, ...kept, ...published])];
+
 // Whether the view is still shown: an answer that arrives later sets nothing.
 function useMounted() {
   const mounted = useRef(true);
@@ -156,7 +160,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     return n === undefined || n === "" ? PIN_NAME_NOT_READ : (safeText(n) ?? NAME_NOT_SHOWN);
   };
   const publishedNote = (revision: string) => (pins.includes(revision) ? "" : pins.some((p) => nameOfPin(p) !== undefined && nameOfPin(p) === nameOfPin(revision)) ? " (another revision than in your list)" : " (not in your list)");
-  const lookup = unknownPins([...pins, ...(publishedPins ?? []).filter((r) => !pins.includes(r))], known, names, !listed).join(",");
+  const lookup = unknownPins(pinsToName(pins, conflict === undefined ? [] : pinsOf(conflict.mine), publishedPins ?? []), known, names, !listed).join(",");
   // The published pins the person has to compare: until every name is read, nothing that names this profile is sent.
   const pinNames = readsPublished(entry, shared) ? (publishedPins ?? []).map(nameOfPin) : [];
   const pinsNotRead = pinNames.some((n) => n === "");
