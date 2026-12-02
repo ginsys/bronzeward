@@ -10,7 +10,7 @@ import { bodiesOf, genOf } from "./bodies.ts";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { EmptyList, Head, More, Ref, Scroll, useList, usePending, useReads } from "./list.tsx";
 import { Panel } from "./layout.tsx";
-import { ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, barOf, resultOf, stateOf, whenOf } from "./plan-state.ts";
+import { barOf, ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { Status, when } from "./states.tsx";
@@ -147,8 +147,10 @@ export function WhatHappened({ p }: { p: Plan }) {
 
 // Cancel plan and Revoke approval last, and not for a plan whose operation has ended: nothing is left to cancel or revoke
 // (the API and the command line still accept both).
+// A committed plan's controls wait for its operation's read: drawn first, they would go again once it read as ended.
 export function Closing({ p, children }: { p: Plan; children: ReactNode }) {
-  return ended(usePlanFacts(p).operation) ? null : <>{children}</>;
+  const { operation } = usePlanFacts(p);
+  return (needsOperation(p) && operation === undefined) || ended(operation) ? null : <>{children}</>;
 }
 
 // Who approved: the person, or "a standing rule".

@@ -213,6 +213,18 @@ describe("the page's baseline and approver", () => {
     await mount(h("div", null, h(Closing, { p: committed(1) as never, children: h("p", { id: "one" }, "controls") }), h(Closing, { p: committed(2) as never, children: h("p", { id: "two" }, "controls") }), h(Closing, { p: plan(3, "proposed") as never, children: h("p", { id: "three" }, "controls") })));
     expect([...box.querySelectorAll("p")].map((p) => p.id)).toEqual(["one", "three"]);
   });
+
+  test("a committed plan's controls wait for its operation, and stay where the operation could not be read", async () => {
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => (path === "/operations/op_1" ? new Promise(() => {}) : read(path))) as typeof read;
+    const closing = (n: number) => h(Closing, { p: committed(n) as never, children: h("p", { id: `c${n}` }, "controls") });
+    await mount(closing(1));
+    expect(box.querySelector("#c1")).toBeNull();
+    reads.client.read = read;
+    // No answer for op_2 at all: a 404 is a read that gave no body, which claims nothing, so the controls stay.
+    await mount(closing(2));
+    expect(box.querySelector("#c2")).not.toBeNull();
+  });
 });
 
 describe("the list around the table", () => {
