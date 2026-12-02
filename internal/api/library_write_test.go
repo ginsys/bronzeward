@@ -179,7 +179,8 @@ func TestLibraryWriteAdoptionBaseAndSlots(t *testing.T) {
 	for i, counter := range []int{3, 4} {
 		mustExec(t, d.db, `UPDATE library_adoption SET adoption_revision = $1 WHERE cluster = $2 AND name = 'shared-set'`,
 			counter, d.cluster)
-		e := updated(t, &d.etag, d.put("/profiles/shared-set", body, d.etag, d.key()))
+		// The adoption names the revision the cluster holds, which another publication's counter move leaves as it was.
+		e := updated(t, &d.etag, d.put("/profiles/shared-set", withMember(body, "adoptedRevision", d.adoptedNow("profiles", "shared-set")), d.etag, d.key()))
 		wantMember(t, e, "head", head)
 		wantMember(t, e, "base", 1)
 		wantMember(t, e, "adoptionBase", counter)

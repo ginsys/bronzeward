@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -281,6 +282,57 @@ func TestAdoptAndDetach(t *testing.T) {
 		t.Errorf("a repeat with no revision: exit %d, stderr %s", code, errText)
 	}
 	f.took()
+}
+
+// --following names the adoption the operator read, as a body member of an adoption entry and of a shared
+// set and as the query of a removal and a detachment; without it nothing is sent, and the client never looks
+// it up for the write (persistence-api.md §3.1.1, adoptedRevision).
+func TestAdoptionWritesSendFollowing(t *testing.T) {
+	f := sharedServer(t)
+	doc := filepath.Join(t.TempDir(), "ntp.yaml")
+	if err := os.WriteFile(doc, []byte("machine:\n  env:\n    BW_NTP: pool\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		args []string
+		with string // what the write holds with --following
+	}{
+		{"adopt", []string{"fragment", "adopt", "ntp", "--revision", "frv_ntp1"}, `{"adoptedRevision":"frv_old","revision":"frv_ntp1"}`},
+		{"adopt a profile", []string{"profile", "adopt", "base-set"}, `"adoptedRevision":"prv_old"`},
+		{"stop following", []string{"fragment", "adopt", "ntp", "--remove"}, `DELETE /drafts/drf_BWSYNTH/adoptions/fragments/ntp?adoptedRevision=frv_old `},
+		{"detach", []string{"fragment", "detach", "dns"}, `POST /drafts/drf_BWSYNTH/adoptions/fragments/dns/detachments?adoptedRevision=frv_old `},
+		{"a shared fragment", []string{"fragment", "set", "ntp", "--library", "--layer", "global", "--file", doc}, `"adoptedRevision":"frv_old"`},
+		{"a shared profile", []string{"profile", "set", "shared-set", "--library", "--fragments", "ntp,frv_given"}, `"adoptedRevision":"prv_old"`},
+	} {
+		args := append(slices.Clone(c.args), "--draft", "drf_BWSYNTH", ifMatch)
+		if code, _, errText := sharedRun(t, f, args...); code != 0 || strings.Contains(strings.Join(f.took(), "\n"), "adoptedRevision") {
+			t.Errorf("%s without --following: exit %d, stderr %s", c.name, code, errText)
+		}
+		revision := "frv_old"
+		if c.name == "adopt a profile" || c.name == "a shared profile" {
+			revision = "prv_old"
+		}
+		code, _, errText := sharedRun(t, f, append(args, "--following", revision)...)
+		sent := strings.Join(f.took(), "\n")
+		if code != 0 || !strings.Contains(sent, strings.ReplaceAll(c.with, "frv_old", revision)) {
+			t.Errorf("%s --following: exit %d, sent %q, stderr %s; want %s", c.name, code, sent, errText, c.with)
+		}
+		if reads := f.readRoutes(); strings.Contains(reads, "-revisions/") {
+			t.Errorf("%s read a revision to name: %s", c.name, reads)
+		}
+	}
+	// A revision of the other kind, and --following with no --library, are usage errors that send nothing.
+	for _, args := range [][]string{
+		{"profile", "adopt", "base-set", "--draft", "drf_BWSYNTH", "--following", "frv_x"},
+		{"fragment", "detach", "dns", "--draft", "drf_BWSYNTH", "--following", "prv_x"},
+		{"fragment", "set", "ntp", "--layer", "global", "--file", doc, "--draft", "drf_BWSYNTH", "--following", "frv_x"},
+		{"profile", "set", "shared-set", "--fragments", "frv_given", "--draft", "drf_BWSYNTH", "--following", "prv_x"},
+	} {
+		if code, _, errText := sharedRun(t, f, args...); code != 2 || len(f.took()) != 0 {
+			t.Errorf("%v: exit %d, stderr %s; want a usage error and nothing sent", args, code, errText)
+		}
+	}
 }
 
 // readRoutes are the reads the fake has answered since the last took, without clearing them.

@@ -220,16 +220,27 @@ func clusterWords(c *client.Client, id string) string {
 	return id
 }
 
+// followingQuery is --following as a removal or a detachment sends it: the library revision the operator
+// read as the cluster's adoption of the name, or no query. The client never resolves it (it would name
+// what nobody read, persistence-api.md §3.1.1).
+func followingQuery(following string) string {
+	if following == "" {
+		return ""
+	}
+	return "?" + url.Values{"adoptedRevision": {following}}.Encode()
+}
+
 // sharedAdopt puts an adoption of a shared name in a draft (PUT /drafts/{id}/adoptions/{kind}/{name}), or
 // with --remove removes it (DELETE). Without --revision it adopts the head's revision, which it resolves
 // before it sends, so a repeat gives the revision that was sent.
 func (e *env) sharedAdopt(k sharedKind, args []string) error {
-	var draft, revision string
+	var draft, revision, following string
 	var remove bool
 	var rf repeatFlags
 	pos, err := e.parse(k.name+" adopt", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
 		fs.StringVar(&revision, "revision", "", "")
+		fs.StringVar(&following, "following", "", "")
 		fs.BoolVar(&remove, "remove", false, "")
 		rf.flags(fs)
 	})
@@ -243,6 +254,8 @@ func (e *env) sharedAdopt(k sharedKind, args []string) error {
 		return usageError{errors.New("--remove stops following the name and takes no --revision")}
 	case revision != "" && !strings.HasPrefix(revision, k.revision):
 		return usageError{fmt.Errorf("--revision is a %s revision ID (%s...)", k.name, k.revision)}
+	case following != "" && !strings.HasPrefix(following, k.revision):
+		return usageError{fmt.Errorf("--following is a %s revision ID (%s...)", k.name, k.revision)}
 	}
 	rp, err := rf.repeat(true)
 	if err != nil {
@@ -258,6 +271,8 @@ func (e *env) sharedAdopt(k sharedKind, args []string) error {
 		Check: "draft show " + client.ShellWord(draft), Read: entryRead(draft, "", "")}
 	if remove {
 		w.Method = http.MethodDelete
+		// The adoption the operator read, which the key's fingerprint covers (persistence-api.md §7.1).
+		w.Path += followingQuery(following)
 	}
 	var was, cluster string
 	return e.writeAfter(func(c *client.Client) (err error) {
@@ -281,7 +296,7 @@ func (e *env) sharedAdopt(k sharedKind, args []string) error {
 			}
 		}
 		w.Input = "--revision " + client.ShellWord(revision)
-		w.Body, err = json.Marshal(apitypes.AdoptionInput{Revision: revision})
+		w.Body, err = json.Marshal(apitypes.AdoptionInput{Revision: revision, AdoptedRevision: baseOf(following)})
 		return err
 	}, w, func(c *client.Client, r *client.Response) ([]string, error) {
 		who, rev := clusterWords(c, cluster), client.DraftRevision(r.Header.Get("ETag"))
@@ -326,24 +341,28 @@ func reached(c *client.Client, draft string, k sharedKind, name string) (int, er
 // sharedDetach copies an adopted name into the draft's cluster and drops the adoption in one step
 // (POST /drafts/{id}/adoptions/{kind}/{name}/detachments).
 func (e *env) sharedDetach(k sharedKind, args []string) error {
-	var draft string
+	var draft, following string
 	var rf repeatFlags
 	pos, err := e.parse(k.name+" detach", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&draft, "draft", "", "")
+		fs.StringVar(&following, "following", "", "")
 		rf.flags(fs)
 	})
 	if err != nil {
 		return err
 	}
-	if draft == "" {
+	switch {
+	case draft == "":
 		return usageError{fmt.Errorf("%s detach needs --draft", k.name)}
+	case following != "" && !strings.HasPrefix(following, k.revision):
+		return usageError{fmt.Errorf("--following is a %s revision ID (%s...)", k.name, k.revision)}
 	}
 	rp, err := rf.repeat(true)
 	if err != nil {
 		return err
 	}
 	name := pos[0]
-	return e.write(&client.Write{Method: http.MethodPost, Path: k.adoptionPath(draft, name, "/detachments"), Draft: draft,
+	return e.write(&client.Write{Method: http.MethodPost, Path: k.adoptionPath(draft, name, "/detachments") + followingQuery(following), Draft: draft,
 		IfMatch: rf.ifMatch.v, Repeat: rp, Check: "draft show " + client.ShellWord(draft), Read: entryRead(draft, "", "")},
 		func(c *client.Client, r *client.Response) ([]string, error) {
 			var x apitypes.DetachmentUpdate

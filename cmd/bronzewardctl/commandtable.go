@@ -149,19 +149,19 @@ var cmdTable = []cmdEntry{
 	{path: "fragment history", line: "a fragment's revisions", synopsis: "fragment history <head ID>", roles: "any"},
 	{path: "fragment set", line: "set a fragment in a draft", roles: "author",
 		synopsis: "fragment set <name> --draft <draft> --layer <layer> --file <path or -> [--declarations <path>]\n" +
-			"             [--marks] [--library] [--base <frv_ ID>] [--ingest-wait <duration>]",
+			"             [--marks] [--library [--following <frv_ ID>]] [--base <frv_ ID>] [--ingest-wait <duration>]",
 		ifMatch: true,
 		notes: "the document comes from a file, or - for standard input; --marks reads one mark per line from a prompt or standard input\n" +
 			"until an empty line. fragment set runs on Linux only. A repeat waits while the first request still ingests, for\n" +
-			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote + baseNote + draftWrite},
+			"--ingest-wait (2m) or the server's claim lease, whichever is longer.\n" + libraryNote + baseNote + followingNote + draftWrite},
 	{path: "fragment rm", line: "remove a fragment from a draft", synopsis: "fragment rm <name> --draft <draft> [--library] [--base <frv_ ID>]", roles: "author", ifMatch: true,
 		notes: "--library removes the shared fragment's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
 	{path: "fragment adopt", line: "adopt a shared fragment in a draft", roles: "author", ifMatch: true,
-		synopsis: "fragment adopt <name> --draft <draft> [--revision <frv_ ID>]\nfragment adopt <name> --draft <draft> --remove",
+		synopsis: "fragment adopt <name> --draft <draft> [--revision <frv_ ID>] [--following <frv_ ID>]\nfragment adopt <name> --draft <draft> --remove [--following <frv_ ID>]",
 		notes: "the draft's cluster takes the shared fragment at --revision, the head's revision when none is given, and prints the machines it\n" +
-			"reaches. --remove stops following it, and the cluster loses the name unless it holds its own. " + adoptNote + "\n" + draftWrite},
-	{path: "fragment detach", line: "copy an adopted fragment into the cluster and stop following it", synopsis: "fragment detach <name> --draft <draft>",
-		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own fragment of that name.\n" + draftWrite},
+			"reaches. --remove stops following it, and the cluster loses the name unless it holds its own. " + adoptNote + "\n" + followingNote + draftWrite},
+	{path: "fragment detach", line: "copy an adopted fragment into the cluster and stop following it", synopsis: "fragment detach <name> --draft <draft> [--following <frv_ ID>]",
+		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own fragment of that name.\n" + followingNote + draftWrite},
 	{path: "fragment adoptions", line: "the clusters that use a shared fragment", synopsis: "fragment adoptions <name> [--behind]", roles: "any",
 		notes: "lists each cluster with the revision it is on, the shared head's revision, the release that set it and its machines. --behind\n" +
 			"lists only the clusters whose revision is not the head's, every cluster once the head is removed. A cluster that reaches the\n" +
@@ -171,18 +171,18 @@ var cmdTable = []cmdEntry{
 	{path: "profile show", line: "show a profile head or revision", synopsis: "profile show <head or revision ID>", roles: "any", not: "limit cursor all"},
 	{path: "profile history", line: "a profile's revisions", synopsis: "profile history <head ID>", roles: "any"},
 	{path: "profile set", line: "set a profile in a draft", roles: "author",
-		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library] [--base <prv_ ID>]",
+		synopsis: "profile set <name> --draft <draft> --fragments <name or frv_ ID>[,...] [--library [--following <prv_ ID>]] [--base <prv_ ID>]",
 		ifMatch:  true,
 		notes: "a fragment name pins the revision this cluster composes for it: the draft's own or adopted entry, else the cluster's own\n" +
-			"head revision, else the revision the cluster adopted. With --library a name pins the shared fragment's revision instead.\n" + libraryNote + baseNote + draftWrite},
+			"head revision, else the revision the cluster adopted. With --library a name pins the shared fragment's revision instead.\n" + libraryNote + baseNote + followingNote + draftWrite},
 	{path: "profile rm", line: "remove a profile from a draft", synopsis: "profile rm <name> --draft <draft> [--library] [--base <prv_ ID>]", roles: "author", ifMatch: true,
 		notes: "--library removes the shared profile's head; no cluster loses it by that, each keeps its adoption.\n" + baseNote + draftWrite},
 	{path: "profile adopt", line: "adopt a shared profile in a draft", roles: "author", ifMatch: true,
-		synopsis: "profile adopt <name> --draft <draft> [--revision <prv_ ID>]\nprofile adopt <name> --draft <draft> --remove",
+		synopsis: "profile adopt <name> --draft <draft> [--revision <prv_ ID>] [--following <prv_ ID>]\nprofile adopt <name> --draft <draft> --remove [--following <prv_ ID>]",
 		notes: "the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it\n" +
-			"reaches. --remove stops following it.\n" + draftWrite},
-	{path: "profile detach", line: "copy an adopted profile into the cluster and stop following it", synopsis: "profile detach <name> --draft <draft>",
-		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own profile of that name.\n" + draftWrite},
+			"reaches. --remove stops following it.\n" + followingNote + draftWrite},
+	{path: "profile detach", line: "copy an adopted profile into the cluster and stop following it", synopsis: "profile detach <name> --draft <draft> [--following <prv_ ID>]",
+		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own profile of that name.\n" + followingNote + draftWrite},
 	{path: "profile adoptions", line: "the clusters that use a shared profile", synopsis: "profile adoptions <name> [--behind]", roles: "any",
 		notes: "lists each cluster with the revision it is on, the shared head's revision, the release that set it and its machines. --behind\n" +
 			"lists only the clusters whose revision is not the head's, every cluster once the head is removed. A page is --limit, --cursor or --all."},
@@ -357,6 +357,13 @@ const baseNote = "--base is the revision ID whose content you read, the current 
 	"write would be the draft's first of that name or machine (every write of a shared one) and something is published\n" +
 	"there; leave it out where nothing is. A write that names another revision, or none where one is needed, is refused,\n" +
 	"so a change published since you read is not overwritten; the refusal names the head.\n"
+
+// followingNote is the note of the leaves that write over the cluster's adoption of a shared name
+// (§3.1.1, adoptedRevision).
+const followingNote = "--following is the revision ID of the shared name that this cluster follows, as `adoptions` printed it for the cluster;\n" +
+	"leave it out where the cluster follows none. It must be the revision the cluster holds now: a write that names another\n" +
+	"one, or none where one is held, is refused, so an adoption changed since you read it is not replaced; the refusal\n" +
+	"names the shared head.\n"
 
 // draftWrite is the note of every leaf that writes to a draft.
 const draftWrite = "A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft\n" +

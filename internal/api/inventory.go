@@ -47,6 +47,7 @@ type effectRoute struct {
 	keyed   string    // route.keyed
 	scoped  bool      // route.scoped
 	base    id.Prefix // route.base
+	adopted bool      // route.adopted
 }
 
 func (er effectRoute) on(rt *route) *route {
@@ -56,6 +57,9 @@ func (er effectRoute) on(rt *route) *route {
 	}
 	if rt.base = er.base; rt.base != "" {
 		rt.query = append(rt.query, baseQuery)
+	}
+	if rt.adopted = er.adopted; rt.adopted {
+		rt.query = append(rt.query, adoptedQuery)
 	}
 	return rt
 }

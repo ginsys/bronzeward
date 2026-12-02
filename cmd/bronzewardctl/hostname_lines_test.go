@@ -104,7 +104,7 @@ const reviewBody = `{"release":"rel_a","machine":"mch_a","mode":"metal","configu
 
 func reviewRun(t *testing.T, answers map[string]string, extra ...string) (string, string) {
 	t.Helper()
-	setServerFacts(t, 29, nil)
+	setServerFacts(t, 30, nil)
 	resetPosted()
 	recoveryServer(t, answers, "{}")
 	var out, errb bytes.Buffer

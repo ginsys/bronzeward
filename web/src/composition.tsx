@@ -16,8 +16,8 @@ import { short, useList, usePending, useSettled } from "./list.tsx";
 import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
-import { baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
+import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
+import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
 import { NAME_NOT_SHOWN, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
@@ -159,7 +159,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const pinsNotRead = pinNames.some((n) => n === "");
   const pinsWhy = pinsNotRead ? PINS_NOT_READ : pinNames.some((n) => n === undefined) ? PINS_BEING_READ : undefined;
   const readPinNamesAgain = () => {
-    asked.current.clear();
+    // Only a name whose read failed is asked again: a read still in flight is left to answer, not restarted.
+    for (const [r, v] of Object.entries(names)) if (v === "") asked.current.delete(r);
     setNames((n) => Object.fromEntries(Object.entries(n).filter(([, v]) => v !== "")));
   };
   // Each uncached pin is asked for once, on its own: an answer changes `lookup` and restarts this
@@ -252,7 +253,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       act({ kind: "send" });
       if (entry === undefined) claim(claimedName(name, shared));
     }
-    send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), ...profileBody(pins) }, settled });
+    send({ method: "PUT", path, ifMatch: m, resource: `/drafts/${draft.id}`, body: { ...scopeMember(shared), ...baseMember(named.base), ...adoptedMember(shared, named.adopted), ...profileBody(pins) }, settled });
   };
   const remove = () => {
     const m = ifMatch();
@@ -344,8 +345,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       )}
       {open && pending}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
+      {open && shared && name !== "" && <FollowedNow sentence={followedSentence("profile", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
-      {open && pinsNotRead && <p><button type="button" onClick={readPinNamesAgain}>{READ_PIN_NAMES_AGAIN}</button></p>}
+      {open && pinsNotRead &&<p><button type="button" onClick={readPinNamesAgain}>{READ_PIN_NAMES_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
         <PublishedView noun="profile" called={called} why={named.view} published={publishedPins !== undefined} same={publishedPins !== undefined && publishedPins.join("\n") === held.document}>
           <ol aria-label="Published pins">{(publishedPins ?? []).map((r) => <li key={r}>{publishedLabel(r)}{publishedNote(r)}</li>)}</ol>

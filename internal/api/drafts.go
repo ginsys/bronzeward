@@ -36,9 +36,11 @@ func draftDiscard() effectRoute {
 const (
 	scopeCluster = "cluster"
 	scopeLibrary = "library"
-	// scopeQuery is a scoped DELETE's query parameter, and baseQuery a removal's (§9.2).
-	scopeQuery = "scope"
-	baseQuery  = "baseRevision"
+	// scopeQuery is a scoped DELETE's query parameter, baseQuery a removal's, and adoptedQuery the
+	// adoption removal's and the detachment's (§9.2).
+	scopeQuery   = "scope"
+	baseQuery    = "baseRevision"
+	adoptedQuery = "adoptedRevision"
 )
 
 // baseMember is a body's baseRevision member, "" when absent: the revision of the head the author
@@ -63,6 +65,21 @@ func (b *baseMember) UnmarshalJSON(data []byte) error {
 func (b baseMember) check(p id.Prefix) error {
 	if b != "" && id.MustHave(string(b), p) != nil {
 		return fmt.Errorf("baseRevision must be an %s identifier", p)
+	}
+	return nil
+}
+
+// checkAdopted checks a body's adoptedRevision member: the library revision the cluster's adoption
+// held when its author read it, one identifier of p's kind, and only on a shared entry, the one
+// that takes the adoption's counter as a base (§3.1.1).
+func (b baseMember) checkAdopted(p id.Prefix, scope scopeMember) error {
+	switch {
+	case b == "":
+		return nil
+	case id.MustHave(string(b), p) != nil:
+		return fmt.Errorf("adoptedRevision must be an %s identifier", p)
+	case scope != scopeLibrary:
+		return errors.New("adoptedRevision belongs to a shared entry alone")
 	}
 	return nil
 }
@@ -357,6 +374,46 @@ type headState struct {
 	id      *string
 	counter *int
 	current *string
+	// adoption is the cluster's adoption of a shared name, read by admitBase for a shared write
+	// in the same step that compares it with what the author read, and recorded from there.
+	adoption adoptionRow
+}
+
+// adoptionRow is one read of a cluster's adoption of a shared name: its counter (invalid: the
+// cluster has no row) and the library revision it holds ("" none: never adopted, or removed). A
+// counter and its revision are of one publication.
+type adoptionRow struct {
+	counter  sql.NullInt64
+	revision string
+}
+
+func adoptionOf(ctx context.Context, tx *sql.Tx, cluster, kind, name string) (adoptionRow, error) {
+	var a adoptionRow
+	var revision sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT adoption_revision, coalesce(fragment_revision, profile_revision)
+		FROM library_adoption WHERE cluster = $1 AND kind = $2 AND name = $3`, cluster, kind, name).Scan(&a.counter, &revision)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return adoptionRow{}, err
+	}
+	a.revision = revision.String
+	return a, nil
+}
+
+// staleAdoption refuses a write whose author did not read the cluster's adoption as it is now:
+// read is the library revision they name ("" none), and it is compared with the one the row
+// holds. It names the draft, the shared name and its head, and gives no revision: a client reads
+// the adoption, then writes from what it read (persistence-api.md §3.1.1).
+func staleAdoption(d lockedDraft, name string, head *string, read, current string) *refusal {
+	if read == current {
+		return nil
+	}
+	r := refuse(http.StatusConflict, "conflict",
+		"adoptedRevision must name the revision this cluster's adoption holds now, and be absent where it holds none: read it, then write from what it holds").
+		with("rule", "stale-base").with("scope", "adoption").with("draft", d.id).with("name", name)
+	if head != nil {
+		r = r.with("head", *head)
+	}
+	return r
 }
 
 func headStateOf(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey) (h headState, err error) {
@@ -402,8 +459,11 @@ func staleBase(d lockedDraft, k sourceKey, h headState, read string) *refusal {
 }
 
 // admitBase reads k's head for a write of an author's own text or selection, and refuses it by
-// staleBase where the write takes its base from that read.
-func admitBase(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, read string) (headState, error) {
+// staleBase where the write takes its base from that read. A shared write also takes the cluster's
+// adoption counter as its adoption base, so it reads the adoption in the same step and refuses it by
+// staleAdoption unless adopted, the library revision its author read as the adoption's ("" none),
+// is the one the row holds.
+func admitBase(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, read, adopted string) (headState, error) {
 	h, err := headStateOf(ctx, tx, d, k)
 	if err != nil {
 		return h, err
@@ -413,6 +473,15 @@ func admitBase(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, read
 		return h, err
 	}
 	if ref := staleBase(d, k, h, read); ref != nil {
+		return h, ref
+	}
+	if !k.shared {
+		return h, nil
+	}
+	if h.adoption, err = adoptionOf(ctx, tx, d.cluster, k.kind, k.name); err != nil {
+		return h, err
+	}
+	if ref := staleAdoption(d, k.name, h.id, adopted, h.adoption.revision); ref != nil {
 		return h, ref
 	}
 	return h, nil
@@ -429,7 +498,7 @@ func setEntry(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, rev s
 	}
 	headRev := h.counter
 	if k.shared {
-		return setShared(ctx, tx, d, k, e, headRev)
+		return setShared(ctx, tx, d, k, e, h)
 	}
 	found, base, _, err := entryOf(ctx, tx, d, k)
 	if err != nil {
@@ -455,16 +524,14 @@ func setEntry(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, rev s
 
 // setShared records the draft's shared entry e, replacing any other of its name, with the bases
 // this write reads (§3.1.1): the shared head's counter and, for an edit, the cluster's adoption
-// counter. It takes no lock on the cluster's view: publication compares both.
-func setShared(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, e sourceEntry, head *int) (sourceEntry, error) {
+// counter, both from the read h that admitBase compared with what the author read. It takes no
+// lock on the cluster's view: publication compares both.
+func setShared(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, e sourceEntry, h headState) (sourceEntry, error) {
+	head := h.counter
 	e.Scope, e.Base = scopeLibrary, head
 	var adopted sql.NullInt64
 	if e.Revision != nil {
-		err := tx.QueryRowContext(ctx, `SELECT adoption_revision FROM library_adoption WHERE cluster = $1 AND kind = $2 AND name = $3`,
-			d.cluster, k.kind, k.name).Scan(&adopted)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return e, err
-		}
+		adopted = h.adoption.counter
 		e.AdoptionBase = adoptionBase(adopted)
 	}
 	column := headKinds[k.kind].revision
@@ -544,6 +611,9 @@ type profileInput struct {
 	Fragments    []string    `json:"fragments"`
 	Scope        scopeMember `json:"scope,omitempty"`
 	BaseRevision baseMember  `json:"baseRevision,omitempty"`
+	// AdoptedRevision is the library revision the cluster's adoption held when the author read it,
+	// of a shared entry alone (§3.1.1).
+	AdoptedRevision baseMember `json:"adoptedRevision,omitempty"`
 }
 
 func (in *profileInput) check(*API) error {
@@ -551,6 +621,9 @@ func (in *profileInput) check(*API) error {
 		return err
 	}
 	if err := in.BaseRevision.check(id.ProfileRevision); err != nil {
+		return err
+	}
+	if err := in.AdoptedRevision.checkAdopted(id.ProfileRevision, in.Scope); err != nil {
 		return err
 	}
 	if len(in.Fragments) == 0 || len(in.Fragments) > 256 {
@@ -648,7 +721,7 @@ func updateProfile(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result,
 				with("path", fmt.Sprintf("fragments[%d]", i)).with("revision", f)
 		}
 	}
-	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision))
+	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision), string(in.AdoptedRevision))
 	if err != nil {
 		return result{}, err
 	}
@@ -819,7 +892,7 @@ func updateAssignment(ctx context.Context, _ *API, tx *sql.Tx, q *request) (resu
 			}
 		}
 	}
-	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision))
+	h, err := admitBase(ctx, tx, d, k, string(in.BaseRevision), "")
 	if err != nil {
 		return result{}, err
 	}

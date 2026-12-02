@@ -14,5 +14,9 @@ export const removalQuery = (shared: boolean, base?: string) => {
 /** The body member that names the published revision the pane showed; absent where nothing is published. */
 export const baseMember = (base: string | undefined) => (base === undefined ? {} : { baseRevision: base });
 
+/** The body member that names the library revision the cluster's adoption held when the pane read it (persistence and API
+ *  §3.1.1): a shared Save only, and absent where the cluster follows none. */
+export const adoptedMember = (shared: boolean, adopted: string | undefined) => (shared && adopted !== undefined ? { adoptedRevision: adopted } : {});
+
 /** The name a new entry's Save claims: a shared entry has its own key, apart from the cluster's entry of the name. */
 export const claimedName = (name: string, shared: boolean) => (shared ? `${name}:library` : name);

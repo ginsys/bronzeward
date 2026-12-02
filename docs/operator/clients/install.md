@@ -132,7 +132,7 @@ bronzewardctl version
 ```
 
 ```text
-Client  bronzewardctl v0.0.0-dev, needs API revision 29 or later
+Client  bronzewardctl v0.0.0-dev, needs API revision 30 or later
 Server  unknown
 bronzewardctl: no context selected: add one with bronzewardctl context add
 ```

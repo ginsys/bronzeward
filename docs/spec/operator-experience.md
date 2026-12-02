@@ -960,12 +960,28 @@ the current revision ID that `fragment show`, `profile show` or `assignment show
 printed; the client never looks it up for the write. In the first example `worker-labels` is
 published at `frv_1ab…`; `workers` and the machine's assignment are new, so they take no `--base`.
 
+**What the author read of an adoption (`--following`, API revision 30).** The cluster's adoption of a
+shared name is a base too. A write over it (`fragment adopt` and `profile adopt`, with or without
+`--remove`, `fragment detach` and `profile detach`, and a shared `fragment set` or `profile set`
+with `--library`) names the library revision the cluster followed when its author read it
+([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope)),
+or it is refused `409 conflict` `rule: stale-base` `scope: adoption` and saves nothing. In the CLI the operator
+gives it as `--following`, the revision `fragment adoptions` or `profile adoptions` printed for this cluster,
+and leaves it out where the cluster follows none; the client never looks it up for the write. A cluster that
+followed the revision, was moved off it and back before the write has the state its author read, so the write
+is accepted.
+
 The web editors name it themselves, and only a revision they showed. When a new entry's name or
 machine is published, the pane shows what is published beside the editor, read for the name or
 machine typed now, and never writes into the editor. A shared entry whose head moved since its text
 shows the published content beside the person's text with a sentence that says what happened. A
 Save refused `stale-base` reads the name typed now again and shows what is published now; an answer
-for a name no longer typed only makes the pane read the name typed now again, and keeps no flag. The
+for a name no longer typed only makes the pane read the name typed now again, and keeps no flag. A
+shared entry's pane also reads what this cluster follows of the name typed now, says so in one
+sentence (the cluster follows the published revision, another one, or none) and names that adoption with
+its Save; nothing is sent while that read is pending or failed. The adoption page's Adopt and Stop
+following name the adoption of this cluster that the page shows, and a press the server refuses as
+stale makes the page read the row again, so the next press names what that read shows. The
 next Save or Remove names the revision shown for that name: reading, then one press. While the
 published one is unread, or its read failed, nothing is sent; for a profile the same holds while the
 name of any published pin is unread, and a failed name has its own read-again control. No identifier is shown. The pane cannot tell that the person compared the two.
@@ -2520,9 +2536,9 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | warden | yes | no |
 | `import status` | `GET /ingestions/{id}` | any | no | no |
 | `draft create` | `POST /drafts` | author | no | no |
-| `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19; `--base`: the published revision read, API revision 28, also on `assignment set` / `rm`) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
-| `fragment adopt`, `profile adopt` (`--remove`: the removal of an adoption) | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}` | author | no | yes |
-| `fragment detach`, `profile detach` | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | no | yes |
+| `fragment set` / `rm`, `profile set` / `rm` (`--library`: a shared entry, API revision 19; `--base`: the published revision read, API revision 28, also on `assignment set` / `rm`; `--following`, with `--library` on `set`: the adoption read, API revision 30) | `PUT` / `DELETE /drafts/{id}/fragments/{name}`, `/drafts/{id}/profiles/{name}` | author | no | yes |
+| `fragment adopt`, `profile adopt` (`--remove`: the removal of an adoption; `--following`: the adoption read, API revision 30) | `PUT` / `DELETE /drafts/{id}/adoptions/{kind}/{name}` | author | no | yes |
+| `fragment detach`, `profile detach` (`--following`: the adoption read, API revision 30) | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | author | no | yes |
 | `fragment adoptions`, `profile adoptions` (a name: the CLI finds the library entry's id in the `GET /fragments` or `GET /profiles` list, then calls the id-keyed route) | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` | any | no | no |
 | `draft impact` | `GET /drafts/{id}/impact` | any | no | no |
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |

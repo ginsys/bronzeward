@@ -107,7 +107,7 @@ describe("the Shared names block on a draft's page", () => {
     keepETag(DRF, '"5-t"', undefined);
     await act(async () => void button("Stop following gone")!.click());
     const stop = (submit.mock.calls[0]![0] as { spec: Record<string, unknown> }).spec;
-    expect(stop).toMatchObject({ method: "DELETE", path: `/drafts/${DRF}/adoptions/fragments/gone`, ifMatch: '"5-t"' });
+    expect(stop).toMatchObject({ method: "DELETE", path: `/drafts/${DRF}/adoptions/fragments/gone?adoptedRevision=frv_gone`, ifMatch: '"5-t"' });
   });
 
   test("the draft's own entry decides the view: an adoption at the head says so, and offers Stop following and Adopt again", async () => {
@@ -173,11 +173,57 @@ describe("the Shared names block on a draft's page", () => {
     await act(async () => void button("Adopt ntp")!.click());
     expect(submit).toHaveBeenCalledTimes(1);
     const adopt = (submit.mock.calls[0]![0] as { spec: Record<string, unknown> }).spec;
-    expect(adopt).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/adoptions/fragments/ntp`, body: { revision: "frv_head" }, ifMatch: '"5-t"', resource: `/drafts/${DRF}` });
+    // The press names the adoption the page showed for this cluster (ntp: frv_old; dns: frv_dns).
+    expect(adopt).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/adoptions/fragments/ntp`, body: { revision: "frv_head", adoptedRevision: "frv_old" }, ifMatch: '"5-t"', resource: `/drafts/${DRF}` });
     await act(async () => void button("Stop following dns")!.click());
     const stop = (submit.mock.calls[1]![0] as { spec: Record<string, unknown> }).spec;
-    expect(stop).toMatchObject({ method: "DELETE", path: `/drafts/${DRF}/adoptions/fragments/dns`, ifMatch: '"5-t"' });
+    expect(stop).toMatchObject({ method: "DELETE", path: `/drafts/${DRF}/adoptions/fragments/dns?adoptedRevision=frv_dns`, ifMatch: '"5-t"' });
     expect(stop["body"]).toBeUndefined();
+  });
+
+  test("a name this cluster follows none of is adopted naming no adoption", async () => {
+    keepETag(DRF, '"5-t"', undefined);
+    await mount();
+    await open();
+    await settled();
+    await act(async () => void button("Adopt motd")!.click());
+    const adopt = (submit.mock.calls[0]![0] as { spec: { body: Record<string, unknown> } }).spec;
+    expect(adopt.body).toEqual({ revision: "frv_motd" });
+  });
+
+  // The page names only the adoption it showed. A press the server refuses because the adoption moved since is answered by reading
+  // the row again, and the next press names what that read shows; nothing is written for the person.
+  test("a press refused because the adoption moved reads it again, and the next press names what that read shows", async () => {
+    keepETag(DRF, '"5-t"', undefined);
+    const before = answers["/fragments/frg_1/adoptions"];
+    try {
+      // The first press is refused as the server refuses a write over an adoption that moved; the second is let through.
+      submit.mockRestore();
+      // The body is taken as the write is run: a settled write releases it (§11.2 item 6).
+      const bodies: Record<string, unknown>[] = [];
+      vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation(async (w) => {
+        bodies.push(w.spec.body);
+        return bodies.length === 1
+          ? { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", scope: "adoption", name: "ntp", head: "frg_1", draft: DRF } }
+          : { kind: "unknown" };
+      });
+      await mount();
+      await open();
+      await settled();
+      // Another publication moves the cluster's adoption of ntp after the page read it.
+      answers["/fragments/frg_1/adoptions"] = { items: [adoption({ revision: "frv_mid", adoptionRevision: 3 }), adoption({ cluster: "cl_b", behind: false })] };
+      const reads = () => read.mock.calls.filter((c) => c[0] === "/fragments/frg_1/adoptions").length;
+      const first = reads();
+      await act(async () => void button("Adopt ntp")!.click());
+      await settled();
+      expect(bodies[0]).toEqual({ revision: "frv_head", adoptedRevision: "frv_old" });
+      expect(reads()).toBe(first + 1);
+      await act(async () => void button("Adopt ntp")!.click());
+      await settled();
+      expect(bodies[1]).toEqual({ revision: "frv_head", adoptedRevision: "frv_mid" });
+    } finally {
+      answers["/fragments/frg_1/adoptions"] = before;
+    }
   });
 
   // The press's page may be left before its write settles (ginsys/bronzeward#517 H3): the hook, not the press, reads the draft

@@ -10,7 +10,7 @@ import (
 // A repeat of a write built from a name gives the identifier, and an identifier with --cluster is refused, so the
 // instruction also says to leave --cluster out.
 func TestRepeatInstructionDropsCluster(t *testing.T) {
-	setServerFacts(t, 29, nil)
+	setServerFacts(t, 30, nil)
 	answers := namedAnswers()
 	answers["POST /api/v1/machines/mch_b/freezes"] = "500 " + problemHead + `internal","title":"BWSYNTH","status":500` + problemTail
 	recoveryServer(t, answers, "")
@@ -66,7 +66,7 @@ func withMachine(args []string, m string) []string {
 func TestEveryMachineVerbTakesAName(t *testing.T) {
 	for _, c := range namedVerbs {
 		t.Run(c.name+" by name", func(t *testing.T) {
-			setServerFacts(t, 29, nil)
+			setServerFacts(t, 30, nil)
 			resetPosted()
 			seen := recoveryServer(t, namedAnswers(), c.post)
 			code, out, errOut := runDrift(t, withMachine(c.args, "db-1")...)
@@ -86,7 +86,7 @@ func TestEveryMachineVerbTakesAName(t *testing.T) {
 			}
 		})
 		t.Run(c.name+" by identifier never lists", func(t *testing.T) {
-			setServerFacts(t, 29, nil)
+			setServerFacts(t, 30, nil)
 			resetPosted()
 			seen := recoveryServer(t, namedAnswers(), c.post)
 			runDrift(t, withMachine(c.args, "mch_b")...)
@@ -103,7 +103,7 @@ func TestMachineVerbRefusesAnAmbiguousName(t *testing.T) {
 		{"machine", "timeline", "web-1"}, {"machine", "set-endpoint", "web-1", "--talos-endpoint", "e"},
 		{"recovery", "mark", "web-1"}, {"release", "review", "rel_a", "web-1"}, {"plan", "list", "--machine", "web-1"},
 	} {
-		setServerFacts(t, 29, nil)
+		setServerFacts(t, 30, nil)
 		seen := recoveryServer(t, namedAnswers(), `{}`)
 		code, _, errOut := runDrift(t, args...)
 		if code == 0 || !strings.Contains(errOut, "web-1 names 2 machines: mch_a in cluster alpha, mch_c in cluster beta") {
@@ -126,7 +126,7 @@ func TestClusterWithAnIdentifierIsRefused(t *testing.T) {
 		{"machine", "timeline", "mch_b", "--cluster", "alpha"}, {"drift", "show", "mch_b", "--cluster", "alpha"},
 		{"plan", "list", "--machine", "mch_b", "--cluster", "alpha"}, {"recovery", "mark", "mch_b", "--cluster", "alpha"},
 	} {
-		setServerFacts(t, 29, nil)
+		setServerFacts(t, 30, nil)
 		seen := recoveryServer(t, namedAnswers(), `{}`)
 		code, _, errOut := runDrift(t, args...)
 		if code != 2 || !strings.Contains(errOut, "--cluster narrows a name; an identifier needs none") {
@@ -158,7 +158,7 @@ func TestResultLineNamesTheMachine(t *testing.T) {
 	} {
 		for _, form := range []struct{ typed, label string }{{"db-1", "mch_b (db-1)"}, {"mch_b", "mch_b"}} {
 			t.Run(c.name+" given "+form.typed, func(t *testing.T) {
-				setServerFacts(t, 29, nil)
+				setServerFacts(t, 30, nil)
 				recoveryServer(t, namedAnswers(), c.post)
 				code, out, errOut := runDrift(t, withMachine(c.args, form.typed)...)
 				want := strings.Replace(c.want, "{l}", form.label, 1)
@@ -175,7 +175,7 @@ func TestResultLineNamesTheMachine(t *testing.T) {
 
 // Drift revert's refusals name the machine as the person typed it and its identifier.
 func TestDriftRevertRefusalNamesTheMachine(t *testing.T) {
-	setServerFacts(t, 29, nil)
+	setServerFacts(t, 30, nil)
 	recoveryServer(t, namedAnswers(), `{}`)
 	code, _, errOut := runDrift(t, "drift", "revert", "db-1")
 	if code == 0 || !strings.Contains(errOut, "machine mch_b (db-1) has no Desired release to revert to") {
@@ -190,7 +190,7 @@ func TestScopeAccountByNameRefusesAMoveAfterTheLookup(t *testing.T) {
 	answers["GET /api/v1/machines"] = `{"items":[` + refMachine("mch_a", "worker-1", "cls_a") + `]}`
 	// The first GET /server comes before the lookup, so the move is at the second, the accounting's own: the list
 	// marks the server as read, at the epoch it already had, and a GET /server after that shows the next one.
-	setServerFacts(t, 29, map[string]string{"/api/v1/machines": recoveryEpochHeader})
+	setServerFacts(t, 30, map[string]string{"/api/v1/machines": recoveryEpochHeader})
 	recoveryRefreshEpoch = "ep_BWSYNTH-2"
 	resetPosted()
 	seen := recoveryServer(t, answers, accScopeAnswer)
@@ -228,7 +228,7 @@ func TestClusterWithoutAMachineIsRefused(t *testing.T) {
 		{"plan", "list", "--cluster", "alpha"}, {"operation", "list", "--cluster", "alpha"}, {"import", "status", "--cluster", "alpha"},
 		{"import", "status", "ing_x", "--cluster", "alpha"},
 	} {
-		setServerFacts(t, 29, nil)
+		setServerFacts(t, 30, nil)
 		seen := recoveryServer(t, namedAnswers(), `{}`)
 		code, _, errOut := runDrift(t, args...)
 		if code != 2 || !strings.Contains(errOut, "--cluster narrows a machine name; give --machine <name> with it") {

@@ -54,8 +54,14 @@ overwritten, and its refusal names the fragment's head ID. `bronzewardctl fragme
 prints the current revision ID and the command that shows that revision's text: change that text,
 and give the revision ID as `--base`.
 
+Cluster A also follows `ntp`, and publishing the change moves it to the new revision, so the write
+names the revision A follows as well: `--following <frv_ ID>`, the revision `fragment adoptions ntp`
+prints for A. A write without `--following`, or with an older one, saves nothing, so an adoption of
+A that another publication moved meanwhile is not replaced. Leave `--following` out where the cluster
+follows no revision of the name.
+
 ```bash {.bw-run .bw-db}
-bronzewardctl fragment set ntp --draft <draft> --layer global --file ntp.yaml --library --base <frv_ ID>
+bronzewardctl fragment set ntp --draft <draft> --layer global --file ntp.yaml --library --base <frv_ ID> --following <frv_ ID>
 bronzewardctl draft impact <draft>
 bronzewardctl publish <draft>
 ```
@@ -68,7 +74,10 @@ bronzewardctl fragment adoptions ntp --behind
 
 `fragment adopt` prints the machines of the draft's cluster it reaches. `--revision <frv_ ID>`
 adopts an older revision than the head. `--remove` stops following the name, and `fragment detach`
-copies the adopted revision into the cluster as its own fragment and stops following. A profile of
+copies the adopted revision into the cluster as its own fragment and stops following. Each of the
+three takes `--following <frv_ ID>`, the revision `fragment adoptions` printed for your cluster, and
+is refused where your cluster follows another revision now; leave it out where your cluster follows
+none, as in the first `fragment adopt` above. A profile of
 your cluster that pins the name keeps its pin: set it again to use the new revision. `profile set`,
 `profile adopt`, `profile detach` and `profile adoptions` do the same for a shared profile.
 

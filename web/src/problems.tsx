@@ -111,11 +111,16 @@ export function staleWords(p: { readonly [member: string]: unknown }): Words | u
   return { what: `${a.what} ${s.what}`, next: "Read the draft again and adopt the shared name again in the draft you publish. If this draft changes the fragment, profile or assignment, make that change again in a new draft, starting from what is published now, and publish that draft. If this draft only uses it, publish this draft." };
 }
 
+// A write refused because the cluster's adoption of the shared name moved after the page read it (persistence and API
+// §3.1.1, adoptedRevision). It is a conflict of the write, not of a publication, so the stale-input words do not fit.
+const STALE_ADOPTION_BASE: Words = { what: "This cluster's adoption of the shared name changed since this page read it.", next: "The page reads it again and shows what the cluster follows now; check it, then do this again." };
+
 export function wordsFor(p: Problem): Words | undefined {
   const code = codeOf(p);
   if (code === "forbidden" && p["plan"] !== undefined) return PLAN_FORBIDDEN;
   if (code === "stale-input") return staleWords(p) ?? wordsOfCode(code);
   const rule = p["rule"];
+  if (code === "conflict" && rule === "stale-base" && p["scope"] === "adoption") return STALE_ADOPTION_BASE;
   return wordsOfCode(code, typeof rule === "string" ? rule : undefined);
 }
 

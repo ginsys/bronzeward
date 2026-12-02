@@ -45,7 +45,7 @@ var ttyPath = "/dev/tty"
 // for, up to --ingest-wait or the server's claim lease, whichever is longer (client-contracts.md
 // §8.4 item 2).
 func (e *env) fragmentSet(args []string) error {
-	var draft, layer, file, decl, base string
+	var draft, layer, file, decl, base, following string
 	var marks, library bool
 	wait := 2 * time.Minute
 	var rf repeatFlags
@@ -57,6 +57,7 @@ func (e *env) fragmentSet(args []string) error {
 		fs.BoolVar(&marks, "marks", false, "")
 		fs.BoolVar(&library, "library", false, "")
 		fs.StringVar(&base, "base", "", "")
+		fs.StringVar(&following, "following", "", "")
 		fs.DurationVar(&wait, "ingest-wait", wait, "")
 		rf.flags(fs)
 	})
@@ -65,6 +66,9 @@ func (e *env) fragmentSet(args []string) error {
 	}
 	if draft == "" || layer == "" || file == "" {
 		return usageError{errors.New("fragment set needs --draft, --layer and --file")}
+	}
+	if following != "" && !library {
+		return usageError{errors.New("--following names the adoption a shared fragment is written over: it goes with --library")}
 	}
 	if u := stdinUsers(file, decl, e.tokenStdin); len(u) > 1 {
 		return usageError{fmt.Errorf("%s read standard input, which only one of them can: give the others from a file, the token with --token-file", strings.Join(u, " and "))}
@@ -84,6 +88,7 @@ func (e *env) fragmentSet(args []string) error {
 		in.Scope = ptr(apitypes.FragmentInputScopeLibrary)
 	}
 	in.BaseRevision = baseOf(base)
+	in.AdoptedRevision = baseOf(following)
 	return e.writeAfter(func(*client.Client) (err error) {
 		w.Body, err = e.fragmentBody(in, file, decl, marks)
 		return err

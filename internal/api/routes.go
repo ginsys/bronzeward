@@ -31,9 +31,12 @@ type route struct {
 	requiredQuery                []string // the query parameters a request must carry, among query: a batch read's
 	action                       string   // the act's action (§10.5)
 	// scoped marks a mutating route that takes the scope query (§9.2), and base, a removal, one that
-	// takes the baseRevision query, an identifier of this kind; query lists both.
-	scoped bool
-	base   id.Prefix
+	// takes the baseRevision query, an identifier of this kind; adopted marks an adoption removal or
+	// a detachment, which takes the adoptedRevision query, a fragment's or a profile's revision by
+	// the path's kind; query lists all three.
+	scoped  bool
+	base    id.Prefix
+	adopted bool
 	// permissions are those of which a service needs one beside a role of the route; a human needs
 	// the role only (§10.3.1). The five inventory routes name `inventory`; the first-key supply and
 	// the talos-access read name the two key rights, and the supply asks for one of them again once

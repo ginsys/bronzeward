@@ -1600,7 +1600,9 @@ type AdoptionEntryOf string
 
 // AdoptionInput defines model for AdoptionInput.
 type AdoptionInput struct {
-	Revision string `json:"revision"`
+	// AdoptedRevision The library revision (frv for a fragment, prv for a profile) the cluster's adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).
+	AdoptedRevision *string `json:"adoptedRevision,omitempty"`
+	Revision        string  `json:"revision"`
 }
 
 // AdoptionUpdate defines model for AdoptionUpdate.
@@ -2215,6 +2217,9 @@ type FragmentDeclarations struct {
 
 // FragmentInput defines model for FragmentInput.
 type FragmentInput struct {
+	// AdoptedRevision A shared entry only: the library fragment revision (frv) the cluster's adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).
+	AdoptedRevision *string `json:"adoptedRevision,omitempty"`
+
 	// BaseRevision The fragment revision (frv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).
 	BaseRevision *string       `json:"baseRevision,omitempty"`
 	Declarations *Declarations `json:"declarations,omitempty"`
@@ -2942,6 +2947,9 @@ type ProfileBody struct {
 
 // ProfileInput defines model for ProfileInput.
 type ProfileInput struct {
+	// AdoptedRevision A shared entry only: the library profile revision (prv) the cluster's adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).
+	AdoptedRevision *string `json:"adoptedRevision,omitempty"`
+
 	// BaseRevision The profile revision (prv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).
 	BaseRevision *string  `json:"baseRevision,omitempty"`
 	Fragments    []string `json:"fragments"`
@@ -3436,6 +3444,9 @@ type UnreadValue struct {
 	Code  *string `json:"code,omitempty"`
 }
 
+// AdoptedRevision defines model for AdoptedRevision.
+type AdoptedRevision = string
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -3609,6 +3620,9 @@ type PostDraftsParams struct {
 
 // DeleteDraftsIdAdoptionsKindNameParams defines parameters for DeleteDraftsIdAdoptionsKindName.
 type DeleteDraftsIdAdoptionsKindNameParams struct {
+	// AdoptedRevision The library revision (frv for a fragment, prv for a profile) the cluster's adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).
+	AdoptedRevision *AdoptedRevision `form:"adoptedRevision,omitempty" json:"adoptedRevision,omitempty"`
+
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -3639,6 +3653,9 @@ type PutDraftsIdAdoptionsKindNameParamsKind string
 
 // PostDraftsIdAdoptionsKindNameDetachmentsParams defines parameters for PostDraftsIdAdoptionsKindNameDetachments.
 type PostDraftsIdAdoptionsKindNameDetachmentsParams struct {
+	// AdoptedRevision The library revision (frv for a fragment, prv for a profile) the cluster's adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).
+	AdoptedRevision *AdoptedRevision `form:"adoptedRevision,omitempty" json:"adoptedRevision,omitempty"`
+
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 

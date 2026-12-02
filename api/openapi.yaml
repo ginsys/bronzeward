@@ -795,6 +795,7 @@ paths:
         in: path
         required: true
         schema: {type: string}
+      - {$ref: '#/components/parameters/AdoptedRevision'}
       - {$ref: '#/components/parameters/IdempotencyKey'}
       - {$ref: '#/components/parameters/ExpectedEpoch'}
       - {$ref: '#/components/parameters/IfMatch'}
@@ -831,6 +832,7 @@ paths:
         in: path
         required: true
         schema: {type: string}
+      - {$ref: '#/components/parameters/AdoptedRevision'}
       - {$ref: '#/components/parameters/IdempotencyKey'}
       - {$ref: '#/components/parameters/ExpectedEpoch'}
       - {$ref: '#/components/parameters/IfMatch'}
@@ -2995,6 +2997,12 @@ components:
       required: true
       description: The ETag last read (persistence and API §4.1).
       schema: {type: string}
+    AdoptedRevision:
+      name: adoptedRevision
+      in: query
+      required: false
+      description: 'The library revision (frv for a fragment, prv for a profile) the cluster''s adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).'
+      schema: {type: string}
     Limit:
       name: limit
       in: query
@@ -3154,6 +3162,7 @@ components:
       required: [revision]
       properties:
         revision: {type: string}
+        adoptedRevision: {type: string, description: 'The library revision (frv for a fragment, prv for a profile) the cluster''s adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).'}
       additionalProperties: false
     AdoptionUpdate:
       type: object
@@ -4007,6 +4016,7 @@ components:
           - {$ref: '#/components/schemas/Declarations'}
           - {type: 'null'}
         baseRevision: {type: string, description: 'The fragment revision (frv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).'}
+        adoptedRevision: {type: string, description: 'A shared entry only: the library fragment revision (frv) the cluster''s adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).'}
       additionalProperties: false
     FragmentRevisionBody:
       type: object
@@ -4798,6 +4808,7 @@ components:
           minItems: 1
           maxItems: 256
         baseRevision: {type: string, description: 'The profile revision (prv) the author read, as the head holds it. Absent where the head holds none. Compared where this write takes its base from the head (persistence and API §3.1).'}
+        adoptedRevision: {type: string, description: 'A shared entry only: the library profile revision (prv) the cluster''s adoption held when the author read it. Absent where it held none. Compared with the adoption now (persistence and API §3.1.1).'}
       additionalProperties: false
     ProfileRevisionBody:
       type: object
