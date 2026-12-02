@@ -164,6 +164,9 @@ auth:
     admin: [{group: bw-recovery, installation: true}]
 ```
 
+The roles are written plain: no tags, anchors, aliases or merge keys, and `installation` is `true`.
+The file ends each line with `\n` or `\r\n` and has no byte order mark; the server refuses a file
+with another line break (a lone carriage return) or a byte order mark, naming the line.
 `admin` takes `installation: true` only. A person whose token names `bw-site-a` is a `warden` of that
 cluster and holds nothing on the others. The cluster identifiers are the `cl_...` ones Bronzeward
 returns when a cluster is recorded. A cluster that does not exist yet covers nothing, and adding a

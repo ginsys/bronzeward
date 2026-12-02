@@ -275,6 +275,9 @@ func Load(r io.Reader) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
+	if err := checkLineBreaks(src); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(src))
 	dec.KnownFields(true)
 	var c Config
