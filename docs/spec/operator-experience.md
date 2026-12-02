@@ -2083,7 +2083,7 @@ The page is titled "Settings your machines share". It says, in this order:
 | `not-composed` | "Bronzeward could not compose this machine's configuration, or not in time." |
 | `not-readable` | "You may not read this machine's imported configuration." |
 | `release-waits` | "A release is waiting to be applied to this machine. Apply it first." |
-| `assignment-full` | "Adding these fragments would take this machine past the most fragments and profiles an assignment may hold." |
+| `assignment-full` | "Bronzeward keeps room for one fragment from each group this machine is in, whether or not a proposal is offered for it, and this machine's assignment has no room left for them." |
 | `no-applied` | "This machine has no applied configuration yet." |
 | `recovery-mode-active` | "This machine's recovery is not accounted for yet." |
 

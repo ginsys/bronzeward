@@ -7221,8 +7221,10 @@ built:
   the document read, a hidden one and another person's file import included, is
   left out as `not-readable` and no member of the answer holds any text of its
   root, tested with a sentinel; the answer is `no-store` and nothing is stored
-  (a full data dump before and after shows no write, with a control that stores
-  the verdict).
+  (for a person with no approval rule to end (§10.3.3), a full data dump before
+  and after shows no write, with a control that stores the verdict; for one
+  whose rule ends at authentication because they no longer hold `warden`, the
+  only write is that end, which every request records).
 - **The fingerprint and the deadlines**: **one test over every reason the answer
   can carry**, so that the class is closed and not each instance: the same inputs
   give the same fingerprint with a read that finishes at once and one that runs
