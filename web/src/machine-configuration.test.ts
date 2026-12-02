@@ -42,6 +42,8 @@ describe("the machine page's configuration it would receive", () => {
   let reviewAnswer: (release: string) => ReadResult<unknown>;
   let calls: string[];
   let entries: number;
+  // How late the cluster's answer is (real time): the contract of the parsed view is read from it.
+  let clusterDelay: number;
 
   const client: Reads["client"] = {
     read: async <T,>(path: string) => {
@@ -51,6 +53,7 @@ describe("the machine page's configuration it would receive", () => {
       if (path.includes("/observations")) return ok({ items: [] }) as ReadResult<T>;
       // Each timeline read brings one entry the page did not show, so each poll is an advance.
       if (path.includes("/timeline")) return ok({ items: [{ at: "2026-12-01T10:00:00Z", kind: "poll", epoch: "e", revision: ++entries, entry: {} }], tail: "t" }) as ReadResult<T>;
+      if (path === "/clusters/cl_a" && clusterDelay > 0) await sleep(clusterDelay);
       if (path === "/clusters/cl_a") return ok({ id: "cl_a", name: "orchard", endpoint: "https://192.0.2.10:6443", contract: "v1.14", talosClusterId: "tcid" }) as ReadResult<T>;
       const m = /^\/releases\/([^/]+)\/machines\/[^/]+\/review$/.exec(path);
       if (m !== null) return reviewAnswer(m[1]!) as ReadResult<T>;
@@ -79,6 +82,7 @@ describe("the machine page's configuration it would receive", () => {
     reviewAnswer = review;
     calls = [];
     entries = 0;
+    clusterDelay = 0;
     box = document.createElement("div");
     document.body.append(box);
     root = createRoot(box);
@@ -105,6 +109,37 @@ describe("the machine page's configuration it would receive", () => {
     expect(link.getAttribute("href")).toBe(`/releases/${REL_A}/machines/${MCH}`);
     expect(link.hasAttribute("title")).toBe(false);
     expect(reviewReads()).toEqual([`/releases/${REL_A}/machines/${MCH}/review`]);
+  });
+
+  test("an advancing poll, with the cluster's answer late, keeps the fields, the Text choice and the focused chip", async () => {
+    await mount();
+    await fieldsShown();
+    const reading = () => box.querySelector('[data-testid="fields-status"]') !== null;
+    const chip = (word: string) => [...panel()!.querySelectorAll("button")].find((b) => b.textContent === word)!;
+    // The fields first: an advance leaves them, and the chips, where they are.
+    clusterDelay = 150;
+    await tick(POLL_MS);
+    expect(reading()).toBe(false);
+    expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
+    await settled();
+    await settled();
+    await settled();
+    await settled();
+    expect(reading()).toBe(false);
+    expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
+    // Then Text, with the focus on its chip.
+    await act(async () => void chip("Text").click());
+    await act(async () => chip("Text").focus());
+    await tick(POLL_MS);
+    expect(reading()).toBe(false);
+    expect(chip("Text").getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(chip("Text"));
+    for (let i = 0; i < 4; i++) await settled();
+    expect(chip("Text").getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(chip("Text"));
+    expect(box.querySelector('pre[data-testid="document"]')).not.toBeNull();
+    // None of this read the review again.
+    expect(reviewReads()).toHaveLength(1);
   });
 
   test("Text is one press away and shows the served text", async () => {

@@ -46,20 +46,25 @@ describe("the configuration as sections", () => {
     box.remove();
   });
 
-  const serve = (contract: string | null = "v1.14") => {
+  // `slow`: how long the cluster's answer takes, so that a read of the contract can be seen pending.
+  const serve = (contract: string | null = "v1.14", slow = 0) => {
     const served: Record<string, unknown> = {
       "/machines/mch_a": { id: "mch_a", cluster: "cl_a", name: "cp1", role: "worker", hardware: {} },
+      "/machines/mch_b": { id: "mch_b", cluster: "cl_a", name: "cp2", role: "worker", hardware: {} },
       ...(contract === null ? {} : { "/clusters/cl_a": { id: "cl_a", name: "orchard", endpoint: "https://192.0.2.10:6443", contract, talosClusterId: "tcid" } }),
     };
     return {
-      client: { read: vi.fn(async (path: string) => (path in served ? { kind: "ok", data: served[path], etag: undefined } : { kind: "refused", status: 404, problem: null })) },
+      client: { read: vi.fn(async (path: string) => {
+        if (slow > 0 && path === "/clusters/cl_a") await new Promise((r) => setTimeout(r, slow));
+        return path in served ? { kind: "ok", data: served[path], etag: undefined } : { kind: "refused", status: 404, problem: null };
+      }) },
       settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
       undropped: () => () => true,
       view: "", again: 0, regained: 0, go: () => {},
       failure: () => null,
     } as unknown as Reads;
   };
-  const mount = (text: string, reads: Reads) => act(async () => root.render(h(ReadsProvider, { value: reads }, h(ConfigSections, { text, machine: "mch_a", label: "Configuration of cp1" }))));
+  const mount = (text: string, reads: Reads, machine = "mch_a") => act(async () => root.render(h(ReadsProvider, { value: reads }, h(ConfigSections, { text, machine, label: "Configuration of cp1" }))));
   const until = async (done: () => boolean) => {
     for (let i = 0; i < 50 && !done(); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
     expect(done()).toBe(true);
@@ -114,5 +119,61 @@ describe("the configuration as sections", () => {
     await mount(TEXT, serve());
     expect(box.querySelector('[data-testid="fields-status"]')!.textContent).toBe("Reading the fields.");
     expect([...box.querySelectorAll("button")]).toHaveLength(0);
+  });
+
+  // A page's advance bumps the read count its bodies are read under, so the machine and the cluster are undefined until read again
+  // and the parsed view reads again for a moment (ginsys/bronzeward#1390, the hosted reviews of web/src/config-sections.tsx).
+  describe("while the parsed view reads again for the same text and machine", () => {
+    const reading = () => box.querySelector('[data-testid="fields-status"]') !== null;
+    const readAgain = (r: Reads, again: number) => ({ ...r, again }) as Reads;
+    const settledAgain = () => until(() => !reading());
+
+    test("the fields stay, then are the fields again, never the reading state", async () => {
+      const r = serve("v1.14", 80);
+      await mount(TEXT, r);
+      await until(() => box.querySelector('[data-testid="config-fields"]') !== null);
+      const before = box.querySelector('[data-testid="config-fields"]')!.textContent;
+      await mount(TEXT, readAgain(r, 1));
+      expect(reading()).toBe(false);
+      expect(box.querySelector('[data-testid="config-fields"]')!.textContent).toBe(before);
+      expect(chip("Fields").getAttribute("aria-pressed")).toBe("true");
+      await new Promise((res) => setTimeout(res, 40));
+      expect(reading()).toBe(false);
+      expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
+      await settledAgain();
+      expect(box.querySelector('[data-testid="config-fields"]')!.textContent).toBe(before);
+    });
+
+    test("the Text choice and the focus on its chip stay", async () => {
+      const r = serve("v1.14", 80);
+      await mount(TEXT, r);
+      await until(() => box.querySelector('[data-testid="config-fields"]') !== null);
+      await press("Text");
+      await act(async () => chip("Text").focus());
+      expect(document.activeElement).toBe(chip("Text"));
+      await mount(TEXT, readAgain(r, 1));
+      expect(reading()).toBe(false);
+      expect(chip("Text").getAttribute("aria-pressed")).toBe("true");
+      expect(box.querySelector('pre[data-testid="document"]')).not.toBeNull();
+      expect(document.activeElement).toBe(chip("Text"));
+      await new Promise((res) => setTimeout(res, 300));
+      expect(chip("Text").getAttribute("aria-pressed")).toBe("true");
+      expect(document.activeElement).toBe(chip("Text"));
+    });
+
+    test("a changed machine or a changed text never shows the fields held for the old one", async () => {
+      const r = serve("v1.14", 80);
+      await mount(TEXT, r);
+      await until(() => box.querySelector('[data-testid="config-fields"]') !== null);
+      // Another machine: its contract is not read yet, so nothing of the first one's fields stays.
+      await mount(TEXT, readAgain(r, 1), "mch_b");
+      expect(reading()).toBe(true);
+      expect(box.querySelector('[data-testid="config-fields"]')).toBeNull();
+      await until(() => box.querySelector('[data-testid="config-fields"]') !== null);
+      // The same machine read again with another text: the held fields are for the old text.
+      await mount(`${TEXT}  # another text\ncluster:\n  clusterName: other\n`, readAgain(r, 2), "mch_b");
+      expect(reading()).toBe(true);
+      expect(box.querySelector('[data-testid="config-fields"]')).toBeNull();
+    });
   });
 });

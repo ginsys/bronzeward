@@ -3,8 +3,9 @@
 // text the release's review serves, so it adds no parser and no read of its own. Each redaction token is a badge in the fields and in the
 // text, and nothing here knows which fragment set a field: the server does not say (client contracts L1).
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ConfigFields } from "./config-fields.tsx";
+import type { DocView } from "./config-tree.ts";
 import { useParsedDocument } from "./parsed-document.ts";
 import { Marked } from "./redaction.tsx";
 import { Status } from "./states.tsx";
@@ -29,8 +30,14 @@ const show = (text: string) => <Marked text={text} />;
 export function ConfigSections({ text, machine, label }: { text: string; machine: string | null | undefined; label: string }) {
   const parsed = useParsedDocument(text, machine);
   const [raw, setRaw] = useState(false);
-  if (parsed?.state === "reading") return <Status testid="fields-status">Reading the fields.</Status>;
-  if (parsed?.state !== "fields") {
+  // The fields last drawn for this text and machine. A page's advance resets the bodies the contract is read from, so the parsed view
+  // reads again for a moment; those fields, the chips and the focus on a chip stay as they were until it answers.
+  const drawn = useRef<{ text: string; machine: string | null | undefined; docs: readonly DocView[] }>(undefined);
+  const kept = drawn.current?.text === text && drawn.current.machine === machine ? drawn.current.docs : undefined;
+  const docs = parsed?.state === "fields" ? parsed.docs : parsed?.state === "reading" ? kept : undefined;
+  if (parsed?.state === "fields") drawn.current = { text, machine, docs: parsed.docs };
+  if (docs === undefined) {
+    if (parsed?.state === "reading") return <Status testid="fields-status">Reading the fields.</Status>;
     return (
       <>
         {parsed?.state === "none" && <p data-testid="no-fields">{parsed.sentence}</p>}
@@ -47,7 +54,7 @@ export function ConfigSections({ text, machine, label }: { text: string; machine
         {chip("Fields", !raw, false)}
         {chip("Text", raw, true)}
       </div>
-      {raw ? <Document configuration={text} /> : <ConfigFields docs={parsed.docs} label={label} show={show} help={false} />}
+      {raw ? <Document configuration={text} /> : <ConfigFields docs={docs} label={label} show={show} help={false} />}
     </>
   );
 }
