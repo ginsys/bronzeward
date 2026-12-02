@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Result, startsNew, unsaved, useWrites } from "./forms.tsx";
 import { DRAFT, type Followed, handOver, HANDOVER_SENTENCE, HANDOVER_TITLE, type Io, type Line, MISSING, missingRoles, NOT_PUBLISHED, UNRESOLVED, UNSAVED } from "./handover.ts";
-import { keepOnDone } from "./drafts.tsx";
+import { settledFragment } from "./drafts.tsx";
 import { settledReads } from "./imports.tsx";
 import { Panel } from "./layout.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
@@ -39,7 +39,7 @@ function LineView({ k, line, show }: { k: string; line: Line; show: () => void }
 // `started` is told when a press begins, so the page keeps this panel and its lines after publishing turns the draft published.
 // `eligible` is whether a press may start now: a published draft's machines all read adopted leave the lines of the press that
 // finished on view and the button off.
-export function Handover({ draft, machines, primary = false, eligible = true, waiting, running: onRunning, started, etag, seeChange, written }: { draft: string; machines: readonly string[]; primary?: boolean; eligible?: boolean; waiting?: string | undefined; running?: (on: boolean) => void; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
+export function Handover({ draft, machines, primary = false, eligible = true, waiting, take, running: onRunning, started, etag, seeChange, written }: { draft: string; machines: readonly string[]; primary?: boolean; eligible?: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
   const writes = useWrites()!;
   const read = useSettled();
   const reads = useReads();
@@ -65,10 +65,13 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
   const missing = missingRoles(roles);
   const reason = missing.length > 0 ? MISSING(missing) : gate;
   // The page holds Publish while a press runs (one ETag, one writer), and this panel tells it when that is.
+  // It is on while the press runs and while a write of any press is still open (in flight, or unknown until it settles or is dismissed).
+  const open = sent.some((w) => w.spec.resource === `/drafts/${draft}` && !startsNew(writes, w));
+  const on = running || open;
   useEffect(() => {
-    onRunning?.(running);
+    onRunning?.(on);
     return () => onRunning?.(false);
-  }, [running, onRunning]);
+  }, [on, onRunning]);
   const press = () => {
     if (running || reason !== undefined || waiting !== undefined) return;
     // The press publishes what is stored, so text the editor holds unsaved would be left out of the release.
@@ -80,6 +83,7 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
     sent.splice(0, sent.length, ...pending);
     if (pending.length > 0) return setNote(UNRESOLVED);
     setNote(undefined);
+    if (take?.() === false) return;
     setRunning(true);
     started?.();
     setLines({});
@@ -115,7 +119,7 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
       send: async (spec) => {
         // A done assignment write keeps its answer's ETag for the page, so a press after one that stopped midway
         // sends the next write under the draft as it now is, never the ETag from before the first.
-        const keeps = spec.method === "PUT" ? { settled: keepOnDone(draft, () => writes.client?.currentEpoch) } : {};
+        const keeps = spec.method === "PUT" ? { settled: settledFragment(draft, () => writes.client?.currentEpoch) } : {};
         const w = new Write({ ...spec, ...keeps, ...(epoch !== undefined && { epoch }) });
         sent.push(w);
         await writes.submit(w);

@@ -6,7 +6,7 @@
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import type { components } from "./api/v1";
-import { Id, Ref, short, useReads, viewOf } from "./list.tsx";
+import { Id, NAME_UNAVAILABLE, Ref, short, useQuiet, useReads, viewOf } from "./list.tsx";
 import { machineText } from "./machines.tsx";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { SAFE, safeWord } from "./safe.ts";
@@ -75,10 +75,10 @@ export function ImportedConfigurationRef({ machine, revision }: { machine: strin
 export type Held = { body: S["MachineBody"] | null | undefined };
 // `plain` is for a page that shows no identifier: the link has no title attribute, and a machine whose name is not read
 // (pending, failed, or an identifier of another shape) reads "a machine" or "name unavailable", never the identifier.
-export const NAME_UNAVAILABLE = "name unavailable";
-export function MachineById({ id, none = "none", held, plain = false }: { id: string | null | undefined; none?: string; held?: Held; plain?: boolean }): ReactNode {
+export function MachineById({ id, none = "none", held, plain: explicit = false }: { id: string | null | undefined; none?: string; held?: Held; plain?: boolean }): ReactNode {
   const asked = id != null && viewOf(id) === "machines";
   const m = useBody<S["MachineBody"]>(asked && held === undefined ? at("machines", id) : undefined);
+  const plain = useQuiet() || explicit;
   if (id == null) return none;
   const body = held === undefined ? m : held.body;
   if (!asked) return plain ? <>{NAME_UNAVAILABLE}</> : <Id id={id} />;

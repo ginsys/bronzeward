@@ -203,7 +203,7 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
 // end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
 // `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
 // when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
-export function PublishPanel({ draft, primary, shown, waiting, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
+export function PublishPanel({ draft, primary, shown, waiting, take, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
@@ -242,7 +242,7 @@ export function PublishPanel({ draft, primary, shown, waiting, running, seeChang
       forgetETag(id);
       if (mine === newest.current) showNow();
     };
-    if (ifMatch === undefined) return;
+    if (ifMatch === undefined || take?.() === false) return;
     // The page keeps this panel from the press on, so a re-read that reports the draft published first cannot unmount it.
     started();
     send({ method: "POST", path: `/drafts/${enc(id)}/publications`, body: {}, ifMatch, resource: `/drafts/${id}`, settled });

@@ -398,6 +398,76 @@ describe("Adopt and Publish on an open draft hold each other", () => {
     expect(text("publish-unshown")).toBeUndefined();
   });
 
+  // One page's write layer with a sending client: `answer` is what each request gets, `sent` the requests that went out.
+  const sending = (answer: (method: string) => Promise<unknown>) => {
+    const writes = new Writes(() => "p", async () => {});
+    const sent: string[] = [];
+    writes.client = {
+      currentEpoch: "e1",
+      attempt: async (method: string, path: string) => {
+        sent.push(`${method} ${path}`);
+        return answer(method);
+      },
+    } as never;
+    keepETag(DRF, '"t1"', "e1");
+    return { writes, sent };
+  };
+  const done = (etag: string) => ({ status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1", ETag: etag }), data: {} });
+
+  test("two presses in one frame start one flow, Adopt first", async () => {
+    // Adopt's draft read is held, so the press is running when Publish is pressed in the same frame.
+    const a = sending(() => new Promise(() => {}));
+    await mount(a.writes);
+    hold.add(`/drafts/${DRF}`);
+    await act(async () => {
+      adopt().click();
+      publish().click();
+    });
+    await pause();
+    expect(a.sent).toEqual([]);
+    expect(publish().disabled).toBe(true);
+  });
+  test("two presses in one frame start one flow, Publish first: only the publication goes out and the adoption reads nothing", async () => {
+    const a = sending(() => new Promise(() => {}));
+    await mount(a.writes);
+    const before = readPaths.filter((p) => p === `/drafts/${DRF}`).length;
+    await act(async () => {
+      publish().click();
+      adopt().click();
+    });
+    await pause();
+    expect(a.sent).toEqual([`POST /drafts/${DRF}/publications`]);
+    expect(readPaths.filter((p) => p === `/drafts/${DRF}`).length).toBe(before);
+    expect(adopt().disabled).toBe(true);
+  });
+  test("an adoption write whose outcome is unknown keeps Publish refused after the entries are read again, and a repeat that succeeds has them read again first", async () => {
+    // The assignment write gets no answer: the press ends with it unknown, and the write stays open.
+    // The epoch read answers; the assignment write does not.
+    let answer: (method: string) => Promise<unknown> = async (method) => (method === "GET" ? done('"t1"') : undefined);
+    const a = sending((method) => answer(method));
+    served["/assignments"] = { items: [], next: undefined };
+    await mount(a.writes);
+    await act(async () => void adopt().click());
+    await pause(200);
+    expect(a.sent.filter((s) => s.startsWith("PUT "))).not.toEqual([]);
+    expect(a.writes.open.length).toBe(1);
+    // The draft was read again after the press, and Publish is still off: the write may yet commit and move the ETag.
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
+    // A repeat that succeeds moves the ETag: the entries are read again before Publish may send.
+    answer = async () => done('"t2"');
+    hold.add(`/drafts/${DRF}`);
+    await act(async () => void a.writes.submit(a.writes.open[0]!));
+    await pause();
+    expect(a.writes.open.length).toBe(0);
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-waiting")).toBeUndefined();
+    expect(text("publish-unshown")).toBe(" Publish waits until the entries are shown again after your change.");
+    await act(async () => release_(`/drafts/${DRF}`));
+    await pause();
+    expect(publish().disabled).toBe(false);
+  });
+
   test("while a publication is sent Adopt is off with its reason", async () => {
     const writes = new Writes(() => "p");
     writes.client = { currentEpoch: "e1", attempt: () => new Promise(() => {}) } as never;
