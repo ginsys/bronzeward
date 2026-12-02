@@ -1158,9 +1158,11 @@ stands in (§3.2.2).
 **Reading proposals.** `GET /clusters/{id}/proposals`, no query, no ETag. It is a
 request, not an operation, like the preview (§3.1.2): it stores nothing, records
 no act and writes none of its answer to a log; every answer, a refusal included,
-is `Cache-Control: no-store`. It has a deadline of 60 s from the start of its
-handler, which is not measured; a machine not decided by then is left out with
-the reason `not-composed`. An unknown cluster is `404 not-found`; while a
+is `Cache-Control: no-store`. **It has a deadline of 20 s from the start of its
+handler**, below the 30 s both clients allow for response headers (client
+contracts §8.4 item 8), so a read that runs to its deadline is still answered
+and shown; the figure is not measured. A machine not decided by then is left out
+with the reason `not-composed`, which the deadline caused. An unknown cluster is `404 not-found`; while a
 machine's scope is pre-restore unaccounted the machine is left out with the
 reason `recovery-mode-active`.
 
@@ -1188,7 +1190,7 @@ the verdict of record, can answer differently (compilation §6.3).
 
 | Member | Content |
 | --- | --- |
-| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of what the answer rests on: its proposals as shown, and for every machine it read, included or left out, the identifier of the root and of the `Applied` release and the reason it was left out, if any. The acceptance names it |
+| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of **identifiers only**: for every machine it read, included or left out, the identifier of its root and of its `Applied` release, and each proposal's default name, layer, role and the machines of its group (the ones its settings were classed over), and, for each machine left out for a reason that needs no composition (`not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`), that reason. **It holds no text and no digest of text**, since the roots fix the text, so a fingerprint a pipe keeps lets nobody test a guess about a base's content; and **it holds no verdict and no reason that composing decided**, `not-composed` for time included, so the same inputs give the same fingerprint however slow the read was. The acceptance names it |
 | `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
 | `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
 | `notOffered` | each group with no proposal, with `why`: `one-machine`, `nothing-common`, `too-large`, or `none-covered` (fewer than two machines were `same`), and, as a proposal's has, its `leftOut`: every machine of the group that was left out, with `verdict` and `reason`. So a machine left out of a proposal that is not offered is still told why |
@@ -1217,8 +1219,12 @@ with `If-Match`, `Idempotency-Key` and `Bronzeward-Expected-Epoch` as the draft'
 other entry routes take them. Body: `fingerprint` and `accept`, 1 to 3 items of
 `proposal` (the answer's default `name`, each named once: a proposal selected
 twice would put two copies of its fragment, which appends a list twice, and is
-`422 validation-failed` with `rule: proposal`) and `name` (the fragment's name,
-which the person may change). It holds no configuration, no path and no value: the
+`422 validation-failed` with `rule: proposal`), `name` (the fragment's name,
+which the person may change) and `machines` (the machines the answer showed as
+covered by that proposal, at least two, each in the proposal's group, else `422`
+with `rule: machines`: which machines are covered depends on composing, and so
+on time, so the person's own list is what is accepted and what the rebuild
+checks). It holds no configuration, no path and no value: the
 server derives every entry, so nothing can be added and a refusal cannot confirm
 a guess. In one transaction it:
 
@@ -1227,11 +1233,18 @@ a guess. In one transaction it:
    operation);
 2. makes the same proposals again from the roots it now reads, **under the
    caller's own reads**, and refuses `409 stale-input`, naming the cluster and no
-   text, when the fingerprint is not the one of that answer or a named proposal
-   is not in it: an adoption or a re-import (a new root or `Applied` release), a
-   role change, a release, or a hide that narrows what this caller may read moved
-   what was shown. A hide that this caller may read through changes nothing the
-   answer rests on, and so does not make it stale;
+   text, when the fingerprint is not the one of that answer, a named proposal is
+   not in it, or a machine named in the body is no longer `same` for its
+   proposal (the rebuild composes exactly the named machines): an
+   adoption or a re-import (a new root or `Applied` release), a role change, a
+   release, or a hide that narrows what this caller may read moved what was
+   shown. A hide that this caller may read through changes nothing the answer
+   rests on, and so does not make it stale. **The rebuild has a deadline of its
+   own, 20 s from the start of its handler**, and composes only the machines the
+   body names, since the fingerprint needs no composition. A
+   rebuild that does not finish is answered `503 dependency-unavailable` with
+   `rule: deadline`, retryable, and writes nothing: it is not a stale input,
+   because nothing moved;
 3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds **any
    entry at all**, and `409 conflict` with `rule: name-taken` when the cluster's
    view of a chosen name has a head. A person starts from an empty draft, or
@@ -1241,9 +1254,9 @@ a guess. In one transaction it:
    write to a machine's one import base slot replaces an earlier one (§3.2.2);
 4. writes, all or nothing: each accepted fragment as a cluster-scope entry in its
    layer with no base (its name is new), as an ordinary fragment write whose text
-   holds nothing for extraction to move; for each covered machine one thinned
-   import base entry (§3.2.2), made from the union of the leaves of every
-   accepted proposal that covers it; and for each covered machine one assignment
+   holds nothing for extraction to move; for each machine the body names one
+   thinned import base entry (§3.2.2), made from the union of the leaves of every
+   accepted proposal that names it; and for each such machine one assignment
    entry, the selections of its current assignment plus the new fragments in
    their layers.
 
@@ -7156,7 +7169,10 @@ built:
   shell. The rule for mappings (R2), with a control that classes leaf by leaf and
   must then reproduce the compiler's refusal of the certificate authority
   mapping, and over machines that classify differently, which the research note
-  did not measure.
+  did not measure: every machine holds `m.x` and one holds a machine-specific
+  `m.y` beside it, where `m.x` must stay in every base and no fragment may copy
+  it, with a control that applies the rule per machine and must then move `m.x`
+  on the others.
 - **Classes**: common to all, common to a role and own, with a control that
   classes by path alone and must then move a leaf whose value differs; one machine
   alone moves nothing; a machine with no role is in no role group; a list equal in
@@ -7189,6 +7205,21 @@ built:
   root, tested with a sentinel; the answer is `no-store` and nothing is stored
   (a full data dump before and after shows no write, with a control that stores
   the verdict).
+- **The fingerprint and the deadlines**: the same inputs give the same
+  fingerprint with a read that finishes at once and one that runs to its
+  deadline, with a control that puts a deadline-caused `not-composed` into it and
+  must then answer `409 stale-input`; the fingerprint holds no text and no digest
+  of text, tested by changing a base's text without changing its root's identifier
+  in a fixture and with a control that hashes the proposals' text and must then
+  differ; a read that runs to its 20 s deadline is answered with its
+  `not-composed` machines and arrives inside the clients' 30 s header bound; an
+  acceptance whose rebuild overruns its 20 s is `503` with `rule: deadline`,
+  writes no entry and no act, with a control that answers `409 stale-input` and
+  must then fail; a machine the body names that is no longer `same` is `409
+  stale-input`, and a machine in no group of the proposal, or fewer than two
+  machines, is `422` with `rule: machines`, with a control that takes the
+  covered set from the rebuild and must then accept a cover the person was not
+  shown.
 - **Accepting**: only a `warden` person; a stale fingerprint after an adoption
   that changes only machine-specific settings of one machine's root, a re-import,
   a role change and a release, each `409 stale-input`, with a control that

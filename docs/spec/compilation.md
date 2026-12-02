@@ -1784,9 +1784,14 @@ its class.
 - a document's `apiVersion`, `kind` and `name`, and the document: the base keeps
   every document, and one whose other keys all moved stays as a shell holding
   only its identity;
-- **every direct leaf of a mapping that holds leaves of more than one class,
-  fixed counting as a class** (the research note's rule R2, §5.3). A mapping
-  below it is classed on its own. This is what kept `machine.ca.crt` beside its
+- **every direct leaf of a mapping, on every machine, where on any included
+  machine that mapping's direct leaves hold more than one class, fixed counting
+  as a class** (the research note's rule R2, §5.3). The test is made over the
+  whole group first, per mapping (its document and path), and then applied to
+  each machine, so a leaf is never movable on one machine and fixed on another:
+  where every machine holds `m.x` and one holds a machine-specific `m.y` beside
+  it, `m.x` stays in every base. A mapping below it is classed on its own. This
+  is what kept `machine.ca.crt` beside its
   key: a fragment that takes some leaves of a mapping and leaves the others,
   where one of them is a key, was refused on every machine of the measurement.
 
