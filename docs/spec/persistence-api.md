@@ -1190,7 +1190,7 @@ the verdict of record, can answer differently (compilation §6.3).
 
 | Member | Content |
 | --- | --- |
-| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of **identifiers only**: for every machine it read, included or left out, the identifier of its root and of its `Applied` release, and each proposal's default name, layer, role and the machines of its group (the ones its settings were classed over), and, for each machine left out for a reason that needs no composition (`not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`), that reason. **It holds no text and no digest of text**, since the roots fix the text, so a fingerprint a pipe keeps lets nobody test a guess about a base's content; and **it holds no verdict and no reason that composing decided**, `not-composed` for time included, so the same inputs give the same fingerprint however slow the read was. The acceptance names it |
+| `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of **identifiers only**: for every machine it read, included or left out, the identifier of its root and of its `Applied` release, and each **group's** default name, layer, role and machines (the ones its settings were classed over), whether or not a proposal is offered for the group, since offering one depends on composing and so on time, and, for each machine left out for a reason that needs no composition (`not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`), that reason. **It holds no text and no digest of text**, since the roots fix the text, so a fingerprint a pipe keeps lets nobody test a guess about a base's content; and **it holds no verdict and no reason that composing decided**, `not-composed` for time included, so the same inputs give the same fingerprint however slow the read was. The acceptance names it |
 | `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
 | `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
 | `notOffered` | each group with no proposal, with `why`: `one-machine`, `nothing-common`, `too-large`, or `none-covered` (fewer than two machines were `same`), and, as a proposal's has, its `leftOut`: every machine of the group that was left out, with `verdict` and `reason`. So a machine left out of a proposal that is not offered is still told why |
@@ -1231,11 +1231,13 @@ a guess. In one transaction it:
 1. reads the caller's roles and document reads, then the draft (open, the
    cluster's, its revision equal to `If-Match`, no `queued` or `running` publish
    operation);
-2. makes the same proposals again from the roots it now reads, **under the
-   caller's own reads**, and refuses `409 stale-input`, naming the cluster and no
-   text, when the fingerprint is not the one of that answer, a named proposal is
-   not in it, or a machine named in the body is no longer `same` for its
-   proposal (the rebuild composes exactly the named machines): an
+2. makes the same groups and fragments again from the roots it now reads,
+   **under the caller's own reads**, and refuses `409 stale-input`, naming the
+   cluster and no text, when the fingerprint is not the one of that answer, a
+   named proposal's group has no fragment that can be built (no common leaf, or
+   too large: neither needs composing), or a machine named in the body is no
+   longer `same` for its proposal (the rebuild composes exactly the named
+   machines): an
    adoption or a re-import (a new root or `Applied` release), a role change, a
    release, or a hide that narrows what this caller may read moved what was
    shown. A hide that this caller may read through changes nothing the answer
@@ -7219,8 +7221,10 @@ built:
   the verdict).
 - **The fingerprint and the deadlines**: the same inputs give the same
   fingerprint with a read that finishes at once and one that runs to its
-  deadline, with a control that puts a deadline-caused `not-composed` into it and
-  must then answer `409 stale-input`; the fingerprint holds no text and no digest
+  deadline, including a group that a fast read offers as a proposal and a slow
+  one reports as `none-covered`, with a control that puts a deadline-caused
+  `not-composed`, or only the offered proposals, into it and must then answer
+  `409 stale-input`; the fingerprint holds no text and no digest
   of text, tested by changing a base's text without changing its root's identifier
   in a fixture and with a control that hashes the proposals' text and must then
   differ; a read that runs to its 20 s deadline is answered with its
