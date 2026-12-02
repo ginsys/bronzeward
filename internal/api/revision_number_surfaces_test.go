@@ -97,6 +97,60 @@ func TestRevisionListIsOrderedByNumber(t *testing.T) {
 	}
 }
 
+// A cursor names the last revision listed, and the list continues after that revision's number in
+// its own series. A cursor that names a revision of another series continues from nowhere: the list
+// starts from its first revision, so a reader learns nothing of that other revision, not even that it exists.
+func TestRevisionCursorOfAnotherSeriesStartsFromTheFirst(t *testing.T) {
+	d := newDraftEnv(t)
+	other := d.fragmentRevision(d.cluster, "beta", "override")
+	for range 2 {
+		other = d.fragmentRevision(d.cluster, "beta", "override") // number 3 of beta
+	}
+	var last string
+	for range 2 {
+		last = d.fragmentRevision(d.cluster, "alpha", "override") // numbers 1 and 2 of alpha
+	}
+	frg := d.fragmentHead("alpha", "override", last, 2)
+
+	prfOwn := d.profileHead("own", 1)
+	prfOther := d.profileHead("elsewhere", 1)
+	var otherPrv string
+	if err := d.db.QueryRow(`SELECT head_revision_id FROM profile WHERE id = $1`, prfOther).Scan(&otherPrv); err != nil {
+		t.Fatal(err)
+	}
+
+	d2 := newDraftEnvOn(d.env, "2")
+	var elsewhere string
+	for range 3 {
+		elsewhere = *d2.ok(d2.put("/assignments/"+d2.machine, `{}`, d2.etag, d.key())).Revision // number 3 of the other machine
+	}
+	var own string
+	for range 2 {
+		own = *d.ok(d.put("/assignments/"+d.machine, `{}`, d.etag, d.key())).Revision // numbers 1 and 2
+	}
+	mustExec(t, d.db, `INSERT INTO assignment (id, cluster, machine, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ('asg_aaaaaaaaaaaaaaaaaaaaaaaaaa', $1, $2, $3, 2, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, d.cluster, d.machine, own)
+
+	at := epoch(t, d.db)
+	for _, c := range []struct {
+		path, foreign string
+		want          []int
+	}{
+		{"/fragments/" + frg + "/revisions", other, []int{1, 2}},
+		{"/profiles/" + prfOwn + "/revisions", otherPrv, []int{1}},
+		{"/assignments/asg_aaaaaaaaaaaaaaaaaaaaaaaaaa/revisions", elsewhere, []int{1, 2}},
+	} {
+		page := decode[listPage[map[string]any]](t, d.get(c.path+"?cursor="+url.QueryEscape(makeCursor(at, c.foreign))), http.StatusOK)
+		var got []int
+		for _, it := range page.Items {
+			got = append(got, numberOf(it, "number"))
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("GET %s with the cursor of another series' revision: numbers %v; want %v", c.path, got, c.want)
+		}
+	}
+}
+
 // PA §9.3: a draft's source entry carries the number of the revision it proposes: in the answer of
 // the write that stored it, in the draft's read, and in a detachment's copy; a removal has none.
 func TestDraftEntriesCarryRevisionNumber(t *testing.T) {
