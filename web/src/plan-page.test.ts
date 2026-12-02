@@ -80,7 +80,8 @@ describe("the groups", () => {
   test("each plan is in one group, with its badge, what happens next and when", async () => {
     mixed();
     await mount(table());
-    const name = "Apply of oak to Add time servers, published 30 Nov 2026, 12:00";
+    // The release's publication time in the zone the test runs in (the cluster's differs from a laptop's).
+    const name = `Apply of oak to Add time servers, published ${when(AT)}`;
     expect(rows().map((r) => r[0] === "" ? r : [r[0]?.replace(name, "<plan>"), ...r.slice(1)])).toEqual([
       ["Needs you"],
       ["<plan>", "● Waits for approval", "A warden approves it", expect.stringMatching(/^expires /)],

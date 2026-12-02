@@ -99,7 +99,8 @@ export function barOf(f: Facts, machine: string): Bar | undefined {
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }
   if (s.group === "wont") return say(TERMINAL[p.state]!(p), newPlan(p));
-  if (p.state === "approved") return say("Bronzeward commits it when its own checks pass. Nothing is left for you to do.");
+  // No claim that nothing is left to do: a frozen machine holds an approved plan until a warden unfreezes it, which the page's own line says.
+  if (p.state === "approved") return say("Bronzeward commits it when its own checks pass.");
   if (op == null) return undefined;
   const now = operationNow(op.kind, op.state), next = operationNext(op.kind, op.state);
   if (op.state === "unresolved") return say(now, { to: `/operations/${op.id}`, label: "Open the operation", needs: [], filled: true });

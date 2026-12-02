@@ -101,9 +101,10 @@ describe("the plan page's next step", () => {
   test("an approval from an earlier epoch says it must be approved again", () => {
     expect(bar(facts(plan("approved"), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   });
-  test("an approved plan waits for Bronzeward and asks nothing of the person", () => {
+  test("an approved plan waits for Bronzeward, and claims no more than that: a frozen machine is said by its own line", () => {
     const b = bar(facts(plan("approved"), undefined, true));
-    expect(b).toMatchObject({ label: "Next step", action: undefined, text: "Bronzeward commits it when its own checks pass. Nothing is left for you to do." });
+    expect(b).toMatchObject({ label: "Next step", action: undefined, text: "Bronzeward commits it when its own checks pass." });
+    expect(b.text).not.toMatch(/nothing is left/i);
   });
   test("a running operation is worded by the operation's own sentence and next step", () => {
     expect(bar(facts(plan("committed"), op("sending"))).text).toBe("A request is in flight, or its outcome is unknown. Wait for the controller.");
