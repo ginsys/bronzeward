@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import {
   ASSIGNMENT_STATEMENT, AssignmentPane, EMPTY_ASSIGNMENT, assignmentBody, assignmentRefusal, choices, compose, fragmentOffers, fromRevision, isCurrent, listsOf, machineOffers, move, noLists, PINS_MAX, PINS_STATEMENT,
-  type Composition, pinned, pinRefusal, pinsOf, ProfilePane, profileBody, profileOffers, readComposition, referenceLines, referenceStates, showable, shownResult, sourceKey, stillOffered, unknownPins, withLists, withoutPin, withPin,
+  type Composition, pinned, pinRefusal, pinsOf, pinsToName, ProfilePane, profileBody, profileOffers, readComposition, referenceLines, referenceStates, showable, shownResult, sourceKey, stillOffered, unknownPins, withLists, withoutPin, withPin,
 } from "./composition.tsx";
 import { editor, EMPTY, FRESH, holdsUnsaved, where } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
@@ -160,6 +160,19 @@ describe("the pin name lookup waits for the fragment list (ginsys/bronzeward#563
   });
   test("once loaded, only a pin the list does not name and no read answered is asked", () => {
     expect(unknownPins(["frv_a", "frv_b", "frv_c"], known, { frv_c: "" }, false)).toEqual(["frv_b"]);
+  });
+});
+
+describe("the pins a name and number are read for", () => {
+  test("the held list, the list kept aside in a conflict and the published pins, each once, in that order", () => {
+    expect(pinsToName(["a", "b"], ["b", "c"], ["c", "d", "a"])).toEqual(["a", "b", "c", "d"]);
+    expect(pinsToName([], [], [])).toEqual([]);
+  });
+  test("a pin only the kept list holds is read once the options no longer offer it", () => {
+    // Offered by the draft before the conflict: known. After it the options changed, so it is unknown and read.
+    const offered = new Map([["frv_old", "ntp"]]);
+    expect(unknownPins(pinsToName([], ["frv_old"], []), offered, {}, false)).toEqual([]);
+    expect(unknownPins(pinsToName([], ["frv_old"], []), new Map(), {}, false)).toEqual(["frv_old"]);
   });
 });
 

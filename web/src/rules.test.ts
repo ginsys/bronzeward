@@ -355,6 +355,14 @@ describe("one rule's page", () => {
     expect(box.textContent).not.toContain("synthetic: true");
   });
 
+  test("a content revision whose name is not safe text reads `name not shown` with its number, never its identifier", async () => {
+    served[`/fragment-revisions/${FRG}`] = { ...(served[`/fragment-revisions/${FRG}`] as object), name: "nt‮p" };
+    await item();
+    expect(rows()[1]!.slice(0, 3)).toEqual(["fragment", "(name not shown) revision 2", "cluster's own"]);
+    expect(rows()[1]!.join(" ")).not.toContain("‮");
+    expect(rows()[1]![1]).not.toMatch(/frv_/);
+  });
+
   test("a content revision's link that holds the focus keeps it when its read fails", async () => {
     served[`/profile-revisions/${PRF}`] = HOLD;
     await item();

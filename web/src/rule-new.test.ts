@@ -210,6 +210,15 @@ describe("the content offered", () => {
     expect(off()).toBe("To write the rule: tick at least one revision.");
   });
 
+  test("a revision whose name is not safe text reads `name not shown` with its number, never its identifier", async () => {
+    served[`/fragment-revisions/${NTP}`] = revision(NTP, "nt‮p", { cluster: null, layer: "role" });
+    await mount();
+    await chooseMachines();
+    const row = contentRows()[1]!;
+    expect(row[2]).toContain("(name not shown) revision 1");
+    expect(row.join(" ")).not.toMatch(/frv_|nt‮p/);
+  });
+
   test("a profile's tick leaves its pins unticked, and the lines say what is left", async () => {
     await mount();
     await chooseMachines();

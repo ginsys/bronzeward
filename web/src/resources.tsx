@@ -343,7 +343,8 @@ const REFERENCES: readonly Col<[string, S["Reference"]]>[] = [
 function RevisionHeading({ kind, id, r }: { kind: Kind; id: string; r: AnyRevision | undefined }) {
   const machine = useMachineText(r !== undefined && "machine" in r ? r.machine : undefined);
   const name = r !== undefined && "name" in r ? safeText(r.name) : undefined;
-  const what = r === undefined ? undefined : "name" in r ? name === undefined ? undefined : `${cap(kind)} ${name}` : machine === undefined ? undefined : assignmentName(machine);
+  // Where the name (or the machine) is not safe or not read, the kind stands in for it: the number and the day are still known.
+  const what = r === undefined ? undefined : "name" in r ? name === undefined ? cap(kind) : `${cap(kind)} ${name}` : machine === undefined ? cap(kind) : assignmentName(machine);
   return <>{r === undefined || what === undefined ? `${cap(kind)} revision` : savedTitle(`${what} ${revisionWords(r.number)}`, r.createdAt)}</>;
 }
 
