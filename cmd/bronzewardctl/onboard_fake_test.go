@@ -209,10 +209,8 @@ func (f *apiFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/server":
 		fmt.Fprint(w, `{"version":"OB","apiRevision":29,"startMode":"normal"}`)
-	case path == "/identity":
+	case path == "/identity": // also the read a repeat of a write is confirmed by
 		fmt.Fprint(w, f.roles)
-	case path == "/recovery": // the read a repeat of a write is confirmed by
-		fmt.Fprint(w, `{}`)
 	case r.Method == http.MethodPost && path == "/clusters":
 		var in apitypes.ClusterInput
 		_ = json.Unmarshal(body, &in)

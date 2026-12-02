@@ -265,7 +265,7 @@ describe("§8.5 epoch changes", () => {
     expect(onEpochChange).toHaveBeenCalledWith("e2", false);
   });
 
-  test("a write's late answer naming an epoch older than one recorded since its send is not adopted: GET /recovery decides", async () => {
+  test("a write's late answer naming an epoch older than one recorded since its send is not adopted: GET /identity decides", async () => {
     const onEpochChange = vi.fn();
     let release!: (r: Response) => void;
     const late = new Promise<Response>((r) => (release = r));
@@ -283,12 +283,12 @@ describe("§8.5 epoch changes", () => {
     expect(sentOne(await write)?.data).toEqual({ id: "c1" });
     expect(c.currentEpoch).toBe("e2");
     expect(onEpochChange).toHaveBeenCalledTimes(1);
-    expect(paths).toEqual(["/server", "/clusters", "/machines", "/recovery"]);
+    expect(paths).toEqual(["/server", "/clusters", "/machines", "/identity"]);
   });
 
   // §8.2, §9.6: a sign-out before that late answer arrives ends every send of the client, the read
   // that would decide its epoch included; the answer still settles the write. Signed in, the read goes.
-  test.each([true, false])("a sign-out before a late answer: no GET /recovery leaves and the answer stands (signed out: %s)", async (out) => {
+  test.each([true, false])("a sign-out before a late answer: no GET /identity leaves and the answer stands (signed out: %s)", async (out) => {
     let release!: (r: Response) => void;
     const late = new Promise<Response>((r) => (release = r));
     const answers: (Response | Promise<Response>)[] = [ok({}), late, ok({}, "e2"), ok({}, "e2")];
@@ -305,7 +305,7 @@ describe("§8.5 epoch changes", () => {
     if (out) reads.signOut(() => {});
     release(ok({ id: "c1" }));
     expect(sentOne(await write)?.data).toEqual({ id: "c1" });
-    expect(paths).toEqual(out ? ["/server", "/clusters", "/machines"] : ["/server", "/clusters", "/machines", "/recovery"]);
+    expect(paths).toEqual(out ? ["/server", "/clusters", "/machines"] : ["/server", "/clusters", "/machines", "/identity"]);
   });
 
   // Every send path goes through send(): once the sign-in ended, or without a credential, none fetches.
@@ -317,16 +317,16 @@ describe("§8.5 epoch changes", () => {
     end(c);
     expect(await c.read("/server")).toEqual({ kind: "discarded" });
     expect(await c.attempt("POST", "/clusters", {}, "{}")).toBe(NOT_SENT);
-    expect(await c.attempt("GET", "/recovery", {}, undefined, {}, true)).toBe(NOT_SENT);
+    expect(await c.attempt("GET", "/identity", {}, undefined, {}, true)).toBe(NOT_SENT);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  // The same late answer, with the GET /recovery that decides its epoch answered by `recovery`.
-  async function lateWrite(recovery: Response[], renew: () => Promise<boolean> = async () => false) {
+  // The same late answer, with the GET /identity that decides its epoch answered by `identity`.
+  async function lateWrite(identity: Response[], renew: () => Promise<boolean> = async () => false) {
     const onRevoked = vi.fn();
     let release!: (r: Response) => void;
     const late = new Promise<Response>((r) => (release = r));
-    const answers: (Response | Promise<Response>)[] = [ok({}), late, ok({}, "e2"), ...recovery];
+    const answers: (Response | Promise<Response>)[] = [ok({}), late, ok({}, "e2"), ...identity];
     const paths: string[] = [];
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
       paths.push(String(url).slice(API_BASE.length));
@@ -349,7 +349,7 @@ describe("§8.5 epoch changes", () => {
     expect(end.e).toMatchObject({ kind: "revoked", problem: { type: "urn:bronzeward:problem:identity-revoked" } });
     expect(onRevoked).toHaveBeenCalledTimes(1);
     expect(c.currentEpoch).toBe("e2");
-    expect(paths).toEqual(["/server", "/clusters", "/machines", "/recovery"]);
+    expect(paths).toEqual(["/server", "/clusters", "/machines", "/identity"]);
   });
 
   test("that read's refusal reaches `end.now` at once, while the write's own body has not arrived", async () => {
@@ -380,7 +380,7 @@ describe("§8.5 epoch changes", () => {
     expect(a?.data).toEqual({ id: "c1" });
     expect(end.e).toBeUndefined();
     expect(c.currentEpoch).toBe("e2");
-    expect(paths).toEqual(["/server", "/clusters", "/machines", "/recovery"]);
+    expect(paths).toEqual(["/server", "/clusters", "/machines", "/identity"]);
   });
 
   test("that read refused other than for the sign-in names its epoch in its headers: a body that never ends does not hold the write", async () => {
@@ -389,18 +389,18 @@ describe("§8.5 epoch changes", () => {
     expect(a?.data).toEqual({ id: "c1" });
     expect(end.e).toBeUndefined();
     expect(c.currentEpoch).toBe("e2");
-    expect(paths).toEqual(["/server", "/clusters", "/machines", "/recovery"]);
+    expect(paths).toEqual(["/server", "/clusters", "/machines", "/identity"]);
   });
 
   test("that read's 401 renews once and reads again; a second 401 ends the page", async () => {
     const twice = await lateWrite([problem(401, "unauthenticated", {}, "e2"), problem(401, "unauthenticated", {}, "e2")], async () => true);
     expect(twice.end.e).toMatchObject({ kind: "unauthenticated", problem: { type: "urn:bronzeward:problem:unauthenticated" } });
     expect(twice.renewMock).toHaveBeenCalledTimes(1);
-    expect(twice.paths).toEqual(["/server", "/clusters", "/machines", "/recovery", "/recovery"]);
+    expect(twice.paths).toEqual(["/server", "/clusters", "/machines", "/identity", "/identity"]);
     const renewed = await lateWrite([problem(401, "unauthenticated", {}, "e2"), ok({}, "e2")], async () => true);
     expect(renewed.end.e).toBeUndefined();
     expect(renewed.c.currentEpoch).toBe("e2");
-    expect(renewed.paths).toEqual(["/server", "/clusters", "/machines", "/recovery", "/recovery"]);
+    expect(renewed.paths).toEqual(["/server", "/clusters", "/machines", "/identity", "/identity"]);
     const failed = await lateWrite([problem(401, "unauthenticated", {}, "e2")]);
     expect(failed.end.e).toMatchObject({ kind: "unauthenticated" });
     expect(failed.a?.data).toEqual({ id: "c1" });
@@ -953,7 +953,7 @@ describe("the attempt bound (§8.4 item 8)", () => {
     const { c, signals } = bounded(
       async (_init, n) => {
         if (n === 1) {
-          await holder.c!.attempt("GET", "/recovery");
+          await holder.c!.attempt("GET", "/identity");
           return new Response("{}", { status: 201, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e2" } });
         }
         return n === 2 ? ok({}, "e1") : problem(401, "unauthenticated");
@@ -967,14 +967,14 @@ describe("the attempt bound (§8.4 item 8)", () => {
   });
 
   test("a stalled read of the write's epoch does not hold the attempt past 60 s", async () => {
-    // The write's headers come at 29 s and name e2, while another answer recorded e1: GET /recovery is
+    // The write's headers come at 29 s and name e2, while another answer recorded e1: GET /identity is
     // read, and its refusal body never ends. That read is sent within the write's bound, so the write
     // settles at 60 s from its own send and not at 89 s from the read's. As in a browser, the unread
     // body of the write errors once the bound fired, so the write gets no answer and is ambiguous.
     const holder: { c?: Client } = {};
     const { c, signals } = bounded(async (init, n) => {
       if (n === 1) {
-        await holder.c!.attempt("GET", "/recovery");
+        await holder.c!.attempt("GET", "/identity");
         await new Promise((resolve) => setTimeout(resolve, 29_000));
         const body = new ReadableStream<Uint8Array>(
           {
@@ -1000,29 +1000,29 @@ describe("the attempt bound (§8.4 item 8)", () => {
   });
 
   test("a read sent for its epoch whose bound fired while its own epoch was learned gives no answer", async () => {
-    // GET /recovery answers 200 at 29 s naming e2 while e1 was recorded, so its epoch is read again,
+    // GET /identity answers 200 at 29 s naming e2 while e1 was recorded, so its epoch is read again,
     // and that read stalls to the bound. The 200 expired with it: its headers are not an answer.
     const holder: { c?: Client } = {};
     const { c } = bounded(async (init, n) => {
       if (n === 1) {
-        await holder.c!.attempt("GET", "/recovery");
+        await holder.c!.attempt("GET", "/identity");
         await new Promise((resolve) => setTimeout(resolve, 29_000));
         return ok({}, "e2");
       }
       return n === 2 ? ok({}, "e1") : endlessBody(init, 401, problemHeaders);
     });
     holder.c = c;
-    const a = watch(c.attempt("GET", "/recovery", {}, undefined, {}, true));
+    const a = watch(c.attempt("GET", "/identity", {}, undefined, {}, true));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(a.done).toBe(true);
     expect(a.value).toBeUndefined();
   });
 
   test("an epoch read that finished is not aborted later by the write it was sent within", async () => {
-    // The read of GET /recovery is answered and dropped at once; the write's own body then stalls to 60 s.
+    // The read of GET /identity is answered and dropped at once; the write's own body then stalls to 60 s.
     const holder: { c?: Client } = {};
     const { c, signals } = bounded((init, n) => {
-      if (n === 1) return holder.c!.attempt("GET", "/recovery").then(() => endlessBody(init, 201, { "Content-Type": "application/json", "Bronzeward-Epoch": "e2" }));
+      if (n === 1) return holder.c!.attempt("GET", "/identity").then(() => endlessBody(init, 201, { "Content-Type": "application/json", "Bronzeward-Epoch": "e2" }));
       return ok({}, "e1");
     });
     holder.c = c;
@@ -1106,7 +1106,7 @@ describe("the attempt bound (§8.4 item 8)", () => {
 
   test("a read sent only for the epoch is bounded too: a 401 body that never ends gives no answer", async () => {
     const { c } = bounded((init) => endlessBody(init, 401, problemHeaders));
-    const a = watch(c.attempt("GET", "/recovery", {}, undefined, {}, true));
+    const a = watch(c.attempt("GET", "/identity", {}, undefined, {}, true));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(a.done).toBe(true);
     expect(a.value).toBeUndefined();

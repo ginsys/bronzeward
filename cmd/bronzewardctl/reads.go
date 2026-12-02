@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -433,13 +434,22 @@ func (e *env) statusCmd(args []string) error {
 	}
 	return e.session(func(c *client.Client, sr *client.Response, srv *apitypes.ServerBody) error {
 		first, moves := c.Context.LastEpoch, c.EpochMoves() // the epoch of the GET /server above, and the moves so far
+		// GET /recovery needs viewer on the whole installation: a person with roles on some clusters
+		// only is refused it, and status shows the rest without it (persistence and API §10.6).
+		var rec *apitypes.RecoveryBody
+		recBody := json.RawMessage("null")
 		r, err := c.Get("/recovery")
-		if err != nil {
+		var refusal *client.Problem
+		if errors.As(err, &refusal) && refusal.Status == http.StatusForbidden && refusal.Code() == "forbidden" {
+			err = nil
+		} else if err != nil {
 			return err
-		}
-		recs, err := decode[apitypes.RecoveryBody](c, r.Body)
-		if err != nil {
-			return err
+		} else {
+			recs, err := decode[apitypes.RecoveryBody](c, r.Body)
+			if err != nil {
+				return err
+			}
+			rec, recBody = &recs[0], r.Body
 		}
 		items, err := c.List("/machines")
 		if err != nil {
@@ -475,30 +485,38 @@ func (e *env) statusCmd(args []string) error {
 			return fmt.Errorf("the epoch changed from %s to %s while the status was read; nothing is shown. Read it again with: status",
 				client.ShellWord(first), client.ShellWord(now))
 		}
-		raw, err := json.Marshal(map[string]any{"server": json.RawMessage(sr.Body), "recovery": json.RawMessage(r.Body),
+		raw, err := json.Marshal(map[string]any{"server": json.RawMessage(sr.Body), "recovery": recBody,
 			"driftedMachines": drifted, "unresolvedOperations": ops})
 		if err != nil {
 			return err
 		}
-		rec := recs[0]
 		return e.emit(raw, func(w *tabwriter.Writer) {
 			tf(w, "Context\t%s\n", c.Context.Where())
 			tf(w, "Server\t%s, API revision %d, start mode %s\n", client.Printable(srv.Version), srv.ApiRevision, client.ShownStartMode(string(srv.StartMode)))
-			mode := "off"
-			if rec.RecoveryMode {
-				mode = "on"
-				if rec.Entry != nil {
-					mode += " since " + rec.Entry.EnteredAt.Format("2006-01-02 15:04:05 MST")
+			epoch, mode := c.Context.LastEpoch, "off"
+			if rec == nil {
+				// The epoch and the mode are those of the answers read above, which carry both (§9.1).
+				if c.RecoveryMode() {
+					mode = "on"
 				}
-				var scopes []string
-				for _, s := range rec.Scopes {
-					if s.State != "normal" {
-						scopes = append(scopes, s.Machine+" "+s.State)
+				mode += " (its entry and scopes need the viewer role on the whole installation, and are not shown)"
+			} else {
+				epoch = rec.Epoch
+				if rec.RecoveryMode {
+					mode = "on"
+					if rec.Entry != nil {
+						mode += " since " + rec.Entry.EnteredAt.Format("2006-01-02 15:04:05 MST")
 					}
+					var scopes []string
+					for _, s := range rec.Scopes {
+						if s.State != "normal" {
+							scopes = append(scopes, s.Machine+" "+s.State)
+						}
+					}
+					mode += ". Scopes: " + count(scopes)
 				}
-				mode += ". Scopes: " + count(scopes)
 			}
-			tf(w, "Epoch\t%s\n", rec.Epoch)
+			tf(w, "Epoch\t%s\n", client.Printable(epoch))
 			tf(w, "Recovery mode\t%s\n", mode)
 			tf(w, "Open drift\t%s\n", count(ids))
 			var opIDs []string

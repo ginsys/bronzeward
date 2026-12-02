@@ -31,7 +31,7 @@
   action: bronzewardctl --context human approve pln_..., the plan ID typed back
   exchange:
     - POST /api/v1/plans/pln_.../approvals, committed, its answer dropped
-    - GET /api/v1/recovery, the confirming read, under the next new epoch
+    - GET /api/v1/identity, the confirming read, under the next new epoch
     - GET /api/v1/plans/pln_..., the resource read
   fault: the injector drops the POST's connection after the server answered it, then commits a new epoch
   expect:
@@ -45,7 +45,7 @@
   action: bronzewardctl --context human approve pln_..., the plan ID typed back
   exchange:
     - POST /api/v1/plans/pln_.../approvals, committed, its answer dropped
-    - GET /api/v1/recovery, the confirming read, still the reference epoch
+    - GET /api/v1/identity, the confirming read, still the reference epoch
     - POST /api/v1/plans/pln_.../approvals, the same key and Bronzeward-Expected-Epoch, after the new epoch
     - GET /api/v1/plans/pln_...
   fault: as AMB-05, but the new epoch is committed when the repeat arrives, after the confirming read

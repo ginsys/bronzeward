@@ -158,7 +158,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
       view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
     } as unknown as Reads;
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
-      if (String(url).endsWith("/recovery")) return new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } });
+      if (String(url).endsWith("/identity")) return new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } });
       throw new TypeError("Failed to fetch");
     });
     const writes = new Writes(() => "p", async () => {});

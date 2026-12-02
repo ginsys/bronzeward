@@ -344,7 +344,7 @@ export class Writes {
       w.principal = who;
       w.sentThrough = client;
       if (!entry) {
-        // The epoch the caller names, else the last epoch seen before the first send, else one GET /recovery
+        // The epoch the caller names, else the last epoch seen before the first send, else one GET /identity
         // (§8.4 item 3; the press of the handover button names its own, client contracts A11 item 4).
         w.epoch = w.spec.epoch ?? client.currentEpoch ?? (await this.confirm(client, end));
         if (end.e !== undefined) return { kind: "not-done", why: SIGN_IN_REFUSED, problem: end.e.problem };
@@ -526,7 +526,7 @@ export class Writes {
     return w.ambiguous ? unknown() : { kind: "not-done", why: `every attempt was answered ${last}, which commits nothing`, problem: p503 };
   }
 
-  // Before a repeat: the same sign-in, and one GET /recovery that shows the reference epoch.
+  // Before a repeat: the same sign-in, and one GET /identity that shows the reference epoch.
   private async check(client: Client, w: Write, end: End): Promise<string | undefined> {
     if (w.aside !== undefined) return w.aside;
     const before = this.gone(w, client);
@@ -570,9 +570,10 @@ export class Writes {
     return w.sentThrough?.writesEnded === true ? SIGN_IN_CHANGED : undefined;
   }
 
-  // The epoch one GET /recovery shows (§8.4 item 3).
+  // The epoch one GET /identity shows (§8.4 item 3). It needs no role, so a person who holds roles on
+  // one cluster only, who may not read GET /recovery, has the epoch confirmed too (§10.6).
   private async confirm(client: Client, end: End): Promise<string | undefined> {
-    return (await this.read(client, "/recovery", end, true))?.headers.get("Bronzeward-Epoch") ?? undefined;
+    return (await this.read(client, "/identity", end, true))?.headers.get("Bronzeward-Epoch") ?? undefined;
   }
 
   // One read for the write layer. Its credential refusals are a read's (§8.2): a 401 renews once

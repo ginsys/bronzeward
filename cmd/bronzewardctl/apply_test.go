@@ -202,8 +202,6 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 29))
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
-	case "/recovery":
-		fmt.Fprint(w, `{"epoch":"ep_BWSYNTH-2","recoveryMode":false,"scopes":[]}`)
 	case "/releases/rel_BWSYNTH":
 		fmt.Fprint(w, `{"id":"rel_BWSYNTH","cluster":"cl_BWSYNTH","draft":"drf_BWSYNTH","draftRevision":1,"operation":"op_BWSYNTH","publishedAt":"2026-11-22T08:00:00Z",`+
 			`"publishedBy":{"principal":"svc_BWSYNTH","role":"publisher"},"renderer":{"contract":"v1.14","machineryVersion":"v1.14.5","machineryChecksum":"x","kubernetesVersion":"v1.34.1"},`+

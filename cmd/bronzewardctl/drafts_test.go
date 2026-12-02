@@ -32,8 +32,7 @@ type draftFake struct {
 	// answer replaces the {} a draft write is answered with; empty answers it with no body.
 	answer string
 	empty  bool
-	// epoch replaces ep_BWSYNTH-1 on every answer; recovery marks GET /recovery's answer as served in
-	// recovery mode.
+	// epoch replaces ep_BWSYNTH-1 on every answer; recovery marks every answer as served in recovery mode.
 	epoch    string
 	recovery bool
 	// serverEpoch replaces the epoch on GET /server's answer alone; fragmentsEpoch does the same for
@@ -67,6 +66,9 @@ func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		epoch = f.epoch
 	}
 	w.Header().Set("Bronzeward-Epoch", epoch)
+	if f.recovery { // every authenticated answer carries it (§9.1)
+		w.Header().Set("Bronzeward-Recovery-Mode", "true")
+	}
 	w.Header().Set("Content-Type", "application/json")
 	route := r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v1")
 	if r.Method != http.MethodGet {
@@ -84,11 +86,6 @@ func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch route {
-	case "GET /recovery":
-		if f.recovery {
-			w.Header().Set("Bronzeward-Recovery-Mode", "true")
-		}
-		fmt.Fprint(w, `{}`)
 	case "GET /server":
 		if f.flapEpoch != "" {
 			w.Header().Set("Bronzeward-Epoch", f.flapEpoch)
@@ -256,9 +253,9 @@ func TestProfileSetRepeat(t *testing.T) {
 	step("a repeat that names a fragment", append(repeat, "--expect-epoch", "ep_BWSYNTH-1", "--fragments", "worker-labels,frv_BWSYNTH-head"),
 		2, "a repeat of profile set gives --fragments as the revisions the outcome-unknown block printed, not 'worker-labels'", []string{})
 	step("a repeat at another epoch reads only item 3's", append(repeat, "--expect-epoch", "ep_BWSYNTH-0", "--fragments", "frv_BWSYNTH-proposed,frv_BWSYNTH-head"),
-		2, "not the given --expect-epoch ep_BWSYNTH-0", []string{"GET /identity", "GET /recovery"})
+		2, "not the given --expect-epoch ep_BWSYNTH-0", []string{"GET /identity", "GET /identity"})
 	step("a repeat resolves nothing and sends the same body", append(repeat, "--expect-epoch", "ep_BWSYNTH-1", "--fragments", "frv_BWSYNTH-proposed,frv_BWSYNTH-head"),
-		0, "", []string{"GET /identity", "GET /recovery", "GET /server"}, put)
+		0, "", []string{"GET /identity", "GET /identity", "GET /server"}, put)
 
 	// A command whose prep reads: a repeat at another epoch is refused before those reads.
 	prepRead := false
@@ -274,7 +271,7 @@ func TestProfileSetRepeat(t *testing.T) {
 	f.mu.Unlock()
 	f.took()
 	var refused client.RefusedRepeat
-	if !errors.As(err, &refused) || prepRead || strings.Join(read, ", ") != "GET /identity, GET /recovery" {
+	if !errors.As(err, &refused) || prepRead || strings.Join(read, ", ") != "GET /identity, GET /identity" {
 		t.Errorf("a repeat at another epoch with a reading prep: %v, prep ran %v, read %v; want refused before prep", err, prepRead, read)
 	}
 
@@ -330,7 +327,7 @@ func TestProfileSetRepeat(t *testing.T) {
 	f.mu.Lock()
 	read = f.reads
 	f.mu.Unlock()
-	if took := f.took(); code != 2 || len(took) != 0 || strings.Join(read, ", ") != "GET /identity, GET /recovery" ||
+	if took := f.took(); code != 2 || len(took) != 0 || strings.Join(read, ", ") != "GET /identity, GET /identity" ||
 		!strings.Contains(eb.String(), "not the given --expect-epoch ep_BWSYNTH-1") || !strings.Contains(eb.String(), "RECOVERY MODE is on in ") {
 		t.Errorf("a repeat after a recovery entry: exit %d, read %v, sent %v, stderr %q; want 2, only item 3's reads, nothing sent, the banner", code, read, took, eb.String())
 	}

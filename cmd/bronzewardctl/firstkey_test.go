@@ -57,8 +57,6 @@ func (f *firstKeyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"version":"FK","apiRevision":29,"startMode":"normal"}`)
 	case path == "/identity":
 		fmt.Fprint(w, `{"kind":"human","principal":"h_FK","roles":["viewer","author","publisher","warden"]}`)
-	case path == "/recovery":
-		fmt.Fprint(w, `{}`)
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/first-keys"):
 		body, _ := io.ReadAll(r.Body)
 		p := fkPost{path: path, key: r.Header.Get("Idempotency-Key")}

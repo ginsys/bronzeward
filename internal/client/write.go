@@ -79,7 +79,7 @@ func (w *Write) ReadsAt(epoch string, moves int) {
 // BoundMoves is the move count ReadsAt bound the send to; with w.Reads it is the read a later read must still agree with.
 func (w *Write) BoundMoves() int { return w.readMoves }
 
-// CheckRepeat runs a T10 repeat's checks, the principal and the confirming GET /recovery, for the
+// CheckRepeat runs a T10 repeat's checks, the principal and the confirming GET /identity, for the
 // next Send of w on c: a command that reads before Send calls it first, so a refused repeat sends
 // only item 3's reads (§8.4 item 4). For a first send it does nothing.
 func (c *Client) CheckRepeat(w *Write) (err error) {
@@ -198,7 +198,7 @@ const (
 // and takes the reference epoch every send carries. It repeats the identical request with the
 // same key, at most three times, after an ambiguous outcome, a 503 a write repeats, and a 401 it
 // renewed after; before each repeat it checks the principal and confirms the epoch with one
-// GET /recovery. It returns the 2xx answer, a refusal, an *Unknown or a *RefusedRepeat.
+// GET /identity. It returns the 2xx answer, a refusal, an *Unknown or a *RefusedRepeat.
 // The recovery entry (w.Entry) carries no epoch and confirms none; its answers show the start mode
 // (§8.5 item 1, 2).
 func (c *Client) Send(w *Write) (r *Response, err error) {
@@ -292,9 +292,9 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 		}
 	}
 	if ref == "" && !w.Entry {
-		// A context that has seen no epoch takes it from GET /recovery (§8.4 item 3).
+		// A context that has seen no epoch takes it from GET /identity (§8.4 item 3).
 		if ref, _ = c.confirm(); ref == "" {
-			return nil, c.Context.fail(fmt.Errorf("%s not sent: GET /api/v1/recovery showed no epoch to send it under", route))
+			return nil, c.Context.fail(fmt.Errorf("%s not sent: GET /api/v1/identity showed no epoch to send it under", route))
 		}
 	}
 	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Input: w.Input, Entry: w.Entry,
@@ -645,16 +645,18 @@ func (c *Client) principal(rp *Repeat) (string, error) {
 	return who, nil
 }
 
-// confirm is the epoch one GET /recovery shows, with what it showed when it shows none.
+// confirm is the epoch one GET /identity shows, with what it showed when it shows none. That read
+// needs no role, so a person who holds roles on one cluster only, who may not read GET /recovery,
+// has the epoch confirmed too (§8.4 item 3, persistence and API §10.6).
 func (c *Client) confirm() (string, string) {
-	r, _, err := c.once(context.Background(), "/recovery") // inside a write: never cancelled
+	r, _, err := c.once(context.Background(), "/identity") // inside a write: never cancelled
 	if err != nil {
-		return "", "the confirming read GET /api/v1/recovery failed: " + printable(err.Error())
+		return "", "the confirming read GET /api/v1/identity failed: " + printable(err.Error())
 	}
 	if e := r.Header.Get("Bronzeward-Epoch"); e != "" {
 		return e, "the epoch is now " + printable(e)
 	}
-	return "", "the confirming read GET /api/v1/recovery showed no epoch"
+	return "", "the confirming read GET /api/v1/identity showed no epoch"
 }
 
 // attempt is one send's answer: the 2xx, or the problem and the error to show; status is 0 with

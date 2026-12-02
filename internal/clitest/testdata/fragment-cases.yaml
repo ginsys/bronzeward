@@ -20,7 +20,7 @@
   action: fragment set amb-02 ...
   exchange:
     - "PUT /api/v1/drafts/drf_.../fragments/amb-02, headers: Idempotency-Key, If-Match, Bronzeward-Expected-Epoch"
-    - GET /api/v1/recovery, the confirming read
+    - GET /api/v1/identity, the confirming read
     - PUT, the same key, answered 409 conflict with ingestion and no draft while the first runs, then replayed
   fault: the injector passes the first PUT to the server and closes the client's connection without an answer
   expect:

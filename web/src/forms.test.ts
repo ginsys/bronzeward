@@ -17,7 +17,7 @@ async function unknownWrite(): Promise<[Writes, Write]> {
   const writes = new Writes(() => PRINCIPAL, async () => {});
   writes.client = {
     currentEpoch: "e1",
-    attempt: async (_m: string, path: string) => (path === "/recovery" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : undefined),
+    attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : undefined),
   } as unknown as Client;
   const w = new Write({ method: "POST", path: "/clusters", body: { name: "lab" }, resource: "/clusters" });
   await writes.submit(w);
@@ -62,7 +62,7 @@ describe("the notice (B11)", () => {
     writes.client = {
       currentEpoch: "e1",
       attempt: async (_m: string, path: string) => {
-        if (path === "/recovery") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} };
+        if (path === "/identity") return { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} };
         return ++sends === 1 ? undefined : { status: 403, headers: new Headers(), data: p };
       },
     } as unknown as Client;
@@ -82,7 +82,7 @@ describe("the notice (B11)", () => {
     let n = 0;
     writes.client = {
       currentEpoch: "e1",
-      attempt: async (_m: string, path: string) => (path === "/recovery" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : answer(++n)),
+      attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : answer(++n)),
     } as unknown as Client;
     return [writes, new Write({ method: "POST", path: "/clusters", body: { name: "lab" }, resource: "/clusters" })];
   }

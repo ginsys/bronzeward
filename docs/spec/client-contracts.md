@@ -1163,8 +1163,8 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    (`internal/api/api.go:426-433`). The header needs API revision 2
    ([persistence and API §9.1](persistence-api.md#91-conventions)): an earlier server ignores it
    without error, so a client that relies on it declares revision 2 as its minimum
-   ([§7](#7-compatibility-and-versioning)). A client that has seen none reads `GET /recovery` (any role,
-   `internal/api/routes.go:94`) once before that first send. The server checks the header
+   ([§7](#7-compatibility-and-versioning)). A client that has seen none reads `GET /identity` (no role,
+   `internal/api/api.go:398`) once before that first send. The server checks the header
    whenever a lookup finds no record for the key, and refuses only under the key's lock: in the
    write's own transaction, a fragment write's claim transaction or the first lookup's fresh read
    (A6, `internal/api/idempotency.go:52-58`, `internal/api/tx.go:204-210`,
@@ -1177,16 +1177,19 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    principal row taken before the refusal stays ([persistence and API §7.2](persistence-api.md#72-behavior),
    §14), but no act or idempotency record commits. A service principal's repeat is refused `401`
    instead, its token carrying its epoch. Before a
-   repeat the client still confirms the epoch with one `GET /recovery` and compares its
+   repeat the client still confirms the epoch with one `GET /identity` and compares its
    `Bronzeward-Epoch` with the reference epoch, so a write already known to be across an epoch
    change is not sent again; the header of the failed attempt is not enough, because a dropped
-   connection shows none. If the principal or the epoch differs, the confirming read yields no
+   connection shows none. That read needs no role, so a person who holds roles on one cluster
+   only, who may not read `GET /recovery`, has the epoch confirmed too
+   ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)); a person who
+   has lost every role then sends the repeat, which is refused `403 forbidden` and runs nothing. If the principal or the epoch differs, the confirming read yields no
    epoch header (for example its own `503`), or the repeat is answered that `409` or `412`, the
    write is set aside: not repeated, not sent under a new key; the client reads the resource and
    the operator decides (journeys §8).
    The recovery entry (`POST /recovery/entries`) is the one exception. Its own commit mints the
    new epoch, and until the process has seen that commit it refuses every other request,
-   `GET /recovery` included, with `409 recovery-mode-active` (`internal/api/api.go:343-347`). When
+   `GET /identity` included, with `409 recovery-mode-active` (`internal/api/api.go:343-347`). When
    only the `201` was lost, the process saw the commit before answering, so the confirming read
    shows the new epoch and a same-key repeat replays the entry
    (`internal/api/recovery_entries_test.go:236-253`; the replay: `internal/api/idempotency.go:60-82`,
@@ -1214,10 +1217,10 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    epoch, web `web/src/write.ts:344`, `web/src/handover.tsx:81`, `web/src/handover.tsx:109`,
    `web/src/onboard.ts:392-398` (the CLI sends no caller's epoch: it refuses a first send when the
    epoch moved since the reads that built it, `internal/client/write.go:285-292`); a minimum
-   revision of at least 2, CLI `internal/client/client.go:19-21` (10), web `web/src/shell.tsx:33` (12); the one `GET /recovery`
+   revision of at least 2, CLI `internal/client/client.go:19-21` (10), web `web/src/shell.tsx:33` (12); the one `GET /identity`
    before the first send, CLI `internal/client/write.go:294-299`, web `web/src/write.ts:344`,
-   `web/src/write.ts:567-569`; the confirming read before a repeat, CLI
-   `internal/client/write.go:342-345`, `internal/client/write.go:644-654`, web
+   `web/src/write.ts:573-577`; the confirming read before a repeat, CLI
+   `internal/client/write.go:342-345`, `internal/client/write.go:648-661`, web
    `web/src/write.ts:529`, `web/src/write.ts:536`; setting the write aside, CLI
    `internal/client/write.go:335-345`, `internal/client/write.go:455-460`, `internal/client/write.go:558`,
    web `web/src/write.ts:306`, `web/src/write.ts:397-398`, `web/src/write.ts:472-475`,
@@ -1238,7 +1241,7 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    missing or, for a human, when its token's `iss` and `sub` are not the printed ones. An automation
    client first sends item 3's identity read and refuses when that `principal` is not the printed
    one. Otherwise it refuses after sending only item 3's reads (that identity read, for
-   automation, and the confirming read) when the epoch differs as in that item (not for the recovery
+   automation, and the confirming read, which is a `GET /identity` too) when the epoch differs as in that item (not for the recovery
    entry). It
    never substitutes an ETag it reads now: `If-Match` is part
    of the fingerprint ([persistence and API §7.1](persistence-api.md#71-the-key)), so a new one
@@ -1393,9 +1396,21 @@ answer it shows, in every output form, because the earlier answers, with the fac
 longer hold. `machine show -o json` and `-o yaml` print the machine answer alone, so they have no
 second read to compare. After reads that all succeed, it says so and names the command that reads
 again. A failed read that the command needs ends it with that read's own error. **Current** for
-the CLI: `status` (`cmd/bronzewardctl/reads.go:435`, `cmd/bronzewardctl/reads.go:466-477`),
+the CLI: `status` (`cmd/bronzewardctl/reads.go:436`, `cmd/bronzewardctl/reads.go:477-487`),
 `recovery status` (`cmd/bronzewardctl/recovery.go:72-78`, before it prints in any form) and
 `machine show` (`cmd/bronzewardctl/reads.go:312-337`). The web client has no command of this shape.
+
+**Without `viewer` on the whole installation.** `GET /recovery` is refused `403 forbidden` to a person
+who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)).
+Then `status` ends with no error and shows the rest: the epoch of its answers, and the recovery mode
+those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:410-412`),
+with one line saying that the entry and the scopes need `viewer` on the whole installation; in `json` and
+`yaml` its `recovery` member is `null` (`cmd/bronzewardctl/reads.go:437-455`, `cmd/bronzewardctl/reads.go:488`). A refusal of that read of any other
+kind ends `status` with its own error, and `recovery status` stays an `admin` command. The web client's recovery
+banner shows the mode and, in one sentence, that what recovery holds is shown only to someone with that role, with no
+epoch or scope named, and nothing under it for that refusal (`web/src/recovery.tsx`, `recoveryWithheld` and
+`RecoveryBanner`; `web/src/shell.tsx:571`). Another refusal of the banner's read, identity-revoked included, keeps its
+own handling.
 
 Three more commands read twice, and each compares the epoch of the answers themselves. After
 `publish` succeeds, it shows no next step for the machines when a machine answer has another epoch

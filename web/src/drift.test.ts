@@ -86,7 +86,7 @@ const writes = () => {
     token: () => "SYNTH-token",
     fetch: (async (url: RequestInfo | URL, init?: RequestInit) => {
       const path = String(url).replace("/api/v1", "");
-      if (path === "/recovery") return new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": EPOCH } });
+      if (path === "/identity") return new Response(JSON.stringify({ mode: "normal" }), { status: 200, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": EPOCH } });
       sent.push({ method: init?.method ?? "GET", path, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
       return answers.shift() ?? problem(500, "internal-error");
     }) as typeof fetch,
