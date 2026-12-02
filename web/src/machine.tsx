@@ -466,9 +466,13 @@ function MachineConfiguration({ machine, pageAgain }: { machine: Machine; pageAg
   // depends on: the read's own outcome must not start another read.
   const unanswered = useRef(false);
   const [asked, ask] = useState(0);
+  // An advance asks again only when the page's own count stood still: a page that read again starts its read below by itself.
+  const base = useRef(pageAgain);
   useEffect(() => {
-    if (unanswered.current) ask((n) => n + 1);
-  }, [reads.again]);
+    const same = base.current === pageAgain;
+    base.current = pageAgain;
+    if (unanswered.current && same) ask((n) => n + 1);
+  }, [reads.again, pageAgain]);
   useEffect(() => {
     if (path === undefined) return;
     let live = true;
