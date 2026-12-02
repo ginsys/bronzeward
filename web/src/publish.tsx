@@ -7,16 +7,16 @@
 import { Fragment, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { DraftItem, EntryName, forgetETag, isAdoption, isChange, keptETag, keyOf, NO_ETAG, showTheirChange, WriteResult } from "./drafts.tsx";
-import { startsNew, useSend, useWrites } from "./forms.tsx";
+import { startsNew, unsaved, useSend, useWrites } from "./forms.tsx";
 import { settledReads, watchView } from "./imports.tsx";
-import { useReads, useSettled } from "./list.tsx";
+import { Ref, useReads, useSettled } from "./list.tsx";
 import { Panel } from "./layout.tsx";
 import { eventLine, refusalOf, terminal, watch } from "./progress.ts";
 import { Action, useFocusOn } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { operationNext, type Pin, pinOf, staleWords, whyRefused, wordsOfCode } from "./problems.tsx";
-import { MachineById, Named } from "./titles.tsx";
+import { MachineById, useReleaseTitle } from "./titles.tsx";
 import { draftBadge, EMPTY_STEP } from "./draft-state.ts";
 import { PUBLISH_NOTE, PUBLISH_THIS_DRAFT } from "./words.ts";
 import type { Outcome } from "./write.ts";
@@ -30,7 +30,8 @@ type Adoption = S["AdoptionEntry"];
 const enc = encodeURIComponent;
 
 export const SENT_NOTHING = "Nothing has been sent to any machine.";
-export const NO_DRAFT = "Not read: the address names no draft. Open the draft and choose Publish.";
+export const UNSAVED_EDITOR = "Not published: the editor holds unsaved text, which the release would leave out. Save it or switch entries first.";
+export const NO_DRAFT ="Not read: the address names no draft. Open the draft and choose Publish.";
 
 // What the publish operation's end says: the release it names, or the text that explains why none is
 // named. A failed operation sent nothing to any machine, whatever its code.
@@ -110,6 +111,13 @@ export function DraftChanges({ d, revision }: { d: Draft | undefined; revision: 
   );
 }
 
+// The release a publication made, as a link: "release <title>" once its title is read, else "the release", never its identifier
+// (design §6; the whole identifier stays the link's title attribute).
+export function ReleaseName({ id }: { id: string }) {
+  const title = useReleaseTitle(id);
+  return title === undefined ? <Ref to={`/releases/${enc(id)}`} id={id}>the release</Ref> : <>release <Ref to={`/releases/${enc(id)}`} id={id}>{title}</Ref></>;
+}
+
 // A profile's pin the publication was refused for, in words: the fragment by its name, which the refusal lacks. The refusal
 // says the pinned revision is not the one the draft leaves, so only "another revision" is claimed, and no revision is shown.
 export function PinNote({ pin }: { pin: Pin }) {
@@ -161,13 +169,13 @@ function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draf
         setRefusedAt(changesRevision(r.operation));
         onFailed(op);
       }
-      show({ type: "end", text: "release" in e ? <>Publication succeeded: release <Named id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} />.</>}</> });
+      show({ type: "end", text: "release" in e ? <>Publication succeeded: <ReleaseName id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} />.</>}</> });
     });
     return () => abort.abort();
   }, [client, op, draft, onFailed, onPublished]);
   return (
     <section aria-label="Progress">
-      <h3>Progress of operation <Named id={op} /></h3>
+      <h3>Progress of the publication</h3>
       {cleared !== undefined && <Status testid="cleared">{cleared}</Status>}
       <ol aria-live="polite" data-testid="events">{lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
       {end !== undefined && <Status testid="ended">{end}<DraftChanges d={held} revision={refusedAt} /></Status>}
@@ -179,7 +187,7 @@ function Progress({ op, draft, held, onFailed, onPublished }: { op: string; draf
 // end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
 // `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
 // when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
-export function PublishPanel({ draft, primary, seeChange, published }: { draft: Draft; primary: boolean; seeChange: () => void; published: () => void }) {
+export function PublishPanel({ draft, primary, seeChange, started, published }: { draft: Draft; primary: boolean; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
@@ -205,6 +213,8 @@ export function PublishPanel({ draft, primary, seeChange, published }: { draft: 
   };
   useEffect(() => () => void newest.current++, []);
   const publish = () => {
+    // The press publishes what is stored, so text the editor holds unsaved would be left out of the release (as Adopt holds).
+    if (unsaved.size > 0) return setNote(UNSAVED_EDITOR);
     const mine = ++newest.current;
     const ifMatch = keptETag(id, epoch);
     setNote(ifMatch === undefined ? NO_ETAG : undefined);
@@ -216,7 +226,10 @@ export function PublishPanel({ draft, primary, seeChange, published }: { draft: 
       forgetETag(id);
       if (mine === newest.current) showNow();
     };
-    if (ifMatch !== undefined) send({ method: "POST", path: `/drafts/${enc(id)}/publications`, body: {}, ifMatch, resource: `/drafts/${id}`, settled });
+    if (ifMatch === undefined) return;
+    // The page keeps this panel from the press on, so a re-read that reports the draft published first cannot unmount it.
+    started();
+    send({ method: "POST", path: `/drafts/${enc(id)}/publications`, body: {}, ifMatch, resource: `/drafts/${id}`, settled });
   };
   const again = () => {
     newest.current++;

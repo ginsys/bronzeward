@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { StateBadge, usePositions } from "./cluster-page.tsx";
 import { DISCARDED_LINE, draftBadge, groups, READING_WORDS, type ReleaseRead, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
-import { Ref, useSettled } from "./list.tsx";
+import { Ref, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
 import { ClusterRef, MachineById } from "./titles.tsx";
 import { releaseTitle } from "./titles.ts";
@@ -20,7 +20,9 @@ const enc = encodeURIComponent;
 // docs/design/console-pages.md §5.9). `n` read again starts the search again.
 export function useRelease(draft: string, wanted: boolean, n: number): ReleaseRead {
   const read = useSettled();
-  const key = `${draft} ${n}`;
+  // The shell's refresh generation: a read that failed is made again once the connection is back.
+  const { again } = useReads();
+  const key = `${draft} ${n} ${again}`;
   const [got, setGot] = useState<{ key: string; release: ReleaseRead }>();
   useEffect(() => {
     if (!wanted) return;
@@ -41,33 +43,39 @@ export function useRelease(draft: string, wanted: boolean, n: number): ReleaseRe
   return !wanted || got?.key !== key ? { kind: "reading" } : got.release;
 }
 
-// The plans the machines' operations name, one read each; undefined until every read answered, null for one that failed.
-export function usePlans(ids: readonly string[] | undefined): Readonly<Record<string, S["PlanBody"] | null>> | undefined {
+// The plans the machines' operations name, one read each; undefined until every read answered under this `generation`
+// (the page's re-read count and the shell's refresh), null for one that failed. An answer of an earlier generation is not one.
+export function usePlans(ids: readonly string[] | undefined, generation: string): Readonly<Record<string, S["PlanBody"] | null>> | undefined {
   const read = useSettled();
   const wanted = ids === undefined ? undefined : [...new Set(ids)].sort().join(" ");
+  const key = `${wanted} ${generation}`;
   const [got, setGot] = useState<{ of: string; by: Readonly<Record<string, S["PlanBody"] | null>> }>();
   useEffect(() => {
     if (wanted === undefined || wanted === "") return;
     let live = true;
     for (const id of wanted.split(" ")) {
       void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live).then((r) => {
-        if (live && r !== undefined) setGot((was) => ({ of: wanted, by: { ...(was?.of === wanted ? was.by : {}), [id]: r.kind === "ok" ? r.data : null } }));
+        if (live && r !== undefined) setGot((was) => ({ of: key, by: { ...(was?.of === key ? was.by : {}), [id]: r.kind === "ok" ? r.data : null } }));
       });
     }
     return () => void (live = false);
-  }, [read, wanted]);
+  }, [read, wanted, key]);
   if (wanted === undefined) return undefined;
   if (wanted === "") return {};
-  return got?.of === wanted && wanted.split(" ").every((id) => id in got.by) ? got.by : undefined;
+  return got?.of === key && wanted.split(" ").every((id) => id in got.by) ? got.by : undefined;
 }
 
 // A published draft's facts: its release and where each machine of it stands. `unadopted` are the machines of the release
 // that record no Applied configuration.
 export function usePublishedFacts(d: Draft | undefined, n: number): { release: ReleaseRead; standings: readonly Standing[] | undefined; unadopted: ReadonlySet<string> | undefined } {
   const release = useRelease(d?.id ?? "", d !== undefined && stateOf(d) === "published", n);
+  const { again } = useReads();
+  // The machines' positions and their plans are read again with each re-read of the page or refresh of the shell, and an
+  // answer of an earlier generation claims nothing (the steps would otherwise rest on what was true before).
+  const generation = `${n} ${again}`;
   const ids = release.kind === "found" ? release.release.machines.map((m) => m.machine) : undefined;
-  const positions = usePositions(ids);
-  const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])));
+  const positions = usePositions(ids, generation);
+  const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])), generation);
   if (release.kind !== "found" || ids === undefined || positions === undefined) return { release, standings: undefined, unadopted: undefined };
   const unadopted = new Set(ids.filter((_, i) => positions[i]?.position.machine.applied === null));
   const standings = plans === undefined ? undefined : ids.map((id, i) => standingOf(id, positions[i], release.release.id, plans));

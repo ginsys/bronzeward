@@ -7,9 +7,9 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { forgetETag, keptETag, NO_ETAG } from "./drafts.tsx";
-import { WritesProvider } from "./forms.tsx";
+import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { PublishDraft } from "./publish.tsx";
+import { PublishDraft, UNSAVED_EDITOR } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 
@@ -99,6 +99,35 @@ describe("a publication refused 412", () => {
     await p.settle();
     expect(p.sent).toEqual(['"1"']);
     expect(box.querySelector('[data-testid="no-etag"]')!.textContent).toContain(NO_ETAG);
+  });
+
+  test("Publish sends nothing while the editor holds unsaved text, and says so", async () => {
+    const p = await mount();
+    unsaved.add("fragment ntp");
+    try {
+      await p.click("Publish");
+      await p.settle();
+      expect(p.sent).toEqual([]);
+      expect(box.textContent).toContain(UNSAVED_EDITOR);
+    } finally {
+      unsaved.clear();
+    }
+    await p.click("Publish");
+    await p.settle();
+    expect(p.sent).toEqual(['"1"']);
+  });
+
+  test("the panel stays from the press on, also when a re-read reports the draft published before the operation was seen", async () => {
+    const p = await mount();
+    await p.click("Publish");
+    await p.settle();
+    expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
+    p.draft.state = "published";
+    p.draft.etag = '"2"';
+    await p.click("Read the draft again");
+    await p.settle();
+    expect(box.textContent).toContain("Published");
+    expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
   });
 
   test("Read the draft again keeps the new ETag, so Publish sends under it", async () => {

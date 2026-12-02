@@ -10,6 +10,7 @@ import type { components } from "./api/v1";
 import type { Load } from "./list.tsx";
 import type { Position } from "./nextstep.tsx";
 import { planBody } from "./plan.tsx";
+import type { Pin } from "./problems.tsx";
 import { safeWord } from "./safe.ts";
 import type { Write, WriteSpec } from "./write.ts";
 
@@ -42,7 +43,8 @@ export const WAIT_MS = 2000;
 export const WAIT_POLLS = 90;
 
 // One line of the page's progress: the draft's, or one machine's.
-export type Line = { state: "working" | "waiting" | "done" | "left" | "stopped"; text: string; write?: Write };
+// `pin` is a profile's pin a publication was refused for: the line shows the profile and the fragment by name beside `text`.
+export type Line = { state: "working" | "waiting" | "done" | "left" | "stopped"; text: string; write?: Write; pin?: Pin };
 
 export const LINES = {
   publishing: "Publishing the draft.",
@@ -97,7 +99,7 @@ export function actFor(p: Position): Act {
 
 // How the publication ended, as the progress reader (watch) and publishEnd read it: a release was named, the
 // words that say why none was, the page left, or the operation could not be read.
-export type Followed = { kind: "released" } | { kind: "ended"; text: string } | { kind: "stopped" } | { kind: "unread" };
+export type Followed = { kind: "released" } | { kind: "ended"; text: string; pin?: Pin } | { kind: "stopped" } | { kind: "unread" };
 
 export interface Io {
   read<T>(path: string): Promise<Load<T> | undefined>;
@@ -183,7 +185,7 @@ async function publish(id: string, machines: readonly string[], io: Io, etag: st
     case "released":
       return say({ state: "done", text: LINES.published }), true;
     case "ended":
-      return say({ state: "stopped", text: f.text }), false;
+      return say({ state: "stopped", text: f.text, ...(f.pin !== undefined && { pin: f.pin }) }), false;
     case "unread":
       return say({ state: "stopped", text: LINES.publishUnread }), false;
     case "stopped":

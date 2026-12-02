@@ -365,6 +365,16 @@ describe("the handover button (ginsys/bronzeward#1066): one press, every act the
     expect(w.lines[A]).toBeUndefined();
   });
 
+  test("a profile's pin the publication was refused for travels with the draft's line, so the page names the profile and the fragment", async () => {
+    const pin = { profile: "edge", revision: "frv_old" };
+    const w = world({ state: "open", followed: { kind: "ended", text: "The publication failed: validation-failed. Nothing has been sent to any machine.", pin } }, { [A]: fresh() });
+    await handOver("drf_1", [A], w.io, SHOWN);
+    expect(w.lines[DRAFT]!.pin).toEqual(pin);
+    const plain = world({ state: "open", followed: { kind: "ended", text: "x" } }, { [A]: fresh() });
+    await handOver("drf_1", [A], plain.io, SHOWN);
+    expect(plain.lines[DRAFT]).not.toHaveProperty("pin");
+  });
+
   test("a publication whose progress cannot be read stops in words, and one followed on a page that left says nothing", async () => {
     const unread = world({ state: "open", followed: { kind: "unread" } }, { [A]: fresh() });
     await handOver("drf_1", [A], unread.io, SHOWN);
