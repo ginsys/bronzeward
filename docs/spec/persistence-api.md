@@ -5869,7 +5869,13 @@ entry (`auth.roles.warden[1]`), and a group name alone is told both shapes that
 replace it. It is never read as installation-wide, so a deployment that does
 not rewrite its file does not start, and none keeps or widens a role by
 omission. A cluster identifier that no row holds covers nothing: only its form
-is checked at start, since the database is not read then. A person's roles on a
+is checked at start, since the database is not read then, and each request
+keeps of a token's mapped clusters only those a row holds, so such an entry
+gives no role on any cluster, reads nothing that a role on any cluster reads
+and is not listed by `GET /identity`. The keys of `auth.roles` and of each
+entry must be plain names: an alias, a merge key or a key that is no string is
+refused at start, since an alias stands for another name than the one it is
+written as. A person's roles on a
 cluster are those of every entry whose group their token names and every active
 stored grant that covers it, as a union (§10.6 "A request's roles"); a token
 that names a group of a scoped entry gains that role on those clusters at its

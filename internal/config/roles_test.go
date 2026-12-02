@@ -97,7 +97,19 @@ func TestLoadRefusesRoleEntries(t *testing.T) {
 		"a number":                 {`7`, "auth.roles.warden[0]"},
 		"a nested list":            {`[g]`, "auth.roles.warden[0]"},
 		"a repeated key":           {`{group: g, group: h, installation: true}`, `"group" is given twice`},
+		// An alias used as a key carries its anchor's name in the node, not the name it stands for, so
+		// reading the name would give group "clusters" the installation (the anchor installation).
+		"an alias as a key":       {`{group: &installation clusters, *installation : true}`, "alias"},
+		"a merge key":             {`{<<: {installation: true}, group: g}`, "merge"},
+		"a key that is no string": {`{group: g, 1: true}`, "plain"},
+		"a quoted scope key":      {`{group: g, "installation": true}`, ""},
 	} {
+		if c.want == "" { // a quoted key is the same key: the control that plain keys still load
+			if _, err := Load(strings.NewReader(withRoles("    warden:\n      - " + c.entry + "\n"))); err != nil {
+				t.Errorf("%s: %v; want loaded", name, err)
+			}
+			continue
+		}
 		_, err := Load(strings.NewReader(withRoles("    warden:\n      - " + c.entry + "\n")))
 		if err == nil || !strings.Contains(err.Error(), "auth.roles.warden[0]") || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v; want a refusal of auth.roles.warden[0] naming %q", name, err, c.want)
@@ -108,7 +120,12 @@ func TestLoadRefusesRoleEntries(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "auth.roles.admin[0]") || !strings.Contains(err.Error(), "admin takes installation only") {
 		t.Errorf("admin with clusters: %v", err)
 	}
-	// The roles block itself.
+	// The roles block itself. An alias for a role name stands for another name than the one it is
+	// written as, so it is refused too: here *viewer means admin, which takes no clusters.
+	if _, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: https://idp.example.test\n    audience: &viewer admin\n" +
+		"  roles:\n    *viewer : [{group: g, clusters: [" + clusterA + "]}]\n")); err == nil || !strings.Contains(err.Error(), "alias") {
+		t.Errorf("an alias as a role name: %v; want a refusal naming the alias", err)
+	}
 	for name, roles := range map[string]string{
 		"a role that is not a list": "    warden: {group: g, installation: true}\n",
 		"a role given twice":        "    warden: []\n    warden: []\n",

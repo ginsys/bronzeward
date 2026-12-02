@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	pathpkg "path" // the tests declare path
@@ -315,7 +316,15 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, q, authRefusal(err))
 		return
 	}
-	q.principal, q.mapped, q.mappedOn = p, p.Roles, p.ClusterRoles
+	q.principal, q.mapped = p, p.Roles
+	// A mapping may name a cluster that no row holds, which covers nothing (§10.6 "The mapping"): only
+	// the clusters that exist give a role, here and in every re-read. No cluster is deleted (§3), so a
+	// grant needs no such check after it was written.
+	if q.mappedOn, err = a.existingMapped(r.Context(), p.ClusterRoles); err != nil {
+		a.o.logf("%s: the mapped clusters: %v", q.id, err)
+		a.problem(w, q, refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the database could not be read; nothing was committed"))
+		return
+	}
 	// A human's stored roles are read in the statement that reads the epoch, so that the grants are
 	// those of the epoch the request runs in (§10.6).
 	var human, stored, onClusters string
@@ -349,6 +358,31 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, q)))
+}
+
+// existingMapped is on without the clusters that no row holds, nil for none. A request whose token
+// maps no cluster reads nothing.
+func (a *API) existingMapped(ctx context.Context, on map[string][]auth.Role) (map[string][]auth.Role, error) {
+	if len(on) == 0 {
+		return nil, nil
+	}
+	rows, err := a.db.QueryContext(ctx, `SELECT id FROM cluster WHERE id = ANY($1::text[])`, slices.Collect(maps.Keys(on)))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out map[string][]auth.Role
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		if out == nil {
+			out = make(map[string][]auth.Role, len(on))
+		}
+		out[c] = on[c]
+	}
+	return out, rows.Err()
 }
 
 // cleanPath is ServeMux's: p with no empty, "." or ".." element, keeping a trailing slash.

@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -169,6 +170,26 @@ func TestMappedWardenOnOneCluster(t *testing.T) {
 	defer s.endGrant(g)
 	if rec := s.do(onA, s.request("POST /drafts/{id}/discard", s.ids["draft"], token)); roleRefusal(t, rec) != nil {
 		t.Errorf("a mapped role on A beside a stored grant on B: %d; want admitted on A", rec.Code)
+	}
+}
+
+// §10.6 "The mapping": a cluster identifier that no row holds covers nothing. A person whose only
+// mapping names such a cluster holds no role on any cluster, so the reads a role on any cluster
+// admits (GET /server) are refused and the identity lists no cluster. The control is a mapping of
+// a cluster that exists: it admits them.
+func TestMappedClusterThatDoesNotExistCoversNothing(t *testing.T) {
+	s := newScopedEnv(t)
+	token := s.humanWith("h-none", map[string]any{"groups": []string{"bw-site-a"}})
+	read := func(a *API, path string) *httptest.ResponseRecorder {
+		return s.do(a, call{method: "GET", path: prefix + path, token: token})
+	}
+	onMissing := s.mappedOn(auth.Warden, "bw-site-a", id.New(id.Cluster))
+	wantProblem(t, read(onMissing, "/server"), http.StatusForbidden, "forbidden")
+	if b := decode[identityBody](t, read(onMissing, "/identity"), http.StatusOK); len(b.Roles) != 0 || len(b.ClusterRoles) != 0 {
+		t.Fatalf("a mapping of a cluster no row holds: %+v", b)
+	}
+	if rec := read(s.mappedOn(auth.Warden, "bw-site-a", s.cluster), "/server"); rec.Code != http.StatusOK {
+		t.Fatalf("the control, a mapping of an existing cluster: %d %s", rec.Code, rec.Body)
 	}
 }
 
