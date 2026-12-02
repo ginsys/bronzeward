@@ -30,6 +30,7 @@ let served: Record<string, unknown>;
 let readPaths: string[] = [];
 // The shell's refresh generation, and the paths whose read never answers.
 let againN = 0;
+let regainedN = 0;
 let hold = new Set<string>();
 // The client, settle and undropped are one object each for the whole case, as the shell's are: only `again` moves.
 // A new one for each case: the page's store of read bodies is kept per client.
@@ -47,7 +48,7 @@ const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) =>
   return false;
 };
 const undropped = () => () => true;
-const reads = (): Reads => ({ client, settle, undropped, view: "v", again: againN, regained: 0, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
+const reads = (): Reads => ({ client, settle, undropped, view: "v", again: againN, regained: regainedN, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
 const shown = async (state = "published") => {
   served[`/drafts/${DRF}`] = draft(state);
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false }}, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
@@ -63,6 +64,7 @@ beforeEach(() => {
   root = createRoot(box);
   readPaths = [];
   againN = 0;
+  regainedN = 0;
   hold = new Set();
   client = newClient();
   served = {
@@ -147,6 +149,15 @@ describe("a read again of the page", () => {
     expect(text("release-line")).toMatch(/^Release: /);
     expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).not.toContain("not read");
   });
+  test("a release read that failed is also made again when the shell's offline spell ends with no refresh", async () => {
+    delete served["/releases"];
+    await shown();
+    expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("The release was not read.");
+    served["/releases"] = { items: [other], next: "c1" };
+    regainedN = 1;
+    await shown();
+    expect(text("release-line")).toMatch(/^Release: /);
+  });
   test("positions read before are no claim while the refreshed ones are pending", async () => {
     await shown();
     expect(steps()).toEqual(["Change:done", "Publish:done", "Approve:done", "Applied:done"]);
@@ -214,6 +225,17 @@ describe("Adopt on a published draft", () => {
     await shown();
     expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
     expect(button("Adopt these machines")!.disabled).toBe(true);
+  });
+  test("where whether the machines are adopted is not read after a press, the button stays on to read it and act again", async () => {
+    served["/machines/mch_a/position"] = stand("mch_a", { applied: null, pendingConvergence: true });
+    await shown();
+    await act(async () => void button("Adopt these machines")!.click());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    hold.add("/machines/mch_a/position");
+    againN = 1;
+    await shown();
+    expect(box.querySelector('section[aria-label="Adopt these machines"]')).not.toBeNull();
+    expect(button("Adopt these machines")!.disabled).toBe(false);
   });
   test("with every machine applied there is no Adopt and no reason", async () => {
     await shown();

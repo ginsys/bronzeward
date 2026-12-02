@@ -20,9 +20,10 @@ const enc = encodeURIComponent;
 // docs/design/console-pages.md §5.9). `n` read again starts the search again.
 export function useRelease(draft: string, wanted: boolean, n: number): ReleaseRead {
   const read = useSettled();
-  // The shell's refresh generation: a read that failed is made again once the connection is back.
-  const { again } = useReads();
-  const key = `${draft} ${n} ${again}`;
+  // The shell's refresh generation and its count of answers after an offline spell: a read that failed is made again once
+  // the connection is back, whichever of the two the shell moves.
+  const { again, regained } = useReads();
+  const key = `${draft} ${n} ${again} ${regained}`;
   const [got, setGot] = useState<{ key: string; release: ReleaseRead }>();
   useEffect(() => {
     if (!wanted) return;
@@ -69,10 +70,10 @@ export function usePlans(ids: readonly string[] | undefined, generation: string)
 // that record no Applied configuration.
 export function usePublishedFacts(d: Draft | undefined, n: number): { release: ReleaseRead; standings: readonly Standing[] | undefined; unadopted: ReadonlySet<string> | undefined } {
   const release = useRelease(d?.id ?? "", d !== undefined && stateOf(d) === "published", n);
-  const { again } = useReads();
+  const { again, regained } = useReads();
   // The machines' positions and their plans are read again with each re-read of the page or refresh of the shell, and an
   // answer of an earlier generation claims nothing (the steps would otherwise rest on what was true before).
-  const generation = `${n} ${again}`;
+  const generation = `${n} ${again} ${regained}`;
   const ids = release.kind === "found" ? release.release.machines.map((m) => m.machine) : undefined;
   const positions = usePositions(ids, generation);
   const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])), generation);

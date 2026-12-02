@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { forgetETag, keptETag, NO_ETAG } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { PublishDraft, UNSAVED_EDITOR } from "./publish.tsx";
+import { CLOSED_DRAFT, PublishDraft, UNSAVED_EDITOR } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 
@@ -128,6 +128,10 @@ describe("a publication refused 412", () => {
     await p.settle();
     expect(box.textContent).toContain("Published");
     expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
+    // It stays for its answer, but a closed draft takes no further publication.
+    const publish = [...box.querySelectorAll("button")].find((b) => b.textContent === "Publish")!;
+    expect(publish.disabled).toBe(true);
+    expect(box.querySelector('[data-testid="publish-closed"]')!.textContent).toBe(` ${CLOSED_DRAFT}`);
   });
 
   test("Read the draft again keeps the new ETag, so Publish sends under it", async () => {
