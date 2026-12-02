@@ -1,9 +1,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -79,11 +81,17 @@ func parseRoles(src []byte, n *yaml.Node) (Roles, error) {
 	return r, nil
 }
 
-// checkLineBreaks refuses a source whose lines the check below could mis-index: yaml.v3 counts a lone
-// carriage return, NEL, LS and PS as line breaks, and a line split on \n does not, so a node's
-// position would point into another line. Only \n and \r\n end a line, and no byte order mark begins
-// one, so for every file that is read the two counts agree.
+// checkLineBreaks refuses a source the check below could mis-index. The file is UTF-8: yaml.v3 reads
+// UTF-16 too when a byte order mark says so, and counts a node's column in that encoding's
+// characters, so its positions would not be the runes of these bytes; a NUL byte is the mark of a
+// UTF-16 file with no byte order mark, which yaml.v3 refuses itself. And yaml.v3 counts a lone carriage
+// return, NEL, LS and PS as line breaks, which a line split on \n does not, so a node's position would
+// point into another line. Only \n and \r\n end a line, and no byte order mark begins one, so for every
+// file that is read the two counts agree.
 func checkLineBreaks(src []byte) error {
+	if !utf8.Valid(src) || slices.Contains(src, 0) {
+		return errors.New("the configuration file must be UTF-8 (a UTF-16 file, with or without a byte order mark, and any other encoding is not read); save it as UTF-8")
+	}
 	line := 1
 	rs := []rune(string(src))
 	for i, c := range rs {
@@ -118,8 +126,11 @@ func (p rolesReader) plain(path string, n *yaml.Node) error {
 func (p rolesReader) begins(n *yaml.Node) bool {
 	var want rune
 	switch {
-	case n.Kind == yaml.ScalarNode && n.Value == "":
-		return true // an empty value has no text to confirm
+	case n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle == 0 && n.Style&yaml.SingleQuotedStyle == 0 &&
+		n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) == 0 && n.Value == "":
+		// An empty value has no text of its own to confirm, but a bare tag in front of it puts the
+		// node on the tag, so the position must not hold a !.
+		return !(n.Line >= 1 && n.Line <= len(p.lines) && n.Column >= 1 && n.Column <= len(p.lines[n.Line-1]) && p.lines[n.Line-1][n.Column-1] == '!')
 	case n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0:
 		want = '"'
 	case n.Kind == yaml.ScalarNode && n.Style&yaml.SingleQuotedStyle != 0:
