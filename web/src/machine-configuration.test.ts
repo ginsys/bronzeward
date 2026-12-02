@@ -144,6 +144,29 @@ describe("the machine page's configuration it would receive", () => {
     expect(reviewReads()).toEqual(Array(2).fill(`/releases/${REL_A}/machines/${MCH}/review`));
   });
 
+  test("a read again that gave no answer keeps the configuration, is asked once more at the next advance, and neither its failure nor its recovery starts a read", async () => {
+    await mount(0);
+    await fieldsShown();
+    reviewAnswer = () => ({ kind: "transport" });
+    await mount(1);
+    await settled();
+    expect(reviewReads()).toHaveLength(2);
+    await settled();
+    expect(reviewReads()).toHaveLength(2);
+    expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
+    // The next advance asks once more, and this one is answered: nothing follows the recovery.
+    reviewAnswer = review;
+    await tick(POLL_MS);
+    await settled();
+    expect(reviewReads()).toHaveLength(3);
+    await settled();
+    expect(reviewReads()).toHaveLength(3);
+    // The last read was answered, so a further advance asks for nothing.
+    await tick(POLL_MS);
+    await settled();
+    expect(reviewReads()).toHaveLength(3);
+  });
+
   test("with no Desired release it says there is no configuration it would receive, reads no review and offers no link", async () => {
     desired = null;
     await mount();
