@@ -212,13 +212,24 @@ sends nothing.
 1. In the form "Create plan", choose the operation: "apply-config (send this release, mode
    no-reboot)" or "adopt (records what the machine runs; sends nothing to it)". Leave a limit
    blank to use the default.
-2. Press **Create plan**. It needs `publisher`. The plan page shows the plan, its evidence and the
-   diff, or that a warden hid the stored copy behind it.
+2. Press **Create plan**. It needs `publisher`. The plan page shows the plan's state and its next
+   step, then what changes (the diff, or that a warden hid the stored copy behind it), its checks
+   and its details.
 3. As a warden, read the plan page. Above the one **Approve** button it says: "Pressing
    Approve records your approval of this plan." and what the controller does next, and "Approval is
    for a human sign-in only." No field asks you to type anything back. Press **Approve**.
 4. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
    cancelling ends the operation only while no attempt is recorded.
+
+**Where a plan stands.** The **Plans** list groups plans as **Needs you** (proposed, or approved
+in an earlier epoch and so to be approved again), **Waiting for Bronzeward** (approved, or
+committed with an operation still running or unresolved), **Ran** (committed with an operation that
+ended, with its result) and **Will not run** (revoked, cancelled or expired). The counts above the
+table filter the groups, and count the plans shown. A plan whose state could not be read is under
+**Not read**, with no step named. The page of a plan whose operation ended says "Nothing is left
+to do." and offers neither **Cancel plan** nor **Revoke approval**; the API and the command line
+still accept both. The time beside a plan that ran is when it was committed, not when it finished:
+no read serves that.
 
 **Several machines.** On the release page choose **Apply this release to machines**.
 

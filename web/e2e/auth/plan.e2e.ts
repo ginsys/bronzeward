@@ -110,7 +110,8 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     await expect($('[data-testid="plan-proposed"]')).toHaveText("Plan proposed. It is not approved, and nothing runs until a warden approves.", { wait: 60_000 });
     await expect($(`main a[title="${seed.machine2}"]`)).toBeExisting();
     expect((await writes()).filter((w) => w.startsWith("POST "))).toEqual(["POST /plans"]);
-    await expect($("main h2")).toHaveText(expect.stringMatching(/^Plan(: .+ \(proposed\)| \S+: proposed)$/), { wait: 20_000 });
+    await expect($("main h2")).toHaveText(expect.stringMatching(/^(Plan|(Apply|Adopt) of .+)$/), { wait: 20_000 });
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"), { wait: 20_000 });
   });
 
   it("W3's timeline links the plan and the operation a commitment names, and the operation's link opens its page (#359) [step operation-tracking.1]", async function () {
@@ -131,8 +132,9 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     this.timeout(120_000);
     expect(await fixtureSignIn("h-publisher", {}, { upstream: sat })).toMatch(SERVER);
     await browser.url(`${FIXTURE_PAGE}/plans/${seed.plans.expired}`);
-    await expect($('[data-testid="plan-terminal"]')).toHaveText(expect.stringContaining("expired"), { wait: 20_000 });
-    await expect($('[data-testid="plan-terminal"] a')).toHaveAttribute("href", `/plans/new?${new URLSearchParams({ release: seed.release, machine: seed.machine2, operation: "apply-config" })}`);
+    await expect($('[data-testid="next-step-bar"]')).toHaveText(expect.stringContaining("Expired"), { wait: 20_000 });
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Expired"));
+    await expect($('[data-testid="next-step-bar"] a')).toHaveAttribute("href", `/plans/new?${new URLSearchParams({ release: seed.release, machine: seed.machine2, operation: "apply-config" })}`);
     // once: the control is drawn from the plan's state in the render that drew the terminal line awaited above (web/src/resources.tsx:383, web/src/plan.tsx:233).
     await expect($("main").$("button=Cancel plan")).not.toBeExisting();
     // once: the expired plan's page has no control that sends a write (the Cancel plan form is absent, above), and the case clicks nothing.
@@ -149,7 +151,7 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     expect(await fixtureSignIn("h-all", {}, { upstream: sat, held })).toMatch(SERVER);
     await browser.url(`${FIXTURE_PAGE}/plans/${seed.plans.approved}`);
     await approvalReadsAnswered(held, sat);
-    await expect($("main h2")).toHaveText(expect.stringMatching(/^Plan(: .+ \(approved\)| \S+: approved)$/), { wait: 20_000 });
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Approved"), { wait: 20_000 });
     // The approval is of the current epoch, so the page offers no new approval. The form is drawn only once the approval's
     // read and the identity read answer (EarlierEpoch, web/src/approval.tsx:158). The wait above returned after the page
     // took every answer to both, three each, so the form's absence is read after the reads that could draw it.
@@ -162,7 +164,7 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     await $('main form[aria-label="Cancel plan"] input[name="reason"]').setValue("seeded reason");
     await $("main").$("button=Cancel plan").click();
     // The page reads the plan again and shows it cancelled, which removes the write's own result.
-    await expect($("main h2")).toHaveText(expect.stringMatching(/^Plan(: .+ \(cancelled\)| \S+: cancelled)$/), { wait: 60_000 });
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Cancelled"), { wait: 60_000 });
     expect(await writes()).toEqual([`POST ${route}`]);
     expect((await api(sat, "h-viewer", "GET", `/plans/${seed.plans.approved}`)).body!["state"]).toBe("cancelled");
   });

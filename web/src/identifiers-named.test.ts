@@ -113,12 +113,15 @@ describe("a cluster is named on the release page and the plan page", () => {
     expect(field("Target")).toContain("cluster office");
     expect(field("Target")).not.toContain("cl_k2pq");
   });
-  test("the plan page shows the whole epoch it was made in, with what an epoch is as its title", async () => {
-    answers[`/plans/${PLN}`] = ok({ ...plan, epoch: "ep_whole_epoch_value_01" });
+  test("the plan page shows no epoch, no assignment revision and no row of identifiers (docs/design/console-pages.md §6)", async () => {
+    answers[`/plans/${PLN}`] = ok({ ...plan, epoch: "ep_whole_epoch_value_01", assignmentRevision: "asr_whole_revision_value_01" });
     await mount(h(PlanItem, { id: PLN }));
     await settled();
-    expect(field("Bound to")).toContain("made in epoch ep_whole_epoch_value_01");
-    expect(titles()).toContain("The server's epoch changes when recovery mode is entered; a restore alone does not mint a new one.");
+    const labels = [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
+    expect(labels).not.toEqual(expect.arrayContaining(["Bound to"]));
+    expect(labels).not.toEqual(expect.arrayContaining(["Committed operation"]));
+    expect(box.textContent).not.toMatch(/ep_whole|asr_whole/);
+    expect(titles()).not.toContain("The server's epoch changes when recovery mode is entered; a restore alone does not mint a new one.");
   });
   test("a cluster whose read fails reads as this cluster, never as its identifier", async () => {
     answers[`/clusters/${CL}`] = missing;

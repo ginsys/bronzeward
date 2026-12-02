@@ -1,0 +1,233 @@
+// The plan list as drawn (docs/design/console-pages.md §5.13, ginsys/bronzeward#1352): the groups, the counts that filter, one badge
+// and one next step for each plan, the reads a page of plans costs, and a row whose read gave nothing.
+
+// @vitest-environment happy-dom
+import { act, createElement as h, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { ReadsProvider, type Reads } from "./list.tsx";
+import { ApprovedBy, Baseline, Closing, PlanTable } from "./plan-page.tsx";
+import { when } from "./states.tsx";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const AT = "2026-11-30T11:00:00Z";
+const ID = /\b(cl|mch|drf|rel|pln|op|apr|ing|ibr|asg|asr)_[a-z0-9]+/;
+const plan = (n: number, state: string, over: object = {}) => ({
+  id: `pln_${n}`, state, cluster: "cl_a", machine: "mch_a", release: "rel_one", operation: "apply-config", approval: null, committedOperation: null,
+  createdAt: AT, expiresAt: "2026-12-01T11:00:00Z", ...over,
+});
+const committed = (n: number) => plan(n, "committed", { committedOperation: `op_${n}` });
+const approved = (n: number) => plan(n, "approved", { approval: `apr_${n}` });
+const operation = (n: number, state: string, over: object = {}) => ({ id: `op_${n}`, kind: "apply-config", state, createdAt: AT, result: null, error: null, ...over });
+const approval = (n: number, epoch: string) => ({ id: `apr_${n}`, plan: `pln_${n}`, approver: { principal: "p", role: "warden" }, epoch });
+
+let served: Record<string, unknown>;
+let asked: string[];
+// A client of its own for each test: the titles' store is one per client.
+let reads: Reads;
+const freshReads = (): Reads => ({
+  client: {
+    read: <T,>(path: string) => {
+      asked.push(path);
+      const data = served[path.split("?")[0]!];
+      return Promise.resolve((data === undefined ? { kind: "refused", status: 404, problem: null } : { kind: "ok", data }) as never) as Promise<T> as never;
+    },
+  },
+  settle: (res, set, live) => (live() && set(res), false), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => "failed",
+});
+
+let box: HTMLElement;
+let root: Root;
+beforeEach(() => {
+  asked = [];
+  reads = freshReads();
+  served = {
+    "/machines/mch_a": { id: "mch_a", name: "oak" },
+    "/releases/rel_one": { id: "rel_one", draft: "drf_one", publishedAt: AT },
+    "/drafts/drf_one": { id: "drf_one", title: "Add time servers" },
+    "/identity": { principal: "p", epoch: "ep_now" },
+  };
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+const mount = async (e: ReactNode) => {
+  await act(async () => void root.render(h(ReadsProvider, { value: reads }, e)));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 80))));
+};
+const table = (query = "") => h(PlanTable, { query, empty: "No plan yet." });
+const rows = () => [...box.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
+const chips = () => [...box.querySelectorAll("button.chip")].map((b) => b.textContent);
+
+// One plan in each group, two in some.
+const mixed = () => {
+  served["/plans"] = {
+    items: [plan(1, "proposed"), approved(2), approved(3), committed(4), committed(5), committed(6), plan(7, "revoked"), plan(8, "expired")],
+  };
+  served["/approvals/apr_2"] = approval(2, "ep_now");
+  served["/approvals/apr_3"] = approval(3, "ep_before");
+  served["/operations/op_4"] = operation(4, "completed", { result: { appliedRelease: "rel_one", observation: "obs_a" } });
+  served["/operations/op_5"] = operation(5, "sending");
+  served["/operations/op_6"] = operation(6, "failed", { error: { outcome: "failed", cause: "the node refused", observation: "obs_b", attempts: 2 } });
+};
+
+describe("the groups", () => {
+  test("each plan is in one group, with its badge, what happens next and when", async () => {
+    mixed();
+    await mount(table());
+    const name = "Apply of oak to Add time servers, published 30 Nov 2026, 12:00";
+    expect(rows().map((r) => r[0] === "" ? r : [r[0]?.replace(name, "<plan>"), ...r.slice(1)])).toEqual([
+      ["Needs you"],
+      ["<plan>", "● Waits for approval", "A warden approves it", expect.stringMatching(/^expires /)],
+      ["<plan>", "● Waits for approval", "A warden approves it again", expect.stringMatching(/^expires /)],
+      ["Waiting for Bronzeward"],
+      ["<plan>", "↻ Approved", "Bronzeward runs it when its checks pass", expect.stringMatching(/^expires /)],
+      ["<plan>", "↻ Running", "Wait for Bronzeward", expect.stringMatching(/^committed /)],
+      ["Ran"],
+      ["<plan>", "✓ Done", "Nothing to do", expect.stringMatching(/^committed /)],
+      ["<plan>", "! Failed", "Read the machine, then create a new plan", expect.stringMatching(/^committed /)],
+      ["Will not run"],
+      ["<plan>", "– Revoked", "Nothing runs from it", expect.stringMatching(/^created /)],
+      ["<plan>", "– Expired", "Nothing runs from it", expect.stringMatching(/^expired /)],
+    ]);
+  });
+
+  test("the counts are chips: All, then one for each group that has a plan", async () => {
+    mixed();
+    await mount(table());
+    expect(chips()).toEqual(["All 8", "Needs you (2)", "Waiting for Bronzeward (2)", "Ran (2)", "Will not run (2)"]);
+  });
+
+  test("a chip filters the table to its group, and All shows every plan again", async () => {
+    mixed();
+    await mount(table());
+    const chip = (text: string) => [...box.querySelectorAll<HTMLButtonElement>("button.chip")].find((b) => b.textContent === text)!;
+    await act(async () => chip("Ran (2)").click());
+    expect([rows().length, chip("Ran (2)").getAttribute("aria-pressed")]).toEqual([3, "true"]);
+    expect(rows().map((r) => r[0])[0]).toBe("Ran");
+    await act(async () => chip("All 8").click());
+    expect(rows()).toHaveLength(12);
+  });
+
+  test("the text shows no identifier and no result record: a failed plan's cause is its own words", async () => {
+    mixed();
+    await mount(table());
+    expect(box.textContent).not.toMatch(ID);
+    expect(box.textContent).not.toMatch(/obs_/);
+    // The control: the same reading finds an identifier that is there.
+    box.querySelector("tbody td")!.textContent = " pln_x ";
+    expect(box.textContent).toMatch(ID);
+  });
+});
+
+describe("a plan whose read gave nothing", () => {
+  test("is in a group of its own, says its state was not read and claims no step", async () => {
+    mixed();
+    delete served["/operations/op_5"];
+    await mount(table());
+    expect(chips()).toContain("Not read (1)");
+    // The group comes after the four the design names, and its row claims neither a step nor a time of commitment.
+    expect(rows().at(-2)).toEqual(["Not read"]);
+    expect(rows().at(-1)).toEqual([expect.any(String), "– State not read", "Not read", expect.stringMatching(/^created /)]);
+  });
+
+  test("an approval whose identity read failed is not read either, never current", async () => {
+    mixed();
+    delete served["/identity"];
+    await mount(table());
+    expect(rows().filter((r) => r[1] === "– State not read")).toHaveLength(2);
+    expect(box.textContent).not.toContain("Approved");
+  });
+});
+
+describe("the reads of a page of plans", () => {
+  test("a page of 50 committed plans reads each operation once: 50 more reads, and none for the titles' sake twice", async () => {
+    served["/plans"] = { items: Array.from({ length: 50 }, (_, i) => committed(i)) };
+    for (let i = 0; i < 50; i++) served[`/operations/op_${i}`] = operation(i, "completed");
+    await mount(table());
+    expect(asked.filter((p) => p.startsWith("/operations/"))).toHaveLength(50);
+    expect(asked.filter((p) => p.startsWith("/approvals/") || p === "/identity")).toHaveLength(0);
+    // The plan list, the operations and the three title reads every row shares: 1 + 50 + 3.
+    expect(asked).toHaveLength(54);
+  });
+
+  test("a page of 50 approved plans reads each approval once and the identity once: 51 more reads", async () => {
+    served["/plans"] = { items: Array.from({ length: 50 }, (_, i) => approved(i)) };
+    for (let i = 0; i < 50; i++) served[`/approvals/apr_${i}`] = approval(i, "ep_now");
+    await mount(table());
+    expect(asked.filter((p) => p.startsWith("/approvals/"))).toHaveLength(50);
+    expect(asked.filter((p) => p === "/identity")).toHaveLength(1);
+    expect(asked.filter((p) => p.startsWith("/operations/"))).toHaveLength(0);
+  });
+
+  test("plans that wait for nothing to be read cost no read beyond the list and the titles", async () => {
+    served["/plans"] = { items: [plan(1, "proposed"), plan(2, "revoked"), plan(3, "cancelled"), plan(4, "expired")] };
+    await mount(table());
+    expect(asked.filter((p) => /^\/(operations|approvals|identity)/.test(p))).toEqual([]);
+  });
+});
+
+describe("the page's baseline and approver", () => {
+  const dl = (e: ReactNode) => h("dl", null, e);
+  test("the baseline is the imported configuration of the machine, by its name and day, and nothing where either is not read", async () => {
+    served["/import-base-revisions/ibr_one"] = { id: "ibr_one", machine: "mch_a", createdAt: AT };
+    await mount(dl(h(Baseline, { id: "ibr_one" })));
+    expect(box.querySelector("dt")?.textContent).toBe("Based on");
+    expect(box.querySelector("dd")?.textContent).toBe(`Imported configuration of oak, imported ${when(AT)}`);
+    expect(box.textContent).not.toMatch(ID);
+    // The row is left out, never filled with a stand-in: no read of the base, no machine, no day.
+    for (const body of [undefined, { id: "ibr_one", machine: "mch_zzz", createdAt: AT }, { id: "ibr_one", machine: "mch_a" }]) {
+      reads = freshReads();
+      served["/import-base-revisions/ibr_one"] = body;
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      await mount(dl(h(Baseline, { id: "ibr_one" })));
+      expect(box.querySelector("dt")).toBeNull();
+    }
+  });
+
+  test("an approval says who approved it, or that a standing rule did", async () => {
+    served["/approvals/apr_1"] = approval(1, "ep_now");
+    await mount(h(ApprovedBy, { p: approved(1) as never }));
+    expect(box.textContent).toMatch(/^approved by .+ \(warden\)$/);
+    reads = freshReads();
+    served["/approvals/apr_1"] = { ...approval(1, "ep_now"), approver: null, rule: { id: "rul_a", author: "p" } };
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount(h(ApprovedBy, { p: approved(1) as never }));
+    expect(box.textContent).toBe("approved by a standing rule");
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount(h(ApprovedBy, { p: plan(2, "proposed") as never }));
+    expect(box.textContent).toBe("not approved");
+  });
+
+  test("Cancel plan and Revoke approval are drawn until the plan's operation has ended", async () => {
+    served["/operations/op_1"] = operation(1, "sending");
+    served["/operations/op_2"] = operation(2, "completed");
+    await mount(h("div", null, h(Closing, { p: committed(1) as never, children: h("p", { id: "one" }, "controls") }), h(Closing, { p: committed(2) as never, children: h("p", { id: "two" }, "controls") }), h(Closing, { p: plan(3, "proposed") as never, children: h("p", { id: "three" }, "controls") })));
+    expect([...box.querySelectorAll("p")].map((p) => p.id)).toEqual(["one", "three"]);
+  });
+});
+
+describe("the list around the table", () => {
+  test("says when the counts are of the plans shown, and offers the next page", async () => {
+    served["/plans"] = { items: [plan(1, "proposed")], next: "c1" };
+    await mount(table());
+    expect(box.querySelector('[data-testid="chip-scope"]')?.textContent).toBe("The counts are of the plans shown.");
+    expect(box.querySelector("button")?.textContent).toBe("All 1");
+    expect([...box.querySelectorAll("button")].some((b) => b.textContent === "Show more")).toBe(true);
+  });
+
+  test("a list with nothing in it says so", async () => {
+    served["/plans"] = { items: [] };
+    await mount(table());
+    expect(box.querySelector('[data-testid="status"]')?.textContent).toBe("No plan yet.");
+    expect(box.querySelector("table")).toBeNull();
+  });
+});

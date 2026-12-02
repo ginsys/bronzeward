@@ -26,6 +26,7 @@ import type { ReadResult } from "./request.ts";
 import { needs, Status, StatusPage, when } from "./states.tsx";
 import { Outcome } from "./operation.tsx";
 import { PlanState } from "./plan.tsx";
+import { WhatHappened } from "./plan-page.tsx";
 import { Change } from "./change.tsx";
 import { ACTS, DependencyItem, ImportBaseItem, Imports, OperationItem, Operations, PlanItem, Plans, ReleaseItem, RevisionItem, Sources } from "./resources.tsx";
 import { MachineById, Named, OperationHeading, OperationRef, PlanHeading, PlanRef, ReleaseHeading, ReleaseRef, useClusterText } from "./titles.tsx";
@@ -181,19 +182,19 @@ describe("ginsys/bronzeward#987: a plan", () => {
   });
 
   test("a plan whose machine the view holds is titled from that body, waits for it, and never reads the machine", async () => {
-    const heading = (machine: { body: unknown }, view: string) => mount(h(PlanHeading, { id: PLN, p: plan("apply-config") as never, machine: machine as never }), { ...reads, view });
+    const heading = (machine: { body: unknown }, view: string) => mount(h(PlanHeading, { p: plan("apply-config") as never, machine: machine as never }), { ...reads, view });
     await heading({ body: undefined }, "v");
     await settled();
-    // Nothing is built on a machine that is not read yet: the old heading text.
-    expect(text()).toBe("Plan pln_k2pq…cdef: proposed");
+    // Nothing is built on a machine that is not read yet: the kind of thing, never an identifier.
+    expect(text()).toBe("Plan");
     await heading({ body: { id: MCH, name: "worker-7" } }, "w");
     await settled();
-    expect(text()).toBe(`Plan: Apply of worker-7 to Add the office labels, published ${when(at)} (proposed)`);
+    expect(text()).toBe(`Apply of worker-7 to Add the office labels, published ${when(at)}`);
     expect(asked).not.toContain(`/machines/${MCH}`);
     // A held read that answered with no body keeps the title, as a read the store makes does.
     await heading({ body: null }, "x");
     await settled();
-    expect(text()).toBe(`Plan: Apply of the machine to Add the office labels, published ${when(at)} (proposed)`);
+    expect(text()).toBe(`Apply of the machine to Add the office labels, published ${when(at)}`);
     expect(asked).not.toContain(`/machines/${MCH}`);
   });
 
@@ -224,16 +225,16 @@ describe("ginsys/bronzeward#987: a plan", () => {
     expect(box.querySelector("h2")?.textContent).toContain("worker-1");
   });
 
-  test("the heading keeps its state, with the title or without it", async () => {
-    await mount(h(PlanHeading, { id: PLN, p: plan("apply-config") as never }));
+  test("the heading is the title alone, with the kind of thing where the title cannot be built, and shows no identifier", async () => {
+    await mount(h(PlanHeading, { p: plan("apply-config") as never }));
     await settled();
-    expect(text()).toBe(`Plan: Apply of worker-1 to Add the office labels, published ${when(at)} (proposed)`);
-    expect(titled("Plan:")).toBe(PLN);
+    expect(text()).toBe(`Apply of worker-1 to Add the office labels, published ${when(at)}`);
+    expect(box.querySelector("[title]")).toBeNull();
     answers[`/drafts/${DRF}`] = missing;
     await act(async () => root.render(null));
-    await mount(h(PlanHeading, { id: PLN, p: plan("apply-config") as never }), { ...reads, view: "w" });
+    await mount(h(PlanHeading, { p: plan("apply-config") as never }), { ...reads, view: "w" });
     await settled();
-    expect(text()).toBe("Plan pln_k2pq…cdef: proposed");
+    expect(text()).toBe("Plan");
   });
 });
 
@@ -559,12 +560,13 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     expect(asked).toEqual([`/releases/${REL}`, `/drafts/${DRF}`]);
   });
 
-  test("a committed plan names its operation", async () => {
-    answers[`/operations/${OP}`] = ok(operation("publish", { draft: DRF, draftRevision: 3 }));
-    await mount(h(PlanState, { p: { ...plan("apply-config"), state: "committed", committedOperation: OP } as never, reread: () => {} }));
+  test("a committed plan's page says when it was committed, names the release it applied and links its operation, with no identifier in its text", async () => {
+    answers[`/operations/${OP}`] = ok({ ...operation("apply-config", { plan: PLN }), state: "completed", result: { appliedRelease: REL, observation: "obs_k2pq3rstuvwxyz234567abcdef" } });
+    await mount(h(WhatHappened, { p: { ...plan("apply-config"), state: "committed", committedOperation: OP } as never }));
     await settled();
-    expect(text()).toContain("Committed: operation Publish of Add the office labels.");
-    expect(hrefs()).toContain(OP);
+    expect(text()).toBe(`What happenedCommitted${when(at)}Release applied${released}OperationOpen the operation`);
+    expect(box.querySelector(`a[href="/operations/${OP}"]`)).not.toBeNull();
+    expect(text()).not.toMatch(/obs_|op_|pln_/);
   });
 
   test("a release's page names its draft and its publication", async () => {
@@ -1095,8 +1097,8 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     answers[`/plans/${PLN}`] = ok(planBody(BAD));
     await mount(h(PlanItem, { id: PLN }));
     await settled();
-    expect(headings()[0]).toContain(`(${NOT_SHOWN})`);
-    expect(field("State")).toBe(`${NOT_SHOWN}; expires ${when(at)}`);
+    expect(box.querySelector('[data-testid="plan-state-badge"]')?.textContent).toContain(NOT_SHOWN);
+    expect(field("Expires")).toBe(when(at));
     expect(field("Target")).toContain(`route ${NOT_SHOWN}`);
     expect(field("Operation")).toBe(`apply-config, mode ${NOT_SHOWN}`);
     expect(field("Created")).toContain(`(${NOT_SHOWN})`);
@@ -1146,7 +1148,7 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     answers[`/plans/${PLN}`] = ok(planBody(UNKNOWN));
     await mount(h(PlanItem, { id: PLN }), { ...reads, view: "plan" });
     await settled();
-    expect(field("State")).toBe(`${UNKNOWN}; expires ${when(at)}`);
+    expect(box.querySelector('[data-testid="plan-state-badge"]')?.textContent).toContain(UNKNOWN);
   });
 
   test("the import page and the imports list: heading, state, kind, mode, and the sentences of an ended or lapsed claim", async () => {

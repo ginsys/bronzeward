@@ -201,7 +201,7 @@ export const OperationRef = ({ o }: { o: S["OperationBody"] }) => <Ref to={at("o
 
 export const ReleaseHeading = ({ id, r }: { id: string; r: S["ReleaseBody"] }) =>
   <Titled id={id} what="Release" text={useReleaseTitle(id, r)} fallback={`Release ${short(id)}`} />;
-export const PlanHeading = ({ id, p, machine }: { id: string; p: S["PlanBody"]; machine?: Held }) =>
-  <Titled id={id} what="Plan" text={usePlanTitle(id, p, machine)} tail={` (${safeWord(p.state)})`} fallback={`Plan ${short(id)}: ${safeWord(p.state)}`} />;
+// The plan page's heading is its title alone, with no identifier; its state is the badge beside it (docs/design/console-pages.md §5.14).
+export const PlanHeading = ({ p, machine }: { p: S["PlanBody"]; machine?: Held }) => <>{usePlanTitle(p.id, p, machine) ?? "Plan"}</>;
 export const OperationHeading = ({ id, o }: { id: string; o: S["OperationBody"] }) =>
   <Titled id={id} what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation ${short(id)}: ${safeWord(o.kind)}, ${safeWord(o.state)}`} />;

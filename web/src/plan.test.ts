@@ -82,22 +82,9 @@ const plan = (state: string, more: Record<string, unknown> = {}) =>
   ({ id: "pln_a", state, release: "rel_a", machine: "mch_a", operation: "apply-config", desiredRelease: "rel_a", driftRecord: null, expiresAt: "2026-11-12T10:00:00Z", approval: null, committedOperation: null, evidence: {}, ...more }) as never;
 
 describe("the plan page's state lines (ginsys/bronzeward#357, B20, B22)", () => {
-  test("an expired, cancelled or revoked plan shows its state and links to a new plan, sending nothing", () => {
-    for (const state of ["expired", "cancelled", "revoked"]) {
-      const out = html(h(PlanState, { p: plan(state), reread: () => {} }));
-      expect(out).toContain(`<span class="badge">${state}</span>`);
-      expect(out).toContain(`href="${planPath("rel_a", "mch_a", "apply-config").replaceAll("&", "&amp;")}"`);
-      expect(out).toContain(">Create a new plan</a>");
-      expect(out).not.toContain("<form");
-    }
-  });
-
-  test("a proposed plan shows no state line", () => {
-    expect(html(h(PlanState, { p: plan("proposed"), reread: () => {} }))).toBe("");
-  });
-
-  test("a committed plan links to nothing the page invented: it names its operation", () => {
-    expect(html(h(PlanState, { p: plan("committed", { committedOperation: "op_b" }), reread: () => {} }))).toContain("operation");
+  // The state of every other plan is said by the next step (plan-state.test.ts), so this draws nothing for it.
+  test.each(["proposed", "committed", "expired", "cancelled", "revoked"])("a %s plan has no state line of its own", (state) => {
+    expect(html(h(PlanState, { p: plan(state, { committedOperation: state === "committed" ? "op_b" : null }), reread: () => {} }))).toBe("");
   });
 
   test("an approved plan is predicted stale when the machine's Desired release or drift record moved", () => {

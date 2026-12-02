@@ -119,7 +119,8 @@ export const STEPS = ["Connect", "Adopt", "First fragment", "Publish", "Apply", 
 
 export interface BarAction { to: string; label: string; needs: readonly Role[]; filled: boolean }
 // `stage` is the strip's current step, from 1; 7 when every step is done; undefined for a state outside the steps.
-export interface Bar { stage: number | undefined; label: "Next step" | "Up to date"; text: string; action: BarAction | undefined }
+// A label other than "Next step" says nothing is left to do: "Up to date" for a cluster or a machine, "Nothing to do" for a plan.
+export interface Bar { stage: number | undefined; label: "Next step" | "Up to date" | "Nothing to do"; text: string; action: BarAction | undefined }
 
 const go = (to: string, label: string, needs: readonly Role[] = []): BarAction => ({ to, label, needs, filled: true });
 const say = (stage: number | undefined, text: string, action?: BarAction): Bar => ({ stage, label: "Next step", text, action });

@@ -163,6 +163,9 @@ ol.path li[aria-current="step"] { color: var(--foreground); font-weight: bold; b
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0 var(--s4); margin-block-end: var(--s3); }
 button.outline.chip { margin: 0; padding: 0 var(--s3); min-height: 24px; border-radius: 1rem; font-size: 0.8125rem; }
 button.outline.chip[aria-pressed="true"] { background-color: var(--muted); font-weight: bold; box-shadow: inset 0 0 0 1px var(--primary); }
+/* The plan list's groups: one heading row over the plans of a group (§5.13). */
+tbody th[scope="rowgroup"] { background-color: var(--muted); font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.panel > .chips + p.muted { margin-block: 0 var(--s3); }
 .panel > .scroll table { font-size: 0.9375rem; }
 dd > small { display: block; color: var(--muted-foreground); }
 

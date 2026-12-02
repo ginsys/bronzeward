@@ -177,11 +177,6 @@ export const OWN_PLANS_ONLY = "A publisher cancels only the plans it created.";
 export const REASON_MAX = 1024;
 
 const again = (p: Plan) => <> <Ref to={planPath(p.release, p.machine, p.operation as Operation)} id={p.id}>Create a new plan</Ref>.</>;
-const TERMINAL: Record<string, (p: Plan) => ReactNode> = {
-  expired: (p) => <>Expired at {when(p.expiresAt)}. Nothing runs from it.</>,
-  cancelled: () => <>Cancelled. Nothing runs from it.</>,
-  revoked: () => <>Revoked: its approval, the approving identity or the rule that approved it ended. Nothing runs from it.</>,
-};
 
 // What differs between the plan and the machine now: the Desired release and the drift record the plan was made on.
 export function staleReasons(p: Pick<Plan, "desiredRelease" | "driftRecord">, m: Pick<components["schemas"]["MachineBody"], "desired" | "openDrift">, releaseName: (release: string) => string = short): string[] {
@@ -257,14 +252,13 @@ function Approved({ p, reread, answers, onMachine }: { p: Plan; reread: () => vo
   );
 }
 
+// What an approved plan adds to the next step: a stale approval, a predicted stale plan and what holds it. The state of any
+// other plan is said by the next step (plan-state.ts), so this draws nothing for it.
 export function PlanState({ p, reread, answers = 0, onMachine }: { p: Plan; reread: () => void; answers?: number; onMachine?: (m: Machine | null) => void }) {
-  const terminal = TERMINAL[p.state];
   return (
     <>
-      {terminal !== undefined && <Status testid="plan-terminal"><span className="badge">{p.state}</span> {terminal(p)}{again(p)}</Status>}
       {p.state === "approved" && <Approved p={p} reread={reread} answers={answers} onMachine={onMachine} />}
       {p.state === "approved" && p.operation === "apply-config" && <PlanHostWaits plan={p.id} machine={p.machine} answers={answers} />}
-      {p.state === "committed" && p.committedOperation !== null && <Status testid="plan-committed">Committed: operation <Named id={p.committedOperation} />.</Status>}
     </>
   );
 }

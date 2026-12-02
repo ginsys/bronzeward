@@ -2564,8 +2564,10 @@ the client's rule wins wherever the two meet.
    note is the line, and the whole note, with the open part and the link back that the drift page's note carries, is behind the
    disclosure. The publication page is the operation page, which is built (a note of one sentence, drawn plain). The plan page's
    approval part is not behind the disclosure: it stays whole inside the Approval panel and shows only where that panel's form
-   shows, as before. The state lines of a plan (proposed, expired, stale, frozen, an approval from before a recovery entry) are
-   alerts that stay between the note and the first panel. The machine page, the release page and the rendered review draw theirs
+   shows, as before. The plan page's note is drawn under its last panel and the next step stands under the title
+   ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), item 8 of A8): the states of a plan (proposed,
+   expired, revoked, cancelled, committed) are said by the next step, and the lines of an approved plan (stale, frozen, an approval
+   from before a recovery entry) are alerts that stay between the next step and the first panel. The machine page, the release page and the rendered review draw theirs
    the same way ([ginsys/bronzeward#1263](https://github.com/ginsys/bronzeward/issues/1263)): the first sentence of the page's note
    is the line, and the whole note is behind the disclosure, with the link to Create a draft that the machine page's note carries.
    The review page draws no note, and so no line and no disclosure, where its configuration is withheld, as before. A fragment, a
@@ -3243,8 +3245,8 @@ one. The rule is one for both clients:
    the command, and never in storage, a log or an error.
 5. `-o json` and `-o yaml` print the resource unchanged.
 6. **Applied in the web client** ([#987](https://github.com/ginsys/bronzeward/issues/987)): a release's, plan's and operation's
-   list link and item heading show the title (the heading keeps the plan's state and the
-   operation's kind and state), and a failed read other than a machine's (rule 1) or a
+   list link and item heading show the title (the heading keeps the operation's kind and state; the plan's heading is its
+   title alone, and the plan's state is the badge beside it, item 8), and a failed read other than a machine's (rule 1) or a
    `subject` lacking what its kind needs leaves the kind of thing and the facts the view holds, and an unsafe draft title reads "Untitled draft" (rule 3). A view reads at most four title bodies
    at a time, each distinct one once. A view that refers to a release, plan, operation, draft, import or cluster
    shows the same title, and the kind of thing where the read
@@ -3292,6 +3294,22 @@ one. The rule is one for both clients:
    identifier inside a sentence built as plain text, the machine list's Desired and Applied columns, and an operation's
    subject and outcome line stay identifiers: A10 adds words beside them (the `Now` and `Next` rows), and gives no title to
    either.
+8. **The web client's plan list and plan page say where a plan stands**
+   ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), [console pages §5.13 and §5.14](../design/console-pages.md)).
+   A plan is in one group. **Needs you**: `proposed`, or `approved` with an approval of an earlier epoch. **Waiting for
+   Bronzeward**: `approved` with a current approval; `committed` with an operation `committed`, `sending` or `verifying`
+   (Running), or `unresolved` (Outcome unknown). **Ran**: `committed` with an operation `completed` (Done), `rejected`,
+   `failed` or `cancelled`. **Will not run**: `revoked`, `cancelled` or `expired`. A plan whose needed read gave no body, a
+   committed plan with no operation, and a plan or operation state the client does not know are in a fifth group, **Not
+   read**, with their word as written where it is safe text and "(not shown)" otherwise, and the page names no step for them. An
+   approval is current when its `epoch` is the epoch of `GET /identity`. A committed plan costs one `GET /operations/{id}`, an
+   approved one one `GET /approvals/{id}`, and a list one `GET /identity` if it holds an approved plan, each once for a view
+   through the titles' store (rule 6, four at a time): a page of 50 plans adds at most 51 reads to the list's own and the title
+   reads. The list's counts are those of the plans loaded, and it says so beside Show more. Done carries no time of its own: an
+   operation's `createdAt` is the commitment, and no body serves when an operation ended, or when an approval was recorded, so the
+   page says "committed" and "approved by" and never a time of completion or approval. The page names no operation, approval,
+   assignment revision or observation by identifier, and offers neither Cancel plan nor Revoke approval once the plan's operation
+   has ended: the API and the command line still accept both, so no text says they are impossible.
 
 **A9. A machine's name (client rule; the API revision that adds the name).** Closes G8. A client shows a machine by its
 name where the body carries one, with the identifier kept as the stable reference: in the web

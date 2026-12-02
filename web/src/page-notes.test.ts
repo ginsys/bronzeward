@@ -404,17 +404,19 @@ describe("the create-a-plan page's note", () => {
 });
 
 describe("the plan page's note", () => {
-  test("a proposed plan: the always part under the title, and the approval part inside the Approval section, once", async () => {
+  test("a proposed plan: the approval part inside the Approval section, and the always part last on the page, once each", async () => {
     served[`/plans/${PLN}`] = plan("proposed");
     await shown(h(PlanItem, { id: PLN }));
     const all = notes().map((n) => n.textContent);
-    expect(all).toEqual([PLAN_NOTE, PLAN_NOTE_APPROVE]);
-    underTheTitle(notes()[0]!);
+    expect(all).toEqual([PLAN_NOTE_APPROVE, PLAN_NOTE]);
+    // The always part moved under the last panel (docs/design/console-pages.md §2.2 item 5): it follows the heading, and the page ends with it.
+    expect(box.querySelector("h2")!.compareDocumentPosition(notes()[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...box.children].at(-1)!.matches("details.about")).toBe(true);
     // The always part is the whole note behind the disclosure (its first sentence is the visible line); the approval part is not behind it.
     expect(box.querySelector('[data-testid="page-note-line"]')!.textContent).toBe(firstSentence(PLAN_NOTE));
-    expect(box.querySelector("details.about")!.contains(notes()[0]!)).toBe(true);
-    expect(box.querySelector("details.about")!.contains(notes()[1]!)).toBe(false);
-    expect(box.querySelector('section[aria-label="Approval"]')!.contains(notes()[1]!)).toBe(true);
+    expect(box.querySelector("details.about")!.contains(notes()[1]!)).toBe(true);
+    expect(box.querySelector("details.about")!.contains(notes()[0]!)).toBe(false);
+    expect(box.querySelector('section[aria-label="Approval"]')!.contains(notes()[0]!)).toBe(true);
     // The page is the confirmation: no field asks for the plan ID, and the form says what pressing Approve does (ginsys/bronzeward#1096).
     expect(PLAN_NOTE_APPROVE).not.toMatch(/plan ID|type/i);
     expect(box.querySelector('input[name="plan"]')).toBeNull();
@@ -434,7 +436,7 @@ describe("the plan page's note", () => {
       served["/identity"] = { principal: "p", epoch: "ep_now" };
       await shown(h(PlanItem, { id: PLN }));
       expect(formShown()).toBe(true);
-      expect(notes().map((n) => n.textContent)).toEqual([PLAN_NOTE, PLAN_NOTE_APPROVE]);
+      expect(notes().map((n) => n.textContent)).toEqual([PLAN_NOTE_APPROVE, PLAN_NOTE]);
     });
     test("an approval from the current epoch: no form and no approval part", async () => {
       served[`/plans/${PLN}`] = approved;
@@ -453,7 +455,7 @@ describe("the plan page's note", () => {
       served["/approvals/apr_a"] = approval("ep_before");
       await shown(h(PlanItem, { id: PLN, key: "answered" }));
       expect(formShown()).toBe(true);
-      expect(notes().map((n) => n.textContent)).toEqual([PLAN_NOTE, PLAN_NOTE_APPROVE]);
+      expect(notes().map((n) => n.textContent)).toEqual([PLAN_NOTE_APPROVE, PLAN_NOTE]);
     });
   });
   test("a cancelled plan shows no approval form and so only the always part", async () => {

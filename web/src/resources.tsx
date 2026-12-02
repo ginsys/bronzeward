@@ -14,6 +14,7 @@ import { CreateDraft, DraftItem, Drafts } from "./drafts.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
 import { CancelPlan, FrozenLine, PlanNew, PlanState, PROPOSED, takeFresh } from "./plan.tsx";
+import { ApprovedBy, Baseline, Closing, PlanBadge, PlanBar, PlanTable, WhatHappened } from "./plan-page.tsx";
 import { RequestRef, storedProblem } from "./problems.tsx";
 import { PublishDraft } from "./publish.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
@@ -37,7 +38,7 @@ import { Status, when } from "./states.tsx";
 import { startedBy } from "./operation-words.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
-import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, PlanRef, ReleaseHeading, ReleaseRef, useBody, useMachineText, usePlanTitle } from "./titles.tsx";
+import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, useBody, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
@@ -100,7 +101,7 @@ function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, ac
 }
 
 type Row = readonly [string, ReactNode];
-const Fields = ({ rows }: { rows: readonly Row[] }) => <dl>{rows.map(([k, v]) => <Group key={k}><dt>{k}</dt><dd>{v}</dd></Group>)}</dl>;
+const Fields = ({ rows, children }: { rows: readonly Row[]; children?: ReactNode }) => <dl>{rows.map(([k, v]) => <Group key={k}><dt>{k}</dt><dd>{v}</dd></Group>)}{children}</dl>;
 // Each object is shown by its title (A8 rule 6).
 const Ids = ({ ids }: { ids: readonly string[] | null }) =>
   ids === null || ids.length === 0 ? "none" : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}<Named id={id} /></Group>);
@@ -537,23 +538,20 @@ export function ReleaseItem({ id }: { id: string }) {
   );
 }
 
-const PLANS: readonly Col<S["PlanBody"]>[] = [
-  ["Plan", (p) => <PlanRef p={p} />], ["State", (p) => safeWord(p.state)], ["Machine", (p) => <MachineById id={p.machine} />],
-  ["Operation", (p) => (p.mode === null ? safeWord(p.operation) : `${safeWord(p.operation)}, mode ${safeWord(p.mode)}`)], ["Release", (p) => <Named id={p.release} />],
-  CREATED, ["Expires", (p) => when(p.expiresAt)],
-];
-
+// The groups of docs/design/console-pages.md §5.13 are plan-page.tsx's. A `state` in the address still reaches the server, and the
+// line below says so and clears it.
 export function Plans({ query, go }: { query: string; go: (to: string) => void }) {
   const { q, set, sent } = useFilters("/plans", query, go);
+  const state = q.get("state");
   return (
     <>
       <ListHead heading="Plans" note={PLANS_NOTE}> <Ref to="/machines" id="machines">{OPEN_A_MACHINE}</Ref> {PLANS_NOTE_END}</ListHead>
       <Panel title="Plans" label="The plan list">
         <div className="toolbar">
           <Pinned label="Machine" id={q.get("machine")} clear={() => set("machine", "")} />
-          <Filter label="State:" value={q.get("state") ?? ""} options={choices(PLAN_STATES)} onChange={(v) => set("state", v)} />
+          {state !== null && state !== "" && <p>State: {safeWord(state)} <button type="button" onClick={() => set("state", "")}>Show all</button></p>}
         </div>
-        <ListOf label="Plans" path="/plans" query={sent(["state", "machine"])} cols={PLANS} empty={q.size === 0 ? "No plans created yet." : "No plan matches this filter."} />
+        <PlanTable key={sent(["state", "machine"])} query={sent(["state", "machine"])} empty={q.size === 0 ? "No plan yet." : "No plan matches this filter."} />
       </Panel>
     </>
   );
@@ -574,41 +572,46 @@ export function PlanItem({ id }: { id: string }) {
   const onMachine = useCallback((m: S["MachineBody"] | null) => setMachine((was) => m ?? was ?? null), []);
   const held = (p: S["PlanBody"]): Held | undefined => (p.state === "approved" ? { body: machine === null ? null : machine?.id === p.machine ? machine : undefined } : undefined);
   return (
-    <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head title={(p) => (p === undefined ? `Plan ${short(id)}` : <PlanHeading id={id} p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}>
+    <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head title={(p) => (p === undefined ? "Plan" : <PlanHeading p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}
+      lines={(p) => <PlanBadge p={p} />}>
       {(p) => {
         const { validation: v, dryRun, baseline } = p.evidence;
         return (
           <>
-            <Note line={firstSentence(PLAN_NOTE)} parts={[PLAN_NOTE]} />
+            <PlanBar p={p} />
             {proposed && p.state === "proposed" && <Status testid="plan-proposed">{PROPOSED}</Status>}
             <PlanState p={p} reread={reread} answers={answers} onMachine={onMachine} />
             <FrozenLine p={p} machine={held(p)?.body} />
-            <Panel title="Details" actions={<Ref to={`/operations?plan=${p.id}`} id={p.id}>Operations of this plan</Ref>}>
-            <Fields rows={[
-              ["State", `${safeWord(p.state)}; expires ${when(p.expiresAt)}`],
-              ["Target", <>machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} />, cluster <ClusterLink id={p.cluster} />, route {safeWord(p.route)}</>],
-              ["Operation", p.mode === null ? safeWord(p.operation) : `${safeWord(p.operation)}, mode ${safeWord(p.mode)}`],
-              ["Release", <><Named id={p.release} /> (the machine's Desired when planned: <Named id={p.desiredRelease} />)</>],
-              ["Bound to", <>assignment revision <Id id={p.assignmentRevision} />, baseline revision {p.baselineRevision ?? "none"}, drift record {p.driftRecord ?? "none"}, made in epoch <span title="The server's epoch changes when recovery mode is entered; a restore alone does not mint a new one.">{String(p.epoch)}</span></>],
-              ["Limits", `transport ${seconds(p.transportDeadlineSeconds)}, verification ${seconds(p.verificationDeadlineSeconds)}, observation age ${seconds(p.maxObservationAgeSeconds)}, check validity ${seconds(p.checkValiditySeconds)}, attempts ${p.maxAttempts ?? "none"}, rollout limit ${p.rolloutLimit}`],
-              ["Approval", <>policy {p.approvalPolicy}; <Id id={p.approval} none="not approved" /></>],
-              ["Committed operation", <Named id={p.committedOperation} />],
-              ["Created", <>{when(p.createdAt)} by {by(p.createdBy)}</>],
-            ]} />
-            </Panel>
-            <Panel title="Evidence">
-            <Fields rows={[
-              ["Validation", `${safeWord(v.result)} at ${v.at} (contract ${v.contract}, machinery ${v.machineryVersion}, Kubernetes ${v.kubernetesVersion}, ${safeWord(v.platformMode)})`],
-              ["Dry run", dryRun.available ? "available" : `not available (${safeWord(dryRun.reason)})`],
-              ...(baseline == null ? [] : [["Baseline", <>import base <Id id={baseline.importBaseRevision} />{baseline.pendingConvergence && ", release not applied yet"}{baseline.formOnly && `, ${DIFFERS_IN_FORM_ONLY.toLowerCase()}`}</>] as const]),
-              ["Change", <Change p={p} />],
-            ]} />
-            </Panel>
+            <WhatHappened p={p} />
+            <Panel title="What changes"><Change p={p} /></Panel>
             <ApproveControl p={p} reread={reread} />
+            <Panel title="Checks">
+              <Fields rows={[
+                ["Validation", `${safeWord(v.result)} at ${v.at} (contract ${v.contract}, machinery ${v.machineryVersion}, Kubernetes ${v.kubernetesVersion}, ${safeWord(v.platformMode)})`],
+                ["Dry run", dryRun.available ? "available" : `not available (${safeWord(dryRun.reason)})`],
+                ...(baseline != null && (baseline.pendingConvergence || baseline.formOnly) ? [["Baseline", [baseline.pendingConvergence && "release not applied yet", baseline.formOnly && DIFFERS_IN_FORM_ONLY.toLowerCase()].filter(Boolean).join("; ")] as const] : []),
+              ]}>
+                {baseline != null && <Baseline id={baseline.importBaseRevision} />}
+              </Fields>
+            </Panel>
+            <Panel title="Details" actions={<Ref to={`/operations?plan=${p.id}`} id={p.id} plain>Operations of this plan</Ref>}>
+              <Fields rows={[
+                ["Expires", when(p.expiresAt)],
+                ["Target", <>machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} />, cluster <ClusterLink id={p.cluster} />, route {safeWord(p.route)}</>],
+                ["Operation", p.mode === null ? safeWord(p.operation) : `${safeWord(p.operation)}, mode ${safeWord(p.mode)}`],
+                ["Release", <><Named id={p.release} /> (the machine's Desired when planned: <Named id={p.desiredRelease} />)</>],
+                ["Limits", `transport ${seconds(p.transportDeadlineSeconds)}, verification ${seconds(p.verificationDeadlineSeconds)}, observation age ${seconds(p.maxObservationAgeSeconds)}, check validity ${seconds(p.checkValiditySeconds)}, attempts ${p.maxAttempts ?? "none"}, rollout limit ${p.rolloutLimit}`],
+                ["Approval", <>policy {p.approvalPolicy}; <ApprovedBy p={p} /></>],
+                ["Created", <>{when(p.createdAt)} by {by(p.createdBy)}</>],
+              ]} />
+            </Panel>
             <ApprovalRecord p={p} />
             {p.state === "revoked" && <RevocationReason p={p} />}
-            <RevokeControl p={p} reread={reread} />
-            {(p.state === "proposed" || p.state === "approved" || p.state === "committed") && <CancelPlan id={p.id} creator={p.createdBy?.principal} reread={reread} />}
+            <Closing p={p}>
+              <RevokeControl p={p} reread={reread} />
+              {(p.state === "proposed" || p.state === "approved" || p.state === "committed") && <CancelPlan id={p.id} creator={p.createdBy?.principal} reread={reread} />}
+            </Closing>
+            <Note line={firstSentence(PLAN_NOTE)} parts={[PLAN_NOTE]} />
           </>
         );
       }}

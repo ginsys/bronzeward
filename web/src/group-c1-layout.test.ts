@@ -112,17 +112,19 @@ const noteOf = (line: string, whole: string) => {
 };
 
 describe("the plan page", () => {
-  test("a page header, the note as one line and a disclosure, then Details and Evidence panels", async () => {
+  test("a page header and the next step, then What changes with Approve after it, Checks and Details, and the note as one line and a disclosure last", async () => {
     served[`/plans/${PLN}`] = plan("proposed");
     await shown(h(PlanItem, { id: PLN }));
-    expect(top().slice(0, 3)).toEqual(["page-head", "lede", "about"]);
+    expect(top().slice(0, 2)).toEqual(["page-head", "section"]);
+    expect(box.querySelector(":scope > section.next")).not.toBeNull();
+    expect(top().slice(-2)).toEqual(["lede", "about"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
     expect(box.querySelector(".page-head h2")).not.toBeNull();
     noteOf(firstSentence(PLAN_NOTE), PLAN_NOTE);
-    expect(titles().slice(0, 2)).toEqual(["Details", "Evidence"]);
+    expect(titles().slice(0, 4)).toEqual(["What changes", "Approval", "Checks", "Details"]);
     expect(box.querySelectorAll(":scope > h3")).toHaveLength(0);
     expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toContain("Approval");
-    expect([...panel("Evidence").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Validation", "Dry run", "Change"]);
+    expect([...panel("Checks").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Validation", "Dry run"]);
   });
   test("Operations of this plan is a link in the Details band, the only one", async () => {
     served[`/plans/${PLN}`] = plan("proposed");
@@ -135,7 +137,7 @@ describe("the plan page", () => {
   test("a proposed plan: Approve is the one filled button, inside the Approval panel with the approval part of the note and its sentence above it", async () => {
     served[`/plans/${PLN}`] = plan("proposed");
     await shown(h(PlanItem, { id: PLN }));
-    expect(titles()).toEqual(["Details", "Evidence", "Approval", "Cancel plan"]);
+    expect(titles()).toEqual(["What changes", "Approval", "Checks", "Details", "Cancel plan"]);
     expect(filled(box)).toEqual(["Approve"]);
     const approval = panel("Approval");
     expect(approval.contains(button(box, "Approve"))).toBe(true);
@@ -158,8 +160,8 @@ describe("the plan page", () => {
   test("an approved plan with an approval from an earlier recovery entry: Approval, Revoke approval, Cancel plan, in that order, one filled button", async () => {
     Object.assign(served, earlier());
     await shown(h(PlanItem, { id: PLN }));
-    expect(titles()).toEqual(["Details", "Evidence", "Approval", "Revoke approval", "Cancel plan"]);
-    expect(panels().map((p) => p.getAttribute("aria-label")).slice(2)).toEqual(["Approval", "Revocation", "Cancellation"]);
+    expect(titles()).toEqual(["What changes", "Approval", "Checks", "Details", "Revoke approval", "Cancel plan"]);
+    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["What changes", "Approval", "Checks", "Details", "Revocation", "Cancellation"]);
     expect(filled(box)).toEqual(["Approve"]);
     expect(danger(box)).toEqual(["Revoke approval", "Cancel plan"]);
     expect(panel("Revocation").querySelector('form[aria-label="Revoke approval"]')).not.toBeNull();
@@ -167,18 +169,40 @@ describe("the plan page", () => {
     before(button(box, "Approve"), button(box, "Revoke approval"));
     before(button(box, "Revoke approval"), button(box, "Cancel plan"));
   });
-  test("the state alerts stay above the first panel, in the order they had", async () => {
+  test("the state alerts stay above the first panel, under the next step", async () => {
     Object.assign(served, earlier());
     await shown(h(PlanItem, { id: PLN }));
     const alert = box.querySelector('[data-testid="plan-old-approval"]')!;
-    before(box.querySelector("details.about")!, alert);
+    before(box.querySelector('[data-testid="next-step-bar"]')!, alert);
     before(alert, panels()[0]!);
   });
-  test("a cancelled plan has the two panels and no button at all", async () => {
+  test("a cancelled plan has three panels and one outlined link to a new plan, and no other button", async () => {
     served[`/plans/${PLN}`] = plan("cancelled");
     await shown(h(PlanItem, { id: PLN }));
-    expect(titles()).toEqual(["Details", "Evidence"]);
+    expect(titles()).toEqual(["What changes", "Checks", "Details"]);
+    expect(buttons(box).map(text)).toEqual(["Create a new plan"]);
+    expect(filled(box)).toEqual([]);
+  });
+  // An operation of a committed plan: the page reads it, and a plan whose operation has ended has nothing left to cancel or revoke.
+  const committed = (state: string) => Object.assign(served, {
+    [`/plans/${PLN}`]: plan("committed", { approval: "apr_a", committedOperation: OP }),
+    [`/operations/${OP}`]: operation({ state, result: state === "completed" ? { appliedRelease: REL, observation: "obs_a" } : null }),
+    "/approvals/apr_a": { id: "apr_a", plan: PLN, approver: { principal: "p", role: "warden" }, epoch: "ep_now", selfApproval: { marked: false, reasons: [] }, unseenOverwrite: false },
+    "/identity": { principal: "p", epoch: "ep_now" },
+  });
+  test("a committed plan whose operation has completed says nothing is left to do, and has no button, no Cancel plan and no Revoke approval", async () => {
+    committed("completed");
+    await shown(h(PlanItem, { id: PLN }));
+    expect(titles()).toEqual(["What happened", "What changes", "Checks", "Details"]);
     expect(buttons(box).map(text)).toEqual([]);
+    expect(text(box.querySelector('[data-testid="next-step-bar"]'))).toContain("Nothing is left to do.");
+    expect(text(box.querySelector('[data-testid="plan-state-badge"]'))).toContain("Done");
+  });
+  test("a committed plan whose operation is still sending keeps Revoke approval and Cancel plan", async () => {
+    committed("sending");
+    await shown(h(PlanItem, { id: PLN }));
+    expect(titles()).toEqual(["What happened", "What changes", "Checks", "Details", "Revoke approval", "Cancel plan"]);
+    expect(text(box.querySelector('[data-testid="plan-state-badge"]'))).toContain("Running");
   });
   test("a viewer's Approve and Cancel plan stay off with their reasons beside them", async () => {
     served[`/plans/${PLN}`] = plan("proposed");
@@ -362,7 +386,7 @@ describe("no table of these pages carries a hidden header word, and a long value
   // (web/e2e/auth/approval.e2e.ts, operation.e2e.ts); here the markup that holds the value and the rules that let it wrap are pinned.
   const LONG = `x${"k2pq3rstuvwxyz234567abcdef".repeat(8)}`;
   test("a long value sits in a definition of the panel's own list, and the stylesheet wraps a definition anywhere inside a one-flexible-column grid", async () => {
-    Object.assign(served, { [`/plans/${PLN}`]: plan("proposed", { assignmentRevision: `asr_${LONG}`, driftRecord: LONG }), [`/operations/${OP}`]: operation({ epoch: LONG, lastEvent: LONG }) });
+    Object.assign(served, { [`/plans/${PLN}`]: plan("proposed", { route: LONG }), [`/operations/${OP}`]: operation({ epoch: LONG, lastEvent: LONG }) });
     await shown(h(PlanItem, { id: PLN }));
     const bound = [...panel("Details").querySelectorAll(":scope > dl > dd")].find((d) => d.textContent!.includes(LONG))!;
     expect(bound).toBeDefined();

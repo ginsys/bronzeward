@@ -6,7 +6,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
-import { type Load, Id, type Reads, RuleWord, settledRead, short, useItem, useReads } from "./list.tsx";
+import { type Load, type Reads, RuleWord, settledRead, short, useItem, useReads } from "./list.tsx";
 import { useReleaseNames } from "./titles.tsx";
 import { Panel } from "./layout.tsx";
 import { PageNote } from "./page-note.tsx";
@@ -139,7 +139,7 @@ export function ApproveControl({ p, reread }: { p: Plan; reread: () => void }) {
   }, [done, reread]);
   const recorded = (data: unknown) => {
     const a = data as Approval;
-    return <>Approved (<Id id={a.id} />). {recordedReasons(a)} {afterApproval(p, releaseName)}</>;
+    return <>Approved. {recordedReasons(a)} {afterApproval(p, releaseName)}</>;
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -187,7 +187,7 @@ export function RevokeControl({ p, reread }: { p: Plan; reread: () => void }) {
   }, [done, reread]);
   const recorded = (data: unknown) => {
     const r = data as S["ApprovalRevocationBody"];
-    return <>Revocation of approval <Id id={r.approval} /> recorded by <Who id={r.revokedBy} /> ({safeWord(r.role)}), act <Id id={r.act} />. {REVOKE_LIMIT} The plan's state above is read again.</>;
+    return <>Revocation of the approval recorded by <Who id={r.revokedBy} /> ({safeWord(r.role)}). {REVOKE_LIMIT} The plan's state above is read again.</>;
   };
   const approval = p.approval;
   const submit = (e: FormEvent<HTMLFormElement>) => {
