@@ -72,6 +72,9 @@ export const START_IMPORT_NOTE = "Choose the machine and the draft that should r
 export const IMPORT_NOTE = "An import reads one machine's configuration into a draft; a draft update changes a draft and has no machine. This shows its state, the machine where there is one, the draft it fills and, once an operation has started for it, that operation's progress.";
 export const IMPORTED_NOTE = "This is the configuration imported from one machine, with its size and counts. Its text is read on request, as the lines below say. The configuration a machine would receive is read on its release, under Rendered configuration.";
 export const SOURCES_NOTE = "The fragments, profiles and assignments that releases are built from, and the dependencies Bronzeward monitors. None of them is a machine's configuration: that is the release's. A fragment is added with Add fragment on a draft's page, and is listed here once that draft is published.";
+// A revision as a person says it (design console-pages §3): its number, never its identifier. A revision whose number
+// is not read yet or not served (a server before API revision 33 is refused at sign-in, so only a failed read) says "a revision".
+export const revisionWords = (n: number | null | undefined): string => (typeof n === "number" && n >= 1 ? `revision ${n}` : "a revision");
 export const sourceNote = (kind: string) => `This is one ${kind}, with its revisions below. Open a revision to read that saved state of it.`;
 export const revisionNote = (kind: string) => `A revision is one saved state of a ${kind}. This shows it as it was saved.`;
 export const DEPENDENCY_NOTE = "A dependency is an outside thing of which Bronzeward records a version, by provider and object. Below: the releases that depend on it and the alerts raised for it.";

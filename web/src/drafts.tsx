@@ -37,7 +37,7 @@ import { NextBar } from "./cluster-page.tsx";
 import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
 import { draftBar, draftSteps, holdsImports, stateOf } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
-import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
+import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -156,7 +156,7 @@ export function change(e: Changed): string {
   if (isAdoption(e)) return `this cluster ${e.revision === null ? "stops following it" : "adopts it"} (base adoption ${e.base ?? "none"})`;
   if (e.revision === null) return "removed";
   if (e.head === null) return "new";
-  return `changed (base revision ${e.base ?? "none"})`;
+  return "changed";
 }
 
 // The entry a fragment pane edits: the selected one, or for Add fragment the entry its Save named,
@@ -1191,10 +1191,10 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     const f = await read<Fragment>(`/fragments/${enc(entry.head)}`);
     if (f?.kind !== "ok") return setNote("The fragment's head could not be read.");
     if (f.data.revision === null) return setNote("No base text: the fragment's head is removed.");
-    if (f.data.headRevision !== entry.base) return setNote(`No base text to restore: the head moved since this entry's base (revision ${entry.base ?? "none"}, now ${f.data.headRevision}).`);
+    if (f.data.headRevision !== entry.base) return setNote(`No base text to restore: the published text changed since this entry's base.`);
     const r = await read<Revision>(`/fragment-revisions/${enc(f.data.revision)}`);
     if (r?.kind !== "ok") return setNote("The base revision could not be read.");
-    act({ kind: "revert", at, text: fromRevision(r.data), note: `The base text (revision ${short(f.data.revision)}) is in the editor, not saved. Save writes it as a new revision of this entry; the entry stays in the draft.` });
+    act({ kind: "revert", at, text: fromRevision(r.data), note: `The base text (${revisionWords(r.data.number)}) is in the editor, not saved. Save writes it as a new revision of this entry; the entry stays in the draft.` });
   };
   const marksSent = sent?.text?.marks ?? sent?.marks;
   const goTo = async () => {
@@ -1232,7 +1232,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   };
   const conflictView = (role?: "alert") => conflict !== undefined && (
     <>
-      <Conflict what="draft" role={role} revision={conflict.revision ?? draft.revision} onShow={() => {
+      <Conflict what="draft" role={role} onShow={() => {
         if (conflict.awaits === true) retry((x) => x + 1);
         act({ kind: "show" });
         seeChange();

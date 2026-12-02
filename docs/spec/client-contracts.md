@@ -763,7 +763,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; the CLI's is 33, for the revision numbers it prints beside identifiers, and the web client's is 30, for an adoption write's `adoptedRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   such a use; the CLI's is 33, for the revision numbers it prints beside identifiers, and the web client's is 33, for the same numbers in the console and, before them, 30 for an adoption write's `adoptedRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
@@ -3347,7 +3347,8 @@ which carries the publish panel. An import page heads "Import of `<machine>`: `<
 at once where it stands), and its sentences name the draft by its title and the
 imported configuration as "Imported configuration of `<machine>`", never by identifier or revision number. An
 imported configuration's page heads "Imported configuration of `<machine>`, imported `<date>`", and a fragment or
-assignment revision's "Fragment `<name>`, saved `<date>`" or "Assignment of `<machine>`, saved `<date>`". A name or
+assignment revision's "Fragment `<name>` revision `<n>`, saved `<date>`" or "Assignment of `<machine>` revision `<n>`, saved
+`<date>`". A name or
 title that is not safe text (item 1, A8 rule 3) is not shown: the heading carries the kind of thing and its date or
 number, as it does with the kind alone until the draft, machine or revision is read, and a draft entry for a
 fragment or profile reads "(name not shown)". A machine whose read gave

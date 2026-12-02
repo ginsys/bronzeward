@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import type { ReadResult } from "./request.ts";
 import { ReleaseItem } from "./resources.tsx";
-import { when } from "./states.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +16,7 @@ const REL = "rel_k2pq3rstuvwxyz234567abcdef";
 const PRF = "prf_k2pq3rstuvwxyz234567abcdef";
 const PRV = "prv_k2pq3rstuvwxyz234567abcdef";
 const at = "2026-11-19T10:00:00Z";
-const release = { id: REL, cluster: "cl_a", draft: "drf_k2pq3rstuvwxyz234567abcdef", draftRevision: 3, operation: "op_k2pq3rstuvwxyz234567abcdefg", publishedBy: null, publishedAt: at, renderer: {}, sources: [{ kind: "profile", head: PRF, revision: PRV, headRevision: 1 }], machines: [] };
+const release = { id: REL, cluster: "cl_a", draft: "drf_k2pq3rstuvwxyz234567abcdef", draftRevision: 3, operation: "op_k2pq3rstuvwxyz234567abcdefg", publishedBy: null, publishedAt: at, renderer: {}, sources: [{ kind: "profile", head: PRF, revision: PRV, number: 1, headRevision: 1 }], machines: [] };
 
 let root: Root;
 let box: HTMLElement;
@@ -70,12 +69,14 @@ test("a release's revision link keeps its element, and the focus on it, when the
   await mount();
   const before = box.querySelector(`a[href="/profile-revisions/${PRV}"]`) as HTMLAnchorElement | null;
   expect(before?.getAttribute("title")).toBe(PRV);
+  // The release carries the number itself, so the link says "revision 1" before and after any read of the revision.
+  expect(before?.textContent).toBe("revision 1");
   before?.focus();
   expect(document.activeElement).toBe(before);
   await act(async () => answerRevision(ok({ createdAt: at })));
   await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
   const after = box.querySelector(`a[href="/profile-revisions/${PRV}"]`);
-  expect(after?.textContent).toBe(`Saved ${when(at)}`);
+  expect(after?.textContent).toBe("revision 1");
   expect(after).toBe(before);
   expect(document.activeElement).toBe(before);
 });

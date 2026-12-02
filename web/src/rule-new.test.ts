@@ -34,7 +34,7 @@ const release = (rid: string, publishedAt: string, assignments: string[], extra:
   machines: [W1, W2, CP].map((m) => ({ machine: m })),
   sources: [...assignments.map((a) => source("assignment", a)), source("profile", PRF, { scope: "library", adoptionRevision: 1 }), source("fragment", LAB), source("fragment", SYS), ...extra],
 });
-const revision = (rid: string, name: string, more: Record<string, unknown>) => ({ id: rid, name, cluster: CL, author: BEN, createdAt: "2026-11-28T08:01:00Z", ...more });
+const revision = (rid: string, name: string, more: Record<string, unknown>) => ({ id: rid, name, cluster: CL, author: BEN, number: 1, createdAt: "2026-11-28T08:01:00Z", ...more });
 
 let root: Root;
 let box: HTMLElement;
@@ -215,7 +215,7 @@ describe("the content offered", () => {
     await chooseMachines();
     await click(ticks()[0]!);
     expect(ticked()).toEqual([PRF]);
-    expect(lines()[0]).toMatch(/^worker-1: not ticked: fragment ntp \(saved .*2026.*\)\.$/);
+    expect(lines()[0]).toMatch(/^worker-1: not ticked: fragment ntp revision 1 \(saved .*2026.*\)\.$/);
   });
 
   test("tick all that one machine composes, and tick all listed", async () => {
@@ -404,6 +404,6 @@ describe("the choices and the press", () => {
     await mount();
     await ready();
     await press();
-    expect(box.querySelector('[data-testid="rule-refused-names"]')!.textContent).toBe("Named by the answer: worker-2, fragment sysctls.");
+    expect(box.querySelector('[data-testid="rule-refused-names"]')!.textContent).toBe("Named by the answer: worker-2, fragment sysctls revision 1.");
   });
 });

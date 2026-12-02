@@ -105,7 +105,7 @@ function Press({ draft, kind, name, revision, following, reading, label, seeChan
 function Words({ kind, state, gone, following }: { kind: Kind; state: State; gone: boolean; following: string | undefined }) {
   // Where the draft has an entry of its own the line is about that entry, so the adoption a press names is said apart: a press
   // names only what the page shows (persistence and API §3.1.1, adoptedRevision).
-  const now = following === undefined ? null : <> This cluster follows the revision <SavedRevision kind={kind} id={following} /> now.</>;
+  const now = following === undefined ? null : <> This cluster follows <SavedRevision kind={kind} id={following} /> now.</>;
   switch (state.kind) {
     case "edits": return <>This draft changes the shared name: publishing it makes this cluster follow the new revision.</>;
     case "removed": return <>This draft removes the shared name from the library.</>;
@@ -113,7 +113,7 @@ function Words({ kind, state, gone, following }: { kind: Kind; state: State; gon
     case "none": return <>Not followed by this cluster.</>;
     case "via": return <>Reached through the shared profile {safeText(state.via) ?? NAME_NOT_SHOWN}, which is not an adoption.</>;
     default:
-      return <>{state.kind === "adopts" ? "This draft adopts" : "Followed at"} the revision <SavedRevision kind={kind} id={state.revision} />{state.behind && !gone && ", behind the shared head"}.{state.kind === "adopts" && now}{gone && ` ${REMOVED_NAME_NOTE}`}{state.kind === "adopts" && state.again && ` ${AGAIN_ADOPT}`}</>;
+      return <>{state.kind === "adopts" ? "This draft adopts" : "Followed at"} <SavedRevision kind={kind} id={state.revision} />{state.behind && !gone && ", behind the shared head"}.{state.kind === "adopts" && now}{gone && ` ${REMOVED_NAME_NOTE}`}{state.kind === "adopts" && state.again && ` ${AGAIN_ADOPT}`}</>;
   }
 }
 

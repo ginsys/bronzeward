@@ -18,7 +18,7 @@ import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
-import { NAME_NOT_SHOWN, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
+import { NAME_NOT_SHOWN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
 import { Conflict, Status } from "./states.tsx";
@@ -66,12 +66,12 @@ export const profileBody = (pins: string[]) => ({ fragments: pins });
 // A revision a pin can name: the draft's own revision of a fragment, or for a fragment the draft
 // holds no entry for, the fragment's head revision (api: updateProfile). A fragment the draft removes
 // has none, and a fragment of another cluster is not offered.
-export interface Choice { name: string; revision: string; from: "draft" | "base" }
+export interface Choice { name: string; revision: string; from: "draft" | "base"; number?: number }
 export function choices(draft: { cluster: string; entries: Draft["entries"] }, fragments: Fragment[]): Choice[] {
   const held = draft.entries.filter((e): e is Source => e.kind === "fragment" && !isShared(e as Source));
   const names = new Set(held.map((e) => e.name));
-  const own = held.flatMap((e) => (e.revision == null || e.name === undefined ? [] : [{ name: e.name, revision: e.revision, from: "draft" as const }]));
-  const base = fragments.flatMap((f) => (f.cluster !== draft.cluster || f.revision === null || names.has(f.name) ? [] : [{ name: f.name, revision: f.revision, from: "base" as const }]));
+  const own = held.flatMap((e) => (e.revision == null || e.name === undefined ? [] : [{ name: e.name, revision: e.revision, from: "draft" as const, ...(e.number != null && { number: e.number }) }]));
+  const base = fragments.flatMap((f) => (f.cluster !== draft.cluster || f.revision === null || names.has(f.name) ? [] : [{ name: f.name, revision: f.revision, from: "base" as const, ...(f.revisionNumber != null && { number: f.revisionNumber }) }]));
   return [...own, ...base].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 // What a shared profile can pin (`profile set --library`): the revision the draft saves as shared for a fragment, else the
@@ -80,8 +80,8 @@ export function choices(draft: { cluster: string; entries: Draft["entries"] }, f
 export function libraryChoices(draft: { entries: Draft["entries"] }, fragments: Fragment[]): Choice[] {
   const held = draft.entries.filter((e): e is Source => e.kind === "fragment" && isShared(e as Source));
   const names = new Set(held.map((e) => e.name));
-  const own = held.flatMap((e) => (e.revision == null || e.name === undefined ? [] : [{ name: e.name, revision: e.revision, from: "draft" as const }]));
-  const base = fragments.flatMap((f) => (f.cluster !== null || f.revision === null || names.has(f.name) ? [] : [{ name: f.name, revision: f.revision, from: "base" as const }]));
+  const own = held.flatMap((e) => (e.revision == null || e.name === undefined ? [] : [{ name: e.name, revision: e.revision, from: "draft" as const, ...(e.number != null && { number: e.number }) }]));
+  const base = fragments.flatMap((f) => (f.cluster !== null || f.revision === null || names.has(f.name) ? [] : [{ name: f.name, revision: f.revision, from: "base" as const, ...(f.revisionNumber != null && { number: f.revisionNumber }) }]));
   return [...own, ...base].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 export const isCurrent = (pin: string, options: Choice[]) => options.some((c) => c.revision === pin);
@@ -138,9 +138,12 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   const listed = fragments.kind === "ok";
   const options = (shared ? libraryChoices : choices)(draft, listed ? fragments.data.items : []);
   const [names, setNames] = useState<Record<string, string>>({});
+  // The number of a pinned revision: from the choice that holds it, else from the revision body read for its name.
+  const [nums, setNums] = useState<Record<string, number>>({});
   const pins = pinsOf(held);
   const known = new Map(options.map((c) => [c.revision, c.name]));
-  const label = (revision: string) => safeText(known.get(revision) ?? (names[revision] || short(revision))) ?? NAME_NOT_SHOWN;
+  const numberOf = (revision: string) => options.find((c) => c.revision === revision)?.number ?? nums[revision];
+  const label = (revision: string) => safeText(known.get(revision) ?? (names[revision] || PIN_NAME_NOT_READ)) ?? NAME_NOT_SHOWN;
   // The published profile, where this pane's Save or Remove has to name it (published.tsx).
   const [rereads, setRereads] = useState(0);
   const published = usePublished<S["ProfileRevisionBody"]>("profile", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
@@ -172,7 +175,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       if (asked.current.has(r)) continue;
       asked.current.add(r);
       void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(r)}`, () => mounted.current).then((x) => {
-        if (mounted.current) setNames((n) => ({ ...n, [r]: x?.kind === "ok" ? x.data.name : "" }));
+        if (!mounted.current) return;
+        setNames((n) => ({ ...n, [r]: x?.kind === "ok" ? x.data.name : "" }));
+        if (x?.kind === "ok") setNums((n) => ({ ...n, [r]: x.data.number }));
       });
     }
   }, [read, lookup]);
@@ -292,7 +297,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   };
   const conflictView = (role?: "alert") => conflict !== undefined && (
     <>
-      <Conflict what="draft" role={role} revision={conflict.revision ?? draft.revision} onShow={() => {
+      <Conflict what="draft" role={role} onShow={() => {
         if (conflict.awaits === true) retry((x) => x + 1);
         act({ kind: "show" });
         seeChange();
@@ -300,7 +305,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       {conflict.revision === draft.revision && (
         <div>
           <h4>Your list</h4>
-          <ol aria-label="Your pins">{pinsOf(conflict.mine).map((r) => <li key={r}>{label(r)} <code>{short(r)}</code></li>)}</ol>
+          <ol aria-label="Your pins">{pinsOf(conflict.mine).map((r) => <li key={r}>{label(r)} {revisionWords(numberOf(r))}</li>)}</ol>
         </div>
       )}
       <button type="button" onClick={() => act({ kind: "copy" })} disabled={conflict.phase !== "theirs" || conflict.awaits === true || waits || conflict.revision !== draft.revision}>
@@ -324,7 +329,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
         <ol aria-label="Pinned fragment revisions">
           {pins.map((r, i) => (
             <li key={r}>
-              {label(r)} <code>{short(r)}</code>{listed && !isCurrent(r, options) && ` ${NOT_CURRENT}`}{" "}
+              {label(r)} {revisionWords(numberOf(r))}{listed && !isCurrent(r, options) && ` ${NOT_CURRENT}`}{" "}
               <button type="button" ref={(b) => void (b === null ? buttons.current.delete(`${r}:-1`) : buttons.current.set(`${r}:-1`, b))} aria-label={`Move up ${label(r)}`} disabled={!editable || i === 0} onClick={() => shift(i, -1)}>Move up</button>{" "}
               <button type="button" ref={(b) => void (b === null ? buttons.current.delete(`${r}:1`) : buttons.current.set(`${r}:1`, b))} aria-label={`Move down ${label(r)}`} disabled={!editable || i === pins.length - 1} onClick={() => shift(i, 1)}>Move down</button>{" "}
               <button type="button" aria-label={`Remove ${label(r)} from the list`} disabled={!editable} onClick={() => hold(withoutPin(pins, i))}>Remove from list</button>
@@ -337,7 +342,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
           <label>Fragment:{" "}
             <select value={pick} onChange={(e) => setPick(e.target.value)} disabled={!editable}>
               <option value="">choose</option>
-              {free.map((c) => <option key={c.revision} value={c.revision}>{safeText(c.name) ?? NAME_NOT_SHOWN} ({c.from === "draft" ? "this draft" : "base"}, {short(c.revision)})</option>)}
+              {free.map((c) => <option key={c.revision} value={c.revision}>{safeText(c.name) ?? NAME_NOT_SHOWN} ({c.from === "draft" ? "this draft" : "base"}, {revisionWords(c.number)})</option>)}
             </select>
           </label>{" "}
           <button type="button" onClick={add} disabled={!editable || pick === ""}>Add to profile</button>
@@ -776,7 +781,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
 
   const conflictView = (role?: "alert") => conflict !== undefined && (
     <>
-      <Conflict what="draft" role={role} revision={conflict.revision ?? draft.revision} onShow={() => {
+      <Conflict what="draft" role={role} onShow={() => {
         if (conflict.awaits === true) retry((x) => x + 1);
         act({ kind: "show" });
         seeChange();
@@ -854,7 +859,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {composed !== undefined && (
         <>
           <ol aria-label="Composition order">
-            {composed.order.map((c, i) => <li key={i}>{c.layer} {c.name} <code>{short(c.revision)}</code> {c.via === undefined ? "from this assignment" : `pinned by profile ${c.via}`}</li>)}
+            {composed.order.map((c, i) => <li key={i}>{c.layer} {c.name} {revisionWords(composed.revisions[c.revision]?.number)} {c.via === undefined ? "from this assignment" : `pinned by profile ${c.via}`}</li>)}
           </ol>
           <ul aria-label="Reference states">
             {refLines.map((l) => <li key={l.key}>{l.text}</li>)}

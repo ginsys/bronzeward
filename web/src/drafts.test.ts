@@ -20,10 +20,10 @@ afterEach(() => {
 });
 
 describe("an entry's change against its base (journeys §5.4)", () => {
-  test("removed, new, or changed from its base revision", () => {
+  test("removed, new, or changed, with no counter of the base", () => {
     expect(change(entry({ revision: null }))).toBe("removed");
     expect(change(entry({ head: null, base: null }))).toBe("new");
-    expect(change(entry({}))).toBe("changed (base revision 3)");
+    expect(change(entry({}))).toBe("changed");
   });
 });
 
@@ -1294,7 +1294,7 @@ test("ginsys/bronzeward#1066: Show their change, for the discard's 412 and the h
 });
 
 test("ginsys/bronzeward#815: the conflict view is an alert for a refused write and a status for the editor's own conflict", () => {
-  const view = (role?: "alert") => renderToStaticMarkup(h(Conflict, { what: "draft", revision: 3, onShow: () => {}, ...(role !== undefined ? { role } : {}) }));
+  const view = (role?: "alert") => renderToStaticMarkup(h(Conflict, { what: "draft", onShow: () => {}, ...(role !== undefined ? { role } : {}) }));
   expect(view("alert")).toContain('<p role="alert"');
   expect(view()).toContain('<p data-testid="status"');
   expect(view()).not.toContain('role=');

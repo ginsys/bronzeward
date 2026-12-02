@@ -20,12 +20,12 @@ import { Action, useFocusOn, useRecoveryState } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { draftName } from "./titles.ts";
 import { useBody } from "./titles.tsx";
-import { NAME_NOT_READ, NAME_NOT_SHOWN, RULE_NO_RELEASE, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_ROLE_NOTE, RULE_SENTENCE_LATER, WRITE_RULE_NOTE } from "./words.ts";
+import { NAME_NOT_READ, NAME_NOT_SHOWN, RULE_NO_RELEASE, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_ROLE_NOTE, RULE_SENTENCE_LATER, revisionWords, WRITE_RULE_NOTE } from "./words.ts";
 
 type S = components["schemas"];
 type Release = S["ReleaseBody"];
 type Operation = "adopt" | "apply-config";
-type Revision = { cluster: string | null; name: string; author: string; createdAt: string };
+type Revision = { cluster: string | null; name: string; number?: number; author: string; createdAt: string };
 
 const enc = encodeURIComponent;
 export const CONTENT_MAX = 256;
@@ -57,7 +57,7 @@ function ReleaseOption({ r, newest }: { r: Release; newest: boolean }) {
 }
 
 const revisionText = (id: string, r: Revision | null | undefined) =>
-  r == null ? short(id) : `${id.startsWith("prv_") ? "profile" : "fragment"} ${safeText(r.name) ?? NAME_NOT_SHOWN}`;
+  r == null ? revisionWords(undefined) : `${id.startsWith("prv_") ? "profile" : "fragment"} ${safeText(r.name) ?? NAME_NOT_SHOWN} ${revisionWords(r.number)}`;
 
 function ContentRow({ row, r, pin, machines, ticked, toggle, disabled }: {
   row: Listing; r: Revision | null | undefined; pin: Revision | null | undefined; machines: string; ticked: boolean; toggle: () => void; disabled: boolean;
@@ -225,7 +225,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
                 {chosen.map((m) => (
                   <li key={m}>{coverageLine(label(m), composed.of.get(m)!, chosenContent, (id) => {
                     const r = revision(id);
-                    return r == null ? short(id) : `${revisionText(id, r)} (saved ${when(r.createdAt)})`;
+                    return r == null ? revisionWords(undefined) : `${revisionText(id, r)} (saved ${when(r.createdAt)})`;
                   })}</li>
                 ))}
               </ul>

@@ -18,7 +18,7 @@ import { safeText, safeWord } from "./safe.ts";
 import { operationNext, type Pin, pinOf, staleWords, whyRefused, wordsOfCode } from "./problems.tsx";
 import { MachineById, useReleaseTitle } from "./titles.tsx";
 import { draftBadge, EMPTY_STEP } from "./draft-state.ts";
-import { PUBLISH_NOTE, PUBLISH_THIS_DRAFT } from "./words.ts";
+import { PUBLISH_NOTE, PUBLISH_THIS_DRAFT, revisionWords } from "./words.ts";
 import type { Outcome } from "./write.ts";
 
 type S = components["schemas"];
@@ -122,11 +122,11 @@ export function ReleaseName({ id }: { id: string }) {
 }
 
 // What each of the three pin refusals says, and only what its rule says; `fragment` is the fragment by its name, or says it
-// could not be read. No revision is shown: the console shows revision numbers only with part B of ginsys/bronzeward#1353.
-export const pinSentence = (pin: Pick<Pin, "kind">, profile: string, fragment: string): string =>
-  pin.kind === "detached" ? `Profile ${profile}, which this cluster stopped following, pins a revision of ${fragment} that the cluster's view does not hold.`
-    : pin.kind === "shared" ? `The shared profile ${profile} pins a revision of ${fragment} that is neither its shared head nor proposed by this draft.`
-      : `Profile ${profile} pins another revision of ${fragment} than the draft leaves.`;
+// could not be read, and `revision` is the pinned revision in words ("revision 3", or "a revision" while its number is not read).
+export const pinSentence = (pin: Pick<Pin, "kind">, profile: string, fragment: string, revision: string): string =>
+  pin.kind === "detached" ? `Profile ${profile}, which this cluster stopped following, pins ${revision} of ${fragment} that the cluster's view does not hold.`
+    : pin.kind === "shared" ? `The shared profile ${profile} pins ${revision} of ${fragment} that is neither its shared head nor proposed by this draft.`
+      : `Profile ${profile} pins ${revision} of ${fragment}, not the revision the draft leaves.`;
 
 // A profile's pin the publication was refused for, in words: the fragment by its name, which only a detached profile's refusal
 // carries, else read from the pinned revision.
@@ -136,19 +136,22 @@ export function PinNote({ pin }: { pin: Pin }) {
   // which the sentence says in words (the fragment's name could not be read) instead of showing nothing.
   const { again, regained } = useReads();
   const [name, setName] = useState<string | null | undefined>();
+  const [number, setNumber] = useState<number | undefined>();
+  // The pinned revision is always read, for its number, and for the fragment's name where the refusal carries none.
   useEffect(() => {
-    if (pin.fragment !== undefined) return;
     let live = true;
     void read<S["FragmentRevisionBody"]>(`/fragment-revisions/${encodeURIComponent(pin.revision)}`, () => live, () => false).then((r) => {
-      if (live && r !== undefined) setName(r.kind === "ok" ? safeText(r.data.name) ?? null : null);
+      if (!live || r === undefined) return;
+      setName(r.kind === "ok" ? safeText(r.data.name) ?? null : null);
+      setNumber(r.kind === "ok" ? r.data.number : undefined);
     });
     return () => void (live = false);
-  }, [read, pin.revision, pin.fragment, again, regained]);
+  }, [read, pin.revision, again, regained]);
   const profile = safeText(pin.profile) ?? "a profile";
   const given = pin.fragment === undefined ? undefined : safeText(pin.fragment) ?? null;
   const shown = pin.fragment === undefined ? name : given;
   if (shown === undefined) return null;
-  return <> {pinSentence(pin, profile, shown === null ? "a fragment whose name could not be read" : `the fragment ${shown}`)}</>;
+  return <> {pinSentence(pin, profile, shown === null ? "a fragment whose name could not be read" : `the fragment ${shown}`, revisionWords(number))}</>;
 }
 
 function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: string; draft: string; held: Draft | undefined; onFailed: (op: string) => void; onPublished: () => void; onEnd: (op: string) => void }) {

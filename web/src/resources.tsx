@@ -38,11 +38,11 @@ import { Status, when } from "./states.tsx";
 import { startedBy } from "./operation-words.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
-import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, useBody, useMachineText, usePlanTitle } from "./titles.tsx";
+import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, SOURCES_NOTE, sourceNote,
+  NAME_NOT_SHOWN, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -166,7 +166,7 @@ const CREATED: Col<{ createdAt: string }> = ["Created", (t) => when(t.createdAt)
 const Owner = ({ cluster }: { cluster: string | null }) => (cluster === null ? <>shared library</> : <ClusterLink id={cluster} />);
 const CLUSTER: Col<{ cluster: string | null }> = ["Cluster", (t) => <Owner cluster={t.cluster} />];
 // A head's current revision, null once the head is removed.
-const CURRENT: Col<{ revision: string | null }> = ["Current revision", (t) => <Id id={t.revision} none="removed" />];
+const CURRENT: Col<{ revision: string | null; revisionNumber: number | null }> = ["Current revision", (t) => <Id id={t.revision} none="removed" text={revisionWords(t.revisionNumber)} />];
 const named = (kind: string): Col<{ id: string; name: string }> => [cap(kind), (t) => <Ref to={`/${kind}s/${t.id}`} id={t.id}>{t.name}</Ref>];
 
 export const FRAGMENTS: readonly Col<S["FragmentBody"]>[] = [named("fragment"), CLUSTER, ["Scope", (f) => scopeWords(f.scope)], ["Layer", (f) => f.layer], CURRENT, CREATED];
@@ -251,8 +251,8 @@ export function Sources({ query, go }: { query: string; go: (to: string) => void
 }
 
 type Source = S["FragmentBody"] | S["ProfileBody"] | S["AssignmentBody"];
-type Revision = { id: string; author: string; createdAt: string };
-export const REVISIONS: readonly Col<Revision>[] = [["Revision", (r) => <Id id={r.id} />], ["Author", (r) => <Who id={r.author} />], CREATED];
+type Revision = { id: string; number: number; author: string; createdAt: string };
+export const REVISIONS: readonly Col<Revision>[] = [["Revision", (r) => <Id id={r.id} text={revisionWords(r.number)} />], ["Author", (r) => <Who id={r.author} />], CREATED];
 type Kind = "fragment" | "profile" | "assignment";
 
 export function SourceItem({ kind, id }: { kind: Kind; id: string }) {
@@ -267,7 +267,7 @@ export function SourceItem({ kind, id }: { kind: Kind; id: string }) {
               ["Identifier", s.id], ["Cluster", <Owner cluster={s.cluster} />],
               ...("scope" in s ? [["Scope", scopeWords(s.scope)] as const] : []), ...("layer" in s ? [["Layer", s.layer] as const] : []),
               ...("machine" in s ? [["Machine", <MachineById id={s.machine} />] as const] : []),
-              ["Current revision", <Id id={s.revision} none="removed" />], ["Head revision", s.headRevision], ["Created", when(s.createdAt)],
+              ["Current revision", <Id id={s.revision} none="removed" text={revisionWords(s.revisionNumber)} />], ["Created", when(s.createdAt)],
             ]} />
           </Panel>
           {s.cluster === null && (kind === "fragment" || kind === "profile") && <SharedClusters kind={kind} head={s.id} />}
@@ -308,8 +308,8 @@ function PinnedFragment({ id }: { id: string }) {
   const f = item.kind === "ok" ? item.data : undefined;
   return (
     <div data-testid="pinned-fragment">
-      <h4>{f === undefined ? <Id id={id} /> : `${f.name} (${f.layer})`}</h4>
-      {f === undefined ? pending : <><p>Revision <Id id={id} /></p><pre data-testid="fragment-document" aria-describedby={NOTICE_ID}>{f.document}</pre></>}
+      <h4>{f === undefined ? <Id id={id} text={revisionWords(undefined)} /> : `${f.name} (${f.layer})`}</h4>
+      {f === undefined ? pending : <><p><Id id={id} text={cap(revisionWords(f.number))} /></p><pre data-testid="fragment-document" aria-describedby={NOTICE_ID}>{f.document}</pre></>}
     </div>
   );
 }
@@ -338,13 +338,13 @@ const REFERENCES: readonly Col<[string, S["Reference"]]>[] = [
   ["Reference", ([name]) => name], ["Kind", ([, r]) => r.kind], ["Version", ([, r]) => r.version], ["Encoding", ([, r]) => r.encoding ?? "none"],
 ];
 
-// A revision has no number a person could read: "Fragment network-base, saved 21 Nov 2026, 14:02", and for an
-// assignment, which has no name, "Assignment of cp1, saved ...". The shortened identifier stands in until it is read.
+// A revision is named by its number: "Fragment network-base revision 3, saved 21 Nov 2026, 14:02", and for an
+// assignment, which has no name, "Assignment of cp1 revision 2, saved ...". The kind alone stands in until it is read.
 function RevisionHeading({ kind, id, r }: { kind: Kind; id: string; r: AnyRevision | undefined }) {
   const machine = useMachineText(r !== undefined && "machine" in r ? r.machine : undefined);
   const name = r !== undefined && "name" in r ? safeText(r.name) : undefined;
   const what = r === undefined ? undefined : "name" in r ? name === undefined ? undefined : `${cap(kind)} ${name}` : machine === undefined ? undefined : assignmentName(machine);
-  return <>{r === undefined || what === undefined ? `${cap(kind)} revision ${short(id)}` : savedTitle(what, r.createdAt)}</>;
+  return <>{r === undefined || what === undefined ? `${cap(kind)} revision` : savedTitle(`${what} ${revisionWords(r.number)}`, r.createdAt)}</>;
 }
 
 export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
@@ -471,14 +471,11 @@ function SourceName({ kind, head }: { kind: string; head: string }) {
   const text = kind === "assignment" ? (machine === undefined ? undefined : assignmentName(machine)) : body?.name === undefined ? undefined : safeText(body.name);
   return <Id id={head} text={text} />;
 }
-// The revision a release was built from, by when it was saved; its identifier is the title. "removed" and a revision not read
-// yet or not readable keep the shortened identifier.
+// The revision a release was built from, by its number, which the source carries; its identifier is the title.
 // A shared source with no revision is the cluster's adoption removed: the shared name may well remain.
 export const NO_LONGER_FOLLOWED = "no longer followed by this cluster (shared library)";
-function SourceRevision({ kind, revision, shared }: { kind: string; revision: string | null; shared: boolean }) {
-  const known = kind === "assignment" || kind === "fragment" || kind === "profile";
-  const body = useBody<{ createdAt?: string }>(known && revision !== null ? `/${kind}-revisions/${encodeURIComponent(revision)}` : undefined);
-  return <Id id={revision} none={shared ? NO_LONGER_FOLLOWED : "removed"} text={body?.createdAt === undefined ? undefined : `Saved ${when(body.createdAt)}`} />;
+function SourceRevision({ revision, number, shared }: { revision: string | null; number: number | null; shared: boolean }) {
+  return <Id id={revision} none={shared ? NO_LONGER_FOLLOWED : "removed"} text={revisionWords(number)} />;
 }
 // The observation a release was published with, by when it was read and why; its identifier is the title. The machine's list is
 // read once (its first page) for each covered machine, and an observation it does not hold keeps the shortened identifier.
@@ -489,7 +486,7 @@ function PublicationObservation({ machine, id }: { machine: string; id: string }
   return o === undefined || purpose === undefined ? <Id id={id} /> : <span title={id}>Read {when(o.at)} ({purpose})</span>;
 }
 const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
-  ["Kind", (s) => safeWord(s.kind)], ["Source", (s) => <SourceName kind={s.kind} head={s.head} />], ["Revision", (s) => <SourceRevision kind={s.kind} revision={s.revision} shared={s.headRevision === null} />],
+  ["Kind", (s) => safeWord(s.kind)], ["Source", (s) => <SourceName kind={s.kind} head={s.head} />], ["Revision", (s) => <SourceRevision revision={s.revision} number={s.number} shared={s.headRevision === null} />],
 ];
 const RenderedLink = ({ to, machine }: { to: string; machine: string }) => (
   <Ref to={to} id={machine}>Rendered configuration of {useMachineText(machine) ?? short(machine)}</Ref>
@@ -599,6 +596,7 @@ export function PlanItem({ id }: { id: string }) {
                 ["Expires", when(p.expiresAt)],
                 ["Target", <>machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} />, cluster <ClusterLink id={p.cluster} />, route {safeWord(p.route)}</>],
                 ["Operation", p.mode === null ? safeWord(p.operation) : `${safeWord(p.operation)}, mode ${safeWord(p.mode)}`],
+                ...(typeof p.assignmentRevision === "string" ? [["Assignment", <><RevisionNumber id={p.assignmentRevision} /> of the assignment of machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} /></>] as const] : []),
                 ["Release", <><Named id={p.release} /> (the machine's Desired when planned: <Named id={p.desiredRelease} />)</>],
                 ["Limits", `transport ${seconds(p.transportDeadlineSeconds)}, verification ${seconds(p.verificationDeadlineSeconds)}, observation age ${seconds(p.maxObservationAgeSeconds)}, check validity ${seconds(p.checkValiditySeconds)}, attempts ${p.maxAttempts ?? "none"}, rollout limit ${p.rolloutLimit}`],
                 ["Approval", <>policy {p.approvalPolicy}; <ApprovedBy p={p} /></>],

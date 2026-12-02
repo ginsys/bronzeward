@@ -37,8 +37,8 @@ describe("the approval's prediction (ginsys/bronzeward#358, B21, W7)", () => {
 
   test("an authored revision is named by what it is and when it was saved, never by its identifier", () => {
     const rev = `frg_${"a".repeat(26)}`;
-    const out = text(predict(plan(), me("prn_me"), release("prn_pub"), draft(rev), [source(rev, ok({ author: "prn_me", name: "network-base", createdAt: "2026-11-21T14:02:00Z" }))]));
-    expect(out).toMatch(/you authored fragment network-base, saved .*2026.*, which this release's draft introduced/);
+    const out = text(predict(plan(), me("prn_me"), release("prn_pub"), draft(rev), [source(rev, ok({ author: "prn_me", name: "network-base", number: 4, createdAt: "2026-11-21T14:02:00Z" }))]));
+    expect(out).toMatch(/you authored fragment network-base revision 4, saved .*2026.*, which this release's draft introduced/);
     expect(out).not.toContain(rev);
     expect(out).not.toContain("frg_aaaa");
   });

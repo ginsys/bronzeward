@@ -233,13 +233,13 @@ describe("every read the page adds, failing in turn", () => {
     fails = (p) => p.startsWith("/fragment-revisions/");
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "cluster" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(box.textContent).toBe(" Profile edge pins another revision of a fragment whose name could not be read than the draft leaves.");
+    expect(box.textContent).toBe(" Profile edge pins a revision of a fragment whose name could not be read, not the revision the draft leaves.");
     fails = () => false;
-    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
+    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", number: 3, layer: "role" };
     regainedN = 1;
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "cluster" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(box.textContent).toBe(" Profile edge pins another revision of the fragment ntp than the draft leaves.");
+    expect(box.textContent).toBe(" Profile edge pins revision 3 of the fragment ntp, not the revision the draft leaves.");
   });
 });
 
@@ -283,26 +283,27 @@ describe("a publication refused for a profile's pin", () => {
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
     return box.textContent;
   };
-  test("names the profile and the fragment by name, says another revision, and shows no revision", async () => {
-    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
-    expect(await mountPin()).toBe(" Profile edge pins another revision of the fragment ntp than the draft leaves.");
+  test("names the profile, the fragment by name and the pinned revision by its number", async () => {
+    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", number: 3, layer: "role" };
+    expect(await mountPin()).toBe(" Profile edge pins revision 3 of the fragment ntp, not the revision the draft leaves.");
   });
   test("a detached profile's refusal names its fragment itself, and a shared profile's says only its own rule", async () => {
+    // The refusal carries the fragment's name, so the revision is read only for its number.
+    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", number: 3, layer: "role" };
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "detached", fragment: "ntp" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(box.textContent).toBe(" Profile edge, which this cluster stopped following, pins a revision of the fragment ntp that the cluster's view does not hold.");
-    expect(readPaths.some((p) => p.startsWith("/fragment-revisions/"))).toBe(false);
-    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
+    expect(box.textContent).toBe(" Profile edge, which this cluster stopped following, pins revision 3 of the fragment ntp that the cluster's view does not hold.");
+    expect(readPaths.some((p) => p.startsWith("/fragment-revisions/"))).toBe(true);
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "shared" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(box.textContent).toBe(" The shared profile edge pins a revision of the fragment ntp that is neither its shared head nor proposed by this draft.");
+    expect(box.textContent).toBe(" The shared profile edge pins revision 3 of the fragment ntp that is neither its shared head nor proposed by this draft.");
   });
   test("a fragment whose name cannot be read or is not safe text is not named", async () => {
-    expect(await mountPin()).toBe(" Profile edge pins another revision of a fragment whose name could not be read than the draft leaves.");
+    expect(await mountPin()).toBe(" Profile edge pins a revision of a fragment whose name could not be read, not the revision the draft leaves.");
     served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "a‮b" };
     await act(async () => root.unmount());
     root = createRoot(box);
-    expect(await mountPin()).toBe(" Profile edge pins another revision of a fragment whose name could not be read than the draft leaves.");
+    expect(await mountPin()).toBe(" Profile edge pins a revision of a fragment whose name could not be read, not the revision the draft leaves.");
   });
 });
 

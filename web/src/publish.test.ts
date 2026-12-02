@@ -119,11 +119,11 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     expect(pinOf({ ...base, rule: "detach-pin-not-in-view", fragment: "ntp" })).toEqual({ profile: "edge", revision: "frv_old", kind: "detached", fragment: "ntp" });
     expect(pinOf({ ...base, rule: "detach-pin-not-in-view" })).toEqual({ profile: "edge", revision: "frv_old", kind: "detached" });
     const f = "the fragment ntp";
-    expect(pinSentence({ kind: "cluster" }, "edge", f)).toBe("Profile edge pins another revision of the fragment ntp than the draft leaves.");
-    expect(pinSentence({ kind: "shared" }, "edge", f)).toBe("The shared profile edge pins a revision of the fragment ntp that is neither its shared head nor proposed by this draft.");
-    expect(pinSentence({ kind: "detached" }, "edge", f)).toBe("Profile edge, which this cluster stopped following, pins a revision of the fragment ntp that the cluster's view does not hold.");
-    // The shared rule never claims "another revision than the draft leaves": a cluster may hold the pinned revision.
-    expect(pinSentence({ kind: "shared" }, "edge", f)).not.toContain("than the draft leaves");
+    expect(pinSentence({ kind: "cluster" }, "edge", f, "revision 2")).toBe("Profile edge pins revision 2 of the fragment ntp, not the revision the draft leaves.");
+    expect(pinSentence({ kind: "shared" }, "edge", f, "revision 2")).toBe("The shared profile edge pins revision 2 of the fragment ntp that is neither its shared head nor proposed by this draft.");
+    expect(pinSentence({ kind: "detached" }, "edge", f, "a revision")).toBe("Profile edge, which this cluster stopped following, pins a revision of the fragment ntp that the cluster's view does not hold.");
+    // The shared rule never claims "not the revision the draft leaves": a cluster may hold the pinned revision.
+    expect(pinSentence({ kind: "shared" }, "edge", f, "revision 2")).not.toContain("the draft leaves");
   });
 
   test("an operation read under another epoch is not an outcome", () => {

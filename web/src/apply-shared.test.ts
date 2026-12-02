@@ -69,6 +69,7 @@ const served = (over: Record<string, unknown> = {}): Record<string, unknown> => 
   "/fragments/frg_1": { id: "frg_1", cluster: null, scope: "library", name: "ntp", layer: "global", revision: "frv_new", headRevision: 4, createdAt: T0 },
   "/fragments/frg_1/adoptions?behind=true": { items: [row("cl_here"), row("cl_other")] },
   "/clusters/cl_other": { id: "cl_other", name: "lab-b" },
+  "/fragment-revisions/frv_old": { id: "frv_old", name: "ntp", number: 1 },
   ...over,
 });
 
@@ -112,7 +113,7 @@ describe("the apply page's shared block, mounted", () => {
     // The release's own cluster is not "another cluster"; the other one is named (by its name once read), never as "This cluster".
     const others = block()!.querySelectorAll('[data-testid="apply-shared-other"]');
     expect(others).toHaveLength(1);
-    expect(others[0]!.textContent).toContain("lab-b on frv_old, behind the shared head");
+    expect(others[0]!.textContent).toContain("lab-b on revision 1, behind the shared head");
     expect(text).not.toContain("This cluster");
     // One apply is one cluster: the block offers nothing to press or choose, and pressing nothing sent nothing.
     expect(block()!.querySelector("input, button, select")).toBeNull();

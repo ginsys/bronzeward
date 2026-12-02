@@ -115,8 +115,8 @@ beforeEach(() => {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a", endpoint: "https://lab-a.example.test:6443", contract: "v1.14", talosClusterId: "x" },
     [`/machines/${M1}`]: { id: M1, cluster: CL, name: "worker-1", talosEndpoint: "192.0.2.11:50000",hardware: { talosNodeId: "n1", smbiosUuid: null } },
     [`/machines/${M2}`]: { id: M2, cluster: CL, name: null, talosEndpoint: "192.0.2.12:50000",hardware: { talosNodeId: "n2", smbiosUuid: null } },
-    [`/profile-revisions/${PRF}`]: { id: PRF, cluster: null, name: "worker-base", fragments: [FRG], author: ANNA, createdAt: "2026-11-20T09:12:00Z" },
-    [`/fragment-revisions/${FRG}`]: { id: FRG, cluster: CL, name: "ntp", layer: "role", document: "synthetic: true", declarations: {}, author: BEN, createdAt: "2026-11-29T13:50:00Z" },
+    [`/profile-revisions/${PRF}`]: { id: PRF, cluster: null, name: "worker-base", number: 3, fragments: [FRG], author: ANNA, createdAt: "2026-11-20T09:12:00Z" },
+    [`/fragment-revisions/${FRG}`]: { id: FRG, cluster: CL, name: "ntp", number: 2, layer: "role", document: "synthetic: true", declarations: {}, author: BEN, createdAt: "2026-11-29T13:50:00Z" },
     [LIST]: { items: [rule()] },
     [`/approval-rules/${RUL}`]: rule(),
   };
@@ -171,7 +171,7 @@ describe("a cluster's rule list", () => {
     expect(row![0]).toBe("Active");
     expect(row![1]).toBe("Apply without a reboot");
     expect(row![2]).toBe("worker-1, 192.0.2.12");
-    expect(row![3]).toMatch(/profile worker-base, saved .*20 Nov.*fragment ntp, saved .*29 Nov/);
+    expect(row![3]).toMatch(/profile worker-base revision 3, saved .*20 Nov.*fragment ntp revision 2, saved .*29 Nov/);
     expect(row![4]).toBe("Ben Okafor");
     expect(row![5]).toMatch(/7 Dec 2026/);
     expect(row![6]).toBe("none");
@@ -252,7 +252,7 @@ describe("a cluster's rule list", () => {
     await list();
     expect(box.querySelector("h2")!.textContent).toContain("cl_cccc…ccca (name not read)");
     expect(rows()[0]![2]).toContain("mch_mmmm…mmma (name not read)");
-    expect(rows()[0]![3]).toContain("frv_ffff…fffa (name not read)");
+    expect(rows()[0]![3]).toContain("a revision (name not read)");
     expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not read)");
   });
 
@@ -344,9 +344,9 @@ describe("one rule's page", () => {
     expect(field("Epoch")).toBe("ep_synthetic");
     expect(field("End")).toBe("none");
     expect(heads()).toEqual(["Kind", "Name", "Scope", "Saved"]);
-    expect(rows()[0]!.slice(0, 3)).toEqual(["profile", "worker-base", "shared"]);
+    expect(rows()[0]!.slice(0, 3)).toEqual(["profile", "worker-base revision 3", "shared"]);
     expect(rows()[0]![3]).toMatch(/20 Nov 2026.* by Anna Example/);
-    expect(rows()[1]!.slice(0, 3)).toEqual(["fragment", "ntp", "cluster's own"]);
+    expect(rows()[1]!.slice(0, 3)).toEqual(["fragment", "ntp revision 2", "cluster's own"]);
     const more = box.querySelector("details.identifiers")!;
     expect(more.querySelector("summary")!.textContent).toBe("Identifiers");
     for (const i of [RUL, CL, M1, M2, PRF, FRG, id("act", "t")]) expect(more.textContent, i).toContain(i);
@@ -362,7 +362,7 @@ describe("one rule's page", () => {
     link.focus();
     await release(`/profile-revisions/${PRF}`);
     expect(document.activeElement).toBe(link);
-    expect(rows()[0]![1]).toBe("prv_pppp…pppa (name not read)");
+    expect(rows()[0]![1]).toBe("a revision (name not read)");
   });
 
   test("a recorded revocation's identifiers are with the other identifiers", async () => {
@@ -379,7 +379,7 @@ describe("one rule's page", () => {
   test("a content revision that was not read says so in its row", async () => {
     delete served[`/profile-revisions/${PRF}`];
     await item();
-    expect(rows()[0]).toEqual(["profile", "prv_pppp…pppa (name not read)", "not read", "not read"]);
+    expect(rows()[0]).toEqual(["profile", "a revision (name not read)", "not read", "not read"]);
   });
 
   test("Revoke rule is offered while no end is recorded, whatever the state, under the sentence it records", async () => {
