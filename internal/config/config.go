@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -158,8 +159,11 @@ type Database struct {
 // Auth is persistence-api.md §10.1's block: the OIDC issuer humans' tokens come from, the
 // groups that grant each role, and the subjects refused whatever the database says (§10.4).
 type Auth struct {
-	OIDC           OIDC            `yaml:"oidc"`
-	Roles          Roles           `yaml:"roles"`
+	OIDC OIDC `yaml:"oidc"`
+	// RolesNode is the raw auth.roles node and Roles what parseRoles builds from it, the one path that
+	// reads it: struct decoding is skipped, so no decoder dispatch can bypass the checks.
+	RolesNode      yaml.Node       `yaml:"roles"`
+	Roles          Roles           `yaml:"-"`
 	DeniedSubjects []DeniedSubject `yaml:"deniedSubjects"`
 }
 
@@ -267,7 +271,11 @@ type DeniedSubject struct {
 
 // Load parses exactly one YAML document, refusing unknown fields and missing required ones.
 func Load(r io.Reader) (Config, error) {
-	dec := yaml.NewDecoder(r)
+	src, err := io.ReadAll(r)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(src))
 	dec.KnownFields(true)
 	var c Config
 	if err := dec.Decode(&c); err != nil {
@@ -276,6 +284,9 @@ func Load(r io.Reader) (Config, error) {
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return Config{}, errors.New("config: more than one YAML document")
+	}
+	if c.Auth.Roles, err = parseRoles(src, &c.Auth.RolesNode); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	if c.Listen == "" {
 		return Config{}, errors.New("config: listen is required")
@@ -381,16 +392,9 @@ func (p *Provider) validate() error {
 }
 
 func (a *Auth) validate() error {
-	// The entries were checked as they were decoded; a decode path that skipped that (a tagged roles
-	// block, a hand-built value) is judged here, on the value.
+	// The entries were checked as they were read; a hand-built value is judged here, on the value.
 	if err := a.Roles.check(); err != nil {
 		return err
-	}
-	if a.Roles.Approver.Kind != 0 {
-		return errors.New("config: auth.roles.approver is no longer a role: use auth.roles.warden")
-	}
-	if a.Roles.RecoveryAdmin.Kind != 0 {
-		return errors.New("config: auth.roles.recovery-admin is no longer a role: use auth.roles.admin, which also approves")
 	}
 	o := &a.OIDC
 	if o.Issuer == "" {

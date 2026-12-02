@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -10,126 +11,125 @@ import (
 )
 
 // Roles lists, per role, the groups that grant it, each with the scope it grants the role on
-// (design §13.7 item 2, persistence-api.md §10.6 "The mapping").
-type Roles struct {
-	Viewer    []RoleEntry `yaml:"viewer"`
-	Author    []RoleEntry `yaml:"author"`
-	Publisher []RoleEntry `yaml:"publisher"`
-	Warden    []RoleEntry `yaml:"warden"`
-	Admin     []RoleEntry `yaml:"admin"`
-	// The names the ladder replaced (persistence-api.md §10.3.4, choice §17.62), held only so
-	// that validate refuses them by naming the replacement: nothing reads them as a role.
-	Approver      yaml.Node `yaml:"approver"`
-	RecoveryAdmin yaml.Node `yaml:"recovery-admin"`
-}
+// (design §13.7 item 2, persistence-api.md §10.6 "The mapping"). Only parseRoles builds one from a
+// file.
+type Roles struct{ Viewer, Author, Publisher, Warden, Admin []RoleEntry }
 
 // RoleEntry maps one identity-provider group to a role on a scope: the whole installation, or the
 // named clusters. Exactly one of Installation and Clusters is set; admin takes Installation only.
-//
-// No field is read by name: every decode path of an entry runs UnmarshalYAML, and a path that
-// would skip it (yaml.v3 skips an unmarshaler for a node tagged !!null, then decodes the mapping
-// into the fields) finds no field to fill, so the decoder's known-fields check refuses it.
 type RoleEntry struct {
-	Group        string   `yaml:"-"`
-	Installation bool     `yaml:"-"`
-	Clusters     []string `yaml:"-"`
+	Group        string
+	Installation bool
+	Clusters     []string
 }
 
-// maxScopeClusters is the most clusters one entry or one stored grant names (persistence-api.md
-// §10.6 "Records").
+// maxScopeClusters is the most clusters one entry or one stored grant names (§10.6 "Records").
 const maxScopeClusters = 256
 
-// UnmarshalYAML reads the five role lists and refuses every shape that is not an entry of §10.6's
-// mapping: a group name alone, as every configuration before the scope wrote it, included. Such an
-// entry is never read as installation-wide, since that would keep a role the operator never
-// scoped. A Node decode does not carry the decoder's known-fields check, so the keys are checked
-// here, and so is every node under auth.roles (plainNode).
-func (r *Roles) UnmarshalYAML(n *yaml.Node) error {
-	if err := plainNode("auth.roles", n); err != nil {
-		return err
+// rolesReader reads auth.roles from the yaml Node tree and the source text, never by struct
+// decoding, whose dispatch skips an unmarshaler for a node tagged !!null and hides a bare ! tag.
+// Every node under auth.roles must be written plain and begin where its value begins, so an alias,
+// an anchor, an explicit tag or a merge key, whatever the Node keeps of it, is refused.
+type rolesReader struct{ lines [][]rune }
+
+func parseRoles(src []byte, n *yaml.Node) (Roles, error) {
+	var r Roles
+	if n.Kind == 0 || n.Kind == yaml.ScalarNode && n.Tag == "!!null" { // no auth.roles, or an empty one
+		return r, nil
+	}
+	var lines [][]rune
+	for _, l := range strings.Split(string(src), "\n") {
+		lines = append(lines, []rune(l))
+	}
+	p := rolesReader{lines}
+	if err := p.plain("auth.roles", n); err != nil {
+		return r, err
 	}
 	if n.Kind != yaml.MappingNode {
-		return fmt.Errorf("auth.roles must be a mapping of a role to a list of entries (line %d)", n.Line)
+		return r, fmt.Errorf("auth.roles must be a mapping of a role to a list of entries (line %d)", n.Line)
 	}
 	lists := map[string]*[]RoleEntry{"viewer": &r.Viewer, "author": &r.Author, "publisher": &r.Publisher, "warden": &r.Warden, "admin": &r.Admin}
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key, val := n.Content[i], n.Content[i+1]
-		if err := plainKey("auth.roles", key); err != nil {
-			return err
+		if err := p.key("auth.roles", key); err != nil {
+			return r, err
 		}
-		switch key.Value {
-		case "approver":
-			r.Approver = *val
-			continue
-		case "recovery-admin":
-			r.RecoveryAdmin = *val
-			continue
+		role := key.Value
+		switch dst := lists[role]; {
+		case role == "approver" || role == "recovery-admin":
+			return r, fmt.Errorf("auth.roles.%s is no longer a role: use auth.roles.%s", role, map[string]string{"approver": "warden", "recovery-admin": "admin, which also approves"}[role])
+		case dst == nil:
+			return r, fmt.Errorf("line %d: field %s not found in type config.Roles", key.Line, role)
+		case seen[role]:
+			return r, fmt.Errorf("auth.roles.%s is given twice (line %d)", role, key.Line)
+		default:
+			seen[role] = true
+			var err error
+			if *dst, err = p.entries(role, val); err != nil {
+				return r, err
+			}
 		}
-		dst, ok := lists[key.Value]
-		if !ok {
-			return fmt.Errorf("line %d: field %s not found in type config.Roles", key.Line, key.Value)
-		}
-		if seen[key.Value] {
-			return fmt.Errorf("auth.roles.%s is given twice (line %d)", key.Value, key.Line)
-		}
-		seen[key.Value] = true
-		entries, err := roleEntries(key.Value, val)
-		if err != nil {
-			return err
-		}
-		*dst = entries
 	}
-	return nil
+	return r, nil
 }
 
-// UnmarshalYAML reads one entry, whichever path decodes it: the checks of Roles.UnmarshalYAML and
-// of a roles block that skipped it are the same (parseEntry). The role is not known here, so
-// Auth.validate adds the one rule that needs it.
-func (e *RoleEntry) UnmarshalYAML(n *yaml.Node) error {
-	got, err := parseEntry("", "auth.roles entry", n)
-	if err != nil {
-		return err
-	}
-	*e = got
-	return nil
-}
-
-// plainNode refuses a node that stands for something other than what it is written as: an alias
-// (it carries its anchor's name, not the name it stands for), an anchor (a later alias would read
-// it), a merge key and an explicit tag (a tag changes how a node is read, and yaml.v3 skips an
-// unmarshaler for one tagged !!null). Everything under auth.roles is read by what it is written as.
-func plainNode(path string, n *yaml.Node) error {
+// plain refuses a node that stands for something other than what it is written as.
+func (p rolesReader) plain(path string, n *yaml.Node) error {
 	switch {
-	case n.Kind == yaml.AliasNode:
-		return fmt.Errorf("%s: line %d: an alias is not read here; write the value out", path, n.Line)
-	case n.Anchor != "":
-		return fmt.Errorf("%s: line %d: an anchor is not read here; write the value out", path, n.Line)
-	case n.Style&yaml.TaggedStyle != 0:
-		return fmt.Errorf("%s: line %d: an explicit tag is not read here; write the value plain", path, n.Line)
+	case n.Kind == yaml.AliasNode || n.Anchor != "" || n.Style&yaml.TaggedStyle != 0:
+		return fmt.Errorf("%s: line %d: an alias, an anchor or an explicit tag is not read here; write the value plain", path, n.Line)
+	case !p.begins(n):
+		return fmt.Errorf("%s: line %d: a tag, an anchor or an alias in front of the value is not read here; write it plain", path, n.Line)
 	}
 	return nil
 }
 
-// plainKey refuses a mapping key that is not a plain string. The key of an alias carries its
-// anchor's name, not the name it stands for, so reading it would read another key than the one the
-// YAML says: an anchor named installation on the group's own name would grant that group the whole
-// installation. A merge key and a non-string key are refused with it, since this file reads each
-// key by the text it is written as.
-func plainKey(path string, key *yaml.Node) error {
-	if err := plainNode(path, key); err != nil {
+// begins reports whether the source text at the node's position starts with the node's own written
+// form: its quote, bracket or dash, or the first character of its value. A property written before
+// the node (a tag the Node does not keep, an anchor, an alias) moves the position to itself.
+func (p rolesReader) begins(n *yaml.Node) bool {
+	var want rune
+	switch {
+	case n.Kind == yaml.ScalarNode && n.Value == "":
+		return true // an empty value has no text to confirm
+	case n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0:
+		want = '"'
+	case n.Kind == yaml.ScalarNode && n.Style&yaml.SingleQuotedStyle != 0:
+		want = '\''
+	case n.Kind == yaml.ScalarNode && n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0:
+		return false
+	case n.Kind == yaml.ScalarNode:
+		want = []rune(n.Value)[0]
+	case n.Kind == yaml.MappingNode && n.Style&yaml.FlowStyle != 0:
+		want = '{'
+	case n.Kind == yaml.SequenceNode && n.Style&yaml.FlowStyle != 0:
+		want = '['
+	case n.Kind == yaml.SequenceNode:
+		want = '-'
+	case n.Kind == yaml.MappingNode && len(n.Content) > 0:
+		return p.begins(n.Content[0]) && n.Content[0].Line == n.Line && n.Content[0].Column == n.Column
+	default:
+		return false
+	}
+	return n.Line >= 1 && n.Line <= len(p.lines) && n.Column >= 1 && n.Column <= len(p.lines[n.Line-1]) && p.lines[n.Line-1][n.Column-1] == want
+}
+
+// key reads a mapping key: a plain string, so a merge key or a non-string key is refused.
+func (p rolesReader) key(path string, k *yaml.Node) error {
+	if err := p.plain(path, k); err != nil {
 		return err
 	}
-	if key.Kind != yaml.ScalarNode || key.Tag != "!!str" {
-		return fmt.Errorf("%s: the key at line %d must be a plain name, not an alias, a merge key or a non-string value", path, key.Line)
+	if k.Kind != yaml.ScalarNode || k.Tag != "!!str" {
+		return fmt.Errorf("%s: the key at line %d must be a plain name, not an alias, a merge key or a non-string value", path, k.Line)
 	}
 	return nil
 }
 
-// roleEntries reads the list of one role.
-func roleEntries(role string, list *yaml.Node) ([]RoleEntry, error) {
+// entries reads the list of one role.
+func (p rolesReader) entries(role string, list *yaml.Node) ([]RoleEntry, error) {
 	path := "auth.roles." + role
-	if err := plainNode(path, list); err != nil {
+	if err := p.plain(path, list); err != nil {
 		return nil, err
 	}
 	if list.Kind == yaml.ScalarNode && list.Tag == "!!null" {
@@ -140,7 +140,7 @@ func roleEntries(role string, list *yaml.Node) ([]RoleEntry, error) {
 	}
 	var out []RoleEntry
 	for i, el := range list.Content {
-		e, err := parseEntry(role, fmt.Sprintf("%s[%d]", path, i), el)
+		e, err := p.entry(role, fmt.Sprintf("%s[%d]", path, i), el)
 		if err != nil {
 			return nil, err
 		}
@@ -149,10 +149,9 @@ func roleEntries(role string, list *yaml.Node) ([]RoleEntry, error) {
 	return out, nil
 }
 
-// parseEntry reads one entry and checks it; path names it in every refusal, and role, where known,
-// adds the rule that admin takes the installation only.
-func parseEntry(role, path string, el *yaml.Node) (RoleEntry, error) {
-	if err := plainNode(path, el); err != nil {
+// entry reads one entry and checks it; path names it in every refusal.
+func (p rolesReader) entry(role, path string, el *yaml.Node) (RoleEntry, error) {
+	if err := p.plain(path, el); err != nil {
 		return RoleEntry{}, err
 	}
 	switch {
@@ -163,15 +162,14 @@ func parseEntry(role, path string, el *yaml.Node) (RoleEntry, error) {
 		return RoleEntry{}, fmt.Errorf("%s must be {group: <name>, installation: true} or {group: <name>, clusters: [cl_...]} (line %d)", path, el.Line)
 	}
 	var e RoleEntry
-	var installation *bool
-	var clusters *yaml.Node
+	var installation, clusters bool
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(el.Content); i += 2 {
 		key, val := el.Content[i], el.Content[i+1]
-		if err := plainKey(path, key); err != nil {
+		if err := p.key(path, key); err != nil {
 			return RoleEntry{}, err
 		}
-		if err := plainNode(path, val); err != nil {
+		if err := p.plain(path, val); err != nil {
 			return RoleEntry{}, err
 		}
 		if seen[key.Value] {
@@ -184,29 +182,34 @@ func parseEntry(role, path string, el *yaml.Node) (RoleEntry, error) {
 				return RoleEntry{}, fmt.Errorf("%s: group must be a string (line %d)", path, val.Line)
 			}
 			e.Group = val.Value
-		case "installation":
-			// Only a YAML boolean: a decode into a bool alone also takes the words yes, y and on.
+		case "installation": // only the YAML boolean: a bool decode alone also takes yes, y and on
 			var b bool
 			if val.Kind != yaml.ScalarNode || val.Tag != "!!bool" || val.Decode(&b) != nil {
 				return RoleEntry{}, fmt.Errorf("%s: installation must be true (line %d)", path, val.Line)
+			} else if !b {
+				return RoleEntry{}, fmt.Errorf("%s: installation, when given, must be true (line %d)", path, val.Line)
 			}
-			installation = &b
+			e.Installation, installation = true, true
 		case "clusters":
-			clusters = val
+			clusters = true
+			if val.Kind != yaml.SequenceNode {
+				return RoleEntry{}, fmt.Errorf("%s: clusters must be a list of cluster identifiers (line %d)", path, val.Line)
+			}
+			e.Clusters = []string{}
+			for _, c := range val.Content {
+				if err := p.plain(path, c); err != nil {
+					return RoleEntry{}, err
+				} else if c.Kind != yaml.ScalarNode {
+					return RoleEntry{}, fmt.Errorf("%s: a cluster must be a cluster identifier, not a list or a mapping (line %d)", path, c.Line)
+				}
+				e.Clusters = append(e.Clusters, c.Value)
+			}
 		default:
 			return RoleEntry{}, fmt.Errorf("%s: unknown field %q (an entry takes group, installation and clusters; line %d)", path, key.Value, key.Line)
 		}
 	}
-	if installation != nil && !*installation {
-		return RoleEntry{}, fmt.Errorf("%s: installation, when given, must be true (line %d)", path, el.Line)
-	}
-	e.Installation = installation != nil
-	if clusters != nil {
-		list, err := clusterNodes(path, clusters)
-		if err != nil {
-			return RoleEntry{}, err
-		}
-		e.Clusters = list
+	if installation == clusters && e.Group != "" {
+		return RoleEntry{}, fmt.Errorf("%s: exactly one of installation and clusters is required (line %d)", path, el.Line)
 	}
 	if err := e.check(role, path); err != nil {
 		return RoleEntry{}, fmt.Errorf("%w (line %d)", err, el.Line)
@@ -214,29 +217,8 @@ func parseEntry(role, path string, el *yaml.Node) (RoleEntry, error) {
 	return e, nil
 }
 
-// clusterNodes reads the strings of an entry's clusters list; check judges them.
-func clusterNodes(path string, n *yaml.Node) ([]string, error) {
-	if n.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("%s: clusters must be a list of cluster identifiers (line %d)", path, n.Line)
-	}
-	out := make([]string, 0, len(n.Content))
-	for _, c := range n.Content {
-		if err := plainNode(path, c); err != nil {
-			return nil, err
-		}
-		if c.Kind != yaml.ScalarNode {
-			return nil, fmt.Errorf("%s: a cluster must be a cluster identifier, not a list or a mapping (line %d)", path, c.Line)
-		}
-		out = append(out, c.Value)
-	}
-	if len(out) == 0 {
-		return []string{}, nil // an empty list is not an absent one: check refuses it by its count
-	}
-	return out, nil
-}
-
-// check is every invariant of an entry, on the decoded value, so that one that reached the struct by
-// any path is judged as one that was parsed. role is empty where the entry's role is not known.
+// check is every invariant of an entry, on the value, so a hand-built one is judged as one that
+// was read. role is empty where it is not known.
 func (e RoleEntry) check(role, path string) error {
 	if e.Group == "" {
 		return fmt.Errorf("%s: group is required", path)
@@ -257,16 +239,14 @@ func (e RoleEntry) check(role, path string) error {
 	for i, c := range e.Clusters {
 		if id.MustHave(c, id.Cluster) != nil {
 			return fmt.Errorf("%s: %q is not a cluster identifier", path, c)
-		}
-		if slices.Contains(e.Clusters[:i], c) {
+		} else if slices.Contains(e.Clusters[:i], c) {
 			return fmt.Errorf("%s: cluster %s is named more than once", path, c)
 		}
 	}
 	return nil
 }
 
-// check re-checks every entry of every role after decoding, whichever path decoded it
-// (Auth.validate), with the role each list belongs to.
+// check judges every entry of every role (Auth.validate), with the role each list belongs to.
 func (r Roles) check() error {
 	for _, l := range []struct {
 		role    string
