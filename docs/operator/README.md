@@ -177,7 +177,7 @@ approves, writes standing approval rules, cancels any plan and unfreezes. `admin
 recovery acts and revokes identities, and everything a `warden` does
 ([persistence and API §10.3.4](../spec/persistence-api.md#1034-the-role-ladder)).
 
-**From a configuration that lists group names alone.** Before API revision 30, `auth.roles` took
+**From a configuration that lists group names alone.** Before API revision 31, `auth.roles` took
 `viewer: [bw-viewers]`. The server now refuses that file at start and names the entry
 (`auth.roles.viewer[0]`) and the two shapes that replace it. Rewrite every group as
 `{group: bw-viewers, installation: true}` to keep exactly the role it had. Nothing is read as

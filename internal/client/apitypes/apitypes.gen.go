@@ -2342,7 +2342,7 @@ type GrantEnd struct {
 
 // GrantInput Exactly one of installation, which must be true, and clusters. admin takes installation only.
 type GrantInput struct {
-	// Clusters 1 to 256 distinct clusters, each existing (API revision 30); the role is held on these clusters only.
+	// Clusters 1 to 256 distinct clusters, each existing (API revision 31); the role is held on these clusters only.
 	Clusters     *[]string `json:"clusters,omitempty"`
 	Installation *bool     `json:"installation,omitempty"`
 
@@ -2403,7 +2403,7 @@ type HostnameBodySource string
 
 // IdentityBody A member that does not apply to the caller's kind is null. Nothing else of the credential is served.
 type IdentityBody struct {
-	// ClusterRoles Each cluster, in identifier order, on which the credential holds a role that roles lacks, with the effective roles there (persistence and API §10.6, API revision 30); empty for none and for a service. A cluster whose roles add nothing to roles is not listed.
+	// ClusterRoles Each cluster, in identifier order, on which the credential holds a role that roles lacks, with the effective roles there (persistence and API §10.6, API revision 31); empty for none and for a service. A cluster whose roles add nothing to roles is not listed.
 	ClusterRoles []IdentityClusterRoles `json:"clusterRoles"`
 
 	// Epoch The epoch the read held, as its Bronzeward-Epoch.
