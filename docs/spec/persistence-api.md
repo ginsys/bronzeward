@@ -1267,7 +1267,10 @@ a guess. In one transaction it:
 
 A name that is not valid for a fragment or two equal names are `422
 validation-failed` with `rule: name`. The answer is `200` with `draft` and
-`entries` as `GET /drafts/{id}` shows them. The act (§10.5) records the
+`entries` as `GET /drafts/{id}` shows them, **each fragment entry with its
+`document` left out**: the idempotency record keeps the response body (§7.1),
+and the proposal's text must not be stored a second time. A person reads a
+fragment's text from its revision, as for any fragment. The act (§10.5) records the
 accepted fragment names and the machines and holds no path and no text. A draft
 that is not open, a stale `If-Match` and a cluster other than the draft's are
 refused as for the draft's other entry routes. Nothing is stored beyond those
@@ -7169,8 +7172,11 @@ built:
 - **What never moves**, on generated machines: a reference site, an alias or a
   merge key of one, and a node that holds one; a field the machinery marks secret
   with no reference on it, with a control that fixes only reference sites and
-  must then move it; a node inside a list and a list that holds a fixed node; an
-  identified embedded document; a document's identity keys, a document kept as a
+  must then move it; an element of a list never moves alone; a list of plain
+  scalars common to all machines moves whole, and the same list with one element
+  at a reference site or in a field the machinery marks secret stays whole in
+  every base, with a control that fixes every nonempty list and must then fail on
+  the first case; an identified embedded document; a document's identity keys, a document kept as a
   shell. The rule for mappings (R2), with a control that classes leaf by leaf and
   must then reproduce the compiler's refusal of the certificate authority
   mapping, and over machines that classify differently, which the research note
@@ -7255,7 +7261,10 @@ built:
   earlier selections; a second acceptance into the same draft is refused; no path
   and no text of a proposal in any act, log line, idempotency record or table but
   the fragment revisions and the import base revisions the acceptance writes,
-  tested with a sentinel and a control that logs one; after publication
+  tested with a sentinel and a control that logs one; **the stored idempotency
+  response of an acceptance holds no fragment `document`**, tested with a
+  sentinel in a fragment's text and a control that answers with the full entries
+  and must then fail, and a replay returns the same text-free answer; after publication
   `pendingConvergence` and the refused `adopt` plan are §3.2.2's.
 - **The clients** (operator experience §5.11, client contracts §11.1), each with
   a control that does the forbidden thing and must then fail: `proposal list`

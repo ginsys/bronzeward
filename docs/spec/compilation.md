@@ -1778,8 +1778,12 @@ its class.
   that a proposal copies a secret nobody marked into a fragment, for every field
   the machinery knows. A secret in a field it does not mark is §8.4's, and is
   stated in the proposal's answer (persistence and API §3.2.4);
-- anything inside a list, and any list that holds a fixed node, because
-  composition appends to lists (persistence and API §3.2.2);
+- an element of a list, which never moves alone, because composition appends to
+  lists (persistence and API §3.2.2); a list moves whole, as one leaf, unless it
+  holds a node that is fixed for another reason in this list (a reference site,
+  a field the machinery marks secret, an identified embedded document), in
+  which case the whole list is fixed. A node inside a list fixes that list only
+  when it is fixed for one of those other reasons;
 - anything inside an identified embedded document (§5.4), and that document;
 - a document's `apiVersion`, `kind` and `name`, and the document: the base keeps
   every document, and one whose other keys all moved stays as a shell holding
