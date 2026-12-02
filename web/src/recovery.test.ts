@@ -77,9 +77,14 @@ describe("the recovery banner", () => {
     const text = status(h(RecoveryBanner, { recovery: undefined, mode: "normal", withheld: true }));
     expect(text).toBe("Recovery mode. What recovery holds is shown only to someone with the viewer role on the whole installation. Drafts can be edited.");
     expect(text).not.toMatch(/epoch|scope/i);
-    expect(html(h(RecoveryRead, { res: forbidden }))).toBe("");
-    // Another 403 stays a refusal the page shows.
-    expect(html(h(RecoveryRead, { res: { kind: "refused", status: 403, problem: { ...problem("identity-revoked"), status: 403 } } }))).not.toBe("");
+    // Under the banner nothing is shown for it; on the console page, which has no banner of its own outside
+    // recovery mode, the refusal is shown as for any other.
+    expect(html(h(RecoveryRead, { res: forbidden, underBanner: true }))).toBe("");
+    expect(html(h(RecoveryRead, { res: forbidden }))).toContain('data-testid="recovery-read"');
+    // Another 403 stays a refusal the page shows, under the banner too.
+    const revoked = { kind: "refused", status: 403, problem: { ...problem("identity-revoked"), status: 403 } } as const;
+    expect(html(h(RecoveryRead, { res: revoked, underBanner: true }))).not.toBe("");
+    expect(html(h(RecoveryRead, { res: revoked }))).not.toBe("");
   });
 
   test("before the entry: the process's restriction, and a read again", () => {

@@ -82,10 +82,11 @@ export function recoveryWithheld(res: ReadResult<unknown> | { kind: "loading" })
 
 // The banner's own read when it found no data, under the banner, so the missing entry and scopes
 // are explained with the catalogue's text (W11). Once its data was shown, a read without answer
-// keeps that data under the offline banner instead. A read withheld from this person is said in the
-// banner itself, so nothing is shown under it.
-export function RecoveryRead({ res }: { res: ReadResult<Recovery> }) {
-  if (res.kind === "ok" || res.kind === "discarded" || recoveryWithheld(res)) return null;
+// keeps that data under the offline banner instead. Under the banner, a read withheld from this person is
+// said in the banner itself, so nothing is shown under it; on the console page, which has no banner of its
+// own outside recovery mode, the refusal is shown as for any other.
+export function RecoveryRead({ res, underBanner = false }: { res: ReadResult<Recovery>; underBanner?: boolean }) {
+  if (res.kind === "ok" || res.kind === "discarded" || (underBanner && recoveryWithheld(res))) return null;
   if (res.kind === "transport") return <Disconnected testid="recovery-read" />;
   if (res.kind === "defect") return <Status testid="recovery-read">Not read: {res.message}.</Status>;
   return <Refused testid="recovery-read" problem={res.problem} status={"status" in res ? res.status : 0} verb="read" />;

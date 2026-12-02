@@ -1409,8 +1409,9 @@ with one line saying that the entry and the scopes need `viewer` on the whole in
 kind ends `status` with its own error, and `recovery status` stays an `admin` command. The web client's recovery
 banner shows the mode and, in one sentence, that what recovery holds is shown only to someone with that role, with no
 epoch or scope named, and nothing under it for that refusal (`web/src/recovery.tsx`, `recoveryWithheld` and
-`RecoveryBanner`; `web/src/shell.tsx:571`). Another refusal of the banner's read, identity-revoked included, keeps its
-own handling.
+`RecoveryBanner`; `web/src/shell.tsx:571`). The Recovery page itself, which has no banner outside recovery mode, shows
+the refusal as it shows any other. Another refusal of the banner's read, identity-revoked included, keeps its own
+handling.
 
 Three more commands read twice, and each compares the epoch of the answers themselves. After
 `publish` succeeds, it shows no next step for the machines when a machine answer has another epoch

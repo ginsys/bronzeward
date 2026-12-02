@@ -570,7 +570,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
         )}
         <button type="button" className="outline" onClick={() => signingOut() && reads.signOut(signOut)}><Icon name="signOut" />Sign out</button>
         {recoveryMode && <RecoveryBanner recovery={recovery.kind === "ok" ? recovery.data : undefined} mode={mode} withheld={recoveryWithheld(recovery)} />}
-        {recoveryMode && recovery.kind !== "loading" && <RecoveryRead res={recovery} />}
+        {recoveryMode && recovery.kind !== "loading" && <RecoveryRead res={recovery} underBanner />}
         <Entered />
         {epochs > 0 && <Status testid="epoch-changed">{EPOCH_CHANGED}.</Status>}
         <Deprecations routes={notices} />
