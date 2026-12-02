@@ -8,7 +8,7 @@ import { StateBadge, usePositions } from "./cluster-page.tsx";
 import { DISCARDED_LINE, draftBadge, groups, READING_WORDS, type ReleaseRead, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
-import { ClusterRef, MachineById } from "./titles.tsx";
+import { ClusterRef, useMachineText } from "./titles.tsx";
 import { releaseTitle } from "./titles.ts";
 
 type S = components["schemas"];
@@ -30,7 +30,8 @@ export function useRelease(draft: string, wanted: boolean, n: number): ReleaseRe
     let live = true;
     void (async () => {
       for (let cursor: string | undefined; ; ) {
-        const r = await read<{ items: S["ReleaseBody"][]; next?: string }>(cursor === undefined ? "/releases" : `/releases?cursor=${enc(cursor)}`, () => live);
+        // `held` false: a read that got no answer is a read that failed, and the page says it was not read.
+        const r = await read<{ items: S["ReleaseBody"][]; next?: string }>(cursor === undefined ? "/releases" : `/releases?cursor=${enc(cursor)}`, () => live, () => false);
         if (!live) return;
         if (r?.kind !== "ok") return setGot({ key, release: { kind: "unread" } });
         const hit = r.data.items.find((x) => x.draft === draft);
@@ -55,7 +56,7 @@ export function usePlans(ids: readonly string[] | undefined, generation: string)
     if (wanted === undefined || wanted === "") return;
     let live = true;
     for (const id of wanted.split(" ")) {
-      void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live).then((r) => {
+      void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live, () => false).then((r) => {
         if (live && r !== undefined) setGot((was) => ({ of: key, by: { ...(was?.of === key ? was.by : {}), [id]: r.kind === "ok" ? r.data : null } }));
       });
     }
@@ -108,6 +109,13 @@ export function StepsStrip({ steps }: { steps: readonly Step[] }) {
   );
 }
 
+// A machine as a link by its name, and "a machine" until the name is read or where its read failed: never its identifier
+// (design §6; the whole identifier stays out of the link, as the rest of this page's links).
+function MachineName({ id }: { id: string }) {
+  const text = useMachineText(id);
+  return <Ref to={`/machines/${enc(id)}`} id={id} plain>{text ?? "a machine"}</Ref>;
+}
+
 // What publishing did: the machines of the release grouped by where they stand, the list one press away.
 export function WhatItDid({ standings }: { standings: readonly Standing[] | undefined }) {
   if (standings === undefined) return <Status>Reading where each machine stands.</Status>;
@@ -117,7 +125,7 @@ export function WhatItDid({ standings }: { standings: readonly Standing[] | unde
       <p data-testid="what-it-did">{standings.length === 1 ? "1 machine" : `${standings.length} machines`}: {groups(standings).map((g) => `${g.machines.length} ${READING_WORDS[g.reading]}`).join(", ")}.</p>
       <details>
         <summary>The machines</summary>
-        <ul>{standings.map((s) => <li key={s.machine}><MachineById id={s.machine} />: {READING_WORDS[s.reading]}</li>)}</ul>
+        <ul>{standings.map((s) => <li key={s.machine}><MachineName id={s.machine} />: {READING_WORDS[s.reading]}</li>)}</ul>
       </details>
     </>
   );

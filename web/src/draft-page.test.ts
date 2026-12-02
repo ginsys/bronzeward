@@ -43,13 +43,18 @@ const release_ = (path: string) => {
 const newClient = () => ({
   read: async (path: string) => {
     readPaths.push(path);
+    if (fails(path)) return { kind: "transport" };
     if (hold.has(path)) await new Promise<void>((r) => waiting.push(r));
     if (path in served) return { kind: "ok", data: served[path] };
     return { kind: "refused", status: 404, problem: null };
   },
 });
 let client = newClient();
-const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => {
+// The paths whose read gets no answer (a transport failure). The shell's settle swallows such a read while `held` says the view
+// keeps what it shows, so a read that does not pass `held` false is never seen to fail: this one does the same.
+let fails: (path: string) => boolean = () => false;
+const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean, held?: () => boolean) => {
+  if ((res as { kind?: string }).kind === "transport" && (held === undefined || held())) return true;
   if (live()) set(res);
   return false;
 };
@@ -72,6 +77,7 @@ beforeEach(() => {
   againN = 0;
   regainedN = 0;
   hold = new Set();
+  fails = () => false;
   waiting = [];
   client = newClient();
   served = {
@@ -173,6 +179,55 @@ describe("a read again of the page", () => {
     await shown();
     expect(steps()).toEqual(["Change:done", "Publish:done", "Approve (not read):other", "Applied (not read):other"]);
     expect(box.querySelector("[data-testid=next-step-bar]")!.textContent).toContain("Reading where each machine stands.");
+  });
+});
+
+describe("every read the page adds, failing in turn", () => {
+  const bar = () => box.querySelector("[data-testid=next-step-bar]")!.textContent!;
+  // No identifier of a release, machine, plan, operation, draft or cluster in any text of the page.
+  const noIdentifier = () => expect(box.textContent).not.toMatch(/\b(rel|mch|pln|op|drf|cl)_/);
+  test("the release search says the release was not read", async () => {
+    fails = (p) => p.startsWith("/releases");
+    await shown();
+    expect(bar()).toContain("The release was not read.");
+    noIdentifier();
+  });
+  test("a position says its machine was not read, and no step is named", async () => {
+    fails = (p) => p === "/machines/mch_b/position";
+    await shown();
+    expect(bar()).toContain("The state of 1 machine was not read, so no step is named.");
+    expect(steps()).toEqual(["Change:done", "Publish:done", "Approve (not read):other", "Applied (not read):other"]);
+    noIdentifier();
+  });
+  test("a plan says its machine was not read, and does not stay pending", async () => {
+    served["/machines/mch_b/position"] = stand("mch_b", {}, { operation: { id: "op_b", kind: "apply-config", state: "running", plan: "pln_op", createdAt: "x" } });
+    served["/plans/pln_op"] = { id: "pln_op", release: REL, state: "committed" };
+    fails = (p) => p === "/plans/pln_op";
+    await shown();
+    expect(bar()).toContain("The state of 1 machine was not read, so no step is named.");
+    expect(bar()).not.toContain("Reading where each machine stands.");
+    noIdentifier();
+  });
+  test("a machine's name that cannot be read shows no identifier in the list", async () => {
+    fails = (p) => /^\/machines\/mch_[ab]$/.test(p);
+    await shown();
+    expect(text("what-it-did")).toBe("2 machines: 2 applied.");
+    const names = [...box.querySelectorAll('section[aria-label="What it did"] li')].map((l) => l.textContent);
+    // The store's own fallback for a machine whose read gave no body; "a machine" stands while the name is still pending.
+    expect(names).toEqual(["the machine: applied", "the machine: applied"]);
+    noIdentifier();
+  });
+  test("a profile pin's fragment name that cannot be read says so, and is read again after an offline spell", async () => {
+    fails = (p) => p.startsWith("/fragment-revisions/");
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old" } }))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(box.textContent).toBe(" Profile edge pins another revision of a fragment whose name could not be read.");
+    fails = () => false;
+    served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", layer: "role" };
+    regainedN = 1;
+    await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old" } }))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    expect(box.textContent).toBe(" Profile edge pins another revision of the fragment ntp than the draft leaves.");
   });
 });
 
