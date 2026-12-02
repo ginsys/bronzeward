@@ -5857,7 +5857,8 @@ recovery banner show what it says to such a viewer only, and show the rest
 without it, which is built too. `status` shows the epoch and whether recovery
 mode is on from the headers of its other answers, says that the entry and the
 scopes need `viewer` on the whole installation, and in `json` and `yaml` carries
-`recovery` as `null`; the banner shows the recovery mode and says the same in one
+`recovery` as `null` with the epoch and the recovery mode beside it as `epoch` and
+`recoveryMode`; the banner shows the recovery mode and says the same in one
 sentence, and names no epoch or scope. A refusal of `GET /recovery` other than
 `403 forbidden` is not this case and keeps its own handling in both.
 
