@@ -7,7 +7,7 @@ import type { components } from "./api/v1";
 import { isAdoption, isShared, isSource, keptETag, NO_ETAG, settledFragment, showTheirChange, WriteResult } from "./drafts.tsx";
 import { useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
-import { useList, usePending } from "./list.tsx";
+import { type Keep, useList, usePending } from "./list.tsx";
 import { isStaleBase } from "./published.tsx";
 import { safeText } from "./safe.ts";
 import { SavedRevision } from "./shared.tsx";
@@ -117,10 +117,15 @@ function Words({ kind, state, gone, following }: { kind: Kind; state: State; gon
   }
 }
 
+// The adoption list keeps nothing under the offline banner: a press names the adoption this list holds, so a read that finds
+// no answer replaces the list with its failure, and no press is offered until a read answers again. A list kept there would
+// stay "ok" with an adoption nobody read again, and the next unrelated read that answered would clear the banner over it.
+const KEEPS_NOTHING: Keep = { held: () => false, lost: () => {} };
+
 function NameRow({ kind, head, draft, seeChange }: { kind: Kind; head: Head; draft: Draft; seeChange: () => void }) {
-  // Reads again after a press the server refused as stale (`reread`), keeping what it shows until the read answers.
+  // Reads again after a press the server refused as stale (`reread`); a press waits until that read answers.
   const [reads, setReads] = useState(0);
-  const [list, , reading] = useList<Adoption>(`/${kind}s/${encodeURIComponent(head.id)}/adoptions`, "", true, undefined, reads);
+  const [list, , reading] = useList<Adoption>(`/${kind}s/${encodeURIComponent(head.id)}/adoptions`, "", true, KEEPS_NOTHING, reads);
   const pending = usePending(list, "who follows this name");
   const rows = list.kind === "ok" ? list.data.items : [];
   const state = stateOf(slotOf(draft.entries, kind, head.name), rows, draft.cluster, head.revision ?? "");

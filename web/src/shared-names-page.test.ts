@@ -40,16 +40,28 @@ describe("the Shared names block on a draft's page", () => {
   // `slow` is a removed name whose adoptions read never answers; `broken` is one whose read is refused (no answer is set for it).
   // A test may hold the read of ntp's adoptions until it releases the gate.
   let gate: Promise<void> | undefined;
+  // Paths whose read finds no answer (a transport failure).
+  const down = new Set<string>();
   const read = vi.fn(async (path: string) => {
     if (path === "/fragments/frg_1/adoptions" && gate !== undefined) await gate;
+    if (down.has(path)) return { kind: "transport" };
     return path === "/fragments/frg_7/adoptions" ? new Promise(() => {}) : Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null };
   });
-  const reads = { client: { read }, settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
+  // As the shell settles a page's read: one that finds no answer keeps the data the list holds, if it is told it holds data
+  // (`held`), and any other answer replaces it.
+  const settle = (res: { kind: string }, set: (r: unknown) => void, live: () => boolean, held: () => boolean) => {
+    if (!live()) return false;
+    if (res.kind === "transport" && held()) return true;
+    set(res);
+    return false;
+  };
+  const reads = { client: { read }, settle, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
   beforeEach(() => {
     box = document.createElement("div");
     document.body.append(box);
     root = createRoot(box);
     read.mockClear();
+    down.clear();
     writes = new Writes(() => "p");
     submit = vi.spyOn(writes, "submit").mockImplementation(async () => ({ kind: "unknown" }) as never);
     forgetETag(DRF);
@@ -252,6 +264,54 @@ describe("the Shared names block on a draft's page", () => {
       gate = undefined;
       answers["/fragments/frg_1/adoptions"] = before;
     }
+  });
+
+  // The press names the adoption the list holds, so a list is never kept past a read that found no answer: not under the offline
+  // banner, and not once another read that answers clears it. Each path that leaves the held read stale: a stale refusal (the test
+  // above), a refresh that finds no answer (here), and another read answering after that (the next), a name typed again being the
+  // shared-edit pane's own (published-page.test.ts); a row of this page never changes its path, since it is keyed by its head.
+  test("a refresh that finds no answer offers no press, and nothing is sent", async () => {
+    keepETag(DRF, '"5-t"', undefined);
+    submit.mockRestore();
+    const bodies: Record<string, unknown>[] = [];
+    vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation(async (w) => {
+      bodies.push(w.spec.body);
+      return { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", scope: "adoption", name: "ntp", head: "frg_1", draft: DRF } };
+    });
+    await mount();
+    await open();
+    await settled();
+    down.add("/fragments/frg_1/adoptions");
+    await act(async () => void button("Adopt ntp")!.click());
+    await settled();
+    expect(bodies).toHaveLength(1);
+    // The refresh found no answer: the adoption read before is not shown as current, so nothing offers to name it.
+    expect(button("Adopt ntp")).toBeUndefined();
+    expect(button("Stop following ntp")).toBeUndefined();
+    expect(bodies).toHaveLength(1);
+  });
+
+  test("another read that answers does not bring the press back", async () => {
+    keepETag(DRF, '"5-t"', undefined);
+    submit.mockRestore();
+    const bodies: Record<string, unknown>[] = [];
+    vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation(async (w) => {
+      bodies.push(w.spec.body);
+      return { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", scope: "adoption", name: "x", head: "frg_x", draft: DRF } };
+    });
+    await mount();
+    await open();
+    await settled();
+    down.add("/fragments/frg_1/adoptions");
+    await act(async () => void button("Adopt ntp")!.click());
+    await settled();
+    // A read of another name answers, which is what clears the offline banner over the first.
+    await act(async () => void button("Stop following dns")!.click());
+    await settled();
+    expect(bodies).toHaveLength(2);
+    expect(read.mock.calls.filter((c) => c[0] === "/fragments/frg_2/adoptions").length).toBeGreaterThan(1);
+    expect(button("Adopt ntp")).toBeUndefined();
+    expect(button("Stop following ntp")).toBeUndefined();
   });
 
   // The page names only the adoption it showed. A press the server refuses because the adoption moved since is answered by reading
