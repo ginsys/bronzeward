@@ -38,7 +38,12 @@ describe("the Shared names block on a draft's page", () => {
   let writes: Writes;
   let submit: ReturnType<typeof vi.spyOn>;
   // `slow` is a removed name whose adoptions read never answers; `broken` is one whose read is refused (no answer is set for it).
-  const read = vi.fn(async (path: string) => (path === "/fragments/frg_7/adoptions" ? new Promise(() => {}) : Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null }));
+  // A test may hold the read of ntp's adoptions until it releases the gate.
+  let gate: Promise<void> | undefined;
+  const read = vi.fn(async (path: string) => {
+    if (path === "/fragments/frg_1/adoptions" && gate !== undefined) await gate;
+    return path === "/fragments/frg_7/adoptions" ? new Promise(() => {}) : Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null };
+  });
   const reads = { client: { read }, settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
   beforeEach(() => {
     box = document.createElement("div");
@@ -189,6 +194,64 @@ describe("the Shared names block on a draft's page", () => {
     await act(async () => void button("Adopt motd")!.click());
     const adopt = (submit.mock.calls[0]![0] as { spec: { body: Record<string, unknown> } }).spec;
     expect(adopt.body).toEqual({ revision: "frv_motd" });
+  });
+
+  // A press names the adoption of this cluster that the page read, so the page says it where the draft has an entry of its own: the
+  // line is then about that entry and would otherwise hide the adoption the press replaces.
+  test("a draft's own entry does not hide the adoption a press names", async () => {
+    // ntp: the draft adopts the head over the revision the cluster follows now. dns: the draft stops following it.
+    await mount([
+      { kind: "adoption", of: "fragment", name: "ntp", head: "frg_1", base: 2, revision: "frv_head" },
+      { kind: "adoption", of: "fragment", name: "dns", head: "frg_2", base: 2, revision: null },
+    ]);
+    await open();
+    await settled();
+    const rows = [...box.querySelectorAll("li")].map((li) => li.textContent ?? "");
+    const ntp = rows.find((t) => t.includes("fragment ntp"))!;
+    const dns = rows.find((t) => t.includes("fragment dns"))!;
+    expect(ntp).toContain("This draft adopts the revision");
+    expect(ntp).toContain("This cluster follows the revision");
+    expect(dns).toContain("This draft stops this cluster following it.");
+    expect(dns).toContain("This cluster follows the revision");
+  });
+
+  // While the row is read again, the list still holds the adoption it read before: nothing is sent, so no press names it.
+  test("while the row is read again nothing is sent, and the next press names what that read shows", async () => {
+    keepETag(DRF, '"5-t"', undefined);
+    const before = answers["/fragments/frg_1/adoptions"];
+    try {
+      submit.mockRestore();
+      const bodies: Record<string, unknown>[] = [];
+      vi.spyOn(writes as unknown as { run: (w: { spec: { body: Record<string, unknown> } }) => Promise<unknown> }, "run").mockImplementation(async (w) => {
+        bodies.push(w.spec.body);
+        return bodies.length === 1
+          ? { kind: "refused", status: 409, replayed: false, problem: { type: "urn:bronzeward:problem:conflict", title: "t", status: 409, rule: "stale-base", scope: "adoption", name: "ntp", head: "frg_1", draft: DRF } }
+          : { kind: "unknown" };
+      });
+      await mount();
+      await open();
+      await settled();
+      answers["/fragments/frg_1/adoptions"] = { items: [adoption({ revision: "frv_mid", adoptionRevision: 3 }), adoption({ cluster: "cl_b", behind: false })] };
+      let release!: () => void;
+      gate = new Promise<void>((r) => (release = r));
+      await act(async () => void button("Adopt ntp")!.click());
+      await settled();
+      expect(bodies).toHaveLength(1);
+      // The refusal started the read again, which waits at the gate.
+      await act(async () => void button("Adopt ntp")!.click());
+      await settled();
+      expect(bodies).toHaveLength(1);
+      gate = undefined;
+      release();
+      await settled();
+      await act(async () => void button("Adopt ntp")!.click());
+      await settled();
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toEqual({ revision: "frv_head", adoptedRevision: "frv_mid" });
+    } finally {
+      gate = undefined;
+      answers["/fragments/frg_1/adoptions"] = before;
+    }
   });
 
   // The page names only the adoption it showed. A press the server refuses because the adoption moved since is answered by reading

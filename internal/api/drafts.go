@@ -472,16 +472,17 @@ func admitBase(ctx context.Context, tx *sql.Tx, d lockedDraft, k sourceKey, read
 	if err != nil || !takes {
 		return h, err
 	}
+	// The adoption comes first, as it does for an adoption entry: where both bases are stale, what the author read of
+	// the cluster's adoption is what they must learn first. Its counter is kept from this same read.
+	if k.shared {
+		if h.adoption, err = adoptionOf(ctx, tx, d.cluster, k.kind, k.name); err != nil {
+			return h, err
+		}
+		if ref := staleAdoption(d, k.name, h.id, adopted, h.adoption.revision); ref != nil {
+			return h, ref
+		}
+	}
 	if ref := staleBase(d, k, h, read); ref != nil {
-		return h, ref
-	}
-	if !k.shared {
-		return h, nil
-	}
-	if h.adoption, err = adoptionOf(ctx, tx, d.cluster, k.kind, k.name); err != nil {
-		return h, err
-	}
-	if ref := staleAdoption(d, k.name, h.id, adopted, h.adoption.revision); ref != nil {
 		return h, ref
 	}
 	return h, nil

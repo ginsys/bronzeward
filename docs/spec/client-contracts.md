@@ -269,7 +269,7 @@ release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
 request, `web/src/rule-new.tsx:147`; the revocation, `web/src/rules.tsx:209`.
 
-1. The rule routes need API revision 23. Each client's minimum, 29
+1. The rule routes need API revision 23. Each client's minimum, 30
    ([§7](#7-compatibility-and-versioning) item 3), covers them and the approval by rule, so neither
    the `rule` verbs nor the pages have a gate or a note of their own.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives

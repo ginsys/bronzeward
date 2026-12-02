@@ -161,6 +161,25 @@ func TestAdoptionWriteNamesTheAdoptionRead(t *testing.T) {
 	}
 }
 
+// A shared edit whose two bases are both stale is refused for the adoption, as an adoption entry is: what the author
+// read of the cluster's adoption is what they must learn first (persistence-api.md §3.1.1). Its own head base, stale
+// too, is the next refusal once the adoption is right.
+func TestSharedEditWithBothBasesStaleIsRefusedForTheAdoption(t *testing.T) {
+	a := newAdoptionBaseEnv(t)
+	a.adoptsAt(a.f.older, 1)
+	a.moveTo(a.f.newer, 2)
+	etag := a.etag
+	both := func(adopted, key string) *httptest.ResponseRecorder {
+		body := `{"scope":"library",` + fragmentPut(t, "cluster", "machine:\n  nodeLabels:\n    tier: edge\n", []string{}, nil)[1:]
+		return a.send("PUT", "/fragments/ntp", withMember(withMember(body, "baseRevision", a.f.older), "adoptedRevision", adopted), key)
+	}
+	a.staleAdoption(both(a.f.older, "k-both-stale-0123456789"), a.f.newer, etag)
+	p := wantProblem(t, both(a.f.newer, "k-both-head-0123456789"), http.StatusConflict, "conflict")
+	if p["rule"] != "stale-base" || p["scope"] == "adoption" {
+		t.Fatalf("problem %v; want the head's stale base once the adoption is right", p)
+	}
+}
+
 // A cluster that never adopted the name holds no row: its author read none, and naming a revision is
 // stale. A removal or a detachment of that nothing is 404 as before, but a revision named for it is
 // refused first, because the reading is what the author must learn.

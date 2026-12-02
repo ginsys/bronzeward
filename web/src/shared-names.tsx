@@ -69,7 +69,7 @@ export const adoptionWrite = (draft: string, kind: Kind, name: string, revision:
 
 export const NOT_RECORDED = "Not recorded: someone changed this draft since this page read it.";
 
-function Press({ draft, kind, name, revision, following, label, seeChange, reread }: { draft: Draft; kind: Kind; name: string; revision: string | null; following: string | undefined; label: string; seeChange: () => void; reread: () => void }) {
+function Press({ draft, kind, name, revision, following, reading, label, seeChange, reread }: { draft: Draft; kind: Kind; name: string; revision: string | null; following: string | undefined; reading: boolean; label: string; seeChange: () => void; reread: () => void }) {
   const [w, send] = useSend();
   const writes = useWrites();
   const [note, setNote] = useState<string | undefined>();
@@ -80,6 +80,8 @@ function Press({ draft, kind, name, revision, following, label, seeChange, rerea
     if (isStaleBase(o)) reread();
   }, [o]);
   const press = () => {
+    // While the row is read again nothing is sent: the list still shows the adoption it read before, which a press would name.
+    if (reading) return;
     const epoch = writes?.client?.currentEpoch;
     const ifMatch = keptETag(draft.id, epoch);
     setNote(ifMatch === undefined ? NO_ETAG : undefined);
@@ -93,29 +95,32 @@ function Press({ draft, kind, name, revision, following, label, seeChange, rerea
   const done = () => recorded(kind, name, revision === null);
   return (
     <>
-      <Action label={label} needs={["author"]} onClick={press} busy={w !== undefined && w.outcome === undefined} />
+      <Action label={label} needs={["author"]} onClick={press} busy={reading || (w !== undefined && w.outcome === undefined)} />
       {note !== undefined && <Status>{note}</Status>}
       <WriteResult w={w} conflict={refused} done={done} />
     </>
   );
 }
 
-function Words({ kind, state, gone }: { kind: Kind; state: State; gone: boolean }) {
+function Words({ kind, state, gone, following }: { kind: Kind; state: State; gone: boolean; following: string | undefined }) {
+  // Where the draft has an entry of its own the line is about that entry, so the adoption a press names is said apart: a press
+  // names only what the page shows (persistence and API §3.1.1, adoptedRevision).
+  const now = following === undefined ? null : <> This cluster follows the revision <SavedRevision kind={kind} id={following} /> now.</>;
   switch (state.kind) {
     case "edits": return <>This draft changes the shared name: publishing it makes this cluster follow the new revision.</>;
     case "removed": return <>This draft removes the shared name from the library.</>;
-    case "stops": return <>This draft stops this cluster following it.{state.again && ` ${AGAIN_STOP}`}</>;
+    case "stops": return <>This draft stops this cluster following it.{now}{state.again && ` ${AGAIN_STOP}`}</>;
     case "none": return <>Not followed by this cluster.</>;
     case "via": return <>Reached through the shared profile {safeText(state.via) ?? NAME_NOT_SHOWN}, which is not an adoption.</>;
     default:
-      return <>{state.kind === "adopts" ? "This draft adopts" : "Followed at"} the revision <SavedRevision kind={kind} id={state.revision} />{state.behind && !gone && ", behind the shared head"}.{gone && ` ${REMOVED_NAME_NOTE}`}{state.kind === "adopts" && state.again && ` ${AGAIN_ADOPT}`}</>;
+      return <>{state.kind === "adopts" ? "This draft adopts" : "Followed at"} the revision <SavedRevision kind={kind} id={state.revision} />{state.behind && !gone && ", behind the shared head"}.{state.kind === "adopts" && now}{gone && ` ${REMOVED_NAME_NOTE}`}{state.kind === "adopts" && state.again && ` ${AGAIN_ADOPT}`}</>;
   }
 }
 
 function NameRow({ kind, head, draft, seeChange }: { kind: Kind; head: Head; draft: Draft; seeChange: () => void }) {
   // Reads again after a press the server refused as stale (`reread`), keeping what it shows until the read answers.
   const [reads, setReads] = useState(0);
-  const [list] = useList<Adoption>(`/${kind}s/${encodeURIComponent(head.id)}/adoptions`, "", true, undefined, reads);
+  const [list, , reading] = useList<Adoption>(`/${kind}s/${encodeURIComponent(head.id)}/adoptions`, "", true, undefined, reads);
   const pending = usePending(list, "who follows this name");
   const rows = list.kind === "ok" ? list.data.items : [];
   const state = stateOf(slotOf(draft.entries, kind, head.name), rows, draft.cluster, head.revision ?? "");
@@ -131,12 +136,12 @@ function NameRow({ kind, head, draft, seeChange }: { kind: Kind; head: Head; dra
   if (gone && (list.kind === "loading" || (ready && (state.kind === "none" || state.kind === "via" || state.kind === "removed")))) return null;
   return (
     <li>
-      {kind} {shown}: {pending ?? <Words kind={kind} state={state} gone={gone} />}
+      {kind} {shown}: {pending ?? <Words kind={kind} state={state} gone={gone} following={following} />}
       {ready && head.revision !== null && canAdopt(state) && (
-        <div>{adoptSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={head.revision} following={following} label={`Adopt ${shown}`} seeChange={seeChange} reread={reread} /></div>
+        <div>{adoptSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={head.revision} following={following} reading={reading} label={`Adopt ${shown}`} seeChange={seeChange} reread={reread} /></div>
       )}
       {ready && canStop(state) && (
-        <div>{stopSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={null} following={following} label={`Stop following ${shown}`} seeChange={seeChange} reread={reread} /></div>
+        <div>{stopSentence(kind, shown)}{" "}<Press draft={draft} kind={kind} name={head.name} revision={null} following={following} reading={reading} label={`Stop following ${shown}`} seeChange={seeChange} reread={reread} /></div>
       )}
     </li>
   );
