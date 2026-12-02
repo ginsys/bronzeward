@@ -97,9 +97,14 @@ func TestRecoveryModeIsTheLatestAnswers(t *testing.T) {
 	if _, err := c.Get("/clusters"); err != nil || c.RecoveryMode() {
 		t.Errorf("second answer without the mode: err %v, RecoveryMode %t; want it off", err, c.RecoveryMode())
 	}
+	// The banner's flag is the other property: it stays on once an answer carried the mode, and the banner
+	// is shown once per command, whenever it is asked for again.
+	if !c.recovery {
+		t.Error("a later answer without the mode cleared the banner's flag")
+	}
 	c.banner()
-	if !strings.Contains(notices.String(), "RECOVERY MODE is on") {
-		t.Errorf("the banner of a command that saw recovery mode: %q", notices)
+	if n := strings.Count(notices.String(), "RECOVERY MODE is on"); n != 1 {
+		t.Errorf("the banner was shown %d times, want once:\n%s", n, notices)
 	}
 }
 
