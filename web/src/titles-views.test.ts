@@ -19,7 +19,7 @@ import { predict, recordedReasons, RevokedBy } from "./approval.tsx";
 import { ReviewBody } from "./review.tsx";
 import { nextStep } from "./nextstep.tsx";
 import { PublishDraft } from "./publish.tsx";
-import { Detail, type Reads, ReadsProvider, short, useItem } from "./list.tsx";
+import { Detail, IdentifierText, NoIdentifiers, type Reads, ReadsProvider, Ref, short, useItem } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 import type { ReadResult } from "./request.ts";
@@ -862,6 +862,64 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
     expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/This cluster\.$/);
     expect(titles()).toEqual([]);
     expect(text()).not.toMatch(IDENTIFIER);
+  });
+  // The class closure of the identifier findings: a draft with a shared entry (`sharedEntryDraft`), its reach read and its Shared
+  // names panel open, with and without the reads that name things answering. Every component the page renders, whatever its depth,
+  // shows no identifier-shaped text and no identifier in any title or aria-label.
+  const FRG = "frg_k2pq3rstuvwxyz234567abcdef";
+  const FRV1 = "frv_k2pq3rstuvwxyz234567abcdef";
+  const sharedEntryDraft = {
+    ...draft,
+    entries: [
+      { kind: "fragment", name: "kbd", scope: "library", machine: null, revision: FRV1, head: FRV1, base: null },
+      ...draft.entries,
+    ],
+  };
+  const sharedWorld = () => {
+    answers[`/drafts/${DRF}`] = ok(sharedEntryDraft);
+    answers[`/drafts/${DRF}/impact`] = ok({
+      items: [{ kind: "fragment", name: "kbd", scope: "library", machines: [{ machine: MCH2, change: "gains", reason: "assignment" }], otherClusters: [{ cluster: "cl_b", revision: FRV1, unchanged: true, via: null }, { cluster: "cl_c", revision: FRV1, unchanged: false, via: null }] }],
+    });
+    answers["/fragments"] = ok({ items: [{ id: FRG, cluster: null, scope: "library", name: "kbd", layer: "base", revision: FRV1, headRevision: 2, createdAt: at }] });
+    answers[`/fragments/${FRG}/adoptions`] = ok({ items: [{ cluster: "cl_b", revision: FRV1, adoptionRevision: 1, behind: false, release: REL, via: null, machines: [MCH2] }] });
+    answers["/profiles"] = ok({ items: [] });
+  };
+  const openSharedNames = async () => {
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Show shared names")!.click());
+    await settled();
+  };
+  const attributes = () => [...box.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.getAttribute("title"), e.getAttribute("aria-label")]).filter((a) => a !== null);
+  for (const [name, fails] of [["answering", false], ["failing", true]] as const) {
+    test(`a draft with a shared entry, its reach and its shared names open, shows no identifier with the name reads ${name}`, async () => {
+      sharedWorld();
+      if (fails) {
+        for (const k of [`/machines/${MCH}`, `/machines/${MCH2}`, "/clusters/cl_a", "/clusters/cl_b", "/clusters/cl_c", `/fragment-revisions/${FRV1}`]) answers[k] = missing;
+      } else {
+        answers[`/machines/${MCH2}`] = ok({ id: MCH2, cluster: "cl_a", name: "worker-2", talosEndpoint: "10.0.0.2:50000", hardware: { smbiosUuid: null, talosNodeId: null, serial: null } });
+        answers["/clusters/cl_b"] = ok({ id: "cl_b", name: "lab" });
+        answers["/clusters/cl_c"] = ok({ id: "cl_c", name: "edge" });
+        answers[`/fragment-revisions/${FRV1}`] = ok({ id: FRV1, createdAt: at });
+      }
+      await mount(providers(h(DraftItem, { id: DRF })));
+      await settled();
+      await openSharedNames();
+      // The fixture reaches the panels: the reach and the shared names are on the page.
+      expect(box.querySelector('section[aria-label="Reach of shared entries"]')).not.toBeNull();
+      expect(text()).toContain("kbd");
+      expect(box.querySelector('ul[aria-label="Shared fragments"]')).not.toBeNull();
+      expect(text()).not.toMatch(IDENTIFIER);
+      expect(attributes().filter((a) => IDENTIFIER.test(a!))).toEqual([]);
+      expect(titles()).toEqual([]);
+    });
+  }
+  test("the page's option reaches a link with no text and an identifier with no page, and other pages keep theirs", async () => {
+    const both = h("p", null, h(Ref, { to: "/machines/x", id: MCH }), " / ", h(IdentifierText, { id: "not-an-id-with-a-page-0123456789" }));
+    await mount(h(NoIdentifiers, { value: true }, both));
+    expect(box.querySelector("p")!.textContent).toBe("name unavailable / name unavailable");
+    expect(titles()).toEqual([]);
+    await mount(both);
+    expect(box.querySelector("p")!.textContent).toBe(`${short(MCH)} / ${short("not-an-id-with-a-page-0123456789")}`);
+    expect(titles()).toEqual([MCH, "not-an-id-with-a-page-0123456789"]);
   });
   test("a machine named by identifier on a page that shows none reads \"name unavailable\" when its name is not read", async () => {
     answers[`/machines/${MCH}`] = missing;

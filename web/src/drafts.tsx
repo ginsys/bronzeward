@@ -4,7 +4,7 @@
 // as If-Match (client contracts §8.3). A document is typed into a plain textarea (B12) and lives in
 // this page's state only: never stored, and guarded while unsaved (§11.4).
 
-import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { type Adds, type Change, ConfigFields, focusPlace, type Places, type RowsChange, type Secrets } from "./config-fields.tsx";
@@ -19,7 +19,7 @@ import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLISH_WAITS_FOR_ADOPT } from "./han
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { IdentifierText, type Load, Ref, Scroll, short, useItem, useList, usePending, useSettled } from "./list.tsx";
+import { IdentifierText, type Load, NoIdentifiers, Ref, Scroll, short, useItem, useList, usePending, useSettled } from "./list.tsx";
 import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
@@ -332,12 +332,27 @@ export function DraftItem({ id }: { id: string }) {
   // reads it and acts again.
   const [adopting, setAdopting] = useState(false);
   // Adopt and Publish write under one ETag of this draft: the one that is running holds the other, and each tells the page when it runs.
+  // The guard is one ref both panels take at press time, before any await, so two presses of one frame start one flow; the panel
+  // lets go once every write its flow started is settled or dismissed, and the state beside it says why the other is off.
   const [adoptRunning, setAdoptRunning] = useState(false);
   const [publishRunning, setPublishRunning] = useState(false);
+  const holder = useRef<"adopt" | "publish">(undefined);
+  const guard = useMemo(() => {
+    const take = (who: "adopt" | "publish") => () => {
+      if (holder.current !== undefined && holder.current !== who) return false;
+      holder.current = who;
+      return true;
+    };
+    const run = (who: "adopt" | "publish", set: (on: boolean) => void) => (on: boolean) => {
+      set(on);
+      if (!on && holder.current === who) holder.current = undefined;
+    };
+    return { takeAdopt: take("adopt"), takePublish: take("publish"), runAdopt: run("adopt", setAdoptRunning), runPublish: run("publish", setPublishRunning) };
+  }, []);
   const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
-    <>
+    <NoIdentifiers value>
       <p className="crumbs"><Ref to="/changes" id="/changes" plain>{DRAFTS_AND_RELEASES}</Ref></p>
       <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`}>{d !== undefined && <DraftLines d={d} release={release} />}</PageHead>
       {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, release, standings)} />}
@@ -373,8 +388,8 @@ export function DraftItem({ id }: { id: string }) {
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{UNADOPTED_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || !adoptionKnown || stillHeld.length > 0} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} running={setAdoptRunning} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} running={setPublishRunning} seeChange={seeChange} started={pressed} published={written} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={open || !adoptionKnown || stillHeld.length > 0} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
             line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}
@@ -382,7 +397,7 @@ export function DraftItem({ id }: { id: string }) {
           />
         </>
       )}
-    </>
+    </NoIdentifiers>
   );
 }
 
