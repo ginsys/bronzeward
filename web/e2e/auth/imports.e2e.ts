@@ -171,7 +171,7 @@ describe("the import pages (#340)", () => {
     await release();
     await expect(ended()).toHaveText(expect.stringContaining(`Draft ${called(id)} is now revision ${imported + 1}: another write followed this import's revision ${imported}. Its ETag is not kept. Review the change before writing again.`), { wait: 20_000 });
     await ended().$("a=Review the change").click();
-    await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining(`revision ${imported + 1}`), { wait: 20_000 });
+    await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "), { wait: 20_000 });
   });
 
   it("encrypted staging with review: the import pauses, the page says so, and after a reload shows paused with continue or abandon; the paused filter lists it [step protected-import.1]", async function () {

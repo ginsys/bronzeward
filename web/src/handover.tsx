@@ -36,7 +36,8 @@ function LineView({ k, line, show }: { k: string; line: Line; show: () => void }
 // `etag` reads the draft's ETag as this page shows it, at the moment of the press. `seeChange` is the page's
 // "Show their change" for a draft that changed under it: it reads the draft again and keeps that read's ETag, and
 // answers the note to show where it did not read.
-export function Handover({ draft, machines, etag, seeChange, written }: { draft: string; machines: readonly string[]; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
+// `started` is told when a press begins, so the page keeps this panel and its lines after publishing turns the draft published.
+export function Handover({ draft, machines, primary = false, started, etag, seeChange, written }: { draft: string; machines: readonly string[]; primary?: boolean; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
   const writes = useWrites()!;
   const read = useSettled();
   const reads = useReads();
@@ -73,6 +74,7 @@ export function Handover({ draft, machines, etag, seeChange, written }: { draft:
     if (pending.length > 0) return setNote(UNRESOLVED);
     setNote(undefined);
     setRunning(true);
+    started?.();
     setLines({});
     // The press goes on only while the page is here and the shell has not invalidated the reads it began with
     // (an epoch change does, §8.5): a page barred from writes sends no further plan or approval.
@@ -127,7 +129,7 @@ export function Handover({ draft, machines, etag, seeChange, written }: { draft:
     <Panel title={HANDOVER_TITLE}>
       <p data-testid="handover-sentence">{HANDOVER_SENTENCE}</p>
       <p>
-        <button type="button" className="outline" onClick={press} disabled={reason !== undefined || running}>{HANDOVER_TITLE}</button>
+        <button type="button" {...(!primary && { className: "outline" })} onClick={press} disabled={reason !== undefined || running}>{HANDOVER_TITLE}</button>
         {reason !== undefined && <span data-testid="handover-reason"> {reason}</span>}
       </p>
       {held && <p role="alert" data-testid="handover-unsaved">{UNSAVED}</p>}

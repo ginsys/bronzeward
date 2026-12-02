@@ -354,7 +354,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
       await w.after("the entry selected");
       await edit();
       await w.after("the text edited");
-      const now = await moveDraft(id, etag);
+      await moveDraft(id, etag);
       await tabTo((f) => f.tag === "BUTTON" && f.text === "Save", "Save");
       await browser.keys("Enter");
       await expect(pane().$('[data-testid="status"]')).toHaveText(holds("Someone changed this draft"), { wait: 20_000 });
@@ -363,8 +363,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
       await focusSettles(() => focusIn(PANE), "the editor pane");
       await tabTo((f) => f.tag === "BUTTON" && f.text === "Show their change", "Show their change");
       await browser.keys("Enter");
-      await expect($('[data-testid="draft-line"]')).toHaveText(holds(`revision ${now}`), { wait: 20_000 });
-      await expect($("label*=Their text")).toBeExisting();
+      await expect($("label*=Their text")).toBeExisting({ wait: 20_000 });
       await w.after("their change shown");
       const seen = await measure();
       expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
@@ -404,12 +403,11 @@ describe("the import wizard, the protected review and the conflict view, by keyb
       await $(entryOpen("fragment", name)).click();
       await loaded();
       await edit();
-      const now = await moveDraft(id, etag);
+      await moveDraft(id, etag);
       await pane().$("button=Save").click();
       await expect(pane().$('[data-testid="status"]')).toHaveText(holds("Someone changed this draft"), { wait: 20_000 });
       await pane().$("button=Show their change").click();
-      await expect($('[data-testid="draft-line"]')).toHaveText(holds(`revision ${now}`), { wait: 20_000 });
-      await expect($("label*=Their text")).toBeExisting();
+      await expect($("label*=Their text")).toBeExisting({ wait: 20_000 });
       await narrow(async () => {
         expect(["the conflict view", await overflows()]).toEqual(["the conflict view", 0]);
         // Each comparison label holds its own read-only textarea; the page answers a boolean, never a text.

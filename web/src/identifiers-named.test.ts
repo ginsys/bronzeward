@@ -269,20 +269,22 @@ describe("a release's sources are named by what they are", () => {
   });
 });
 
-describe("the two revision numbers of one published draft say what each counts", () => {
-  test("the release page says it was built from the revision, the draft page that publishing added the last one", async () => {
+describe("a draft's page shows no revision number, which a person has none for", () => {
+  test("the release page says it was built from the revision, the draft page says its state and cluster only", async () => {
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     expect(field("Draft")).toBe("Add the office labels, built from its revision 5");
     await mount(h(DraftItem, { id: DRF }));
     await settled();
-    expect(box.querySelector('[data-testid="draft-line"]')?.textContent).toBe("published, revision 6 (publishing made revision 6; its release was built from revision 5), Cluster office.");
+    expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/Published.*Cluster office\./);
+    expect(box.textContent).not.toMatch(/revision 6|revision 5/);
   });
   test("a draft that is not published says nothing of a release", async () => {
     answers[`/drafts/${DRF}`] = ok({ id: DRF, title: "Add the office labels", state: "open", revision: 6, cluster: CL, entries: [] });
     await mount(h(DraftItem, { id: DRF }));
     await settled();
-    expect(box.querySelector('[data-testid="draft-line"]')?.textContent).toBe("open, revision 6, Cluster office.");
+    expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/Open, not published.*Cluster office\./);
+    expect(box.querySelector('[data-testid="release-line"]')).toBeNull();
   });
 });
 

@@ -15,7 +15,6 @@
 // through the API as h-all instead.
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
-import { NOT_RENDERED } from "../../src/drafts.tsx";
 import { REPLAYED, unknown } from "../../src/states.tsx";
 import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE, syntheticDocument } from "../auth.conf.ts";
 import type { Step } from "../injector.ts";
@@ -313,8 +312,7 @@ describe("the draft editor (#339)", () => {
     // The message links the draft and its cluster: take the draft's link by its text.
     await $('[data-testid="write-result"]').$(`a=${title}`).click();
     await expect($("main h2")).toHaveText(`Draft: ${title}`);
-    await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining("open, revision"));
-    await expect($('[data-testid="not-rendered"]')).toHaveText(NOT_RENDERED);
+    await expect($('[data-testid="draft-state"]')).toHaveText(expect.stringContaining("Open, not published"));
     await $("main").$("button=Add fragment").click();
     const name = `save-${hex()}`;
     await pane().$("label*=name").$("input").setValue(name);
@@ -389,9 +387,7 @@ describe("the draft editor (#339)", () => {
       // The 412 lost nothing: the entry still holds the other browser's text, and not this one's.
       expect(await storedHolds(id, name, "theirs")).toBe(true);
       await absent(() => storedHolds(id, name, "mine"), "this browser's text in the stored entry after the 412");
-      const now =(await api("h-author", "GET", `/drafts/${id}`)).body!["revision"] as number;
       await pane().$("button=Show their change").click();
-      await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining(`revision ${now}`), { wait: 20_000 });
       await browser.waitUntil(() => holds("theirs", browser, true), { timeout: 20_000, timeoutMsg: "the conflict view does not show the other browser's text" });
       await pane().$("button=Copy my text into the new revision").click();
       expect(await holds("mine")).toBe(true);
@@ -415,14 +411,12 @@ describe("the draft editor (#339)", () => {
     await edit("mine");
     const other = await api("h-all", "PUT", `/drafts/${id}/fragments/other-${hex()}`, { layer: "role", document: syntheticDocument("other"), marks: null, declarations: null }, etag);
     expect(other.status).toBe(200);
-    const now = (await api("h-author", "GET", `/drafts/${id}`)).body!["revision"] as number;
     await save(id, name);
     await expect(pane().$('[data-testid="status"]')).toHaveText(expect.stringContaining("Someone changed this draft"), { wait: 20_000 });
     // No resend: the 412 is the only answer, after the repeats' backoff would have run.
     await browser.pause(3_000);
     await oneWrite(1);
     await pane().$("button=Show their change").click();
-    await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining(`revision ${now}`), { wait: 20_000 });
     await eventually(async () => (await entryNames()).some((n) => n.startsWith("other-")), "the other author's fragment in Entries", 20_000);
     await pane().$("button=Copy my text into the new revision").click();
     await save(id, name);
@@ -487,7 +481,7 @@ describe("the draft editor (#339)", () => {
     await expect($('[data-testid="discard-sentence"]')).toHaveText(expect.stringContaining("can no longer be published"));
     // A dialog would be dismissed by the driver (gecko-driver.ts), so nothing would be sent and the checks below would fail.
     await $("main").$("button=Discard draft").click();
-    await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining("discarded"), { wait: 20_000 });
+    await expect($('[data-testid="discarded-line"]')).toHaveText("Discarded. Nothing from it was published.", { wait: 20_000 });
     expect((await writes()).map(([m, r]) => `${m} ${r}`).slice(before)).toEqual([`POST /drafts/${id}/discard`]);
   });
 
@@ -502,9 +496,9 @@ describe("the draft editor (#339)", () => {
       for (let i = 0; i < 60 && (await focused()) !== want; i++) await browser.keys("Tab");
       expect(await focused()).toBe(want);
     };
-    // The Tab order is the markup order (the layout design, ginsys/bronzeward#1255): the identifier line's Copy, Publish this draft
-    // (a link, so not a "button" for `focused`), the note's "What is this page?" disclosure, then the Add buttons in the Entries band,
-    // the first of which is Add fragment. The walk below tabs on from the page, so it reaches Add fragment in that order.
+    // The Tab order is the markup order (the layout design, ginsys/bronzeward#1255, the console pages design section 5.9): the
+    // Add buttons in the Entries band come first, the first of which is Add fragment; Publish and the note follow the entries.
+    // The walk below tabs on from the page, so it reaches Add fragment in that order.
     await tabTo("button Add fragment");
     await browser.keys("Enter");
     const name = `kbd-${hex()}`;
@@ -593,7 +587,6 @@ describe("the draft editor (#339)", () => {
       const other = await api("h-all", "PUT", `/drafts/${first.id}/profiles/${p}`, { fragments: [second.revision] }, saved.etag);
       expect(other.status).toBe(200);
       expect(other.etag).not.toBe(saved.etag);
-      const now = (await api("h-author", "GET", `/drafts/${first.id}`)).body!["revision"] as number;
       await faults({ upstream: at });
       await profilePane().$("button=Save").click();
       await expect(profilePane().$('[data-testid="status"]')).toHaveText(expect.stringContaining("Someone changed this draft"), { wait: 20_000 });
@@ -602,7 +595,6 @@ describe("the draft editor (#339)", () => {
       await oneWrite(1);
       expect(await order()).toEqual([b, a]);
       await profilePane().$("button=Show their change").click();
-      await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining(`revision ${now}`), { wait: 20_000 });
       // Their list shows, and mine waits aside until Copy puts it back.
       await browser.waitUntil(async () => (await order()).join(",") === b, { timeout: 20_000, timeoutMsg: "Show their change did not show the other author's pins" });
       await profilePane().$("button=Copy my text into the new revision").click();
@@ -717,7 +709,6 @@ describe("the draft editor (#339)", () => {
       expect(await names("Layer role")).toEqual([b, a]);
       const other = await api("h-all", "PUT", `/drafts/${first.id}/assignments/${m}`, { profiles: [], fragments: { role: [b] } }, saved.etag);
       expect(other.status).toBe(200);
-      const now = (await api("h-author", "GET", `/drafts/${first.id}`)).body!["revision"] as number;
       await faults({ upstream: at });
       await asg().$("button=Save").click();
       await expect(asg().$('[data-testid="status"]')).toHaveText(expect.stringContaining("Someone changed this draft"), { wait: 20_000 });
@@ -725,7 +716,6 @@ describe("the draft editor (#339)", () => {
       await oneWrite(1);
       expect(await names("Layer role")).toEqual([b, a]);
       await asg().$("button=Show their change").click();
-      await expect($('[data-testid="draft-line"]')).toHaveText(expect.stringContaining(`revision ${now}`), { wait: 20_000 });
       await browser.waitUntil(async () => (await names("Layer role")).join(",") === b, { timeout: 20_000, timeoutMsg: "Show their change did not show the other author's list" });
       await asg().$("button=Copy my text into the new revision").click();
       expect(await names("Layer role")).toEqual([b, a]);

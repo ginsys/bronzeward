@@ -238,20 +238,25 @@ describe("the machine, release and review notes as a line and a disclosure", () 
 
 describe("the draft page's note, a part only where its control shows", () => {
   const parts = (...p: string[]) => p.join(" ");
-  const head = () => [box.querySelector(".page-head"), box.querySelector('[data-testid="page-note-line"]'), box.querySelector("details.about > summary")];
+  // The note is the page's last part, under the last panel (design §2.2 item 5).
+  const lastOfPage = (n: Element) => {
+    const panels = [...box.querySelectorAll("section.panel")];
+    expect(panels.length).toBeGreaterThan(0);
+    for (const p of panels) expect(p.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING, p.getAttribute("aria-label")!).toBeTruthy();
+  };
   test("an open draft with a machine's import: all three parts, and the Adopt these machines section they point at", async () => {
     served[`/drafts/${DRF}`] = draft("open", [imported]);
     await shown(h(DraftItem, { id: DRF }));
     const n = note();
     expect(n.textContent).toBe(parts(DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START));
     expect(n.closest("details.about")).not.toBeNull();
-    underTheTitle(n, ...head());
+    lastOfPage(n);
     expect(DRAFT_NOTE_START).toContain(HANDOVER_TITLE);
     expect(button(HANDOVER_TITLE)).toBeDefined();
     expect(button("Add fragment")).toBeDefined();
-    expect(linksTo(`/publications/new?draft=${DRF}`)).toHaveLength(1);
+    expect(button("Publish")).toBeDefined();
   });
-  test("after a write the page reads again with the last answer kept: the note stays under the title, above the read-again control", async () => {
+  test("after a write the page reads again with the last answer kept: the note stays the page's last part, below the read-again control", async () => {
     served[`/drafts/${DRF}`] = draft("open", [imported]);
     await shown(h(DraftItem, { id: DRF }));
     held = true;
@@ -259,7 +264,7 @@ describe("the draft page's note, a part only where its control shows", () => {
     await settled();
     expect(button("Read the draft again")).toBeDefined();
     expect(note().textContent).toBe(parts(DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START));
-    underTheTitle(note(), ...head());
+    lastOfPage(note());
   });
   test("an open draft with no import: no Start part, and no Adopt these machines section", async () => {
     served[`/drafts/${DRF}`] = draft("open", []);
@@ -267,14 +272,14 @@ describe("the draft page's note, a part only where its control shows", () => {
     expect(note().textContent).toBe(parts(DRAFT_NOTE, DRAFT_NOTE_OPEN));
     expect(button(HANDOVER_TITLE)).toBeUndefined();
   });
-  test("a published draft with an import: the Start part, and none of the open part (no Add, Publish or Discard is shown)", async () => {
+  test("a published draft with an import whose release is not read: the always part alone, and no Add, Publish, Adopt or Discard", async () => {
     served[`/drafts/${DRF}`] = draft("published", [imported]);
     await shown(h(DraftItem, { id: DRF }));
-    expect(note().textContent).toBe(parts(DRAFT_NOTE, DRAFT_NOTE_START));
-    expect(button(HANDOVER_TITLE)).toBeDefined();
+    expect(note().textContent).toBe(DRAFT_NOTE);
+    expect(button(HANDOVER_TITLE)).toBeUndefined();
     expect(button("Add fragment")).toBeUndefined();
+    expect(button("Publish")).toBeUndefined();
     expect(button("Discard draft")).toBeUndefined();
-    expect(linksTo(`/publications/new?draft=${DRF}`)).toHaveLength(0);
   });
   test("a discarded draft with an import: the always part alone", async () => {
     served[`/drafts/${DRF}`] = draft("discarded", [imported]);
@@ -290,21 +295,21 @@ describe("the draft page's note, a part only where its control shows", () => {
     expect(notes()).toHaveLength(0);
     held = false;
     await shown(h(DraftItem, { id: DRF, key: "answered" }));
-    underTheTitle(note(), ...head());
+    lastOfPage(note());
   });
 });
 
-describe("the publish page's note", () => {
-  test("an open draft shows the note once, with the sentence that nothing has been sent, in place of the old paragraph", async () => {
+describe("the publish panel's sentence", () => {
+  const sentence = () => [...box.querySelectorAll('[data-testid="publish-sentence"]')];
+  test("an open draft shows it once, with the sentence that nothing has been sent, inside the draft page", async () => {
     served[`/drafts/${DRF}`] = draft("open", [imported]);
     await shown(h(PublishDraft, { query: `draft=${DRF}` }));
-    const n = note();
-    expect(n.textContent).toBe(`${PUBLISH_NOTE} ${SENT_NOTHING}`);
+    expect(sentence()).toHaveLength(1);
+    expect(sentence()[0]!.textContent).toBe(`${PUBLISH_NOTE} ${SENT_NOTHING}`);
+    expect(sentence()[0]!.closest('section[aria-label="Publish this draft"]')).not.toBeNull();
     expect(box.textContent!.split(SENT_NOTHING)).toHaveLength(2);
-    underTheTitle(n);
-    expect(linksTo(`/drafts/${DRF}`)).toHaveLength(1);
   });
-  test("after a failed read with the last answer kept, the note stays under the title, above the failure line, and once", async () => {
+  test("after a failed read with the last answer kept, the sentence stays, once", async () => {
     served[`/drafts/${DRF}`] = draft("open", [imported]);
     const page = h(PublishDraft, { query: `draft=${DRF}` });
     await shown(page);
@@ -312,14 +317,13 @@ describe("the publish page's note", () => {
     again = 1;
     await shown(page);
     expect(box.textContent).toContain("FAILED");
-    expect(note().textContent).toBe(`${PUBLISH_NOTE} ${SENT_NOTHING}`);
-    underTheTitle(note());
+    expect(sentence()).toHaveLength(1);
   });
-  test("a draft that is not open shows its own refusal line and no note", async () => {
+  test("a draft that is not open has no publish panel and no refusal line", async () => {
     served[`/drafts/${DRF}`] = draft("published", [imported]);
     await shown(h(PublishDraft, { query: `draft=${DRF}` }));
-    expect(notes()).toHaveLength(0);
-    expect(box.querySelector('[data-testid="not-open"]')!.textContent).toContain("not open");
+    expect(sentence()).toHaveLength(0);
+    expect(box.querySelector('[data-testid="not-open"]')).toBeNull();
   });
 });
 

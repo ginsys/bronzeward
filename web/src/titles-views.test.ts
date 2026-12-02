@@ -824,15 +824,14 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
     answers["/clusters/cl_a"] = ok({ id: "cl_a", name: "office" });
   });
 
-  test("the draft page is headed by its stored title, with state, revision and cluster on a line and the identifier below", async () => {
+  test("the draft page is headed by its stored title, with its state and cluster on a line, and shows no revision and no identifier", async () => {
     await mount(providers(h(DraftItem, { id: DRF })));
     await settled();
     expect(headings()[0]).toBe("Draft: Add the office labels");
-    expect(text()).toContain("open, revision 3, Cluster office.");
-    // The identifier is the detail line's title, never its text (ginsys/bronzeward#1233).
-    expect(text()).toContain("Identifier Copy");
+    expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/Open, imports not adopted Cluster office\.$/);
+    expect(text()).not.toContain("revision 3");
+    expect(text()).not.toContain("Identifier");
     expect(text()).not.toContain(DRF);
-    expect(box.querySelector("small span[title]")?.getAttribute("title")).toBe(DRF);
   });
 
   test("its entries name the machine, and the imported configuration is one Open link titled by the import base", async () => {
@@ -864,23 +863,21 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
     expect(opens).toEqual(["Open fragment (name not shown)", "Open fragment (name not shown)", "Open fragment ok-name"]);
   });
 
-  test("the publish page is headed by the same title, says the same line and carries the identifier with Copy", async () => {
+  test("the publication address opens the same page, headed by the same title, with the publish panel", async () => {
     await mount(providers(h(PublishDraft, { query: `draft=${DRF}` })));
     await settled();
-    expect(headings()[0]).toBe("Publish draft: Add the office labels");
-    expect(text()).toContain("open, revision 3, Cluster office.");
-    expect(box.querySelector('[data-testid="draft-line"]')?.textContent).toBe("open, revision 3, Cluster office.");
-    expect(text()).toContain("Identifier Copy");
-    expect(box.querySelector("small span[title]")?.getAttribute("title")).toBe(DRF);
-    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toContain("Copy");
+    expect(headings()[0]).toBe("Draft: Add the office labels");
+    expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/Cluster office\.$/);
+    expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
+    expect(text()).not.toContain(DRF);
   });
 
-  test("a draft state that is not safe text is not shown in the heading line, the not-open sentence or the drafts list", async () => {
+  test("a draft state that is not safe text is not shown in the heading line or the drafts list", async () => {
     answers[`/drafts/${DRF}`] = ok({ ...draft, state: "bad\u202Estate" });
     await mount(providers(h(PublishDraft, { query: `draft=${DRF}` })));
     await settled();
-    expect(box.querySelector('[data-testid="draft-line"]')?.textContent).toBe("(not shown), revision 3, Cluster office.");
-    expect(box.querySelector('[data-testid="not-open"]')?.textContent).toBe("This draft is (not shown), not open: it cannot be published.");
+    expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/^.{1,3}State not shown/);
+    expect(box.textContent).not.toContain("bad");
     answers["/drafts"] = ok({ items: [{ ...draft, state: "bad\u202Estate" }], next: undefined });
     await mount(h(Drafts, { query: "", go: () => {} }), { ...reads, view: "list" });
     await settled();

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 1 December 2026 |
-| Status | **Proposed**, except rows 1, 3 and 8 of section 9, which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
+| Status | **Proposed**, except rows 1, 3 and 8 of section 9 and part A of row 2 (sections 5.8 to 5.10, without the entry differences), which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
 | Work item | [Review every console page, ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357) |
 | Reads | `origin/main` at `9452b3af` |
 | Pictures | Static renders on synthetic data (a cluster "orchard" of ten machines), not the running console |
@@ -382,7 +382,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.8 Create a draft: `/drafts/new`
 
 - Unchanged form (cluster, title). It adds one line: "A new draft starts from what is published for the cluster. It
-  changes only what you add to it." **[model]**
+  changes only what you add to it." **[model]** Built: the line ends the page's note.
 
 ### 5.9 One draft: `/drafts/{id}`
 
@@ -422,6 +422,24 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Release link:** `DraftBody` names no release; the page finds it in `GET /releases` by `draft`.
 - **Wrong today:** a published draft lists its entries as if pending and still offers "Adopt these machines"; the state
   line speaks of revisions 23 and 24. **[model]**
+- **Built (part A of row 2), and where it differs from the text above.**
+  - The page has the state badge, the four steps, the next-step bar, Entries (open) or "What it held" (published,
+    discarded; closed by default, read only), "What it did" for a published draft, Publish this draft as a panel after the
+    entries, Discard last and the note last. The state line shows no revision.
+  - **The entries' differences are not built yet** (part A2): the Entries table keeps its "What changes" column.
+  - **Discarded** reads "Discarded. Nothing from it was published." with no date: `DraftBody` carries no date of a
+    discard (an API limit). **Published** takes its date from the release.
+  - **The release link** is found by reading the pages of `GET /releases` in turn, which has no filter, and the search
+    stops at the first page that names the draft. A draft whose release is far back reads more pages, and where a page
+    cannot be read the page says "The release was not read." and claims no step past Publish.
+  - **An imported configuration** shows no text on this page. Under the entries it says who may read one, from persistence
+    and API 9.2 (`GET /import-base-revisions/{id}/document`) and 3.2.1 ("The stored copy"): "Authors read an import taken
+    from a node. An imported file is read only by the author who made it and continued its review. Once a warden hides a
+    copy, only a warden or an admin reads it, and a file only if its author is one too." The import's summary does not say
+    whether it came from a node or a file, so the sentence is general and no entry claims more.
+  - **Adopt** is the one filled button of an open draft that holds an import (Publish is then outlined); a published
+    draft keeps it only for a machine of its imports that records nothing applied, with the reason.
+  - The "Rendered configuration" panel is gone: a machine's configuration exists only in a release.
 
 ![An open draft](console-pages/new-draft-open-1280.webp)
 
@@ -435,7 +453,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 - The confirmation and its progress move into the draft page as its next-step panel: read what publishing does, one
   press, watch, end on the release. The address keeps working and opens the draft page with that panel. A refusal names
-  the entry and stays. **[model]**
+  the entry and stays. **[model]** Built: a refusal for a profile's pin (the server names the profile and the pinned
+  fragment revision) reads "Profile <name> pins another revision of the fragment <name> than the draft leaves." The
+  fragment is shown by its name, read from the pinned revision, and no revision is shown, since revisions have no number
+  yet ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)). The server's refusal does not say the
+  pinned revision is older, so the sentence does not either.
 
 ### 5.11 One release: `/releases/{id}`
 

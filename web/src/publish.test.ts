@@ -2,9 +2,9 @@ import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
-import { publishPath } from "./drafts.tsx";
+import { pinOf } from "./problems.tsx";
 import { type Reads, ReadsProvider, short } from "./list.tsx";
-import { accepted, changesRevision, DraftChanges, NO_DRAFT, NOT_OPEN, notEstablished, operationId, PublishDraft, publishEnd, publishLocked, SENT_NOTHING } from "./publish.tsx";
+import { accepted, changesRevision, DraftChanges, NO_DRAFT, notEstablished, operationId, PublishDraft, publishEnd, publishLocked, SENT_NOTHING } from "./publish.tsx";
 import type { Outcome } from "./write.ts";
 
 type Operation = components["schemas"]["OperationBody"];
@@ -106,9 +106,8 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     for (const data of [null, "op_a", {}, { id: "" }, { id: 3 }]) expect(operationId(data), JSON.stringify(data)).toBeUndefined();
   });
 
-  test("an accepted answer that is null or not an object still renders, naming only what it holds", () => {
-    for (const data of [null, undefined, "text", 7, {}]) expect(accepted("drf_a", data)).toBe("Publishing this draft at revision ?.");
-    expect(accepted("drf_a", { id: "op_x", subject: { draftRevision: 3 } })).toBe("Publishing this draft at revision 3.");
+  test("an accepted answer, of any shape, says the draft is being published and names no revision", () => {
+    for (const data of [null, undefined, "text", 7, {}, { id: "op_x", subject: { draftRevision: 3 } }]) expect(accepted("drf_a", data)).toBe("Publishing this draft.");
   });
 
   test("an operation read under another epoch is not an outcome", () => {
@@ -116,16 +115,18 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     expect(notEstablished()).not.toContain("succeeded");
   });
 
-  test("the draft page links to the publication page by the draft's id", () => {
-    expect(publishPath("drf_a")).toBe("/publications/new?draft=drf_a");
-    expect(NOT_OPEN("published")).toBe("This draft is published, not open: it cannot be published.");
-  });
-
-  test("the page with no draft in its address sends nothing and says so; with one it starts by reading it", () => {
+  test("the address with no draft sends nothing and says so; with one it opens the draft's page, which starts by reading it", () => {
     expect(html(h(PublishDraft, { query: "" }))).toContain(NO_DRAFT);
     const page = html(h(PublishDraft, { query: "draft=drf_a" }));
     expect(page).toContain("Loading the draft");
     expect(page).not.toContain(">Publish<");
+  });
+
+  test("a refusal for a profile's pin names the profile, and the fragment by its read name, never a revision", () => {
+    const e = publishEnd(op("failed", null, { type: "urn:bronzeward:problem:validation-failed", status: 422, profile: "edge", path: "fragments[1]", revision: "frv_old" }));
+    expect((e as { pin?: unknown }).pin).toEqual({ profile: "edge", revision: "frv_old" });
+    expect(pinOf({ profile: "edge", revision: "frv_old", path: "fragments[0]" })).toEqual({ profile: "edge", revision: "frv_old" });
+    for (const bad of [null, {}, { profile: "edge", revision: "frv_old" }, { profile: "", revision: "frv_old", path: "fragments[0]" }, { profile: "edge", revision: "frv_old", path: "profiles[0]" }, { profile: 1, revision: "x", path: "fragments[0]" }]) expect(pinOf(bad), JSON.stringify(bad)).toBeUndefined();
   });
 
   // ginsys/bronzeward#798 review thread: a dismissed unknown outcome left Publish locked for good.

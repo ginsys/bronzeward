@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// The publication page after a 412 (client contracts §8.3): it shows the draft's current state at once, with the
-// refusal still shown, and keeps no ETag, so Publish sends nothing until the person reads the draft again.
+// The publish panel of the draft page after a 412 (client contracts §8.3): it shows the draft's state at once, with the refusal
+// still shown, and keeps no ETag, so Publish sends nothing until the person reads the draft again. No revision number is shown
+// (docs/design/console-pages.md §6).
 
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -29,11 +30,11 @@ describe("a publication refused 412", () => {
     box.remove();
   });
 
-  // The page over a fake draft: `draft` is what the server holds now, `held` takes the next draft read aside until
-  // it is released, and every Publish press is answered 412.
+  // The page over a fake draft: `draft` is what the server holds now, `held` takes the next draft read aside until it is
+  // released, and every Publish press is answered 412.
   const mount = async () => {
     forgetETag(DRF);
-    const draft = { revision: 3, etag: '"1"' };
+    const draft = { revision: 3, etag: '"1"', state: "open" };
     const held: { release?: () => void; next: boolean } = { next: false };
     let draftReads = 0;
     const lives: boolean[] = [];
@@ -42,7 +43,7 @@ describe("a publication refused 412", () => {
         read: vi.fn(async (path: string) => {
           if (path !== `/drafts/${DRF}`) return { kind: "refused", status: 404, problem: null };
           draftReads++;
-          const answer = { kind: "ok", data: { id: DRF, title: "Add the office labels", state: "open", revision: draft.revision, cluster: "cl_a", entries: [] }, etag: draft.etag };
+          const answer = { kind: "ok", data: { id: DRF, title: "Add the office labels", state: draft.state, revision: draft.revision, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }] }, etag: draft.etag };
           if (!held.next) return answer;
           held.next = false;
           await new Promise<void>((r) => (held.release = r));
@@ -77,7 +78,7 @@ describe("a publication refused 412", () => {
     return { draft, held, post, sent, settle, click, lives, reads: () => draftReads };
   };
 
-  test("shows the draft's revision and state without a press, keeps the refusal and no ETag, and Publish then sends nothing", async () => {
+  test("shows the draft's state without a press, keeps the refusal and no ETag, shows no revision, and Publish then sends nothing", async () => {
     const p = await mount();
     expect(keptETag(DRF, "e0")).toBe('"1"');
     // Another author saved the draft; the first press meets the refusal.
@@ -90,7 +91,8 @@ describe("a publication refused 412", () => {
     expect(p.reads()).toBe(before + 1);
     const text = box.textContent!;
     expect(text).toContain("Not published: someone changed this draft since this page read it.");
-    expect(text).toContain("The draft is now at revision 5, state open.");
+    expect(text).toContain("The draft is now: Open, not published.");
+    expect(text).not.toMatch(/revision [0-9]/);
     // The re-read kept no ETag: Publish sends nothing, and the page says to read the draft again.
     expect(keptETag(DRF, "e0")).toBeUndefined();
     await p.click("Publish");
@@ -99,29 +101,41 @@ describe("a publication refused 412", () => {
     expect(box.querySelector('[data-testid="no-etag"]')!.textContent).toContain(NO_ETAG);
   });
 
+  test("Read the draft again keeps the new ETag, so Publish sends under it", async () => {
+    const p = await mount();
+    p.draft.etag = '"2"';
+    await p.click("Publish");
+    await p.settle();
+    await p.click("Read the draft again");
+    await p.settle();
+    expect(keptETag(DRF, "e0")).toBe('"2"');
+    await p.click("Publish");
+    await p.settle();
+    expect(p.sent).toEqual(['"1"', '"2"']);
+  });
+
   test("a read still pending when a newer refusal is answered cannot overwrite it", async () => {
     const p = await mount();
-    // The first refusal's read is slow.
-    p.draft.revision = 5;
+    // The first refusal's read is slow, and says the draft is open.
     p.draft.etag = '"2"';
     p.held.next = true;
     await p.click("Publish");
     await p.settle();
-    expect(box.textContent).not.toContain("The draft is now at revision");
-    // The person reads the draft again, then publishes again: the second refusal's read answers at once.
-    p.draft.revision = 7;
+    expect(box.textContent).not.toContain("The draft is now");
+    // The person reads the draft again, then publishes again: the second refusal's read answers at once, with another state.
     p.draft.etag = '"3"';
     await p.click("Read the draft again");
     await p.settle();
+    p.draft.state = "published";
     await p.click("Publish");
     await p.settle();
-    expect(p.sent).toEqual(['"1"', '"3"']);
-    expect(box.textContent).toContain("The draft is now at revision 7, state open.");
-    // The slow read answers last, with the older revision.
+    expect(box.textContent).toContain("The draft is now: Published.");
+    // The slow read answers last, with the older state.
+    p.draft.state = "open";
     await act(async () => p.held.release!());
     await p.settle();
-    expect(box.textContent).toContain("The draft is now at revision 7, state open.");
-    expect(box.textContent).not.toContain("revision 5");
+    expect(box.textContent).toContain("The draft is now: Published.");
+    expect(box.textContent).not.toContain("The draft is now: Open");
     // The shell was told the slow read is not live, so it cannot touch the connection state either.
     expect(p.lives.at(-1)).toBe(false);
   });
