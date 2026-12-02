@@ -381,6 +381,11 @@ func (p *Provider) validate() error {
 }
 
 func (a *Auth) validate() error {
+	// The entries were checked as they were decoded; a decode path that skipped that (a tagged roles
+	// block, a hand-built value) is judged here, on the value.
+	if err := a.Roles.check(); err != nil {
+		return err
+	}
 	if a.Roles.Approver.Kind != 0 {
 		return errors.New("config: auth.roles.approver is no longer a role: use auth.roles.warden")
 	}
