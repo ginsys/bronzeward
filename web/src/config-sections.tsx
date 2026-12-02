@@ -35,7 +35,9 @@ export function ConfigSections({ text, machine, label }: { text: string; machine
   const drawn = useRef<{ text: string; machine: string | null | undefined; docs: readonly DocView[] }>(undefined);
   const kept = drawn.current?.text === text && drawn.current.machine === machine ? drawn.current.docs : undefined;
   const docs = parsed?.state === "fields" ? parsed.docs : parsed?.state === "reading" ? kept : undefined;
+  // A state that replaces the fields (none) ends them: a later read again must not bring them back.
   if (parsed?.state === "fields") drawn.current = { text, machine, docs: parsed.docs };
+  else if (parsed?.state === "none") drawn.current = undefined;
   if (docs === undefined) {
     if (parsed?.state === "reading") return <Status testid="fields-status">Reading the fields.</Status>;
     return (
