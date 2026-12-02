@@ -538,9 +538,12 @@ where the cluster has no row for the name or its row holds no revision
 (never adopted, or removed), and nowhere else. Anything else than the revision
 the row holds is `409 conflict` with `rule: stale-base` and `scope: adoption`,
 naming the `draft`, the `name` and the shared `head` where there is one, and
-giving no revision of the adoption's. It is compared before the other refusals
-of the entry (`library-removed`, `404`), because what the author read is what
-they must learn first. The comparison and the counter recorded come from one
+giving no revision of the adoption's. For an adoption entry, an adoption
+removal and a detachment it is compared before the other refusals of the entry
+(`library-removed`, `404`), because what the author read is what they must learn
+first. A shared edit compares the head's `baseRevision` first (§3.1) and the
+adoption next, and the refusals of its own text (a layer the name does not keep,
+a pin that names no revision) come before both. The comparison and the counter recorded come from one
 read of the row, so a publication between them cannot part them. A library
 removal records no adoption base and takes no `adoptedRevision`; a cluster
 entry takes none either. The revision, not the counter, is what is named

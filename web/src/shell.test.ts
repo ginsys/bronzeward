@@ -232,7 +232,7 @@ describe("the shell", () => {
     expect(incompatible(1)).toBe(`This server serves API revision 1; this client needs API revision ${MIN_API_REVISION} or later.`);
   });
 
-  test("ginsys/bronzeward#1080: the client's minimum is revision 29, the highest revision of a route, request field or role name it uses", () => {
+  test("ginsys/bronzeward#1080: the client's minimum is revision 30, the highest revision of a route, request field or role name it uses", () => {
     // The numbers are written out: a case that reads the constant passes at any value. What the client uses, and the
     // revision each is served from: position 6 (machine and release review pages), base document 7 (imported-configuration
     // page), discoveries 11 (Connect page), Talos access 12 (cluster page), skipStandingRules 24 (apply page), the role
