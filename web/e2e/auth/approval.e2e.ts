@@ -85,7 +85,7 @@ describe("approval and revocation (#358)", () => {
     await browser.execute(() => document.querySelector<HTMLFormElement>('main form[aria-label="Approve plan"]')?.requestSubmit());
     // The reasons are the returned approval's, and the controller's next step is named.
     await expect($("main")).toHaveText(expect.stringContaining("Recorded self-approval reasons: created-plan."), { wait: 20_000 });
-    await expect($("main")).toHaveText(expect.stringMatching(/Applied becomes synthetic, published .+ \(adoption\) once it does\./));
+    await expect($("main")).toHaveText(expect.stringMatching(/Applied becomes release synthetic, published .+ \(adoption\) once it does\./));
     // The injected plan still reads as proposed after the reread, so the form stays: a forced submit
     // now, after the approval was recorded, must send nothing.
     await browser.execute(() => document.querySelector<HTMLFormElement>('main form[aria-label="Approve plan"]')?.requestSubmit());
@@ -107,7 +107,7 @@ describe("approval and revocation (#358)", () => {
   it("an apply-config plan bound to a drift record names the overwrite no reviewer has seen", async function () {
     this.timeout(60_000);
     await open("h-all", { [`/plans/${PLAN}`]: plan("proposed", { operation: "apply-config", mode: "auto", driftRecord: 4, transportDeadlineSeconds: 60, verificationDeadlineSeconds: 120, maxAttempts: 3 }) });
-    await expect($('[data-testid="unseen-overwrite"]')).toHaveText(expect.stringContaining("Overwrites the drifted configuration of drift record 4, which no reviewer has seen."), { wait: 20_000 });
+    await expect($('[data-testid="unseen-overwrite"]')).toHaveText(expect.stringContaining("Overwrites the drifted configuration of this machine, which no reviewer has seen."), { wait: 20_000 });
   });
 
   // T8 (journeys section 13), the order: a warden reaches the change before the Approve button (2.4.3),
@@ -301,7 +301,8 @@ describe("approval and revocation (#358)", () => {
       this.timeout(90_000);
       const { route } = await approving(["commit-drop", "epoch"]);
       await expect(notice()).toHaveText(expect.stringContaining(SET_ASIDE), { wait: 30_000 });
-      await browser.waitUntil(async () => /Earlier record: request \S+, epoch \S+/.test((await references()).join("\n")), { timeout: 20_000, timeoutMsg: "the earlier record was not shown in the reference" });
+      await browser.waitUntil(async () => (await references()).length > 0, { timeout: 20_000, timeoutMsg: "the reference block was not kept" });
+      expect((await references()).join("\n")).not.toContain("Earlier record"); // once: the reference block is only a Copy control, drawn with the refusal above it.
       expect((await answers()).filter((a) => a.startsWith(`${route} `))).toEqual([`${route} 201`, `${route} 409`]);
       const sent = await sends(route);
       expect(sent).toHaveLength(2);
@@ -327,7 +328,7 @@ describe("approval and revocation (#358)", () => {
       this.timeout(60_000);
       const { route } = await approving(["scope-refused"]);
       await expect($('[data-testid="write-result"]')).toHaveText(expect.stringContaining(`This applies to one part of the installation only. ${SCOPE_NO_MODE}`), { wait: 20_000 });
-      expect((await references()).join("\n")).toContain(`Scope: ${INJECTED_SCOPE}`);
+      expect((await references()).join("\n")).not.toContain(`Scope: ${INJECTED_SCOPE}`); // once: the reference block is only a Copy control, drawn with the refusal above it.
       expect(await posts()).toEqual([`POST ${route}`]);
       await absent(() => $('[data-testid="recovery"]').isExisting(), "the recovery banner after a scope's refusal");
       await absent(async () => (await $("body").getText()).includes(RECOVERY_START), "the recovery start text after a scope's refusal");

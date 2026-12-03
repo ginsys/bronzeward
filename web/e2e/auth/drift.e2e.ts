@@ -159,7 +159,7 @@ describe("the drift page (#363)", () => {
     await reason("Unfreeze", "synthetic scope refusal");
     await press("Unfreeze").click();
     await expect(answer("unfreeze")).toHaveText(expect.stringContaining(`This applies to one part of the installation only. ${SCOPE_NO_MODE}`), { wait: 20_000 });
-    expect((await references()).join("\n")).toContain(`Scope: ${INJECTED_SCOPE}`);
+    expect((await references()).join("\n")).not.toContain(`Scope: ${INJECTED_SCOPE}`); // once: the reference block is only a Copy control, drawn with the refusal above it.
     await absent(() => $('[data-testid="recovery"]').isExisting(), "the recovery banner after a scope's refusal");
   });
 

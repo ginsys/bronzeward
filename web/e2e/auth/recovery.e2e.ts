@@ -7,7 +7,7 @@ import { Key } from "webdriverio";
 import { NORMAL_START, PRE_ENTRY } from "../../src/recovery.tsx";
 import { SET_ASIDE } from "../../src/states.tsx";
 import { CONTROL, FIXTURE_ISSUER } from "../auth.conf.ts";
-import { absent, answers, faults, fixtureSignIn, holding, interrupt, mint, references, release, seen, storageEmpty } from "./helpers.ts";
+import { absent, answers, api, faults, fixtureSignIn, holding, interrupt, mint, references, release, seen, storageEmpty } from "./helpers.ts";
 
 const result = () => $('[data-testid="write-result"]');
 const entered = () => $('[data-testid="entered"]');
@@ -231,9 +231,13 @@ describe("the recovery entry (#364)", () => {
     // The page names the revoked identity by its name, never by its identifier: the identifier typed in the second revocation
     // is read from the identity route before the revocation, as a client of the API would.
     const identity = (human: string) => fetch(`${at}/api/v1/identity`, { headers: { Authorization: `Bearer ${mint(human)}` } });
-    const named = ((await (await identity(sub)).json()) as { principal: string }).principal;
+    // The identity the act names as its subject is the one revoked: the acts before and after the revocation tell it.
+    const subjects = async () => ((await api(at, "h-recovery", "GET", "/acts")).body!["items"] as { subjects: string[] }[]).flatMap((a) => a.subjects.filter((x) => x.startsWith("idn_")));
+    const before = new Set(await subjects());
     await form.$("button=Revoke identity").click();
     await expect(form.$('[data-testid="write-result"]')).toHaveText(expect.stringContaining("Revoked "), { wait: 20_000 });
+    const named = (await subjects()).find((x) => !before.has(x))!;
+    expect(named).toBeDefined();
     expect(await form.$('[data-testid="write-result"]').getText()).not.toContain(named); // once: the result was read whole above, and the page prints no identifier.
     await expect(form.$('[data-testid="write-result"]')).toHaveText(expect.stringContaining("auth.deniedSubjects lists it: no"));
     expect(await revocations()).toHaveLength(1);

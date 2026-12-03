@@ -192,7 +192,7 @@ describe("the accounting forms of the recovery decisions (#365)", () => {
     await choose(form, "start", obs.machine.first);
     await choose(form, "end", obs.machine.end);
     await form.$("button=Record accounting").click();
-    await expect(form.$('[data-testid="settle-answer"]')).toHaveText(expect.stringMatching(/^Recorded\. Attempt \S+ is accounted for; the operation's state is unchanged\./), { wait: 60_000 });
+    await expect(form.$('[data-testid="settle-answer"]')).toHaveText(expect.stringMatching(/^Recorded\. The attempt is accounted for; the operation's state is unchanged\./), { wait: 60_000 });
     expect(await posts(route)).toHaveLength(1);
     expect((await attempt()).accounting).not.toBeNull();
     // The reread that follows the answer shows the attempt accounted: the answer stays, and the form is off, not offered again.

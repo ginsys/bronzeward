@@ -62,7 +62,7 @@ describe("the scope decisions of the recovery console (#365)", () => {
     await absent(() => row(seed.machine).$("button=Release").isExisting(), "a release control on a pre-restore-unaccounted scope");
     await row(m).$("button=Mark").click();
     const result = row(m).$('[data-testid="write-result"]');
-    await expect(result).toHaveText(expect.stringMatching(/^Scope marked (blocked|ready|unresolved), was blocked \(act \S+\)\./), { wait: 60_000 });
+    await expect(result).toHaveText(expect.stringMatching(/^Scope marked (blocked|ready|unresolved), was blocked\./), { wait: 60_000 });
     const text = await result.getText();
     // A scope that is not ready is missing something, and each missing item is named with its meaning; a ready one names none.
     const items = [...text.matchAll(/Missing (observation|identity|access|artifact): (\S.*)/g)];
