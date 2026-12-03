@@ -75,7 +75,7 @@ function PlanChange({ id, machine, mine, onRead, onWithheld }: { id: string; mac
         {p.kind === "ok" ? <Change p={p.data} /> : <p>Not read yet.</p>}
       </details>
       {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
-      {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of drift record {p.data.driftRecord}, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
+      {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of this machine, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
     </>
   );
 }

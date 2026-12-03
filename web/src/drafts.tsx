@@ -189,7 +189,7 @@ export function Drafts() {
         <label>Cluster:{" "}
           <select value={cluster} onChange={(e) => setCluster(e.target.value)}>
             <option value="">all</option>
-            {clusters.map((c) => <ClusterOption key={c} id={c} />)}
+            {clusters.map((c, i) => <ClusterOption key={c} id={c} n={i + 1} />)}
           </select>
         </label>
       </div>

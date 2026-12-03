@@ -154,9 +154,10 @@ function NamedDraft({ id }: { id: string }) {
   const body = useBody<S["DraftBody"]>(at("drafts", id));
   return <><NamedLink id={id} text={draftName(body)} />{body != null && draftText(body) === undefined && <> (<ClusterRef id={body.cluster} />)</>}</>;
 }
-// A cluster filter's option: the cluster's name where the read gives a safe one, else the kind of thing.
-export function ClusterOption({ id }: { id: string }) {
-  return <option value={id}>{useClusterText(id) ?? `a cluster ${NAME_NOT_READ}`}</option>;
+// A cluster filter's option: the cluster's name where the read gives a safe one, else the kind of thing with its place in the
+// list, so that two clusters whose names are not read are told apart.
+export function ClusterOption({ id, n }: { id: string; n: number }) {
+  return <option value={id}>{useClusterText(id) ?? `a cluster ${n} ${NAME_NOT_READ}`}</option>;
 }
 const NamedRelease = ({ id }: { id: string }) => <NamedLink id={id} text={useReleaseTitle(id)} />;
 const NamedPlan = ({ id }: { id: string }) => <NamedLink id={id} text={usePlanTitle(id)} />;

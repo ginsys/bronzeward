@@ -48,6 +48,7 @@ const PATTERNS: [string, RegExp][] = [
   ["title with an identifier", /<[a-z][\w-]*\s[^<]*\btitle=\{(?:\w+\.)*id\}/],
   ["aria-label with an identifier", /aria-label=\{`[^`]*\$\{(?:\w+\.)*id\}/],
   ["<Id", /<Id\s(?![^>]*\btext=)/],
+  ["an identifier field as text", /(?<!\$)\{[\w.?!]*\.(?:driftRecord|observation|lastObservation|epoch|act|attempt|adoptionRecord|baselineRevision)\}/],
   ["a path in a sentence", /\b[Rr]ead \$\{(?:to|path|resource)\}/],
 ];
 
@@ -81,7 +82,7 @@ describe("(a) no console source writes an identifier for display", () => {
   test("the control: every pattern finds the line it is meant to", () => {
     const sample = [
       "<code>{short(c.revision)}</code>", "<IdentifierText id={x} />", "<span title={d.id}>x</span>", "<span title={id}>x</span>",
-      "<button aria-label={`Open ${m.id}`}>", "<td><Id id={a.act} /></td>", "const d = `could not be read. Read ${to}`;",
+      "<button aria-label={`Open ${m.id}`}>", "<td><Id id={a.act} /></td>", "const d = `could not be read. Read ${to}`;", "<p>of drift record {p.data.driftRecord}, which</p>",
     ].map((text, i) => ({ name: `sample${i}.tsx`, text }));
     const hits = scan(PATTERNS, sample).map((f) => f.split(": ")[1]);
     expect(new Set(hits)).toEqual(new Set(PATTERNS.map(([label]) => label)));

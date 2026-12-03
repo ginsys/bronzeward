@@ -275,7 +275,8 @@ describe("the apply page's plans and approvals", () => {
     await p.choose(A);
     expect(p.off("Apply")).toBe(true);
     const note = p.box.querySelector('[data-testid="apply-drift"]')!;
-    expect(note.textContent).toContain("drift record 7");
+    expect(note.textContent).toContain("overwrites the drifted configuration of this machine");
+    expect(note.textContent).not.toContain("drift record");
     expect(note.textContent).toContain("no reviewer has seen");
     expect([...note.querySelectorAll("a")].find((a) => a.textContent === "Open the plan")?.getAttribute("href")).toContain("/plans/pln_a");
     await p.press("Apply");
