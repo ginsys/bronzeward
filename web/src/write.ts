@@ -493,7 +493,7 @@ export class Writes {
           if (end.e !== undefined) return aside(SIGN_IN_REFUSED);
           if (end.pre !== undefined) return aside(RECOVERY_START);
         }
-        if (spent() >= bound) return unknown(`the first request with this key was still ingesting (ingestion ${ingestion}) after ${Math.round(spent() / 1000)} s`);
+        if (spent() >= bound) return unknown(`the first request with this key was still ingesting after ${Math.round(spent() / 1000)} s`);
         w.ingesting = ingestion;
         this.changed();
         n--;

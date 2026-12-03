@@ -1,7 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { AddCluster, ClusterField, existing, guardsUnload, leaving, record, Result, WriteNotices, WritesProvider } from "./forms.tsx";
+import { AddCluster, ClusterField, existing, guardsUnload, leaving, record, Result, stillIngesting, WriteNotices, WritesProvider } from "./forms.tsx";
 import { type Failed, type Reads, ReadsProvider } from "./list.tsx";
 import { CUT, type Client, type Problem } from "./request.ts";
 import { Failure, ShellContext } from "./shell.tsx";
@@ -25,6 +25,12 @@ async function unknownWrite(): Promise<[Writes, Write]> {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a repeat that waits for the first request of its key", () => {
+  test("says it is still ingesting and names no ingestion", () => {
+    expect(stillIngesting()).toBe("Saving: the first request with this key is still ingesting; waiting for it.");
+  });
+});
 
 describe("the notice (B11)", () => {
   test("an unknown outcome names the key, the route and the resource, offers [Repeat exactly] and Dismiss", async () => {

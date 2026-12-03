@@ -8,8 +8,6 @@ export const UNTITLED_DRAFT = "Untitled draft";
 export const UNNAMED_MACHINE_HEADING = "Unnamed machine";
 /** The text standing for a machine with no name and no address, where a title or a link names it. */
 export const UNNAMED_MACHINE = "an unnamed machine";
-/** The word before a machine-made identifier on a page's detail line. */
-export const IDENTIFIER = "Identifier";
 /** The control that copies an identifier or a reference. */
 export const COPY = "Copy";
 /** The text standing for a machine whose body has not been read yet, in a heading, and for one whose read gave no body, in a title. */
@@ -229,10 +227,6 @@ export const hostnameUnknownSource = (source: string) => `Hostname source: ${sou
 export const CONNECT_A_CLUSTER = "Connect a cluster";
 /** Said beside the Copy control once the text is on the clipboard. */
 export const COPIED = "Copied";
-/** Said beside an identifier's Copy control where the browser would not copy. */
-export const COPY_BY_HAND = "Select the identifier to copy it";
-/** Said beside the Copy control of a page that shows no identifier in its text, where the browser would not copy: the identifier is in the sentence. */
-export const copyFailedWith = (id: string) => `Copy did not work here; the identifier is ${id}.`;
 /** The two screens of Connect a cluster: each says which step it is and what it asks. The second screen's button differs from the page's own label. */
 export const CONNECT_STEP_ONE = "Step 1 of 2: choose the talosconfig and name the cluster";
 export const CONNECT_STEP_TWO = "Step 2 of 2: check what was read and connect";

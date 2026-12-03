@@ -521,7 +521,7 @@ describe("a fragment write's in-progress 409 (§8.4 item 2, AMB-02)", () => {
   test("still in progress at the bound, the outcome is unknown", async () => {
     const { writes, waits } = page([new TypeError("Failed to fetch"), inProgress(), server(30), ...Array.from({ length: 40 }, () => inProgress())]);
     const o = await writes.submit(fragment());
-    expect(o).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting (ingestion ing_1) after 120 s", problem: inProgressProblem });
+    expect(o).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting after 120 s", problem: inProgressProblem });
     expect(waits.slice(1).reduce((a, b) => a + b, 0)).toBe(INGEST_WAIT);
   });
 
@@ -534,14 +534,14 @@ describe("a fragment write's in-progress 409 (§8.4 item 2, AMB-02)", () => {
     writes.client = env.client;
     const o = await writes.submit(fragment());
     expect(o).toMatchObject({ kind: "unknown", problem: inProgressProblem });
-    expect((o as { why: string }).why).toMatch(/still ingesting \(ingestion ing_1\) after 12\d s$/);
+    expect((o as { why: string }).why).toMatch(/still ingesting after 12\d s$/);
     expect(clock).toBeLessThan(INGEST_WAIT + 10_000);
   });
 
   test("a served claim lease longer than the wait raises the bound", async () => {
     const { writes, waits } = page([new TypeError("Failed to fetch"), inProgress(), server(300), ...Array.from({ length: 90 }, () => inProgress())]);
     const o = await writes.submit(fragment());
-    expect(o).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting (ingestion ing_1) after 300 s", problem: inProgressProblem });
+    expect(o).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting after 300 s", problem: inProgressProblem });
     expect(waits.slice(1).reduce((a, b) => a + b, 0)).toBe(300_000);
   });
 
@@ -551,7 +551,7 @@ describe("a fragment write's in-progress 409 (§8.4 item 2, AMB-02)", () => {
       const { writes, waits } = page([new TypeError("Failed to fetch"), inProgress(), server(lease), ...Array.from({ length: 200 }, () => inProgress())]);
       writes.ingestWait = configured * 1000;
       const o = await writes.submit(fragment());
-      expect(o).toMatchObject({ kind: "unknown", why: `the first request with this key was still ingesting (ingestion ing_1) after ${bound} s` });
+      expect(o).toMatchObject({ kind: "unknown", why: `the first request with this key was still ingesting after ${bound} s` });
       expect(waits.slice(1).reduce((a, b) => a + b, 0)).toBe(bound * 1000);
     }
   });
@@ -577,7 +577,7 @@ describe("a fragment write's in-progress 409 (§8.4 item 2, AMB-02)", () => {
       const { writes, waits } = page([new TypeError("Failed to fetch"), inProgress(), stall, ...Array.from({ length: 40 }, () => inProgress())]);
       const run = writes.submit(fragment());
       await vi.advanceTimersByTimeAsync(SERVER_WAIT);
-      expect(await run).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting (ingestion ing_1) after 120 s", problem: inProgressProblem });
+      expect(await run).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting after 120 s", problem: inProgressProblem });
       expect(waits.slice(1).reduce((a, b) => a + b, 0)).toBe(INGEST_WAIT);
     } finally {
       vi.useRealTimers();
@@ -607,7 +607,7 @@ describe("a fragment write's in-progress 409 (§8.4 item 2, AMB-02)", () => {
     const { writes, waits } = page([new TypeError("Failed to fetch"), inProgress(), problem(503, "unavailable"), ...Array.from({ length: 90 }, () => inProgress())]);
     writes.lease = 300;
     const o = await writes.submit(fragment());
-    expect(o).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting (ingestion ing_1) after 300 s", problem: inProgressProblem });
+    expect(o).toEqual({ kind: "unknown", why: "the first request with this key was still ingesting after 300 s", problem: inProgressProblem });
     expect(waits.slice(1).reduce((a, b) => a + b, 0)).toBe(300_000);
   });
 
