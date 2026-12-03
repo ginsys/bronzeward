@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import { createBodies, TITLE_READS } from "./bodies.ts";
-import { alertSentence, dependencyName, draftCalled, draftName, draftText, operationTitle, planTitle, releaseTitle } from "./titles.ts";
+import { alertSentence, dependencyName, draftCalled, distinct, draftName, draftText, operationTitle, planTitle, releaseTitle } from "./titles.ts";
 import type { ReadResult } from "./request.ts";
 import { when } from "./states.tsx";
 
@@ -163,6 +163,14 @@ describe("a dependency's name (ginsys/bronzeward#1055)", () => {
   test("its object and version, or the kind alone, never an identifier, where the object is not safe text", () => {
     expect(dependencyName({ id: "dep_k2pq3rstuvwxyz234567abcdef", object: "registry.test/app", version: 3 })).toBe("Dependency registry.test/app, version 3");
     expect(dependencyName({ id: "dep_k2pq3rstuvwxyz234567abcdef", object: "bad\u0007object", version: 3 })).toBe("Dependency");
+  });
+});
+
+describe("labels that read alike (a picker the person must tell apart)", () => {
+  test("the alike ones are numbered, a lone one is not, and the order is kept", () => {
+    expect(distinct(["a", "b", "a", "a", "c", "b"])).toEqual(["a, 1 of 3", "b, 1 of 2", "a, 2 of 3", "a, 3 of 3", "c", "b, 2 of 2"]);
+    expect(distinct([])).toEqual([]);
+    expect(distinct(["x"])).toEqual(["x"]);
   });
 });
 

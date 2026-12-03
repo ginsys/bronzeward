@@ -28,6 +28,20 @@ export const draftCalled = (d: Pick<S["DraftBody"], "title">): string => {
 // "constructor") is the server's own word, as safe text.
 export const actWords = (action: string): string => (Object.hasOwn(ACT_WORDS, action) ? ACT_WORDS[action]! : safeWord(action));
 
+// Labels that read alike are numbered so a choice can still tell them apart, with nothing of an identifier: the second of three
+// "Untitled draft (revision 2)" reads "Untitled draft (revision 2), 2 of 3". A label that is alone stays as it is.
+export const distinct = (labels: readonly string[]): string[] => {
+  const total = new Map<string, number>();
+  for (const l of labels) total.set(l, (total.get(l) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return labels.map((l) => {
+    if (total.get(l) === 1) return l;
+    const n = (seen.get(l) ?? 0) + 1;
+    seen.set(l, n);
+    return `${l}, ${n} of ${total.get(l)}`;
+  });
+};
+
 // An assignment has no name: it is named by the machine it covers (a list row and a revision's heading both use this).
 export const assignmentName = (machine: string): string => `Assignment of ${machine}`;
 
