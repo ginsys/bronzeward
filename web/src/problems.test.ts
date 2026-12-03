@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CopyButton } from "./copy.tsx";
 import { COPIED, COPY } from "./words.ts";
-import { PROBLEM_WORDS, referenceText, RequestRef, RULE_WORDS, storedProblem, wordsFor } from "./problems.tsx";
+import { PROBLEM_WORDS, referenceText, RequestRef, RULE_WORDS, shownDetail, storedProblem, withoutIdentifiers, wordsFor } from "./problems.tsx";
 import type { Problem } from "./request.ts";
 import { problemSentences, Refused, SetAside, Unknown } from "./states.tsx";
 
@@ -134,6 +134,21 @@ describe("a write whose outcome is unknown", () => {
       expect(markup).toContain("Check the current state before you do it again.");
       expect(markup).not.toContain("req_u");
     }
+  });
+});
+
+describe("a server sentence that holds an identifier (docs/design/console-pages.md §6)", () => {
+  const MCH = "mch_k2pq3rstuvwxyz234567abcdef";
+  test("the page shows the kind in its place and changes nothing else; the copied report keeps the text as received", () => {
+    const p = problem("conflict", { detail: `the hostname worker-1 is taken by ${MCH} in cl_k2pq3rstuvwxyz234567abcdef` }, 409);
+    expect(shownDetail(p)).toBe("the hostname worker-1 is taken by a machine in a cluster");
+    expect(problemSentences(p, 409)).not.toContain("mch_");
+    expect(referenceText(p, 409)).toContain(MCH);
+  });
+  test("an unknown prefix reads an object, and only the exact shape is replaced", () => {
+    expect(withoutIdentifiers("zzz_k2pq3rstuvwxyz234567abcdef")).toBe("an object");
+    expect(withoutIdentifiers("mch_short and node_k2pq3rstuvwxyz234567abcdef")).toBe("mch_short and node_k2pq3rstuvwxyz234567abcdef");
+    expect(withoutIdentifiers("none here")).toBe("none here");
   });
 });
 

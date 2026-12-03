@@ -76,7 +76,8 @@ describe("the approval's prediction (ginsys/bronzeward#358, B21, W7)", () => {
 
 describe("the approval's other lines", () => {
   test("only an apply-config plan bound to a drift record names an unseen overwrite", () => {
-    expect(overwrites(plan({ driftRecord: 4 }))).toContain("drift record 4");
+    expect(overwrites(plan({ driftRecord: 4 }))).toContain("Overwrites the drifted configuration of this machine, which no reviewer has seen");
+    expect(overwrites(plan({ driftRecord: 4 }))).not.toContain("drift record");
     expect(overwrites(plan())).toBeUndefined();
     expect(overwrites(plan({ operation: "adopt", driftRecord: 4 }))).toBeUndefined();
   });

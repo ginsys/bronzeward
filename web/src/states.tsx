@@ -5,7 +5,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons.tsx";
 import { safeWord } from "./safe.ts";
-import { codeOf, refusedAt, RequestRef, sentence, visibleDetail } from "./problems.tsx";
+import { codeOf, refusedAt, RequestRef, sentence, shownDetail } from "./problems.tsx";
 import { type Problem, type ReadResult, TRANSPORT_FAILURE, WRITE_TRANSPORT_FAILURE } from "./request.ts";
 
 export const WITHHELD = "Configuration not shown: it could not be redacted.";
@@ -135,7 +135,7 @@ export function scopeRefusal(code: string, problem: Problem): string {
 // route accepts, then the server's own detail where one may be shown. The code, rule, scope and request
 // number are in the reference.
 export function problemSentences(p: Problem, status: number, next = true): string {
-  const detail = visibleDetail(p);
+  const detail = shownDetail(p);
   const said = detail === undefined ? "" : ` The server says: ${/[.!?]$/.test(detail) ? detail : `${detail}.`}`;
   return `${sentence(p, next)}${refusedAt(p)}${needs(status, p)}${scopeRefusal(codeOf(p), p)}${said}`;
 }

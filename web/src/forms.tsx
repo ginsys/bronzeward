@@ -310,7 +310,7 @@ export function AddCluster() {
   });
   const done = (data: unknown) => {
     const c = data as Cluster;
-    return <>Cluster {c.name} recorded as <Ref to={`/clusters/${c.id}`} />.</>;
+    return <>Cluster <Ref to={`/clusters/${c.id}`}>{c.name}</Ref> recorded.</>;
   };
   return (
     <>

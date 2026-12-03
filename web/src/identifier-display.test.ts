@@ -104,7 +104,7 @@ const BY_FIELD: Record<string, string> = {
   plan: "pln", operation: "op", observation: "obs", ingestion: "ing", importBase: "ibr", importBaseRevision: "ibr", revision: "frv", head: "frg",
   principal: "idn", author: "idn", publishedBy: "idn", decidedBy: "idn", requestedBy: "idn", resolvedBy: "idn", createdBy: "idn", approvedBy: "idn", revokedBy: "idn",
   act: "act", epoch: "ep", dependency: "dep", assignment: "asg", approval: "apr", assignmentRevision: "asr", baselineRevision: "asr", driftRecord: "obs",
-  rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
+  subjects: "mch", enteredBy: "idn", exitedBy: "idn", lastObservation: "obs", rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
 };
 const OWN: Record<string, string> = {
   machines: "mch", clusters: "cl", drafts: "drf", releases: "rel", plans: "pln", operations: "op", dependencies: "dep", ingestions: "ing", observations: "obs",
@@ -234,6 +234,23 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
     expect(list.items.length).toBe(2);
     expect(IDENTIFIER.test(list.items[0]!.id)).toBe(true);
     expect(body("/not-a-path")).toBeUndefined();
+  });
+
+  // Each of these fields held a plain word before the generator knew it (a review found them): a page that prints one straight
+  // through is then caught by the mounted check. A field named here that no generated body holds fails the test, so a rename shows.
+  test("the fields the generator once missed hold identifiers", () => {
+    const found = new Map<string, string[]>();
+    const walk = (v: unknown, key: string) => {
+      if (Array.isArray(v)) v.forEach((x) => walk(x, key));
+      else if (v !== null && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, k);
+      else if (typeof v === "string") found.set(key, [...(found.get(key) ?? []), v]);
+    };
+    for (const path of ["/acts", "/recovery", `/machines/${MCH}`, "/machines"]) walk(body(path), "");
+    for (const key of ["subjects", "enteredBy", "exitedBy", "lastObservation"]) {
+      const values = found.get(key) ?? [];
+      expect(values.length, key).toBeGreaterThan(0);
+      expect(values.every((x) => IDENTIFIER.test(x)), key).toBe(true);
+    }
   });
 
   test("the check's control: an identifier injected in text, in a title and in a label is seen in each", async () => {
