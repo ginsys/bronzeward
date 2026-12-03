@@ -647,23 +647,31 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     expect(box.querySelector('a[title="' + ING + '"]')?.textContent).toBe("Import of worker-1");
   });
 
-  test("an operation's Subject cell names its machine, plan, draft and import by their titles", async () => {
-    answers["/operations"] = ok({ items: [operation("apply-config", { machine: MCH, plan: PLN }), { ...operation("ingest", { draft: DRF, draftRevision: 1, ingestion: ING }), id: "op_k2pq3rstuvwxyz234567abcdeh" }], next: null });
+  test("an operation's Subject field names its machine, plan, draft and import by their titles, with no identifier", async () => {
     answers[`/ingestions/${ING}`] = ok({ id: ING, machine: MCH });
-    await mount(h(Operations, { query: "", go: () => {} }));
+    answers[`/operations/${OP}`] = ok(operation("apply-config", { machine: MCH, plan: PLN }));
+    await mount(h(OperationItem, { id: OP }));
     await settled();
-    const cells = [...box.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td:nth-child(4)")?.textContent);
-    expect(cells).toEqual([`worker-1, Apply of worker-1 to ${released}`, "Add the office labels, Import of worker-1"]);
-    expect([...box.querySelectorAll("td:nth-child(4) a")].map((a) => a.getAttribute("title"))).toEqual([MCH, PLN, DRF, ING]);
-    expect(new Set(asked).size).toBe(asked.length);
+    const subject = () => [...box.querySelectorAll("dt")].find((dt) => dt.textContent === "Subject")!.nextElementSibling!;
+    expect(subject().textContent).toBe(`worker-1, Apply of worker-1 to ${released}`);
+    expect([...subject().querySelectorAll("a")].map((a) => a.getAttribute("title"))).toEqual([null, null]);
+    answers[`/operations/${OP}`] = ok(operation("ingest", { draft: DRF, draftRevision: 1, ingestion: ING }));
+    await mount(h(OperationItem, { id: OP }), { ...reads, view: "second" });
+    await settled();
+    expect(subject().textContent).toBe("Add the office labels, Import of worker-1");
   });
 
-  test("a subject whose reads fail keeps the shortened identifiers, and one with nothing is none", async () => {
-    answers["/operations"] = ok({ items: [operation("apply-config", { plan: PLN }), { ...operation("publish", {}), id: "op_k2pq3rstuvwxyz234567abcdeh" }], next: null });
+  test("a subject whose reads fail says the name is unavailable, and one with nothing is none", async () => {
+    answers[`/operations/${OP}`] = ok(operation("apply-config", { plan: PLN }));
     answers[`/plans/${PLN}`] = missing;
-    await mount(h(Operations, { query: "", go: () => {} }));
+    await mount(h(OperationItem, { id: OP }));
     await settled();
-    expect([...box.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td:nth-child(4)")?.textContent)).toEqual(["pln_k2pq…cdef", "none"]);
+    const subject = () => [...box.querySelectorAll("dt")].find((dt) => dt.textContent === "Subject")!.nextElementSibling!.textContent;
+    expect(subject()).toBe("name unavailable");
+    answers[`/operations/${OP}`] = ok(operation("publish", {}));
+    await mount(h(OperationItem, { id: OP }), { ...reads, view: "second" });
+    await settled();
+    expect(subject()).toBe("none");
   });
 
   test("the outcome line of a completed apply names the applied release by its title", async () => {
@@ -1205,7 +1213,7 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     answers[`/operations/${OP}`] = ok(opBody(BAD));
     await mount(h(OperationItem, { id: OP }));
     await settled();
-    expect(headings()[0]).toBe(`Operation op_k2pq…defg: ${NOT_SHOWN}, ${NOT_SHOWN}`);
+    expect(headings()[0]).toBe(`Operation: ${NOT_SHOWN}, ${NOT_SHOWN}`);
     expect(field("Kind")).toBe(NOT_SHOWN);
     expect(field("State")).toBe(NOT_SHOWN);
     expect(box.querySelector("[data-testid=outcome]")?.textContent).toBe(`In progress: ${NOT_SHOWN}.`);
@@ -1220,7 +1228,7 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     await mount(h(Operations, { query: "", go: () => {} }));
     await settled();
     const row = box.querySelector("tbody tr")!;
-    expect([...row.children].filter((c) => c.textContent === NOT_SHOWN)).toHaveLength(2);
+    expect([...row.children].filter((c) => c.textContent === NOT_SHOWN)).toHaveLength(1);
     expect(text()).not.toContain("bad");
   });
 

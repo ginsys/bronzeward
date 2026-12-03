@@ -141,8 +141,11 @@ export function useOperationTitle(o: S["OperationBody"] | undefined): string | u
   return operationTitle("ingest", { machine });
 }
 
-const Titled = ({ id, text, what, fallback, tail = "" }: { id: string; text: string | undefined; what: string; fallback: string; tail?: string }) =>
-  text === undefined ? fallback : <span title={id}>{`${what}: ${text}${tail}`}</span>;
+// A page that shows no identifier (design console-pages §6) has no title attribute either.
+const Titled = ({ id, text, what, fallback, tail = "" }: { id: string; text: string | undefined; what: string; fallback: string; tail?: string }) => {
+  const quiet = useQuiet();
+  return text === undefined ? <>{fallback}</> : quiet ? <>{`${what}: ${text}${tail}`}</> : <span title={id}>{`${what}: ${text}${tail}`}</span>;
+};
 
 // A link to an object the view names by its identifier: the title as the text where there is one, else
 // the shortened identifier, and the whole identifier as the title attribute.
@@ -194,4 +197,4 @@ export const ReleaseHeading = ({ id, r }: { id: string; r: S["ReleaseBody"] }) =
 // The plan page's heading is its title alone, with no identifier; its state is the badge beside it (docs/design/console-pages.md §5.14).
 export const PlanHeading = ({ p, machine }: { p: S["PlanBody"]; machine?: Held }) => <>{usePlanTitle(p.id, p, machine) ?? "Plan"}</>;
 export const OperationHeading = ({ id, o }: { id: string; o: S["OperationBody"] }) =>
-  <Titled id={id} what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation ${short(id)}: ${safeWord(o.kind)}, ${safeWord(o.state)}`} />;
+  <Titled id={id} what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation: ${safeWord(o.kind)}, ${safeWord(o.state)}`} />;

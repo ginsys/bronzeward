@@ -355,7 +355,7 @@ describe("the operation page", () => {
     expect(text(box.querySelector('[data-testid="page-note"]'))).toBe(OPERATION_NOTE);
     expect(titles()).toEqual(["Details", "Attempts"]);
     expect(box.querySelectorAll(":scope > dl, :scope > h3")).toHaveLength(0);
-    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Kind", "State", "Subject", "Created", "Epoch", "Last event", "Result", "Error"]);
+    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Kind", "State", "Subject", "Created", "Result", "Error"]);
     expect(panel("Attempts").querySelector('.scroll[aria-label="Attempts"] table')).not.toBeNull();
     before(box.querySelector('section[aria-label="Timeline"]')!, panel("Details"));
   });
@@ -386,13 +386,13 @@ describe("no table of these pages carries a hidden header word, and a long value
   // (web/e2e/auth/approval.e2e.ts, operation.e2e.ts); here the markup that holds the value and the rules that let it wrap are pinned.
   const LONG = `x${"k2pq3rstuvwxyz234567abcdef".repeat(8)}`;
   test("a long value sits in a definition of the panel's own list, and the stylesheet wraps a definition anywhere inside a one-flexible-column grid", async () => {
-    Object.assign(served, { [`/plans/${PLN}`]: plan("proposed", { route: LONG }), [`/operations/${OP}`]: operation({ epoch: LONG, lastEvent: LONG }) });
+    Object.assign(served, { [`/plans/${PLN}`]: plan("proposed", { route: LONG }), [`/operations/${OP}`]: operation({ result: { note: LONG } }) });
     await shown(h(PlanItem, { id: PLN }));
     const bound = [...panel("Details").querySelectorAll(":scope > dl > dd")].find((d) => d.textContent!.includes(LONG))!;
     expect(bound).toBeDefined();
     await shown(h(OperationItem, { id: OP, key: "op" }));
     const epoch = [...panel("Details").querySelectorAll(":scope > dl > dd")].filter((d) => d.textContent!.includes(LONG));
-    expect(epoch.length).toBeGreaterThanOrEqual(2);
+    expect(epoch.length).toBeGreaterThanOrEqual(1);
     const css = readFileSync(`${import.meta.dirname}/app.css`, "utf8");
     expect(css).toMatch(/^p, dd, li, h2, h3 \{ overflow-wrap: anywhere; \}/m);
     expect(css).toMatch(/^dl \{[^}]*grid-template-columns: max-content minmax\(0, 1fr\);/m);

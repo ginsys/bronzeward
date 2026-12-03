@@ -49,19 +49,19 @@ afterEach(async () => {
 describe("the operation heading", () => {
   test("safe words are shown as they are, titled and untitled", async () => {
     expect(await heading("publish", "succeeded")).toBe("Operation: Publish of Add the office labels (publish, succeeded)");
-    expect(await heading("something-new", "succeeded")).toBe("Operation op_k2pq…defg: something-new, succeeded");
+    expect(await heading("something-new", "succeeded")).toBe("Operation: something-new, succeeded");
   });
   test.each(BAD)("a state with %s reads (not shown), titled and untitled, and the raw value is absent", async (_, bad) => {
     const titled = await heading("publish", bad);
     expect(titled).toBe("Operation: Publish of Add the office labels (publish, (not shown))");
     const untitled = await heading("something-new", bad);
-    expect(untitled).toBe("Operation op_k2pq…defg: something-new, (not shown)");
+    expect(untitled).toBe("Operation: something-new, (not shown)");
     expect(titled).not.toContain(bad);
     expect(untitled).not.toContain(bad);
   });
   test.each(BAD)("a kind with %s reads (not shown), and the raw value is absent", async (_, bad) => {
     const out = await heading(bad, "unresolved");
-    expect(out).toBe("Operation op_k2pq…defg: (not shown), unresolved");
+    expect(out).toBe("Operation: (not shown), unresolved");
     expect(out).not.toContain(bad);
   });
 });

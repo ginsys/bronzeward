@@ -644,7 +644,7 @@ describe("the read-only lists and items", () => {
     await loaded();
     expect(await texts('main [data-testid="status"]')).toEqual(expect.arrayContaining([expect.stringMatching(/^No fragments recorded yet\. .* Drafts and releases and press Add fragment/), expect.stringMatching(/^No profiles recorded yet\. .* Drafts and releases and press Add profile/), "No assignments recorded yet.", "No dependency alerts raised."]));
     await expect($('[data-testid="last-pass"]')).toHaveText(/^(Last completed monitor pass: .+|No monitor pass has completed yet)\.$/);
-    for (const [page, empty] of [["Drafts and releases", "No releases published yet."], ["Plans", "No plan yet."], ["Operations", "No operations recorded yet."]] as const) {
+    for (const [page, empty] of [["Drafts and releases", "No releases published yet."], ["Plans", "No plan yet."], ["Operations", "Nothing has run yet."]] as const) {
       await nav(page);
       // Changes shows the drafts list's own status too, before the releases list's.
       await browser.waitUntil(async () => (await texts('main [data-testid="status"]')).includes(empty), { timeout: 20_000, timeoutMsg: `${page} did not show ${empty}` });
@@ -738,13 +738,14 @@ describe("the read-only lists and items", () => {
     await $("a=Operations of this plan").click();
     await expect($("main h2")).toHaveText("Operations");
     expect(await param("plan")).toBe(s.plan.id);
-    await expect($("main")).toHaveText(expect.stringContaining(`Plan ${short(s.plan.id)} Show all`));
+    // The page shows no identifier, so the filtered plan is named, or says its name is unavailable, never by its identifier.
+    await expect($("main")).toHaveText(expect.stringMatching(/Plan .+ Show all/));
     // Show all removes its own button: focus moves on to the next filter, not to the page's start.
     await $("button=Show all").click();
     await browser.waitUntil(async () => (await param("plan")) === null, { timeoutMsg: "Show all kept the plan filter" });
     expect(await browser.execute(() => document.activeElement?.closest("label")?.textContent?.trim().split(/\s/)[0])).toBe("Kind:");
-    await $(`a[title="${s.op.id}"]`).click();
-    await expect($("main h2")).toHaveText(`Operation ${short(s.op.id)}: apply-config, unresolved`);
+    await $('[aria-label="Operations"] tbody a').click();
+    await expect($("main h2")).toHaveText("Operation: apply-config, unresolved");
     await expect($$("main tbody tr")).toBeElementsArrayOfSize(1);
     expect((await answers()).some((a) => a.startsWith(`/operations?plan=${s.plan.id} `))).toBe(true);
     await nav("Dependencies");
@@ -799,11 +800,11 @@ describe("the read-only lists and items", () => {
       await expect($("main h2")).toHaveText("Imports");
       await loaded();
       expect(["Imports", await overflows()]).toEqual(["Imports", 0]);
-      for (const [page, item, title] of [["Plans", s.plan.id, "Plan"], ["Fragments and profiles", s.frg.id, "Fragment"], ["Operations", s.op.id, "Operation"]] as const) {
+      for (const [page, item, title] of [["Plans", `a[title="${s.plan.id}"]`, "Plan"], ["Fragments and profiles", `a[title="${s.frg.id}"]`, "Fragment"], ["Operations", '[aria-label="Operations"] tbody a', "Operation"]] as const) {
         await nav(page);
         await loaded();
         expect([page, await overflows()]).toEqual([page, 0]);
-        await $(`a[title="${item}"]`).click();
+        await $(item).click();
         await expect($("main h2")).toHaveText(expect.stringContaining(title));
         await loaded();
         expect([item, await overflows()]).toEqual([item, 0]);

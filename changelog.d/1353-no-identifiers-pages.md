@@ -1,0 +1,2 @@
+Changed
+- The web console has a Dependencies page in its navigation (what each outside thing is, where it is kept, its version, its state and the releases that need it), and Fragments and profiles no longer lists the dependencies. The Audit page says each act in words (when, who and their role, what was done, to what, through which route) and the Operations page says what each operation did, with its result and error as named fields. None of these pages shows an identifier. Refs ginsys/bronzeward#1353.
