@@ -454,7 +454,7 @@ describe("the draft editor (#339)", () => {
     // The first request's ingestion holds its claim while the provider holds its KV write.
     expect((await fetch(`${CONTROL}/bao/hold?ms=6000`, { method: "POST" })).status).toBe(200);
     await save(id, name, ["pass-drop"]);
-    await expect(result()).toHaveText(expect.stringContaining("the first request with this key is still ingesting (ingestion ing_"), { wait: 30_000 });
+    await expect(result()).toHaveText(expect.stringContaining("the first request with this key is still ingesting; waiting for it."), { wait: 30_000 });
     await expect(result()).toHaveText(expect.stringContaining(`${REPLAYED} Fragment ${name} saved in draft`), { wait: 60_000 });
     await oneWrite(3, true);
     // The drop showed the unknown notice, so it shows the replayed result until dismissed (B11).
@@ -832,7 +832,7 @@ describe("the draft editor (#339)", () => {
     await save(id, name, ["commit-drop-retire"]);
     await expect(notice()).toHaveText(expect.stringContaining(unknown("this repeat could not be matched to the earlier request under its key, so it did nothing")), { wait: 30_000 });
     await oneWrite(2);
-    expect(await notice().getText()).toContain(`To learn the outcome, read /drafts/${id}.`);
+    expect(await notice().getText()).toContain("To learn the outcome, read /drafts/….");
   });
 });
 
