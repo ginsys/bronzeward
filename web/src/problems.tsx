@@ -89,7 +89,7 @@ export function staleAdoption(p: { readonly [member: string]: unknown }): Words 
     const m = typeof c === "object" && c !== null ? (c as Record<string, unknown>) : {};
     // The members are the server's and unchecked: only a string or a number is shown, a null is none, anything else unknown.
     const shown = (v: unknown) => (typeof v === "string" ? safeWord(v) : typeof v === "number" ? String(v) : v === null ? "none" : "unknown");
-    return m["scope"] === "adoption" ? [`${withoutIdentifiers(shown(m["head"]))} was at adoption ${shown(m["expected"])} and is at ${shown(m["actual"])}`] : [];
+    return m["scope"] === "adoption" ? [`${withKinds(shown(m["head"]))} was at adoption ${shown(m["expected"])} and is at ${shown(m["actual"])}`] : [];
   });
   return moved.length === 0 ? undefined : { what: `The shared name moved after this draft was read (${moved.join("; ")}).`, next: "Read the draft again, adopt the name again in this draft and publish that." };
 }
@@ -168,11 +168,14 @@ const KIND_OF: Record<string, string> = {
   rul: "a rule", frg: "a fragment", frv: "a fragment revision", prf: "a profile", prv: "a profile revision", asg: "an assignment", asr: "an assignment revision",
   idn: "a person or service", dep: "a dependency",
 };
-export const withoutIdentifiers = (text: string): string => text.replace(/\b([a-z]{2,3})_[a-z2-7]{26}\b/g, (_, p: string) => (Object.hasOwn(KIND_OF, p) ? KIND_OF[p]! : "an object"));
+// The boundary is a letter or digit, never `\b`: an underscore is a word character, and an identifier set between underscores or
+// followed by one (`mch_..._suffix`) is still one (the same boundary as record-fields.tsx).
+export const withKinds = (text: string): string =>
+  text.replace(/(?<![a-z0-9])([a-z]{2,3})_[a-z2-7]{26}(?![a-z0-9])/gi, (_, p: string) => (Object.hasOwn(KIND_OF, p.toLowerCase()) ? KIND_OF[p.toLowerCase()]! : "an object"));
 // The detail as the page prints it.
 export const shownDetail = (p: Problem): string | undefined => {
   const d = visibleDetail(p);
-  return d === undefined ? undefined : withoutIdentifiers(d);
+  return d === undefined ? undefined : withKinds(d);
 };
 
 // Why a configuration was refused, from the problem document a failed publication or import carries (compilation
