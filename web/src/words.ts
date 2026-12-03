@@ -80,7 +80,59 @@ export const revisionNote = (kind: string) => `A revision is one saved state of 
 export const DEPENDENCIES_NOTE = "Secrets and keys outside Bronzeward that a release needs to be read and applied again. Each row says what the outside thing is, where it is kept, its version and state, and the releases that need it; the alerts raised for them follow.";
 export const NO_DEPENDENCIES = "Nothing outside Bronzeward is needed yet.";
 export const DEPENDENCY_NOTE = "A dependency is an outside thing of which Bronzeward records a version, by provider and object. Below: the releases that depend on it and the alerts raised for it.";
-export const AUDIT_NOTE = "Each row is an act Bronzeward recorded: who did what, through which route, and to what. Nothing on this page changes them.";
+export const AUDIT_NOTE = "Each row is an act Bronzeward recorded: who did what, to what, and through which route. Nothing on this page changes them.";
+export const NO_ACTS = "Nothing recorded yet.";
+export const PERSON_NOT_NAMED = "a person or service not named";
+// What each act the server records says, in the past tense: the route's `action` (internal/api) or a token command's (internal/auth). A test
+// reads the server's source and fails for an action with no words here and for words here with no action.
+export const ACT_WORDS: Readonly<Record<string, string>> = {
+  "approval.revoke": "Revoked an approval",
+  "approval-rule.revoke": "Revoked a standing approval rule",
+  "approval-rule.write": "Wrote a standing approval rule",
+  "attempt.account": "Accounted for an attempt",
+  "cluster.create": "Added a cluster",
+  "cluster.first-key": "Recorded a cluster's first key",
+  "draft.adoption.detach": "Detached a shared name in a draft",
+  "draft.adoption.remove": "Removed an adoption from a draft",
+  "draft.adoption.update": "Changed an adoption in a draft",
+  "draft.assignment.remove": "Removed a machine's assignment from a draft",
+  "draft.assignment.update": "Changed a machine's assignment in a draft",
+  "draft.create": "Created a draft",
+  "draft.discard": "Discarded a draft",
+  "draft.fragment.remove": "Removed a fragment from a draft",
+  "draft.fragment.update": "Saved a fragment in a draft",
+  "draft.profile.remove": "Removed a profile from a draft",
+  "draft.profile.update": "Saved a profile in a draft",
+  "draft.publish": "Published a draft",
+  "grant.create": "Created a grant",
+  "grant.revoke": "Revoked a grant",
+  "identity.revoke": "Revoked an identity",
+  "import-base.hide": "Hid the stored copy of an imported configuration",
+  "ingestion.abandon": "Abandoned an import",
+  "ingestion.continue": "Continued an import",
+  "ingestion.mark": "Marked protected values in an import",
+  "ingestion.start": "Started an import",
+  "ingestion.takeover": "Took over an import",
+  "machine.freeze": "Froze a machine",
+  "machine.inventory": "Recorded a machine's inventory",
+  "machine.name": "Named a machine",
+  "machine.talos-endpoint": "Changed a machine's Talos endpoint",
+  "machine.unfreeze": "Unfroze a machine",
+  "operation.resolve": "Resolved an operation",
+  "operation.takeover": "Took over an operation",
+  "plan.approve": "Approved a plan",
+  "plan.cancel": "Cancelled a plan",
+  "plan.create": "Created a plan",
+  "recovery.account": "Accounted for a recovery step",
+  "recovery.enter": "Entered recovery mode",
+  "recovery.exit": "Left recovery mode",
+  "recovery.mark": "Marked protected values during recovery",
+  "recovery.release": "Released a recovery hold",
+  "token.renew": "Renewed a service token",
+  "token.revoke": "Revoked a service token",
+};
+// The route an act came through, in words.
+export const VIA_WORDS: Readonly<Record<string, string>> = { api: "the API", tool: "an operator command" };
 export const DRIFT_ADOPTION_NOTE = "Drift adoption reads the machine's own configuration into a draft, so that you can review what changed on it. Choose the machine and the draft that should receive the configuration. Reading it writes nothing to the machine.";
 export const ENTER_RECOVERY_NOTE = "Enter recovery after a restore, to record which backups were restored. Name each restored backup, when it was taken, and when the restore stopped writes. Times are RFC 3339 with a zone.";
 export const RECOVERY_NOTE = "Recovery mode is for restoring Bronzeward from a backup. This page shows whether it is on and which scopes are still in recovery. On a machine's row, Mark reads the machine and records what it supports, and Release lets a ready scope act again, one machine at a time. You can also leave recovery mode or revoke an identity.";

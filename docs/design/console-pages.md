@@ -653,6 +653,12 @@ is headed "Dependency".
 
 - **Shows:** when, who (with role), did what in words, to what (names), through. The Act and Request columns go.
 - **Actions:** none. **Empty:** "Nothing recorded yet."
+- **Built (row 5, part 2):** the columns are When, Who (the name, then the role in parentheses, else the kind), Did, To and
+  Through. Did is a closed table of words for the actions the server records (`draft.publish` reads "Published a draft"); a test
+  reads the server's source and fails for an action with no words and for words with no action, and an action this client does
+  not know is shown as the server named it, as safe text. To names each subject as every page does, a revision by its number,
+  and says "nothing" for an act with no subject. Through reads "the API" or "an operator command". A person or service whose name
+  is not read is "a person or service not named". The page shows no identifier in text, title or label.
 
 ### 5.23 Standing approval rules: `/clusters/{id}/rules`, `/clusters/{id}/rules/new`, `/rules/{id}`
 

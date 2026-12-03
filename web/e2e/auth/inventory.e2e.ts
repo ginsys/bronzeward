@@ -650,8 +650,8 @@ describe("the read-only lists and items", () => {
       await browser.waitUntil(async () => (await texts('main [data-testid="status"]')).includes(empty), { timeout: 20_000, timeoutMsg: `${page} did not show ${empty}` });
     }
     await nav("Audit");
-    const row = $(`//main//tbody/tr[.//a[@title="${cl.id}"]]`);
-    await expect(row).toHaveText(expect.stringContaining("cluster.create"));
+    const row = $(`//main//tbody/tr[.//a[normalize-space()="lab-a"]]`);
+    await expect(row).toHaveText(expect.stringContaining("Added a cluster"));
     // The names read answers after the row is drawn (G23): the cell shows the shortened identifier until then.
     await browser.waitUntil(async () => (await row.$$("td").map((td) => td.getText())).some((t) => /^(you|an operator with no name on record, subject h-\S+ at \S+) \(\w+\)$/.test(t)), { timeout: 20_000, timeoutMsg: "the audit row's Principal cell never showed the principal's name" });
   });

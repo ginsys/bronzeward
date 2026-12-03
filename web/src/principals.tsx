@@ -3,10 +3,10 @@
 // shortened identifier, as every other identifier is shown. The title is the identifier, never the name.
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
-import { Id, useReads } from "./list.tsx";
+import { Id, useQuiet, useReads } from "./list.tsx";
 import { namesOf, principalId, principalText, unsafeName } from "./principals.ts";
 import { usePrincipal } from "./shell.tsx";
-import { NAME_NOT_READ, NAME_NOT_SHOWN } from "./words.ts";
+import { NAME_NOT_READ, NAME_NOT_SHOWN, PERSON_NOT_NAMED } from "./words.ts";
 
 // The signed-in person is "you" wherever a principal is shown; the identifier stays the title.
 const YOU = "you";
@@ -39,7 +39,10 @@ export function useName(id: string | null | undefined): { text: string | undefin
 // read has ended without one, the identifier is followed by why.
 export function Who({ id, none, said = false }: { id: string | null | undefined; none?: string; said?: boolean }): ReactNode {
   const { text, answered, unsafe } = useName(id);
-  if (text !== undefined && id != null) return <span title={id}>{text}</span>;
+  // A page that shows no identifier (design console-pages §6) has neither the title nor the shortened identifier.
+  const quiet = useQuiet();
+  if (text !== undefined && id != null) return quiet ? <>{text}</> : <span title={id}>{text}</span>;
+  if (quiet) return id == null ? (none ?? "none") : <>{PERSON_NOT_NAMED}</>;
   const shown = <Id id={id} {...(none !== undefined && { none })} />;
   return said && answered ? <>{shown} {unsafe ? NAME_NOT_SHOWN : NAME_NOT_READ}</> : shown;
 }

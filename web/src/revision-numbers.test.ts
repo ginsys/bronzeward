@@ -92,7 +92,7 @@ describe("RevisionNumber reads the number of a revision the page holds only an i
   test("an act's subjects that are revisions read as their numbers, the other subjects as they were", async () => {
     answers[`/fragment-revisions/${FRV}`] = ok({ id: FRV, number: 4 });
     answers[`/assignment-revisions/${ASR}`] = ok({ id: ASR, number: 2 });
-    const subjects = ACTS.find(([name]) => name === "Subjects")![1];
+    const subjects = ACTS.find(([name]) => name === "To")![1];
     await act(async () => root.render(h(ReadsProvider, { value: reads() }, subjects({ subjects: [FRV, ASR] } as never))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
     expect(box.textContent).toBe("revision 4, revision 2");

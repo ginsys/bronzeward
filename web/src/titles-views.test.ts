@@ -546,7 +546,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
   const hrefs = () => [...box.querySelectorAll("a")].map((a) => a.getAttribute("title"));
 
   test("the audit's Subjects name each object by its title", async () => {
-    const subjects = ACTS.find(([name]) => name === "Subjects")![1];
+    const subjects = ACTS.find(([name]) => name === "To")![1];
     await mount(h("div", null, subjects({ subjects: [REL, PLN, DRF] } as never)));
     await settled();
     expect(text()).toBe(`${released}, Apply of worker-1 to ${released}, Add the office labels`);
@@ -1265,26 +1265,15 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     expect(text()).not.toContain("bad");
   });
 
-  test("the audit page: the principal's kind, role, action and the way the act came in", async () => {
-    const [kind, role, action, via] = ["Principal", "Role", "Action", "Via"].map((n) => ACTS.find(([name]) => name === n)![1]);
+  test("the audit page: the role or kind, the action and the way the act came in are shown only when they are safe text", async () => {
+    const [who, did, through] = ["Who", "Did", "Through"].map((n) => ACTS.find(([name]) => name === n)![1]);
     const a = { at, principal, principalKind: BAD, via: BAD, role: BAD, action: BAD, subjects: [], requestId: null, id: "act_a" } as never;
-    await mount(h("div", {}, [kind!(a), role!(a), action!(a), via!(a)].map((c, i) => h("p", { key: i }, c))));
+    await mount(h("div", {}, [who!(a), did!(a), through!(a)].map((c, i) => h("p", { key: i }, c))));
     await settled();
-    expect([...box.querySelectorAll("p")].map((p) => p.textContent)).toEqual([expect.stringContaining(`(${NOT_SHOWN})`), NOT_SHOWN, NOT_SHOWN, NOT_SHOWN]);
-    await mount(h("div", {}, ACTS.find(([name]) => name === "Role")![1]({ ...(a as object), role: null } as never)), { ...reads, view: "none" });
-    expect(text()).toBe("none");
-  });
-
-  test("the audit page: the request an act came in with is shown only when it is safe text", async () => {
-    const request = ACTS.find(([name]) => name === "Request")![1];
-    const a = { at, principal, principalKind: "human", via: "api", role: "author", action: "x", subjects: [], requestId: BAD, id: "act_a" } as never;
-    await mount(h("div", {}, request(a)));
-    await settled();
-    expect(text()).toBe(NOT_SHOWN);
-    await mount(h("div", {}, request({ ...(a as object), requestId: "req_a" } as never)), { ...reads, view: "safe" });
-    expect(text()).toBe("req_a");
-    await mount(h("div", {}, request({ ...(a as object), requestId: null } as never)), { ...reads, view: "none" });
-    expect(text()).toBe("none");
+    expect([...box.querySelectorAll("p")].map((p) => p.textContent)).toEqual([expect.stringContaining(`(${NOT_SHOWN})`), NOT_SHOWN, NOT_SHOWN]);
+    // With no role the kind stands in its place.
+    await mount(h("div", {}, who!({ ...(a as object), role: null, principalKind: "service" } as never)), { ...reads, view: "kind" });
+    expect(text()).toContain("(service)");
   });
 
   test("the machine page: platform, applied source, scope state, timeline kind, an observation's unread cause", async () => {

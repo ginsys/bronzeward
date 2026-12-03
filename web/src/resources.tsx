@@ -37,12 +37,12 @@ import { Action } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { startedBy } from "./operation-words.ts";
 import { safeText, safeWord } from "./safe.ts";
-import { alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
+import { actWords, alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
 import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, NO_DEPENDENCIES, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote,
+  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, VIA_WORDS,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -103,8 +103,8 @@ function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, ac
 type Row = readonly [string, ReactNode];
 const Fields = ({ rows, children }: { rows: readonly Row[]; children?: ReactNode }) => <dl>{rows.map(([k, v]) => <Group key={k}><dt>{k}</dt><dd>{v}</dd></Group>)}{children}</dl>;
 // Each object is shown by its title (A8 rule 6).
-const Ids = ({ ids }: { ids: readonly string[] | null }) =>
-  ids === null || ids.length === 0 ? "none" : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}{/^(frv|prv|asr)_/.test(id) ? <RevisionNumber id={id} /> : <Named id={id} />}</Group>);
+const Ids = ({ ids, none = "none" }: { ids: readonly string[] | null; none?: string }) =>
+  ids === null || ids.length === 0 ? none : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}{/^(frv|prv|asr)_/.test(id) ? <RevisionNumber id={id} /> : <Named id={id} />}</Group>);
 export const by = (c: { principal: string; role: string } | null) => (c === null ? "none" : <><Who id={c.principal} /> ({safeWord(c.role)})</>);
 // Who started an operation (client contracts A10): the principal that made the request, or for an apply or an
 // adoption, which the controller creates itself, the controller, the plan it committed and who created that plan.
@@ -719,18 +719,19 @@ export function OperationItem({ id }: { id: string }) {
   );
 }
 
+// An act as a sentence of columns (design console-pages §5.22): when, who (with their role, else their kind), what was done, to what, and
+// through which route. The act's own identifier and its request's are not shown.
 export const ACTS: readonly Col<S["ActItem"]>[] = [
-  ["At", (a) => when(a.at)], ["Principal", (a) => <><Who id={a.principal} /> ({safeWord(a.principalKind)})</>], ["Via", (a) => safeWord(a.via) ?? "none"],
-  ["Role", (a) => safeWord(a.role) ?? "none"], ["Action", (a) => safeWord(a.action)], ["Subjects", (a) => <Ids ids={a.subjects} />],
-  ["Request", (a) => safeWord(a.requestId) ?? "none"], ["Act", (a) => <Id id={a.id} />],
+  ["When", (a) => when(a.at)], ["Who", (a) => <><Who id={a.principal} /> ({safeWord(a.role) ?? safeWord(a.principalKind)})</>],
+  ["Did", (a) => actWords(a.action)], ["To", (a) => <Ids ids={a.subjects} none="nothing" />], ["Through", (a) => VIA_WORDS[a.via] ?? safeWord(a.via)],
 ];
 
 export function Audit() {
   return (
-    <>
+    <NoIdentifiers value>
       <ListHead heading="Audit" note={AUDIT_NOTE} />
-      <Panel title="Acts" label="The act list"><ListOf label="Acts" path="/acts" cols={ACTS} empty="No acts recorded yet." /></Panel>
-    </>
+      <Panel title="Acts" label="The act list"><ListOf label="Acts" path="/acts" cols={ACTS} empty={NO_ACTS} /></Panel>
+    </NoIdentifiers>
   );
 }
 
