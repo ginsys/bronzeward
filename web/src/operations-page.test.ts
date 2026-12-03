@@ -163,6 +163,39 @@ describe("one operation's page", () => {
     expect(text()).toContain("and 20 more not shown");
   });
 
+  test("an operation whose title cannot be built still says what it did, by its kind", async () => {
+    answers["/operations"] = ok({ items: [operation({ subject: { plan: "pln_zzzzzzzzzzzzzzzzzzzzzzzzzz" } })] });
+    delete answers[`/plans/${PLN}`];
+    await mount(h(Operations, { query: "", go: () => {} }));
+    const first = box.querySelector('[aria-label="Operations"] tbody tr')!.children[0]!.textContent;
+    expect(first).not.toBe("name unavailable");
+    expect(first).toBe("Operation: apply-config");
+    expect(first).not.toMatch(IDENTIFIER);
+  });
+
+  test("an identifier inside a sentence of a value is replaced and the sentence stays", async () => {
+    answers[`/operations/${OP}`] = ok(operation({ result: { note: `Published release ${REL} for ${MCH}` } }));
+    await mount(h(OperationItem, { id: OP }));
+    expect(fields()["Note"]).toBe("Published release a thing not named for a thing not named");
+    expect(text()).not.toMatch(IDENTIFIER);
+  });
+
+  test("the quiet fault report copies the whole report and the stored document, and draws neither", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void written.push(t) } });
+    const problem = { type: "urn:bronzeward:problem:stale-input", title: "Stale input", status: 409, conflicts: [{ head: "frg_k2pq3rstuvwxyz234567abcdef", expected: 3, actual: 5 }] };
+    answers[`/operations/${OP}`] = ok(operation({ state: "failed", result: null, error: problem }));
+    await mount(h(OperationItem, { id: OP }));
+    const button = box.querySelector('[data-testid="request-ref"] button') as HTMLButtonElement;
+    await act(async () => button.click());
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain("Code: stale-input");
+    expect(written[0]).toContain('"conflicts"');
+    expect(written[0]).toContain("frg_k2pq3rstuvwxyz234567abcdef");
+    expect(box.querySelector('[data-testid="request-ref"]')!.textContent).not.toContain("conflicts");
+    expect(text()).not.toMatch(IDENTIFIER);
+  });
+
   test("one that is not read is headed by the kind alone, never an identifier", async () => {
     delete answers[`/operations/${OP}`];
     await mount(h(OperationItem, { id: OP }));

@@ -578,7 +578,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   "a person or service not named". The record is the server's, so the walk is general and bounded: three levels, forty
   fields, the first ten items of a list and a count of the rest, and a key that is not safe text, is long, or is or holds an
   identifier reads "A field not named". An error that is a problem document (a refusal) shows only a closed "Reference for a
-  bug report" with its Copy control: the page prints neither the report nor the document, which hold identifiers. A heading
+  bug report" with its Copy control, which copies the whole report and document: the page prints neither, since they hold identifiers. A heading
   read before the operation is "Operation", and the page shows no identifier in text, title or label.
 
 ### 5.16 Imports: `/ingestions`, `/ingestions/new`, `/ingestions/{id}`
@@ -665,9 +665,9 @@ is headed "Dependency".
 - **Shows:** when, who (with role), did what in words, to what (names), through. The Act and Request columns go.
 - **Actions:** none. **Empty:** "Nothing recorded yet."
 - **Built (row 5, part 2):** the columns are When, Who (the name, then the role in parentheses, else the kind), Did, To and
-  Through. Did is a closed table of words for the actions the server records (`draft.publish` reads "Published a draft"); a test
+  Through. Did is a closed table of words for the actions the server records (`draft.publish` reads "Requested publication of a draft": an act records a request, also one the server refuses, so a write is worded as submitted or requested, never as done); a test
   reads the server's source and fails for an action with no words and for words with no action, and an action this client does
-  not know is shown as the server named it, as safe text. To names each subject as every page does, a revision by its number,
+  not know is shown as the server named it, as safe text. To names each subject as every page does, a revision by its number, a person or service by name,
   and says "nothing" for an act with no subject. Through reads "the API" or "an operator command". A person or service whose name
   is not read is "a person or service not named". The page shows no identifier in text, title or label.
 

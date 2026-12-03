@@ -83,7 +83,7 @@ describe("the Audit page", () => {
   test("says each act in words: who with their role, what was done, to what by name, through which route", async () => {
     await shown();
     const [published, revoked, saved, froze, unknown] = rows();
-    expect(published).toEqual([when(at), "Ada Lovelace (publisher)", "Published a draft", "Add the office labels", "the API"]);
+    expect(published).toEqual([when(at), "Ada Lovelace (publisher)", "Requested publication of a draft", "Add the office labels", "the API"]);
     expect(revoked![2]).toBe("Revoked a service token");
     expect(revoked![4]).toBe("an operator command");
     expect(saved![3]).toContain("revision 4");
@@ -98,6 +98,19 @@ describe("the Audit page", () => {
     await shown();
     expect(box.textContent).not.toMatch(IDENTIFIER);
     for (const a of attributes()) expect(a).not.toMatch(IDENTIFIER);
+  });
+
+  test("a principal that is the subject of an act is named like the actor, and one not named is a person or service not named", async () => {
+    const TARGET = "idn_k2pq3rstuvwxyz234567abcdeq";
+    answers["/acts"] = ok({ items: [item({ action: "identity.revoke", subjects: [TARGET] }), item({ id: "act_vvvvvvvvvvvvvvvvvvvvvvvvvv", action: "grant.create", subjects: [PRN2, TARGET] })] });
+    answers["/principals"] = ok({ items: [
+      { id: PRN, kind: "human", display: "Ada Lovelace", subject: "s", issuer: "https://idp.example" },
+      { id: TARGET, kind: "human", display: "Grace Hopper", subject: "t", issuer: "https://idp.example" },
+    ] });
+    await shown();
+    expect(rows()[0]![3]).toBe("Grace Hopper");
+    expect(rows()[1]![3]).toBe("a person or service not named, Grace Hopper");
+    expect(box.textContent).not.toMatch(IDENTIFIER);
   });
 
   test("a person or service whose name is not read is a person or service not named", async () => {
@@ -143,6 +156,9 @@ describe("the words of the server's actions", () => {
 
   test("an action with no words is the server's own word, and a hostile one is not shown", () => {
     expect(actWords("plan.approve")).toBe("Approved a plan");
+    // An act is the record of a request, also one the server refuses: a write is worded as submitted or requested, never as done.
+    expect(actWords("draft.fragment.update")).toBe("Submitted a fragment to a draft");
+    expect(actWords("recovery.mark")).toBe("Marked a recovery scope");
     expect(actWords("a.new.action")).toBe("a.new.action");
     expect(actWords("bad‮action")).toBe("(not shown)");
   });
