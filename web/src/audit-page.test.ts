@@ -160,6 +160,9 @@ describe("the words of the server's actions", () => {
     expect(actWords("draft.fragment.update")).toBe("Submitted a fragment to a draft");
     expect(actWords("recovery.mark")).toBe("Marked a recovery scope");
     expect(actWords("ingestion.mark")).toBe("Submitted marks for protected values to an import");
+    // The routes that answer 202 queue work that may fail later, so their acts are requests; a route that commits its change with its act is done.
+    for (const queued of ["draft.publish", "ingestion.start", "ingestion.continue", "ingestion.takeover", "ingestion.mark"]) expect(actWords(queued), queued).toMatch(/^(Requested|Submitted)/);
+    for (const done of ["draft.profile.update", "draft.assignment.update", "draft.adoption.update", "ingestion.abandon", "plan.approve"]) expect(actWords(done), done).not.toMatch(/^(Requested|Submitted)/);
     expect(actWords("a.new.action")).toBe("a.new.action");
     expect(actWords("bad‮action")).toBe("(not shown)");
   });
