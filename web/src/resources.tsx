@@ -202,12 +202,12 @@ function ReleaseText({ id }: { id: string }) {
 const MOST_RELEASES = 3;
 // What needs a dependency: the releases of its first page, by title, the first few named and the rest counted.
 function NeededBy({ id }: { id: string }) {
-  const list = useBody<{ items?: S["DependencyReleaseBody"][] }>(`/dependencies/${encodeURIComponent(id)}/releases`);
+  const list = useBody<{ items?: S["DependencyReleaseBody"][]; next?: string }>(`/dependencies/${encodeURIComponent(id)}/releases`);
   if (list === undefined) return <>reading</>;
   if (list === null) return <>not read</>;
   const items = list.items ?? [];
   if (items.length === 0) return <>no release</>;
-  return <>{items.slice(0, MOST_RELEASES).map((r, i) => <Group key={r.release}>{i > 0 && ", "}<ReleaseText id={r.release} /></Group>)}{items.length > MOST_RELEASES && ` and ${items.length - MOST_RELEASES} more`}</>;
+  return <>{items.slice(0, MOST_RELEASES).map((r, i) => <Group key={r.release}>{i > 0 && ", "}<ReleaseText id={r.release} /></Group>)}{items.length > MOST_RELEASES && ` and ${list.next === undefined ? "" : "at least "}${items.length - MOST_RELEASES} more`}{items.length <= MOST_RELEASES && list.next !== undefined && " and more"}</>;
 }
 const DEPENDENCIES: readonly Col<S["DependencyBody"]>[] = [
   ["What it is", (d) => <DependencyObject d={d} />], ["Kept in", (d) => safeName(d.provider)], ["Version", (d) => d.version],

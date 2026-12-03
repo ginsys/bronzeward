@@ -84,6 +84,9 @@ export const AUDIT_NOTE = "Each row is an act Bronzeward recorded: who did what,
 export const NO_ACTS = "Nothing recorded yet.";
 export const NO_OPERATIONS = "Nothing has run yet.";
 export const THING_NOT_NAMED = "a thing not named";
+export const FIELD_NOT_NAMED = "A field not named";
+// Said beside the Copy control of a fault report on a page that prints no identifier, where the browser will not copy.
+export const COPY_BY_HAND_QUIET = "Copy did not work here, and this page does not print the report.";
 export const PERSON_NOT_NAMED = "a person or service not named";
 // What each act the server records says, in the past tense: the route's `action` (internal/api) or a token command's (internal/auth). A test
 // reads the server's source and fails for an action with no words here and for words here with no action.
@@ -130,7 +133,9 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "recovery.exit": "Left recovery mode",
   "recovery.mark": "Marked protected values during recovery",
   "recovery.release": "Released a recovery hold",
+  "token.issue": "Issued a service token",
   "token.renew": "Renewed a service token",
+  "token.rotate": "Rotated a service token",
   "token.revoke": "Revoked a service token",
 };
 // The route an act came through, in words.

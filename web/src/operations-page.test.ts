@@ -129,6 +129,40 @@ describe("one operation's page", () => {
     expect(fields()["Note"]).toBe("(not shown)");
   });
 
+  test("a problem document stored as the error prints neither its report nor its document, and the report stays copyable", async () => {
+    const problem = { type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, detail: `the draft ${DRF} closed`, instance: "req_k2pq3rstuvwxyz234567abcdef" };
+    answers[`/operations/${OP}`] = ok(operation({ state: "failed", result: null, error: problem }));
+    await mount(h(OperationItem, { id: OP }));
+    const ref = box.querySelector('[data-testid="request-ref"]')!;
+    expect(ref).not.toBeNull();
+    expect(ref.querySelector("pre")).toBeNull();
+    expect(ref.querySelector("ul")).toBeNull();
+    expect(ref.querySelector("button")?.textContent).toMatch(/copy/i);
+    expect(ref.textContent).not.toMatch(IDENTIFIER);
+    expect(text()).not.toMatch(IDENTIFIER);
+  });
+
+  test("a key that is an identifier, hostile or long is a field not named, and a list of fields is bounded", async () => {
+    const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`field${i}`, i]));
+    answers[`/operations/${OP}`] = ok(operation({ result: { [MCH]: "ok", "bad\u202Ekey": 1, ["k".repeat(80)]: 2, ...many } }));
+    await mount(h(OperationItem, { id: OP }));
+    expect(text()).not.toMatch(IDENTIFIER);
+    expect(text()).not.toContain("\u202E");
+    expect(text()).not.toContain("k".repeat(80));
+    expect(text()).toContain("A field not named");
+    expect([...box.querySelectorAll("dl.record > dt")].length).toBeLessThanOrEqual(42);
+    expect(text()).toContain("and more fields not shown");
+  });
+
+  test("arrays are bounded: the first few elements and how many more, and nesting stops at three levels", async () => {
+    const deep = [[[[[[1]]]]]];
+    answers[`/operations/${OP}`] = ok(operation({ result: { items: Array.from({ length: 100 }, (_, i) => i), deep, objects: Array.from({ length: 30 }, (_, i) => ({ n: i })) } }));
+    await mount(h(OperationItem, { id: OP }));
+    expect(fields()["Items"]).toBe("0, 1, 2, 3, 4, 5, 6, 7, 8, 9, and 90 more");
+    expect(Object.keys(fields()).some((k) => k.split(" ").length > 6)).toBe(false);
+    expect(text()).toContain("and 20 more not shown");
+  });
+
   test("one that is not read is headed by the kind alone, never an identifier", async () => {
     delete answers[`/operations/${OP}`];
     await mount(h(OperationItem, { id: OP }));

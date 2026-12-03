@@ -101,6 +101,23 @@ describe("the Dependencies page", () => {
     expect(text()).toContain("is lost: the provider no longer has this version.");
   });
 
+  test("Needed by names the first three releases and says at least how many remain when there is a next page", async () => {
+    const release = (n: number) => ({ release: `rel_k2pq3rstuvwxyz234567abcde${n}`, cluster: CL, publishedAt: at, records: [] });
+    for (let n = 0; n < 5; n++) answers[`/releases/rel_k2pq3rstuvwxyz234567abcde${n}`] = ok({ id: `rel_k2pq3rstuvwxyz234567abcde${n}`, cluster: CL, draft: DRF, draftRevision: 3, operation: "op_a", publishedBy: null, publishedAt: at, renderer: {}, sources: [], machines: [] });
+    answers[`/dependencies/${DEP}/releases`] = ok({ items: [0, 1, 2, 3, 4].map(release), next: "cursor" });
+    await mount(h(Dependencies, { query: "", go: () => {} }));
+    await settled();
+    expect(rows()[0]![4]).toMatch(/and at least 2 more$/);
+    answers[`/dependencies/${DEP}/releases`] = ok({ items: [0, 1, 2, 3, 4].map(release) });
+    await mount(h(Dependencies, { query: "", go: () => {} }));
+    await settled();
+    expect(rows()[0]![4]).toMatch(/ and 2 more$/);
+    answers[`/dependencies/${DEP}/releases`] = ok({ items: [0].map(release), next: "cursor" });
+    await mount(h(Dependencies, { query: "", go: () => {} }));
+    await settled();
+    expect(rows()[0]![4]).toMatch(/ and more$/);
+  });
+
   test("an empty list says nothing outside Bronzeward is needed yet", async () => {
     answers["/dependencies"] = ok({ items: [], lastPass: null });
     await mount(h(Dependencies, { query: "", go: () => {} }));
