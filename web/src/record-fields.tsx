@@ -16,7 +16,8 @@ export const MOST_FIELDS = 40;
 const MOST_DEPTH = 3;
 const IDENTIFIER = /^[a-z]{2,3}_[a-z0-9]{8,}$/;
 // An identifier inside a longer sentence: replaced, the rest of the sentence stays.
-const EMBEDDED = /\b[a-z]{2,3}_[a-z0-9-]{8,}\b/g;
+// Upper case and a trailing underscore or word are part of it: `REL_AAAA...` and `rel_aaaa..._suffix` are replaced whole.
+const EMBEDDED = /\b[a-z]{2,3}_[a-z0-9_-]{8,}/gi;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
 
 const MOST_KEY = 60;
