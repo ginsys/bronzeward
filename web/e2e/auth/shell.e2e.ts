@@ -147,9 +147,9 @@ describe("the shell", () => {
     await nav("Fragments and profiles").click();
     await expect($("main h2")).toHaveText("Fragments and profiles");
     const pages = async () => (await seen()).filter((p) => p !== "/principals");
-    await browser.waitUntil(async () => (await pages()).length === 12, { timeout: 10_000, timeoutMsg: "the page did not make 12 reads besides the names" });
+    await browser.waitUntil(async () => (await pages()).length === 10, { timeout: 10_000, timeoutMsg: "the page did not make 10 reads besides the names" });
     expect(sorted(await pages())).toEqual(sorted([
-      "/server", "/identity", "/machines", "/clusters", "/acts", "/identity", "/fragments", "/profiles", "/assignments", "/dependencies", "/dependency-alerts", "/identity",
+      "/server", "/identity", "/machines", "/clusters", "/acts", "/identity", "/fragments", "/profiles", "/assignments", "/identity",
     ]));
     expect((await seen()).filter((p) => p === "/principals").length).toBeLessThanOrEqual(1);
     expect(await $$('[data-testid="deprecation"]').length).toBe(1);

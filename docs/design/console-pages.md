@@ -639,6 +639,14 @@ unchanged).
 - **Empty:** "Nothing outside Bronzeward is needed yet." **Wrong today:** inside Fragments and profiles, with no
   sentence a person understands.
 
+**Built (row 5, part 2):** the page is in the navigation, in the Inventory group after Fragments and profiles, with its own
+icon, and Fragments and profiles no longer holds it. Rows read What it is (the object; the version has its own column),
+Kept in (the provider), Version, State (the class, with "stale: not observed recently" where it is) and Needed by (the
+releases of its first page, by title, three named and the rest counted; "no release" when none). The State filter and the
+last monitor pass stay above the table. An alert reads as the sentence it is, with the releases by title and no Identifier
+column. The page and one dependency's page show no identifier in text, title or label, and a dependency that is not read
+is headed "Dependency".
+
 ![Dependencies](console-pages/new-dependencies-1280.webp)
 
 ### 5.22 Audit: `/audit`

@@ -21,7 +21,7 @@ import { AddCluster, RecordMachine } from "./forms.tsx";
 import { OnboardCluster } from "./onboard.tsx";
 import { HideCopy } from "./hidden.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
-import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
+import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, NoIdentifiers, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
 import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
@@ -38,11 +38,11 @@ import { Status, when } from "./states.tsx";
 import { startedBy } from "./operation-words.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
-import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useMachineText, usePlanTitle } from "./titles.tsx";
+import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
-  AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote,
+  AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
+  NAME_NOT_SHOWN, NO_DEPENDENCIES, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -185,17 +185,35 @@ const ASSIGNMENTS: readonly Col<S["AssignmentBody"]>[] = [["Assignment", (a) => 
 
 // Never a colour alone: the class and its staleness are words.
 export const klass = (d: { class: string | null; stale?: boolean }) => `${safeWord(d.class) ?? "none"}${d.stale === true ? " (stale: not observed recently)" : ""}`;
-// A dependency's first column names it as its page's heading does (`dependencyName`), and keeps the identifier as
-// the link's title.
+// A dependency's first column names it as its page's heading does (`dependencyName`); the link carries no identifier.
 function DependencyName({ d }: { d: Pick<S["DependencyBody"], "id" | "object" | "version"> }) {
-  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`} id={d.id}>{dependencyName(d)}</Ref>;
+  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`} id={d.id} plain>{dependencyName(d)}</Ref>;
+}
+// What the outside thing is, in the list: its object (the version has its own column).
+function DependencyObject({ d }: { d: Pick<S["DependencyBody"], "id" | "object"> }) {
+  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`} id={d.id} plain>{safeName(d.object)}</Ref>;
+}
+// A release by its title, as a link with no identifier; "a release" until the title is read.
+function ReleaseText({ id }: { id: string }) {
+  const title = useReleaseTitle(id);
+  return <Ref to={`/releases/${encodeURIComponent(id)}`} id={id} plain>{title ?? "a release"}</Ref>;
+}
+const MOST_RELEASES = 3;
+// What needs a dependency: the releases of its first page, by title, the first few named and the rest counted.
+function NeededBy({ id }: { id: string }) {
+  const list = useBody<{ items?: S["DependencyReleaseBody"][] }>(`/dependencies/${encodeURIComponent(id)}/releases`);
+  if (list === undefined) return <>reading</>;
+  if (list === null) return <>not read</>;
+  const items = list.items ?? [];
+  if (items.length === 0) return <>no release</>;
+  return <>{items.slice(0, MOST_RELEASES).map((r, i) => <Group key={r.release}>{i > 0 && ", "}<ReleaseText id={r.release} /></Group>)}{items.length > MOST_RELEASES && ` and ${items.length - MOST_RELEASES} more`}</>;
 }
 const DEPENDENCIES: readonly Col<S["DependencyBody"]>[] = [
-  ["Dependency", (d) => <DependencyName d={d} />], ["Provider", (d) => safeName(d.provider)], ["Version", (d) => d.version],
-  ["Class", klass], ["Observed from", (d) => when(d.observedFrom)],
+  ["What it is", (d) => <DependencyObject d={d} />], ["Kept in", (d) => safeName(d.provider)], ["Version", (d) => d.version],
+  ["State", klass], ["Needed by", (d) => <NeededBy id={d.id} />],
 ];
 // An alert is a sentence: its dependency named once, as the dependency's own page is headed ("This dependency" on that
-// page), then what happened (alertSentence). An alert has no page of its own, so its identifier is the last column.
+// page), then what happened (alertSentence).
 function AlertText({ a, own }: { a: S["AlertBody"]; own: boolean }) {
   const s = alertSentence(a);
   if (!s.subject) return <>{s.text}</>;
@@ -207,7 +225,7 @@ const safeName = (s: string) => safeText(s) ?? NAME_NOT_SHOWN;
 // The server's words reach the cells through the safe-text rule: a value with a control or bidirectional character is not shown.
 const alertCols = (own: boolean): readonly Col<S["AlertBody"]>[] => [
   ["Alert", (a) => <AlertText a={a} own={own} />], ["Kind", (a) => safeWord(a.kind) ?? "none"], ["Class", klass], ["Reason", (a) => safeWord(a.reason) ?? "none"],
-  ["Releases", (a) => <Ids ids={a.releases} />], ["Recorded", (a) => when(a.recordedAt)], ["Identifier", (a) => <IdentifierText id={a.id} />],
+  ["Releases", (a) => (a.releases == null || a.releases.length === 0 ? "none" : a.releases.map((r, i) => <Group key={r}>{i > 0 && ", "}<ReleaseText id={r} /></Group>))], ["Recorded", (a) => when(a.recordedAt)],
 ];
 const ALERTS = alertCols(false);
 const OWN_ALERTS = alertCols(true);
@@ -222,9 +240,7 @@ const NoSources = ({ kind }: { kind: "fragment" | "profile" }) => (
   <>{noSourcesStart(kind)} <Ref to="/changes" id="/changes">{DRAFTS_AND_RELEASES}</Ref> {noSourcesEnd(kind)}</>
 );
 
-export function Sources({ query, go }: { query: string; go: (to: string) => void }) {
-  const { q, set, sent } = useFilters("/sources", query, go);
-  const cls = q.get("class") ?? "";
+export function Sources() {
   return (
     <>
       <ListHead heading={FRAGMENTS_AND_PROFILES} note={SOURCES_NOTE} />
@@ -238,15 +254,27 @@ export function Sources({ query, go }: { query: string; go: (to: string) => void
       <Panel title="Assignments" label="The assignment list">
         <ListOf label="Assignments" path="/assignments" cols={ASSIGNMENTS} empty="No assignments recorded yet." />
       </Panel>
-      <Panel title="Dependencies" label="The dependency list">
-        <div className="toolbar"><Filter label="Class:" value={cls} options={choices(DEPENDENCY_CLASSES)} onChange={(v) => set("class", v)} /></div>
-        <ListOf label="Dependencies" path="/dependencies" query={sent(["class"])} cols={DEPENDENCIES} head={lastPass}
-          empty={cls === "" ? "No dependencies monitored yet." : "No dependency of this class."} />
-      </Panel>
-      <Panel title="Dependency alerts" label="The dependency alert list">
-        <ListOf label="Dependency alerts" path="/dependency-alerts" cols={ALERTS} empty="No dependency alerts raised." />
-      </Panel>
     </>
+  );
+}
+
+// The Dependencies page (design console-pages §5.21): the secrets and keys outside Bronzeward that a release needs, and their alerts.
+export function Dependencies({ query, go }: { query: string; go: (to: string) => void }) {
+  const { q, set, sent } = useFilters("/dependencies", query, go);
+  const cls = q.get("class") ?? "";
+  return (
+    <NoIdentifiers value>
+      <ListHead heading="Dependencies" note={DEPENDENCIES_NOTE} />
+      {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
+      <Panel title="Outside things a release needs" label="The dependency list">
+        <div className="toolbar"><Filter label="State:" value={cls} options={choices(DEPENDENCY_CLASSES)} onChange={(v) => set("class", v)} /></div>
+        <ListOf label="Dependencies" path="/dependencies" query={sent(["class"])} cols={DEPENDENCIES} head={lastPass}
+          empty={cls === "" ? NO_DEPENDENCIES : "No dependency in this state."} />
+      </Panel>
+      <Panel title="Alerts" label="The dependency alert list">
+        <ListOf label="Dependency alerts" path="/dependency-alerts" cols={ALERTS} empty="No alerts raised." />
+      </Panel>
+    </NoIdentifiers>
   );
 }
 
@@ -707,20 +735,21 @@ export function Audit() {
 }
 
 const DEPENDENT: readonly Col<S["DependencyReleaseBody"]>[] = [
-  ["Release", (r) => <Named id={r.release} />], CLUSTER, ["Published", (r) => when(r.publishedAt)],
+  ["Release", (r) => <ReleaseText id={r.release} />], CLUSTER, ["Published", (r) => when(r.publishedAt)],
   ["Records", (r) => r.records.map((x, i) => <Group key={`${x.machine}:${x.kind}`}>{i > 0 && ", "}<MachineById id={x.machine} /> {safeWord(x.kind)}</Group>)],
 ];
 
 export function DependencyItem({ id }: { id: string }) {
   const path = `/dependencies/${encodeURIComponent(id)}`;
   return (
-    <ItemOf<S["DependencyBody"]> path={path} what="the dependency" head title={(d) => (d === undefined ? `Dependency ${short(id)}` : dependencyName(d))}>
+    <NoIdentifiers value>
+    <ItemOf<S["DependencyBody"]> path={path} what="the dependency" head title={(d) => (d === undefined ? "Dependency" : dependencyName(d))}>
       {(d) => (
         <>
           <Note line={firstSentence(DEPENDENCY_NOTE)} parts={[DEPENDENCY_NOTE]} />
           <Panel title="Details">
             <Fields rows={[
-              ["Identifier", d.id], ["Provider", safeName(d.provider)], ["Object", safeName(d.object)], ["Version", d.version], ["Created", <span title={safeWord(d.created)}>{when(d.created)}</span>],
+              ["Kept in", safeName(d.provider)], ["Object", safeName(d.object)], ["Version", d.version], ["Created", <span title={safeWord(d.created)}>{when(d.created)}</span>],
               ["Class", klass(d)], ["Reason", safeWord(d.reason) ?? "none"], ["First retained", when(d.firstRetainedAt)], ["Unknown since", when(d.unknownSince)],
               ["Observed from", when(d.observedFrom)], ["Recorded", when(d.recordedAt)],
             ]} />
@@ -735,6 +764,7 @@ export function DependencyItem({ id }: { id: string }) {
         </>
       )}
     </ItemOf>
+    </NoIdentifiers>
   );
 }
 
@@ -768,13 +798,13 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (id === "new" && kind === "plans") return <PlanNew query={query} />;
   if (id === undefined) {
     // /fragments, /profiles and /assignments open the page that lists all three (ginsys/bronzeward#1087); a filter there moves to /sources.
-    const sources = () => <Sources query={query} go={go} />;
+    const sources = () => <Sources />;
     const pages: Record<string, () => ReactNode> = {
       machines: () => <Machines query={query} go={go} />, clusters: () => <Clusters />,
       // /drafts and /releases open the page that lists both.
       changes: () => <Changes />, drafts: () => <Changes />, releases: () => <Changes />,
       plans: () => <Plans query={query} go={go} />, operations: () => <Operations query={query} go={go} />,
-      sources, fragments: sources, profiles: sources, assignments: sources, audit: () => <Audit />, recovery: () => <RecoveryConsole />,
+      sources, fragments: sources, profiles: sources, assignments: sources, dependencies: () => <Dependencies query={query} go={go} />, audit: () => <Audit />, recovery: () => <RecoveryConsole />,
       ingestions: () => <Imports query={query} go={go} />,
     };
     return kind !== undefined && Object.hasOwn(pages, kind) ? pages[kind]!() : undefined;

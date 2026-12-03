@@ -747,13 +747,13 @@ describe("the read-only lists and items", () => {
     await expect($("main h2")).toHaveText(`Operation ${short(s.op.id)}: apply-config, unresolved`);
     await expect($$("main tbody tr")).toBeElementsArrayOfSize(1);
     expect((await answers()).some((a) => a.startsWith(`/operations?plan=${s.plan.id} `))).toBe(true);
-    await nav("Fragments and profiles");
+    await nav("Dependencies");
     await expect($('[data-testid="last-pass"]')).toHaveText(/^Last completed monitor pass: .+\.$/);
-    await expect($(`(//main//tbody/tr[.//a[@title="${s.dep.id}"]])[1]`)).toHaveText(expect.stringContaining("unknown (stale: not observed recently)"));
-    // Linked from the dependencies table and from its alert's row: the first is the dependency's own.
-    await $(`(//main//a[@title="${s.dep.id}"])[1]`).click();
+    await expect($('[aria-label="Dependencies"] tbody tr')).toHaveText(expect.stringContaining("unknown (stale: not observed recently)"));
+    // No identifier is shown, so a dependency is found by its object: the table's link is its own, the alert's row has a longer one.
+    await $('[aria-label="Dependencies"] tbody a=registry/example-pass').click();
     await expect($("main h2")).toHaveText("Dependency registry/example-pass, version 1");
-    await expect($$(`main a[title="${s.rel.id}"]`)).toBeElementsArrayOfSize(2);
+    await expect($$(`main a[href$="/releases/${s.rel.id}"]`)).toBeElementsArrayOfSize(2);
     await expect($("main")).toHaveText(expect.stringContaining("class-change"));
   });
 
@@ -813,11 +813,12 @@ describe("the read-only lists and items", () => {
       await $(`main tbody a[title="${s.frv.id}"]`).click();
       await expect($('[data-testid="document"]')).toBeExisting();
       expect(["the fragment revision", await overflows()]).toEqual(["the fragment revision", 0]);
-      // A dependency's page (built to the console layout blocks, ginsys/bronzeward#1263), by the first link to it in the dependencies table:
+      // A dependency's page (built to the console layout blocks, ginsys/bronzeward#1263), by its link in the dependencies table:
       // its Details grid and its two tables in their panels must not widen the page.
-      await nav("Fragments and profiles");
+      await nav("Dependencies");
       await loaded();
-      await $(`(//main//a[@title="${s.dep.id}"])[1]`).click();
+      expect(["Dependencies", await overflows()]).toEqual(["Dependencies", 0]);
+      await $('[aria-label="Dependencies"] tbody a=registry/example-pass').click();
       await expect($("main h2")).toHaveText(expect.stringContaining("Dependency"));
       await loaded();
       expect(["the dependency", await overflows()]).toEqual(["the dependency", 0]);

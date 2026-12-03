@@ -198,7 +198,7 @@ describe("the dependency page", () => {
     expect(titles()).toEqual(["Details", "Releases that depend on it", "Alerts"]);
     expect(text(panel("The dependent release list"))).toContain("No release depends on it.");
     expect(text(panel("The alert list"))).toContain("No alerts raised for it.");
-    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)[0]).toBe("Identifier");
+    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)[0]).toBe("Kept in");
   });
 });
 

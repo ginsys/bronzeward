@@ -28,7 +28,7 @@ import { Outcome } from "./operation.tsx";
 import { PlanState } from "./plan.tsx";
 import { WhatHappened } from "./plan-page.tsx";
 import { Change } from "./change.tsx";
-import { ACTS, DependencyItem, ImportBaseItem, Imports, OperationItem, Operations, PlanItem, Plans, ReleaseItem, RevisionItem, Sources } from "./resources.tsx";
+import { ACTS, Dependencies, DependencyItem, ImportBaseItem, Imports, OperationItem, Operations, PlanItem, Plans, ReleaseItem, RevisionItem, Sources } from "./resources.tsx";
 import { MachineById, Named, OperationHeading, OperationRef, PlanHeading, PlanRef, ReleaseHeading, ReleaseRef, useClusterText } from "./titles.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -623,21 +623,23 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
   test("ginsys/bronzeward#1055: the assignments list and the imports list name each row by its machine, the identifier staying the link's title", async () => {
     const ASG = "asg_k2pq3rstuvwxyz234567abcdef";
     answers["/assignments"] = ok({ items: [{ id: ASG, cluster: "cl_a", machine: MCH, revision: null, headRevision: 1, createdAt: at }], next: null });
-    const dep = (id: string, object: string) => ({ id, provider: "p", object, version: 3, created: at, class: "retained", reason: null, firstRetainedAt: null, unknownSince: null, observedFrom: at, recordedAt: at, stale: false });
-    answers["/dependencies"] = ok({ items: [dep("dep_k2pq3rstuvwxyz234567abcdef", "registry.test/app"), dep("dep_k2pq3rstuvwxyz234567abcdeg", "bad\u0007object")], next: null, lastPass: null });
-    await mount(h(Sources, { query: "", go: () => {} }));
+    await mount(h(Sources, {}));
     await settled();
     const row = box.querySelector('a[title="' + ASG + '"]');
     expect(row?.textContent).toBe("Assignment of worker-1");
-    // A dependency is named as its page is headed, and an object that is not safe text leaves the shortened identifier.
-    expect(box.querySelector('a[title="dep_k2pq3rstuvwxyz234567abcdef"]')?.textContent).toBe("Dependency registry.test/app, version 3");
-    expect(box.querySelector('a[title="dep_k2pq3rstuvwxyz234567abcdeg"]')?.textContent).toBe("Dependency dep_k2pq…cdeg");
-    // A long provider path stands once in its row (ginsys/bronzeward#1302): the Dependency cell names it, and the version
+    // The Dependencies page names each outside thing by its object, no identifier anywhere; an object that is not safe text reads (name not shown).
+    const dep = (id: string, object: string) => ({ id, provider: "p", object, version: 3, created: at, class: "retained", reason: null, firstRetainedAt: null, unknownSince: null, observedFrom: at, recordedAt: at, stale: false });
+    answers["/dependencies"] = ok({ items: [dep("dep_k2pq3rstuvwxyz234567abcdef", "registry.test/app"), dep("dep_k2pq3rstuvwxyz234567abcdeg", "bad\u0007object")], next: null, lastPass: null });
+    await mount(h(Dependencies, { query: "", go: () => {} }), { ...reads, view: "d" });
+    await settled();
+    // A long provider path stands once in its row (ginsys/bronzeward#1302): the What it is cell names it, and the version
     // has a column of its own, so it is still shown where the object is not safe text.
     const table = box.querySelector('[aria-label="Dependencies"] table')!;
-    expect([...table.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(["Dependency", "Provider", "Version", "Class", "Observed from"]);
+    expect([...table.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(["What it is", "Kept in", "Version", "State", "Needed by"]);
     const [first, second] = [...table.querySelectorAll("tbody tr")];
+    expect(first!.children[0]!.textContent).toBe("registry.test/app");
     expect(first!.textContent!.split("registry.test/app")).toHaveLength(2);
+    expect(second!.children[0]!.textContent).toBe("(name not shown)");
     expect(second!.children[2]!.textContent).toBe("3");
     answers["/ingestions"] = ok({ items: [{ id: ING, machine: MCH, draft: DRF, operation: OP, state: "released", kind: "import", mode: "durable", review: null, ownerGeneration: 1, leaseUntil: at, expiresAt: at, createdAt: at }], next: null });
     await mount(h(Imports, { query: "", go: () => {} }), { ...reads, view: "i" });
@@ -1056,7 +1058,7 @@ describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, t
   });
 });
 
-describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifier last", () => {
+describe("ginsys/bronzeward#1055: a dependency alert is a sentence, with no identifier", () => {
   const T = "dep_k2pq3rstuvwxyz234567abcdef";
   const alert = (extra: Record<string, unknown>) => ({
     id: "dal_k2pq3rstuvwxyz234567abcdef", kind: "lost", dependency: T, provider: "p", object: "registry.test/app", version: 3, created: at, class: "lost", reason: "destroyed",
@@ -1064,17 +1066,17 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifi
   });
   const dependency = { id: T, provider: "p", object: "registry.test/app", version: 3, created: at, class: "lost", reason: "destroyed", firstRetainedAt: at, unknownSince: null, observedFrom: at, recordedAt: at, stale: false };
 
-  test("the Sources page: the dependency named once, as a link to its page; the releases by title; the identifier last", async () => {
+  test("the Dependencies page: the dependency named once, as a link to its page; the releases by title; no identifier", async () => {
     answers["/dependency-alerts"] = ok({ items: [alert({}), alert({ id: "dal_k2pq3rstuvwxyz234567abcdeg", kind: "monitor-stalled", dependency: null, object: null, version: null, class: null, reason: null, releases: null })], next: null });
-    await mount(h(Sources, { query: "", go: () => {} }));
+    await mount(h(Dependencies, { query: "", go: () => {} }));
     await settled();
     const rows = [...box.querySelectorAll('table[aria-label="Dependency alerts"] tbody tr, [aria-label="Dependency alerts"] tbody tr')];
     expect(rows).toHaveLength(2);
     const cells = (row: Element) => [...row.children].map((c) => c.textContent);
-    expect(cells(rows[0]!)).toEqual(["Dependency registry.test/app, version 3 is lost: the provider no longer has this version.", "lost", "lost", "destroyed", `Add the office labels, published ${when(at)}`, when(at), "dal_k2pq…cdef"]);
-    expect(rows[0]!.querySelector("a")?.getAttribute("title")).toBe(T);
-    expect(cells(rows[1]!)).toEqual(["The dependency monitor has stopped making progress.", "monitor-stalled", "none", "none", "none", when(at), "dal_k2pq…cdeg"]);
-    expect([...box.querySelectorAll('[aria-label="Dependency alerts"] thead th')].map((c) => c.textContent)).toEqual(["Alert", "Kind", "Class", "Reason", "Releases", "Recorded", "Identifier"]);
+    expect(cells(rows[0]!)).toEqual(["Dependency registry.test/app, version 3 is lost: the provider no longer has this version.", "lost", "lost", "destroyed", `Add the office labels, published ${when(at)}`, when(at)]);
+    expect(rows[0]!.querySelector("a")?.getAttribute("title")).toBeNull();
+    expect(cells(rows[1]!)).toEqual(["The dependency monitor has stopped making progress.", "monitor-stalled", "none", "none", "none", when(at)]);
+    expect([...box.querySelectorAll('[aria-label="Dependency alerts"] thead th')].map((c) => c.textContent)).toEqual(["Alert", "Kind", "Class", "Reason", "Releases", "Recorded"]);
   });
 
   test("the dependency's own page calls it This dependency, with no second link to itself", async () => {
@@ -1093,7 +1095,7 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifi
 
   test("an alert whose kind is not the specification's, or whose dependency fields are missing, still reads as a sentence", async () => {
     answers["/dependency-alerts"] = ok({ items: [alert({ kind: "class-change" }), alert({ id: "dal_k2pq3rstuvwxyz234567abcdeg", object: null })], next: null });
-    await mount(h(Sources, { query: "", go: () => {} }));
+    await mount(h(Dependencies, { query: "", go: () => {} }));
     await settled();
     const first = [...box.querySelectorAll('[aria-label="Dependency alerts"] tbody tr')].map((r) => r.children[0]!.textContent);
     expect(first).toEqual(["Alert of kind class-change.", "A dependency is lost: the provider no longer has this version."]);
@@ -1101,7 +1103,7 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifi
 
   test("a kind, class or reason that is not safe text is not shown in its cell either", async () => {
     answers["/dependency-alerts"] = ok({ items: [alert({ kind: "bad\u202Ekind", class: "bad\u202Eclass", reason: "bad\u0007reason" })], next: null });
-    await mount(h(Sources, { query: "", go: () => {} }));
+    await mount(h(Dependencies, { query: "", go: () => {} }));
     await settled();
     const row = box.querySelector('[aria-label="Dependency alerts"] tbody tr')!;
     expect([...row.children].slice(0, 4).map((c) => c.textContent)).toEqual(["Alert.", "(not shown)", "(not shown)", "(not shown)"]);
@@ -1111,7 +1113,7 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifi
   test("the dependency list shows its provider, object and class, and the dependency page its provider, object, class and reason, as safe text", async () => {
     const bad = { created: "bad\u202Ecreated", provider: "bad\u202Eprovider", object: "bad\u0007object", class: "bad\u202Eclass", reason: "bad\u0007reason" };
     answers["/dependencies"] = ok({ items: [{ ...dependency, ...bad }], next: null, lastPass: null });
-    await mount(h(Sources, { query: "", go: () => {} }));
+    await mount(h(Dependencies, { query: "", go: () => {} }));
     await settled();
     const row = box.querySelector('[aria-label="Dependencies"] tbody tr')!;
     expect([...row.children].slice(1, 4).map((c) => c.textContent)).toEqual(["(name not shown)", "3", "(not shown)"]);
@@ -1122,7 +1124,7 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, the identifi
     await mount(h(DependencyItem, { id: T }), { ...reads, view: "page" });
     await settled();
     const fields = Object.fromEntries([...box.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect([fields.Provider, fields.Object, fields.Class, fields.Reason]).toEqual(["(name not shown)", "(name not shown)", "(not shown)", "(not shown)"]);
+    expect([fields["Kept in"], fields.Object, fields.Class, fields.Reason]).toEqual(["(name not shown)", "(name not shown)", "(not shown)", "(not shown)"]);
     expect([...box.querySelectorAll("dt")].find((dt) => dt.textContent === "Created")?.nextElementSibling?.querySelector("span")?.getAttribute("title")).toBe("(not shown)");
     expect(box.textContent).not.toContain("bad\u202E");
   });
