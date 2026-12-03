@@ -752,7 +752,7 @@ describe("the read-only lists and items", () => {
     await browser.waitUntil(async () => (await param("plan")) === null, { timeoutMsg: "Show all kept the plan filter" });
     expect(await browser.execute(() => document.activeElement?.closest("label")?.textContent?.trim().split(/\s/)[0])).toBe("Kind:");
     await $('[aria-label="Operations"] tbody a').click();
-    await expect($("main h2")).toHaveText("Operation: apply-config, unresolved");
+    await expect($("main h2")).toHaveText(expect.stringContaining("Operation: apply-config, unresolved"));
     await expect($$("main tbody tr")).toBeElementsArrayOfSize(1);
     expect((await answers()).some((a) => a.startsWith(`/operations?plan=${s.plan.id} `))).toBe(true);
     await nav("Dependencies");

@@ -366,7 +366,7 @@ describe("the write views (#338)", () => {
     const [ip, next] = [`192.0.2.${1 + randomBytes(1)[0]! % 254}`, `198.51.100.${1 + randomBytes(1)[0]! % 254}`];
     await type([["cluster", name], ["talosNodeId", `synthetic-node-${randomBytes(4).toString("hex")}`], ["talosEndpoint", ip]]);
     await expect(result()).toHaveText(expect.stringContaining(`Endpoint ${ip}:50000. Next: supply the cluster's first key with bronzewardctl cluster first-key`), { wait: 20_000 });
-    await result().$("a").click();
+    await result().$(`a[href*="/machines/"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Machine "));
     await type([["talosEndpoint", next]], true);
     await expect(result()).toHaveText(expect.stringContaining(`Endpoint changed from ${ip}:50000 to ${next}:50000`), { wait: 20_000 });
