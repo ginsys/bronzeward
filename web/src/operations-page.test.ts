@@ -183,8 +183,15 @@ describe("one operation's page", () => {
   test("an identifier in a sentence is replaced in upper case and with a trailing word too", async () => {
     answers[`/operations/${OP}`] = ok(operation({ result: { note: "Release REL_AAAAAAAAAAAAAAAAAAAAAAAAAA and rel_aaaaaaaaaaaaaaaaaaaaaaaaaa_suffix" } }));
     await mount(h(OperationItem, { id: OP }));
-    expect(fields()["Note"]).toBe("Release a thing not named and a thing not named");
+    expect(fields()["Note"]).toBe("Release a thing not named and a thing not named_suffix");
     expect(text()).not.toMatch(/rel_|REL_/i);
+  });
+
+  test("an underscore before an identifier is a delimiter, not a letter of it", async () => {
+    answers[`/operations/${OP}`] = ok(operation({ result: { note: "Release _rel_aaaaaaaaaaaaaaaaaaaaaaaaaa_ is unavailable, and (rel_aaaaaaaaaaaaaaaaaaaaaaaaaa)." } }));
+    await mount(h(OperationItem, { id: OP }));
+    expect(text()).not.toMatch(/rel_|REL_/i);
+    expect(fields()["Note"]).toContain("is unavailable, and (a thing not named).");
   });
 
   test("the quiet fault report copies the whole report and the stored document, and draws neither", async () => {
