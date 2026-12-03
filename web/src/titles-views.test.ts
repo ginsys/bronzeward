@@ -486,6 +486,21 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     expect(text()).toBe("name unavailable");
   });
 
+  test("an object whose body loaded but whose title cannot be built says what it is and its date, never that its name is unavailable", async () => {
+    // The draft, the release and the machine are not readable, so no title can be built from the bodies that did load.
+    answers[`/drafts/${DRF}`] = missing;
+    answers[`/releases/${REL}`] = missing;
+    answers[`/machines/${MCH}`] = missing;
+    answers[`/operations/${OP}`] = ok(operation("publish", { draft: DRF, draftRevision: 3 }));
+    await mount(h("div", null, h(Named, { id: PLN }), " / ", h(Named, { id: OP })));
+    await settled();
+    expect(text()).toBe(`Plan, created ${when(at)} / Operation (publish), ${when(at)}`);
+    answers[`/releases/${REL}`] = ok(release());
+    await mount(h(Named, { id: REL }), { ...reads, view: "again" });
+    await settled();
+    expect(text()).toBe(`Release, published ${when(at)}`);
+  });
+
   test("an operation named by its identifier reads its body, then what its subject names", async () => {
     answers[`/operations/${OP}`] = ok(operation("publish", { draft: DRF, draftRevision: 3 }));
     await mount(h(Named, { id: OP }));
@@ -1172,7 +1187,7 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     answers[`/operations/${OP}`] = ok(opBody(BAD));
     await mount(h(OperationItem, { id: OP }));
     await settled();
-    expect(headings()[0]).toBe(`Operation: ${NOT_SHOWN}, ${NOT_SHOWN}`);
+    expect(headings()[0]).toBe(`Operation: ${NOT_SHOWN}, ${NOT_SHOWN}, ${when(at)}`);
     expect(field("Kind")).toBe(NOT_SHOWN);
     expect(field("State")).toBe(NOT_SHOWN);
     expect(box.querySelector("[data-testid=outcome]")?.textContent).toBe(`In progress: ${NOT_SHOWN}.`);

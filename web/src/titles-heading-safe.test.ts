@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import type { ReadResult } from "./request.ts";
+import { when } from "./states.tsx";
 import { OperationHeading } from "./titles.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,19 +50,19 @@ afterEach(async () => {
 describe("the operation heading", () => {
   test("safe words are shown as they are, titled and untitled", async () => {
     expect(await heading("publish", "succeeded")).toBe("Operation: Publish of Add the office labels (publish, succeeded)");
-    expect(await heading("something-new", "succeeded")).toBe("Operation: something-new, succeeded");
+    expect(await heading("something-new", "succeeded")).toBe(`Operation: something-new, succeeded, ${when("2026-11-19T10:00:00Z")}`);
   });
   test.each(BAD)("a state with %s reads (not shown), titled and untitled, and the raw value is absent", async (_, bad) => {
     const titled = await heading("publish", bad);
     expect(titled).toBe("Operation: Publish of Add the office labels (publish, (not shown))");
     const untitled = await heading("something-new", bad);
-    expect(untitled).toBe("Operation: something-new, (not shown)");
+    expect(untitled).toBe(`Operation: something-new, (not shown), ${when("2026-11-19T10:00:00Z")}`);
     expect(titled).not.toContain(bad);
     expect(untitled).not.toContain(bad);
   });
   test.each(BAD)("a kind with %s reads (not shown), and the raw value is absent", async (_, bad) => {
     const out = await heading(bad, "unresolved");
-    expect(out).toBe("Operation: (not shown), unresolved");
+    expect(out).toBe(`Operation: (not shown), unresolved, ${when("2026-11-19T10:00:00Z")}`);
     expect(out).not.toContain(bad);
   });
 });
