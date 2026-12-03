@@ -9,9 +9,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { firstSentence } from "./layout.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { Audit, Changes, Imports, Operations, Plans, Sources } from "./resources.tsx";
+import { Audit, Changes, Dependencies, Imports, Operations, Plans, Sources } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
-import { ABOUT_PAGE, AUDIT_NOTE, CHANGES_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATIONS_NOTE, PLANS_NOTE, PLANS_NOTE_END, SOURCES_NOTE } from "./words.ts";
+import { ABOUT_PAGE, AUDIT_NOTE, CHANGES_NOTE, DEPENDENCIES_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATIONS_NOTE, PLANS_NOTE, PLANS_NOTE_END, SOURCES_NOTE } from "./words.ts";
 import { WritesProvider } from "./forms.tsx";
 import { Writes } from "./write.ts";
 
@@ -86,7 +86,8 @@ const pages = [
   { name: "Plans", page: () => h(Plans, { query: "", go }), title: "Plans", note: PLANS_NOTE, panels: ["The plan list"], filters: [], filled: [] },
   { name: "Operations", page: () => h(Operations, { query: "", go }), title: "Operations", note: OPERATIONS_NOTE, panels: ["The operation list"], filters: ["Kind", "State"], filled: [] },
   { name: "Imports", page: () => h(Imports, { query: "", go }), title: "Imports", note: IMPORTS_NOTE, panels: ["The import list"], filters: ["State"], filled: ["Start import"] },
-  { name: "Fragments and profiles", page: () => h(Sources, { query: "", go }), title: "Fragments and profiles", note: SOURCES_NOTE, panels: ["The fragment list", "The profile list", "The assignment list", "The dependency list", "The dependency alert list"], filters: ["Class"], filled: [] },
+  { name: "Fragments and profiles", page: () => h(Sources, {}), title: "Fragments and profiles", note: SOURCES_NOTE, panels: ["The fragment list", "The profile list", "The assignment list"], filters: [], filled: [] },
+  { name: "Dependencies", page: () => h(Dependencies, { query: "", go }), title: "Dependencies", note: DEPENDENCIES_NOTE, panels: ["The dependency list", "The dependency alert list"], filters: ["State"], filled: [] },
   { name: "Audit", page: () => h(Audit, {}), title: "Audit", note: AUDIT_NOTE, panels: ["The act list"], filters: [], filled: [] },
 ] as const;
 // The note as the whole page note reads: Plans' carries its link between its two parts.
@@ -136,8 +137,9 @@ describe("empty lists say so inside their panel, as a status line", () => {
     ["The plan list", () => h(Plans, { query: "", go }), "No plan yet."],
     ["The operation list", () => h(Operations, { query: "", go }), "No operations recorded yet."],
     ["The import list", () => h(Imports, { query: "", go }), "No imports recorded yet."],
-    ["The assignment list", () => h(Sources, { query: "", go }), "No assignments recorded yet."],
-    ["The dependency alert list", () => h(Sources, { query: "", go }), "No dependency alerts raised."],
+    ["The assignment list", () => h(Sources, {}), "No assignments recorded yet."],
+    ["The dependency list", () => h(Dependencies, { query: "", go }), "Nothing outside Bronzeward is needed yet."],
+    ["The dependency alert list", () => h(Dependencies, { query: "", go }), "No alerts raised."],
     ["The act list", () => h(Audit, {}), "No acts recorded yet."],
   ] as const)("%s", async (label, page, empty) => {
     await shown(page());
@@ -217,22 +219,22 @@ describe("a filter set by a link from another view stays the first thing in the 
   });
 });
 
-describe("Fragments and profiles keeps its sections as five panels and its Class filter and last-pass line in the dependencies panel", () => {
-  test("the panel titles are the old headings, in the old order", async () => {
-    await shown(h(Sources, { query: "", go }));
-    expect([...box.querySelectorAll(":scope > .panel > .panel-head > h3")].map(text)).toEqual(["Fragments", "Profiles", "Assignments", "Dependencies", "Dependency alerts"]);
+describe("Fragments and profiles keeps its three panels, and Dependencies its State filter and last-pass line", () => {
+  test("the panel titles, in order", async () => {
+    await shown(h(Sources, {}));
+    expect([...box.querySelectorAll(":scope > .panel > .panel-head > h3")].map(text)).toEqual(["Fragments", "Profiles", "Assignments"]);
     expect(box.querySelectorAll(":scope > h3")).toHaveLength(0);
   });
-  test("the Class filter is the toolbar of the dependencies panel, the last-pass line follows it, then the table or its status", async () => {
+  test("the State filter is the toolbar of the dependencies panel, the last-pass line follows it, then the table or its status", async () => {
     served["/dependencies"] = { items: [], next: undefined, lastPass: null };
-    await shown(h(Sources, { query: "", go }));
+    await shown(h(Dependencies, { query: "", go }));
     const p = panel("The dependency list");
     expect(kids(p).slice(0, 3)).toEqual(["band", "toolbar", "last-pass"]);
-    expect([...p.querySelectorAll(".toolbar label")].map((l) => text(l).split(":")[0])).toEqual(["Class"]);
+    expect([...p.querySelectorAll(".toolbar label")].map((l) => text(l).split(":")[0])).toEqual(["State"]);
   });
   test("each table region keeps its own label, distinct from its panel's", async () => {
     served["/fragments"] = { items: [fragment], next: undefined };
-    await shown(h(Sources, { query: "", go }));
+    await shown(h(Sources, {}));
     expect(panel("The fragment list").querySelector('.scroll[aria-label="Fragments"] table')).not.toBeNull();
     expect(box.querySelectorAll('[aria-label="Fragments"]')).toHaveLength(1);
   });
@@ -242,11 +244,12 @@ describe("no table of these pages carries a hidden header word", () => {
   // A hidden word in a header cell is absolutely positioned, so with no positioned ancestor it sits at the right end of a wide table, outside
   // the scroll region's clip, and scrolls the page sideways (the draft page's Entries table, at 320 px). None of these tables has an action
   // column, so none has one.
-  test("every one of the six, with a row in each table", async () => {
+  test("every one of the seven, with a row in each table", async () => {
     Object.assign(served, {
       "/drafts": { items: [draft], next: undefined }, "/plans": { items: [plan], next: undefined }, "/operations": { items: [operation], next: undefined },
       "/ingestions": { items: [ingestion], next: undefined }, "/acts": { items: [acted], next: undefined }, "/fragments": { items: [fragment], next: undefined },
       "/profiles": { items: [profile], next: undefined }, "/assignments": { items: [assignment], next: undefined },
+      "/dependencies": { items: [{ id: "dep_k2pq3rstuvwxyz234567abcdef", provider: "openbao", object: "transit/key-1", version: 3, created: "2026-11-19T10:00:00Z", class: "retained", reason: null, firstRetainedAt: null, unknownSince: null, observedFrom: "2026-11-19T10:00:00Z", recordedAt: "2026-11-19T10:00:00Z", stale: false }], next: undefined, lastPass: null },
     });
     for (const p of pages) {
       await shown(p.page()).catch((e: unknown) => {

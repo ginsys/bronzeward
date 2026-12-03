@@ -2524,7 +2524,7 @@ the client's rule wins wherever the two meet.
    effort below that). A top bar holds the product name, the principal line, the banners and Sign
    out, in the order they already have, so Tab order after the skip link does not change. A left
    navigation, one `nav` landmark and no `aside`, groups the pages as Inventory (Machines, Clusters,
-   Fragments and profiles), Delivery (Drafts and releases, Plans, Operations) and Governance (Audit, Recovery) and marks the
+   Fragments and profiles, Dependencies), Delivery (Drafts and releases, Plans, Operations) and Governance (Audit, Recovery) and marks the
    current page by `aria-current`, a bar and a bold label, never by colour alone. The page sits in a
    column of at most 90 rem. Below 68 rem the navigation stacks above the page, which keeps the
    reflow of 1.4.10 at 320 CSS pixels. One spacing scale (`--s1` to `--s6`, 0.25 to 2 rem) is the only
@@ -2559,8 +2559,8 @@ the client's rule wins wherever the two meet.
    list and the operation page draw theirs the same way
    ([ginsys/bronzeward#1257](https://github.com/ginsys/bronzeward/issues/1257)): the line is the first sentence of the page's note,
    and a note of one sentence (the operation page's) is its own line, so it is drawn as the plain page note with no disclosure. The
-   six list pages draw theirs the same way ([ginsys/bronzeward#1259](https://github.com/ginsys/bronzeward/issues/1259)): Drafts and
-   releases, Plans, Operations, Imports, Fragments and profiles and Audit show the first sentence of the page's note as the line, and
+   seven list pages draw theirs the same way ([ginsys/bronzeward#1259](https://github.com/ginsys/bronzeward/issues/1259)): Drafts and
+   releases, Plans, Operations, Imports, Fragments and profiles, Dependencies and Audit show the first sentence of the page's note as the line, and
    the whole note, with the link Plans' note carries, behind the disclosure. The plan page, the apply page and the drift page draw
    theirs the same way ([ginsys/bronzeward#1261](https://github.com/ginsys/bronzeward/issues/1261)): the first sentence of the page's
    note is the line, and the whole note, with the open part and the link back that the drift page's note carries, is behind the

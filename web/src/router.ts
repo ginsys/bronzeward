@@ -13,6 +13,7 @@ export const PAGES = [
   ["/plans", "Plans"],
   ["/operations", "Operations"],
   ["/sources", FRAGMENTS_AND_PROFILES],
+  ["/dependencies", "Dependencies"],
   ["/audit", "Audit"],
   ["/recovery", "Recovery"],
 ] as const;
@@ -20,7 +21,7 @@ export const PAGES = [
 // The sidebar's groups (client contracts §10.4): every PAGES path once, so the groups only arrange the
 // navigation and never add or drop a page.
 export const GROUPS = [
-  ["Inventory", ["/machines", "/clusters", "/sources"]],
+  ["Inventory", ["/machines", "/clusters", "/sources", "/dependencies"]],
   ["Delivery", ["/changes", "/plans", "/operations"]],
   ["Governance", ["/audit", "/recovery"]],
 ] as const;

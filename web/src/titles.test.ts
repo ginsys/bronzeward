@@ -160,9 +160,9 @@ describe("ginsys/bronzeward#987: the builders", () => {
 });
 
 describe("a dependency's name (ginsys/bronzeward#1055)", () => {
-  test("its object and version, or the shortened identifier where the object is not safe text", () => {
+  test("its object and version, or the kind alone, never an identifier, where the object is not safe text", () => {
     expect(dependencyName({ id: "dep_k2pq3rstuvwxyz234567abcdef", object: "registry.test/app", version: 3 })).toBe("Dependency registry.test/app, version 3");
-    expect(dependencyName({ id: "dep_k2pq3rstuvwxyz234567abcdef", object: "bad\u0007object", version: 3 })).toBe("Dependency dep_k2pq…cdef");
+    expect(dependencyName({ id: "dep_k2pq3rstuvwxyz234567abcdef", object: "bad\u0007object", version: 3 })).toBe("Dependency");
   });
 });
 
