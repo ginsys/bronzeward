@@ -612,7 +612,7 @@ async function imports(env: Env, p: Plan, set: Set, fail: Fail, list: List): Pro
     for (let n = 0; n < FOLLOW && (ing.state === "held" || ing.state === "resumed"); n++) {
       if (n > 0) await env.wait(1000);
       const r = await env.read<Ingestion>(to);
-      if (r.kind !== "ok") return fail(key, label, `the import could not be read: ${r.kind}. Read ${to}`);
+      if (r.kind !== "ok") return fail(key, label, `the import could not be read: ${r.kind}. Open the import from the machine's page`);
       ing = r.data;
     }
     if (ing.state === "released") {
