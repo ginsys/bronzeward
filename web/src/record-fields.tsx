@@ -14,16 +14,21 @@ import { FIELD_NOT_NAMED, NOT_SHOWN, THING_NOT_NAMED } from "./words.ts";
 
 export const MOST_FIELDS = 40;
 const MOST_DEPTH = 3;
-const IDENTIFIER = /^[a-z]{2,3}_[a-z0-9]{8,}$/;
-// An identifier inside a longer sentence: replaced, the rest of the sentence stays.
-// Upper case and a trailing underscore or word are part of it: `REL_AAAA...` and `rel_aaaa..._suffix` are replaced whole.
-const EMBEDDED = /\b[a-z]{2,3}_[a-z0-9_-]{8,}/gi;
+// An identifier is a two or three letter prefix, an underscore and exactly 26 characters of the base32 alphabet (a-z, 2-7), in any case, that
+// is not part of a longer word: a letter or digit right before it or right after it makes it part of another word, while an underscore, a
+// space, a dash, a dot, a slash, a quote or a bracket on either side is a delimiter and stays. The shapes are pinned by record-fields.test.ts.
+const IDENTIFIER = /^[a-z]{2,3}_[a-z2-7]{26}$/i;
+const EMBEDDED = /(?<![a-z0-9])[a-z]{2,3}_[a-z2-7]{26}(?![a-z0-9])/gi;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
 
 const MOST_KEY = 60;
 const MOST_ITEMS = 10;
 const LOOKS_LIKE_ONE = /[a-z]{2,3}_[a-z0-9-]{8,}/i;
 // A key is the server's too: one that is not safe text, is long, or is or holds an identifier is "a field", never itself.
+// A value's text with each identifier in it replaced by words and the rest of the text kept (design console-pages §5.15). The expression is
+// pinned by a table of value shapes (record-fields.test.ts).
+export const withoutIdentifiers = (text: string): string => text.replace(EMBEDDED, THING_NOT_NAMED);
+
 const words = (key: string) =>
   safeText(key) === undefined || key.length > MOST_KEY || LOOKS_LIKE_ONE.test(key) ? FIELD_NOT_NAMED : key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim().toLowerCase();
 const said = (path: string[]) => {
@@ -39,7 +44,7 @@ function scalar(v: string | number | boolean | null): ReactNode {
   if (IDENTIFIER.test(v)) return viewOf(v) === undefined ? THING_NOT_NAMED : <Named id={v} />;
   if (TIME.test(v) && !Number.isNaN(Date.parse(v))) return when(v);
   const text = safeText(v);
-  return text === undefined ? NOT_SHOWN : text.replace(EMBEDDED, THING_NOT_NAMED);
+  return text === undefined ? NOT_SHOWN : withoutIdentifiers(text);
 }
 
 type Row = [string, ReactNode];
