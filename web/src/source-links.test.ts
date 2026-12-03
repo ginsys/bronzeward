@@ -54,7 +54,7 @@ const mount = async () => {
 test("a release's source link keeps its element, and the focus on it, when the source's read answers", async () => {
   await mount();
   const before = box.querySelector(`a[href="/profiles/${PRF}"]`) as HTMLAnchorElement | null;
-  expect(before?.getAttribute("title")).toBe(PRF);
+  expect(before?.getAttribute("title")).toBeNull();
   before?.focus();
   expect(document.activeElement).toBe(before);
   await act(async () => answerProfile(ok({ id: PRF, name: "edge-profile" })));
@@ -68,7 +68,7 @@ test("a release's source link keeps its element, and the focus on it, when the s
 test("a release's revision link keeps its element, and the focus on it, when the revision's read answers", async () => {
   await mount();
   const before = box.querySelector(`a[href="/profile-revisions/${PRV}"]`) as HTMLAnchorElement | null;
-  expect(before?.getAttribute("title")).toBe(PRV);
+  expect(before?.getAttribute("title")).toBeNull();
   // The release carries the number itself, so the link says "revision 1" before and after any read of the revision.
   expect(before?.textContent).toBe("revision 1");
   before?.focus();

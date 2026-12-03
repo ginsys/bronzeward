@@ -295,7 +295,7 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
 
   test("an adoption says it recorded the machine's configuration as Applied, not that no applied release is recorded", () => {
     const line = text(h(Outcome, { o: op({ kind: "adopt", state: "completed", result: { adoptionRecord: "pln_aaaaaaaaaaaaaaaaaaaaaaaaaa" } }) }));
-    expect(line).toMatch(/^Adopted: the adoption record is .*Desired, Applied and Observed of the machine$/);
+    expect(line).toMatch(/^Adopted: the adoption is recorded\..*Desired, Applied and Observed of the machine$/);
     expect(line).not.toContain("No applied release");
   });
 
@@ -310,7 +310,7 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
 
 describe("the outcome lines", () => {
   const states: [string, Partial<Operation>, RegExp][] = [
-    ["completed with an applied release", { state: "completed", result: { appliedRelease: "rel_aaaaaaaaaaaaaaaaaaaaaaaaaa", observation: "obs_aaaaaaaaaaaaaaaaaaaaaaaaaa" } }, /^Applied: this operation applied release .*, confirmed by observation .*Desired, Applied and Observed of the machine$/],
+    ["completed with an applied release", { state: "completed", result: { appliedRelease: "rel_aaaaaaaaaaaaaaaaaaaaaaaaaa", observation: "obs_aaaaaaaaaaaaaaaaaaaaaaaaaa" } }, /^Applied: this operation applied release .*, confirmed by an observation\..*Desired, Applied and Observed of the machine$/],
     ["completed with no applied release", { state: "completed", result: null }, /^Completed\. No applied release is recorded, so nothing is shown as applied\.$/],
     ["failed", { state: "failed", error: { outcome: "failed", cause: "verification-timeout", observation: "obs_a", attempts: 2 } }, /^Failed: verification-timeout \(2 attempts\)\.$/],
     ["rejected", { state: "rejected", error: { outcome: "rejected", cause: "invalid-config", attempts: 1 } }, /^Rejected: the node refused every attempt as invalid \(invalid-config\), 1 attempt\.$/],

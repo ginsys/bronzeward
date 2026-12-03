@@ -70,7 +70,7 @@ describe("the publication page (#342)", () => {
     expect(f.status).toBe(200);
     expect(await fixtureSignIn("h-publisher", {}, { upstream: at })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
-    await $(`main a[title="${id}"]`).click();
+    await $(`main a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
     // The draft's page carries the publish panel: one press, no page of its own to open first.
     await $("main").$("button=Publish").click();
@@ -126,7 +126,7 @@ describe("the publication page (#342)", () => {
     const bodies = succeeded(id);
     expect(await fixtureSignIn("h-publisher", {}, { upstream: at, bodies })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
-    await $(`main a[title="${id}"]`).click();
+    await $(`main a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Draft: "), { wait: 20_000 });
     await $("main").$("button=Publish").click();
     await expect($('[data-testid="write-result"]')).toHaveText("Publishing this draft.", { wait: 60_000 });
@@ -187,7 +187,7 @@ describe("the publication page (#342)", () => {
     await narrow(async () => {
       await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
       // The driver cannot press a link wider than its scroll box (its click point falls outside the box), so the link's own click handler is run.
-      const link = $(`main a[title="${id}"]`);
+      const link = $(`main a[href$="/${id}"]`);
       await link.waitForExist({ timeout: 20_000 });
       await link.scrollIntoView({ block: "center", inline: "start" });
       await browser.execute((e: HTMLElement) => e.click(), (await link) as unknown as HTMLElement);

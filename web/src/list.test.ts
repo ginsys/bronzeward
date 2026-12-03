@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { type Dropped, type Listed, type Load, More, type Reads, ReadsProvider, readPages, RESTARTED, settledRead, settleKept, settling, short, usePending } from "./list.tsx";
+import { type Dropped, type Listed, type Load, More, type Reads, ReadsProvider, readPages, RESTARTED, settledRead, settleKept, settling, usePending } from "./list.tsx";
 import type { ReadResult } from "./request.ts";
 import { badges, type Machine, observed } from "./machines.tsx";
 
@@ -129,11 +129,6 @@ describe("cursor pages", () => {
     seen.length = 0;
     await settledRead(reads({ kind: "transport" } as ReadResult<unknown>), "/recovery", () => true, () => false);
     expect(seen[0]![2]).toBe(false);
-  });
-
-  test("G23: identifiers shortened to the prefix and four characters at each end", () => {
-    expect(short("mch_k2pqrstuvwxyzabcdefgha7xz")).toBe("mch_k2pq…a7xz");
-    expect(short("cl_abcdefghij")).toBe("cl_abcdefghij");
   });
 });
 

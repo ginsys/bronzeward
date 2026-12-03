@@ -32,7 +32,8 @@ test("§8.2: each refusal view renders the problem in words under its own messag
   const paragraph = '<p data-testid="problem">Not read. Your account is not allowed to do this. Ask someone who has the right role. The server says: needs viewer.</p>';
   expect(shown({ kind: "sign-in", message: "W1", problem: forbidden, signIn: () => {} })).toContain(paragraph);
   expect(shown({ kind: "failed", message: "revoked", problem: forbidden })).toContain(paragraph);
-  expect(shown({ kind: "failed", message: "revoked", problem: forbidden })).toContain("Request: req-1");
+  // The reference is copied, never printed (docs/design/console-pages.md §6): the page holds a Copy control and no request number.
+  expect(shown({ kind: "failed", message: "revoked", problem: forbidden })).not.toContain("req-1");
   expect(shown({ kind: "failed", message: "revoked" })).not.toContain('data-testid="problem"');
 });
 

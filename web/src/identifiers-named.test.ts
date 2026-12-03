@@ -85,27 +85,27 @@ describe("a release is named where the machine page shows it as Desired and Appl
     } as never));
     await settled();
   };
-  test("Desired and Applied show the release's title, and the identifier is the title attribute", async () => {
+  test("Desired and Applied show the release's title, and no identifier", async () => {
     await shown();
     expect(field("Desired")).toContain("Add the office labels");
     expect(field("Applied")).toContain("Add the office labels");
     expect(field("Desired")).not.toContain("rel_");
-    expect(titles()).toContain(REL);
+    expect(titles()).toEqual([]);
   });
-  test("an unread release shows the shortened identifier, never a blank", async () => {
+  test("an unread release says its name is unavailable, never a blank", async () => {
     answers[`/releases/${REL}`] = missing;
     await shown();
-    expect(field("Desired")).toBe("rel_k2pq…cdef");
+    expect(field("Desired")).toBe("name unavailable");
   });
 });
 
 describe("a cluster is named on the release page and the plan page", () => {
-  test("the release page's Cluster row is the cluster's name, with a link and the identifier as title", async () => {
+  test("the release page's Cluster row is the cluster's name, with a link and no title", async () => {
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     expect(field("Cluster")).toBe("office");
     expect(box.querySelector("dd a")).not.toBeNull();
-    expect(titles()).toContain(CL);
+    expect(titles()).toEqual([]);
   });
   test("the plan page's Target row names the cluster", async () => {
     await mount(h(PlanItem, { id: PLN }));
@@ -119,8 +119,8 @@ describe("a cluster is named on the release page and the plan page", () => {
     await mount(h(PlanItem, { id: PLN }));
     await settled();
     expect(field("Assignment")).toContain("revision 5 of this machine's assignment");
-    // The machine is linked once, by the Target row: the browser spec of the plan page finds that link by its title alone.
-    expect(box.querySelectorAll(`main a[title="${MCH}"], a[title="${MCH}"]`)).toHaveLength(1);
+    // The machine is linked once, by the Target row: the browser spec of the plan page finds that link by its address.
+    expect(box.querySelectorAll(`a[href="/machines/${MCH}"]`)).toHaveLength(1);
     const labels = [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
     expect(labels).not.toEqual(expect.arrayContaining(["Bound to"]));
     expect(labels).not.toEqual(expect.arrayContaining(["Committed operation"]));
@@ -137,12 +137,12 @@ describe("a cluster is named on the release page and the plan page", () => {
 
 describe("a plan and an operation are named in the machine's timeline", () => {
   const entry = { epoch: "e0", revision: 1, at, kind: "plan-committed", entry: { plan: PLN, operation: OP, observation: "obs_aaaaaaaaaaaaaaaaaaaaaaaaaa" } };
-  test("each is a link whose text is its title, and the identifier is its title attribute", async () => {
+  test("each is a link whose text is its title, with no title attribute", async () => {
     await mount(h(TimelineRows, { tl: { items: [entry], older: undefined, tail: undefined, read: true, restarted: false }, older: undefined, busy: false } as never));
     await settled();
     const links = [...box.querySelectorAll("tbody td:nth-child(3) a")].map((a) => [a.textContent, a.getAttribute("title")]);
-    expect(links).toContainEqual([expect.stringContaining("Add the office labels"), OP]);
-    expect(links.map((l) => l[1])).toContain(PLN);
+    expect(links).toContainEqual([expect.stringContaining("Add the office labels"), null]);
+    expect(links.every((l) => l[1] === null)).toBe(true);
     expect(links.every((l) => !/^(pln|op)_/.test(l[0] ?? ""))).toBe(true);
   });
   test("an applied change names the release it left and the release it reached by title", async () => {
@@ -151,16 +151,16 @@ describe("a plan and an operation are named in the machine's timeline", () => {
     await settled();
     const links = [...box.querySelectorAll("tbody td:nth-child(3) a")].map((a) => [a.textContent, a.getAttribute("title")]);
     expect(links).toHaveLength(2);
-    expect(links.every((l) => l[1] === REL && !/^rel_/.test(l[0] ?? ""))).toBe(true);
+    expect(links.every((l) => l[1] === null && !/^rel_/.test(l[0] ?? ""))).toBe(true);
   });
 });
 
 describe("a person is named, and is you when they are the signed-in person", () => {
-  test("the release page says Published by you, with the identifier as title", async () => {
+  test("the release page says Published by you, with no identifier", async () => {
     await mount(h(ReleaseItem, { id: REL }), YOU);
     await settled();
     expect(field("Published")).toContain("by you");
-    expect(titles()).toContain(YOU);
+    expect(titles()).not.toContain(YOU);
   });
   test("another identity is not you", async () => {
     await mount(h(ReleaseItem, { id: REL }), OTHER);
@@ -248,27 +248,27 @@ describe("a release's sources are named by what they are", () => {
     answers[`/fragments/${FRG}`] = ok({ id: FRG, name: "office-labels", layer: "base" });
     answers["/assignment-revisions/asr_k2pq3rstuvwxyz234567abcdef"] = ok({ id: "asr_k2pq3rstuvwxyz234567abcdef", createdAt: "2026-11-21T14:02:00Z" });
   });
-  test("a source revision reads as its number, which the release itself carries, with the identifier as title", async () => {
+  test("a source revision reads as its number, which the release itself carries, with no identifier", async () => {
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     const cells = [...box.querySelectorAll('[aria-label="Source revisions"] tbody tr td:nth-child(3)')].map((c) => c.textContent);
     expect(cells).toEqual(["revision 2", "revision 1"]);
-    expect(titles()).toContain("asr_k2pq3rstuvwxyz234567abcdef");
+    expect(titles()).not.toContain("asr_k2pq3rstuvwxyz234567abcdef");
   });
-  test("an assignment reads as the assignment of its machine and a fragment by its name, with the identifier as title", async () => {
+  test("an assignment reads as the assignment of its machine and a fragment by its name, with no title", async () => {
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     const cells = [...box.querySelectorAll('[aria-label="Source revisions"] tbody tr td:nth-child(2)')].map((c) => c.textContent);
     expect(cells).toEqual(["Assignment of worker-1", "office-labels"]);
-    expect(titles()).toEqual(expect.arrayContaining([ASG, FRG]));
+    expect(titles()).toEqual([]);
   });
-  test("a source not read yet keeps its shortened identifier, never a blank", async () => {
+  test("a source not read yet says its name is unavailable, never a blank", async () => {
     answers[`/assignments/${ASG}`] = missing;
     answers[`/fragments/${FRG}`] = missing;
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     const cells = [...box.querySelectorAll('[aria-label="Source revisions"] tbody tr td:nth-child(2)')].map((c) => c.textContent);
-    expect(cells).toEqual(["asg_k2pq…cdef", "frg_k2pq…cdef"]);
+    expect(cells).toEqual(["name unavailable", "name unavailable"]);
   });
 });
 
@@ -314,10 +314,10 @@ describe("the open-drift sentence names the release Bronzeward last verified", (
 });
 
 describe("a cluster named by its identifier in an act's subjects", () => {
-  test("shows the cluster's name through Named, with the identifier as title", async () => {
+  test("shows the cluster's name through Named, with no title", async () => {
     await mount(h(Named, { id: CL }));
     await settled();
     expect(text()).toBe("office");
-    expect(titles()).toEqual([CL]);
+    expect(titles()).toEqual([]);
   });
 });

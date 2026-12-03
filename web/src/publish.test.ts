@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { pinOf } from "./problems.tsx";
 import { pinSentence } from "./publish.tsx";
-import { type Reads, ReadsProvider, short } from "./list.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
 import { accepted, changesRevision, DraftChanges, NO_DRAFT, notEstablished, operationId, PublishDraft, publishEnd, publishLocked, SENT_NOTHING } from "./publish.tsx";
 import type { Outcome } from "./write.ts";
 

@@ -51,8 +51,8 @@ describe("the recovery banner", () => {
   test("states the entry, the epoch, the scopes and the process's restriction, or that the mode is unknown", () => {
     const enteredAt = new Date("2026-10-26T10:42:00").toISOString();
     const recovery = { epoch: "ep_r2l", recoveryMode: true, exit: null, scopes: scopes("ready"), entry: { enteredBy: "h-recovery", enteredAt, stoppedAt: enteredAt, reason: "restore", restored: [] } };
-    expect(status(h(RecoveryBanner, { recovery, mode: "recovery" }))).toBe(`Recovery mode since 10:42, epoch ep_r2l (entering recovery mode starts a new one). 1 of 1 scopes not released: none can commit. Drafts can be edited. ${RECOVERY_START}`);
-    expect(status(h(RecoveryBanner, { recovery, mode: "normal" }))).toBe("Recovery mode since 10:42, epoch ep_r2l (entering recovery mode starts a new one). 1 of 1 scopes not released: none can commit. Drafts can be edited.");
+    expect(status(h(RecoveryBanner, { recovery, mode: "recovery" }))).toBe(`Recovery mode since 10:42. 1 of 1 scopes not released: none can commit. Drafts can be edited. ${RECOVERY_START}`);
+    expect(status(h(RecoveryBanner, { recovery, mode: "normal" }))).toBe("Recovery mode since 10:42. 1 of 1 scopes not released: none can commit. Drafts can be edited.");
     expect(status(h(RecoveryBanner, { recovery: undefined, mode: "unknown" }))).toBe(`Recovery mode. Drafts can be edited. ${UNKNOWN_START}`);
   });
 
@@ -95,7 +95,7 @@ describe("the recovery banner", () => {
     // is where the entry is made, so the words carry no "wait for an administrator".
     const shown = html(h(PreEntry, { res: refused, onRead: () => {} }));
     expect(shown).toContain('<p data-testid="problem">Not read. The server refuses this until a recovery is finished. The server says: only the recovery entry.</p>');
-    expect(shown).toContain("Request: req-pre");
+    expect(shown).not.toContain("req-pre");
   });
 });
 
@@ -150,7 +150,8 @@ describe("the console's parts (#364)", () => {
     try {
       expect(html(h(Entered))).toBe("");
       noteEntry({ act: "act_a", epoch: "ep_new", previousEpoch: "ep_old", machines: 2, operations: [] } as never);
-      expect(html(h(Entered))).toContain("Epoch ep_new, was ep_old");
+      expect(html(h(Entered))).toContain("Recovery mode entered.");
+      expect(html(h(Entered))).not.toContain("ep_new");
       // A success whose body could not be read stays saved: no body is read from it.
       noteEntry(null);
       expect(html(h(Entered))).toContain("saved (the server answered), but its answer could not be read");
@@ -161,11 +162,12 @@ describe("the console's parts (#364)", () => {
       const normal = html(h(Entered));
       expect(normal).toContain(NORMAL_START.replaceAll("'", "&#x27;"));
       expect(normal).toContain("The server says: SYNTH detail.");
-      expect(normal).toContain("Request: req_synth");
+      expect(normal).not.toContain("req_synth");
       noteEntry({ refused: refused({ epoch: "ep_other" }) });
       const other = html(h(Entered));
-      expect(other).toContain("An entry is already recorded on this server, in epoch ep_other, under another request.");
-      expect(other).toContain("Request: req_synth");
+      expect(other).toContain("An entry is already recorded on this server, under another request.");
+      expect(other).not.toContain("ep_other");
+      expect(other).not.toContain("req_synth");
       expect(other).not.toContain("started normally");
     } finally {
       noteEntry(undefined);

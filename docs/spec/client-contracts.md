@@ -3188,7 +3188,8 @@ test (`web/src/identifier-display.test.ts`) scans the sources for the ways a pag
 on bodies that hold an identifier in every identifier field, with an injected identifier it must see. A form that takes
 an identifier as input (a revocation by identity) still takes it, and the console cannot find that identity for the
 person, where the command line can: `GET /principals` only names identifiers the caller already holds (1 to 100 `id`
-values, no listing), and no other route lists identities. Any other sentence of this document or of operator experience that has the web
+values, no listing), and no other route lists identities
+([ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)). Any other sentence of this document or of operator experience that has the web
 client show an identifier is replaced by this rule.
 
 **A7. Principal display names.** A way to show a principal identifier as a person or service:

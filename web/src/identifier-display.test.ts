@@ -1,0 +1,259 @@
+// @vitest-environment happy-dom
+// ginsys/bronzeward#1353, row 5, part 3: no console page shows a machine-made identifier (docs/design/console-pages.md §6),
+// guarded two ways.
+//
+// (a) A text scan of the console's non-test sources for the ways a page puts an identifier on screen: `short(`, an identifier
+//     as a `title` or `aria-label`, `IdentifierText`, and `<Id` with no text of its own. The allowlist below states what is let through and why.
+// (b) A mounted check of every page route: each is rendered on bodies generated from api/openapi.yaml in which every
+//     identifier-valued field holds an identifier, and the text, every `title` and every `aria-label` are searched for an
+//     identifier. The check has positive controls: an injected identifier must be seen in text, in a title and in a label.
+//
+// What this does NOT prove: a route with no entry in ROUTES; a value the server builds into a sentence (the page puts the object's
+// name in its place, and a body that holds an identifier in free text is not generated); an identifier drawn some other way than as
+// text, `title` or `aria-label` (a `value`, a `data-*` attribute, a canvas); a read the generator has no schema for (it answers 404,
+// so the page's "not read" words are what is checked there); states the generated bodies do not reach (an error, a restore).
+
+import { readdirSync, readFileSync } from "node:fs";
+import { act, createElement as h, type ReactElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { parse } from "yaml";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { WritesProvider } from "./forms.tsx";
+import { Writes } from "./write.ts";
+import { type Reads, ReadsProvider } from "./list.tsx";
+import type { ReadResult } from "./request.ts";
+import { view } from "./resources.tsx";
+import { ShellContext } from "./shell.tsx";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// ---------------------------------------------------------------------------------------------------------------- (a)
+
+const dir = `${import.meta.dirname}/`;
+const sources = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.endsWith(".d.ts"));
+
+// What the scan lets through, by file and pattern, each with its reason. A line outside this list that matches is a failure.
+const ALLOWED: Record<string, { file: string; why: string }[]> = {
+  // `<Id` with no `text=` shows "name unavailable" and links the page its prefix names: the fallback for a value no read names.
+  "<Id": [
+    { file: "titles.tsx", why: "Named's default: an identifier no view names reads \"name unavailable\"" },
+    { file: "machine.tsx", why: "a timeline value that names an object no page names: \"name unavailable\", never the identifier" },
+    { file: "review.tsx", why: "a machine of another prefix: \"name unavailable\"" },
+  ],
+};
+
+const PATTERNS: [string, RegExp][] = [
+  ["short(", /\bshort\(/],
+  ["IdentifierText", /\bIdentifierText\b/],
+  ["title with an identifier", /<[a-z][\w-]*\s[^<]*\btitle=\{(?:\w+\.)*id\}/],
+  ["aria-label with an identifier", /aria-label=\{`[^`]*\$\{(?:\w+\.)*id\}/],
+  ["<Id", /<Id\s(?![^>]*\btext=)/],
+];
+
+const scan = (patterns: [string, RegExp][], files: { name: string; text: string }[]) => {
+  const found: string[] = [];
+  for (const { name, text } of files) {
+    text.split("\n").forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+      for (const [label, re] of patterns) {
+        if (!re.test(line)) continue;
+        if (ALLOWED[label]?.some((a) => a.file === name)) continue;
+        found.push(`${name}:${i + 1}: ${label}: ${line.trim().slice(0, 100)}`);
+      }
+    });
+  }
+  return found;
+};
+
+describe("(a) no console source writes an identifier for display", () => {
+  const files = sources.map((name) => ({ name, text: readFileSync(`${dir}${name}`, "utf8") }));
+
+  test("the sources were found", () => {
+    expect(files.length).toBeGreaterThan(50);
+    expect(sources).toContain("resources.tsx");
+  });
+
+  test("no line matches a pattern outside the allowlist", () => {
+    expect(scan(PATTERNS, files)).toEqual([]);
+  });
+
+  test("the control: every pattern finds the line it is meant to", () => {
+    const sample = [
+      "<code>{short(c.revision)}</code>", "<IdentifierText id={x} />", "<span title={d.id}>x</span>", "<span title={id}>x</span>",
+      "<button aria-label={`Open ${m.id}`}>", "<td><Id id={a.act} /></td>",
+    ].map((text, i) => ({ name: `sample${i}.tsx`, text }));
+    const hits = scan(PATTERNS, sample).map((f) => f.split(": ")[1]);
+    expect(new Set(hits)).toEqual(new Set(PATTERNS.map(([label]) => label)));
+    expect(scan(PATTERNS, [{ name: "ok.tsx", text: "<Id id={x} text={name} /> {safe(t)} title={when(a)}" }])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------- (b)
+
+type Schema = { $ref?: string; type?: string | string[]; enum?: unknown[]; format?: string; oneOf?: Schema[]; anyOf?: Schema[]; allOf?: Schema[];
+  properties?: Record<string, Schema>; items?: Schema; additionalProperties?: boolean | Schema };
+type Spec = { paths: Record<string, { get?: { responses?: Record<string, { content?: Record<string, { schema?: Schema }> }> } }>; components: { schemas: Record<string, Schema> } };
+
+const spec = parse(readFileSync(`${dir}../../api/openapi.yaml`, "utf8")) as Spec;
+const SEED = "k2pq3rstuvwxyz234567abcdef";
+const IDENTIFIER = /\b[a-z]{2,3}_[a-z2-7]{26}\b/;
+
+// The prefix a field's identifier carries, by the field's name; the own identifier by the first segment of the path.
+const BY_FIELD: Record<string, string> = {
+  cluster: "cl", machine: "mch", draft: "drf", release: "rel", desired: "rel", desiredRelease: "rel", appliedRelease: "rel", from: "rel", to: "rel",
+  plan: "pln", operation: "op", observation: "obs", ingestion: "ing", importBase: "ibr", importBaseRevision: "ibr", revision: "frv", head: "frg",
+  principal: "idn", author: "idn", publishedBy: "idn", decidedBy: "idn", requestedBy: "idn", resolvedBy: "idn", createdBy: "idn", approvedBy: "idn", revokedBy: "idn",
+  act: "act", epoch: "ep", dependency: "dep", assignment: "asg", approval: "apr", assignmentRevision: "asr", baselineRevision: "asr", driftRecord: "obs",
+  rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
+};
+const OWN: Record<string, string> = {
+  machines: "mch", clusters: "cl", drafts: "drf", releases: "rel", plans: "pln", operations: "op", dependencies: "dep", ingestions: "ing", observations: "obs",
+  "import-base-revisions": "ibr", "approval-rules": "rul", fragments: "frg", profiles: "prf", assignments: "asg", "fragment-revisions": "frv",
+  "profile-revisions": "prv", "assignment-revisions": "asr", approvals: "apr", "dependency-alerts": "alt", identity: "idn", principals: "idn",
+};
+const id = (prefix: string) => `${prefix}_${SEED}`;
+
+const deref = (s: Schema | undefined): Schema | undefined => {
+  let cur = s;
+  while (cur?.$ref !== undefined) cur = cur.$ref.split("/").slice(1).reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], spec) as Schema;
+  return cur;
+};
+
+function gen(schema: Schema | undefined, key: string, own: string, depth = 0): unknown {
+  const s = deref(schema);
+  if (s === undefined || depth > 8) return null;
+  const pick = [...(s.oneOf ?? []), ...(s.anyOf ?? [])].find((x) => deref(x)?.type !== "null");
+  if (pick !== undefined) return gen(pick, key, own, depth + 1);
+  if (s.allOf !== undefined) return Object.assign({}, ...s.allOf.map((x) => gen(x, key, own, depth + 1)));
+  if (s.enum !== undefined) return s.enum.find((e) => e !== null) ?? null;
+  const t = Array.isArray(s.type) ? s.type.find((x) => x !== "null") : s.type;
+  if (t === "object" || s.properties !== undefined) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(s.properties ?? {})) {
+      const value = gen(v, k, own, depth + 1);
+      if (value !== undefined) out[k] = value;
+    }
+    if (typeof s.additionalProperties === "object") out["a"] = gen(s.additionalProperties, "a", own, depth + 1);
+    return out;
+  }
+  if (t === "array") return depth <= 1 ? [gen(s.items, key, own, depth + 1), gen(s.items, key, own, depth + 1)] : [gen(s.items, key, own, depth + 1)];
+  if (t === "integer" || t === "number") return 3;
+  if (t === "boolean") return false;
+  if (t === "string") {
+    // A cursor is absent: a list is whole at its first page, or a read would page for ever.
+    if (key === "next" || key === "older" || key === "tail" || key === "cursor") return undefined;
+    if (s.format === "date-time" || /(At|Deadline|created|expires|lastPass|at)$/.test(key)) return "2026-11-19T10:00:00Z";
+    if (key === "id") return id(own);
+    if (Object.hasOwn(BY_FIELD, key)) return id(BY_FIELD[key]!);
+    if (key === "name") return "alpha-1";
+    if (key === "title") return "A title";
+    return "alpha";
+  }
+  return null;
+}
+
+// The 200 body of a GET path as the generator builds it; undefined where the spec has no GET answer for the path.
+function body(path: string): unknown {
+  const [p = ""] = path.split("?");
+  const exact = spec.paths[p];
+  const template = Object.keys(spec.paths).find((k) => new RegExp(`^${k.replace(/\{[^}]+\}/g, "[^/]+")}$`).test(p));
+  const schema = (exact ?? (template === undefined ? undefined : spec.paths[template]))?.get?.responses?.["200"]?.content?.["application/json"]?.schema;
+  if (schema === undefined) return undefined;
+  const own = OWN[p.split("/")[1] ?? ""] ?? "xxx";
+  const out = gen(schema, "", own);
+  const last = p.split("/").pop() ?? "";
+  if (out !== null && typeof out === "object" && !Array.isArray(out) && /^[a-z]{2,3}_/.test(last) && "id" in out) (out as { id: string }).id = last;
+  return out;
+}
+
+const REL = id("rel"), MCH = id("mch"), CL = id("cl"), DRF = id("drf"), OP = id("op"), PLN = id("pln"), DEP = id("dep"), ING = id("ing");
+const IBR = id("ibr"), RUL = id("rul"), FRG = id("frg"), PRF = id("prf"), ASG = id("asg"), FRV = id("frv"), PRV = id("prv"), ASR = id("asr");
+
+// Every page route of the console: [path, query]. The count is the design's, and the test below pins it.
+const ROUTES: [string, string][] = [
+  ["/", ""], ["/machines", ""], ["/clusters", ""], ["/changes", ""], ["/drafts", ""], ["/releases", ""], ["/plans", ""], ["/operations", ""],
+  ["/sources", ""], ["/fragments", ""], ["/profiles", ""], ["/assignments", ""], ["/dependencies", ""], ["/audit", ""], ["/recovery", ""], ["/ingestions", ""],
+  ["/clusters/new", ""], ["/clusters/onboard", ""], ["/machines/new", ""], ["/drafts/new", ""], ["/ingestions/new", ""], ["/publications/new", `draft=${DRF}`],
+  ["/plans/new", `release=${REL}&machine=${MCH}&operation=apply-config`],
+  [`/machines/${MCH}`, ""], [`/clusters/${CL}`, ""], [`/releases/${REL}`, ""], [`/drafts/${DRF}`, ""], [`/plans/${PLN}`, ""], [`/operations/${OP}`, ""],
+  [`/dependencies/${DEP}`, ""], [`/ingestions/${ING}`, ""], [`/import-base-revisions/${IBR}`, ""], [`/rules/${RUL}`, ""],
+  [`/fragments/${FRG}`, ""], [`/profiles/${PRF}`, ""], [`/assignments/${ASG}`, ""],
+  [`/fragment-revisions/${FRV}`, ""], [`/profile-revisions/${PRV}`, ""], [`/assignment-revisions/${ASR}`, ""],
+  [`/releases/${REL}/machines/${MCH}`, ""], [`/releases/${REL}/apply`, ""], [`/machines/${MCH}/drift`, ""],
+  [`/recovery/operations/${OP}`, ""], [`/clusters/${CL}/rules`, ""], [`/clusters/${CL}/rules/new`, ""],
+];
+
+let root: Root;
+let box: HTMLElement;
+
+const settle: Reads["settle"] = (res, set, live, held) => {
+  if (res.kind !== "ok" && held()) return true;
+  if (live()) set(res);
+  return false;
+};
+const missing: ReadResult<unknown> = { kind: "refused", status: 404, problem: null };
+const reads = (): Reads => ({
+  client: { read: async <T,>(path: string) => { const b = body(path); return (b === undefined ? missing : { kind: "ok", data: b }) as ReadResult<T>; } },
+  settle, undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
+});
+const shell = { roles: ["admin", "warden", "publisher", "reader"], offline: false, principal: id("idn") } as never;
+// A form page needs the writes of the shell; nothing is sent here.
+const writes = new Writes(() => "p");
+const mount = (node: ReactNode) => act(async () => root.render(h(ShellContext, { value: shell }, h(WritesProvider, { value: writes }, h(ReadsProvider, { value: reads() }, node as ReactElement)))));
+const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 120))));
+
+// Where an identifier is on screen: its text, every title and every aria-label. What is returned names the place and the value.
+const seen = (el: Element): string[] => {
+  const out: string[] = [];
+  const t = el.textContent ?? "";
+  if (IDENTIFIER.test(t)) out.push(`text: ${t.match(IDENTIFIER)![0]}`);
+  for (const e of el.querySelectorAll("[title], [aria-label]")) {
+    for (const a of ["title", "aria-label"]) {
+      const v = e.getAttribute(a);
+      if (v !== null && IDENTIFIER.test(v)) out.push(`${a}: ${v.match(IDENTIFIER)![0]}`);
+    }
+  }
+  return out;
+};
+
+beforeEach(() => {
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+
+describe("(b) no page route shows an identifier in its text, titles or labels", () => {
+  test("the generated bodies hold identifiers where a page would show one (the fixtures' control)", () => {
+    const m = body(`/machines/${MCH}`) as { id: string; cluster: string; desired: string };
+    expect([m.id, m.cluster, m.desired].every((v) => IDENTIFIER.test(v))).toBe(true);
+    const list = body("/machines") as { items: { id: string }[] };
+    expect(list.items.length).toBe(2);
+    expect(IDENTIFIER.test(list.items[0]!.id)).toBe(true);
+    expect(body("/not-a-path")).toBeUndefined();
+  });
+
+  test("the check's control: an identifier injected in text, in a title and in a label is seen in each", async () => {
+    await mount(h("div", null, h("p", null, `Machine ${MCH} `), h("a", { href: "/", title: CL }, "x"), h("button", { "aria-label": `Open ${ING}` }, "y")));
+    expect(seen(box)).toEqual([`text: ${MCH}`, `title: ${CL}`, `aria-label: ${ING}`]);
+  });
+
+  test("the routes are the design's 38 plus the root, each once", () => {
+    expect(new Set(ROUTES.map(([p, q]) => `${p}?${q}`)).size).toBe(ROUTES.length);
+    expect(ROUTES.length).toBe(45);
+  });
+
+  for (const [path, query] of ROUTES) {
+    test(`${path.replace(/[a-z]{2,3}_[a-z2-7]{26}/g, "<id>")}${query === "" ? "" : "?…"} shows no identifier, and draws a page`, async () => {
+      const node = view(path, query, () => {});
+      expect(node, `no view at ${path}`).toBeDefined();
+      await mount(node);
+      await settled();
+      expect((box.textContent ?? "").length).toBeGreaterThan(10);
+      expect(seen(box)).toEqual([]);
+    });
+  }
+});

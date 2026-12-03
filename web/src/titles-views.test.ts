@@ -20,7 +20,7 @@ import { referenceText, storedProblem } from "./problems.tsx";
 import { ReviewBody } from "./review.tsx";
 import { nextStep } from "./nextstep.tsx";
 import { PublishDraft } from "./publish.tsx";
-import { Detail, IdentifierText, NoIdentifiers, type Reads, ReadsProvider, Ref, short, useItem } from "./list.tsx";
+import { Id, type Reads, ReadsProvider, Ref, useItem } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 import type { ReadResult } from "./request.ts";
@@ -45,7 +45,7 @@ const PLN = "pln_k2pq3rstuvwxyz234567abcdef";
 const OP = "op_k2pq3rstuvwxyz234567abcdefg";
 const ING = "ing_k2pq3rstuvwxyz234567abcdef";
 const release = (draft = DRF) => ({ id: REL, cluster: "cl_a", draft, draftRevision: 3, operation: OP, publishedBy: null, publishedAt: at, renderer: {}, sources: [], machines: [] });
-const plan = (operation: string, machine = MCH) => ({ id: PLN, state: "proposed", cluster: "cl_a", machine, release: REL, operation });
+const plan = (operation: string, machine = MCH) => ({ id: PLN, state: "proposed", cluster: "cl_a", machine, release: REL, operation, createdAt: at });
 const operation = (kind: string, subject: unknown) => ({ id: OP, kind, state: "succeeded", epoch: "ep_a", lastEvent: 1, subject, createdBy: null, createdAt: at });
 
 let root: Root;
@@ -96,19 +96,19 @@ afterEach(async () => {
 });
 
 describe("ginsys/bronzeward#987: a release", () => {
-  test("shows its draft's title and date, and keeps the whole identifier as the title attribute", async () => {
+  test("shows its draft's title and date, and no title attribute", async () => {
     await mount(h(ReleaseRef, { r: release() as never }));
     await settled();
     expect(text()).toBe(`Add the office labels, published ${when(at)}`);
-    expect(box.querySelector("a")?.getAttribute("title")).toBe(REL);
+    expect(box.querySelector("a")?.getAttribute("title")).toBeNull();
     expect(asked).toEqual([`/drafts/${DRF}`]);
   });
 
-  test("keeps the identifier when the draft's read fails", async () => {
+  test("says what it is and when it was published when the draft's read fails", async () => {
     answers[`/drafts/${DRF}`] = missing;
     await mount(h(ReleaseRef, { r: release() as never }));
     await settled();
-    expect(text()).toBe("rel_k2pq…cdef");
+    expect(text()).toBe(`Release, published ${when(at)}`);
   });
 
   test.each([["a control character", "a\nb"], ["a format character", "a‮b"], ["301 code points", "x".repeat(301)]])("reads Untitled draft for a draft title with %s, never the received text", async (_, title) => {
@@ -126,18 +126,18 @@ describe("ginsys/bronzeward#987: a release", () => {
     expect(text()).toContain("<img src=x onerror=alert(1)>");
   });
 
-  test("the heading shows it, and the identifier is its title attribute", async () => {
-    await mount(h(ReleaseHeading, { id: REL, r: release() as never }));
+  test("the heading shows it, with no title attribute", async () => {
+    await mount(h(ReleaseHeading, { r: release() as never }));
     await settled();
     expect(text()).toBe(`Release: Add the office labels, published ${when(at)}`);
-    expect(titled("Release:")).toBe(REL);
+    expect(titled("Release:")).toBeUndefined();
   });
 
-  test("the heading keeps the shortened identifier on a failed read", async () => {
+  test("the heading says what it is and when it was published on a failed read", async () => {
     answers[`/drafts/${DRF}`] = missing;
-    await mount(h(ReleaseHeading, { id: REL, r: release() as never }));
+    await mount(h(ReleaseHeading, { r: release() as never }));
     await settled();
-    expect(text()).toBe("Release rel_k2pq…cdef");
+    expect(text()).toBe(`Release, published ${when(at)}`);
   });
 });
 
@@ -146,7 +146,7 @@ describe("ginsys/bronzeward#987: a plan", () => {
     await mount(h(PlanRef, { p: plan(op) as never }));
     await settled();
     expect(text()).toBe(`${word} of worker-1 to Add the office labels, published ${when(at)}`);
-    expect(box.querySelector("a")?.getAttribute("title")).toBe(PLN);
+    expect(box.querySelector("a")?.getAttribute("title")).toBeNull();
     // The release, its draft and the machine: three reads beyond the plan's own.
     expect([...asked].sort()).toEqual([`/drafts/${DRF}`, `/machines/${MCH}`, `/releases/${REL}`]);
   });
@@ -175,11 +175,11 @@ describe("ginsys/bronzeward#987: a plan", () => {
     expect(text()).toBe(`Adopt of the machine to Add the office labels, published ${when(at)}`);
   });
 
-  test("keeps the identifier when the release or the draft fails to read", async () => {
+  test("says what it is and when it was created when the release or the draft fails to read", async () => {
     answers[`/releases/${REL}`] = missing;
     await mount(h(PlanRef, { p: plan("apply-config") as never }));
     await settled();
-    expect(text()).toBe("pln_k2pq…cdef");
+    expect(text()).toBe(`Plan, created ${when(at)}`);
   });
 
   test("a plan whose machine the view holds is titled from that body, waits for it, and never reads the machine", async () => {
@@ -292,35 +292,35 @@ describe("ginsys/bronzeward#987: an operation", () => {
     ["a null subject", null],
     ["a publish subject without a draft", {}],
     ["an apply-config subject without a plan", { machine: MCH }],
-  ])("%s keeps the identifier", async (_, subject) => {
+  ])("%s says its kind and when it was made", async (_, subject) => {
     for (const kind of ["publish", "apply-config"]) {
       if (kind === "publish" && subject !== null && "machine" in subject) continue;
       await mount(h(OperationRef, { o: operation(kind, subject) as never }));
       await settled();
-      expect(text()).toBe("op_k2pq…defg");
+      expect(text()).toBe(`Operation (${kind}), ${when(at)}`);
     }
   });
 
-  test("keeps the identifier for a kind this client does not know", async () => {
+  test("says its kind as safe text and when it was made for a kind this client does not know", async () => {
     await mount(h(OperationRef, { o: operation("something-new", { draft: DRF }) as never }));
     await settled();
-    expect(text()).toBe("op_k2pq…defg");
+    expect(text()).toBe(`Operation (something-new), ${when(at)}`);
   });
 
   test("the heading keeps its kind and state", async () => {
-    await mount(h(OperationHeading, { id: OP, o: operation("publish", { draft: DRF, draftRevision: 3 }) as never }));
+    await mount(h(OperationHeading, { o: operation("publish", { draft: DRF, draftRevision: 3 }) as never }));
     await settled();
     expect(text()).toBe("Operation: Publish of Add the office labels (publish, succeeded)");
-    expect(titled("Operation:")).toBe(OP);
+    expect(titled("Operation:")).toBeUndefined();
   });
 });
 
 describe("ginsys/bronzeward#987: a machine", () => {
-  test("shows its name as the text and the whole identifier as the title attribute", async () => {
+  test("shows its name as the text, with no title attribute", async () => {
     await mount(h(MachineById, { id: MCH }));
     await settled();
     expect(text()).toBe("worker-1");
-    expect(box.querySelector("a")?.getAttribute("title")).toBe(MCH);
+    expect(box.querySelector("a")?.getAttribute("title")).toBeNull();
   });
 
   // ginsys/bronzeward#1121: the link is one element before and after its title answers. A link that React replaces
@@ -334,7 +334,7 @@ describe("ginsys/bronzeward#987: a machine", () => {
     };
     await mount(h(MachineById, { id: MCH }), held);
     const before = box.querySelector("a");
-    expect(before?.textContent).toBe("mch_k2pq…cdef");
+    expect(before?.textContent).toBe("a machine");
     before?.focus();
     expect(document.activeElement).toBe(before);
     await act(async () => answer(ok({ id: MCH, name: "worker-1" })));
@@ -344,17 +344,17 @@ describe("ginsys/bronzeward#987: a machine", () => {
     expect(document.activeElement).toBe(before);
   });
 
-  test("shows the shortened identifier when its read fails, and reads an identifier of another shape never", async () => {
+  test("says its name is unavailable when its read fails, and reads an identifier of another shape never", async () => {
     answers[`/machines/${MCH}`] = missing;
     await mount(h(MachineById, { id: MCH }));
     await settled();
-    expect(text()).toBe("mch_k2pq…cdef");
+    expect(text()).toBe("name unavailable");
     await act(async () => root.render(null));
     asked = [];
     await mount(h(MachineById, { id: "machine-one" }), { ...reads, view: "w" });
     await settled();
-    // Shown as every identifier of another shape is, by Id.
-    expect(text()).toBe("mach…-one");
+    // Said as every identifier of another shape is.
+    expect(text()).toBe("name unavailable");
     expect(asked).toEqual([]);
   });
 
@@ -374,11 +374,11 @@ describe("ginsys/bronzeward#987: a machine", () => {
     expect(text()).toBe("worker-9");
     await mount(h(MachineById, { id: MCH, held: { body: undefined } }), { ...reads, view: "w" });
     await settled();
-    expect(text()).toBe("mch_k2pq…cdef");
-    // A held read that answered with no body shows the identifier as any unread machine does.
+    expect(text()).toBe("a machine");
+    // A held read that answered with no body says the name is unavailable, as any unread machine does.
     await mount(h(MachineById, { id: MCH, held: { body: null } }), { ...reads, view: "x" });
     await settled();
-    expect(text()).toBe("mch_k2pq…cdef");
+    expect(text()).toBe("name unavailable");
     expect(asked).toEqual([]);
   });
 
@@ -388,7 +388,7 @@ describe("ginsys/bronzeward#987: a machine", () => {
   });
 });
 
-describe("ginsys/bronzeward#1055: a cluster's name and the identifier's detail line", () => {
+describe("ginsys/bronzeward#1055: a cluster's name", () => {
   const Cluster = ({ id }: { id: string }) => h("span", null, useClusterText(id) ?? "-");
   test("a cluster is named from its read where the name is safe, and by nothing where it is not or the read fails", async () => {
     const malformed = [{ value: "bad" }, 7, null, ["lab-a"]].map((name) => [ok({ id: "cl_a", name }), "-"]);
@@ -398,42 +398,6 @@ describe("ginsys/bronzeward#1055: a cluster's name and the identifier's detail l
       await settled();
       expect(text()).toBe(shown);
     }
-  });
-
-  const click = () => act(async () => { box.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true })); await new Promise((r) => setTimeout(r, 10)); });
-  const clipboard = (v: unknown) => Object.defineProperty(navigator, "clipboard", { value: v, configurable: true });
-  test("Copy says Copied once the identifier is on the clipboard", async () => {
-    const copied: string[] = [];
-    clipboard({ writeText: async (s: string) => void copied.push(s) });
-    await mount(h(Detail, { id: MCH }));
-    expect(text()).toBe(`Identifier ${MCH} Copy`);
-    await click();
-    expect(copied).toEqual([MCH]);
-    expect(text()).toBe(`Identifier ${MCH} Copy Copied`);
-  });
-  test.each([
-    ["no clipboard", undefined],
-    ["a refused write", { writeText: () => Promise.reject(new Error("denied")) }],
-    ["a write that throws at once", { writeText: () => { throw new Error("blocked by policy"); } }],
-  ])("Copy with %s says to select the identifier", async (_, board) => {
-    clipboard(board);
-    await mount(h(Detail, { id: MCH }));
-    await click();
-    expect(text()).toBe(`Identifier ${MCH} Copy Select the identifier to copy it`);
-  });
-  test("a quiet line shows no identifier: it is the word's title, Copy copies it, and a failed Copy says it in the sentence (ginsys/bronzeward#1233)", async () => {
-    const copied: string[] = [];
-    clipboard({ writeText: async (s: string) => void copied.push(s) });
-    await mount(h(Detail, { id: MCH, quiet: true }));
-    expect(text()).toBe("Identifier Copy");
-    expect(box.querySelector("span[title]")?.getAttribute("title")).toBe(MCH);
-    await click();
-    expect(copied).toEqual([MCH]);
-    expect(text()).toBe("Identifier Copy Copied");
-    clipboard(undefined);
-    await mount(h(Detail, { id: MCH, quiet: true }), { ...reads, view: "quiet-failed" });
-    await click();
-    expect(text()).toBe(`Identifier Copy Copy did not work here; the identifier is ${MCH}.`);
   });
 });
 
@@ -487,39 +451,39 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     ["a machine", MCH, "worker-1", () => {}],
   ];
 
-  test.each(KINDS)("%s shows its title as the text and its whole identifier as the title attribute", async (_, id, title, set) => {
+  test.each(KINDS)("%s shows its title as the text and no title attribute", async (_, id, title, set) => {
     set();
     await mount(h(Named, { id }));
     await settled();
     expect(text()).toBe(title);
-    expect(box.querySelector("a")?.getAttribute("title")).toBe(id);
+    expect(box.querySelector("a")?.getAttribute("title")).toBeNull();
     expect(box.querySelector("a")?.getAttribute("href")).toBe(pathOf(id));
   });
 
-  test.each(KINDS)("%s keeps the shortened identifier, and the whole one as its title attribute, when its read fails", async (_, id, _title, set) => {
+  test.each(KINDS)("%s says its name is unavailable, with no title attribute, when its read fails", async (_, id, _title, set) => {
     set();
     for (const p of Object.keys(answers)) answers[p] = missing;
     answers[pathOf(id)] = missing;
     await mount(h(Named, { id }));
     await settled();
-    expect(text()).toBe(`${id.slice(0, id.indexOf("_") + 5)}…${id.slice(-4)}`);
-    expect(box.querySelector("a")?.getAttribute("title")).toBe(id);
+    expect(text()).toBe("name unavailable");
+    expect(box.querySelector("a")?.getAttribute("title")).toBeNull();
   });
 
-  test("a draft whose title is not safe is Untitled draft with its shortened identifier beside it, as plain text", async () => {
+  test("a draft whose title is not safe is Untitled draft with its cluster beside it, as plain text", async () => {
     answers[`/drafts/${DRF}`] = ok({ id: DRF, title: "a\nb" });
     await mount(h(Named, { id: DRF }));
     await settled();
-    expect(text()).toBe("Untitled draft (drf_k2pq…cdef)");
+    expect(text()).toBe("Untitled draft (This cluster)");
     expect(box.querySelector("a")?.textContent).toBe("Untitled draft");
-    expect(box.querySelector("a")?.getAttribute("title")).toBe(DRF);
+    expect(box.querySelector("a")?.getAttribute("title")).toBeNull();
   });
 
-  test("a draft whose read failed keeps the shortened identifier", async () => {
+  test("a draft whose read failed says its name is unavailable", async () => {
     answers[`/drafts/${DRF}`] = missing;
     await mount(h(Named, { id: DRF }));
     await settled();
-    expect(text()).toBe("drf_k2pq…cdef");
+    expect(text()).toBe("name unavailable");
   });
 
   test("an operation named by its identifier reads its body, then what its subject names", async () => {
@@ -536,22 +500,22 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     expect(text()).toBe("Import");
   });
 
-  test("an identifier of another shape is shown as any other is, with no read, and no identifier is none", async () => {
+  test("an identifier of another shape says its name is unavailable, with no read, and no identifier is none", async () => {
     await mount(h("div", null, h(Named, { id: "machine-one" }), " ", h(Named, { id: null })));
     await settled();
-    expect(text()).toBe("mach…-one none");
+    expect(text()).toBe("name unavailable none");
     expect(asked).toEqual([]);
   });
 
-  // The views that name them: each family shows the title and keeps the identifier.
-  const hrefs = () => [...box.querySelectorAll("a")].map((a) => a.getAttribute("title"));
+  // The views that name them: each family shows the title and links the page, with no title attribute.
+  const hrefs = () => [...box.querySelectorAll("a")].map((a) => a.getAttribute("href"));
 
   test("the audit's Subjects name each object by its title", async () => {
     const subjects = ACTS.find(([name]) => name === "To")![1];
     await mount(h("div", null, subjects({ subjects: [REL, PLN, DRF] } as never)));
     await settled();
     expect(text()).toBe(`${released}, Apply of worker-1 to ${released}, Add the office labels`);
-    expect(hrefs()).toEqual([REL, PLN, DRF]);
+    expect(hrefs()).toEqual([pathOf(REL), pathOf(PLN), pathOf(DRF)]);
   });
 
   test("a plan's change names the applied and the planned release", async () => {
@@ -576,7 +540,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     await settled();
     expect(text()).toContain("DraftAdd the office labels, built from its revision 3");
     expect(text()).toContain("PublicationPublish of Add the office labels");
-    expect(hrefs()).toEqual(expect.arrayContaining([DRF, OP]));
+    expect(hrefs()).toEqual(expect.arrayContaining([pathOf(DRF), pathOf(OP)]));
   });
 
   describe("ginsys/bronzeward#1055: a release's publication observation", () => {
@@ -584,27 +548,27 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     const covering = () => (answers[`/releases/${REL}`] = ok({ ...release(), machines: [{ machine: MCH, mode: "config", publicationObservation: OBS }] }));
     const observed = () => asked.filter((p) => p.endsWith("/observations"));
 
-    test("reads when it was taken and why, the identifier staying the link's title, with one list read per covered machine", async () => {
+    test("reads when it was taken and why, with no title attribute, with one list read per covered machine", async () => {
       covering();
       answers[`/machines/${MCH}/observations`] = ok({ items: [{ id: OBS, machine: MCH, purpose: "publication", at }], next: null });
       await mount(h(ReleaseItem, { id: REL }));
       await settled();
       expect(text()).toContain(`Read ${when(at)} (publication)`);
-      expect(titled("Read ")).toBe(OBS);
+      expect(titled("Read ")).toBeUndefined();
       expect(observed()).toEqual([`/machines/${MCH}/observations`]);
     });
 
-    test("keeps the shortened identifier when the machine's list does not hold it or cannot be read", async () => {
+    test("says an observation when the machine's list does not hold it or cannot be read", async () => {
       covering();
       answers[`/machines/${MCH}/observations`] = ok({ items: [], next: null });
       await mount(h(ReleaseItem, { id: REL }));
       await settled();
-      expect(text()).toContain("obs_k2pq…cdef");
+      expect(text()).toContain("an observation");
       expect(text()).not.toContain("(publication)");
       answers[`/machines/${MCH}/observations`] = missing;
       await mount(h(ReleaseItem, { id: REL }), { ...freshReads(), view: "w" });
       await settled();
-      expect(text()).toContain("obs_k2pq…cdef");
+      expect(text()).toContain("an observation");
     });
   });
 
@@ -621,12 +585,12 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     expect(text()).toContain(released);
   });
 
-  test("ginsys/bronzeward#1055: the assignments list and the imports list name each row by its machine, the identifier staying the link's title", async () => {
+  test("ginsys/bronzeward#1055: the assignments list and the imports list name each row by its machine, with no title attribute", async () => {
     const ASG = "asg_k2pq3rstuvwxyz234567abcdef";
     answers["/assignments"] = ok({ items: [{ id: ASG, cluster: "cl_a", machine: MCH, revision: null, headRevision: 1, createdAt: at }], next: null });
     await mount(h(Sources, {}));
     await settled();
-    const row = box.querySelector('a[title="' + ASG + '"]');
+    const row = box.querySelector(`a[href="/assignments/${ASG}"]`);
     expect(row?.textContent).toBe("Assignment of worker-1");
     // The Dependencies page names each outside thing by its object, no identifier anywhere; an object that is not safe text reads (name not shown).
     const dep = (id: string, object: string) => ({ id, provider: "p", object, version: 3, created: at, class: "retained", reason: null, firstRetainedAt: null, unknownSince: null, observedFrom: at, recordedAt: at, stale: false });
@@ -645,7 +609,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     answers["/ingestions"] = ok({ items: [{ id: ING, machine: MCH, draft: DRF, operation: OP, state: "released", kind: "import", mode: "durable", review: null, ownerGeneration: 1, leaseUntil: at, expiresAt: at, createdAt: at }], next: null });
     await mount(h(Imports, { query: "", go: () => {} }), { ...reads, view: "i" });
     await settled();
-    expect(box.querySelector('a[title="' + ING + '"]')?.textContent).toBe("Import of worker-1");
+    expect(box.querySelector(`a[href="/ingestions/${ING}"]`)?.textContent).toBe("Import of worker-1");
   });
 
   test("an operation's Subject field names its machine, plan, draft and import by their titles, with no identifier", async () => {
@@ -679,8 +643,8 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     const o = { ...operation("apply-config", { plan: PLN, machine: MCH }), state: "completed", result: { appliedRelease: REL, observation: "obs_aaaaaaaaaaaaaaaaaaaaaaaaaa" } };
     await mount(h(Outcome, { o: o as never }));
     await settled();
-    expect(box.querySelector("[data-testid=outcome]")?.textContent).toContain(`this operation applied release ${released}, confirmed by observation obs_aaaa`);
-    expect(titled(released)).toBe(REL);
+    expect(box.querySelector("[data-testid=outcome]")?.textContent).toContain(`this operation applied release ${released}, confirmed by an observation`);
+    expect(titled(released)).toBeUndefined();
   });
 
   test("the outcome line of a failed publication says why: the rule, the input, the paths, the server's message and the machine by name", async () => {
@@ -690,7 +654,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     await settled();
     const line = box.querySelector("[data-testid=outcome]")?.textContent;
     expect(line).toBe("Failed: validation-failed. The rule: base-override. The input: the fragment at position 1 (the first is 0). The paths: spec.a, spec.b. The server says: a fragment overrode <redacted:ref@1>�[2J. The machine it names: worker-1.");
-    expect(box.querySelector("[data-testid=outcome] a")?.getAttribute("title")).toBe(MCH);
+    expect(box.querySelector("[data-testid=outcome] a")?.getAttribute("title")).toBeNull();
   });
 
   test("the outcome line of a failed publication names the refused fragment by name and layer, with the position in brackets", async () => {
@@ -786,7 +750,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     await mount(h(StatusPage, null, h(Status, { testid: "s", children: h("span", null, "Published ", h(Named, { id: REL }), ".") })), slow);
     await settled();
     const mirror = () => box.querySelector('[role="status"]')?.textContent;
-    expect(mirror()).toBe("Published rel_k2pq…cdef.");
+    expect(mirror()).toBe("Published name unavailable.");
     await act(async () => answer(ok(release())));
     await settled();
     expect(text()).toContain(`Published ${released}.`);
@@ -920,18 +884,14 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
       expect(titles()).toEqual([]);
     });
   }
-  test("the page's option reaches a link with no text and an identifier with no page, and other pages keep theirs", async () => {
-    const both = h("p", null, h(Ref, { to: "/machines/x", id: MCH }), " / ", h(IdentifierText, { id: "not-an-id-with-a-page-0123456789" }));
-    await mount(h(NoIdentifiers, { value: true }, both));
+  test("every page reaches a link with no text and an identifier with no page as unavailable names, with no title", async () => {
+    await mount(h("p", null, h(Ref, { to: "/machines/x" }), " / ", h(Id, { id: "not-an-id-with-a-page-0123456789" })));
     expect(box.querySelector("p")!.textContent).toBe("name unavailable / name unavailable");
     expect(titles()).toEqual([]);
-    await mount(both);
-    expect(box.querySelector("p")!.textContent).toBe(`${short(MCH)} / ${short("not-an-id-with-a-page-0123456789")}`);
-    expect(titles()).toEqual([MCH, "not-an-id-with-a-page-0123456789"]);
   });
   test("a machine named by identifier on a page that shows none reads \"name unavailable\" when its name is not read", async () => {
     answers[`/machines/${MCH}`] = missing;
-    await mount(providers(h("p", null, h(MachineById, { id: MCH, plain: true }), " / ", h(MachineById, { id: "not-a-machine", plain: true }))));
+    await mount(providers(h("p", null, h(MachineById, { id: MCH }), " / ", h(MachineById, { id: "not-a-machine" }))));
     await settled();
     expect(box.querySelector("p")!.textContent).toBe("name unavailable / name unavailable");
     expect(titles()).toEqual([]);
@@ -986,12 +946,13 @@ describe("ginsys/bronzeward#1055: the import and the import base pages", () => {
     leaseUntil: at, expiresAt: at, createdAt: at,
   });
 
-  test("the import page is headed by its machine and its state, with the identifier on a detail line", async () => {
+  test("the import page is headed by its machine and its state, with no identifier line", async () => {
     answers[`/ingestions/${ING}`] = ok(ingestion("released"));
     await mount(providers(h(IngestionItem, { id: ING })));
     await settled();
     expect(headings()[0]).toBe("Import of worker-1: released");
-    expect(text()).toContain(`Identifier ${ING}`);
+    expect(text()).not.toContain("Identifier");
+    expect(text()).not.toContain(ING);
   });
 
   test("an import whose machine read gave no body says so by the machine, and never by an identifier", async () => {
@@ -1007,9 +968,9 @@ describe("ginsys/bronzeward#1055: the import and the import base pages", () => {
     await mount(providers(h(ImportBaseItem, { id: IBR })));
     await settled();
     expect(headings()[0]).toBe(`Imported configuration of worker-1, imported ${when(at)}`);
-    expect(text()).toContain("Identifier Copy");
+    expect(text()).not.toContain("Identifier");
     expect(text()).not.toContain(IBR);
-    expect(box.querySelector("small span[title]")?.getAttribute("title")).toBe(IBR);
+    expect(box.querySelector("small")).toBeNull();
   });
 
   test("a fragment revision and an assignment revision are headed by what they revise and the day they were saved", async () => {
@@ -1034,7 +995,7 @@ describe("ginsys/bronzeward#1055: the import and the import base pages", () => {
   });
 });
 
-describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, the identifier last", () => {
+describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, and show no identifier", () => {
   const draftRow = (id: string, title: string) => ({ id, cluster: "cl_a", title, state: "open", revision: 2, entries: [] });
   const DRF2 = "drf_k2pq3rstuvwxyz234567abcdeg";
   const cells = (row: Element) => [...row.children].map((c) => c.textContent);
@@ -1044,11 +1005,11 @@ describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, t
     answers["/clusters/cl_a"] = ok({ id: "cl_a", name: "office" });
     await mount(h(Drafts));
     await settled();
-    expect([...box.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual(["Draft", "Cluster", "State", "Revision", "Identifier"]);
+    expect([...box.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual(["Draft", "Cluster", "State", "Revision"]);
     const rows = [...box.querySelectorAll("tbody tr")];
-    expect(cells(rows[0]!)).toEqual(["Untitled draft", "office", "open", "2", "drf_k2pq…cdef"]);
-    expect(cells(rows[1]!)).toEqual(["Office labels", "office", "open", "2", "drf_k2pq…cdeg"]);
-    expect(rows[0]!.querySelector("a")?.getAttribute("title")).toBe(DRF);
+    expect(cells(rows[0]!)).toEqual(["Untitled draft", "office", "open", "2"]);
+    expect(cells(rows[1]!)).toEqual(["Office labels", "office", "open", "2"]);
+    expect(rows[0]!.querySelector("a")?.getAttribute("title")).toBeNull();
     expect(rows[0]!.querySelectorAll("a")).toHaveLength(2);
     expect(text()).not.toContain("evil");
     expect(box.querySelector("select option[value=cl_a]")?.textContent).toBe("office");
@@ -1147,16 +1108,16 @@ describe("ginsys/bronzeward#1055: a dependency alert is a sentence, with no iden
   });
 });
 
-describe("ginsys/bronzeward#1055: the Create draft confirmation names the draft, with the short identifier beside Untitled draft", () => {
+describe("ginsys/bronzeward#1055: the Create draft confirmation names the draft, with Untitled draft for an untitled one", () => {
   const created = (title: string) => ({ id: DRF, cluster: "cl_a", title, state: "open", revision: 1, entries: [] });
-  test("a titled draft: the title, no identifier text; an untitled one: Untitled draft (short identifier)", async () => {
+  test("a titled draft: the title, no identifier text; an untitled one: Untitled draft", async () => {
     answers["/clusters/cl_a"] = ok({ id: "cl_a", name: "office" });
     await mount(h(CreatedDraft, { data: created("Office labels") }));
     await settled();
     expect(box.textContent).toBe("Draft Office labels created (Cluster office).");
     await mount(h(CreatedDraft, { data: created("a\nb") }), { ...reads, view: "untitled" });
     await settled();
-    expect(box.textContent).toBe(`Draft Untitled draft (${short(DRF)}) created (Cluster office).`);
+    expect(box.textContent).toBe("Draft Untitled draft created (Cluster office).");
   });
 });
 
@@ -1299,7 +1260,7 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     expect(field("Applied")).toContain(`by ${NOT_SHOWN}`);
     expect(field("Scope")).toBe(NOT_SHOWN);
     expect(box.querySelector('[data-testid=timeline] tbody td:nth-child(2)')?.textContent).toBe(NOT_SHOWN);
-    expect(box.querySelector('[data-testid=observations] tbody td:nth-child(5)')?.textContent).toBe(`field (${NOT_SHOWN}); ${NOT_SHOWN} (gone)`);
+    expect(box.querySelector('[data-testid=observations] tbody td:nth-child(4)')?.textContent).toBe(`field (${NOT_SHOWN}); ${NOT_SHOWN} (gone)`);
     expect(text()).not.toContain("bad");
   });
 

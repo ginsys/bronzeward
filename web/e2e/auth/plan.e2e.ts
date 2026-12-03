@@ -108,7 +108,7 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     await expect($("main").$("label*=Attempt limit")).toBeExisting();
     await $("main").$("button=Create plan").click();
     await expect($('[data-testid="plan-proposed"]')).toHaveText("Plan proposed. It is not approved, and nothing runs until a warden approves.", { wait: 60_000 });
-    await expect($(`main a[title="${seed.machine2}"]`)).toBeExisting();
+    await expect($(`main a[href$="/${seed.machine2}"]`)).toBeExisting();
     expect((await writes()).filter((w) => w.startsWith("POST "))).toEqual(["POST /plans"]);
     await expect($("main h2")).toHaveText(expect.stringMatching(/^(Plan|(Apply|Adopt) of .+)$/), { wait: 20_000 });
     await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"), { wait: 20_000 });

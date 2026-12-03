@@ -82,8 +82,8 @@ describe("paths (B3)", () => {
     expect(viewOf("rel_hxrtq2bdaaaaaaaaaaaaaaaaaa")).toBe("releases");
     expect(viewOf("op_q8raaaaaaaaaaaaaaaaaaat2na")).toBe("operations");
     for (const id of ["idn_k2pqaaaaaaaaaaaaaaaaaaa7xz", "constructor_a", "workers", "_a"]) expect(viewOf(id), id).toBeUndefined();
-    expect(html(h(Id, { id: "pln_f645aaaaaaaaaaaaaaaaaacawy" }))).toBe('<a href="/plans/pln_f645aaaaaaaaaaaaaaaaaacawy" title="pln_f645aaaaaaaaaaaaaaaaaacawy">pln_f645…cawy</a>');
-    expect(html(h(Id, { id: "idn_k2pqaaaaaaaaaaaaaaaaaaa7xz" }))).toBe('<span title="idn_k2pqaaaaaaaaaaaaaaaaaaa7xz">idn_k2pq…a7xz</span>');
+    expect(html(h(Id, { id: "pln_f645aaaaaaaaaaaaaaaaaacawy" }))).toBe('<a href="/plans/pln_f645aaaaaaaaaaaaaaaaaacawy">name unavailable</a>');
+    expect(html(h(Id, { id: "idn_k2pqaaaaaaaaaaaaaaaaaaa7xz" }))).toBe("name unavailable");
     expect(html(h(Id, { id: null, none: "removed" }))).toBe("removed");
   });
 });
@@ -151,12 +151,12 @@ describe("the import base summary (ginsys/bronzeward#857)", () => {
     expect(at(`/import-base-revisions/${ibr}`)?.props).toEqual({ id: ibr });
     expect(at("/import-base-revisions")).toBeUndefined();
     expect(viewOf(ibr)).toBe("import-base-revisions");
-    expect(html(h(Id, { id: ibr }))).toBe(`<a href="/import-base-revisions/${ibr}" title="${ibr}">ibr_2xxa…qa4m</a>`);
+    expect(html(h(Id, { id: ibr }))).toBe(`<a href="/import-base-revisions/${ibr}">name unavailable</a>`);
   });
 
   test("it is loading until the read answers (§8)", () => {
     const out = html(h(ImportBaseItem, { id: ibr }));
-    expect(out).toContain("Imported configuration ibr_2xxa…qa4m");
+    expect(out).toContain("Imported configuration");
     expect(out).toContain("Loading the imported configuration");
   });
 

@@ -164,13 +164,14 @@ describe("the apply page's shared block, mounted", () => {
     expect(text).not.toContain("Reaches no machine");
   });
 
-  test("another cluster whose name cannot be read is shown by its identifier, never as this cluster", async () => {
+  test("another cluster whose name cannot be read says its name is unavailable, never this cluster", async () => {
     const a = served();
     delete a["/clusters/cl_other"];
     await mount(release(moved), a);
     const other = block()!.querySelector('[data-testid="apply-shared-other"]')!;
     expect(other.textContent).not.toContain("This cluster");
-    expect(other.querySelector("a")!.getAttribute("title")).toBe("cl_other");
+    expect(other.querySelector("a")!.getAttribute("title")).toBeNull();
+    expect(other.textContent).toContain("name unavailable");
   });
 
   test("a machine whose assignment cannot be read says the list may be short", async () => {

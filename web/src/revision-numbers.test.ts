@@ -66,7 +66,7 @@ describe("RevisionNumber reads the number of a revision the page holds only an i
   test.each([["fragment", FRV, "fragment-revisions"], ["profile", PRV, "profile-revisions"], ["assignment", ASR, "assignment-revisions"]])("a %s revision reads as its number, its identifier only the title", async (_, id, view) => {
     answers[`/${view}/${id}`] = ok({ id, number: 7 });
     expect(await show(id)).toBe("revision 7");
-    expect(box.querySelector("[title]")?.getAttribute("title")).toBe(id);
+    expect(box.querySelector("[title]")).toBeNull();
     expect(asked).toEqual([`/${view}/${id}`]);
   });
 
@@ -82,11 +82,11 @@ describe("RevisionNumber reads the number of a revision the page holds only an i
     expect(asked).toEqual([]);
   });
 
-  test("an import-base revision, which has no number, keeps its link and is not read for one", async () => {
+  test("an import-base revision, which has no number, keeps its link and reads as the imported configuration", async () => {
     // A provenance source can be an import-base revision (compilation §8.2): it must not read `a revision` for ever.
-    expect(await show("ibr_k2pq3rstuvwxyz234567abcdef")).toBe("ibr_k2pq…cdef");
+    expect(await show("ibr_k2pq3rstuvwxyz234567abcdef")).toBe("Imported configuration");
     expect(box.querySelector("a")?.getAttribute("href")).toBe("/import-base-revisions/ibr_k2pq3rstuvwxyz234567abcdef");
-    expect(asked).toEqual([]);
+    expect(asked).toEqual(["/import-base-revisions/ibr_k2pq3rstuvwxyz234567abcdef"]);
   });
 
   test("an act's subjects that are revisions read as their numbers, the other subjects as they were", async () => {

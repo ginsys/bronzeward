@@ -63,7 +63,7 @@ describe("the drift page (#363)", () => {
     // Freeze: one send to the machine's route, the freeze recorded, and the answer names who and the act.
     await reason("Freeze", "synthetic incident");
     await press("Freeze").click();
-    await expect(answer("freeze")).toHaveText(expect.stringMatching(/^Frozen\. Recorded by .+ \(\w+(-\w+)?\), act /), { wait: 20_000 });
+    await expect(answer("freeze")).toHaveText(expect.stringMatching(/^Frozen\. Recorded by .+ \(\w+(-\w+)?\)\.$/), { wait: 20_000 });
     expect(await posts()).toEqual([`POST /machines/${m}/freezes`]);
     expect((await read(`/machines/${m}`))["frozen"]).toBe(true);
     await expect($('[data-testid="drift-frozen"]')).toBeExisting();

@@ -46,7 +46,7 @@ describe("plan creation (ginsys/bronzeward#357, B19, T19)", () => {
     const desired = html(nextAfter(problem("an apply-config plan is for the machine's Desired release", { desired: "rel_other" }), "rel_a", "mch_b"));
     expect(desired).toContain("Plan the machine&#x27;s Desired release");
     expect(desired).toContain("A published draft cannot be published again");
-    expect(desired).toContain(">rel_othe");
+    expect(desired).toContain(">name unavailable</a>");
     const none = html(nextAfter(problem("the machine has no Applied configuration to plan an apply-config from; adopt it first"), "rel_a", "mch_b"));
     expect(none).toContain("create an adopt plan");
     expect(none).toContain("operation=adopt");

@@ -225,14 +225,14 @@ describe("the recovery page of one operation", () => {
     id: OP, kind: "apply-config", state: "unresolved", epoch: "ep_a", lastEvent: 1, subject: { machine: MCH }, createdBy: null, createdAt: AT,
     attempts: [{ id: "att_a", number: 1, generation: 1, transportDeadline: AT, accounting: null }], ...over,
   });
-  test("the header holds the state line and the identifier line, then the note, then Take over, Resolve as cancelled and Account for an attempt", async () => {
+  test("the header holds the state line, then the note, then Take over, Resolve as cancelled and Account for an attempt", async () => {
     served[`/operations/${OP}`] = operation();
     await shown(h(RecoveryOperation, { id: OP }));
     shape();
     noteOf(RECOVERY_OPERATION_NOTE, `${RECOVERY_OPERATION_NOTE} Back to the operation.`);
     const head = box.querySelector(".page-head")!;
     expect(head.querySelector('p.state[data-testid="recovery-operation-state"]')).not.toBeNull();
-    expect(text(head.querySelector("small"))).toContain("Copy");
+    expect(head.querySelector("small")).toBeNull();
     expect(titles()).toEqual(["Take over", "Resolve as cancelled", "Account for an attempt"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
     expect(box.querySelector('details.about a[href^="/operations/"]')).not.toBeNull();
@@ -260,15 +260,10 @@ describe("the recovery page of one operation", () => {
     expect(text(box.querySelector('form[aria-label="Take over"]'))).toContain("Needs admin");
     expect(text(box.querySelector('form[aria-label="Resolve as cancelled"]'))).toContain("Needs admin");
   });
-  test("the header's controls come first, the machine link then the outlined Copy, then the disclosure's summary", async () => {
+  test("the header has no Copy control", async () => {
     served[`/operations/${OP}`] = operation({ attempts: [] });
     await shown(h(RecoveryOperation, { id: OP }));
     const all = controls(box);
-    const copy = all.find((c) => text(c) === "Copy")!;
-    expect(copy.classList.contains("outline")).toBe(true);
-    expect(box.querySelector(".page-head")!.contains(copy)).toBe(true);
-    const summary = box.querySelector("details.about > summary")!;
-    expect(all.indexOf(copy)).toBeLessThan(all.indexOf(summary));
-    expect(all.indexOf(summary)).toBe(all.indexOf(copy) + 1);
+    expect(all.find((c) => text(c) === "Copy")).toBeUndefined();
   });
 });

@@ -121,7 +121,7 @@ describe("the reference block", () => {
     const paragraph = /<p role="alert" data-testid="r">(.*?)<\/p>/.exec(markup)![1]!;
     expect(paragraph).not.toContain("req_x");
     expect(markup).toContain("<details");
-    expect(markup).toContain("req_x");
+    expect(markup).not.toContain("req_x");
   });
 });
 
@@ -132,7 +132,7 @@ describe("a write whose outcome is unknown", () => {
     for (const markup of [renderToStaticMarkup(h(Unknown, { ...props, why: "the server failed" })), renderToStaticMarkup(h(SetAside, { ...props, why: "it was set aside" }))]) {
       expect(markup).not.toMatch(/try again|report it with/i);
       expect(markup).toContain("Check the current state before you do it again.");
-      expect(markup).toContain("req_u");
+      expect(markup).not.toContain("req_u");
     }
   });
 });
@@ -231,7 +231,7 @@ describe("the copy control", () => {
     vi.stubGlobal("navigator", {});
     await act(async () => root.render(h(RequestRef, { problem: problem("not-found", { instance: "req_x" }, 404), status: 404 })));
     await press();
-    expect(box.textContent).toContain("Select the text above to copy it.");
+    expect(box.textContent).toContain("this page does not print the report");
     expect(box.textContent).not.toContain("Select the identifier");
   });
 });

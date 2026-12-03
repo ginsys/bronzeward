@@ -224,19 +224,19 @@ const make = (of: (id: string) => P = (i) => human(0, { id: i }), result?: ReadR
   return { names: namesOf(client), show: (n: ReactNode) => renderToStaticMarkup(h(ReadsProvider, { value: reads }, n)) };
 };
 const gen = "v|0";
-const shortened = `<span title="${id(1)}">idn_abaa…aaaa</span>`;
+const unnamed = "a person or service not named";
 
 
-describe("Who (G23): the name, with the identifier in the title, else the shortened identifier", () => {
-  test("shows the name once it is read, and the identifier whole in the title, never the name", async () => {
+describe("Who (G23): the name, else a person or service not named, and no identifier", () => {
+  test("shows the name once it is read, with no title", async () => {
     const { names, show } = make();
-    expect(show(h(Who, { id: id(1) }))).toBe(shortened);
+    expect(show(h(Who, { id: id(1) }))).toBe(unnamed);
     names.want(gen, [id(1)]);
     await names.idle();
-    expect(show(h(Who, { id: id(1) }))).toBe(`<span title="${id(1)}">an operator with no name on record, subject sub-0 at https://idp.example</span>`);
+    expect(show(h(Who, { id: id(1) }))).toBe("an operator with no name on record, subject sub-0 at https://idp.example");
   });
 
-  test("shows the shortened identifier when the read failed, the identifier is unknown or the name is not safe", async () => {
+  test("shows a person or service not named when the read failed, the identifier is unknown or the name is not safe", async () => {
     for (const [label, m] of [
       ["failed", make(undefined, { kind: "transport" })],
       ["unknown", make((i) => ({ ...unknown(1), id: i }))],
@@ -244,14 +244,13 @@ describe("Who (G23): the name, with the identifier in the title, else the shorte
     ] as const) {
       m.names.want(gen, [id(1)]);
       await m.names.idle();
-      expect(m.show(h(Who, { id: id(1) })), label).toBe(shortened);
+      expect(m.show(h(Who, { id: id(1) })), label).toBe(unnamed);
     }
   });
 
-  test("an identifier that is not well formed, or none, is shown as Id shows it", () => {
+  test("an identifier that is not well formed is not named, and none is none", () => {
     const { show } = make();
-    expect(show(h(Who, { id: "h-publisher" }))).toBe(show(h(Id, { id: "h-publisher" })));
-    expect(show(h(Who, { id: "h-publisher" }))).toBe('<span title="h-publisher">h-pu…sher</span>');
+    expect(show(h(Who, { id: "h-publisher" }))).toBe(unnamed);
     expect(show(h(Who, { id: null }))).toBe("none");
     expect(show(h(Who, { id: undefined, none: "a warden" }))).toBe("a warden");
   });
@@ -260,11 +259,11 @@ describe("Who (G23): the name, with the identifier in the title, else the shorte
     const { names, show } = make((i) => human(0, { id: i, display: "<script>alert(1)</script>" }));
     names.want(gen, [id(1)]);
     await names.idle();
-    expect(show(h(Who, { id: id(1) }))).toBe(`<span title="${id(1)}">&lt;script&gt;alert(1)&lt;/script&gt;</span>`);
+    expect(show(h(Who, { id: id(1) }))).toBe("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 });
 
-describe("the sites that show a principal (G23): each shows the name, and the shortened identifier until it is read", () => {
+describe("the sites that show a principal (G23): each shows the name, and a person or service not named until it is read", () => {
   const named = "an operator with no name on record, subject sub-0 at https://idp.example";
   const seeded = async () => {
     const m = make();
@@ -275,18 +274,18 @@ describe("the sites that show a principal (G23): each shows the name, and the sh
 
   test("a release's, plan's or operation's By, a revision's Author and an act's Principal", async () => {
     const { show } = await seeded();
-    expect(show(by({ principal: id(1), role: "publisher" }))).toBe(`<span title="${id(1)}">${named}</span> (publisher)`);
+    expect(show(by({ principal: id(1), role: "publisher" }))).toBe(`${named} (publisher)`);
     expect(show(by(null))).toBe("none");
     const act = { principal: id(1), principalKind: "human" } as Parameters<(typeof ACTS)[number][1]>[0];
-    expect(show(ACTS[1]![1](act))).toBe(`<span title="${id(1)}">${named}</span> (human)`);
+    expect(show(ACTS[1]![1](act))).toBe(`${named} (human)`);
     const revision = { id: "frv_x", number: 1, author: id(1), createdAt: "2026-11-20T04:00:00Z" };
-    expect(show(REVISIONS[1]![1](revision))).toBe(`<span title="${id(1)}">${named}</span>`);
-    expect(make().show(by({ principal: id(1), role: "publisher" }))).toBe(`${shortened} (publisher)`);
+    expect(show(REVISIONS[1]![1](revision))).toBe(named);
+    expect(make().show(by({ principal: id(1), role: "publisher" }))).toBe(`${unnamed} (publisher)`);
   });
 
   test("a revocation's author, a warden when it is not known", async () => {
     const { show } = await seeded();
-    expect(show(h(RevokedBy, { principal: id(1), reason: "seeded" }))).toBe(`Revoked by <span title="${id(1)}">${named}</span>: seeded`);
+    expect(show(h(RevokedBy, { principal: id(1), reason: "seeded" }))).toBe(`Revoked by ${named}: seeded`);
     expect(show(h(RevokedBy, { principal: undefined, reason: "seeded" }))).toBe("Revoked by a warden: seeded");
   });
 
@@ -296,7 +295,8 @@ describe("the sites that show a principal (G23): each shows the name, and the sh
     const r = { epoch: "ep_x", recoveryMode: false, scopes: [], entry: { enteredBy: id(1), enteredAt: at, stoppedAt: at, reason: "drill", restored: [] }, exit: { exitedBy: id(1), at, act: "act_x" } };
     // Static markup separates adjacent text nodes with a comment that the DOM does not hold.
     const out = show(h(RecoveryFacts, { r })).replaceAll("<!-- -->", "");
-    expect(out).toContain(`by <span title="${id(1)}">${named}</span>: drill`);
-    expect(out).toContain(`by <span title="${id(1)}">${named}</span> (act act_x)`);
+    expect(out).toContain(`by ${named}: drill`);
+    expect(out).toContain(`by ${named}.`);
+    expect(out).not.toContain("act_x");
   });
 });

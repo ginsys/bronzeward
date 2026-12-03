@@ -6,7 +6,7 @@ import { forgetETag, keepETag, keptETag } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { importPath } from "./router.ts";
 import { ABANDONED_SETTLE, abandonedSince, againPath, allowed, catchUpLoss, caughtUp, documentRefusal, ended, fileReader, followRun, forgetRefused, importHeading, type Ingestion, keepTyped, lapsedRead, MAX_DOCUMENT, onEvent, REFRESH_FAILED, type ReadStamp, refreshDelay, refreshRetry, refreshWait, REVIEW_FIRST, reviewFirst, sendStart, StartImport, type StartInput, startBody, startETag, startParams, settledReads, stampRead, startRun, started, stopsWatch, typedDocument, unsent, watchDeps, watchView } from "./imports.tsx";
-import { type Load, type Reads, ReadsProvider, short } from "./list.tsx";
+import { type Load, type Reads, ReadsProvider } from "./list.tsx";
 import { eventLine, watch } from "./progress.ts";
 import { Client, type ReadResult } from "./request.ts";
 import { ShellContext } from "./shell.tsx";
@@ -65,7 +65,7 @@ describe("what an import's state allows (B15, as the CLI's import status)", () =
     }
   });
   test("a released claim has nothing left; an abandoned one offers Import again against its machine and draft", () => {
-    expect(text(allowed(ing({ state: "released" }), NOW))).toBe("Released into draft drf_2rmp457a. Nothing is left to do.");
+    expect(text(allowed(ing({ state: "released" }), NOW))).toBe("Released into draft name unavailable. Nothing is left to do.");
     expect(text(allowed(ing({ state: "abandoned" }), NOW))).toBe("Ended: abandoned. Import again");
     expect(againPath(ing())).toBe("/ingestions/new?machine=mch_b3caa2q&draft=drf_2rmp457a");
     // One builder serves this page and the read page of an import: a machine alone, a draft alone, neither.
@@ -77,9 +77,9 @@ describe("what an import's state allows (B15, as the CLI's import status)", () =
 
 describe("an import page's heading (ginsys/bronzeward#1055)", () => {
   const ID = "ing_k2pq3rstuvwxyz234567abcdef";
-  test("names the machine and the state; the shortened identifier stands in until the import and its machine are read", () => {
-    expect(importHeading(ID, undefined, undefined)).toBe("Import ing_k2pq…cdef");
-    expect(importHeading(ID, { machine: "mch_a", state: "paused" }, undefined)).toBe("Import ing_k2pq…cdef: paused");
+  test("names the machine and the state; the bare word Import stands in until the import and its machine are read", () => {
+    expect(importHeading(ID, undefined, undefined)).toBe("Import");
+    expect(importHeading(ID, { machine: "mch_a", state: "paused" }, undefined)).toBe("Import: paused");
     expect(importHeading(ID, { machine: "mch_a", state: "paused" }, "cp1")).toBe("Import of cp1: paused");
     expect(importHeading(ID, { machine: "mch_a", state: "released" }, "the machine")).toBe("Import of the machine: released");
     expect(importHeading(ID, { machine: null, state: "released" }, undefined)).toBe("Import: released");
@@ -106,8 +106,8 @@ describe("ETAG-02: after a released import the draft's ETag is adopted only at t
     keepETag("drf_2rmp457a", '"1-a"', "e1");
     const r = reading({ kind: "ok", data: { revision: 2 }, etag: '"2-b"' });
     const out = text(await ended(r.client, ing(), op({ state: "succeeded", result }), "succeeded", NOW, "e1"));
-    // The titles are not read here (no reads answer), so the draft stands as its identifier and the configuration as its words.
-    expect(out).toBe("This import released into draft drf_2rmp457a (revision 2), with Imported configuration as its base.");
+    // The titles are not read here (no reads answer), so the draft says its name is unavailable and the configuration stands as its words.
+    expect(out).toBe("This import released into draft name unavailable (revision 2), with Imported configuration as its base.");
     expect(r.paths).toEqual(["/drafts/drf_2rmp457a"]);
     expect(keptETag("drf_2rmp457a", "e1")).toBe('"2-b"');
   });
@@ -116,7 +116,7 @@ describe("ETAG-02: after a released import the draft's ETag is adopted only at t
     keepETag("drf_2rmp457a", '"1-a"', "e1");
     const r = reading({ kind: "ok", data: { revision: 3 }, etag: '"3-c"' });
     const out = text(await ended(r.client, ing(), op({ state: "succeeded", result }), "succeeded", NOW, "e1"));
-    expect(out).toContain("Draft drf_2rmp457a is now revision 3: another write followed this import's revision 2. Its ETag is not kept. Review the change before writing again.");
+    expect(out).toContain("Draft name unavailable is now revision 3: another write followed this import's revision 2. Its ETag is not kept. Review the change before writing again.");
     expect(keptETag("drf_2rmp457a", "e1")).toBe('"1-a"');
   });
   test("a draft read that answers under another epoch than the operation read keeps no ETag (§8.5)", async () => {

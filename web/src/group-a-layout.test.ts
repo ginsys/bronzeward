@@ -204,7 +204,7 @@ describe("the Clusters list", () => {
     expect(filled(box)).toEqual(["Connect a cluster"]);
     const p = panel("The cluster list");
     expect(p.querySelector(':scope > .scroll[aria-label="Clusters"] table')).not.toBeNull();
-    expect(p.querySelector("a[title='cl_a']")!.getAttribute("href")).toBe("/clusters/cl_a");
+    expect(p.querySelector("a[href='/clusters/cl_a']")!.getAttribute("href")).toBe("/clusters/cl_a");
   });
   test("the line is the first sentence of the note", async () => {
     await shown(h(Clusters, {}));

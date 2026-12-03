@@ -98,14 +98,13 @@ describe("the machine page", () => {
     served[`/machines/${MCH}`] = machine(over);
     served[`/machines/${MCH}/position`] = position(machine(over));
   };
-  test("a page header with the title and the identifier line, the note as one line and a disclosure, then the panels", async () => {
+  test("a page header with the title, the note as one line and a disclosure, then the panels", async () => {
     serve();
     await shown(h(MachineItem, { id: MCH }));
     expect(top().slice(0, 3)).toEqual(["page-head", "lede", "about"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
     expect(box.querySelector(".page-head h2")).not.toBeNull();
-    expect(text(box.querySelector(".page-head small"))).toContain(MCH);
-    expect(box.querySelector(".page-head small button")!.className).toBe("outline");
+    expect(box.querySelector(".page-head small")).toBeNull();
     expect(titles()).toEqual(["Configuration it would receive", "Status", "Details", "Observations", "Timeline (newest first)", "Name this machine", "Change endpoint"]);
     expect(box.querySelectorAll(":scope > h3, :scope > dl, :scope > ul")).toHaveLength(0);
   });
@@ -131,8 +130,7 @@ describe("the machine page", () => {
     // The one filled button is the next-step bar's (docs/design/console-pages.md §2.2 item 3).
     expect(filled(box)).toEqual(filled(box.querySelector('[data-testid="next-step"]')!));
     expect(filled(box)).toHaveLength(1);
-    // The markup order is the Tab order: the title's Copy, the actions, the note's summary, then the panels.
-    before(box.querySelector(".page-head small button")!, actions);
+    // The markup order is the Tab order: the actions, the note's summary, then the panels.
     before(actions, box.querySelector("details.about > summary")!);
     before(box.querySelector("details.about > summary")!, panels()[0]!);
   });
@@ -230,7 +228,7 @@ describe("the release page", () => {
     serve();
     await shown(h(ReleaseItem, { id: REL }));
     expect([...box.querySelectorAll("h3")].map(text)).toContain("Machines covered (1)");
-    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Identifier", "Cluster", "Published", "Renderer", "Draft", "Publication"]);
+    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Cluster", "Published", "Renderer", "Draft", "Publication"]);
     const covered = panel("The covered machine list");
     expect(covered.querySelector('.scroll[aria-label="Machines covered"] table')).not.toBeNull();
     expect([...covered.querySelectorAll("a")].filter((a) => text(a).startsWith("Rendered configuration of"))).toHaveLength(1);
