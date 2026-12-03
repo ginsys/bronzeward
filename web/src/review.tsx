@@ -5,7 +5,7 @@
 
 import { type ReactNode, useState } from "react";
 import type { components } from "./api/v1";
-import { Head, Id, type Load, Ref, Scroll, short, useItem, usePending, useReads, viewOf } from "./list.tsx";
+import { Head, Id, type Load, Ref, Scroll, useItem, usePending, useReads, viewOf } from "./list.tsx";
 import { NO_KEEP, positionShown } from "./machine.tsx";
 import { NextStep, type Position } from "./nextstep.tsx";
 import { planFor, planPath } from "./plan.tsx";
@@ -18,7 +18,7 @@ import { safeWord } from "./safe.ts";
 import { ConfigSections } from "./config-sections.tsx";
 import { Marked, type Part, parts, tokenLabel } from "./redaction.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
+import { DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, NAME_NOT_READ, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
 
 type S = components["schemas"];
 type Review = S["ReviewBody"];
@@ -60,7 +60,7 @@ export const positionOwns = (p: Position, release: string): boolean => p.machine
 
 // What this release is to the machine (B18), from its Desired, Applied and pendingConvergence. It says nothing of
 // what was sent: the machine record cannot show that, and a plan or an operation open on it is the position's line.
-export function releaseNote(release: string, m: Pick<Machine, "desired" | "applied" | "pendingConvergence"> & Partial<Pick<Machine, "openDrift" | "formOnly">>, name: (release: string) => string = short): string {
+export function releaseNote(release: string, m: Pick<Machine, "desired" | "applied" | "pendingConvergence"> & Partial<Pick<Machine, "openDrift" | "formOnly">>, name: (release: string) => string = () => NAME_NOT_READ): string {
   if (m.desired !== release) {
     return `This release is not the Desired release of this machine${m.desired === null ? "" : ` (Desired is ${name(m.desired)})`}, so it needs no step for this release.`;
   }
@@ -135,7 +135,7 @@ export function ReviewBody({ r, machine, applied = { state: "pending" } }: { r: 
       <Panel title="Details">
         <dl>
           <dt>Release</dt><dd><Named id={r.release} /></dd>
-          <dt>Machine</dt><dd>{viewOf(r.machine) !== "machines" ? <Id id={r.machine} /> : <Ref to={`/machines/${encodeURIComponent(r.machine)}`} id={r.machine}>{machine === undefined ? undefined : machineText(machine)}</Ref>}</dd>
+          <dt>Machine</dt><dd>{viewOf(r.machine) !== "machines" ? <Id id={r.machine} /> : <Ref to={`/machines/${encodeURIComponent(r.machine)}`}>{machine === undefined ? undefined : machineText(machine)}</Ref>}</dd>
           <dt>Validated in mode</dt><dd>{safeWord(r.mode)}</dd>
         </dl>
         <HostnameLines hostname={r.hostname} applied={applied} current={machine?.name === undefined ? undefined : typeof machine.name === "string" ? machine.name : null} />
@@ -179,7 +179,7 @@ export function NextStepSection({ release, machine, pos, readAgain }: { release:
 export function ReviewItem({ release, machine }: { release: string; machine: string }) {
   // [Read again] reads the whole page again: the review and the position share one counter.
   const [n, readAgain] = useState(0);
-  const releaseTitle = useReleaseTitle(release) ?? short(release);
+  const releaseTitle = useReleaseTitle(release);
   const review = useItem<Review>(`/releases/${enc(release)}/machines/${enc(machine)}/review`, undefined, n);
   const pending = usePending(review, "the rendered review");
   // The position holds the machine record, so the page's name and address cost no further read.
@@ -192,8 +192,8 @@ export function ReviewItem({ release, machine }: { release: string; machine: str
   const applied = named ? appliedHostname(pos, was, machine) : undefined;
   return (
     <>
-      <PageHead heading={<>Rendered configuration of {held === undefined ? THE_MACHINE : machineText(held)} in release {releaseTitle}</>}
-        actions={<Ref to={`/releases/${enc(release)}`} id={release} button="outline">Back to the release</Ref>} />
+      <PageHead heading={<>Rendered configuration of {held === undefined ? THE_MACHINE : machineText(held)} in {releaseTitle === undefined ? "this release" : `release ${releaseTitle}`}</>}
+        actions={<Ref to={`/releases/${enc(release)}`} button="outline">Back to the release</Ref>} />
       {review.kind === "ok" ? <ReviewBody r={review.data} {...(held !== undefined && { machine: held })} {...(applied !== undefined && { applied })} /> : pending}
       <Panel title="Next step">
         <NextStepSection release={release} machine={machine} pos={pos} readAgain={() => readAgain((x) => x + 1)} />

@@ -21,7 +21,7 @@ import { AddCluster, RecordMachine } from "./forms.tsx";
 import { OnboardCluster } from "./onboard.tsx";
 import { HideCopy } from "./hidden.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
-import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, NoIdentifiers, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
+import { EmptyList, Head, Id, type Listed, More, NoIdentifiers, Ref, Scroll, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
 import { principalId } from "./principals.ts";
 import { RecordFields } from "./record-fields.tsx";
@@ -39,12 +39,12 @@ import { Action } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { startedBy } from "./operation-words.ts";
 import { safeText, safeWord } from "./safe.ts";
-import { actWords, alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
+import { actWords, alertSentence, assignmentName, dependencyName, importedConfiguration, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
 import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useOperationTitle, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, VIA_WORDS,
+  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -94,7 +94,7 @@ function ListOf<T>({ label, path, query = "", cols, empty, keyOf = byId, head, s
 
 // `n` is bumped to read the item again.
 // `head` draws the title as the console layout's page header (layout.tsx); a page that is not built to the blocks yet keeps its h2.
-// `actions` are the page's header actions, and `lines` the lines under its title (the identifier's detail line), drawn once the item is read.
+// `actions` are the page's header actions, and `lines` the lines under its title, drawn once the item is read.
 function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode }) {
   const item = useItem<T>(path, undefined, n, onSettled);
   const pending = usePending(item, what);
@@ -122,7 +122,7 @@ export function StartedBy({ o }: { o: S["OperationBody"] }) {
   return (
     <>
       {s.controller}
-      {s.plan !== undefined && <> <Ref to={`/plans/${encodeURIComponent(s.plan)}`} id={s.plan}>{title}</Ref></>}
+      {s.plan !== undefined && <> <Ref to={`/plans/${encodeURIComponent(s.plan)}`}>{title}</Ref></>}
       {s.creator !== undefined && <> (created by {by(s.creator)})</>}
     </>
   );
@@ -171,7 +171,7 @@ const Owner = ({ cluster }: { cluster: string | null }) => (cluster === null ? <
 const CLUSTER: Col<{ cluster: string | null }> = ["Cluster", (t) => <Owner cluster={t.cluster} />];
 // A head's current revision, null once the head is removed.
 const CURRENT: Col<{ revision: string | null; revisionNumber: number | null }> = ["Current revision", (t) => <Id id={t.revision} none="removed" text={revisionWords(t.revisionNumber)} />];
-const named = (kind: string): Col<{ id: string; name: string }> => [cap(kind), (t) => <Ref to={`/${kind}s/${t.id}`} id={t.id}>{t.name}</Ref>];
+const named = (kind: string): Col<{ id: string; name: string }> => [cap(kind), (t) => <Ref to={`/${kind}s/${t.id}`}>{t.name}</Ref>];
 
 export const FRAGMENTS: readonly Col<S["FragmentBody"]>[] = [named("fragment"), CLUSTER, ["Scope", (f) => scopeWords(f.scope)], ["Layer", (f) => f.layer], CURRENT, CREATED];
 export const PROFILES: readonly Col<S["ProfileBody"]>[] = [named("profile"), CLUSTER, ["Scope", (p) => scopeWords(p.scope)], CURRENT, CREATED];
@@ -179,11 +179,11 @@ export const PROFILES: readonly Col<S["ProfileBody"]>[] = [named("profile"), CLU
 // shortened identifier stands in until the machine is read.
 function AssignmentName({ a }: { a: S["AssignmentBody"] }) {
   const machine = useMachineText(a.machine);
-  return <Ref to={`/assignments/${encodeURIComponent(a.id)}`} id={a.id}>{machine === undefined ? `Assignment ${short(a.id)}` : assignmentName(machine)}</Ref>;
+  return <Ref to={`/assignments/${encodeURIComponent(a.id)}`}>{machine === undefined ? "Assignment" : assignmentName(machine)}</Ref>;
 }
 function ImportName({ b }: { b: S["IngestionBody"] }) {
   const machine = useMachineText(b.machine);
-  return <Ref to={`/ingestions/${encodeURIComponent(b.id)}`} id={b.id}>{machine === undefined ? `Import ${short(b.id)}` : operationTitle("ingest", { machine }) ?? "Import"}</Ref>;
+  return <Ref to={`/ingestions/${encodeURIComponent(b.id)}`}>{machine === undefined ? "Import" : operationTitle("ingest", { machine }) ?? "Import"}</Ref>;
 }
 const ASSIGNMENTS: readonly Col<S["AssignmentBody"]>[] = [["Assignment", (a) => <AssignmentName a={a} />], CLUSTER, ["Machine", (a) => <MachineById id={a.machine} />], CURRENT, CREATED];
 
@@ -191,16 +191,16 @@ const ASSIGNMENTS: readonly Col<S["AssignmentBody"]>[] = [["Assignment", (a) => 
 export const klass = (d: { class: string | null; stale?: boolean }) => `${safeWord(d.class) ?? "none"}${d.stale === true ? " (stale: not observed recently)" : ""}`;
 // A dependency's first column names it as its page's heading does (`dependencyName`); the link carries no identifier.
 function DependencyName({ d }: { d: Pick<S["DependencyBody"], "id" | "object" | "version"> }) {
-  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`} id={d.id} plain>{dependencyName(d)}</Ref>;
+  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`}>{dependencyName(d)}</Ref>;
 }
 // What the outside thing is, in the list: its object (the version has its own column).
 function DependencyObject({ d }: { d: Pick<S["DependencyBody"], "id" | "object"> }) {
-  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`} id={d.id} plain>{safeName(d.object)}</Ref>;
+  return <Ref to={`/dependencies/${encodeURIComponent(d.id)}`}>{safeName(d.object)}</Ref>;
 }
 // A release by its title, as a link with no identifier; "a release" until the title is read.
 function ReleaseText({ id }: { id: string }) {
   const title = useReleaseTitle(id);
-  return <Ref to={`/releases/${encodeURIComponent(id)}`} id={id} plain>{title ?? "a release"}</Ref>;
+  return <Ref to={`/releases/${encodeURIComponent(id)}`}>{title ?? "a release"}</Ref>;
 }
 const MOST_RELEASES = 3;
 // What needs a dependency: the releases of its first page, by title, the first few named and the rest counted.
@@ -241,7 +241,7 @@ const lastPass = (l: Listed<unknown>) => {
 // An empty list of fragments or profiles says why, and where one is added: an import makes an imported configuration
 // per machine, never a fragment or a profile.
 const NoSources = ({ kind }: { kind: "fragment" | "profile" }) => (
-  <>{noSourcesStart(kind)} <Ref to="/changes" id="/changes">{DRAFTS_AND_RELEASES}</Ref> {noSourcesEnd(kind)}</>
+  <>{noSourcesStart(kind)} <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> {noSourcesEnd(kind)}</>
 );
 
 export function Sources() {
@@ -290,13 +290,13 @@ type Kind = "fragment" | "profile" | "assignment";
 export function SourceItem({ kind, id }: { kind: Kind; id: string }) {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
   return (
-    <ItemOf<Source> path={path} what={`the ${kind}`} head title={(s) => `${cap(kind)} ${s !== undefined && "name" in s ? s.name : short(id)}`}>
+    <ItemOf<Source> path={path} what={`the ${kind}`} head title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
           <Panel title="Details">
             <Fields rows={[
-              ["Identifier", s.id], ["Cluster", <Owner cluster={s.cluster} />],
+              ["Cluster", <Owner cluster={s.cluster} />],
               ...("scope" in s ? [["Scope", scopeWords(s.scope)] as const] : []), ...("layer" in s ? [["Layer", s.layer] as const] : []),
               ...("machine" in s ? [["Machine", <MachineById id={s.machine} />] as const] : []),
               ["Current revision", <Id id={s.revision} none="removed" text={revisionWords(s.revisionNumber)} />], ["Created", when(s.createdAt)],
@@ -383,7 +383,7 @@ function RevisionHeading({ kind, id, r }: { kind: Kind; id: string; r: AnyRevisi
 export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
   return (
     <ItemOf<AnyRevision> path={`/${kind}-revisions/${encodeURIComponent(id)}`} what={`the ${kind} revision`}
-      head title={(r) => <RevisionHeading kind={kind} id={id} r={r} />} lines={(r) => <Detail id={r.id} secondary />}>
+      head title={(r) => <RevisionHeading kind={kind} id={id} r={r} />}>
       {(r) => (
         <>
           <Note line={firstSentence(revisionNote(kind))} parts={[revisionNote(kind)]} />
@@ -438,12 +438,12 @@ export const ImportBaseRows = ({ r }: { r: S["ImportBaseSummary"] }) => (
 // one machine apart. Until the machine is read, the shortened identifier stands in.
 function ImportBaseHeading({ id, r }: { id: string; r: S["ImportBaseSummary"] | undefined }) {
   const machine = useMachineText(r?.machine);
-  return <>{r === undefined || machine === undefined ? `Imported configuration ${short(id)}` : importedConfigurationTitle(machine, r.createdAt)}</>;
+  return <>{r === undefined || machine === undefined ? importedConfiguration(undefined) : importedConfigurationTitle(machine, r.createdAt)}</>;
 }
 
 export const ImportBaseItem = ({ id }: { id: string }) => (
   <ItemOf<S["ImportBaseSummary"]> path={`/import-base-revisions/${encodeURIComponent(id)}`} what="the imported configuration"
-    head title={(r) => <ImportBaseHeading id={id} r={r} />} lines={(r) => <Detail id={r.id} quiet secondary />}>
+    head title={(r) => <ImportBaseHeading id={id} r={r} />}>
     {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} hidden={r.hidden} /></>}
   </ItemOf>
 );
@@ -487,7 +487,7 @@ export function Changes() {
     <>
       <ListHead heading={DRAFTS_AND_RELEASES} note={CHANGES_NOTE} actions={<Action label="Create draft" needs={["author"]} onClick={() => go("/drafts/new")} />} />
       <Panel title="Drafts" label="The draft list"><Drafts /></Panel>
-      <p><Ref to="/ingestions" id="ingestions">Imports</Ref>, of every machine.</p>
+      <p><Ref to="/ingestions">Imports</Ref>, of every machine.</p>
       <Panel title="Releases" label="The release list">
         <ListOf label="Releases" path="/releases" cols={RELEASES} empty="No releases published yet." secondary />
       </Panel>
@@ -510,19 +510,19 @@ export const NO_LONGER_FOLLOWED = "no longer followed by this cluster (shared li
 function SourceRevision({ revision, number, shared }: { revision: string | null; number: number | null; shared: boolean }) {
   return <Id id={revision} none={shared ? NO_LONGER_FOLLOWED : "removed"} text={revisionWords(number)} />;
 }
-// The observation a release was published with, by when it was read and why; its identifier is the title. The machine's list is
-// read once (its first page) for each covered machine, and an observation it does not hold keeps the shortened identifier.
+// The observation a release was published with, by when it was read and why. The machine's list is read once (its first page)
+// for each covered machine, and an observation it does not hold is "an observation".
 function PublicationObservation({ machine, id }: { machine: string; id: string }) {
   const list = useBody<{ items?: S["ObservationBody"][] }>(`/machines/${encodeURIComponent(machine)}/observations`);
   const o = list?.items?.find((x) => x.id === id);
   const purpose = o === undefined ? undefined : safeWord(o.purpose);
-  return o === undefined || purpose === undefined ? <Id id={id} /> : <span title={id}>Read {when(o.at)} ({purpose})</span>;
+  return o === undefined || purpose === undefined ? "an observation" : <>Read {when(o.at)} ({purpose})</>;
 }
 const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
   ["Kind", (s) => safeWord(s.kind)], ["Source", (s) => <SourceName kind={s.kind} head={s.head} />], ["Revision", (s) => <SourceRevision revision={s.revision} number={s.number} shared={s.headRevision === null} />],
 ];
 const RenderedLink = ({ to, machine }: { to: string; machine: string }) => (
-  <Ref to={to} id={machine}>Rendered configuration of {useMachineText(machine) ?? short(machine)}</Ref>
+  <Ref to={to}>Rendered configuration of {useMachineText(machine) ?? THE_MACHINE}</Ref>
 );
 const covered = (release: string): readonly Col<S["ReleaseMachineBody"]>[] => [
   ["Machine", (m) => <MachineById id={m.machine} />], ["Mode", (m) => safeWord(m.mode)], ["Publication observation", (m) => <PublicationObservation machine={m.machine} id={m.publicationObservation} />],
@@ -535,7 +535,7 @@ const covered = (release: string): readonly Col<S["ReleaseMachineBody"]>[] => [
 function ApplyItem({ id }: { id: string }) {
   return (
     <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head title={() => <>Apply release <Named id={id} /></>}
-      actions={(r) => <Ref to={`/releases/${encodeURIComponent(r.id)}`} id={r.id}>Back to the release</Ref>}>
+      actions={(r) => <Ref to={`/releases/${encodeURIComponent(r.id)}`}>Back to the release</Ref>}>
       {(r) => <ApplyForm release={id} r={r} />}
     </ItemOf>
   );
@@ -543,14 +543,14 @@ function ApplyItem({ id }: { id: string }) {
 
 export function ReleaseItem({ id }: { id: string }) {
   return (
-    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head title={(r) => (r === undefined ? `Release ${short(id)}` : <ReleaseHeading id={id} r={r} />)}
-      actions={(r) => <Ref to={applyPath(r.id)} id={r.id} button="filled">Apply this release to machines</Ref>}>
+    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head title={(r) => (r === undefined ? "Release" : <ReleaseHeading r={r} />)}
+      actions={(r) => <Ref to={applyPath(r.id)} button="filled">Apply this release to machines</Ref>}>
       {(r) => (
         <>
           <Note line={firstSentence(RELEASE_NOTE)} parts={[RELEASE_NOTE]} />
           <Panel title="Details">
             <Fields rows={[
-              ["Identifier", r.id], ["Cluster", <ClusterLink id={r.cluster} />], ["Published", <>{when(r.publishedAt)} by {by(r.publishedBy)}</>],
+              ["Cluster", <ClusterLink id={r.cluster} />], ["Published", <>{when(r.publishedAt)} by {by(r.publishedBy)}</>],
               ["Renderer", `contract ${r.renderer.contract} · machinery ${r.renderer.machineryVersion} · Kubernetes ${r.renderer.kubernetesVersion}`],
               ["Draft", <><Named id={r.draft} />, built from its revision {r.draftRevision}</>], ["Publication", <Named id={r.operation} />],
             ]} />
@@ -575,7 +575,7 @@ export function Plans({ query, go }: { query: string; go: (to: string) => void }
   const state = q.get("state");
   return (
     <>
-      <ListHead heading="Plans" note={PLANS_NOTE}> <Ref to="/machines" id="machines">{OPEN_A_MACHINE}</Ref> {PLANS_NOTE_END}</ListHead>
+      <ListHead heading="Plans" note={PLANS_NOTE}> <Ref to="/machines">{OPEN_A_MACHINE}</Ref> {PLANS_NOTE_END}</ListHead>
       <Panel title="Plans" label="The plan list">
         <div className="toolbar">
           <Pinned label="Machine" id={q.get("machine")} clear={() => set("machine", "")} />
@@ -624,7 +624,7 @@ export function PlanItem({ id }: { id: string }) {
                 {baseline != null && <Baseline id={baseline.importBaseRevision} />}
               </Fields>
             </Panel>
-            <Panel title="Details" actions={<Ref to={`/operations?plan=${p.id}`} id={p.id} plain>Operations of this plan</Ref>}>
+            <Panel title="Details" actions={<Ref to={`/operations?plan=${p.id}`}>Operations of this plan</Ref>}>
               <Fields rows={[
                 ["Expires", when(p.expiresAt)],
                 ["Target", <>machine <MachineById id={p.machine} {...(held(p) !== undefined && { held: held(p)! })} />, cluster <ClusterLink id={p.cluster} />, route {safeWord(p.route)}</>],
@@ -657,7 +657,7 @@ const Subject = ({ s }: { s: S["OperationSubject"] | null }) =>
 // The title can fail to build (a draft, plan or release not read): the kind then says what ran.
 function OperationWhat({ o }: { o: S["OperationBody"] }) {
   const title = useOperationTitle(o);
-  return <Ref to={`/operations/${encodeURIComponent(o.id)}`} id={o.id} plain>{title ?? `Operation: ${safeWord(o.kind)}`}</Ref>;
+  return <Ref to={`/operations/${encodeURIComponent(o.id)}`}>{title ?? `Operation: ${safeWord(o.kind)}`}</Ref>;
 }
 const OPERATIONS: readonly Col<S["OperationBody"]>[] = [
   ["What it did", (o) => <OperationWhat o={o} />], ["State", (o) => safeWord(o.state)], ["Started by", (o) => <StartedBy o={o} />], ["When", (o) => when(o.createdAt)],
@@ -704,7 +704,7 @@ export function OperationItem({ id }: { id: string }) {
   return (
     <NoIdentifiers value>
     <ItemOf<S["OperationBody"]> path={`/operations/${encodeURIComponent(id)}`} what="the operation" n={n} head
-      title={(o) => (o === undefined ? "Operation" : <OperationHeading id={id} o={o} />)}>
+      title={(o) => (o === undefined ? "Operation" : <OperationHeading o={o} />)}>
       {(o) => (
         <>
           <Note line={firstSentence(OPERATION_NOTE)} parts={[OPERATION_NOTE]} />

@@ -90,10 +90,10 @@ export function DraftLines({ d, release }: { d: Draft; release: ReleaseRead }) {
   const state = stateOf(d);
   return (
     <>
-      <p data-testid="draft-state"><StateBadge of={draftBadge(d)} /> <ClusterRef id={d.cluster} plain />.</p>
+      <p data-testid="draft-state"><StateBadge of={draftBadge(d)} /> <ClusterRef id={d.cluster} />.</p>
       {state === "discarded" && <p data-testid="discarded-line">{DISCARDED_LINE}</p>}
       {state === "published" && release.kind === "found" && (
-        <p data-testid="release-line">Release: <Ref to={`/releases/${enc(release.release.id)}`} id={release.release.id} plain>{releaseTitle(release.release, d) ?? `a release published ${when(release.release.publishedAt)}`}</Ref></p>
+        <p data-testid="release-line">Release: <Ref to={`/releases/${enc(release.release.id)}`}>{releaseTitle(release.release, d) ?? `a release published ${when(release.release.publishedAt)}`}</Ref></p>
       )}
     </>
   );
@@ -114,7 +114,7 @@ export function StepsStrip({ steps }: { steps: readonly Step[] }) {
 // (design §6; the whole identifier stays out of the link, as the rest of this page's links).
 function MachineName({ id }: { id: string }) {
   const text = useMachineText(id);
-  return <Ref to={`/machines/${enc(id)}`} id={id} plain>{text ?? "a machine"}</Ref>;
+  return <Ref to={`/machines/${enc(id)}`}>{text ?? "a machine"}</Ref>;
 }
 
 // What publishing did: the machines of the release grouped by where they stand, the list one press away.

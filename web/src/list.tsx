@@ -7,8 +7,6 @@ import type { Client, ReadResult } from "./request.ts";
 import { follow } from "./router.ts";
 import { Empty, Loading, Status } from "./states.tsx";
 import { bodiesOf, genOf } from "./bodies.ts";
-import { CopyButton } from "./copy.tsx";
-import { COPY_BY_HAND, copyFailedWith, IDENTIFIER } from "./words.ts";
 
 export type Load<T> = { kind: "loading" } | ReadResult<T>;
 export type Failed = Exclude<ReadResult<unknown>, { kind: "ok" | "discarded" }>;
@@ -210,35 +208,24 @@ export function useSettled() {
   return useCallback(<T,>(path: string, live?: () => boolean, held?: () => boolean) => settledRead<T>({ client, settle, undropped }, path, live, held), [client, settle, undropped]);
 }
 
-// mch_k2pq…a7xz: the prefix and the first and last four characters; the whole in the title.
-export const short = (id: string) => {
-  const i = id.indexOf("_") + 1;
-  return id.length - i > 10 ? `${id.slice(0, i + 4)}…${id.slice(-4)}` : id;
-};
-
-// A page that shows no identifier (docs/design/console-pages.md §6) provides this: every link under it has no title attribute,
-// and a name that is not read says so in words, never as the identifier. Other pages keep theirs.
-const Quiet = createContext(false);
+// No page shows an identifier (docs/design/console-pages.md §6): a link has no title attribute, and a name that is not
+// read says so in words, never as the identifier. Quiet is on everywhere; the context stays only until the code that
+// still asks it is gone.
+const Quiet = createContext(true);
 export const NoIdentifiers = Quiet.Provider;
 export const useQuiet = () => useContext(Quiet);
 export const NAME_UNAVAILABLE = "name unavailable";
 
-// An identifier as plain text, the whole one as the title attribute: the last column of a row whose name is the link,
-// and the identifier of a row that has no page.
-export const IdentifierText = ({ id }: { id: string }) => (useQuiet() ? <>{NAME_UNAVAILABLE}</> : <span title={id}>{short(id)}</span>);
-
 // A resource's own path, opened in the page or, with the browser's own handling, in a new tab.
 // `button` draws the link as Oat's button (a.button), filled or, with "outline", the secondary one: the markup, the route and the
-// keyboard are the link's own. `plain` leaves the identifier off the link, for a page that shows none
-// (docs/design/console-pages.md §6): the caller then gives the text.
-export function Ref({ to, id, children, button, label, plain: asked = false }: { to: string; id: string; children?: ReactNode; button?: "filled" | "outline"; label?: string; plain?: boolean }) {
+// keyboard are the link's own. The caller gives the text; a link given none says its name is unavailable.
+export function Ref({ to, children, button, label }: { to: string; children?: ReactNode; button?: "filled" | "outline"; label?: string }) {
   const { go } = useReads();
-  const plain = useQuiet() || asked;
   const className = button === undefined ? undefined : button === "outline" ? "button outline" : "button";
-  return <a href={to} {...(plain ? {} : { title: id })} {...(className === undefined ? {} : { className })} {...(label === undefined ? {} : { "aria-label": label })} onClick={(e) => follow(e, go, to)}>{children ?? (plain ? NAME_UNAVAILABLE : short(id))}</a>;
+  return <a href={to} {...(className === undefined ? {} : { className })} {...(label === undefined ? {} : { "aria-label": label })} onClick={(e) => follow(e, go, to)}>{children ?? NAME_UNAVAILABLE}</a>;
 }
 
-// The view each identifier prefix links to; any other identifier is shown shortened.
+// The view each identifier prefix links to; any other identifier says its name is unavailable.
 const VIEWS: Record<string, string> = {
   cl: "clusters", drf: "drafts", mch: "machines", frg: "fragments", frv: "fragment-revisions", prf: "profiles", prv: "profile-revisions",
   asg: "assignments", asr: "assignment-revisions", rel: "releases", pln: "plans", op: "operations", dep: "dependencies",
@@ -249,29 +236,16 @@ export const viewOf = (id: string) => {
   return Object.hasOwn(VIEWS, prefix) ? VIEWS[prefix] : undefined;
 };
 
-// `text` stands for the shortened identifier as the link's text once it is known. A caller whose text arrives after a read
-// passes it here in every state: the link is then one element before and after, and keeps the focus a person put on it.
+// `text` is the link's text once the name is known. A caller whose text arrives after a read passes it here in every
+// state: the link is then one element before and after, and keeps the focus a person put on it.
 export function Id({ id, none = "none", text }: { id: string | null | undefined; none?: string; text?: ReactNode }) {
   if (id == null) return none;
   const view = viewOf(id);
-  return view === undefined ? <IdentifierText id={id} /> : <Ref to={`/${view}/${encodeURIComponent(id)}`} id={id}>{text}</Ref>;
+  return view === undefined ? NAME_UNAVAILABLE : <Ref to={`/${view}/${encodeURIComponent(id)}`}>{text}</Ref>;
 }
 
-// The rule an approval names (wireframe W7): the word "rule" links its page, and the identifier follows as text.
-export const RuleWord = ({ id }: { id: string }) =>
-  viewOf(id) === "rules" ? <><Ref to={`/rules/${encodeURIComponent(id)}`} id={id}>rule</Ref> <IdentifierText id={id} /></> : <>rule <IdentifierText id={id} /></>;
-
-// The detail line under a heading: the machine-made identifier, in small type, with a control that copies it. The
-// identifier is shown here, in the address bar and in a copy, and never in a heading or a link's text. `quiet`
-// keeps it out of the text altogether: the word is the identifier's title, Copy copies it, and the sentence
-// a failed Copy says carries the identifier.
-export function Detail({ id, quiet = false, secondary = false }: { id: string; quiet?: boolean; secondary?: boolean }) {
-  return (
-    <p>
-      <small>{quiet ? <span title={id}>{IDENTIFIER}</span> : <>{IDENTIFIER} <code>{id}</code></>}{" "}<CopyButton text={id} byHand={quiet ? copyFailedWith(id) : COPY_BY_HAND} secondary={secondary} /></small>
-    </p>
-  );
-}
+// The rule an approval names (wireframe W7): the word "rule" links its page.
+export const RuleWord = ({ id }: { id: string }) => (viewOf(id) === "rules" ? <Ref to={`/rules/${encodeURIComponent(id)}`}>rule</Ref> : <>rule</>);
 
 export const Head = ({ cols }: { cols: readonly string[] }) => <thead><tr>{cols.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>;
 

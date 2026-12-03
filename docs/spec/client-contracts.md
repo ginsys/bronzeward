@@ -3179,10 +3179,17 @@ gives stay, only where nothing else tells two things apart: the identity provide
 name (A7), which an audit needs, and a few characters of a node's own identity for two machines that would otherwise
 read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints
 identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
-or profile's path, a cluster in the rule commands). The web client is built to this change by change
-([console pages §9](../design/console-pages.md#9-order-of-the-changes)); until a page is changed it still shows what
-it showed before. Any other sentence of this document or of operator experience that has the web client show an
-identifier is replaced by this rule; the change that rebuilds that page rewrites the sentence.
+or profile's path, a cluster in the rule commands). The web client is built to this rule: no page of it shows a
+Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt, observation,
+epoch or request number, which the copied fault report still carries
+([console pages §6](../design/console-pages.md#6-no-machine-made-identifier-is-shown)). A link whose name is not read
+says "name unavailable"; a release, plan or operation whose title cannot be built says what it is and its date. A guard
+test (`web/src/identifier-display.test.ts`) scans the sources for the ways a page shows one and mounts every page route
+on bodies that hold an identifier in every identifier field, with an injected identifier it must see. A form that takes
+an identifier as input (a revocation by identity) still takes it, and the console cannot find that identity for the
+person, where the command line can: `GET /principals` only names identifiers the caller already holds (1 to 100 `id`
+values, no listing), and no other route lists identities. Any other sentence of this document or of operator experience that has the web
+client show an identifier is replaced by this rule.
 
 **A7. Principal display names.** A way to show a principal identifier as a person or service:
 either a read that maps an identifier to its kind and issuer and subject or service name, or that

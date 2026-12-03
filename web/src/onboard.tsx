@@ -81,7 +81,7 @@ export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; o
       <form id={RECORD_FORM} onSubmit={onSubmit} aria-label="Record the cluster">
         {recorded === undefined
           ? <p>The cluster will be named <strong data-testid="onboard-name">{p.name}</strong> in Bronzeward.</p>
-          : <p role="status" data-testid="onboard-recorded">This cluster is already recorded in Bronzeward: <Ref to={`/clusters/${encodeURIComponent(recorded.id)}`} id={recorded.id}>{safeText(recorded.name) ?? THIS_CLUSTER}</Ref>. The name <strong>{p.name}</strong> does not replace the recorded one: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.</p>}
+          : <p role="status" data-testid="onboard-recorded">This cluster is already recorded in Bronzeward: <Ref to={`/clusters/${encodeURIComponent(recorded.id)}`}>{safeText(recorded.name) ?? THIS_CLUSTER}</Ref>. The name <strong>{p.name}</strong> does not replace the recorded one: the cluster keeps its recorded name and Kubernetes endpoint. The endpoint below changes nothing, but the press still needs a valid one.</p>}
         <p><label>Kubernetes endpoint: <input name="kube" required defaultValue={p.kube} autoComplete="off" /></label> https://host or https://host:port, the cluster's own where its control-plane members agree on one, else the first control-plane member's address</p>
         <p>{recorded === undefined
           ? "Pressing the button records the cluster and each member that answered and reported a platform, supplies the cluster's first key, and imports each machine into one draft."
@@ -257,7 +257,7 @@ export function OnboardCluster() {
           <ul data-testid="onboard-lines">
             {lines.map((l) => (
               <li key={l.key} data-testid="onboard-line" data-state={l.state}>
-                {l.label}: {l.state}{l.detail !== undefined && `, ${l.detail}`}{l.holder !== undefined && <> (that machine: <MachineById id={l.holder} />)</>}{l.to !== undefined && <> (<Ref to={l.to} id={l.to}>open</Ref>)</>}
+                {l.label}: {l.state}{l.detail !== undefined && `, ${l.detail}`}{l.holder !== undefined && <> (that machine: <MachineById id={l.holder} />)</>}{l.to !== undefined && <> (<Ref to={l.to}>open</Ref>)</>}
                 {l.reference !== undefined && <RequestRef problem={l.reference.problem} status={l.reference.status} />}
               </li>
             ))}

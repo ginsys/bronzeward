@@ -716,6 +716,13 @@ route-and-place rows show an identifier as visible text, 146 as hover text and 1
 The count covers Bronzeward's prefixed identifiers. Epochs and request IDs are not in it; they leave the ordinary view
 too.
 
+**Built.** The shared link, `Id` and rule word write no `title` and no shortened identifier; a link with no text says
+"name unavailable", and a release, plan or operation whose title cannot be built says what it is and its date. The
+detail line with Copy, the `Identifier` rows and columns, the `code` lines and the epoch, act, attempt and request
+numbers are gone from every page, the recovery console included; an observation, an act and an attempt are no longer
+named in a sentence. `web/src/identifier-display.test.ts` holds the section's count as a test: a scan of the sources
+and a mounted check of every page route, with a control that must see an injected identifier.
+
 **The command line still prints identifiers where a command needs one.** Some commands already take a name (a machine,
 a fragment's or profile's path, a cluster in the rule commands); drafts, releases, plans and operations are given by
 identifier. Follow-up, one line: "Every object a command takes can be given by name or number", which needs names or
@@ -760,7 +767,7 @@ Each change is at most 600 non-test lines; a change that grows past that is spli
 | 2 | State badges and next-step bar on draft and release; the draft's four steps and entry differences, Publish after them; published draft read-only with its release; draft list filters | read what a draft changes, tell open from published, and find the release | ginsys/bronzeward#1352 |
 | 3 | Plan page and plan list: groups, operation result on the plan | see what waits, what ran and with what result | ginsys/bronzeward#1352 |
 | 4 | Revision numbers: API field and specification; then web and command line (built) | say "revision 3" and compare | ginsys/bronzeward#1353 |
-| 5 | No identifier in the web console (section 6); Audit and Operations in words; Dependencies page | read every page without codes | ginsys/bronzeward#1353 |
+| 5 | No identifier in the web console (section 6); Audit and Operations in words; Dependencies page (built) | read every page without codes | ginsys/bronzeward#1353 |
 | 6 | New and Edit from the object; Fragments and profiles page; a machine's profiles on its list and page | change configuration from what they look at | ginsys/bronzeward#1355, ginsys/bronzeward#1352 |
 | 7 | New fragment as a form | write a fragment without YAML | ginsys/bronzeward#1359 |
 | 8 | Configuration as sections on machine and release review (built) | read what a machine gets | ginsys/bronzeward#1352 |

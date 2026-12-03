@@ -26,9 +26,9 @@ const changed = (line: Line) => line.write?.outcome?.kind === "refused" && line.
 function LineView({ k, line, show }: { k: string; line: Line; show: () => void }) {
   return (
     <li data-testid="handover-line" data-state={line.state}>
-      {k === DRAFT ? "Draft" : <MachineById id={k} plain />}: {STATES[line.state]}.{" "}
+      {k === DRAFT ? "Draft" : <MachineById id={k} />}: {STATES[line.state]}.{" "}
       {line.write === undefined ? <>{line.text}{line.pin !== undefined && <PinNote pin={line.pin} />}</> : k === DRAFT && changed(line) ? <>{NOT_PUBLISHED} <button type="button" onClick={show}>Show their change</button></> : <Result w={line.write} done={() => null} />}
-      {k !== DRAFT && line.state !== "working" && <>{" "}<Ref to={`/machines/${k}`} id={k} plain>Open the machine</Ref></>}
+      {k !== DRAFT && line.state !== "working" && <>{" "}<Ref to={`/machines/${k}`}>Open the machine</Ref></>}
     </li>
   );
 }

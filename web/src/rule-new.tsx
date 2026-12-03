@@ -7,7 +7,7 @@ import type { components } from "./api/v1";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PageHead, Panel } from "./layout.tsx";
-import { Head, Ref, Scroll, short, useList, usePending, useReads } from "./list.tsx";
+import { Head, Ref, Scroll, useList, usePending, useReads } from "./list.tsx";
 import { type Machine, machineText, sharedAddresses } from "./machines.tsx";
 import { PageNote } from "./page-note.tsx";
 import { REASON_MAX } from "./plan.tsx";
@@ -20,7 +20,7 @@ import { Action, useFocusOn, useRecoveryState } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { draftName } from "./titles.ts";
 import { useBody } from "./titles.tsx";
-import { NAME_NOT_READ, NAME_NOT_SHOWN, RULE_NO_RELEASE, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_ROLE_NOTE, RULE_SENTENCE_LATER, revisionWords, WRITE_RULE_NOTE } from "./words.ts";
+import { NAME_NOT_READ, NAME_NOT_SHOWN, PERSON_NOT_NAMED, RULE_NO_RELEASE, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULE_ROLE_NOTE, RULE_SENTENCE_LATER, revisionWords, WRITE_RULE_NOTE } from "./words.ts";
 
 type S = components["schemas"];
 type Release = S["ReleaseBody"];
@@ -51,8 +51,8 @@ function useBodies(): { body: (path: string) => unknown; want: (paths: readonly 
 function ReleaseOption({ r, newest }: { r: Release; newest: boolean }) {
   const who = useName(r.publishedBy.principal);
   const draft = useBody<S["DraftBody"]>(`/drafts/${enc(r.draft)}`);
-  const title = draft === undefined ? short(r.draft) : draft === null ? `${short(r.draft)} ${NAME_NOT_READ}` : `"${draftName(draft)}"`;
-  const by = who.text ?? `${short(r.publishedBy.principal)}${who.answered ? ` ${who.unsafe ? NAME_NOT_SHOWN : NAME_NOT_READ}` : ""}`;
+  const title = draft === undefined ? "a draft" : draft === null ? `a draft ${NAME_NOT_READ}` : `"${draftName(draft)}"`;
+  const by = who.text ?? PERSON_NOT_NAMED;
   return <option value={r.id}>{`published ${when(r.publishedAt)} by ${by}, from draft ${title}${newest ? " (newest)" : ""}`}</option>;
 }
 
@@ -68,9 +68,9 @@ function ContentRow({ row, r, pin, machines, ticked, toggle, disabled }: {
     <tr>
       <td><input type="checkbox" name="content" value={row.id} checked={ticked} onChange={toggle} disabled={disabled} aria-label={`Tick ${revisionText(row.id, r)}`} /></td>
       <th scope="row">{kind}</th>
-      <td title={row.id}>{name}{row.pinnedBy !== undefined && ` (pinned by ${pin == null ? short(row.pinnedBy) : safeWord(pin.name)})`}</td>
+      <td>{name}{row.pinnedBy !== undefined && ` (pinned by ${pin == null ? revisionWords(undefined) : safeWord(pin.name)})`}</td>
       <td>{r == null ? "not read" : r.cluster === null ? "shared" : "cluster's own"}</td>
-      <td>{r == null ? "not read" : <>{when(r.createdAt)} by <Who id={r.author} said /></>}</td>
+      <td>{r == null ? "not read" : <>{when(r.createdAt)} by <Who id={r.author} /></>}</td>
       <td>{machines}</td>
     </tr>
   );
@@ -81,12 +81,12 @@ function namedIn(detail: string, name: (id: string) => string | undefined): stri
   return [...new Set(detail.match(/\b(?:mch|prv|frv)_[a-z2-7]{26}\b/g) ?? [])].flatMap((id) => name(id) ?? []);
 }
 
-// The cluster's name as the heading and the sentence show it: its identifier until its read answers, and then, where
-// the read gave no name to show, the identifier with that said (client contracts §3.2).
+// The cluster's name as the heading and the sentence show it: "this cluster" until its read answers, and then, where
+// the read gave no name to show, with that said (client contracts §3.2).
 function useClusterShown(id: string): string {
   const c = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
-  if (c === undefined) return short(id);
-  return c === null ? `${short(id)} ${NAME_NOT_READ}` : safeText(c.name) ?? `${short(id)} ${NAME_NOT_SHOWN}`;
+  if (c === undefined) return "this cluster";
+  return c === null ? `this cluster ${NAME_NOT_READ}` : safeText(c.name) ?? `this cluster ${NAME_NOT_SHOWN}`;
 }
 
 function Form({ cluster, clusterName, machines, releases }: { cluster: string; clusterName: string; machines: readonly Machine[]; releases: readonly Release[] }) {
@@ -105,7 +105,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
 
   const shared = sharedAddresses(machines);
   const byId = new Map(machines.map((m) => [m.id, m]));
-  const label = (id: string) => (byId.has(id) ? machineText(byId.get(id)!, shared) : short(id));
+  const label = (id: string) => (byId.has(id) ? machineText(byId.get(id)!, shared) : "a machine");
   const workers = machines.filter((m) => m.role === "worker");
   const release = releases.find((r) => r.id === releaseChoice) ?? releases[0];
   // For every worker, the content is that of the release's machines that read worker.
@@ -247,7 +247,7 @@ function Form({ cluster, clusterName, machines, releases }: { cluster: string; c
         <div ref={answer} tabIndex={-1} data-testid="rule-answer">
           <Result w={w} done={(data) => {
             const r = data as S["ApprovalRuleBody"];
-            return <>Rule written. It ends {when(r.expiresAt)}. <Ref to={rulePath(r.id)} id={r.id}>Read the rule</Ref>.</>;
+            return <>Rule written. It ends {when(r.expiresAt)}. <Ref to={rulePath(r.id)}>Read the rule</Ref>.</>;
           }} />
           {refused?.status === 422 && <Status role="alert">{RULE_NOT_WRITTEN}</Status>}
           {notNames.length > 0 && <p data-testid="rule-refused-names">Named by the answer: {notNames.join(", ")}.</p>}
@@ -269,7 +269,7 @@ export function RuleNew({ id }: { id: string }) {
     <>
       <PageHead heading={`Write a standing approval rule · cluster ${clusterName}`} />
       <PageNote parts={[WRITE_RULE_NOTE]} />
-      <p><Ref to={ruleListPath(id)} id={id}>Rules of this cluster</Ref></p>
+      <p><Ref to={ruleListPath(id)}>Rules of this cluster</Ref></p>
       {machines.kind === "ok" && releases.kind === "ok"
         ? <Form cluster={id} clusterName={clusterName} machines={machines.data.items} releases={releasesOf(releases.data.items, id)} />
         : <>{noMachines}{noReleases}</>}

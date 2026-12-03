@@ -7,12 +7,12 @@ import type { components } from "./api/v1";
 import { AddClusterAction, RecordMachineAction } from "./forms.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { OnboardClusterAction } from "./onboard.tsx";
-import { EmptyList, Head, Id, type Listed, More, Ref, RESTARTED, Scroll, short, useList, usePending } from "./list.tsx";
+import { EmptyList, Head, Id, type Listed, More, Ref, RESTARTED, Scroll, useList, usePending } from "./list.tsx";
 import { SAFE, safeWord } from "./safe.ts";
 import { Status } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { Named } from "./titles.tsx";
-import { CHANGED_ON_THE_MACHINE, DIFFERS_IN_FORM_ONLY, CLUSTERS_NOTE, LAST_READ_MATCHED, MACHINES_NOTE, NOT_MANAGED_YET, RELEASE_NOT_APPLIED_YET, UNNAMED_MACHINE, UNNAMED_MACHINE_HEADING } from "./words.ts";
+import { CHANGED_ON_THE_MACHINE, DIFFERS_IN_FORM_ONLY, CLUSTERS_NOTE, LAST_READ_MATCHED, MACHINES_NOTE, NAME_NOT_READ, NOT_MANAGED_YET, RELEASE_NOT_APPLIED_YET, UNNAMED_MACHINE, UNNAMED_MACHINE_HEADING } from "./words.ts";
 
 export type Machine = components["schemas"]["MachineBody"];
 export type Cluster = components["schemas"]["ClusterBody"];
@@ -168,7 +168,7 @@ export function machineOptions(machines: readonly MachineLike[], shared?: Readon
 
 // A machine's link: the text above, the whole identifier the title. The one display of a machine for every view.
 export const MachineRef = ({ machine, shared }: { machine: MachineLike; shared?: ReadonlyMap<string, number> }) => (
-  <Ref to={`/machines/${machine.id}`} id={machine.id}>{machineText(machine, shared)}</Ref>
+  <Ref to={`/machines/${machine.id}`}>{machineText(machine, shared)}</Ref>
 );
 
 export function Filter({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void }) {
@@ -193,7 +193,7 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
   const options: (readonly [string, string])[] = clusters.kind === "ok" ? clusters.data.items.map((c) => [c.id, c.name]) : [];
   // The selected cluster keeps its option while the clusters are not read, so the filter never
   // says "all" over a filtered list.
-  if (cluster !== "" && !options.some(([id]) => id === cluster)) options.push([cluster, short(cluster)]);
+  if (cluster !== "" && !options.some(([id]) => id === cluster)) options.push([cluster, `a cluster ${NAME_NOT_READ}`]);
   let body = usePending(list, "machines");
   const filter = (k: string, v: string) => {
     if (v === "") q.delete(k);
@@ -259,7 +259,7 @@ export function Clusters() {
           <tbody>
             {list.data.items.map((c) => (
               <tr key={c.id}>
-                <th scope="row"><Ref to={`/clusters/${c.id}`} id={c.id}>{c.name}</Ref></th>
+                <th scope="row"><Ref to={`/clusters/${c.id}`}>{c.name}</Ref></th>
                 <td>{c.endpoint}</td>
                 <td>{c.contract}</td>
                 <td>{c.talosClusterId}</td>

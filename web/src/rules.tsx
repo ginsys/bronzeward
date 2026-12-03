@@ -8,7 +8,7 @@ import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PageHead, Panel } from "./layout.tsx";
 import { PageNote } from "./page-note.tsx";
-import { Detail, EmptyList, Head, Id, IdentifierText, Ref, Scroll, short, useItem, useList, usePending, viewOf } from "./list.tsx";
+import { EmptyList, Head, Id, NAME_UNAVAILABLE, Ref, Scroll, useItem, useList, usePending, viewOf } from "./list.tsx";
 import { Filter, Restarted } from "./machines.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
@@ -31,14 +31,13 @@ const STATES = [["active", "Active"], ["expired", "Expired"], ["revoked", "Revok
 const stateText = (state: string) => STATES.find(([v]) => v === state)?.[1] ?? safeWord(state);
 const planKind = (operation: string) => (operation === "adopt" ? "Adopt a machine" : operation === "apply-config" ? "Apply without a reboot" : safeWord(operation));
 
-const Unread = ({ id }: { id: string }) => <><IdentifierText id={id} /> {NAME_NOT_READ}</>;
-// A name a read gave, or the identifier where the name is not safe to show.
-const given = (id: string, name: string): ReactNode => safeText(name) ?? <><IdentifierText id={id} /> {NAME_NOT_SHOWN}</>;
+// A name a read gave, or the kind of thing where the name is not safe to show.
+const given = (what: string, name: string): ReactNode => safeText(name) ?? <>{what} {NAME_NOT_SHOWN}</>;
 
 function ClusterName({ id }: { id: string }) {
   const c = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
-  if (c === null) return <Unread id={id} />;
-  return c === undefined ? <IdentifierText id={id} /> : <span title={id}>{given(id, c.name)}</span>;
+  if (c === null) return <>a cluster {NAME_NOT_READ}</>;
+  return c === undefined ? <>{NAME_UNAVAILABLE}</> : <>{given("a cluster", c.name)}</>;
 }
 
 // A name that is a link stays that one link whatever its read answers, so a person's focus on it stays: a failure is
@@ -47,10 +46,10 @@ const unread = (body: unknown) => body === null && ` ${NAME_NOT_READ}`;
 
 function MachineName({ id }: { id: string }) {
   const body = useBody<S["MachineBody"]>(`/machines/${enc(id)}`);
-  return <><MachineById id={id} held={{ body }} />{unread(body)}</>;
+  return <MachineById id={id} held={{ body }} />;
 }
 
-const Person = ({ id }: { id: string }) => <Who id={id} said />;
+const Person = ({ id }: { id: string }) => <Who id={id} />;
 
 const REVISIONS: Record<string, string> = { "profile-revisions": "profile", "fragment-revisions": "fragment" };
 const kindOf = (id: string) => REVISIONS[viewOf(id) ?? ""] ?? "revision";
@@ -93,7 +92,7 @@ function WriteRule({ cluster }: { cluster: string }) {
   const { mode } = useRecoveryState();
   const reason = mode === "recovery" ? RULE_RECOVERY_START : gate;
   const why = useId();
-  if (reason === undefined) return <Ref to={ruleNewPath(cluster)} id={cluster} button="filled">{WRITE_A_RULE}</Ref>;
+  if (reason === undefined) return <Ref to={ruleNewPath(cluster)} button="filled">{WRITE_A_RULE}</Ref>;
   return <span><button type="button" disabled aria-describedby={why}>{WRITE_A_RULE}</button><span id={why}> {reason}</span></span>;
 }
 
@@ -107,7 +106,7 @@ function RuleRow({ r }: { r: Rule }) {
       <td><MachineNames r={r} /></td>
       <td>
         {r.content.map((c, i) => <Group key={c}>{i > 0 && "; "}<RevisionName id={c} /></Group>)}{" "}
-        <Ref to={rulePath(r.id)} id={r.id} label={`Open rule ${short(r.id)}`}>▸</Ref>
+        <Ref to={rulePath(r.id)} label={`Open the ${stateText(r.state).toLowerCase()} rule: ${planKind(r.operation)}`}>▸</Ref>
       </td>
       <td><Person id={r.author} /></td>
       <td>{when(r.expiresAt)}</td>
@@ -144,7 +143,7 @@ export function RuleList({ id, query, go }: { id: string; query: string; go: (to
       <PageHead heading={<>Standing approval rules · cluster <ClusterName id={id} /></>} actions={<WriteRule cluster={id} />} />
       {/* Shown whole: both of its sentences are what the page must say (§5.10), so neither goes behind a disclosure. */}
       <PageNote parts={[RULES_NOTE]} />
-      <p><Ref to={`/clusters/${enc(id)}`} id={id}>Back to the cluster</Ref></p>
+      <p><Ref to={`/clusters/${enc(id)}`}>Back to the cluster</Ref></p>
       <Panel title="Rules" label="The rule list">
         <div className="toolbar">
           <Filter label="State:" value={state} options={STATES} onChange={(v) => go(v === "" ? ruleListPath(id) : `${ruleListPath(id)}?${new URLSearchParams({ state: v })}`)} />
@@ -169,13 +168,11 @@ function ContentRow({ id }: { id: string }) {
   );
 }
 
-const codes = (ids: readonly string[]) => ids.map((i) => <Group key={i}><code>{i}</code> </Group>);
-
 function RuleFields({ r }: { r: Rule }) {
   const rows: readonly (readonly [string, ReactNode])[] = [
     ["State", stateText(r.state)], ["Cluster", <ClusterName id={r.cluster} />], ["Plan kind", planKind(r.operation)], ["Machines", <MachineNames r={r} />],
     ["Expires", when(r.expiresAt)], ["Reason", safeSentence(r.reason)], ["Author", <><Person id={r.author} /> ({safeWord(r.role)})</>],
-    ["Written", when(r.at)], ["Epoch", safeWord(r.epoch)], ["End", <RuleEnd r={r} />],
+    ["Written", when(r.at)], ["End", <RuleEnd r={r} />],
   ];
   return (
     <>
@@ -187,19 +184,6 @@ function RuleFields({ r }: { r: Rule }) {
           <Head cols={["Kind", "Name", "Scope", "Saved"]} />
           <tbody>{r.content.map((c) => <ContentRow key={c} id={c} />)}</tbody>
         </Scroll>
-        <details className="about identifiers">
-          <summary>Identifiers</summary>
-          <dl>
-            <dt>Rule</dt><dd><code>{r.id}</code></dd>
-            <dt>Cluster</dt><dd><code>{r.cluster}</code></dd>
-            <dt>Content</dt><dd>{codes(r.content)}</dd>
-            <dt>Machines</dt><dd>{r.machines === null ? "every worker" : codes(r.machines)}</dd>
-            <dt>Author</dt><dd><code>{r.author}</code></dd>
-            <dt>Act</dt><dd><code>{r.act}</code></dd>
-            {r.end?.revokedBy != null && <><dt>Revoked by</dt><dd><code>{r.end.revokedBy}</code></dd></>}
-            {r.end?.act != null && <><dt>Revocation act</dt><dd><code>{r.end.act}</code></dd></>}
-          </dl>
-        </details>
       </Panel>
     </>
   );
@@ -262,11 +246,10 @@ export function RuleItem({ id }: { id: string }) {
   const r = item.kind === "ok" ? item.data : undefined;
   return (
     <>
-      <PageHead heading={r === undefined ? `Standing approval rule ${short(id)}` : <>Standing approval rule · cluster <ClusterName id={r.cluster} /></>}>
+      <PageHead heading={r === undefined ? "Standing approval rule" : <>Standing approval rule · cluster <ClusterName id={r.cluster} /></>}>
         {r !== undefined && (
           <p><StateBadge state={r.state} />{r.state === "active" && <> approves fitting plans until {when(r.expiresAt)}</>}</p>
         )}
-        <Detail id={id} secondary />
       </PageHead>
       {r === undefined ? (
         <>
@@ -275,7 +258,7 @@ export function RuleItem({ id }: { id: string }) {
         </>
       ) : (
         <>
-          <p><Ref to={ruleListPath(r.cluster)} id={r.cluster}>Rules of this cluster</Ref></p>
+          <p><Ref to={ruleListPath(r.cluster)}>Rules of this cluster</Ref></p>
           <RuleFields r={r} />
           <Revoke r={r} reread={reread} />
         </>

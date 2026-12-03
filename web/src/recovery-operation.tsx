@@ -6,7 +6,7 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import { ATTEMPT_WHAT, AccountingForm, accountedAttempt } from "./accounting.tsx";
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
-import { Detail, Id, Ref, short, useItem, useList, usePending, viewOf } from "./list.tsx";
+import { Id, Ref, useItem, useList, usePending, viewOf } from "./list.tsx";
 import { recoveryOperationPath } from "./operation-words.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
@@ -82,10 +82,10 @@ export function resolveWhy(o: Operation): string | undefined {
 
 export const stateLine = (state: string) => `State: ${safeWord(state)}.`;
 export const takenOver = (r: Takeover) => (
-  <>Taken over: generation {r.generation}, state {safeWord(r.state)}, recorded by <Who id={r.requestedBy} /> ({safeWord(r.role)}), act <Id id={r.act} />. Nothing was sent to the node.</>
+  <>Taken over: generation {r.generation}, state {safeWord(r.state)}, recorded by <Who id={r.requestedBy} /> ({safeWord(r.role)}). Nothing was sent to the node.</>
 );
 export const resolved = (r: Resolution) => (
-  <>Resolved: the operation is {safeWord(r.state)}, recorded by <Who id={r.resolvedBy} /> ({safeWord(r.role)}), act <Id id={r.act} />. {RESOLVE_NO_OUTCOME}</>
+  <>Resolved: the operation is {safeWord(r.state)}, recorded by <Who id={r.resolvedBy} /> ({safeWord(r.role)}). {RESOLVE_NO_OUTCOME}</>
 );
 
 // One act with a reason: the form, the reason the control is off, and the answer, kept in one place so the operation's reread
@@ -163,7 +163,7 @@ export function RecoveryOperation({ id }: { id: string }) {
   const [events, , rereading] = useList<EventBody>(`${path}/events`, "", true);
   const roles = useRoles();
   const po = usePending(o, "the operation");
-  if (o.kind !== "ok") return <><h2>Recovery of the operation {short(id)}</h2>{po}</>;
+  if (o.kind !== "ok") return <><h2>Recovery of the operation</h2>{po}</>;
   const op = o.data;
   const generation = Math.max(ownerGeneration(events.kind === "ok" ? events.data.items : [], op.attempts ?? []), taken);
   const machine = op.subject?.machine;
@@ -175,17 +175,16 @@ export function RecoveryOperation({ id }: { id: string }) {
   );
   return (
     <>
-      <PageHead heading={<>Recovery of the operation: <OperationHeading id={id} o={op} /></>}>
+      <PageHead heading={<>Recovery of the operation: <OperationHeading o={op} /></>}>
         <p className="state" data-testid="recovery-operation-state">
           {stateLine(op.state)}{" "}
           {machine !== undefined && <>Machine <MachineById id={machine} />. </>}
           {(op.attempts ?? []).length === 0 ? "No attempt is recorded." : `${(op.attempts ?? []).length} attempt${(op.attempts ?? []).length === 1 ? "" : "s"} recorded.`}
           {" "}Owner generation read: {generation}.
         </p>
-        <Detail id={id} secondary />
       </PageHead>
       <Note line={firstSentence(RECOVERY_OPERATION_NOTE)} parts={[RECOVERY_OPERATION_NOTE, !roles.includes("admin") && RECOVERY_OPERATION_ROLE_NOTE]}>
-        {" "}<Ref to={path} id={id}>Back to the operation</Ref>.
+        {" "}<Ref to={path}>Back to the operation</Ref>.
       </Note>
       {eventsNote(events.kind) !== undefined && <Status testid="recovery-operation-events">{eventsNote(events.kind)}</Status>}
       {section("Take over", TAKE_OVER_TEXT, (

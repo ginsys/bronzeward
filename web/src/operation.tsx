@@ -94,8 +94,8 @@ export function Outcome({ o, cause: why }: { o: Operation; cause?: string | unde
       if (adopted !== undefined) {
         return (
           <Status testid="outcome">
-            Adopted: the adoption record is <Id id={adopted.adoptionRecord} />.
-            {machine !== undefined && <> <Ref to={`/machines/${encodeURIComponent(machine)}`} id={machine}>Desired, Applied and Observed of the machine</Ref></>}
+            Adopted: the adoption is recorded.
+            {machine !== undefined && <> <Ref to={`/machines/${encodeURIComponent(machine)}`}>Desired, Applied and Observed of the machine</Ref></>}
           </Status>
         );
       }
@@ -103,8 +103,8 @@ export function Outcome({ o, cause: why }: { o: Operation; cause?: string | unde
         ? <Status testid="outcome">Completed. No applied release is recorded, so nothing is shown as applied.</Status>
         : (
           <Status testid="outcome">
-            Applied: this operation applied release <Named id={applied.appliedRelease} />, confirmed by observation <Id id={applied.observation} />.
-            {machine !== undefined && <> <Ref to={`/machines/${encodeURIComponent(machine)}`} id={machine}>Desired, Applied and Observed of the machine</Ref></>}
+            Applied: this operation applied release <Named id={applied.appliedRelease} />, confirmed by an observation.
+            {machine !== undefined && <> <Ref to={`/machines/${encodeURIComponent(machine)}`}>Desired, Applied and Observed of the machine</Ref></>}
           </Status>
         );
     }
@@ -116,7 +116,7 @@ export function Outcome({ o, cause: why }: { o: Operation; cause?: string | unde
       return (
         <Status testid="outcome">
           Outcome unknown{why === undefined ? "" : ` (${why})`}. An admin must account for {attempts.length === 0 ? "this operation: no attempt is recorded" : `attempt ${attempts[attempts.length - 1]!.number}`}. No conflicting work on this machine proceeds until then.
-          {" "}<Ref to={recoveryOperationPath(o.id)} id={o.id}>Open in Recovery</Ref> (admin). This page keeps following the operation.
+          {" "}<Ref to={recoveryOperationPath(o.id)}>Open in Recovery</Ref> (admin). This page keeps following the operation.
         </Status>
       );
     default: return <Status testid="outcome">In progress: {safeWord(o.state)}.</Status>;

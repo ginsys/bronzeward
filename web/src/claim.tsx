@@ -7,7 +7,7 @@ import type { components } from "./api/v1";
 import { ConfigFields } from "./config-fields.tsx";
 import { NO_ASSIST, startsNew, useSend, useWrites, Result } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
-import { type Load, Ref, short, useReads, useSettled } from "./list.tsx";
+import { type Load, Ref, useReads, useSettled } from "./list.tsx";
 import { markSent, MarksPanel, markSpec } from "./marks.tsx";
 import { useParsedDocument } from "./parsed-document.ts";
 import { importPath } from "./router.ts";
@@ -283,10 +283,10 @@ export function Shown({ id, text, close, marking, kind = "review", again, named 
     <>
       <Status testid="review-notice">{doc ? "PROTECTED DOCUMENT" : "PROTECTED REVIEW"}. This may contain secrets nothing has recognised yet. This page stores none of it. Screen capture and copying by hand are outside its control, and browser extensions can read this page.</Status>
       {sentence !== undefined && <p data-testid="no-fields">{sentence}</p>}
-      {body ?? <p><label>{doc ? <span title={id}>{named}</span> : <>Review of import {short(id)}</>}<br /><textarea ref={area} readOnly data-testid="review-text" value={text} rows={24} cols={100} {...NO_ASSIST} /></label></p>}
+      {body ?? <p><label>{doc ? named : "Review of the import"}<br /><textarea ref={area} readOnly data-testid="review-text" value={text} rows={24} cols={100} {...NO_ASSIST} /></label></p>}
       {doc && <p data-testid="ca-key-note">{CA_KEY_WORKER_NOTE}</p>}
       {marking && <MarksPanel text={text} send={marking.send} busy={marking.busy} />}
-      {again !== undefined && <p data-testid="hide-note">A value found here that should be hidden cannot be marked on this import. <Ref to={again} id={again}>Import this machine again</Ref>, and put the value's path in Marks. This copy stays stored and readable as it is.</p>}
+      {again !== undefined && <p data-testid="hide-note">A value found here that should be hidden cannot be marked on this import. <Ref to={again}>Import this machine again</Ref>, and put the value's path in Marks. This copy stays stored and readable as it is.</p>}
       <p><button type="button" onClick={close}>{doc ? "Close imported configuration" : "Close review"}</button></p>
     </>
   );

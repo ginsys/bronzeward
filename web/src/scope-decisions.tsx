@@ -20,7 +20,7 @@ export const marked = (data: unknown): ReactNode => {
   const x = data as MarkBody;
   return (
     <>
-      Scope marked {safeWord(x.state)}, was {safeWord(x.from)} (act <Id id={x.act} />).{" "}
+      Scope marked {safeWord(x.state)}, was {safeWord(x.from)}.{" "}
       {x.missing.map((k) => `Missing ${safeWord(k)}: ${MISSING_MEANING[k] ?? MISSING_UNKNOWN}. `)}
       {MARK_NEXT[x.state] ?? MARK_NEXT["blocked"]}
     </>
@@ -29,7 +29,7 @@ export const marked = (data: unknown): ReactNode => {
 
 export const released = (data: unknown): ReactNode => {
   const x = data as ReleaseBody;
-  return <>Scope released, was {safeWord(x.from)} (act <Id id={x.act} />). {RELEASE_NOT_APPROVAL}</>;
+  return <>Scope released, was {safeWord(x.from)}. {RELEASE_NOT_APPROVAL}</>;
 };
 
 // What each scope state needs next (T31), as text; the Decision column holds the controls (ginsys/bronzeward#365), the accounting of a

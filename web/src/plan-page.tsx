@@ -139,7 +139,7 @@ export function WhatHappened({ p }: { p: Plan }) {
         <dt>Committed</dt><dd>{when(op.createdAt)}</dd>
         {r.release !== undefined && <><dt>Release applied</dt><dd><Named id={r.release} /></dd></>}
         {r.cause !== undefined && <><dt>Cause</dt><dd>{r.cause}</dd></>}
-        <dt>Operation</dt><dd><Ref to={`/operations/${enc(op.id)}`} id={op.id} plain>Open the operation</Ref></dd>
+        <dt>Operation</dt><dd><Ref to={`/operations/${enc(op.id)}`}>Open the operation</Ref></dd>
       </dl>
     </Panel>
   );
@@ -167,5 +167,5 @@ export function Baseline({ id }: { id: string }) {
   const b = useBody<{ machine?: string; createdAt?: string }>(`/import-base-revisions/${enc(id)}`);
   const machine = useMachineText(b?.machine);
   if (b == null || b.createdAt === undefined || machine === undefined || machine === THE_MACHINE) return null;
-  return <><dt>Based on</dt><dd><Ref to={`/import-base-revisions/${enc(id)}`} id={id} plain>{importedConfigurationTitle(machine, b.createdAt)}</Ref></dd></>;
+  return <><dt>Based on</dt><dd><Ref to={`/import-base-revisions/${enc(id)}`}>{importedConfigurationTitle(machine, b.createdAt)}</Ref></dd></>;
 }

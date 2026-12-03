@@ -19,7 +19,7 @@ import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLISH_WAITS_FOR_ADOPT } from "./han
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { IdentifierText, type Load, NoIdentifiers, Ref, Scroll, short, useItem, useList, usePending, useSettled } from "./list.tsx";
+import { type Load, NoIdentifiers, Ref, Scroll, useItem, useList, usePending, useSettled } from "./list.tsx";
 import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
@@ -143,7 +143,7 @@ export function useEntryParts(e: Changed): { kind: string; name: string; shared:
   const kind = isAdoption(e) ? e.of : e.kind;
   const name = isAdoption(e) ? e.name : nameOf(e);
   const machine = useMachineText(kind === "assignment" && name !== "" ? name : undefined);
-  return { kind, name: kind === "assignment" ? machine ?? short(name) : safeText(name) ?? NAME_NOT_SHOWN, shared: isAdoption(e) || isShared(e) };
+  return { kind, name: kind === "assignment" ? machine ?? "a machine" : safeText(name) ?? NAME_NOT_SHOWN, shared: isAdoption(e) || isShared(e) };
 }
 export function EntryName({ e }: { e: Changed }) {
   const { kind, name, shared } = useEntryParts(e);
@@ -195,10 +195,10 @@ export function Drafts() {
       </div>
       {pending ?? (shown.length === 0 ? <Status>No drafts{cluster === "" ? "" : " in this cluster"}.</Status> : (
         <Scroll label="Drafts">
-          <thead><tr>{["Draft", "Cluster", "State", "Revision", "Identifier"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+          <thead><tr>{["Draft", "Cluster", "State", "Revision"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>
             {shown.map((d) => (
-              <tr key={d.id}><th scope="row"><DraftLink d={d} /></th><td><ClusterLink id={d.cluster} /></td><td>{safeWord(d.state)}</td><td>{d.revision}</td><td><IdentifierText id={d.id} /></td></tr>
+              <tr key={d.id}><th scope="row"><DraftLink d={d} /></th><td><ClusterLink id={d.cluster} /></td><td>{safeWord(d.state)}</td><td>{d.revision}</td></tr>
             ))}
           </tbody>
         </Scroll>
@@ -210,9 +210,9 @@ export function Drafts() {
 // What a created draft's answer says: the draft by name (with its short identifier beside "Untitled draft", as this line shows no other) and its cluster.
 export function CreatedDraft({ data }: { data: unknown }) {
   const id = createdId(data);
-  if (id === undefined) return <>Draft created, but the answer names no draft. Read <Ref to="/changes" id="/changes">the {DRAFTS_AND_RELEASES} page</Ref>.</>;
+  if (id === undefined) return <>Draft created, but the answer names no draft. Read <Ref to="/changes">the {DRAFTS_AND_RELEASES} page</Ref>.</>;
   const d = data as Draft;
-  return <>Draft <Ref to={`/drafts/${id}`} id={id}>{draftName(d)}</Ref>{draftText(d) === undefined && ` (${short(id)})`} created (<ClusterRef id={d.cluster} />).</>;
+  return <>Draft <Ref to={`/drafts/${id}`}>{draftName(d)}</Ref> created (<ClusterRef id={d.cluster} />).</>;
 }
 
 export function CreateDraft({ query = "" }: { query?: string }) {
@@ -353,7 +353,7 @@ export function DraftItem({ id }: { id: string }) {
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
     <NoIdentifiers value>
-      <p className="crumbs"><Ref to="/changes" id="/changes" plain>{DRAFTS_AND_RELEASES}</Ref></p>
+      <p className="crumbs"><Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref></p>
       <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`}>{d !== undefined && <DraftLines d={d} release={release} />}</PageHead>
       {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, release, standings)} />}
       {d !== undefined && <NextBar bar={draftBar(d, release, standings)} />}
@@ -433,7 +433,7 @@ function ImportRow({ machine, revision }: { machine: string; revision: string })
       <td>import</td>
       <td>{THIS_CLUSTER_WHERE}</td>
       <td>nothing</td>
-      <td className="action"><Ref to={`/import-base-revisions/${enc(revision)}`} id={revision} plain button="outline" label={`Open ${named.charAt(0).toLowerCase()}${named.slice(1)}`}>Open</Ref></td>
+      <td className="action"><Ref to={`/import-base-revisions/${enc(revision)}`} button="outline" label={`Open ${named.charAt(0).toLowerCase()}${named.slice(1)}`}>Open</Ref></td>
     </tr>
   );
 }

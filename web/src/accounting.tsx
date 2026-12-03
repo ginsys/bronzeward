@@ -62,8 +62,8 @@ export const accountedScope = (data: unknown): ReactNode => {
   const held = s.state === "unresolved" ? "unresolved: a restored operation still holds it" : "blocked until it is marked";
   return (
     <>
-      Recorded. Scope <MachineById id={s.machine} /> is now {held}. Attempts accounted: {s.attempts.length === 0 ? "none" : s.attempts.map((a, i) => <span key={a}>{i > 0 && ", "}<Id id={a} /></span>)}.
-      {" "}Settled between <Id id={s.start} /> and <Id id={s.end} />. Recorded by <Who id={x.decidedBy} /> ({safeWord(x.role)}): act <Id id={x.act} />.{" "}
+      Recorded. Scope <MachineById id={s.machine} /> is now {held}. Attempts accounted: {s.attempts.length === 0 ? "none" : s.attempts.length}.
+      {" "}Settled between the two observations chosen. Recorded by <Who id={x.decidedBy} /> ({safeWord(x.role)}).{" "}
       {s.state === "unresolved" ? "Next: read what the operation that holds it needs." : "Next: mark the scope."}
     </>
   );
@@ -72,8 +72,8 @@ export const accountedAttempt = (data: unknown): ReactNode => {
   const x = data as AttemptAnswer;
   return (
     <>
-      Recorded. Attempt <Id id={x.attempt} /> is accounted for; the operation's state is unchanged. Settled between <Id id={x.start} /> and <Id id={x.end} />.
-      {" "}Recorded by <Who id={x.decidedBy} /> ({safeWord(x.role)}): act <Id id={x.act} />.
+      Recorded. The attempt is accounted for; the operation's state is unchanged. Settled between the two observations chosen.
+      {" "}Recorded by <Who id={x.decidedBy} /> ({safeWord(x.role)}).
     </>
   );
 };
@@ -90,7 +90,7 @@ function Choice({ name, o, off, checked, onChoose, marked }: { name: string; o: 
   return (
     <li>
       <label>
-        <input type="radio" name={name} value={o.id} checked={checked} disabled={off !== undefined} onChange={onChoose} /> <Id id={o.id} />: {observationLine(o)}
+        <input type="radio" name={name} value={o.id} checked={checked} disabled={off !== undefined} onChange={onChoose} /> {observationLine(o)}
         {marked && " (the first read after the deadline)"}
         {off !== undefined && <> (off: {off})</>}
       </label>
@@ -183,7 +183,7 @@ export function AccountingForm({ machine, path, resource, what, label = "Record 
         <Result w={w} done={done} />
       </div>
       {recorded && (
-        <p data-testid="settle-timeline">The settle floor and the anchor it counts from are on <Ref to={`/machines/${encodeURIComponent(machine)}`} id={machine}>the machine's timeline</Ref>.</p>
+        <p data-testid="settle-timeline">The settle floor and the anchor it counts from are on <Ref to={`/machines/${encodeURIComponent(machine)}`}>the machine's timeline</Ref>.</p>
       )}
       {next !== undefined && <Status testid="write-next">{next}</Status>}
     </form>
