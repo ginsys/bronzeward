@@ -528,7 +528,7 @@ async function machines(env: Env, p: Plan, set: Set, fail: Fail): Promise<boolea
     if (o.kind !== "done") {
       const r = await env.read<{ cluster: string; talosEndpoint: string }>(`/machines/${enc(id)}`);
       if (r.kind !== "ok") return fail(key, label, `the machine already recorded could not be read: ${r.kind}`);
-      if (r.data.cluster !== p.cluster) return fail(key, label, `it is recorded in another cluster, ${r.data.cluster}: nothing after the machines ran. Remove it from that cluster or leave the node out of this one`);
+      if (r.data.cluster !== p.cluster) return fail(key, label, `it is recorded in another cluster: nothing after the machines ran. Remove it from that cluster or leave the node out of this one`);
       differs = differingEndpoint(r.data.talosEndpoint, address);
     }
     p.machines[m.nodeId] = id;

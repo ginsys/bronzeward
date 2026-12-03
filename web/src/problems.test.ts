@@ -145,6 +145,12 @@ describe("a server sentence that holds an identifier (docs/design/console-pages.
     expect(problemSentences(p, 409)).not.toContain("mch_");
     expect(referenceText(p, 409)).toContain(MCH);
   });
+  test("a stale-adoption sentence names the head by its kind, never by its identifier", () => {
+    const head = "frg_k2pq3rstuvwxyz234567abcdef";
+    const p = problem("stale-input", { conflicts: [{ scope: "adoption", head, expected: 2, actual: 3 }] }, 409);
+    expect(problemSentences(p, 409)).toContain("a fragment was at adoption 2 and is at 3");
+    expect(problemSentences(p, 409)).not.toContain("frg_");
+  });
   test("an unknown prefix reads an object, and only the exact shape is replaced", () => {
     expect(withoutIdentifiers("zzz_k2pq3rstuvwxyz234567abcdef")).toBe("an object");
     expect(withoutIdentifiers("mch_short and node_k2pq3rstuvwxyz234567abcdef")).toBe("mch_short and node_k2pq3rstuvwxyz234567abcdef");

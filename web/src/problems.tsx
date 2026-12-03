@@ -82,14 +82,14 @@ export function wordsOfCode(code: string, rule?: string): Words | undefined {
 }
 
 // A conflict that names a shared head (scope adoption): the adoption or the head the draft was based on moved. The head is
-// named as the server gave it; a conflict of another scope is not in this sentence.
+// named as the server gave it, with an identifier in it replaced by its kind; a conflict of another scope is not in this sentence.
 export function staleAdoption(p: { readonly [member: string]: unknown }): Words | undefined {
   const cs = p["conflicts"];
   const moved = (Array.isArray(cs) ? cs : []).flatMap((c: unknown) => {
     const m = typeof c === "object" && c !== null ? (c as Record<string, unknown>) : {};
     // The members are the server's and unchecked: only a string or a number is shown, a null is none, anything else unknown.
     const shown = (v: unknown) => (typeof v === "string" ? safeWord(v) : typeof v === "number" ? String(v) : v === null ? "none" : "unknown");
-    return m["scope"] === "adoption" ? [`${shown(m["head"])} was at adoption ${shown(m["expected"])} and is at ${shown(m["actual"])}`] : [];
+    return m["scope"] === "adoption" ? [`${withoutIdentifiers(shown(m["head"]))} was at adoption ${shown(m["expected"])} and is at ${shown(m["actual"])}`] : [];
   });
   return moved.length === 0 ? undefined : { what: `The shared name moved after this draft was read (${moved.join("; ")}).`, next: "Read the draft again, adopt the name again in this draft and publish that." };
 }
