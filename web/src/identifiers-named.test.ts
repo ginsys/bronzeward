@@ -231,7 +231,7 @@ describe("a release named in a sentence is its title", () => {
     answers[`/plans/${PLN}`] = ok({ ...plan, operation: "adopt", mode: "adopt" });
     await mount(h(PlanItem, { id: PLN }));
     await settled();
-    expect(text()).toContain("Applied becomes Add the office labels");
+    expect(text()).toContain("Applied becomes release Add the office labels");
   });
 });
 

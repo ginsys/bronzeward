@@ -152,6 +152,10 @@ describe("the console's parts (#364)", () => {
       noteEntry({ act: "act_a", epoch: "ep_new", previousEpoch: "ep_old", machines: 2, operations: [] } as never);
       expect(html(h(Entered))).toContain("Recovery mode entered.");
       expect(html(h(Entered))).not.toContain("ep_new");
+      // The operations it took over are counted, never listed by identifier.
+      noteEntry({ act: "act_a", epoch: "ep_new", previousEpoch: "ep_old", machines: 2, operations: ["op_k2pq3rstuvwxyz234567abcdef"] } as never);
+      expect(html(h(Entered))).toContain("Apply-config operations taken over: 1.");
+      expect(html(h(Entered))).not.toContain("op_k2pq");
       // A success whose body could not be read stays saved: no body is read from it.
       noteEntry(null);
       expect(html(h(Entered))).toContain("saved (the server answered), but its answer could not be read");

@@ -161,6 +161,20 @@ export const refusedAt = (p: Problem) => (p.status === 422 && p.type === VALIDAT
 // The detail a person may read: none where it is absent or hidden for a refused mark.
 export const visibleDetail = (p: Problem): string | undefined => (p.detail !== undefined && refusedAt(p) === "" ? safeSentence(p.detail) : undefined);
 
+// The kind each identifier prefix names. A server sentence that holds an identifier (a hostname refusal names an unnamed machine by it)
+// is shown with the kind in its place, and nothing else of it changed (docs/design/console-pages.md §6); the copied report keeps the text as received.
+const KIND_OF: Record<string, string> = {
+  cl: "a cluster", mch: "a machine", drf: "a draft", rel: "a release", pln: "a plan", op: "an operation", ing: "an import", ibr: "an imported configuration",
+  rul: "a rule", frg: "a fragment", frv: "a fragment revision", prf: "a profile", prv: "a profile revision", asg: "an assignment", asr: "an assignment revision",
+  idn: "a person or service", dep: "a dependency",
+};
+export const withoutIdentifiers = (text: string): string => text.replace(/\b([a-z]{2,3})_[a-z2-7]{26}\b/g, (_, p: string) => (Object.hasOwn(KIND_OF, p) ? KIND_OF[p]! : "an object"));
+// The detail as the page prints it.
+export const shownDetail = (p: Problem): string | undefined => {
+  const d = visibleDetail(p);
+  return d === undefined ? undefined : withoutIdentifiers(d);
+};
+
 // Why a configuration was refused, from the problem document a failed publication or import carries (compilation
 // §8.3): the rule, the input, the paths and the server's message, as safe text, shown as the server serves them. A fragment
 // input is shown by the name and layer the server adds, with its position in brackets. The server redacts a message by
@@ -219,7 +233,7 @@ export const earlierOf = (p: Problem): { request: string; epoch: string } | unde
 
 // The sentence for a problem, and its next step unless `next` is false or the step points at a detail that is not shown.
 export function sentence(p: Problem, next = true): string {
-  const detail = visibleDetail(p);
+  const detail = shownDetail(p);
   const w = wordsFor(p);
   if (w === undefined) return `${safeSentence(p.title)}.`;
   return next && (w.explains !== true || detail !== undefined) ? `${w.what} ${w.next}` : w.what;

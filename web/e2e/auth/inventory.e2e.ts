@@ -47,7 +47,7 @@ async function machines(at: string, cl: string, n: number, from = 0): Promise<st
   return ids.sort();
 }
 
-const rows = async () => $$("main tbody tr th a").map((a) => a.getAttribute("title"));
+const rows = async () => $$("main tbody tr th a").map(async (a) => ((await a.getAttribute("href")) ?? "").split("/").pop() ?? null);
 const count = () => $('[data-testid="count"]').getText();
 const shows = (n: number) => browser.waitUntil(async () => (await rows()).length === n, { timeout: 20_000, timeoutMsg: `the list did not show ${n} rows` });
 // The page has asked the injector for `path` at least `n` times since this sign-in.
@@ -493,7 +493,8 @@ describe("the machine detail (W3)", () => {
     // The sentences come with their own read, after the machine's: with none shown yet, the Frozen line would be absent for any reason.
     await browser.waitUntil(async () => (await texts('[data-testid="sentences"] li')).length > 0, { timeout: 20_000, timeoutMsg: "the sentences did not appear" });
     await absent(async () => (await texts('[data-testid="sentences"] li')).includes(FROZEN), "the Frozen line before the freeze");
-    expect(await $('[data-testid="observed"]').getText()).toContain("read at ");
+    const observedAtStart = await $('[data-testid="observed"]').getText();
+    expect(observedAtStart).toContain("read at ");
     const reads = async () => (await answers()).filter((a) => a === `/machines/${id} 200`).length;
     const before = await reads();
     // The first timeline read must end before the freeze: a first read that already holds it is no advance.
@@ -504,7 +505,11 @@ describe("the machine detail (W3)", () => {
     await write(at, `/machines/${id}/freezes`, { reason: "synthetic re-read check" });
     await expect($('[data-testid="timeline"]')).toHaveText(expect.stringContaining('"synthetic re-read check"'), { wait: 20_000 });
     await browser.waitUntil(async () => (await texts('[data-testid="sentences"] li')).includes(FROZEN), { timeout: 20_000, timeoutMsg: "the Frozen line did not follow the timeline" });
-    expect(await $('[data-testid="observed"]').getText()).toContain("read at ");
+    // The Observed field moved to the newer read (m2, five minutes after m1): the same text would mean the page kept the old one.
+    await browser.waitUntil(async () => {
+      const now = await $('[data-testid="observed"]').getText();
+      return now.startsWith("read at ") && now !== observedAtStart;
+    }, { timeout: 20_000, timeoutMsg: "the Observed field did not follow the newer read" });
     // The observations are a read of their own: their answer can arrive after the machine's.
     await browser.waitUntil(async () => (await texts('[data-testid="observations"] tbody tr')).length === 2, { timeout: 20_000, timeoutMsg: "the observations did not follow the machine" });
     expect((await reads()) - before).toBeGreaterThanOrEqual(1);
@@ -672,7 +677,7 @@ describe("the read-only lists and items", () => {
     // page's lists: a page shows its title before they arrive, and a Tab from a main that holds no
     // link yet leaves the page (ginsys/bronzeward#532).
     await loaded();
-    await tabTo((f) => f.title === m, "the machine");
+    await tabTo((f) => f.href?.endsWith(`/${m}`) === true, "the machine");
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     await focusSettles(onMain, "the new page");
@@ -685,12 +690,12 @@ describe("the read-only lists and items", () => {
     await focusSettles(onMain, "the new page");
     expect(await where()).toBe(`${FIXTURE_PAGE}/sources`);
     await loaded();
-    await tabTo((f) => f.title === s.frg.id, "the fragment");
+    await tabTo((f) => f.href?.endsWith(`/${s.frg.id}`) === true, "the fragment");
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText("Fragment registries");
     expect(await where()).toBe(`${FIXTURE_PAGE}/fragments/${s.frg.id}`);
     await loaded();
-    await tabTo((f) => f.title === s.frv.id && f.tag === "A", "the revision");
+    await tabTo((f) => f.href?.endsWith(`/${s.frv.id}`) === true && f.tag === "A", "the revision");
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(expect.stringMatching(/^Fragment registries revision \d+, saved /));
     await expect($('[data-testid="document"]')).toHaveText(expect.stringContaining("registry.example.test"));
@@ -938,7 +943,7 @@ describe("the rendered review of a release's machine", () => {
     const { s, m } = await served();
     await nav("Drafts and releases");
     await loaded();
-    await tabTo((f) => f.title === s.rel.id, "the release");
+    await tabTo((f) => f.href?.endsWith(`/${s.rel.id}`) === true, "the release");
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
     await focusSettles(onMain, "the new page");

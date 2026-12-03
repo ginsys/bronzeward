@@ -152,7 +152,7 @@ describe("the publication page (#342)", () => {
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText("Drafts and releases");
     await focusSettles(onMain, "the new page");
-    await tabTo((f) => f.title === id, "the draft's link");
+    await tabTo((f) => f.href?.endsWith(`/${id}`) === true, "the draft's link");
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
     await focusSettles(onMain, "the new page");

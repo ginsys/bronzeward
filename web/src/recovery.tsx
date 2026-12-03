@@ -165,7 +165,7 @@ export function Entered() {
   return (
     <Status testid="entered" actions={dismiss}>
       Recovery mode entered. Scopes marked pre-restore-unaccounted: {entered.machines} machines.
-      Apply-config operations taken over: {entered.operations.length === 0 ? "none" : entered.operations.join(", ")}. Restart the server normally when ready; recovery mode continues.
+      Apply-config operations taken over: {entered.operations.length === 0 ? "none" : entered.operations.length}. Restart the server normally when ready; recovery mode continues.
     </Status>
   );
 }

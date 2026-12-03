@@ -31,11 +31,11 @@ export const UNPREDICTED = "Import-base authorship and automation you own are no
 // W7's approved variant, on the revoke control (B22).
 export const REVOKE_LIMIT = "Revoking after the controller commits does not stop an attempt already recorded.";
 export const afterApproval = (p: Plan, name: (release: string) => string = () => NAME_NOT_READ) => p.operation === "adopt"
-  ? `The controller records the adoption without sending anything; Applied becomes ${name(p.release)} (adoption) once it does.`
+  ? `The controller records the adoption without sending anything; Applied becomes release ${name(p.release)} (adoption) once it does.`
   : "The controller re-checks the plan at use time; it applies it only if every check passes.";
 // An apply-config plan bound to a drift record overwrites a configuration no reviewer has seen.
 export const overwrites = (p: Plan) => p.operation === "apply-config" && p.driftRecord !== null
-  ? `Overwrites the drifted configuration of drift record ${p.driftRecord}, which no reviewer has seen. Approving records that you approve overwriting it.`
+  ? "Overwrites the drifted configuration of this machine, which no reviewer has seen. Approving records that you approve overwriting it."
   : undefined;
 export const recordedReasons = (a: Approval) => `Recorded self-approval reasons: ${a.selfApproval.reasons.length > 0 ? a.selfApproval.reasons.map(safeWord).join(", ") : "none"}.`;
 
