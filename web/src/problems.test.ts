@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CopyButton } from "./copy.tsx";
 import { COPIED, COPY } from "./words.ts";
-import { PROBLEM_WORDS, referenceText, RequestRef, RULE_WORDS, shownDetail, storedProblem, withoutIdentifiers, wordsFor } from "./problems.tsx";
+import { PROBLEM_WORDS, referenceText, RequestRef, RULE_WORDS, shownDetail, storedProblem, withKinds, wordsFor } from "./problems.tsx";
 import type { Problem } from "./request.ts";
 import { problemSentences, Refused, SetAside, Unknown } from "./states.tsx";
 
@@ -152,9 +152,15 @@ describe("a server sentence that holds an identifier (docs/design/console-pages.
     expect(problemSentences(p, 409)).not.toContain("frg_");
   });
   test("an unknown prefix reads an object, and only the exact shape is replaced", () => {
-    expect(withoutIdentifiers("zzz_k2pq3rstuvwxyz234567abcdef")).toBe("an object");
-    expect(withoutIdentifiers("mch_short and node_k2pq3rstuvwxyz234567abcdef")).toBe("mch_short and node_k2pq3rstuvwxyz234567abcdef");
-    expect(withoutIdentifiers("none here")).toBe("none here");
+    expect(withKinds("zzz_k2pq3rstuvwxyz234567abcdef")).toBe("an object");
+    expect(withKinds("mch_short and node_k2pq3rstuvwxyz234567abcdef")).toBe("mch_short and node_k2pq3rstuvwxyz234567abcdef");
+    expect(withKinds("none here")).toBe("none here");
+    // An underscore is a word character: an identifier between underscores, or followed by one, is still replaced.
+    const id = "mch_k2pq3rstuvwxyz234567abcdef";
+    expect(withKinds(`_${id}_`)).toBe("_a machine_");
+    expect(withKinds(`${id}_suffix`)).toBe("a machine_suffix");
+    expect(withKinds(`x-${id}`)).toBe("x-a machine");
+    expect(withKinds(`${id.toUpperCase()}`)).toBe("a machine");
   });
 });
 

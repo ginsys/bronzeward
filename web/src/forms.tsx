@@ -32,7 +32,7 @@ export function useWrites(): Writes | undefined {
 }
 
 // A path as text: an identifier in it is left out (docs/design/console-pages.md §6); the link and the address keep it.
-const pathText = (p: string) => p.replace(/\b[a-z]{2,3}_[a-z2-7]{26}\b/g, "…");
+const pathText = (p: string) => p.replace(/(?<![a-z0-9])[a-z]{2,3}_[a-z2-7]{26}(?![a-z0-9])/gi, "…");
 // What the notice and the leave dialog say of one write: its key, its route and what to read.
 const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${pathText(w.route)}. To learn the outcome, read ${pathText(to)}.`;
 

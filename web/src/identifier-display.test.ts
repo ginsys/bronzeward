@@ -98,7 +98,8 @@ type Spec = { paths: Record<string, { get?: { responses?: Record<string, { conte
 
 const spec = parse(readFileSync(`${dir}../../api/openapi.yaml`, "utf8")) as Spec;
 const SEED = "k2pq3rstuvwxyz234567abcdef";
-const IDENTIFIER = /\b[a-z]{2,3}_[a-z2-7]{26}\b/;
+// An underscore is a word character, so the boundary is a letter or digit: an identifier between underscores is still one.
+const IDENTIFIER = /(?<![a-z0-9])[a-z]{2,3}_[a-z2-7]{26}(?![a-z0-9])/i;
 
 // The prefix a field's identifier carries, by the field's name; the own identifier by the first segment of the path.
 const BY_FIELD: Record<string, string> = {
@@ -256,7 +257,7 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
   });
 
   test("the check's control: an identifier injected in text, in a title and in a label is seen in each", async () => {
-    await mount(h("div", null, h("p", null, `Machine ${MCH} `), h("a", { href: "/", title: CL }, "x"), h("button", { "aria-label": `Open ${ING}` }, "y")));
+    await mount(h("div", null, h("p", null, `Machine _${MCH}_ `), h("a", { href: "/", title: CL }, "x"), h("button", { "aria-label": `Open ${ING}` }, "y")));
     expect(seen(box)).toEqual([`text: ${MCH}`, `title: ${CL}`, `aria-label: ${ING}`]);
   });
 
