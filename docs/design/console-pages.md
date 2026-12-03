@@ -575,8 +575,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   event. Result and Error are fields named from the record's keys ("appliedRelease" is "Applied release", a nested record's
   keys follow its parent's), each value said as every page says it: a thing by its name, a person by name, a time as a date, a
   yes or a no, and any other text only when it is safe text. An identifier with no name to show reads "a thing not named" or
-  "a person or service not named". The record is the server's, so the walk is general and bounded (three levels, forty
-  fields). A heading read before the operation is "Operation", and the page shows no identifier in text, title or label.
+  "a person or service not named". The record is the server's, so the walk is general and bounded: three levels, forty
+  fields, the first ten items of a list and a count of the rest, and a key that is not safe text, is long, or is or holds an
+  identifier reads "A field not named". An error that is a problem document (a refusal) shows only a closed "Reference for a
+  bug report" with its Copy control: the page prints neither the report nor the document, which hold identifiers. A heading
+  read before the operation is "Operation", and the page shows no identifier in text, title or label.
 
 ### 5.16 Imports: `/ingestions`, `/ingestions/new`, `/ingestions/{id}`
 
@@ -649,7 +652,8 @@ unchanged).
 **Built (row 5, part 2):** the page is in the navigation, in the Inventory group after Fragments and profiles, with its own
 icon, and Fragments and profiles no longer holds it. Rows read What it is (the object; the version has its own column),
 Kept in (the provider), Version, State (the class, with "stale: not observed recently" where it is) and Needed by (the
-releases of its first page, by title, three named and the rest counted; "no release" when none). The State filter and the
+releases of its first page, by title, three named and the rest counted, "at least n more" where a next page exists; "no
+release" when none). The State filter and the
 last monitor pass stay above the table. An alert reads as the sentence it is, with the releases by title and no Identifier
 column. The page and one dependency's page show no identifier in text, title or label, and a dependency that is not read
 is headed "Dependency".

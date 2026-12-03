@@ -10,14 +10,19 @@ import { principalId } from "./principals.ts";
 import { safeText } from "./safe.ts";
 import { when } from "./states.tsx";
 import { Named } from "./titles.tsx";
-import { NOT_SHOWN, THING_NOT_NAMED } from "./words.ts";
+import { FIELD_NOT_NAMED, NOT_SHOWN, THING_NOT_NAMED } from "./words.ts";
 
 export const MOST_FIELDS = 40;
 const MOST_DEPTH = 3;
 const IDENTIFIER = /^[a-z]{2,3}_[a-z0-9]{8,}$/;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
 
-const words = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim().toLowerCase();
+const MOST_KEY = 60;
+const MOST_ITEMS = 10;
+const LOOKS_LIKE_ONE = /[a-z]{2,3}_[a-z0-9-]{8,}/i;
+// A key is the server's too: one that is not safe text, is long, or is or holds an identifier is "a field", never itself.
+const words = (key: string) =>
+  safeText(key) === undefined || key.length > MOST_KEY || LOOKS_LIKE_ONE.test(key) ? FIELD_NOT_NAMED : key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim().toLowerCase();
 const said = (path: string[]) => {
   const text = path.map(words).join(" ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -40,9 +45,15 @@ function rowsOf(v: unknown, path: string[], depth: number, out: Row[]): void {
   if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
     out.push([said(path), scalar(v)]);
   } else if (Array.isArray(v)) {
-    if (v.every((x) => x === null || typeof x === "string" || typeof x === "number" || typeof x === "boolean")) {
-      out.push([said(path), v.length === 0 ? "none" : v.map((x, i) => <Fragment key={i}>{i > 0 && ", "}{scalar(x as string | number | boolean | null)}</Fragment>)]);
-    } else v.forEach((x, i) => rowsOf(x, [...path, String(i + 1)], depth, out));
+    if (depth >= MOST_DEPTH) out.push([said(path), NOT_SHOWN]);
+    else if (v.every((x) => x === null || typeof x === "string" || typeof x === "number" || typeof x === "boolean")) {
+      // The first few, then how many more: the list is the server's, and its length is not bounded.
+      const shown = v.slice(0, MOST_ITEMS);
+      out.push([said(path), v.length === 0 ? "none" : <>{shown.map((x, i) => <Fragment key={i}>{i > 0 && ", "}{scalar(x)}</Fragment>)}{v.length > MOST_ITEMS && `, and ${v.length - MOST_ITEMS} more`}</>]);
+    } else {
+      v.slice(0, MOST_ITEMS).forEach((x, i) => rowsOf(x, [...path, String(i + 1)], depth + 1, out));
+      if (v.length > MOST_ITEMS) out.push([said([...path, "more"]), `and ${v.length - MOST_ITEMS} more not shown`]);
+    }
   } else if (typeof v === "object" && depth < MOST_DEPTH) {
     for (const [k, x] of Object.entries(v)) rowsOf(x, [...path, k], depth + 1, out);
   } else out.push([said(path), NOT_SHOWN]);

@@ -123,7 +123,8 @@ const recordedActions = (): string[] => {
   const auth = source("internal/auth");
   const literal = [...api.matchAll(/action:\s*"([a-z0-9.-]+)"/g)].map((m) => m[1]!);
   const removals = [...api.matchAll(/removal\("([a-z]+)",/g)].map((m) => `draft.${m[1]}.remove`);
-  const tool = [...auth.matchAll(/recordToolAct\([^,]+,[^,]+,[^,]+,\s*"([a-z0-9.-]+)"/g)].map((m) => m[1]!);
+  // The token commands pass their action to a helper that passes it on, so the literals of these two families are read as they stand.
+  const tool = [...auth.matchAll(/"((?:token|grant)\.[a-z0-9-]+)"/g)].map((m) => m[1]!);
   return [...new Set([...literal, ...removals, ...tool])].filter((a) => a !== "draft.").sort();
 };
 

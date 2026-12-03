@@ -16,6 +16,7 @@ import { MachineShown, sentences, TimelineRows } from "./machine.tsx";
 import { nameOf } from "./onboard.ts";
 import { RecoveryConsole } from "./recovery.tsx";
 import { predict, recordedReasons, RevokedBy } from "./approval.tsx";
+import { referenceText, storedProblem } from "./problems.tsx";
 import { ReviewBody } from "./review.tsx";
 import { nextStep } from "./nextstep.tsx";
 import { PublishDraft } from "./publish.tsx";
@@ -713,7 +714,7 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     const failed = (error: unknown) => (answers[`/operations/${OP}`] = ok({ ...operation("publish", { draft: DRF, draftRevision: 3 }), state: "failed", error }));
     const labels = () => [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
 
-    test("a problem document sits whole in the one closed reference section, and no machine identifier is in the page's text outside it", async () => {
+    test("a problem document is behind the one closed reference section, which prints neither the document nor its report, and no identifier is in the page", async () => {
       failed(refused);
       await mount(h(OperationItem, { id: OP }));
       await settled();
@@ -723,21 +724,18 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
       expect(ref.tagName).toBe("DETAILS");
       expect(ref.hasAttribute("open")).toBe(false);
       expect(labels()).not.toContain("Error");
-      expect(JSON.parse(ref.querySelector("pre")?.textContent ?? "null")).toEqual(refused);
-      expect(ref.textContent).toContain("Code: validation-failed");
-      expect(ref.textContent).toContain("Status: 422");
-      const outside = box.cloneNode(true) as HTMLElement;
-      outside.querySelector("[data-testid=request-ref]")?.remove();
-      expect(outside.textContent).not.toMatch(/mch_/);
+      // The page prints no identifier (design §6): the report is only copied, never drawn.
+      expect(ref.querySelector("pre")).toBeNull();
+      expect(ref.querySelector("ul")).toBeNull();
+      expect(ref.querySelector("button")).not.toBeNull();
+      expect(box.textContent).not.toMatch(/mch_|req_/);
     });
 
-    test("a document that stores no status reads its code, never undefined", async () => {
-      failed({ type: "urn:bronzeward:problem:validation-failed", rule: "invalid" });
-      await mount(h(OperationItem, { id: OP }));
-      await settled();
-      const ref = box.querySelector("[data-testid=request-ref]");
-      expect(ref?.textContent).toContain("Code: validation-failed");
-      expect(ref?.textContent).not.toContain("undefined");
+    test("what the Copy control copies for a document that stores no status reads its code, never undefined", () => {
+      const { problem, status } = storedProblem({ type: "urn:bronzeward:problem:validation-failed", rule: "invalid" });
+      const copied = referenceText(problem, status);
+      expect(copied).toContain("Code: validation-failed");
+      expect(copied).not.toContain("undefined");
     });
 
     test("an apply's error record keeps its row and has no reference section", async () => {
