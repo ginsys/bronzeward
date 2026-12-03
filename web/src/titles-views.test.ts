@@ -789,6 +789,17 @@ describe("ginsys/bronzeward#1055: the machine choices of Start import", () => {
     const shown = [...box.querySelectorAll('select[name="machine"] option')].map((o) => o.textContent);
     expect(shown).toEqual(["choose", "cp1 10.0.0.1:50000 (node 4c1f…)", "cp1 10.0.0.1:50000 (node 9b22…)"]);
   });
+
+  test("open drafts that read alike are offered apart, by their place among the alike ones, with no identifier", async () => {
+    const row = (id: string, title: string) => ({ id, cluster: "cl_a", title, state: "open", revision: 2, entries: [] });
+    answers["/machines"] = ok({ items: [{ id: MCH, cluster: "cl_a", name: "cp1", talosEndpoint: "10.0.0.1:50000", hardware: { smbiosUuid: null, talosNodeId: "4c1f9a2b3c4d", serial: null } }] });
+    answers[`/machines/${MCH}`] = ok({ id: MCH, cluster: "cl_a", name: "cp1", talosEndpoint: "10.0.0.1:50000" });
+    answers["/drafts"] = ok({ items: [row(DRF, "Office labels"), row("drf_k2pq3rstuvwxyz234567abcdeg", "Office labels"), row("drf_k2pq3rstuvwxyz234567abcdeh", "Other")] });
+    await mount(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(StartImport, { query: `machine=${MCH}` }))));
+    await settled();
+    const shown = [...box.querySelectorAll('select[name="draft"] option')].map((o) => o.textContent);
+    expect(shown).toEqual(["choose", "Office labels (revision 2), 1 of 2", "Office labels (revision 2), 2 of 2", "Other (revision 2)"]);
+  });
 });
 
 // ginsys/bronzeward#1055, part 2: the draft, publish, import and import base pages are headed by what a person knows.

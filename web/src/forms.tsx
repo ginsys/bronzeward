@@ -12,7 +12,7 @@ import type { Problem } from "./request.ts";
 import { CHECK_STATE, CUT_OFF, problemSentences, Refused, Repeated, REPLAYED, SetAside, Status, unknown, Unknown } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
-import { machineName } from "./machines.tsx";
+import { machineName, machineText } from "./machines.tsx";
 import { ClusterRef, MachineById, Named } from "./titles.tsx";
 import { ADD_MACHINE, ADD_MACHINE_NOTE, BY_HAND_NOTE, ENTER_A_CLUSTER_BY_HAND, NAME_HINT, NAME_THIS_MACHINE, notAName, RENAME_MACHINE, RENAME_REACHES } from "./words.ts";
 import { type Outcome, Write, type Writes, type WriteSpec } from "./write.ts";
@@ -364,7 +364,7 @@ export function RecordMachine({ query }: { query: string }) {
     const m = data as Machine;
     return (
       <>
-        Machine <Ref to={`/machines/${m.id}`} /> recorded in <ClusterRef id={m.cluster} />. Endpoint {m.talosEndpoint}. Next: supply
+        Machine <Ref to={`/machines/${m.id}`}>{machineText(m)}</Ref> recorded in <ClusterRef id={m.cluster} />. Endpoint {m.talosEndpoint}. Next: supply
         the cluster's first key with bronzewardctl cluster first-key, then import its configuration.
       </>
     );

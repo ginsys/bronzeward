@@ -21,7 +21,7 @@ import { Action } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { ImportBaseRef, ImportedConfigurationRef, MachineById, Named, useMachineText } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
-import { draftName, operationTitle } from "./titles.ts";
+import { distinct, draftName, operationTitle } from "./titles.ts";
 import { DRIFT_ADOPTION_NOTE, IMPORT_NOTE, START_IMPORT_NOTE } from "./words.ts";
 import type { Outcome, WriteSpec } from "./write.ts";
 
@@ -708,7 +708,7 @@ export function StartImport({ query }: { query: string }) {
             <label>Draft:{" "}
               <select name="draft" required defaultValue={q.get("draft") ?? ""} key={`${machine}:${open.length}`}>
                 <option value="" disabled>{m === undefined ? "choose a machine first" : open.length === 0 ? "no open draft in this machine's cluster" : "choose"}</option>
-                {open.map((d) => <option key={d.id} value={d.id}>{draftName(d)} (revision {d.revision})</option>)}
+                {distinct(open.map((d) => `${draftName(d)} (revision ${d.revision})`)).map((label, i) => <option key={open[i]!.id} value={open[i]!.id}>{label}</option>)}
               </select>
             </label>{" "}
             <Action label="Create draft" needs={["author"]} onClick={() => go("/drafts/new")} variant="secondary" />
