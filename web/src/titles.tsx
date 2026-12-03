@@ -159,10 +159,21 @@ function NamedDraft({ id }: { id: string }) {
 export function ClusterOption({ id, n }: { id: string; n: number }) {
   return <option value={id}>{useClusterText(id) ?? `a cluster ${n} ${NAME_NOT_READ}`}</option>;
 }
-const NamedRelease = ({ id }: { id: string }) => <NamedLink id={id} text={useReleaseTitle(id)} />;
-const NamedPlan = ({ id }: { id: string }) => <NamedLink id={id} text={usePlanTitle(id)} />;
+// A release, plan or operation named by its identifier is read; where its body loaded but its title cannot be built, the link says
+// what it is and its date, and only an object not read says "name unavailable".
+function NamedRelease({ id }: { id: string }) {
+  const r = useBody<S["ReleaseBody"]>(at("releases", id)) ?? undefined;
+  return <NamedLink id={id} text={useReleaseTitle(id, r) ?? (r === undefined ? undefined : releaseFallback(r))} />;
+}
+function NamedPlan({ id }: { id: string }) {
+  const p = useBody<S["PlanBody"]>(at("plans", id)) ?? undefined;
+  return <NamedLink id={id} text={usePlanTitle(id, p) ?? (p === undefined ? undefined : planFallback(p))} />;
+}
 // An operation named by its identifier has no body in hand: it is read, then its subject's.
-const NamedOperation = ({ id }: { id: string }) => <NamedLink id={id} text={useOperationTitle(useBody<S["OperationBody"]>(at("operations", id)) ?? undefined)} />;
+function NamedOperation({ id }: { id: string }) {
+  const o = useBody<S["OperationBody"]>(at("operations", id)) ?? undefined;
+  return <NamedLink id={id} text={useOperationTitle(o) ?? (o === undefined ? undefined : operationFallback(o))} />;
+}
 // An import is titled as its operation is: "Import of <machine>", or "Import" where it names no machine.
 function NamedImport({ id }: { id: string }) {
   const i = useBody<S["IngestionBody"]>(at("ingestions", id));
@@ -196,4 +207,4 @@ export const ReleaseHeading = ({ r }: { r: S["ReleaseBody"] }) =>
 // The plan page's heading is its title alone, with no identifier; its state is the badge beside it (docs/design/console-pages.md §5.14).
 export const PlanHeading = ({ p, machine }: { p: S["PlanBody"]; machine?: Held }) => <>{usePlanTitle(p.id, p, machine) ?? "Plan"}</>;
 export const OperationHeading = ({ o }: { o: S["OperationBody"] }) =>
-  <Titled what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation: ${safeWord(o.kind)}, ${safeWord(o.state)}`} />;
+  <Titled what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation: ${safeWord(o.kind)}, ${safeWord(o.state)}, ${when(o.createdAt)}`} />;
