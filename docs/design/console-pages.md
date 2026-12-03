@@ -570,6 +570,13 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   timeline and attempts. Result and error are fields in words, not JSON.
 - **Actions:** none. Recovery's actions stay on their own page.
 - **Empty:** "Nothing has run yet." **Wrong today:** JSON boxes holding identifiers; epoch and last event as fields.
+- **Built (row 5, part 2):** the list has four columns, What it did (the operation's title, which names its machine, plan and
+  release), State, Started by and When; Kind and Subject are in that title and on the page. The page has no Epoch and no Last
+  event. Result and Error are fields named from the record's keys ("appliedRelease" is "Applied release", a nested record's
+  keys follow its parent's), each value said as every page says it: a thing by its name, a person by name, a time as a date, a
+  yes or a no, and any other text only when it is safe text. An identifier with no name to show reads "a thing not named" or
+  "a person or service not named". The record is the server's, so the walk is general and bounded (three levels, forty
+  fields). A heading read before the operation is "Operation", and the page shows no identifier in text, title or label.
 
 ### 5.16 Imports: `/ingestions`, `/ingestions/new`, `/ingestions/{id}`
 

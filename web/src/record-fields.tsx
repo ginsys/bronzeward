@@ -1,0 +1,62 @@
+// A result or error record of an operation as named fields, never as JSON (docs/design/console-pages.md §5.15): each key is
+// said as words ("appliedRelease" is "Applied release"), a nested record's keys follow its parent's, and each value is said as the
+// page says it everywhere else: an identifier by the name of the thing, a time as a date, any other text only when it is safe text.
+// The record is the server's, so its keys are not known to this client: the walk is general and bounded.
+
+import { Fragment, type ReactNode } from "react";
+import { viewOf } from "./list.tsx";
+import { Who } from "./principals.tsx";
+import { principalId } from "./principals.ts";
+import { safeText } from "./safe.ts";
+import { when } from "./states.tsx";
+import { Named } from "./titles.tsx";
+import { NOT_SHOWN, THING_NOT_NAMED } from "./words.ts";
+
+export const MOST_FIELDS = 40;
+const MOST_DEPTH = 3;
+const IDENTIFIER = /^[a-z]{2,3}_[a-z0-9]{8,}$/;
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
+
+const words = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim().toLowerCase();
+const said = (path: string[]) => {
+  const text = path.map(words).join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+function scalar(v: string | number | boolean | null): ReactNode {
+  if (v === null) return "none";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v === "number") return String(v);
+  if (principalId(v)) return <Who id={v} />;
+  if (IDENTIFIER.test(v)) return viewOf(v) === undefined ? THING_NOT_NAMED : <Named id={v} />;
+  if (TIME.test(v) && !Number.isNaN(Date.parse(v))) return when(v);
+  return safeText(v) ?? NOT_SHOWN;
+}
+
+type Row = [string, ReactNode];
+
+function rowsOf(v: unknown, path: string[], depth: number, out: Row[]): void {
+  if (out.length > MOST_FIELDS) return;
+  if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+    out.push([said(path), scalar(v)]);
+  } else if (Array.isArray(v)) {
+    if (v.every((x) => x === null || typeof x === "string" || typeof x === "number" || typeof x === "boolean")) {
+      out.push([said(path), v.length === 0 ? "none" : v.map((x, i) => <Fragment key={i}>{i > 0 && ", "}{scalar(x as string | number | boolean | null)}</Fragment>)]);
+    } else v.forEach((x, i) => rowsOf(x, [...path, String(i + 1)], depth, out));
+  } else if (typeof v === "object" && depth < MOST_DEPTH) {
+    for (const [k, x] of Object.entries(v)) rowsOf(x, [...path, k], depth + 1, out);
+  } else out.push([said(path), NOT_SHOWN]);
+}
+
+export function RecordFields({ v }: { v: unknown }) {
+  const rows: Row[] = [];
+  if (typeof v === "object" && v !== null && !Array.isArray(v)) for (const [k, x] of Object.entries(v)) rowsOf(x, [k], 1, rows);
+  else rowsOf(v, ["Value"], 1, rows);
+  if (rows.length === 0) return <>none</>;
+  return (
+    <dl className="record">
+      {rows.slice(0, MOST_FIELDS).map(([k, x], i) => <Fragment key={i}><dt>{k}</dt><dd>{x}</dd></Fragment>)}
+      {rows.length > MOST_FIELDS && <><dt>More</dt><dd>and more fields not shown</dd></>}
+    </dl>
+  );
+}

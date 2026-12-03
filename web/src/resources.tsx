@@ -23,6 +23,7 @@ import { HideCopy } from "./hidden.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
 import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, NoIdentifiers, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
+import { RecordFields } from "./record-fields.tsx";
 import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
 import { Clusters, Filter, Machines } from "./machines.tsx";
@@ -42,7 +43,7 @@ import { ClusterLink, type Held, MachineById, Named, OperationHeading, Operation
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
-  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, VIA_WORDS,
+  NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, VIA_WORDS,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -649,15 +650,15 @@ export function PlanItem({ id }: { id: string }) {
 // A subject's machine, plan, draft and import are each shown by its name or title (A8 rule 6, A9).
 const Subject = ({ s }: { s: S["OperationSubject"] | null }) =>
   <Ids ids={s === null ? null : [s.machine, s.plan, s.draft, s.ingestion].filter((x) => x !== undefined)} />;
+// What an operation did is its title ("Apply of worker-1 to ..."), which names its machine, plan and release.
 const OPERATIONS: readonly Col<S["OperationBody"]>[] = [
-  ["Operation", (o) => <OperationRef o={o} />], ["Kind", (o) => safeWord(o.kind)], ["State", (o) => safeWord(o.state)], ["Subject", (o) => <Subject s={o.subject} />],
-  ["Started by", (o) => <StartedBy o={o} />], CREATED,
+  ["What it did", (o) => <OperationRef o={o} />], ["State", (o) => safeWord(o.state)], ["Started by", (o) => <StartedBy o={o} />], ["When", (o) => when(o.createdAt)],
 ];
 
 export function Operations({ query, go }: { query: string; go: (to: string) => void }) {
   const { q, set, sent } = useFilters("/operations", query, go);
   return (
-    <>
+    <NoIdentifiers value>
       <ListHead heading="Operations" note={OPERATIONS_NOTE} />
       <Panel title="Operations" label="The operation list">
         <div className="toolbar">
@@ -667,9 +668,9 @@ export function Operations({ query, go }: { query: string; go: (to: string) => v
           <Filter label="State:" value={q.get("state") ?? ""} options={choices(OPERATION_STATES)} onChange={(v) => set("state", v)} />
         </div>
         <ListOf label="Operations" path="/operations" query={sent(["plan", "machine", "state", "kind"])} cols={OPERATIONS}
-          empty={q.size === 0 ? "No operations recorded yet." : "No operation matches this filter."} />
+          empty={q.size === 0 ? NO_OPERATIONS : "No operation matches this filter."} />
       </Panel>
-    </>
+    </NoIdentifiers>
   );
 }
 
@@ -679,8 +680,6 @@ const ATTEMPTS: readonly Col<S["AttemptBody"]>[] = [
   ["Response", (a) => (a.response === null ? "none" : `${safeWord(a.response.class)} ${a.response.code} at ${when(a.response.at)}`)],
   ["Accounted", (a) => (a.accounting === null ? "no" : `${a.accounting.basis} at ${when(a.accounting.at)}`)],
 ];
-// A result or error record as the server wrote it, as text.
-const Record = ({ v }: { v: unknown }) => (v === null ? "none" : <pre>{JSON.stringify(v, null, 2)}</pre>);
 // An error that is a problem document (a publish or an import refusal, which carries a `type`), unlike an apply's error record
 // with its cause and attempts. Its words are in the outcome line; the document itself is a reference for a bug report,
 // closed, so the page's text holds no identifier it carries.
@@ -695,8 +694,9 @@ export function OperationItem({ id }: { id: string }) {
   const [n, setN] = useState(0);
   const reread = useCallback(() => setN((x) => x + 1), []);
   return (
+    <NoIdentifiers value>
     <ItemOf<S["OperationBody"]> path={`/operations/${encodeURIComponent(id)}`} what="the operation" n={n} head
-      title={(o) => (o === undefined ? `Operation ${short(id)}` : <OperationHeading id={id} o={o} />)}>
+      title={(o) => (o === undefined ? "Operation" : <OperationHeading id={id} o={o} />)}>
       {(o) => (
         <>
           <Note line={firstSentence(OPERATION_NOTE)} parts={[OPERATION_NOTE]} />
@@ -704,8 +704,8 @@ export function OperationItem({ id }: { id: string }) {
           <Panel title="Details">
             <Fields rows={[
               ["Kind", safeWord(o.kind)], ["State", safeWord(o.state)], ["Subject", <Subject s={o.subject} />], ["Created", <>{when(o.createdAt)} by <StartedBy o={o} /></>],
-              ["Epoch", o.epoch], ["Last event", o.lastEvent], ["Result", <Record v={o.result} />],
-              ...(isProblem(o.error) ? [] : ([["Error", <Record v={o.error} />]] as const)),
+              ["Result", o.result === null ? "none" : <RecordFields v={o.result} />],
+              ...(isProblem(o.error) ? [] : ([["Error", o.error === null ? "none" : <RecordFields v={o.error} />]] as const)),
             ]} />
             {isProblem(o.error) && <ProblemRef e={o.error} />}
           </Panel>
@@ -716,6 +716,7 @@ export function OperationItem({ id }: { id: string }) {
         </>
       )}
     </ItemOf>
+    </NoIdentifiers>
   );
 }
 

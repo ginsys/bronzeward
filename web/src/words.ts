@@ -82,6 +82,8 @@ export const NO_DEPENDENCIES = "Nothing outside Bronzeward is needed yet.";
 export const DEPENDENCY_NOTE = "A dependency is an outside thing of which Bronzeward records a version, by provider and object. Below: the releases that depend on it and the alerts raised for it.";
 export const AUDIT_NOTE = "Each row is an act Bronzeward recorded: who did what, to what, and through which route. Nothing on this page changes them.";
 export const NO_ACTS = "Nothing recorded yet.";
+export const NO_OPERATIONS = "Nothing has run yet.";
+export const THING_NOT_NAMED = "a thing not named";
 export const PERSON_NOT_NAMED = "a person or service not named";
 // What each act the server records says, in the past tense: the route's `action` (internal/api) or a token command's (internal/auth). A test
 // reads the server's source and fails for an action with no words here and for words here with no action.
