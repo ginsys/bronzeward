@@ -756,7 +756,7 @@ describe("the read-only lists and items", () => {
     await expect($('[data-testid="last-pass"]')).toHaveText(/^Last completed monitor pass: .+\.$/);
     await expect($('[aria-label="Dependencies"] tbody tr')).toHaveText(expect.stringContaining("unknown (stale: not observed recently)"));
     // No identifier is shown, so a dependency is found by its object: the table's link is its own, the alert's row has a longer one.
-    await $('[aria-label="Dependencies"] tbody a=registry/example-pass').click();
+    await $('[aria-label="Dependencies"] tbody').$("a=registry/example-pass").click();
     await expect($("main h2")).toHaveText("Dependency registry/example-pass, version 1");
     await expect($$(`main a[href$="/releases/${s.rel.id}"]`)).toBeElementsArrayOfSize(2);
     await expect($("main")).toHaveText(expect.stringContaining("class-change"));
@@ -823,7 +823,7 @@ describe("the read-only lists and items", () => {
       await nav("Dependencies");
       await loaded();
       expect(["Dependencies", await overflows()]).toEqual(["Dependencies", 0]);
-      await $('[aria-label="Dependencies"] tbody a=registry/example-pass').click();
+      await $('[aria-label="Dependencies"] tbody').$("a=registry/example-pass").click();
       await expect($("main h2")).toHaveText(expect.stringContaining("Dependency"));
       await loaded();
       expect(["the dependency", await overflows()]).toEqual(["the dependency", 0]);
