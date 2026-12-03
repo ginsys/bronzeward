@@ -23,6 +23,7 @@ import { HideCopy } from "./hidden.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
 import { Detail, EmptyList, Head, Id, IdentifierText, type Listed, More, NoIdentifiers, Ref, Scroll, short, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
+import { principalId } from "./principals.ts";
 import { RecordFields } from "./record-fields.tsx";
 import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
@@ -39,7 +40,7 @@ import { Status, when } from "./states.tsx";
 import { startedBy } from "./operation-words.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { actWords, alertSentence, assignmentName, dependencyName, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
-import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
+import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useOperationTitle, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
@@ -104,8 +105,10 @@ function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, ac
 type Row = readonly [string, ReactNode];
 const Fields = ({ rows, children }: { rows: readonly Row[]; children?: ReactNode }) => <dl>{rows.map(([k, v]) => <Group key={k}><dt>{k}</dt><dd>{v}</dd></Group>)}{children}</dl>;
 // Each object is shown by its title (A8 rule 6).
+// A principal (an identity revoked, a grant's holder) by its name, as the actor column says it; a revision by its number.
+const Subjectof = ({ id }: { id: string }) => (/^(frv|prv|asr)_/.test(id) ? <RevisionNumber id={id} /> : principalId(id) ? <Who id={id} /> : <Named id={id} />);
 const Ids = ({ ids, none = "none" }: { ids: readonly string[] | null; none?: string }) =>
-  ids === null || ids.length === 0 ? none : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}{/^(frv|prv|asr)_/.test(id) ? <RevisionNumber id={id} /> : <Named id={id} />}</Group>);
+  ids === null || ids.length === 0 ? none : ids.map((id, i) => <Group key={id}>{i > 0 && ", "}<Subjectof id={id} /></Group>);
 export const by = (c: { principal: string; role: string } | null) => (c === null ? "none" : <><Who id={c.principal} /> ({safeWord(c.role)})</>);
 // Who started an operation (client contracts A10): the principal that made the request, or for an apply or an
 // adoption, which the controller creates itself, the controller, the plan it committed and who created that plan.
@@ -651,8 +654,13 @@ export function PlanItem({ id }: { id: string }) {
 const Subject = ({ s }: { s: S["OperationSubject"] | null }) =>
   <Ids ids={s === null ? null : [s.machine, s.plan, s.draft, s.ingestion].filter((x) => x !== undefined)} />;
 // What an operation did is its title ("Apply of worker-1 to ..."), which names its machine, plan and release.
+// The title can fail to build (a draft, plan or release not read): the kind then says what ran.
+function OperationWhat({ o }: { o: S["OperationBody"] }) {
+  const title = useOperationTitle(o);
+  return <Ref to={`/operations/${encodeURIComponent(o.id)}`} id={o.id} plain>{title ?? `Operation: ${safeWord(o.kind)}`}</Ref>;
+}
 const OPERATIONS: readonly Col<S["OperationBody"]>[] = [
-  ["What it did", (o) => <OperationRef o={o} />], ["State", (o) => safeWord(o.state)], ["Started by", (o) => <StartedBy o={o} />], ["When", (o) => when(o.createdAt)],
+  ["What it did", (o) => <OperationWhat o={o} />], ["State", (o) => safeWord(o.state)], ["Started by", (o) => <StartedBy o={o} />], ["When", (o) => when(o.createdAt)],
 ];
 
 export function Operations({ query, go }: { query: string; go: (to: string) => void }) {

@@ -88,7 +88,8 @@ export const FIELD_NOT_NAMED = "A field not named";
 // Said beside the Copy control of a fault report on a page that prints no identifier, where the browser will not copy.
 export const COPY_BY_HAND_QUIET = "Copy did not work here, and this page does not print the report.";
 export const PERSON_NOT_NAMED = "a person or service not named";
-// What each act the server records says, in the past tense: the route's `action` (internal/api) or a token command's (internal/auth). A test
+// What each act the server records says, in the past tense. An act is the record of a request, which the server also records when it refuses
+// the request, so a write is worded as what was submitted or requested, never as done: the route's `action` (internal/api) or a token command's (internal/auth). A test
 // reads the server's source and fails for an action with no words here and for words here with no action.
 export const ACT_WORDS: Readonly<Record<string, string>> = {
   "approval.revoke": "Revoked an approval",
@@ -99,16 +100,16 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "cluster.first-key": "Recorded a cluster's first key",
   "draft.adoption.detach": "Detached a shared name in a draft",
   "draft.adoption.remove": "Removed an adoption from a draft",
-  "draft.adoption.update": "Changed an adoption in a draft",
+  "draft.adoption.update": "Submitted an adoption change to a draft",
   "draft.assignment.remove": "Removed a machine's assignment from a draft",
-  "draft.assignment.update": "Changed a machine's assignment in a draft",
+  "draft.assignment.update": "Submitted a machine's assignment to a draft",
   "draft.create": "Created a draft",
   "draft.discard": "Discarded a draft",
   "draft.fragment.remove": "Removed a fragment from a draft",
-  "draft.fragment.update": "Saved a fragment in a draft",
+  "draft.fragment.update": "Submitted a fragment to a draft",
   "draft.profile.remove": "Removed a profile from a draft",
-  "draft.profile.update": "Saved a profile in a draft",
-  "draft.publish": "Published a draft",
+  "draft.profile.update": "Submitted a profile to a draft",
+  "draft.publish": "Requested publication of a draft",
   "grant.create": "Created a grant",
   "grant.revoke": "Revoked a grant",
   "identity.revoke": "Revoked an identity",
@@ -131,7 +132,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "recovery.account": "Accounted for a recovery step",
   "recovery.enter": "Entered recovery mode",
   "recovery.exit": "Left recovery mode",
-  "recovery.mark": "Marked protected values during recovery",
+  "recovery.mark": "Marked a recovery scope",
   "recovery.release": "Released a recovery hold",
   "token.issue": "Issued a service token",
   "token.renew": "Renewed a service token",

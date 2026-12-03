@@ -15,6 +15,8 @@ import { FIELD_NOT_NAMED, NOT_SHOWN, THING_NOT_NAMED } from "./words.ts";
 export const MOST_FIELDS = 40;
 const MOST_DEPTH = 3;
 const IDENTIFIER = /^[a-z]{2,3}_[a-z0-9]{8,}$/;
+// An identifier inside a longer sentence: replaced, the rest of the sentence stays.
+const EMBEDDED = /\b[a-z]{2,3}_[a-z0-9-]{8,}\b/g;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
 
 const MOST_KEY = 60;
@@ -35,7 +37,8 @@ function scalar(v: string | number | boolean | null): ReactNode {
   if (principalId(v)) return <Who id={v} />;
   if (IDENTIFIER.test(v)) return viewOf(v) === undefined ? THING_NOT_NAMED : <Named id={v} />;
   if (TIME.test(v) && !Number.isNaN(Date.parse(v))) return when(v);
-  return safeText(v) ?? NOT_SHOWN;
+  const text = safeText(v);
+  return text === undefined ? NOT_SHOWN : text.replace(EMBEDDED, THING_NOT_NAMED);
 }
 
 type Row = [string, ReactNode];
