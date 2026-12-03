@@ -1,17 +1,19 @@
 // What shows a release, a plan, an operation, a draft, an import or a machine by a title instead of its
 // identifier (client contracts A8 and A9): the hooks that read the bodies a title names through the page's
-// own store, and the links and headings that show it. The title is the text and the whole identifier the title attribute; a
-// read that did not answer leaves the shortened identifier, as every other is (a machine's failed read in a title reads
-// "the machine" instead, so the title survives: A8 rule 1), and a draft title that is not safe reads "Untitled draft".
+// own store, and the links and headings that show it. The title is the text and no identifier is shown anywhere
+// (console-pages design section 6): a read that did not answer leaves the kind of thing with its date, or "name unavailable"
+// where nothing else is known (a machine's failed read in a title reads "the machine" instead, so the title survives:
+// A8 rule 1), and a draft title that is not safe reads "Untitled draft".
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import type { components } from "./api/v1";
-import { Id, NAME_UNAVAILABLE, Ref, short, useQuiet, useReads, viewOf } from "./list.tsx";
+import { Id, NAME_UNAVAILABLE, Ref, useReads, viewOf } from "./list.tsx";
 import { machineText } from "./machines.tsx";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { SAFE, safeWord } from "./safe.ts";
-import { draftName, draftText, importedConfiguration, operationTitle, planTitle, releaseTitle } from "./titles.ts";
-import { revisionWords, THE_MACHINE, THIS_CLUSTER } from "./words.ts";
+import { when } from "./states.tsx";
+import { draftName, draftText, importedConfiguration, operationFallback, operationTitle, planFallback, planTitle, releaseFallback, releaseTitle } from "./titles.ts";
+import { NAME_NOT_READ, revisionWords, THE_MACHINE, THIS_CLUSTER } from "./words.ts";
 
 type S = components["schemas"];
 
@@ -32,13 +34,13 @@ export function useBody<T>(path: string | undefined): T | null | undefined {
 }
 
 // A fragment, profile or assignment revision by its number, read once through the page's store: "a revision" until the
-// read answers or where it gave none, never the identifier, which stays the link's title (console-pages design section 3).
+// read answers or where it gave none, never the identifier (console-pages design section 3).
 export function RevisionNumber({ id }: { id: string }) {
   const view = viewOf(id);
   const body = useBody<{ number?: number }>(view === "fragment-revisions" || view === "profile-revisions" || view === "assignment-revisions" ? `/${view}/${encodeURIComponent(id)}` : undefined);
-  // An import-base revision (a provenance source can be one) has no number: it keeps the display it had.
-  if (view === "import-base-revisions") return <Id id={id} />;
-  // An identifier that is no revision's has no view to link to, and `Id` would show it shortened: say "a revision" instead.
+  // An import-base revision (a provenance source can be one) has no number: it is the imported configuration.
+  if (view === "import-base-revisions") return <ImportBaseRef id={id} />;
+  // An identifier that is no revision's has no view to link to: say "a revision" instead.
   return view === undefined ? <>{revisionWords(undefined)}</> : <Id id={id} text={revisionWords(body?.number)} />;
 }
 
@@ -59,44 +61,44 @@ export function useClusterText(id: string | null | undefined): string | undefine
 }
 
 // A cluster as a link: its name where the read gives a safe one, preceded by the word "Cluster", else "This cluster" alone.
-// `plain` leaves the identifier off the link, for a page that shows none (design console-pages §6).
-export function ClusterRef({ id, plain = false }: { id: string; plain?: boolean }) {
+export function ClusterRef({ id }: { id: string }) {
   const text = useClusterText(id);
-  return <>{text !== undefined && "Cluster "}<ClusterLink id={id} plain={plain} /></>;
+  return <>{text !== undefined && "Cluster "}<ClusterLink id={id} /></>;
 }
 // The same link without the word "Cluster", for a row or sentence that already has one.
-export function ClusterLink({ id, plain = false }: { id: string; plain?: boolean }) {
+export function ClusterLink({ id }: { id: string }) {
   const text = useClusterText(id);
-  return <Ref to={`/clusters/${encodeURIComponent(id)}`} id={id} plain={plain}>{text ?? THIS_CLUSTER}</Ref>;
+  return <Ref to={`/clusters/${encodeURIComponent(id)}`}>{text ?? THIS_CLUSTER}</Ref>;
+}
+
+// An import base as a link: "imported <date>" once its read answers, "Imported configuration" until then and where it gave none.
+export function ImportBaseRef({ id }: { id: string }) {
+  const b = useBody<S["ImportBaseSummary"]>(at("import-base-revisions", id));
+  return <Id id={id} text={b == null ? importedConfiguration(undefined) : `imported ${when(b.createdAt)}`} />;
 }
 
 // A machine's imported configuration as a link: "Imported configuration of cp1" once the machine is read, "Imported
-// configuration" until then. The identifier of the import base is the link's title attribute.
+// configuration" until then.
 export function ImportedConfigurationRef({ machine, revision }: { machine: string; revision: string }) {
   const text = useMachineText(machine);
-  return <Ref to={`/import-base-revisions/${encodeURIComponent(revision)}`} id={revision}>{importedConfiguration(text)}</Ref>;
+  return <Ref to={`/import-base-revisions/${encodeURIComponent(revision)}`}>{importedConfiguration(text)}</Ref>;
 }
 
-// A machine as a link once its body is read: its name, else its address, else "an unnamed machine", and the
-// whole identifier as the title attribute. Until the body arrives, or where the read gave none, and for an
-// identifier of another shape (no read), it is shown as any other identifier is.
+// A machine as a link once its body is read: its name, else its address, else "an unnamed machine". Until the body arrives
+// it reads "a machine", where the read gave none or for an identifier of another shape (no read) "name unavailable".
 // A view that reads the machine itself passes it as `held` (its body, once read): nothing is asked.
 // The view's own read of the machine: its body, null once it answered with no body (an HTTP failure), and undefined
 // until it answers (a transport failure the shell holds keeps the view as it is).
 export type Held = { body: S["MachineBody"] | null | undefined };
-// `plain` is for a page that shows no identifier: the link has no title attribute, and a machine whose name is not read
-// (pending, failed, or an identifier of another shape) reads "a machine" or "name unavailable", never the identifier.
-export function MachineById({ id, none = "none", held, plain: explicit = false }: { id: string | null | undefined; none?: string; held?: Held; plain?: boolean }): ReactNode {
+// It is the one link throughout, so the answer changes its text and replaces no element: a person's focus on it stays
+// (ginsys/bronzeward#1121).
+export function MachineById({ id, none = "none", held }: { id: string | null | undefined; none?: string; held?: Held }): ReactNode {
   const asked = id != null && viewOf(id) === "machines";
   const m = useBody<S["MachineBody"]>(asked && held === undefined ? at("machines", id) : undefined);
-  const plain = useQuiet() || explicit;
   if (id == null) return none;
   const body = held === undefined ? m : held.body;
-  if (!asked) return plain ? <>{NAME_UNAVAILABLE}</> : <Id id={id} />;
-  if (plain) return <Ref to={`/machines/${encodeURIComponent(id)}`} id={id} plain>{body === undefined ? "a machine" : body === null ? NAME_UNAVAILABLE : machineText(body)}</Ref>;
-  // A machine not read yet shows as any identifier does, until its body arrives. It is the one link throughout, so
-  // the answer changes its text and replaces no element: a person's focus on it stays (ginsys/bronzeward#1121).
-  return <Ref to={`/machines/${encodeURIComponent(id)}`} id={id}>{body == null ? undefined : machineText(body)}</Ref>;
+  if (!asked) return <>{NAME_UNAVAILABLE}</>;
+  return <Ref to={`/machines/${encodeURIComponent(id)}`}>{body === undefined ? "a machine" : body === null ? NAME_UNAVAILABLE : machineText(body)}</Ref>;
 }
 
 // A title wants the body it is built on: held, as a list row holds it, or read by its identifier.
@@ -112,10 +114,10 @@ export function useReleaseTitle(id: string | undefined, held?: S["ReleaseBody"])
 }
 
 // The names of up to three releases a sentence mentions, for a builder that returns text: each is its title once its read
-// answers, else its shortened identifier, as every other identifier is shown.
+// answers, else "(name not read)".
 export function useReleaseNames(a?: string | null, b?: string | null, c?: string | null): (id: string) => string {
   const titles = new Map<string, string | undefined>([[a ?? "", useReleaseTitle(a ?? undefined)], [b ?? "", useReleaseTitle(b ?? undefined)], [c ?? "", useReleaseTitle(c ?? undefined)]]);
-  return (id) => titles.get(id) ?? short(id);
+  return (id) => titles.get(id) ?? NAME_NOT_READ;
 }
 
 export function usePlanTitle(id: string | undefined, held?: S["PlanBody"], machineHeld?: Held): string | undefined {
@@ -141,24 +143,20 @@ export function useOperationTitle(o: S["OperationBody"] | undefined): string | u
   return operationTitle("ingest", { machine });
 }
 
-// A page that shows no identifier (design console-pages §6) has no title attribute either.
-const Titled = ({ id, text, what, fallback, tail = "" }: { id: string; text: string | undefined; what: string; fallback: string; tail?: string }) => {
-  const quiet = useQuiet();
-  return text === undefined ? <>{fallback}</> : quiet ? <>{`${what}: ${text}${tail}`}</> : <span title={id}>{`${what}: ${text}${tail}`}</span>;
-};
+const Titled = ({ text, what, fallback, tail = "" }: { text: string | undefined; what: string; fallback: string; tail?: string }) =>
+  <>{text === undefined ? fallback : `${what}: ${text}${tail}`}</>;
 
-// A link to an object the view names by its identifier: the title as the text where there is one, else
-// the shortened identifier, and the whole identifier as the title attribute.
-const NamedLink = ({ id, text }: { id: string; text: string | undefined }) => <Ref to={`/${viewOf(id)}/${encodeURIComponent(id)}`} id={id}>{text}</Ref>;
+// A link to an object the view names by its identifier: the title as the text where there is one, else "name unavailable".
+const NamedLink = ({ id, text }: { id: string; text: string | undefined }) => <Ref to={`/${viewOf(id)}/${encodeURIComponent(id)}`}>{text}</Ref>;
 
-// An untitled draft is "Untitled draft" with its shortened identifier beside it as plain text: the link has no identifier of its own.
+// An untitled draft is "Untitled draft" with its cluster beside it, which tells two of them apart.
 function NamedDraft({ id }: { id: string }) {
   const body = useBody<S["DraftBody"]>(at("drafts", id));
-  return <><NamedLink id={id} text={draftName(body)} />{body != null && draftText(body) === undefined && ` (${short(id)})`}</>;
+  return <><NamedLink id={id} text={draftName(body)} />{body != null && draftText(body) === undefined && <> (<ClusterRef id={body.cluster} />)</>}</>;
 }
-// A cluster filter's option: the cluster's name where the read gives a safe one, else the shortened identifier.
+// A cluster filter's option: the cluster's name where the read gives a safe one, else the kind of thing.
 export function ClusterOption({ id }: { id: string }) {
-  return <option value={id}>{useClusterText(id) ?? short(id)}</option>;
+  return <option value={id}>{useClusterText(id) ?? `a cluster ${NAME_NOT_READ}`}</option>;
 }
 const NamedRelease = ({ id }: { id: string }) => <NamedLink id={id} text={useReleaseTitle(id)} />;
 const NamedPlan = ({ id }: { id: string }) => <NamedLink id={id} text={usePlanTitle(id)} />;
@@ -188,13 +186,13 @@ export function Named({ id, none = "none" }: { id: string | null | undefined; no
   }
 }
 
-export const ReleaseRef = ({ r }: { r: S["ReleaseBody"] }) => <Ref to={at("releases", r.id)!} id={r.id}>{useReleaseTitle(r.id, r)}</Ref>;
-export const PlanRef = ({ p }: { p: S["PlanBody"] }) => <Ref to={at("plans", p.id)!} id={p.id}>{usePlanTitle(p.id, p)}</Ref>;
-export const OperationRef = ({ o }: { o: S["OperationBody"] }) => <Ref to={at("operations", o.id)!} id={o.id}>{useOperationTitle(o)}</Ref>;
+export const ReleaseRef = ({ r }: { r: S["ReleaseBody"] }) => <Ref to={at("releases", r.id)!}>{useReleaseTitle(r.id, r) ?? releaseFallback(r)}</Ref>;
+export const PlanRef = ({ p }: { p: S["PlanBody"] }) => <Ref to={at("plans", p.id)!}>{usePlanTitle(p.id, p) ?? planFallback(p)}</Ref>;
+export const OperationRef = ({ o }: { o: S["OperationBody"] }) => <Ref to={at("operations", o.id)!}>{useOperationTitle(o) ?? operationFallback(o)}</Ref>;
 
-export const ReleaseHeading = ({ id, r }: { id: string; r: S["ReleaseBody"] }) =>
-  <Titled id={id} what="Release" text={useReleaseTitle(id, r)} fallback={`Release ${short(id)}`} />;
+export const ReleaseHeading = ({ r }: { r: S["ReleaseBody"] }) =>
+  <Titled what="Release" text={useReleaseTitle(r.id, r)} fallback={releaseFallback(r)} />;
 // The plan page's heading is its title alone, with no identifier; its state is the badge beside it (docs/design/console-pages.md §5.14).
 export const PlanHeading = ({ p, machine }: { p: S["PlanBody"]; machine?: Held }) => <>{usePlanTitle(p.id, p, machine) ?? "Plan"}</>;
-export const OperationHeading = ({ id, o }: { id: string; o: S["OperationBody"] }) =>
-  <Titled id={id} what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation: ${safeWord(o.kind)}, ${safeWord(o.state)}`} />;
+export const OperationHeading = ({ o }: { o: S["OperationBody"] }) =>
+  <Titled what="Operation" text={useOperationTitle(o)} tail={` (${safeWord(o.kind)}, ${safeWord(o.state)})`} fallback={`Operation: ${safeWord(o.kind)}, ${safeWord(o.state)}`} />;

@@ -47,7 +47,7 @@ function Row({ release, machine, chosen, choose, locked, line, n, profiles, seen
       {profiles?.map((x) => <span key={x} className="label" data-testid="apply-profile"> {safeWord(x)}</span>)}
       {shown !== undefined && <>: {STATES[shown.state]}. {shown.text}</>}
       {note !== undefined && <span data-testid="apply-note"> {note.write === undefined ? note.text : <><Result w={note.write} done={() => null} />{note.write.outcome?.kind === "refused" && <> {LINES.afterRefusal}</>}</>}</span>}
-      {" "}<Ref to={`/machines/${enc(machine)}`} id={machine}>Open the machine</Ref>
+      {" "}<Ref to={`/machines/${enc(machine)}`}>Open the machine</Ref>
     </li>
   );
 }
@@ -74,8 +74,8 @@ function PlanChange({ id, machine, mine, onRead, onWithheld }: { id: string; mac
         {p.kind === "ok" && <p data-testid="apply-plan-by">{mine ? LINES.madeHere : <>{LINES.preparedBy} <Who id={p.data.createdBy?.principal} /> on {when(p.data.createdAt)}.</>} It expires {when(p.data.expiresAt)}.</p>}
         {p.kind === "ok" ? <Change p={p.data} /> : <p>Not read yet.</p>}
       </details>
-      {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : LINES.withheld} <Ref to={`/plans/${enc(id)}`} id={id}>Open the plan</Ref></p>}
-      {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of drift record {p.data.driftRecord}, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`} id={id}>Open the plan</Ref></p>}
+      {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
+      {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of drift record {p.data.driftRecord}, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
     </>
   );
 }

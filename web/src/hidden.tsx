@@ -56,7 +56,7 @@ function HideForm({ id }: { id: string }) {
         {note !== undefined && <p role="alert" data-testid="hide-input">{note}</p>}
       </form>
       <div data-testid="hide-answer">
-        <Result w={w} done={(data) => <>{HIDDEN} Recorded, act <Id id={(data as components["schemas"]["CopyHideBody"]).act} />.</>} />
+        <Result w={w} done={(data) => <>{HIDDEN} Recorded.</>} />
       </div>
     </Panel>
   );

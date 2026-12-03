@@ -3,7 +3,6 @@
 // release, plan, ingestion and machine, are read by the store in bodies.ts.
 
 import type { components } from "./api/v1";
-import { short } from "./list.tsx";
 import { SAFE, safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
 import { ACT_WORDS, UNTITLED_DRAFT } from "./words.ts";
@@ -19,14 +18,15 @@ export const draftName = (d: Pick<S["DraftBody"], "title"> | null | undefined): 
   d == null ? undefined : draftText(d) ?? UNTITLED_DRAFT;
 
 
-// A draft in a sentence: its title in quotes where the title is safe text, else "Untitled draft" and the shortened identifier.
-export const draftCalled = (d: Pick<S["DraftBody"], "id" | "title">): string => {
+// A draft in a sentence: its title in quotes where the title is safe text, else "Untitled draft".
+export const draftCalled = (d: Pick<S["DraftBody"], "title">): string => {
   const title = draftText(d);
-  return title === undefined ? `${UNTITLED_DRAFT} (${short(d.id)})` : `"${title}"`;
+  return title === undefined ? UNTITLED_DRAFT : `"${title}"`;
 };
 
-// An act's action in words; one this client has no words for is the server's own word, as safe text.
-export const actWords = (action: string): string => ACT_WORDS[action] ?? safeWord(action);
+// An act's action in words; one this client has no words for (or whose name is one of an object's own, such as
+// "constructor") is the server's own word, as safe text.
+export const actWords = (action: string): string => (Object.hasOwn(ACT_WORDS, action) ? ACT_WORDS[action]! : safeWord(action));
 
 // An assignment has no name: it is named by the machine it covers (a list row and a revision's heading both use this).
 export const assignmentName = (machine: string): string => `Assignment of ${machine}`;
@@ -38,7 +38,12 @@ export const dependencyName = (d: Pick<S["DependencyBody"], "id" | "object" | "v
   return object === undefined ? "Dependency" : `Dependency ${object}, version ${d.version}`;
 };
 
-export const releaseTitle = (r: Pick<S["ReleaseBody"], "publishedAt">, d: Pick<S["DraftBody"], "title"> | null | undefined): string | undefined => {
+// What a release, plan or operation link says where the title cannot be built: the kind of thing with its date.
+export const releaseFallback = (r: Pick<S["ReleaseBody"], "publishedAt">): string => `Release, published ${when(r.publishedAt)}`;
+export const planFallback = (p: Pick<S["PlanBody"], "createdAt">): string => `Plan, created ${when(p.createdAt)}`;
+export const operationFallback = (o: Pick<S["OperationBody"], "kind" | "createdAt">): string => `Operation (${safeWord(o.kind)}), ${when(o.createdAt)}`;
+
+export const releaseTitle =(r: Pick<S["ReleaseBody"], "publishedAt">, d: Pick<S["DraftBody"], "title"> | null | undefined): string | undefined => {
   const text = draftName(d);
   return text === undefined ? undefined : `${text}, published ${when(r.publishedAt)}`;
 };

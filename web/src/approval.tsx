@@ -6,7 +6,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
-import { type Load, type Reads, RuleWord, settledRead, short, useItem, useReads } from "./list.tsx";
+import { type Load, type Reads, RuleWord, settledRead, useItem, useReads } from "./list.tsx";
 import { useReleaseNames } from "./titles.tsx";
 import { Panel } from "./layout.tsx";
 import { PageNote } from "./page-note.tsx";
@@ -16,7 +16,7 @@ import { savedTitle } from "./titles.ts";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Action, useFocusOn } from "./shell.tsx";
 import { Status } from "./states.tsx";
-import { PLAN_NOTE_APPROVE, revisionWords } from "./words.ts";
+import { NAME_NOT_READ, PLAN_NOTE_APPROVE, revisionWords } from "./words.ts";
 
 type S = components["schemas"];
 type Plan = S["PlanBody"];
@@ -30,7 +30,7 @@ const enc = encodeURIComponent;
 export const UNPREDICTED = "Import-base authorship and automation you own are not predicted. The approval records the actual reasons. Allowed and marked.";
 // W7's approved variant, on the revoke control (B22).
 export const REVOKE_LIMIT = "Revoking after the controller commits does not stop an attempt already recorded.";
-export const afterApproval = (p: Plan, name: (release: string) => string = short) => p.operation === "adopt"
+export const afterApproval = (p: Plan, name: (release: string) => string = () => NAME_NOT_READ) => p.operation === "adopt"
   ? `The controller records the adoption without sending anything; Applied becomes ${name(p.release)} (adoption) once it does.`
   : "The controller re-checks the plan at use time; it applies it only if every check passes.";
 // An apply-config plan bound to a drift record overwrites a configuration no reviewer has seen.

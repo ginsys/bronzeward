@@ -4,7 +4,7 @@
 
 import { type ComponentProps, createContext, type FormEvent, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { components } from "./api/v1";
-import { type Dropped, type Listed, type Load, Ref, short, useList, usePending, useReads } from "./list.tsx";
+import { type Dropped, type Listed, type Load, Ref, useList, usePending, useReads } from "./list.tsx";
 import type { Cluster, Machine } from "./machines.tsx";
 import { RequestRef } from "./problems.tsx";
 import { Action, useOffline, type Variant } from "./shell.tsx";
@@ -13,7 +13,7 @@ import { CHECK_STATE, CUT_OFF, problemSentences, Refused, Repeated, REPLAYED, Se
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { machineName } from "./machines.tsx";
-import { MachineById } from "./titles.tsx";
+import { ClusterRef, MachineById, Named } from "./titles.tsx";
 import { ADD_MACHINE, ADD_MACHINE_NOTE, BY_HAND_NOTE, ENTER_A_CLUSTER_BY_HAND, NAME_HINT, NAME_THIS_MACHINE, notAName, RENAME_MACHINE, RENAME_REACHES } from "./words.ts";
 import { type Outcome, Write, type Writes, type WriteSpec } from "./write.ts";
 
@@ -31,8 +31,10 @@ export function useWrites(): Writes | undefined {
   return writes;
 }
 
+// A path as text: an identifier in it is left out (docs/design/console-pages.md §6); the link and the address keep it.
+const pathText = (p: string) => p.replace(/\b[a-z]{2,3}_[a-z2-7]{26}\b/g, "…");
 // What the notice and the leave dialog say of one write: its key, its route and what to read.
-const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${w.route}. To learn the outcome, read ${to}.`;
+const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${pathText(w.route)}. To learn the outcome, read ${pathText(to)}.`;
 
 // The record a write's notice names and opens: the one a 409 conflict of its latest answer names
 // (§8.2 409 row, through existing()), else the write's own resource. The notices render outside
@@ -41,7 +43,7 @@ export function record(w: Write): { named: string; to: string } {
   const o = w.outcome;
   const p = o === undefined ? ((w.doubt ?? w.repeating)?.problem ?? null) : "problem" in o ? o.problem : null;
   const rec = p === null ? undefined : existing(p.status, p, w.spec.resource);
-  return rec === undefined ? { named: "", to: w.spec.resource } : { named: ` The ${rec.kind} already recorded: ${rec.id}.`, to: rec.to };
+  return rec === undefined ? { named: "", to: w.spec.resource } : { named: ` The ${rec.kind} already recorded.`, to: rec.to };
 }
 
 // A settled [Repeat exactly]'s result, as its notice shows it (journeys §8, the Replayed row).
@@ -73,7 +75,7 @@ export function WriteNotices({ go }: { go: (to: string) => void }) {
     const o = w.outcome;
     const { named, to } = record(w);
     const props = { onShow: () => go(to), detail: named + detail(w, to), onDismiss: () => writes.dismiss(w), testid: "write-notice" };
-    if (o !== undefined && w.kept) return <Repeated key={w.key} {...settled(o)} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${w.route}. Read ${to}.`} />;
+    if (o !== undefined && w.kept) return <Repeated key={w.key} {...settled(o)} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
     if (o?.kind === "unknown") return <Unknown key={w.key} why={o.why} problem={o.problem} onRepeat={writes.repeatable(w) && !offline ? () => void writes.submit(w) : undefined} {...props} />;
     if (o?.kind === "set-aside") return <SetAside key={w.key} why={o.why} problem={o.problem} {...props} />;
     // While the run is in flight, the latest state that made the outcome unknown: an attempt of
@@ -251,7 +253,7 @@ export function Result({ w, done }: { w: Write | undefined; done: (data: unknown
       // A success whose body could not be read is still saved: it names the page to read, and is
       // never repeated.
       if (typeof o.data !== "object" || o.data === null) {
-        return <Status testid="write-result">{o.replayed && `${REPLAYED} `}Saved (the server answered {o.status}), but its answer could not be read. Read <Ref to={w.spec.resource} id={w.spec.resource}>{w.spec.resource}</Ref>.{o.defect !== undefined && ` ${o.defect}`}</Status>;
+        return <Status testid="write-result">{o.replayed && `${REPLAYED} `}Saved (the server answered {o.status}), but its answer could not be read. Read <Ref to={w.spec.resource}>{pathText(w.spec.resource)}</Ref>.{o.defect !== undefined && ` ${o.defect}`}</Status>;
       }
       return <Status testid="write-result">{o.replayed && `${REPLAYED} `}{done(o.data)}{o.defect !== undefined && ` ${o.defect}`}</Status>;
     case "refused": {
@@ -259,7 +261,7 @@ export function Result({ w, done }: { w: Write | undefined; done: (data: unknown
       return (
         <>
           <Refused testid="write-result" problem={o.problem} status={o.status} verb="saved" cut={o.cut === true} />
-          {named !== undefined && <Status testid="write-existing" role="alert">The {named.kind} already recorded: <Ref to={named.to} id={named.id}>{named.id}</Ref>.</Status>}
+          {named !== undefined && <Status testid="write-existing" role="alert">The {named.kind} already recorded: <Named id={named.id} />.</Status>}
         </>
       );
     }
@@ -308,7 +310,7 @@ export function AddCluster() {
   });
   const done = (data: unknown) => {
     const c = data as Cluster;
-    return <>Cluster {c.name} recorded as <Ref to={`/clusters/${c.id}`} id={c.id} />.</>;
+    return <>Cluster {c.name} recorded as <Ref to={`/clusters/${c.id}`} />.</>;
   };
   return (
     <>
@@ -362,7 +364,7 @@ export function RecordMachine({ query }: { query: string }) {
     const m = data as Machine;
     return (
       <>
-        Machine <Ref to={`/machines/${m.id}`} id={m.id} /> recorded in cluster {short(m.cluster)}. Endpoint {m.talosEndpoint}. Next: supply
+        Machine <Ref to={`/machines/${m.id}`} /> recorded in <ClusterRef id={m.cluster} />. Endpoint {m.talosEndpoint}. Next: supply
         the cluster's first key with bronzewardctl cluster first-key, then import its configuration.
       </>
     );

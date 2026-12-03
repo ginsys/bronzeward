@@ -9,7 +9,7 @@ import type { components } from "./api/v1";
 import { Claim } from "./claim.tsx";
 import { keepETag, keptETag } from "./drafts.tsx";
 import { Form, field, NO_ASSIST, useSend, useUnsaved, useWrites } from "./forms.tsx";
-import { Detail, Id, type Load, type Reads, Ref, short, useItem, useList, usePending, useReads, useSettled } from "./list.tsx";
+import { Id, type Load, type Reads, Ref, useItem, useList, usePending, useReads, useSettled } from "./list.tsx";
 import { markLines } from "./marks.tsx";
 import { eventLine, type Refusal, refusalOf, terminal, type Watch, type Watched, watch } from "./progress.ts";
 import { operationWords, refusalWords } from "./problems.tsx";
@@ -19,7 +19,7 @@ import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { machineOptions, sharedAddresses } from "./machines.tsx";
 import { Action } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
-import { ImportedConfigurationRef, MachineById, Named, useMachineText } from "./titles.tsx";
+import { ImportBaseRef, ImportedConfigurationRef, MachineById, Named, useMachineText } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
 import { draftName, operationTitle } from "./titles.ts";
 import { DRIFT_ADOPTION_NOTE, IMPORT_NOTE, START_IMPORT_NOTE } from "./words.ts";
@@ -44,7 +44,7 @@ export const LEASE_MARGIN = 10_000;
 export const started = new Map<string, { draft: string; epoch: string | undefined }>();
 
 export const againPath = (b: Pick<Ingestion, "machine" | "draft">) => importPath(b);
-const ImportAgain = ({ b }: { b: Pick<Ingestion, "machine" | "draft"> }) => <Ref to={againPath(b)} id={b.draft}>Import again</Ref>;
+const ImportAgain = ({ b }: { b: Pick<Ingestion, "machine" | "draft"> }) => <Ref to={againPath(b)}>Import again</Ref>;
 
 const running = (b: Ingestion) => b.state === "held" || b.state === "resumed";
 export const lapsed = (b: Ingestion, now: number) => running(b) && now > Date.parse(b.leaseUntil);
@@ -110,7 +110,7 @@ export async function ended(client: Pick<Client, "readWithEpoch">, b: Ingestion,
     if (r === null || typeof r.draftRevision !== "number") return `This import succeeded without naming its draft revision.`;
     // A mark that no pause applied is not applied, whatever released the import after it (the CLI's markOutcome).
     const lost = run !== undefined && ((run.marked && (last !== "paused" || run.refused !== undefined)) || run.replacedBy !== undefined) ? `The mark was not applied: ${notApplied(last, run, o)} ` : "";
-    const base = b.machine == null ? <Id id={r.importBaseRevision} /> : <ImportedConfigurationRef machine={b.machine} revision={r.importBaseRevision} />;
+    const base = b.machine == null ? <ImportBaseRef id={r.importBaseRevision} /> : <ImportedConfigurationRef machine={b.machine} revision={r.importBaseRevision} />;
     const done = <>{lost}This import released into draft <Named id={r.draft} /> (revision {r.draftRevision}), with {base} as its base.</>;
     const own = started.get(b.id);
     if (own?.draft !== r.draft) return done;
@@ -119,7 +119,7 @@ export async function ended(client: Pick<Client, "readWithEpoch">, b: Ingestion,
     if (d.kind !== "ok" || d.etag === undefined) return <>{done} The draft could not be read again, so its ETag is not kept. Open it before writing again.</>;
     if (read !== epoch) return <>{done} The installation entered recovery mode or was restored while the draft was read again, so its ETag is not kept. Open it before writing again.</>;
     if (d.data.revision !== r.draftRevision) {
-      return <>{done} Draft <Named id={r.draft} /> is now revision {d.data.revision}: another write followed this import's revision {r.draftRevision}. Its ETag is not kept. <Ref to={`/drafts/${r.draft}`} id={r.draft}>Review the change</Ref> before writing again.</>;
+      return <>{done} Draft <Named id={r.draft} /> is now revision {d.data.revision}: another write followed this import's revision {r.draftRevision}. Its ETag is not kept. <Ref to={`/drafts/${r.draft}`}>Review the change</Ref> before writing again.</>;
     }
     keepETag(r.draft, d.etag, epoch);
     return done;
@@ -155,8 +155,8 @@ export async function ended(client: Pick<Client, "readWithEpoch">, b: Ingestion,
 // An import page's heading: "Import of cp1: released". While the machine is not read, or the import is not, the shortened
 // identifier stands in, as it does in every other title.
 export function importHeading(id: string, b: Pick<Ingestion, "machine" | "state"> | undefined, machine: string | undefined): string {
-  if (b === undefined) return `Import ${short(id)}`;
-  if (b.machine != null && machine === undefined) return `Import ${short(id)}: ${safeWord(b.state)}`;
+  if (b === undefined) return "Import";
+  if (b.machine != null && machine === undefined) return `Import: ${safeWord(b.state)}`;
   return `${operationTitle("ingest", { machine }) ?? "Import"}: ${safeWord(b.state)}`;
 }
 
@@ -181,7 +181,7 @@ export function IngestionItem({ id }: { id: string }) {
   stamp.current = stampRead(stamp.current, b, [n, shellAgain, view], now);
   return (
     <>
-      <PageHead heading={importHeading(id, b, machine)}>{b !== undefined && <Detail id={b.id} secondary />}</PageHead>
+      <PageHead heading={importHeading(id, b, machine)} />
       {b === undefined ? pending : (
         <>
           <Note line={firstSentence(IMPORT_NOTE)} parts={[IMPORT_NOTE]} />
@@ -587,7 +587,7 @@ export const REVIEW_FIRST = "Not sent: the draft changed since this ETag was rea
 // What a refused start offers: the draft the 412 is about, to read before starting again.
 export const reviewFirst = (o: Outcome | undefined, draft: string | undefined): ReactNode =>
   o?.kind === "refused" && o.status === 412 && draft !== undefined
-    ? <p><Ref to={`/drafts/${draft}`} id={draft}>Review the draft</Ref> before starting again: another write changed it.</p>
+    ? <p><Ref to={`/drafts/${draft}`}>Review the draft</Ref> before starting again: another write changed it.</p>
     : undefined;
 // The typed fields after a start was sent: only a field that still equals the text that was sent is
 // emptied. Text typed while the draft's ETag was read is neither sent nor released, so it stays,
@@ -708,7 +708,7 @@ export function StartImport({ query }: { query: string }) {
             <label>Draft:{" "}
               <select name="draft" required defaultValue={q.get("draft") ?? ""} key={`${machine}:${open.length}`}>
                 <option value="" disabled>{m === undefined ? "choose a machine first" : open.length === 0 ? "no open draft in this machine's cluster" : "choose"}</option>
-                {open.map((d) => <option key={d.id} value={d.id}>{draftName(d)} ({short(d.id)}, revision {d.revision})</option>)}
+                {open.map((d) => <option key={d.id} value={d.id}>{draftName(d)} (revision {d.revision})</option>)}
               </select>
             </label>{" "}
             <Action label="Create draft" needs={["author"]} onClick={() => go("/drafts/new")} variant="secondary" />

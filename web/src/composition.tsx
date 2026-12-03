@@ -12,7 +12,7 @@ import type { components } from "./api/v1";
 import { change, declaredOf, doneOnce, editor, EMPTY, FRESH, type Held, holdsUnsaved, inUse, inUseShared, isShared, keptETag, NO_ETAG, rows, sendRefusal, SHARED_LIBRARY, settledFragment, staleRead, unread, WriteResult } from "./drafts.tsx";
 import { startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { LAYERS } from "./layers.ts";
-import { short, useList, usePending, useSettled } from "./list.tsx";
+import { useList, usePending, useSettled } from "./list.tsx";
 import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";

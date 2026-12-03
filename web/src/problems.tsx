@@ -3,7 +3,6 @@
 // a bug report, with a control that copies them. The CLI prints its own text.
 
 import { CopyButton } from "./copy.tsx";
-import { useQuiet } from "./list.tsx";
 import type { Problem } from "./request.ts";
 import { safeSentence, safeWord } from "./safe.ts";
 import { COPY_BY_HAND_QUIET } from "./words.ts";
@@ -226,7 +225,6 @@ export function sentence(p: Problem, next = true): string {
   return next && (w.explains !== true || detail !== undefined) ? `${w.what} ${w.next}` : w.what;
 }
 
-const BY_HAND = "Select the text above to copy it.";
 
 // The labelled lines of the reference, in the order a bug report wants them.
 function referenceLines(p: Problem, status: number | undefined): [string, string][] {
@@ -257,26 +255,14 @@ export function storedProblem(e: Record<string, unknown>): { problem: Problem; s
 // The reference block: closed until opened, outside the status paragraph so the live region never reads it. A caller that
 // holds the whole problem document passes it as `document`, shown as JSON inside the same section.
 export function RequestRef({ problem, status, document }: { problem: Problem; status: number | undefined; document?: unknown }) {
-  const lines = referenceLines(problem, status);
-  // A page that prints no identifier (design console-pages §6) keeps the Copy control and prints none of the report: it holds the
-  // request's and the problem's identifiers, and a stored document holds whatever the server put in it. What is copied is the whole
-  // report and the whole document, so no diagnostic is lost; it is only not drawn.
-  // What is copied is the same on every page: the report and, where the caller holds one, the whole document.
+  // No page prints an identifier (design console-pages §6): the Copy control stays and the page prints none of the report, which
+  // holds the request's and the problem's identifiers, and a stored document holds whatever the server put in it. What is copied is
+  // the whole report and, where the caller holds one, the whole document, so no diagnostic is lost; it is only not drawn.
   const copied = document === undefined ? referenceText(problem, status) : `${referenceText(problem, status)}\n${JSON.stringify(document, null, 2)}`;
-  if (useQuiet()) {
-    return (
-      <details data-testid="request-ref">
-        <summary>Reference for a bug report</summary>
-        <CopyButton text={copied} byHand={COPY_BY_HAND_QUIET} />
-      </details>
-    );
-  }
   return (
     <details data-testid="request-ref">
       <summary>Reference for a bug report</summary>
-      <ul>{lines.map(([label, value]) => <li key={label}>{label}: {value}</li>)}</ul>
-      {document !== undefined && <pre>{JSON.stringify(document, null, 2)}</pre>}
-      <CopyButton text={copied} byHand={BY_HAND} />
+      <CopyButton text={copied} byHand={COPY_BY_HAND_QUIET} />
     </details>
   );
 }

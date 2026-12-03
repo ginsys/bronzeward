@@ -9,12 +9,12 @@ import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PlanHostWaits } from "./host-waits.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { type Load, Id, Ref, short, usePending, useReads, useSettled } from "./list.tsx";
+import { type Load, Id, Ref, usePending, useReads, useSettled } from "./list.tsx";
 import type { Problem } from "./request.ts";
 import { Action, type Role, usePrincipal, useRoles } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { MachineById, Named, useBody, useReleaseNames } from "./titles.tsx";
-import { CREATE_PLAN_NOTE, UNFREEZE_THE_MACHINE } from "./words.ts";
+import { CREATE_PLAN_NOTE, NAME_NOT_READ, UNFREEZE_THE_MACHINE } from "./words.ts";
 
 type PlanInput = components["schemas"]["PlanInput"];
 type Operation = PlanInput["operation"];
@@ -89,7 +89,7 @@ export function nextAfter(p: Problem | null, release: string, machine: string): 
     return <>Plan the machine's Desired release{desired !== undefined && <> <Named id={desired} /></>} instead. A published draft cannot be published again: to send this release's changes, change a new draft and publish it, then plan the release it makes.</>;
   }
   if (d.includes("has no Applied configuration")) {
-    return <>Adopt the machine first: <Ref to={planPath(release, machine, "adopt")} id={machine}>create an adopt plan</Ref> for it. Nothing has been sent.</>;
+    return <>Adopt the machine first: <Ref to={planPath(release, machine, "adopt")}>create an adopt plan</Ref> for it. Nothing has been sent.</>;
   }
   if (d.includes("the machine has no assignment")) return <>Add an assignment for this machine to a draft (one that selects nothing is enough), publish that draft, then plan the release it makes.</>;
   if (d.includes("assignment has moved")) return <>Change a new draft and publish it, so a release is compiled from the machine's current assignment, then plan that release.</>;
@@ -146,7 +146,7 @@ function Create({ release, machine, first }: { release: string; machine: string;
       ))}
       <p><Action label="Create plan" needs={["publisher"]} submit busy={busy} /></p>
       {note !== undefined && <p role="alert" data-testid="plan-input">{note}</p>}
-      {mine && <Result w={w} done={(): ReactNode => (planned === undefined ? <>The plan was created, but the answer named no plan. Find it in <Ref to="/plans" id="plans">the plans list</Ref>.</> : <>{createdLine(o?.kind === "done" ? o.data : {})} <Named id={planned} /></>)} />}
+      {mine && <Result w={w} done={(): ReactNode => (planned === undefined ? <>The plan was created, but the answer named no plan. Find it in <Ref to="/plans">the plans list</Ref>.</> : <>{createdLine(o?.kind === "done" ? o.data : {})} <Named id={planned} /></>)} />}
       {next !== null && <p data-testid="plan-next">{next}</p>}
     </form>
   );
@@ -176,10 +176,10 @@ export const CANCEL_NOTE = "Cancelling after the controller commits ends the ope
 export const OWN_PLANS_ONLY = "A publisher cancels only the plans it created.";
 export const REASON_MAX = 1024;
 
-const again = (p: Plan) => <> <Ref to={planPath(p.release, p.machine, p.operation as Operation)} id={p.id}>Create a new plan</Ref>.</>;
+const again = (p: Plan) => <> <Ref to={planPath(p.release, p.machine, p.operation as Operation)}>Create a new plan</Ref>.</>;
 
 // What differs between the plan and the machine now: the Desired release and the drift record the plan was made on.
-export function staleReasons(p: Pick<Plan, "desiredRelease" | "driftRecord">, m: Pick<components["schemas"]["MachineBody"], "desired" | "openDrift">, releaseName: (release: string) => string = short): string[] {
+export function staleReasons(p: Pick<Plan, "desiredRelease" | "driftRecord">, m: Pick<components["schemas"]["MachineBody"], "desired" | "openDrift">, releaseName: (release: string) => string = () => NAME_NOT_READ): string[] {
   const out: string[] = [];
   const name = (id: string | null) => (id === null ? "none" : releaseName(id));
   if (m.desired !== p.desiredRelease) out.push(`the machine's Desired release is now ${name(m.desired)}, and it was ${name(p.desiredRelease)}`);
@@ -269,7 +269,7 @@ export function PlanState({ p, reread, answers = 0, onMachine }: { p: Plan; rere
 export const PLAN_FROZEN = "The machine is frozen: this plan cannot commit until a warden unfreezes the machine.";
 function FrozenSaid({ p, machine }: { p: Plan; machine: Machine | null | undefined }) {
   if (machine?.id !== p.machine || !machine.frozen) return null;
-  return <Status testid="plan-frozen">{PLAN_FROZEN} <Ref to={driftPath(p.machine)} id={p.machine}>{UNFREEZE_THE_MACHINE}</Ref>.</Status>;
+  return <Status testid="plan-frozen">{PLAN_FROZEN} <Ref to={driftPath(p.machine)}>{UNFREEZE_THE_MACHINE}</Ref>.</Status>;
 }
 function ProposedFrozen({ p }: { p: Plan }) {
   // The titles' store: the plan's heading and target ask for the same path, so the machine is read once.

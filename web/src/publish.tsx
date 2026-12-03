@@ -118,7 +118,7 @@ export function DraftChanges({ d, revision }: { d: Draft | undefined; revision: 
 export function ReleaseName({ id }: { id: string }) {
   const title = useReleaseTitle(id);
   // The link is the same element at the same place whether the title is read or not, so a keyboard user's focus on it survives the answer.
-  return <>{title === undefined ? null : "release "}<Ref to={`/releases/${enc(id)}`} id={id} plain>{title ?? "the release"}</Ref></>;
+  return <>{title === undefined ? null : "release "}<Ref to={`/releases/${enc(id)}`}>{title ?? "the release"}</Ref></>;
 }
 
 // What each of the three pin refusals says, and only what its rule says; `fragment` is the fragment by its name, or says it
@@ -189,7 +189,7 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
         onFailed(op);
       }
       onEnd(op);
-      show({ type: "end", text: "release" in e ? <>Publication succeeded: <ReleaseName id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} plain />.</>}</> });
+      show({ type: "end", text: "release" in e ? <>Publication succeeded: <ReleaseName id={e.release} /> was published. {SENT_NOTHING}</> : <>{e.text}{e.pin !== undefined && <PinNote pin={e.pin} />}{e.machine !== undefined && <> The machine it names: <MachineById id={e.machine} />.</>}</> });
     });
     return () => abort.abort();
   }, [client, op, draft, onFailed, onPublished, onEnd]);

@@ -41,7 +41,7 @@ function Gated({ action }: { action: BarAction }) {
     </span>
   );
 }
-const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} id={action.to} plain button={action.filled ? "filled" : "outline"}>{action.label}</Ref>;
+const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} button={action.filled ? "filled" : "outline"}>{action.label}</Ref>;
 
 // The one next step: a sentence and at most one button (§2.2 item 3).
 export function NextBar({ bar, testid }: { bar: Bar; testid?: string }) {
@@ -124,12 +124,12 @@ export function MachineTable({ facts }: { facts: Facts }) {
             const applied = (seen?.position.machine ?? m).applied;
             return (
               <tr key={m.id}>
-                <th scope="row"><Ref to={`/machines/${m.id}`} id={m.id} plain>{machineText(m, shared)}</Ref></th>
+                <th scope="row"><Ref to={`/machines/${m.id}`}>{machineText(m, shared)}</Ref></th>
                 <td>{m.role == null ? "not recorded" : safeWord(roleWords(m.role))}</td>
                 <td>{machineAddress(m.talosEndpoint) ?? "not shown"}</td>
                 <td><StateBadge of={badgeOf(seen)} /></td>
-                <td>{applied === null ? "none" : <Ref to={`/releases/${applied.release}`} id={applied.release} plain>{releaseName(applied.release, facts)}</Ref>}</td>
-                <td>{step.to === undefined ? step.text : <Ref to={step.to} id={m.id} plain>{step.text}</Ref>}</td>
+                <td>{applied === null ? "none" : <Ref to={`/releases/${applied.release}`}>{releaseName(applied.release, facts)}</Ref>}</td>
+                <td>{step.to === undefined ? step.text : <Ref to={step.to}>{step.text}</Ref>}</td>
               </tr>
             );
           })}
@@ -157,7 +157,7 @@ export function OpenDraftsView({ drafts }: { drafts: readonly Draft[] }) {
       <Head cols={["Draft", "Holds"]} />
       <tbody>
         {drafts.map((d) => (
-          <tr key={d.id}><th scope="row"><Ref to={`/drafts/${encodeURIComponent(d.id)}`} id={d.id} plain>{draftTitle(d)}</Ref></th><td>{holds(d)}</td></tr>
+          <tr key={d.id}><th scope="row"><Ref to={`/drafts/${encodeURIComponent(d.id)}`}>{draftTitle(d)}</Ref></th><td>{holds(d)}</td></tr>
         ))}
       </tbody>
     </Scroll>
@@ -184,8 +184,8 @@ export function ClusterItem({ id }: { id: string }) {
   const bar = facts && clusterBar(facts);
   return (
     <>
-      <p className="crumbs"><Ref to="/clusters" id="/clusters" plain>Clusters</Ref></p>
-      <PageHead heading={d.name} actions={<Ref to={ruleListPath(d.id)} id={d.id} plain button="outline">{RULES_LINK}</Ref>}>
+      <p className="crumbs"><Ref to="/clusters">Clusters</Ref></p>
+      <PageHead heading={d.name} actions={<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}

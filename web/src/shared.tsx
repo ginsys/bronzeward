@@ -8,7 +8,7 @@ import { Panel } from "./layout.tsx";
 import { EmptyList, Head, Id, More, Scroll, useItem, useList, usePending } from "./list.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
-import { ClusterLink, MachineById, RevisionNumber } from "./titles.tsx";
+import { ClusterLink, MachineById, Named, RevisionNumber } from "./titles.tsx";
 import { NAME_NOT_SHOWN, SHARED_PAGE_NOTE, SHARED_REACH_NOTE } from "./words.ts";
 
 type S = components["schemas"];
@@ -114,7 +114,7 @@ export function AdoptionRows({ rows, kind = "fragment" }: { rows: readonly Adopt
             <th scope="row"><ClusterLink id={a.cluster} /></th>
             <td><SavedRevision kind={kind} id={a.revision} /></td>
             <td>{useOf(a)}</td>
-            <td><Id id={a.release} none="none yet" /></td>
+            <td><Named id={a.release} none="none yet" /></td>
             <td>{a.machines.length}</td>
           </tr>
         ))}

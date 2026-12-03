@@ -7,7 +7,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
-import { Id, Ref, short, useItem, useList, usePending, Detail, viewOf } from "./list.tsx";
+import { Id, Ref, useItem, useList, usePending, viewOf } from "./list.tsx";
 import { attribution, at, causes, driftReads, FROZEN, type Observation, latestUnread } from "./machine.tsx";
 import { type Machine, machineHeading } from "./machines.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -39,7 +39,7 @@ export function driftId(path: string): string | undefined {
 function LinkAction({ label, to, id, needs }: { label: string; to: string; id: string; needs: readonly components["schemas"]["IdentityBody"]["roles"][number][] }) {
   const reason = useGate(needs);
   const why = useId();
-  if (reason === undefined) return <Ref to={to} id={id} button="outline">{label}</Ref>;
+  if (reason === undefined) return <Ref to={to} button="outline">{label}</Ref>;
   return <span><button type="button" className="outline" disabled aria-describedby={why}>{label}</button><span id={why}> {reason}</span></span>;
 }
 
@@ -61,7 +61,7 @@ function Reasoned({ id, kind, show, finished }: { id: string; kind: "freeze" | "
   const label = kind === "freeze" ? "Freeze" : "Unfreeze";
   const recorded = (data: unknown) => {
     const r = data as FreezeBody;
-    return <>{r.frozen ? "Frozen" : "Unfrozen"}. Recorded by <Who id={r.principal} /> ({safeWord(r.role)}), act <Id id={r.act} />.</>;
+    return <>{r.frozen ? "Frozen" : "Unfrozen"}. Recorded by <Who id={r.principal} /> ({safeWord(r.role)}).</>;
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -97,10 +97,10 @@ function Record({ m, obs }: { m: Machine; obs: Observation[] }) {
   return (
     <>
       <p data-testid="drift-record">
-        {CHANGED_ON_THE_MACHINE}: a read differed from what Bronzeward last verified ({m.applied === null ? "nothing applied" : <Ref to={`/releases/${enc(m.applied.release)}`} id={m.applied.release}>the release it applied</Ref>}). Opened by {readAt(opened)}, last seen in {readAt(last)}.
+        {CHANGED_ON_THE_MACHINE}: a read differed from what Bronzeward last verified ({m.applied === null ? "nothing applied" : <Ref to={`/releases/${enc(m.applied.release)}`}>the release it applied</Ref>}). Opened by {readAt(opened)}, last seen in {readAt(last)}.
       </p>
       <p data-testid="drift-late">
-        Late landing: {drift.lateLanding === null ? "no." : <>yes, the last read may be the late result of <Ref to={`/operations/${enc(drift.lateLanding)}`} id={drift.lateLanding}>an operation</Ref>.</>}
+        Late landing: {drift.lateLanding === null ? "no." : <>yes, the last read may be the late result of <Ref to={`/operations/${enc(drift.lateLanding)}`}>an operation</Ref>.</>}
       </p>
       <p data-testid="drift-observed">Observed: {m.observed === null ? "none" : <>read at {at(m.observed.at)}, {attribution(m.observed.release)}</>}.</p>
       {late !== undefined && <p data-testid="drift-unread">The latest read at {at(late.at)} could not read: {causes(late).join("; ")}.</p>}
@@ -124,7 +124,7 @@ export function DriftItem({ id }: { id: string }) {
   const [obs] = useList<Observation>(`${path}/observations`, "", true);
   const pm = usePending(m, "the machine");
   const po = usePending(obs, "the observations");
-  if (m.kind !== "ok") return <><h2>Change on the machine {short(id)}</h2>{pm}</>;
+  if (m.kind !== "ok") return <><h2>Change on the machine</h2>{pm}</>;
   const d = m.data;
   const read: Observation[] = obs.kind === "ok" ? obs.data.items : [];
   const open = d.openDrift !== null;
@@ -136,8 +136,8 @@ export function DriftItem({ id }: { id: string }) {
   );
   return (
     <>
-      <PageHead heading={<>Change on the machine: {machineHeading(d)}</>}><Detail id={d.id} secondary /></PageHead>
-      <Note line={firstSentence(DRIFT_NOTE)} parts={[DRIFT_NOTE, open && DRIFT_NOTE_OPEN]}> <Ref to={path} id={d.id}>Back to {machineHeading(d)}</Ref>.</Note>
+      <PageHead heading={<>Change on the machine: {machineHeading(d)}</>} />
+      <Note line={firstSentence(DRIFT_NOTE)} parts={[DRIFT_NOTE, open && DRIFT_NOTE_OPEN]}> <Ref to={path}>Back to {machineHeading(d)}</Ref>.</Note>
       {obs.kind !== "ok" && po}
       <Panel title="The change"><Record m={d} obs={read} /></Panel>
       {d.frozen && <Status testid="drift-frozen">{FROZEN}</Status>}

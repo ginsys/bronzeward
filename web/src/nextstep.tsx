@@ -99,7 +99,7 @@ export function NextStepLine({ step }: { step: Step | undefined }) {
   return (
     <p data-testid="next-step">
       {step.text}{" "}
-      {step.links.map((l, i) => <span key={l.to}>{i > 0 && " · "}<Ref to={l.to} id={l.id}>{l.label}</Ref></span>)}
+      {step.links.map((l, i) => <span key={l.to}>{i > 0 && " · "}<Ref to={l.to}>{l.label}</Ref></span>)}
     </p>
   );
 }

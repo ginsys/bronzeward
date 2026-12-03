@@ -1,14 +1,14 @@
 // A principal as a person or service (client contracts A7, gap G23): its name once `GET /principals`
-// answered, and until then, for an identifier the route does not name and when the read failed, the
-// shortened identifier, as every other identifier is shown. The title is the identifier, never the name.
+// answered, and until then, for an identifier the route does not name and when the read failed, "a person or
+// service not named". No identifier is shown, not even as a title.
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
-import { Id, useQuiet, useReads } from "./list.tsx";
+import { useReads } from "./list.tsx";
 import { namesOf, principalId, principalText, unsafeName } from "./principals.ts";
 import { usePrincipal } from "./shell.tsx";
-import { NAME_NOT_READ, NAME_NOT_SHOWN, PERSON_NOT_NAMED } from "./words.ts";
+import { PERSON_NOT_NAMED } from "./words.ts";
 
-// The signed-in person is "you" wherever a principal is shown; the identifier stays the title.
+// The signed-in person is "you" wherever a principal is shown.
 const YOU = "you";
 
 // What the shared names store knows of `id`: the text that shows the principal ("you", or its name), whether the read
@@ -35,14 +35,9 @@ export function useName(id: string | null | undefined): { text: string | undefin
   return { text: you ? YOU : principalText(name), answered, unsafe: name !== undefined && unsafeName(name) };
 }
 
-// `said` is for a page that must say when no name could be shown (a rule page, operator experience §5.10): once the
-// read has ended without one, the identifier is followed by why.
-export function Who({ id, none, said = false }: { id: string | null | undefined; none?: string; said?: boolean }): ReactNode {
-  const { text, answered, unsafe } = useName(id);
-  // A page that shows no identifier (design console-pages §6) has neither the title nor the shortened identifier.
-  const quiet = useQuiet();
-  if (text !== undefined && id != null) return quiet ? <>{text}</> : <span title={id}>{text}</span>;
-  if (quiet) return id == null ? (none ?? "none") : <>{PERSON_NOT_NAMED}</>;
-  const shown = <Id id={id} {...(none !== undefined && { none })} />;
-  return said && answered ? <>{shown} {unsafe ? NAME_NOT_SHOWN : NAME_NOT_READ}</> : shown;
+// A principal's name, "you", or "a person or service not named": no page shows an identifier (design console-pages §6).
+export function Who({ id, none }: { id: string | null | undefined; none?: string }): ReactNode {
+  const { text } = useName(id);
+  if (text !== undefined && id != null) return <>{text}</>;
+  return id == null ? (none ?? "none") : <>{PERSON_NOT_NAMED}</>;
 }

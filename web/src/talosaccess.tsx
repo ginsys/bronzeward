@@ -43,7 +43,7 @@ export function talosAccessWords(load: Load<TalosAccess>): string[] | null {
 function Words({ text }: { text: string }): ReactNode {
   const [head, tail] = text.split(ONBOARD);
   if (tail === undefined) return text;
-  return <>{head}<Ref to={ONBOARD_PATH} id={ONBOARD}>{ONBOARD}</Ref>{tail}</>;
+  return <>{head}<Ref to={ONBOARD_PATH}>{ONBOARD}</Ref>{tail}</>;
 }
 
 export function TalosAccessView({ load }: { load: Load<TalosAccess> }) {

@@ -1,0 +1,2 @@
+Changed
+- No page of the web console shows a Bronzeward identifier any more: not in a heading, a list, a detail line, a `title` or an `aria-label`, and not in a message. A link whose name is not read says "name unavailable"; a release, plan or operation whose title cannot be built says what it is and its date; the detail lines with Copy, the Identifier columns and rows, and the epoch, act, attempt and request numbers are gone, and the refusal's reference is only copied. A test mounts every page route on identifier-rich bodies to keep it so. Refs ginsys/bronzeward#1353.

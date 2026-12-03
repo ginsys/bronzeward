@@ -55,16 +55,13 @@ export function scopeSummary(scopes: readonly Scope[]): string {
   return `${held} of ${scopes.length} scopes not released: ${held === scopes.length ? "none can commit" : "those cannot commit"}.`;
 }
 
-// What the epoch is, where a person compares it: only entering recovery mode mints a new one (a restore alone does not, and can rewind it).
-export const EPOCH_MEANS = " (entering recovery mode starts a new one)";
-
 // Shown while responses carry Bronzeward-Recovery-Mode: true. It never disables an action: only a
 // scope's state or the process refuses one, and the server's refusal says which.
 export function RecoveryBanner({ recovery, mode, withheld = false }: { recovery: Recovery | undefined; mode: StartMode; withheld?: boolean }) {
   const since = recovery?.entry != null ? ` since ${clock(new Date(recovery.entry.enteredAt))}` : "";
   return (
     <Status testid="recovery">
-      Recovery mode{since}{recovery !== undefined ? `, epoch ${recovery.epoch}${EPOCH_MEANS}. ${scopeSummary(recovery.scopes)}` : "."}{withheld ? WITHHELD : ""} Drafts can be edited.{" "}
+      Recovery mode{since}{recovery !== undefined ? `. ${scopeSummary(recovery.scopes)}` : "."}{withheld ? WITHHELD : ""} Drafts can be edited.{" "}
       {mode === "recovery" ? RECOVERY_START : mode === "unknown" ? UNKNOWN_START : ""}
     </Status>
   );
@@ -146,7 +143,7 @@ export const unreleased = (scopes: readonly Scope[]) => inRecovery(scopes).filte
 type Noted = EntryBody | null | { refused: Problem };
 // What a refused entry means (REC-02), one sentence.
 const reading = (p: Problem) =>
-  p["epoch"] === undefined ? NORMAL_START : `An entry is already recorded on this server, in epoch ${String(p["epoch"])}, under another request. Nothing was added. Read the console.`;
+  p["epoch"] === undefined ? NORMAL_START : `An entry is already recorded on this server, under another request. Nothing was added. Read the console.`;
 let entered: Noted | undefined;
 const listeners = new Set<() => void>();
 export const noteEntry = (e: Noted | undefined) => {
@@ -167,7 +164,7 @@ export function Entered() {
   }
   return (
     <Status testid="entered" actions={dismiss}>
-      Recovery mode entered (act {entered.act}). Epoch {entered.epoch}, was {entered.previousEpoch}. Scopes marked pre-restore-unaccounted: {entered.machines} machines.
+      Recovery mode entered. Scopes marked pre-restore-unaccounted: {entered.machines} machines.
       Apply-config operations taken over: {entered.operations.length === 0 ? "none" : entered.operations.join(", ")}. Restart the server normally when ready; recovery mode continues.
     </Status>
   );
@@ -279,7 +276,7 @@ export const RecoveryFacts = ({ r }: { r: Recovery }) => (
         {r.entry.restored.map((b) => `${b.family} ${b.backup} (taken ${when(b.takenAt)})`).join("; ")}.
       </p>
     )}
-    {r.exit != null && <p data-testid="recovery-exit">Exited {when(r.exit.at)} by <Who id={r.exit.exitedBy} /> (act {r.exit.act}).</p>}
+    {r.exit != null && <p data-testid="recovery-exit">Exited {when(r.exit.at)} by <Who id={r.exit.exitedBy} />.</p>}
   </>
 );
 
@@ -328,7 +325,7 @@ export function RecoveryConsole() {
       <PageHead heading="Recovery" />
       <Note line={firstSentence(RECOVERY_NOTE)} parts={[RECOVERY_NOTE, !roles.includes("admin") && RECOVERY_ROLE_NOTE]} />
       <Status testid="recovery-state">
-        Recovery mode {r.recoveryMode ? "on" : "off"}, epoch {r.epoch}{EPOCH_MEANS}. {mode === "recovery" ? RECOVERY_START : mode === "normal" ? "Server started normally." : UNKNOWN_START}
+        Recovery mode {r.recoveryMode ? "on" : "off"}. {mode === "recovery" ? RECOVERY_START : mode === "normal" ? "Server started normally." : UNKNOWN_START}
       </Status>
       {(r.entry != null || r.exit != null) && <Panel title="Details"><RecoveryFacts r={r} /></Panel>}
       <Scopes scopes={inRecovery(r.scopes)} stoppedAt={r.entry?.stoppedAt} />
@@ -383,7 +380,7 @@ export function ExitRecovery({ held, recoveryMode, onChanged }: { held: number; 
           <button type="submit" className="outline" disabled={why !== undefined || busy}>Exit recovery</button>
           {why !== undefined && ` ${why}`}
         </p>
-        <Result w={w} done={(d) => `Recovery mode left (act ${(d as components["schemas"]["ExitBody"]).act}).`} />
+        <Result w={w} done={(d) => "Recovery mode left."} />
       </form>
     </Panel>
   );
@@ -459,4 +456,4 @@ export function Revocation() {
 }
 
 const revoked = (x: components["schemas"]["RevocationBody"]): ReactNode =>
-  `Revoked ${x.identity} (act ${x.act}). auth.deniedSubjects lists it: ${x.deniedSubjectsListed ? "yes" : "no, add it now, since a restore can erase this revocation"}. ${x.note}`;
+  <>Revoked <Who id={x.identity} />. auth.deniedSubjects lists it: {x.deniedSubjectsListed ? "yes" : "no, add it now, since a restore can erase this revocation"}. {x.note}</>;

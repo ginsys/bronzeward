@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { type Assignment, movedSources, reach, type Source } from "./apply-shared.ts";
 import { Panel } from "./layout.tsx";
-import { Ref, short, useItem, useList, usePending, useSettled } from "./list.tsx";
+import { Ref, useItem, useList, usePending, useSettled } from "./list.tsx";
 import { NO_LONGER_FOLLOWED } from "./resources.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { Machines, SavedRevision, useOf } from "./shared.tsx";
@@ -22,7 +22,7 @@ const machines = (n: number) => (n === 1 ? "1 machine" : `${n} machines`);
 // says of a cluster it has not read and is wrong for a cluster that is not this one.
 function OtherCluster({ id }: { id: string }) {
   const text = useClusterText(id);
-  return <Ref to={`/clusters/${enc(id)}`} id={id}>{text ?? short(id)}</Ref>;
+  return <Ref to={`/clusters/${enc(id)}`}>{text}</Ref>;
 }
 
 // A moved source of a kind this page knows: its name, where it came from and went to, what it reaches here, and the

@@ -6,13 +6,13 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { ChangeEndpoint, RenameMachine } from "./forms.tsx";
-import { Detail, type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, Ref, type Reads, ReadsProvider, RESTARTED, RuleWord, Scroll, settledRead, settling, short, useHeld, useItem, useList, usePending, useReads } from "./list.tsx";
+import { type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, Ref, type Reads, ReadsProvider, RESTARTED, RuleWord, Scroll, settledRead, settling, useHeld, useItem, useList, usePending, useReads } from "./list.tsx";
 import { ConfigSections } from "./config-sections.tsx";
 import { type Machine, machineHeading, machineName, machineText, node, release } from "./machines.tsx";
-import { ClusterRef, Named, useReleaseNames } from "./titles.tsx";
+import { ClusterRef, ImportBaseRef, Named, useReleaseNames } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { CHANGED_ON_THE_MACHINE, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
+import { CHANGED_ON_THE_MACHINE, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { badgeOf, machineBar } from "./cluster-state.ts";
@@ -65,12 +65,12 @@ export const driftLinkText = (m: Pick<Machine, "openDrift" | "frozen">): string 
   m.frozen ? (m.openDrift === null ? UNFREEZE_THE_MACHINE : UNFREEZE_OR_DECIDE) : m.openDrift === null ? FREEZE_THIS_MACHINE : DECIDE_ON_THE_CHANGE;
 
 // Journeys §2.4's sentences. openDrift alone says "drifted"; a matching release never says healthy.
-export function sentences(m: Machine, obs: Observation[], name: (release: string) => string = short): string[] {
+export function sentences(m: Machine, obs: Observation[], name: (release: string) => string = () => NAME_NOT_READ): string[] {
   const { desired: d, applied: a, observed: o, openDrift: drift } = m;
   const out: string[] = [];
   if (drift !== null) {
     const { opened } = driftReads(drift, obs);
-    out.push(`${CHANGED_ON_THE_MACHINE} since ${opened === undefined ? `the read ${short(drift.observation)}` : at(opened.at)}: a read differed from what Bronzeward last verified (${a === null ? "none" : name(a.release)}).`);
+    out.push(`${CHANGED_ON_THE_MACHINE} since ${opened === undefined ? "a read" : at(opened.at)}: a read differed from what Bronzeward last verified (${a === null ? "none" : name(a.release)}).`);
     if (o?.release != null && o.release === d) out.push("It equals the selected release; that does not close the drift.");
   } else if (o === null) {
     out.push("No configuration read recorded.");
@@ -259,8 +259,8 @@ export const attribution = (r: string | null) => (r === null ? "matches neither 
 
 // A timeline entry's members that name what it is about; the rest stays in the API.
 // An approval by a standing rule names `rule` and `author` in place of a principal and role.
-const SHOWN = ["change", "resolution", "from", "to", "principal", "role", "rule", "author", "reason", "cause", "observation", "operation", "plan"];
-// An identifier is shortened, and links to its page where its prefix has one (a plan, an operation: W3);
+const SHOWN = ["change", "resolution", "from", "to", "principal", "role", "rule", "author", "reason", "cause", "operation", "plan"];
+// An identifier is never shown: it is a link to its page where its prefix has one (a plan, an operation: W3), and an observation is left out;
 // a principal shows its name (G23). A name-change entry (client contracts A9 item 4) stores the
 // machine's previous name (null on a first naming) and its new one: they show, old then new, only
 // where they pass the name grammar. Other kinds store `previous` and `new` too (endpoint-change), so
@@ -476,7 +476,7 @@ function MachineConfiguration({ machine, pageAgain }: { machine: Machine; pageAg
   }, [path, pageAgain]);
   const pending = usePending(review, "the configuration this machine would receive");
   return (
-    <Panel title={CONFIG_IT_WOULD_RECEIVE} actions={path === undefined ? undefined : <Ref to={`/releases/${encodeURIComponent(machine.desired!)}/machines/${encodeURIComponent(machine.id)}`} id={machine.desired!} plain>{OPEN_THE_FULL_REVIEW}</Ref>}>
+    <Panel title={CONFIG_IT_WOULD_RECEIVE} actions={path === undefined ? undefined : <Ref to={`/releases/${encodeURIComponent(machine.desired!)}/machines/${encodeURIComponent(machine.id)}`}>{OPEN_THE_FULL_REVIEW}</Ref>}>
       {path === undefined ? <p data-testid="config-none">{NO_CONFIG_TO_RECEIVE}</p>
         : review.kind !== "ok" ? pending
         : review.data.hidden === true ? <Status testid="hidden-copy">{HIDDEN}</Status>
@@ -494,7 +494,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
   const d = m.kind === "ok" ? m.data : km.data;
   const read = obs.kind === "ok" ? obs.data : ko.data;
   const name = useReleaseNames(d?.desired, d?.applied?.release, d?.observed?.release);
-  if (d === undefined) return <><h2>Machine {short(id)}</h2>{pm}</>;
+  if (d === undefined) return <><h2>Machine</h2>{pm}</>;
   const list = read === undefined ? [] : byBasis(read.items);
   const seen = position === undefined ? undefined : { position, recovery: recovery === true };
   const bar = machineBar(seen, machineText(d));
@@ -502,16 +502,15 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
     <>
       <PageHead heading={machineHeading(d)} actions={(
         <>
-          <Ref to={`/plans?machine=${d.id}`} id={d.id} button="outline">Plans for this machine</Ref>
-          <Ref to={`/operations?machine=${d.id}`} id={d.id} button="outline">Operations on this machine</Ref>
-          <Ref to={`/ingestions?machine=${d.id}`} id={d.id} button="outline">Imports of this machine</Ref>
-          <Ref to={`/ingestions/new?machine=${d.id}`} id={d.id} button="outline">Import this machine</Ref>
+          <Ref to={`/plans?machine=${d.id}`} button="outline">Plans for this machine</Ref>
+          <Ref to={`/operations?machine=${d.id}`} button="outline">Operations on this machine</Ref>
+          <Ref to={`/ingestions?machine=${d.id}`} button="outline">Imports of this machine</Ref>
+          <Ref to={`/ingestions/new?machine=${d.id}`} button="outline">Import this machine</Ref>
         </>
       )}>
         {seen !== undefined && <p data-testid="machine-state"><StateBadge of={badgeOf(seen)} /></p>}
-        <Detail id={d.id} secondary />
       </PageHead>
-      <Note line={firstSentence(MACHINE_NOTE)} parts={[MACHINE_NOTE]}> <Ref to="/drafts/new" id="drafts">{CREATE_A_DRAFT}</Ref>.</Note>
+      <Note line={firstSentence(MACHINE_NOTE)} parts={[MACHINE_NOTE]}> <Ref to="/drafts/new">{CREATE_A_DRAFT}</Ref>.</Note>
       {m.kind !== "ok" && pm}
       {obs.kind !== "ok" && po}
       {bar !== undefined && <NextBar bar={bar} testid="next-step" />}
@@ -520,7 +519,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
       <Panel title="Status" label="Machine status">
         <p><ClusterRef id={d.cluster} />, {d.talosEndpoint}, {node(d)}, {safeWord(d.platform)}{d.role !== null && d.role !== undefined && <>, {safeWord(roleWords(d.role))}</>}.</p>
         <ul aria-label="Status" data-testid="sentences">{sentences(d, list, name).map((s) => <li key={s}>{s}</li>)}</ul>
-        <p data-testid="drift-link"><Ref to={driftPath(d.id)} id={d.id}>{driftLinkText(d)}</Ref></p>
+        <p data-testid="drift-link"><Ref to={driftPath(d.id)}>{driftLinkText(d)}</Ref></p>
         <HostWaits position={position} />
         <PlanPreparedBy position={position} />
       </Panel>
@@ -528,8 +527,8 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
         <dl>
           <dt>Desired</dt><dd>{release(d.desired)}</dd>
           <dt>Applied</dt><dd>{d.applied === null ? "none" : <>{release(d.applied.release)} by {safeWord(d.applied.source)}</>}</dd>
-          <dt>Import base</dt><dd data-testid="import-base"><Id id={d.applied?.importBase} none="none" /></dd>
-          <dt>Observed</dt><dd data-testid="observed">{d.observed === null ? "none" : <>read at {at(d.observed.at)} (<span title={d.observed.observation}>{short(d.observed.observation)}</span>): {attribution(d.observed.release)}</>}</dd>
+          <dt>Import base</dt><dd data-testid="import-base">{d.applied?.importBase == null ? "none" : <ImportBaseRef id={d.applied.importBase} />}</dd>
+          <dt>Observed</dt><dd data-testid="observed">{d.observed === null ? "none" : <>read at {at(d.observed.at)}: {attribution(d.observed.release)}</>}</dd>
           <dt>Scope</dt><dd>{safeWord(d.scopeState)}</dd>
         </dl>
       </Panel>
@@ -555,12 +554,11 @@ export function Observations({ read }: { read: Listed<Observation> }) {
       {restartedNotice(read.restarted, "observations-restarted")}
       {list.length === 0 ? <p>No observation recorded.</p> : (
         <Scroll label="Observations" testid="observations">
-          <Head cols={["Observation", "Basis", "Read at", "Purpose", "Not read"]} />
+          <Head cols={["Basis", "Read at", "Purpose", "Not read"]} />
           <tbody>
             {list.map((o) => (
               <tr key={o.id}>
-                <th scope="row"><span title={o.id}>{short(o.id)}</span></th>
-                <td>{o.basis}</td>
+                <th scope="row">{o.basis}</th>
                 <td>{at(o.at)}</td>
                 <td>{o.purpose}</td>
                 <td>{causes(o).length === 0 ? "nothing" : causes(o).join("; ")}</td>
