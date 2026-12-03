@@ -180,6 +180,13 @@ describe("one operation's page", () => {
     expect(text()).not.toMatch(IDENTIFIER);
   });
 
+  test("an identifier in a sentence is replaced in upper case and with a trailing word too", async () => {
+    answers[`/operations/${OP}`] = ok(operation({ result: { note: "Release REL_AAAAAAAAAAAAAAAAAAAAAAAAAA and rel_aaaaaaaaaaaaaaaaaaaaaaaaaa_suffix" } }));
+    await mount(h(OperationItem, { id: OP }));
+    expect(fields()["Note"]).toBe("Release a thing not named and a thing not named");
+    expect(text()).not.toMatch(/rel_|REL_/i);
+  });
+
   test("the quiet fault report copies the whole report and the stored document, and draws neither", async () => {
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void written.push(t) } });

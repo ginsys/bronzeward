@@ -261,11 +261,13 @@ export function RequestRef({ problem, status, document }: { problem: Problem; st
   // A page that prints no identifier (design console-pages §6) keeps the Copy control and prints none of the report: it holds the
   // request's and the problem's identifiers, and a stored document holds whatever the server put in it. What is copied is the whole
   // report and the whole document, so no diagnostic is lost; it is only not drawn.
+  // What is copied is the same on every page: the report and, where the caller holds one, the whole document.
+  const copied = document === undefined ? referenceText(problem, status) : `${referenceText(problem, status)}\n${JSON.stringify(document, null, 2)}`;
   if (useQuiet()) {
     return (
       <details data-testid="request-ref">
         <summary>Reference for a bug report</summary>
-        <CopyButton text={document === undefined ? referenceText(problem, status) : `${referenceText(problem, status)}\n${JSON.stringify(document, null, 2)}`} byHand={COPY_BY_HAND_QUIET} />
+        <CopyButton text={copied} byHand={COPY_BY_HAND_QUIET} />
       </details>
     );
   }
@@ -274,7 +276,7 @@ export function RequestRef({ problem, status, document }: { problem: Problem; st
       <summary>Reference for a bug report</summary>
       <ul>{lines.map(([label, value]) => <li key={label}>{label}: {value}</li>)}</ul>
       {document !== undefined && <pre>{JSON.stringify(document, null, 2)}</pre>}
-      <CopyButton text={referenceText(problem, status)} byHand={BY_HAND} />
+      <CopyButton text={copied} byHand={BY_HAND} />
     </details>
   );
 }

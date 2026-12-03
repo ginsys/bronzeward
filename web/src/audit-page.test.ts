@@ -159,6 +159,7 @@ describe("the words of the server's actions", () => {
     // An act is the record of a request, also one the server refuses: a write is worded as submitted or requested, never as done.
     expect(actWords("draft.fragment.update")).toBe("Submitted a fragment to a draft");
     expect(actWords("recovery.mark")).toBe("Marked a recovery scope");
+    expect(actWords("ingestion.mark")).toBe("Submitted marks for protected values to an import");
     expect(actWords("a.new.action")).toBe("a.new.action");
     expect(actWords("bad‮action")).toBe("(not shown)");
   });

@@ -116,7 +116,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "import-base.hide": "Hid the stored copy of an imported configuration",
   "ingestion.abandon": "Abandoned an import",
   "ingestion.continue": "Continued an import",
-  "ingestion.mark": "Marked protected values in an import",
+  "ingestion.mark": "Submitted marks for protected values to an import",
   "ingestion.start": "Started an import",
   "ingestion.takeover": "Took over an import",
   "machine.freeze": "Froze a machine",
