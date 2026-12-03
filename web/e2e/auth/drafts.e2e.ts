@@ -116,7 +116,7 @@ async function putFragment(id: string, name: string, etag: string, human = "h-au
 async function openDraft(id: string, flags: Record<string, string> = {}) {
   expect(await fixtureSignIn("h-author", flags, { upstream: at })).toMatch(SERVER);
   await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
-  await $(`main a[title="${id}"]`).click();
+  await $(`main a[href$="/${id}"]`).click();
   await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
 }
 
@@ -368,7 +368,7 @@ describe("the draft editor (#339)", () => {
       await other.url(`${FIXTURE_PAGE}/`);
       await other.$('nav[aria-label="Main"]').$("a=Drafts and releases").waitForClickable({ timeout: 20_000 });
       await other.$('nav[aria-label="Main"]').$("a=Drafts and releases").click();
-      await other.$(`main a[title="${id}"]`).click();
+      await other.$(`main a[href$="/${id}"]`).click();
       await select(name, other);
       await openDraft(id);
       await select(name);
@@ -812,9 +812,9 @@ describe("the draft editor (#339)", () => {
     const id = d.body!["id"] as string;
     expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
-    await $(`main a[title="${id}"]`).waitForExist({ timeout: 20_000 });
+    await $(`main a[href$="/${id}"]`).waitForExist({ timeout: 20_000 });
     expect(await narrow('main [role="region"][aria-label="Drafts"]')).toEqual({ page: 0, region: true });
-    await $(`main a[title="${id}"]`).click();
+    await $(`main a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
     await $("main").$("button=Add fragment").click();
     await pane().$("label*=Document").$("textarea").setValue(`machine:\n  nodeLabels:\n    example.test/ref: !bwref ${wide}\n`);

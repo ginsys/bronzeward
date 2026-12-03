@@ -250,22 +250,22 @@ describe("a cluster's rule list", () => {
     delete served[`/fragment-revisions/${FRG}`];
     delete people[BEN];
     await list();
-    expect(box.querySelector("h2")!.textContent).toContain("cl_cccc…ccca (name not read)");
-    expect(rows()[0]![2]).toContain("mch_mmmm…mmma (name not read)");
+    expect(box.querySelector("h2")!.textContent).toContain("a cluster (name not read)");
+    expect(rows()[0]![2]).toContain("name unavailable");
     expect(rows()[0]![3]).toContain("a revision (name not read)");
-    expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not read)");
+    expect(rows()[0]![4]).toBe("a person or service not named");
   });
 
   test("a failed names read, and a name that is not safe to show, are said too", async () => {
     principalsUp = false;
     await list();
-    expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not read)");
+    expect(rows()[0]![4]).toBe("a person or service not named");
     await act(async () => root.unmount());
     root = createRoot(box);
     [held, principalsUp] = [undefined as unknown as Reads, true];
     people[BEN] = person(BEN, "Ben‮Okafor");
     await list();
-    expect(rows()[0]![4]).toBe("idn_bbbb…bbba (name not shown)");
+    expect(rows()[0]![4]).toBe("a person or service not named");
     expect(box.textContent).not.toContain("‮");
   });
 
@@ -278,7 +278,7 @@ describe("a cluster's rule list", () => {
       link.focus();
       await release(href);
       expect(document.activeElement, href).toBe(link);
-      expect(link.parentElement!.textContent, href).toContain("(name not read)");
+      expect(link.parentElement!.textContent, href).toContain(href.includes("/machines/") ? "name unavailable" : "(name not read)");
     }
   });
 
@@ -341,15 +341,14 @@ describe("one rule's page", () => {
     expect(field("Reason")).toBe("NTP and labels, this week");
     expect(field("Author")).toBe("Ben Okafor (warden)");
     expect(field("Written")).toMatch(/30 Nov 2026/);
-    expect(field("Epoch")).toBe("ep_synthetic");
+    expect(field("Epoch")).toBeUndefined();
     expect(field("End")).toBe("none");
     expect(heads()).toEqual(["Kind", "Name", "Scope", "Saved"]);
     expect(rows()[0]!.slice(0, 3)).toEqual(["profile", "worker-base revision 3", "shared"]);
     expect(rows()[0]![3]).toMatch(/20 Nov 2026.* by Anna Example/);
     expect(rows()[1]!.slice(0, 3)).toEqual(["fragment", "ntp revision 2", "cluster's own"]);
-    const more = box.querySelector("details.identifiers")!;
-    expect(more.querySelector("summary")!.textContent).toBe("Identifiers");
-    for (const i of [RUL, CL, M1, M2, PRF, FRG, id("act", "t")]) expect(more.textContent, i).toContain(i);
+    expect(box.querySelector("details.identifiers")).toBeNull();
+    for (const i of [RUL, CL, M1, M2, PRF, FRG, id("act", "t")]) expect(box.textContent, i).not.toContain(i);
     expect(box.querySelector(`a[href="/clusters/${CL}/rules"]`)!.textContent).toBe("Rules of this cluster");
     expect(box.querySelector("pre")).toBeNull();
     expect(box.textContent).not.toContain("synthetic: true");
@@ -373,15 +372,12 @@ describe("one rule's page", () => {
     expect(rows()[0]![1]).toBe("a revision (name not read)");
   });
 
-  test("a recorded revocation's identifiers are with the other identifiers", async () => {
+  test("a recorded revocation shows no identifier", async () => {
     const act2 = id("act", "u");
     served[`/approval-rules/${RUL}`] = rule({ state: "revoked", end: ended("revocation", { revokedBy: ANNA, role: "warden", reason: "done", act: act2 }) });
     await item();
-    const more = box.querySelector("details.identifiers")!;
-    const value = (label: string) => [...more.querySelectorAll("dt")].find((d) => d.textContent === label)?.nextElementSibling?.textContent;
-    expect(value("Author")).toBe(BEN);
-    expect(value("Revoked by")).toBe(ANNA);
-    expect(value("Revocation act")).toBe(act2);
+    expect(box.querySelector("details.identifiers")).toBeNull();
+    for (const i of [BEN, ANNA, act2]) expect(box.textContent, i).not.toContain(i);
   });
 
   test("a content revision that was not read says so in its row", async () => {

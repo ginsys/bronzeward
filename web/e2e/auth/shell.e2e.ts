@@ -3,7 +3,7 @@
 // deployment, through the injector.
 import { $, $$, browser, expect } from "@wdio/globals";
 import { NOT_ACCEPTED, REVOKED } from "../../src/app.tsx";
-import { EPOCH_MEANS, PRE_ENTRY, RECOVERY_START } from "../../src/recovery.tsx";
+import { PRE_ENTRY, RECOVERY_START } from "../../src/recovery.tsx";
 import { deprecated, incompatible } from "../../src/shell.tsx";
 import { EPOCH_CHANGED, TRANSPORT_FAILURE } from "../../src/request.ts";
 import { CONTROL, FIXTURE_API, FIXTURE_PAGE } from "../auth.conf.ts";
@@ -200,11 +200,12 @@ describe("the state catalogue", () => {
     expect(await testid("server").getText()).toMatch(SERVER);
   });
 
-  it("error: the problem in words with its detail, and its code and instance in the reference", async () => {
+  it("error: the problem in words with its detail, and a reference block that holds Copy and prints no code or instance", async () => {
     expect(await fixtureSignIn("h-viewer", {}, { missing: "/identity" })).toBe(NOT_FOUND);
     const reference = (await references()).join("\n");
-    expect(reference).toContain("Code: not-found");
-    expect(reference).toContain("Request: req-injected");
+    expect(reference).toContain("Copy");
+    expect(reference).not.toContain("not-found"); // once: the reference block is only a Copy control, drawn with the refusal above it.
+    expect(reference).not.toContain("req-injected"); // once: the reference block is only a Copy control, drawn with the refusal above it.
     expect(await testid("status").getAttribute("role")).toBe("alert");
     expect(await testid("server").getText()).toMatch(SERVER);
   });
@@ -362,9 +363,10 @@ describe("recovery", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toBe("Server unknown");
     await announced("status", PRE_ENTRY);
     expect(await testid("status").getAttribute("role")).toBeNull();
-    // §8.2: the refusal in words, its detail and its request number (in the reference) stay shown under the restriction.
+    // §8.2: the refusal in words, its detail and its reference block (Copy, no request number) stay shown under the restriction.
     expect(await testid("problem").getText()).toMatch(/^Not read\. .+\. The server says: .+\.$/);
-    expect((await references()).join("\n")).toMatch(/Request: \S+/);
+    expect((await references()).join("\n")).toContain("Copy");
+    expect((await references()).join("\n")).not.toContain("Request:"); // once: the reference block is only a Copy control, drawn with the refusal above it.
     await absent(() => testid("principal").isExisting(), "the principal under the process's restriction");
     expect(await testid("server").getText()).toBe("Server unknown");
     expect(await seen()).toEqual(["/server"]);
@@ -390,12 +392,12 @@ describe("recovery", () => {
     await nav("Drafts and releases").click();
     await eventually(async () => !(await testid("recovery-read").isExisting()), "the banner's read state gone after the next page's read");
     await absent(() => testid("recovery-read").isExisting(), "the banner's read state after the next page's read");
-    await announced("recovery", new RegExp(`^Recovery mode since \\d\\d:\\d\\d, epoch ${literal(epoch)}${literal(EPOCH_MEANS)}\\. No machine scopes\\. Drafts can be edited\\. ${literal(RECOVERY_START)}$`));
+    await announced("recovery", new RegExp(`^Recovery mode since \\d\\d:\\d\\d\\. No machine scopes\\. Drafts can be edited\\. ${literal(RECOVERY_START)}$`));
     expect(await testid("server").getText()).toMatch(SERVER);
     // The process restarts for recovery again, under the same epoch: whichever of the page's next
     // reads meets its refusal first, nothing read before stays shown, the other read's late answer
     // included, and the page reads again on request.
-    const since = new RegExp(`^Recovery mode since \\d\\d:\\d\\d, epoch ${literal(epoch)}${literal(EPOCH_MEANS)}\\.`);
+    const since = new RegExp(`^Recovery mode since \\d\\d:\\d\\d\\.`);
     for (const [refused, late, page] of [["/recovery", "/identity", "Machines"], ["/identity", "/recovery", "Drafts and releases"]] as const) {
       await faults({ upstream: at, processRefused: [refused, "/server"], held: late });
       await nav(page).click();

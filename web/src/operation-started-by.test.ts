@@ -117,10 +117,10 @@ describe("who started an operation", () => {
     expect(s).not.toContain("none");
   });
 
-  test("a plan that cannot be read leaves the controller and the plan's identifier, with no creator", async () => {
+  test("a plan that cannot be read leaves the controller and a link that says its name is unavailable, with no creator", async () => {
     answers[`/plans/${PLN}`] = missing;
     const s = await started(operation("apply-config", null, { plan: PLN, machine: MCH }));
-    expect(s).toMatch(/^the controller, committing plan pln_/);
+    expect(s).toBe("the controller, committing plan name unavailable");
     expect(s).not.toContain("created by");
     expect(s).not.toContain("none");
   });

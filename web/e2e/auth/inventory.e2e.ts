@@ -7,7 +7,6 @@ import { randomBytes } from "node:crypto";
 import { $, $$, browser, expect } from "@wdio/globals";
 import type { components } from "../../src/api/v1";
 import { REVOKED } from "../../src/app.tsx";
-import { short } from "../../src/list.tsx";
 import { FROZEN, HEALTH, type Observation, sentences } from "../../src/machine.tsx";
 import type { Machine } from "../../src/machines.tsx";
 import { EPOCH_CHANGED, TRANSPORT_FAILURE } from "../../src/request.ts";
@@ -77,7 +76,7 @@ describe("the machines", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
     await shows(4);
     expect(await count()).toBe("Showing 4 of 4.");
-    const row = await $(`a[title="${ids[0]}"]`).parentElement().parentElement().$$("td").map((td) => td.getText());
+    const row = await $(`a[href$="/${ids[0]}"]`).parentElement().parentElement().$$("td").map((td) => td.getText());
     expect(row).toEqual([expect.stringMatching(/^192\.0\.2\.\d+:50000$/), expect.stringMatching(/^node synthetic-node-\d$/), "none", "none", "none", "Frozen, Not adopted yet"]);
     await $("label*=State").$("select").selectByAttribute("value", "frozen");
     await shows(1);
@@ -99,7 +98,7 @@ describe("the machines", () => {
     const cl = await cluster(at, "lab-a");
     const [id] = await machines(at, cl.id, 1);
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     expect(await where()).toBe(`${FIXTURE_PAGE}/machines/${id}`);
     // A machine just recorded has no Desired and no Applied: the page says it is not adopted and offers the import.
@@ -107,7 +106,7 @@ describe("the machines", () => {
     // This sign-in is a viewer: the bar's button is off and names the role an import needs.
     await expect($('[data-testid="next-step"]').$("button=Import this machine")).toBeDisabled();
     await expect($('[data-testid="next-step"]')).toHaveText(expect.stringContaining("Needs warden"));
-    await $(`a[title="${cl.id}"]`).click();
+    await $(`a[href$="/${cl.id}"]`).click();
     await expect($("main h2")).toHaveText("lab-a");
     // The Clusters entry of the main navigation lists the clusters, and a cluster's page shows its machines, with one
     // next step, and its open drafts (ginsys/bronzeward#1352).
@@ -323,18 +322,18 @@ describe("the machine detail (W3)", () => {
       openDrift: { revision: 3, observation: k.id, lastObservation: m1.id, lateLanding: null },
     };
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at, bodies: { [`/machines/${id}`]: machine, [`/machines/${id}/observations`]: { items: [k, m1, p] } } })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     // The sentences of the observations come with their read, after the machine's: wait for all of them.
     const want = sentences(machine, [p, m1, k]);
     await browser.waitUntil(async () => (await $$('[data-testid="sentences"] li').length) === want.length, { timeout: 20_000, timeoutMsg: `the sentences did not all appear (${want.length} expected)` });
     const said = await texts('[data-testid="sentences"] li');
     expect(said).toEqual(want);
-    expect(said[0]).toMatch(new RegExp(`^Changed on the machine since 2026-10-2\\d \\d\\d:\\d\\d: a read differed from what Bronzeward last verified \\(${short(rel("a"))}\\)\\.$`));
+    expect(said[0]).toMatch(new RegExp(`^Changed on the machine since 2026-10-2\\d \\d\\d:\\d\\d: a read differed from what Bronzeward last verified \\(\\(name not read\\)\\)\\.$`));
     expect(said).toContain("It equals the selected release; that does not close the drift.");
     expect(said).toEqual(expect.arrayContaining([expect.stringMatching(/^The latest read at 2026-10-2\d \d\d:\d\d could not read: configDigest \(node unreachable\)\.$/)]));
     // The observed read's attribution is shown under the open drift too (#423 C5).
-    expect(await $('[data-testid="observed"]').getText()).toMatch(new RegExp(`^read at 2026-10-2\\d \\d\\d:\\d\\d \\(${short(m1.id)}\\): attributed to ${short(rel("b"))}$`));
+    expect(await $('[data-testid="observed"]').getText()).toMatch(new RegExp(`^read at 2026-10-2\\d \\d\\d:\\d\\d: attributed to name unavailable$`));
     expect(said.at(-1)).toBe(HEALTH);
     // once: `said` is the snapshot asserted equal to the expected sentences above; the release-not-applied-yet sentence is not stated while the drift is open (§2.4).
     expect(said.join(" ")).not.toContain("Release not applied yet");
@@ -350,7 +349,7 @@ describe("the machine detail (W3)", () => {
     const cl = await cluster(at, "lab-a");
     const [id] = await machines(at, cl.id, 1);
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     expect(await texts('[data-testid="sentences"] li')).toEqual(["No configuration read recorded.", "Not applied or adopted by Bronzeward.", "No release selected.", HEALTH]);
     await expect($("main")).toHaveText(expect.stringContaining("No observation recorded."));
@@ -378,7 +377,7 @@ describe("the machine detail (W3)", () => {
     const [id] = await machines(at, cl.id, 1);
     const path = `/machines/${id}/timeline`;
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     await expect($("main")).toHaveText(expect.stringContaining("No timeline entry recorded."));
     // The next poll is held; once the injector holds it, the view moves while it is in flight, so
@@ -408,7 +407,7 @@ describe("the machine detail (W3)", () => {
     // The injected 404, as Refused shows it.
     const refused = "Not read. This does not exist on this server.";
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($('[data-testid="sentences"]')).toBeExisting({ wait: 20_000 });
     // A read again the server refuses: its failure above the machine kept.
     await faults({ upstream: at, missing: path });
@@ -450,7 +449,7 @@ describe("the machine detail (W3)", () => {
     const total = ((await all.json()) as { items: unknown[] }).items.length;
     expect(total).toBeGreaterThan(50);
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     const entries = () => $$('[data-testid="timeline"] tbody tr');
     await browser.waitUntil(async () => (await entries().length) === 50, { timeout: 20_000, timeoutMsg: "the timeline did not show its newest page" });
@@ -489,12 +488,12 @@ describe("the machine detail (W3)", () => {
     });
     const bodies = (o: Observation[], frozen: boolean) => ({ [`/machines/${id}`]: machine(o[0]!, frozen), [`/machines/${id}/observations`]: { items: o } });
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at, bodies: bodies([m1], false) })).toMatch(SERVER);
-    await $(`a[title="${id}"]`).click();
+    await $(`a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
     // The sentences come with their own read, after the machine's: with none shown yet, the Frozen line would be absent for any reason.
     await browser.waitUntil(async () => (await texts('[data-testid="sentences"] li')).length > 0, { timeout: 20_000, timeoutMsg: "the sentences did not appear" });
     await absent(async () => (await texts('[data-testid="sentences"] li')).includes(FROZEN), "the Frozen line before the freeze");
-    expect(await $('[data-testid="observed"]').getText()).toContain(short(m1.id));
+    expect(await $('[data-testid="observed"]').getText()).toContain("read at ");
     const reads = async () => (await answers()).filter((a) => a === `/machines/${id} 200`).length;
     const before = await reads();
     // The first timeline read must end before the freeze: a first read that already holds it is no advance.
@@ -505,10 +504,9 @@ describe("the machine detail (W3)", () => {
     await write(at, `/machines/${id}/freezes`, { reason: "synthetic re-read check" });
     await expect($('[data-testid="timeline"]')).toHaveText(expect.stringContaining('"synthetic re-read check"'), { wait: 20_000 });
     await browser.waitUntil(async () => (await texts('[data-testid="sentences"] li')).includes(FROZEN), { timeout: 20_000, timeoutMsg: "the Frozen line did not follow the timeline" });
-    expect(await $('[data-testid="observed"]').getText()).toContain(short(m2.id));
+    expect(await $('[data-testid="observed"]').getText()).toContain("read at ");
     // The observations are a read of their own: their answer can arrive after the machine's.
-    const both = [short(m2.id), short(m1.id)];
-    await browser.waitUntil(async () => JSON.stringify(await texts('[data-testid="observations"] tbody tr th')) === JSON.stringify(both), { timeout: 20_000, timeoutMsg: "the observations did not follow the machine" });
+    await browser.waitUntil(async () => (await texts('[data-testid="observations"] tbody tr')).length === 2, { timeout: 20_000, timeoutMsg: "the observations did not follow the machine" });
     expect((await reads()) - before).toBeGreaterThanOrEqual(1);
     // The timeline went on polling, not read anew.
     expect((await answers()).filter((a) => a.startsWith(`/machines/${id}/timeline?order=newest`))).toHaveLength(1);
@@ -725,15 +723,15 @@ describe("the read-only lists and items", () => {
     const s = synthetic(cl.id, m!);
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at, bodies: s.bodies })).toMatch(SERVER);
     await nav("Drafts and releases");
-    await $(`a[title="${s.rel.id}"]`).click();
-    await expect($("main h2")).toHaveText(`Release ${short(s.rel.id)}`);
+    await $(`a[href$="/${s.rel.id}"]`).click();
+    await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
     await expect($("main")).toHaveText(expect.stringContaining("Source revisions this release was built from (these are not configuration)"));
     await expect($("main")).toHaveText(expect.stringContaining("contract v1.13 · machinery v1.13.6 · Kubernetes v1.34.1"));
-    await expect($$(`main a[title="${s.frg.id}"]`)).toBeElementsArrayOfSize(1);
+    await expect($$(`main a[href$="/${s.frg.id}"]`)).toBeElementsArrayOfSize(1);
     // The machine's own link, and the link to its rendered configuration (ginsys/bronzeward#342).
-    await expect($$(`main a[title="${m}"]`)).toBeElementsArrayOfSize(2);
+    await expect($$(`main a[href$="/${m}"]`)).toBeElementsArrayOfSize(2);
     await nav("Plans");
-    await $(`a[title="${s.plan.id}"]`).click();
+    await $(`a[href$="/${s.plan.id}"]`).click();
     // No release or machine is readable here, so the title cannot be built: the heading is the kind of thing, and the state is the badge.
     await expect($("main h2")).toHaveText("Plan");
     await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for approval"));
@@ -777,7 +775,7 @@ describe("the read-only lists and items", () => {
       expect(["machines", await overflows()]).toEqual(["machines", 0]);
       // A machine's page (built to the console layout blocks, ginsys/bronzeward#1263), by the link of its row: the page header's four links
       // wrap under the title, and the panels, the forms and the tables must not widen the page.
-      await $(`a[title="${m}"]`).click();
+      await $(`a[href$="/${m}"]`).click();
       await expect($("main h2")).toHaveText(`Machine ${ADDRESS}`);
       await expect($("main").$("h3=Timeline (newest first)")).toBeDisplayed({ wait: 20_000 });
       await loaded();
@@ -788,7 +786,7 @@ describe("the read-only lists and items", () => {
       await expect($("main h2")).toHaveText("Clusters");
       await loaded();
       expect(["the clusters", await overflows()]).toEqual(["the clusters", 0]);
-      await $(`a[title="${cl.id}"]`).click();
+      await $(`a[href$="/${cl.id}"]`).click();
       await expect($("main").$("h3*=Machines (")).toBeDisplayed({ wait: 20_000 });
       await loaded();
       expect(["the cluster", await overflows()]).toEqual(["the cluster", 0]);
@@ -804,7 +802,7 @@ describe("the read-only lists and items", () => {
       await expect($("main h2")).toHaveText("Imports");
       await loaded();
       expect(["Imports", await overflows()]).toEqual(["Imports", 0]);
-      for (const [page, item, title] of [["Plans", `a[title="${s.plan.id}"]`, "Plan"], ["Fragments and profiles", `a[title="${s.frg.id}"]`, "Fragment"], ["Operations", '[aria-label="Operations"] tbody a', "Operation"]] as const) {
+      for (const [page, item, title] of [["Plans", `a[href$="/${s.plan.id}"]`, "Plan"], ["Fragments and profiles", `a[href$="/${s.frg.id}"]`, "Fragment"], ["Operations", '[aria-label="Operations"] tbody a', "Operation"]] as const) {
         await nav(page);
         await loaded();
         expect([page, await overflows()]).toEqual([page, 0]);
@@ -814,8 +812,8 @@ describe("the read-only lists and items", () => {
         expect([item, await overflows()]).toEqual([item, 0]);
       }
       await nav("Fragments and profiles");
-      await $(`a[title="${s.frg.id}"]`).click();
-      await $(`main tbody a[title="${s.frv.id}"]`).click();
+      await $(`a[href$="/${s.frg.id}"]`).click();
+      await $(`main tbody a[href$="/${s.frv.id}"]`).click();
       await expect($('[data-testid="document"]')).toBeExisting();
       expect(["the fragment revision", await overflows()]).toEqual(["the fragment revision", 0]);
       // A dependency's page (built to the console layout blocks, ginsys/bronzeward#1263), by its link in the dependencies table:
@@ -860,10 +858,10 @@ describe("the rendered review of a release's machine", () => {
   // From the Changes list to the release, and from its covered machines to the machine's review.
   async function open(rel: string, m: string) {
     await nav("Drafts and releases");
-    await $(`a[title="${rel}"]`).click();
-    await expect($("main h2")).toHaveText(`Release ${short(rel)}`);
+    await $(`a[href$="/${rel}"]`).click();
+    await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
     await $("main").$(`a=Rendered configuration of ${ADDRESS}`).click();
-    await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in release ${short(rel)}`);
+    await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in this release`);
   }
 
   it("T6, T7: a redaction token is a badge with its kind in words, an empty value stays empty, provenance and the next step are served [step publication.4]", async () => {
@@ -942,14 +940,14 @@ describe("the rendered review of a release's machine", () => {
     await loaded();
     await tabTo((f) => f.title === s.rel.id, "the release");
     await browser.keys("Enter");
-    await expect($("main h2")).toHaveText(`Release ${short(s.rel.id)}`);
+    await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
     await focusSettles(onMain, "the new page");
     await loaded();
     // The link shows the shortened identifier until the machine's read answers.
     await expect($("main").$(`a=Rendered configuration of ${ADDRESS}`)).toBeExisting({ wait: 20_000 });
     await tabTo((f) => f.text === `Rendered configuration of ${ADDRESS}`, "the review link");
     await browser.keys("Enter");
-    await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in release ${short(s.rel.id)}`);
+    await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in this release`);
     await focusSettles(onMain, "the new page");
     await expect($('[data-testid="config-fields"]')).toBeExisting({ wait: 20_000 });
     await loaded();
@@ -962,8 +960,8 @@ describe("the rendered review of a release's machine", () => {
     const { s, m } = await served();
     await narrow(async () => {
       await nav("Drafts and releases");
-      await $(`a[title="${s.rel.id}"]`).click();
-      await expect($("main h2")).toHaveText(`Release ${short(s.rel.id)}`);
+      await $(`a[href$="/${s.rel.id}"]`).click();
+      await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
       await loaded();
       expect(["the release", await overflows()]).toEqual(["the release", 0]);
       await $("main").$(`a=Rendered configuration of ${ADDRESS}`).click();

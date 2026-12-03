@@ -2,7 +2,7 @@ import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
-import { type Reads, ReadsProvider, short } from "./list.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
 import type { Load } from "./list.tsx";
 import type { Position } from "./nextstep.tsx";
 import { EMPTY_NOTE, NextStepSection, NO_PROVENANCE, positionOwns, PROVENANCE_LIMIT, releaseNote, ReviewBody, ReviewItem, parts, reviewIds, reviewPath, tokenLabel } from "./review.tsx";
@@ -79,9 +79,10 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     expect(page).toContain(EMPTY_NOTE);
     expect(page).toContain(PROVENANCE_LIMIT);
     expect(page).toContain("doc[0]/machine/registries/auth/password");
-    // The source revision is a link worded as a revision (its number once read), its identifier only the hover text.
-    expect(page).toContain('title="frv_BWSYNTH-3jnk4ma">a revision</a>');
-    expect(page).not.toContain(short("frv_BWSYNTH-3jnk4ma"));
+    // The source revision is a link worded as a revision (its number once read), with no identifier in its text or title.
+    expect(page).toContain('>a revision</a>');
+    expect(page).not.toContain('title="frv_BWSYNTH');
+    expect(page.replace(/href="[^"]*"/g, "")).not.toContain("frv_BWSYNTH");
     expect(page).not.toContain(WITHHELD);
     expect(page).not.toContain(NO_PROVENANCE);
   });
@@ -111,7 +112,7 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     const page = html(h(ReviewBody, { r }));
     expect(page).toContain("app/map (member 1)");
     expect(page).toContain("overridden by");
-    expect(page).toContain(short("frv_BWSYNTH-b"));
+    expect(page).toContain('overridden by <a href="/fragment-revisions/frv_BWSYNTH-b">a revision</a>');
   });
 
   test("the next step comes from the machine's Desired and Applied, and sends nothing", () => {
@@ -124,7 +125,7 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     expect(unchanged).toContain("Nothing is left to send");
     expect(unchanged).not.toContain("apply-config");
     expect(releaseNote(rel, { desired: rel, applied: { release: rel, source: "bronzeward", importBase: null }, pendingConvergence: pc })).toContain("Nothing is left to send");
-    expect(releaseNote(rel, { desired: "rel_BWSYNTH-other", applied: null, pendingConvergence: pc })).toContain(`Desired is ${short("rel_BWSYNTH-other")}`);
+    expect(releaseNote(rel, { desired: "rel_BWSYNTH-other", applied: null, pendingConvergence: pc })).toContain("Desired is (name not read)");
     expect(releaseNote(rel, { desired: null, applied: null, pendingConvergence: pc })).toContain("needs no step");
   });
 
@@ -169,7 +170,7 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
 
   test("the page reads before it shows anything, and the release page links to it by both identifiers", () => {
     const page = html(h(ReviewItem, { release: "rel_a", machine: "mch_b" }));
-    expect(page).toContain("Rendered configuration of the machine in release rel_a");
+    expect(page).toContain("Rendered configuration of the machine in this release");
     expect(page).toContain("Loading the rendered review");
   });
 

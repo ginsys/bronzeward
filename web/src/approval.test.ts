@@ -132,9 +132,9 @@ describe("the answers of the approval and the revocation (ginsys/bronzeward#358,
 
   test("an approval by a standing rule names the rule and its author (client contracts §3.2)", () => {
     const out = page(h(ApprovedByRule, { rule: { id: `rul_${"r".repeat(26)}`, author: `idn_${"a".repeat(26)}` } }));
-    expect(out).toMatch(/Approved by <a href="\/rules\/rul_r+"[^>]*>rule<\/a> /);
+    expect(out).toMatch(/Approved by <a href="\/rules\/rul_r+"[^>]*>rule<\/a>, written by /);
     expect(out).toContain("written by ");
-    expect(out).toContain(`rul_${"r".repeat(26)}`);
+    expect(out.replace(/href="[^"]*"/g, "")).not.toContain("rul_");
   });
 
   test("in every plan state the approval's answer is one focusable wrapper, after the form where there is one, so the reread that replaces the form leaves it mounted", () => {

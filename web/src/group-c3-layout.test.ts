@@ -119,7 +119,7 @@ describe("the fragment, profile and assignment pages", () => {
     noteOf(sourceNote("fragment"));
     expect(titles()).toEqual(["Details", "Revisions"]);
     expect(box.querySelector(".page-head .actions")).toBeNull();
-    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)[0]).toBe("Identifier");
+    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)[0]).toBe("Cluster");
     expect(panel("The revision list").querySelector('.scroll[aria-label="Revisions"], p')).not.toBeNull();
     expect(filled(box)).toEqual([]);
   });
@@ -158,13 +158,12 @@ describe("the fragment, profile and assignment pages", () => {
 });
 
 describe("the revision pages", () => {
-  test("a fragment revision: the identifier line in the header, then Details, the document under its sanitized notice, and the declared references", async () => {
+  test("a fragment revision: the header, then Details, the document under its sanitized notice, and the declared references", async () => {
     served["/fragment-revisions/frr_a"] = { id: "frr_a", cluster: "cl_a", name: "base", layer: "base", document: "a: 1", declarations: { references: { "registry/x": { kind: "secret", version: 1, encoding: null } }, embedded: [] }, author: "p0", createdAt: AT };
     await shown(h(RevisionItem, { kind: "fragment", id: "frr_a" }));
     shape();
     noteOf(revisionNote("fragment"));
-    expect(text(box.querySelector(".page-head small"))).toContain("frr_a");
-    expect(box.querySelector(".page-head small button")!.className).toBe("outline");
+    expect(box.querySelector(".page-head small")).toBeNull();
     expect(titles()).toEqual(["Details", "Document", "Declared references"]);
     const doc = panel("Document");
     before(doc.querySelector('[data-testid="sanitized-notice"]')!, doc.querySelector('pre[data-testid="document"]')!);
@@ -207,13 +206,12 @@ describe("the import page", () => {
     served[`/ingestions/${ING}`] = ingestion(state, over);
     served[`/ingestions/${ING}/review`] = { document: "machine:\n  hostname: synthetic\n" };
   };
-  test("a page header with the identifier line, the note as one line and a disclosure, the state alert, then Details, Claim and Progress", async () => {
+  test("a page header, the note as one line and a disclosure, the state alert, then Details, Claim and Progress", async () => {
     serve("paused");
     await shown(h(IngestionItem, { id: ING }));
     shape();
     noteOf(IMPORT_NOTE);
-    expect(text(box.querySelector(".page-head small"))).toContain(ING);
-    expect(box.querySelector(".page-head small button")!.className).toBe("outline");
+    expect(box.querySelector(".page-head small")).toBeNull();
     expect(box.querySelector(".page-head .actions")).toBeNull();
     expect(titles().slice(0, 2)).toEqual(["Details", "Claim"]);
     expect(titles()[2]).toMatch(/^Progress of operation /);
@@ -252,10 +250,9 @@ describe("the import page", () => {
     expect(button("Take over import").className).toBe("outline");
     expect(button("Abandon import").getAttribute("data-variant")).toBe("danger");
   });
-  test("the Tab order is the markup order: the identifier's Copy, the summary, the panels, Review import, Continue import, Abandon import", async () => {
+  test("the Tab order is the markup order: the summary, the panels, Review import, Continue import, Abandon import", async () => {
     serve("paused");
     await shown(h(IngestionItem, { id: ING }));
-    before(box.querySelector(".page-head small button")!, box.querySelector("details.about > summary")!);
     before(box.querySelector("details.about > summary")!, panels()[0]!);
     before(button("Review import"), button("Continue import"));
     before(button("Continue import"), button("Abandon import"));
@@ -287,7 +284,7 @@ describe("the import page", () => {
   test("while the import is read the page still has its header and its heading, and no panel", async () => {
     held = true;
     await shown(h(IngestionItem, { id: ING }));
-    expect(box.querySelector(".page-head h2")!.textContent).toMatch(/^Import /);
+    expect(box.querySelector(".page-head h2")!.textContent).toMatch(/^Import/);
     expect(panels()).toHaveLength(0);
     expect(box.querySelector("details.about")).toBeNull();
   });
@@ -298,13 +295,12 @@ describe("the imported configuration page", () => {
     served[`/import-base-revisions/${IBR}`] = { id: IBR, machine: MCH, author: "p0", createdAt: AT, documentBytes: 24, references: 1, embedded: 0 };
     served[`/import-base-revisions/${IBR}/document`] = { document: "machine:\n  hostname: synthetic\n" };
   };
-  test("a page header with the quiet identifier line, the note as one line and a disclosure, then Details and Protected document", async () => {
+  test("a page header, the note as one line and a disclosure, then Details and Protected document", async () => {
     serve();
     await shown(h(ImportBaseItem, { id: IBR }));
     shape();
     noteOf(IMPORTED_NOTE);
-    expect(box.querySelector(".page-head small span[title]")!.getAttribute("title")).toBe(IBR);
-    expect(box.querySelector(".page-head small button")!.className).toBe("outline");
+    expect(box.querySelector(".page-head small")).toBeNull();
     expect(titles()).toEqual(["Details", "Protected document", "Hide this copy"]);
     expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Machine", "Author", "Imported", "Document size", "References", "Embedded documents"]);
     expect(text(panel("Details").querySelector(":scope > p"))).toContain("No digest is shown. The configuration is read on request and shows the names of the references it holds.");

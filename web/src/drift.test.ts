@@ -283,7 +283,7 @@ describe("freeze and unfreeze", () => {
     await shown();
     await submit("Freeze", "incident 4711");
     expect(sent).toEqual([{ method: "POST", path: `/machines/${MCH}/freezes`, body: { reason: "incident 4711" } }]);
-    expect(text("freeze-answer")).toMatch(/^Frozen\. Recorded by .* \(author\), act /);
+    expect(text("freeze-answer")).toMatch(/^Frozen\. Recorded by .* \(author\)\.$/);
   });
 
   test("a blank reason is refused on the page and sends nothing", async () => {
@@ -351,7 +351,7 @@ describe("freeze and unfreeze", () => {
     await settled();
     expect(sent.filter((x) => x.method === "POST").map((x) => x.path)).toEqual([`/machines/${MCH}/freezes`, `/machines/${MCH}/unfreezes`, `/machines/${MCH}/freezes`]);
     expect(text("freeze-answer")).toMatch(/^Frozen\./);
-    expect(text("freeze-answer")).toContain("ccc");
+    expect(text("freeze-answer")).not.toContain("act_");
     expect(text("unfreeze-answer")).toBe("");
   });
 });

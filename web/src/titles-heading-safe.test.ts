@@ -31,7 +31,7 @@ const reads: Reads = {
   undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 };
 const heading = async (kind: string, state: string) => {
-  await act(async () => root.render(h(ReadsProvider, { value: reads }, h(OperationHeading, { id: OP, o: operation(kind, state) as never }))));
+  await act(async () => root.render(h(ReadsProvider, { value: reads }, h(OperationHeading, { o: operation(kind, state) as never }))));
   await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
   return box.textContent;
 };

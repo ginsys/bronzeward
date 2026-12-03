@@ -13,7 +13,7 @@ const machine = (id: string, name: unknown): Machine => ({
 }) as Machine;
 const page = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(ReadsProvider, { value: { go: () => {} } as unknown as Reads }, node));
 const ID = "mch_abcdefghijklmnopqrstuvwxyz";
-const link = (text: string) => `<a href="/machines/${ID}" title="${ID}">${text}</a>`;
+const link = (text: string) => `<a href="/machines/${ID}">${text}</a>`;
 
 describe("machineName: the grammar a name is shown by", () => {
   test("a hostname of dot-separated labels of 1 to 63 lowercase letters, digits and inner hyphens is shown as received", () => {
@@ -156,8 +156,8 @@ describe("machineOptions: choices of a list across clusters tell alike named mac
   });
 });
 
-describe("MachineRef: the text, the whole identifier as the title", () => {
-  test("a name is the text, the identifier the title", () => {
+describe("MachineRef: the text, no title", () => {
+  test("a name is the text, with no title", () => {
     expect(page(createElement(MachineRef, { machine: machine(ID, "web-1") }))).toBe(link("web-1"));
   });
   test("no name, no member (an older server) or a name that fails the grammar shows the address", () => {

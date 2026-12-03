@@ -286,14 +286,13 @@ describe("the apply page", () => {
 describe("the drift page", () => {
   const drift = () => view(`/machines/${MCH}/drift`, "", () => {}) as ReactNode;
   const serveOpen = (over: Record<string, unknown> = {}) => Object.assign(served, { [`/machines/${MCH}`]: machine(over) });
-  test("a page header with the title and the identifier line, the note as one line and a disclosure, then The change, Freeze, Adopt and Revert", async () => {
+  test("a page header with the title, the note as one line and a disclosure, then The change, Freeze, Adopt and Revert", async () => {
     serveOpen();
     await shown(drift());
     expect(top().slice(0, 3)).toEqual(["page-head", "lede", "about"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
     expect(text(box.querySelector(".page-head h2"))).toMatch(/^Change on the machine: /);
-    expect(text(box.querySelector(".page-head small"))).toContain(MCH);
-    expect(box.querySelector(".page-head small button")!.className).toBe("outline");
+    expect(box.querySelector(".page-head small")).toBeNull();
     expect(titles()).toEqual(["The change", "Freeze", "Adopt", "Revert"]);
     expect(panels().slice(1).map((p) => p.getAttribute("aria-label"))).toEqual(["Freeze", "Adopt", "Revert"]);
   });

@@ -194,7 +194,7 @@ describe("the import pages (#340)", () => {
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
     await $("main").$("a=Imports").click();
     await $("label*=State").$("select").selectByAttribute("value", "paused");
-    await expect($(`main a[title="${ing}"]`)).toBeExisting({ wait: 20_000 });
+    await expect($(`main a[href$="/${ing}"]`)).toBeExisting({ wait: 20_000 });
     // The claim stays until its expiry; abandoning it is #341's control, so the case abandons it
     // through the API, keeping the run's claims few.
     expect((await api("h-importer", "POST", `/ingestions/${ing}/abandonments`, {})).status).toBe(200);

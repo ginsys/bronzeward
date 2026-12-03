@@ -308,7 +308,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
       expect(f.status).toBe(200);
       expect(await fixtureSignIn("h-author", {}, { upstream: at })).toMatch(SERVER);
       await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
-      await $(`main a[title="${d.id}"]`).click();
+      await $(`main a[href$="/${d.id}"]`).click();
       await expect($("main h2")).toHaveText(holds("synthetic"));
       return { id: d.id, name, etag: f.etag };
     }

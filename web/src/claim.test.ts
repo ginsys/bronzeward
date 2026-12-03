@@ -220,9 +220,9 @@ describe("the import base document view (ginsys/bronzeward#858)", () => {
       const out = shell(value, h(Shown, { id: ibr, text: "machine:\n  token: BWSYNTH-base", close: () => {}, kind: "document" }));
       expect(out).toContain("PROTECTED DOCUMENT.");
       expect(out).not.toContain("PROTECTED REVIEW");
-      // Named, not numbered: the identifier is the label's title, and the note says why a worker's CA key is empty (ginsys/bronzeward#1233).
-      expect(out).toContain(`<span title="${ibr}">Imported configuration</span>`);
-      expect(out).not.toContain("ibr_2xxa…qa4m");
+      // Named, not numbered, and no identifier anywhere: the note says why a worker's CA key is empty (ginsys/bronzeward#1233).
+      expect(out).toContain("Imported configuration");
+      expect(out).not.toContain("ibr_2xxa");
       expect(out).toContain(CA_KEY_WORKER_NOTE);
       expect(out).toContain("Close imported configuration");
       expect(out).not.toMatch(/<button[^>]*disabled[^>]*>Close imported configuration/);
@@ -234,7 +234,8 @@ describe("the import base document view (ginsys/bronzeward#858)", () => {
   test("the review keeps its own wording and marks panel hook", () => {
     const out = shell(asAuthor, h(Shown, { id: "ing_6fdq2la", text: "x = 1", close: () => {} }));
     expect(out).toContain("PROTECTED REVIEW.");
-    expect(out).toContain("Review of import ing_6fdq2la");
+    expect(out).toContain("Review of the import");
+    expect(out).not.toContain("ing_6fdq2la");
     expect(out).not.toContain(CA_KEY_WORKER_NOTE);
     expect(out).toContain("Close review");
   });

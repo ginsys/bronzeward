@@ -186,7 +186,7 @@ describe(`fixture act ${act}`, () => {
       await press(form, "Enter recovery");
       // The result is kept in the header, since the epoch change ends the form's own page.
       const entered = await shown($("body"), "entered");
-      await expect(entered).toHaveText(expect.stringContaining("Recovery mode entered (act"), { wait: 60_000 });
+      await expect(entered).toHaveText(expect.stringContaining("Recovery mode entered."), { wait: 60_000 });
       say(`answer: ${await entered.getText()}`);
     });
   } else if (act === "scope-account") {

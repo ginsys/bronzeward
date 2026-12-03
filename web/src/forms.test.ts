@@ -121,7 +121,7 @@ describe("the notice (B11)", () => {
     expect(await writes.submit(w)).toMatchObject({ kind: "refused", status: 403 });
     const shown = html(writes, h(WriteNotices, { go: () => {} }));
     expect(shown).toContain("Not saved. Your account is not allowed to do this. Ask someone who has the right role. Needs author. The server says: not allowed. Key");
-    expect(shown).toContain("Request: req-1");
+    expect(shown).not.toContain("req-1");
     // A retained refusal is announced as an alert, as the form's own refusal was (ginsys/bronzeward#815).
     expect(shown).toContain('<p role="alert" data-testid="write-notice">');
   });
@@ -141,10 +141,10 @@ describe("the notice (B11)", () => {
     expect(await writes.submit(w)).toMatchObject({ kind: "refused", status: 409 });
     expect(w.kept).toBe(true);
     expect(html(writes, h(WriteNotices, { go: () => {} }))).toContain(
-      `Not saved. This is in a state that does not allow the change. Read its current state before you decide what to do. The server says: already recorded. The cluster already recorded: cl_SYNTH1. Key ${w.key}, POST /api/v1/clusters. Read /clusters/cl_SYNTH1.`,
+      `Not saved. This is in a state that does not allow the change. Read its current state before you decide what to do. The server says: already recorded. The cluster already recorded. Key ${w.key}, POST /api/v1/clusters. Read /clusters/cl_SYNTH1.`,
     );
     // [Show current state] reads that record, not the list the write went to.
-    expect(record(w)).toEqual({ named: " The cluster already recorded: cl_SYNTH1.", to: "/clusters/cl_SYNTH1" });
+    expect(record(w)).toEqual({ named: " The cluster already recorded.", to: "/clusters/cl_SYNTH1" });
   });
 
   test("a repeat that meets the key's earlier-epoch record names that record's request and epoch, in the notice and the form (§8.2 409 row, §8.4 item 7)", async () => {
@@ -155,8 +155,9 @@ describe("the notice (B11)", () => {
     const fields = " This is in a state that does not allow the change. The server says: from an earlier recovery epoch.";
     const out = html(writes, h(WriteNotices, { go: () => {} }));
     expect(out).toContain(`${setAside(EARLIER_EPOCH)} ${CHECK_STATE}${fields} Key ${w.key}`);
-    // The earlier record's request and epoch are in the reference, not in the sentence.
-    expect(out).toContain("Earlier record: request req_SYNTH0, epoch e0");
+    // The earlier record's request and epoch are in the copied reference, not on the page.
+    expect(out).not.toContain("Earlier record");
+    expect(out).not.toContain("req_SYNTH0");
     expect(out).not.toContain("Not saved");
     expect(html(writes, h(Result, { w, done: () => "" }))).toContain("See the notice at the top of the page");
   });
@@ -286,7 +287,7 @@ describe("the unload guard (B11)", () => {
 });
 
 describe("the form's result", () => {
-  const reads = { go: () => {} } as unknown as Reads;
+  const reads = { go: () => {}, client: { read: async () => ({ kind: "refused", status: 404, problem: null }) }, settle: () => false, undropped: () => () => true, view: "v", again: 0, regained: 0 } as unknown as Reads;
   const result = (o: Outcome) => {
     const w = new Write({ method: "POST", path: "/clusters", body: {}, resource: "/clusters" });
     w.outcome = o;
@@ -296,8 +297,8 @@ describe("the form's result", () => {
   test("a 409 conflict naming the cluster or machine already recorded links to it; the write's own resource is not repeated", () => {
     const problem = (extra: Record<string, string>): Problem => ({ type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, detail: "already recorded", ...extra });
     const conflict = (extra: Record<string, string>): Outcome => ({ kind: "refused", status: 409, replayed: false, problem: problem(extra) });
-    expect(result(conflict({ cluster: "cl_SYNTH1" }))).toContain('The cluster already recorded: <a href="/clusters/cl_SYNTH1" title="cl_SYNTH1">cl_SYNTH1</a>.');
-    expect(result(conflict({ machine: "mch_SYNTH1" }))).toContain('The machine already recorded: <a href="/machines/mch_SYNTH1" title="mch_SYNTH1">mch_SYNTH1</a>.');
+    expect(result(conflict({ cluster: "cl_SYNTH1" }))).toMatch(/The cluster already recorded: <a href="\/clusters\/cl_SYNTH1">[^<]+<\/a>\./);
+    expect(result(conflict({ machine: "mch_SYNTH1" }))).toMatch(/The machine already recorded: <a href="\/machines\/mch_SYNTH1">[^<]+<\/a>\./);
     expect(existing(409, problem({ machine: "mch_SYNTH1" }), "/machines/mch_SYNTH1")).toBeUndefined();
     // Record machine writes to /machines?cluster=..., and its conflict still names the machine already recorded.
     expect(existing(409, problem({ machine: "mch_SYNTH1" }), "/machines?cluster=cls_SYNTH1")).toEqual({ kind: "machine", id: "mch_SYNTH1", to: "/machines/mch_SYNTH1" });
@@ -308,7 +309,7 @@ describe("the form's result", () => {
   });
 
   test("a success whose answer could not be read is saved, names the page to read, and says when replayed", () => {
-    expect(result({ kind: "done", status: 201, data: null, replayed: false })).toContain('Saved (the server answered 201), but its answer could not be read. Read <a href="/clusters" title="/clusters">/clusters</a>.');
+    expect(result({ kind: "done", status: 201, data: null, replayed: false })).toContain('Saved (the server answered 201), but its answer could not be read. Read <a href="/clusters">/clusters</a>.');
     expect(result({ kind: "done", status: 201, data: "text", replayed: true })).toContain(`${REPLAYED} Saved (the server answered 201)`);
     expect(result({ kind: "done", status: 201, data: {}, replayed: false })).toContain(">DONE</p>");
   });
@@ -366,7 +367,7 @@ describe("the forms", () => {
     const failed = field({ kind: "unavailable", status: 503, problem });
     expect(failed).toContain("clusters not read");
     expect(failed).toContain("Not read. Something the server depends on is not available or not set up. Try again in a moment; if it keeps happening, ask an administrator. The server says: the store is not reachable.");
-    expect(failed).toContain("Request: /requests/SYNTH-1");
+    expect(failed).not.toContain("SYNTH-1");
     const loading = field({ kind: "loading" });
     expect(loading).toContain("clusters not read");
     expect(loading).not.toContain("Not read");

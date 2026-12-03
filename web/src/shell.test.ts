@@ -32,7 +32,8 @@ describe("W11 state catalogue: every text a status message", () => {
     const problem = { type: "urn:bronzeward:problem:validation-failed", title: "Validation failed", status: 422, detail: '"registry/x" has no declaration.', instance: "req-7", rule: "unknown-reference" };
     expect(status(h(Refused, { problem, status: 422, verb: "saved" }))).toBe('Not saved. The server checked this and found it not valid. Change what it points at; the server\'s explanation follows. The server says: "registry/x" has no declaration.');
     const reference = html(h(Refused, { problem, status: 422, verb: "saved" }));
-    for (const line of ["Code: validation-failed", "Rule: unknown-reference", "Request: req-7", "Status: 422"]) expect(reference).toContain(line);
+    // The reference is copied, never printed (docs/design/console-pages.md §6): the page holds a Copy control and none of these lines.
+    for (const line of ["Code: validation-failed", "Rule: unknown-reference", "Request: req-7", "Status: 422"]) expect(reference).not.toContain(line);
     expect(status(h(Refused, { problem: { type: problem.type, title: problem.title, status: 422 }, status: 422, verb: "read" }))).toBe("Not read. The server checked this and found it not valid.");
     expect(status(h(Refused, { problem: null, status: 502, verb: "read" }))).toBe("Not read: the server answered 502.");
   });
@@ -79,7 +80,7 @@ describe("W11 state catalogue: every text a status message", () => {
     const scoped = status(h(Refused, { problem: refusal({ scope: "mch_a" }), status: 409, verb: "saved" }));
     expect(scoped).toBe(`Not saved. ${RECOVERY} This applies to one part of the installation only. ${SCOPE_NO_MODE} The server says: injected.`);
     expect(scoped).not.toMatch(/started for recovery|recovery start|mch_a/i);
-    expect(html(h(Refused, { problem: refusal({ scope: "mch_a" }), status: 409, verb: "saved" }))).toContain("Scope: mch_a");
+    expect(html(h(Refused, { problem: refusal({ scope: "mch_a" }), status: 409, verb: "saved" }))).not.toContain("Scope: mch_a");
     // The process's refusal has no scope member: it says nothing of a scope.
     expect(status(h(Refused, { problem: refusal({}), status: 409, verb: "saved" }))).toBe(`Not saved. ${RECOVERY} The server says: injected.`);
     // A scope that is not text is not named.

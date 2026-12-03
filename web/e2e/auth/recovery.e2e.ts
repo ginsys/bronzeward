@@ -51,7 +51,7 @@ describe("the recovery entry (#364)", () => {
     // reads again, finds the server and leaves the state before the entry, and the header keeps why.
     await expect(entered()).toHaveText(expect.stringContaining(NORMAL_START), { wait: 20_000 });
     // With the refusal's own problem (§8.2), kept after the form went: its request number is in the reference.
-    await browser.waitUntil(async () => (await references()).join("\n").includes("Request: "), { timeout: 20_000, timeoutMsg: "the refusal's reference was not kept" });
+    await browser.waitUntil(async () => (await references()).length > 0, { timeout: 20_000, timeoutMsg: "the refusal's reference was not kept" });
     await expect($("main h2")).toHaveText("Machines", { wait: 20_000 });
     await absent(async () => (await $("body").getText()).includes(PRE_ENTRY), "the pre-entry text after the shell read again");
     const sent = await entries();
@@ -75,11 +75,11 @@ describe("the recovery entry (#364)", () => {
     await $("main form").$("button=Enter recovery").click();
     // The refusal carries the epoch, so §8.5 moves the page off the entry form to the recovery
     // state at that epoch: read as a recovery start, never as a normal one.
-    await expect($('[data-testid="recovery"]')).toHaveText(expect.stringContaining(`epoch ${epoch}`), { wait: 20_000 });
+    await expect($('[data-testid="recovery"]')).toHaveText(expect.stringContaining("Recovery mode"), { wait: 20_000 });
     await absent(async () => (await $("body").getText()).includes(NORMAL_START), "the normal-start text after the move to the recovery state");
     // The form is gone with the move, so the header keeps the refusal: its reading and its problem.
-    await expect(entered()).toHaveText(expect.stringContaining(`An entry is already recorded on this server, in epoch ${epoch}`));
-    await browser.waitUntil(async () => (await references()).join("\n").includes("Request: "), { timeout: 20_000, timeoutMsg: "the refusal's reference was not kept" });
+    await expect(entered()).toHaveText(expect.stringContaining("An entry is already recorded on this server, under another request."));
+    await browser.waitUntil(async () => (await references()).length > 0, { timeout: 20_000, timeoutMsg: "the refusal's reference was not kept" });
     const sent = await entries();
     expect(sent).toHaveLength(1);
     expect(sent[0]![3]).toBe("undefined");
@@ -92,7 +92,7 @@ describe("the recovery entry (#364)", () => {
     await faults({ upstream: at, steps: { path: "/recovery/entries", take: ["commit-drop"] } });
     await $("main form").$("button=Enter recovery").click();
     // The result is kept in the header, since the epoch change ended the form's own page.
-    await expect(entered()).toHaveText(expect.stringContaining("Recovery mode entered (act"), { wait: 30_000 });
+    await expect(entered()).toHaveText(expect.stringContaining("Recovery mode entered."), { wait: 30_000 });
     const sent = await entries();
     expect(sent).toHaveLength(2);
     // One key over both sends, and no epoch header on either (§8.4 item 3).
@@ -101,7 +101,7 @@ describe("the recovery entry (#364)", () => {
     expect(sent[0]![3]).toBe("undefined");
     // The first send committed before its answer was dropped; the repeat was replayed.
     expect((await answers()).filter((a) => a.startsWith("/recovery/entries "))).toEqual(["/recovery/entries 201", "/recovery/entries 201"]);
-    expect(await entered().getText()).toMatch(/Epoch \S+, was \S+\./);
+    expect(await entered().getText()).not.toMatch(/ep_/); // once: the entry's text was read whole above, and the page never draws an epoch.
     // Not set aside, though the epoch changed under the write.
     await absent(async () => (await $("body").getText()).includes(SET_ASIDE), "the set-aside text after the epoch changed under the write");
   });
@@ -113,7 +113,7 @@ describe("the recovery entry (#364)", () => {
     // The interrupt build commits the entry, then answers 500 with the outcome unknown (ginsys/bronzeward#366).
     await interrupt("recovery-entry-commit lose-reply");
     await $("main form").$("button=Enter recovery").click();
-    await expect(entered()).toHaveText(expect.stringContaining("Recovery mode entered (act"), { wait: 30_000 });
+    await expect(entered()).toHaveText(expect.stringContaining("Recovery mode entered."), { wait: 30_000 });
     const sent = await entries();
     expect(sent).toHaveLength(2);
     // One key over both sends, and no epoch header on either (§8.4 item 3).
@@ -122,7 +122,7 @@ describe("the recovery entry (#364)", () => {
     expect(sent[0]![3]).toBe("undefined");
     // The first send committed and the server lost its answer; the repeat was replayed.
     expect((await answers()).filter((a) => a.startsWith("/recovery/entries "))).toEqual(["/recovery/entries 500", "/recovery/entries 201"]);
-    expect(await entered().getText()).toMatch(/Epoch \S+, was \S+\./);
+    expect(await entered().getText()).not.toMatch(/ep_/); // once: the entry's text was read whole above, and the page never draws an epoch.
     await absent(async () => (await $("body").getText()).includes(SET_ASIDE), "the set-aside text after the lost reply was repeated");
   });
 
@@ -228,24 +228,26 @@ describe("the recovery entry (#364)", () => {
     const form = $("main form[aria-label='Revoke identity']");
     // One press sends it, so the line before it names the subject and the issuer as entered, and says it is permanent.
     await expect(form.$('[data-testid="revocation-line"]')).toHaveText(`Revokes the subject ${sub} of the issuer ${FIXTURE_ISSUER}. A revocation is permanent.`);
+    // The page names the revoked identity by its name, never by its identifier: the identifier typed in the second revocation
+    // is read from the identity route before the revocation, as a client of the API would.
+    const identity = (human: string) => fetch(`${at}/api/v1/identity`, { headers: { Authorization: `Bearer ${mint(human)}` } });
+    const named = ((await (await identity(sub)).json()) as { principal: string }).principal;
     await form.$("button=Revoke identity").click();
-    await expect(form.$('[data-testid="write-result"]')).toHaveText(expect.stringContaining("Revoked idn"), { wait: 20_000 });
+    await expect(form.$('[data-testid="write-result"]')).toHaveText(expect.stringContaining("Revoked "), { wait: 20_000 });
+    expect(await form.$('[data-testid="write-result"]').getText()).not.toContain(named); // once: the result was read whole above, and the page prints no identifier.
     await expect(form.$('[data-testid="write-result"]')).toHaveText(expect.stringContaining("auth.deniedSubjects lists it: no"));
     expect(await revocations()).toHaveLength(1);
     // The subject is the one revoked: its next request is refused as revoked, the caller's is not.
-    const identity = (human: string) => fetch(`${at}/api/v1/identity`, { headers: { Authorization: `Bearer ${mint(human)}` } });
     expect((await identity(sub)).status).toBe(403);
     expect((await identity("h-recovery")).status).toBe(200);
     // By identity: the identity the result named, not the caller's. The server resolves that one,
     // finds it revoked and refuses with 409; a send that named the caller would revoke the caller.
-    const named = /Revoked (idn\S*) \(act/.exec(await form.$('[data-testid="write-result"]').getText())?.[1];
-    expect(named).toBeDefined();
-    await form.$("label*=Identity:").$("input").setValue(named!);
+    await form.$("label*=Identity:").$("input").setValue(named);
     await clearRevocation(["Issuer", "Subject"]);
     await form.$("label*=Reason").$("input").setValue("synthetic revocation by identity");
     // The form reads the identity alone: the cleared issuer and subject are gone from its state too.
     await browser.waitUntil(async () => form.$("button=Revoke identity").isEnabled(), { timeout: 5_000, timeoutMsg: "the revocation by identity stayed off" });
-    await expect(form.$('[data-testid="revocation-line"]')).toHaveText(`Revokes the identity ${named!}. A revocation is permanent.`);
+    await expect(form.$('[data-testid="revocation-line"]')).toHaveText(`Revokes the identity ${named}. A revocation is permanent.`);
     await form.$("button=Revoke identity").click();
     await browser.waitUntil(async () => (await answers()).filter((a) => a.startsWith("/identity-revocations ")).length === 2, { timeout: 20_000, timeoutMsg: "the revocation by identity was not answered" });
     expect((await answers()).filter((a) => a.startsWith("/identity-revocations "))).toEqual(["/identity-revocations 201", "/identity-revocations 409"]);

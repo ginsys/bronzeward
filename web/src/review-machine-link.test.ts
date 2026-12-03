@@ -30,7 +30,7 @@ afterEach(async () => {
 test("keeps the same machine link, and the focus on it, when the page's read of the machine answers", async () => {
   await act(async () => root.render(h(ReadsProvider, { value: reads }, h(ReviewBody, { r: review }))));
   const before = box.querySelector('a[href^="/machines/"]') as HTMLAnchorElement | null;
-  expect(before?.getAttribute("title")).toBe(MCH);
+  expect(before?.getAttribute("title")).toBeNull();
   before?.focus();
   expect(document.activeElement).toBe(before);
   await act(async () => root.render(h(ReadsProvider, { value: reads }, h(ReviewBody, { r: review, machine: { id: MCH, name: "worker-1" } as never }))));

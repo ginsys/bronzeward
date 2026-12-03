@@ -27,40 +27,40 @@ const drift = { revision: 3, observation: "obs_k", lastObservation: "obs_a", lat
 const opened = observation("obs_k", 2, "2026-10-26T09:41:00Z");
 // The page's order when a read failed: the page header (title, identifier line, actions), the note's line and disclosure, the failure, then the
 // Status panel that starts with the machine's cluster line (the console layout, ginsys/bronzeward#1263).
-const STATUS_AFTER_FAILURE = /<h2>Machine 10\.5\.0\.2<\/h2><p><small>.*?<\/details>FAILED(?:<section class="panel" aria-label="Configuration it would receive">.*?<\/section>)?<section class="panel" aria-label="Machine status"><div class="panel-head"><h3>Status<\/h3><\/div><p><a href="\/clusters\/cl_a"/;
+const STATUS_AFTER_FAILURE = /<h2>Machine 10\.5\.0\.2<\/h2>.*?<\/details>FAILED(?:<section class="panel" aria-label="Configuration it would receive">.*?<\/section>)?<section class="panel" aria-label="Machine status"><div class="panel-head"><h3>Status<\/h3><\/div><p><a href="\/clusters\/cl_a"/;
 
 describe("journeys §2.4 status sentences, field by field", () => {
   test("observed = applied, by an operation", () => {
-    expect(sentences(machine({}), [obsA])).toEqual([`The configuration read at ${T(READ)} is attributed to rel_new, which is the Applied release (by operation).`, HEALTH]);
+    expect(sentences(machine({}), [obsA])).toEqual([`The configuration read at ${T(READ)} is attributed to (name not read), which is the Applied release (by operation).`, HEALTH]);
   });
 
   test("applied by adoption, with desired = applied.release and without", () => {
     const adopted = { release: "rel_new", source: "adoption", importBase: null };
     expect(sentences(machine({ applied: adopted }), [obsA])).toEqual([expect.stringContaining("(by adoption)"), ADOPTED, EITHER, HEALTH]);
     expect(sentences(machine({ applied: adopted, desired: "rel_next" }), [obsA])).toEqual([
-      expect.stringContaining("(by adoption)"), ADOPTED, "The selected release rel_next carries this machine's applied configuration unchanged.", HEALTH,
+      expect.stringContaining("(by adoption)"), ADOPTED, "The selected release (name not read) carries this machine's applied configuration unchanged.", HEALTH,
     ]);
   });
 
   test("pendingConvergence, applied not null and applied null", () => {
     expect(sentences(machine({ desired: "rel_next", pendingConvergence: true }), [obsA])).toContain(
-      "Release not applied yet: the configuration of the selected release rel_next for this machine differs from what Bronzeward applied.");
+      "Release not applied yet: the configuration of the selected release (name not read) for this machine differs from what Bronzeward applied.");
     expect(sentences(machine({ applied: null, pendingConvergence: true, observed: null }), [])).toEqual([
-      "No configuration read recorded.", "Not applied or adopted by Bronzeward.", "Release not applied yet: the selected release rel_new has not been applied to this machine.", HEALTH,
+      "No configuration read recorded.", "Not applied or adopted by Bronzeward.", "Release not applied yet: the selected release (name not read) has not been applied to this machine.", HEALTH,
     ]);
   });
 
   test("formOnly says the release differs in form only and what the first apply does", () => {
     const adopted = { release: "rel_new", source: "adoption", importBase: null };
     const out = sentences(machine({ applied: adopted, pendingConvergence: true, formOnly: true }), [obsA]);
-    expect(out).toContain("Differs in form only (comments and encoding): the selected release rel_new for this machine. The release has the same documents, keys and values as the configuration Bronzeward adopted from the machine. The first apply sends the release's text, without the comments of the adopted configuration.");
+    expect(out).toContain("Differs in form only (comments and encoding): the selected release (name not read) for this machine. The release has the same documents, keys and values as the configuration Bronzeward adopted from the machine. The first apply sends the release's text, without the comments of the adopted configuration.");
     expect(out.join(" ")).not.toContain("differs from what Bronzeward applied");
   });
 
   test("openDrift is the only authority for drift, even when the read equals the selected release", () => {
     const m = machine({ desired: "rel_next", openDrift: drift, pendingConvergence: true, observed: { observation: "obs_a", at: READ, release: "rel_next" } });
     expect(sentences(m, [obsA, opened])).toEqual([
-      `Changed on the machine since ${T(opened.at)}: a read differed from what Bronzeward last verified (rel_new).`, "It equals the selected release; that does not close the drift.", HEALTH,
+      `Changed on the machine since ${T(opened.at)}: a read differed from what Bronzeward last verified ((name not read)).`, "It equals the selected release; that does not close the drift.", HEALTH,
     ]);
     // observed = applied does not hide an open drift record.
     expect(sentences(machine({ openDrift: drift }), [obsA, opened])[0]).toMatch(/^Changed on the machine since/);
@@ -73,7 +73,7 @@ describe("journeys §2.4 status sentences, field by field", () => {
 
   test("no open drift and a read equal to the selected release, not the Applied one: an operation holds the machine", () => {
     const m = machine({ desired: "rel_next", pendingConvergence: true, observed: { observation: "obs_a", at: READ, release: "rel_next" } });
-    expect(sentences(m, [obsA])[0]).toBe(`The configuration read at ${T(READ)} is attributed to the selected release rel_next.`);
+    expect(sentences(m, [obsA])[0]).toBe(`The configuration read at ${T(READ)} is attributed to the selected release (name not read).`);
   });
 
   test("a later read that could not read, named by its causes; an earlier one or a complete one is not", () => {
@@ -106,7 +106,7 @@ describe("journeys §2.4 status sentences, field by field", () => {
     expect(renderToStaticMarkup(attribution(null))).toBe("matches neither Applied nor Desired");
     // A release links to its view, by its title once read (static markup reads nothing, so the identifier stands in).
     const reads = { go: () => {}, client: { read: async () => ({ kind: "refused", status: 404, problem: null }) }, settle: () => false, undropped: () => () => true, view: "v", again: 0 } as unknown as Reads;
-    expect(renderToStaticMarkup(createElement(ReadsProvider, { value: reads }, attribution("rel_new")))).toBe('attributed to <a href="/releases/rel_new" title="rel_new">rel_new</a>');
+    expect(renderToStaticMarkup(createElement(ReadsProvider, { value: reads }, attribution("rel_new")))).toBe('attributed to <a href="/releases/rel_new">name unavailable</a>');
   });
 
   test("nothing applied, selected or read, and frozen: no time shown", () => {
@@ -362,7 +362,7 @@ describe("the timeline: newest page, Load older and the poll (client contracts �
       tl: { kind: "ok", data: { ...UNREAD, read: true } }, kt: { view: "v", data: { ...UNREAD, read: true }, restarted: false }, older: undefined, busy: false,
     })));
     expect(shown(machine({ applied: { release: "rel_new", source: "adoption", importBase: ibr } }))).toContain(
-      `<dt>Import base</dt><dd data-testid="import-base"><a href="/import-base-revisions/${ibr}" title="${ibr}">ibr_2xxa…qa4m</a></dd>`);
+      `<dt>Import base</dt><dd data-testid="import-base"><a href="/import-base-revisions/${ibr}">Imported configuration</a></dd>`);
     expect(shown(machine({ applied: { release: "rel_new", source: "operation", importBase: null } }))).toContain('<dt>Import base</dt><dd data-testid="import-base">none</dd>');
     expect(shown(machine({ applied: null }))).toContain('<dt>Import base</dt><dd data-testid="import-base">none</dd>');
   });
@@ -392,7 +392,7 @@ describe("the timeline: newest page, Load older and the poll (client contracts �
       km: { view: "v", data: machine({}), restarted: false }, ko: { view: "v", data: undefined, restarted: false },
       tl: { kind: "ok", data: { ...UNREAD, read: true } }, kt: { view: "v", data: { ...UNREAD, read: true }, restarted: false }, older: undefined, busy: false,
     })));
-    expect(out).toMatch(/<\/h2><p><small>.*?<\/details>FAILED<div class="alert"><svg[^>]*aria-hidden="true"[^>]*><path[^>]*><\/path><\/svg><p data-testid="restarted">/);
+    expect(out).toMatch(/<\/h2>.*?<\/details>FAILED<div class="alert"><svg[^>]*aria-hidden="true"[^>]*><path[^>]*><\/path><\/svg><p data-testid="restarted">/);
   });
 
   test("#443: an observations read again that fails shows its failure after the heading, and the observations kept still show", () => {
@@ -406,7 +406,7 @@ describe("the timeline: newest page, Load older and the poll (client contracts �
     const out = shown({ kind: "ok", data: machine({ frozen: true }) });
     expect(out).toMatch(STATUS_AFTER_FAILURE);
     expect(out).toContain('data-testid="observations"');
-    expect(out).toContain('title="obs_a"');
+    expect(out).not.toContain('title="obs_a"');
     // Both reads failed, both kept: both failures, then the machine's rows and the observations.
     const both = shown(failed);
     expect(both).toMatch(new RegExp(STATUS_AFTER_FAILURE.source.replace("FAILED", "FAILEDFAILED")));
@@ -789,12 +789,12 @@ describe("the timeline: newest page, Load older and the poll (client contracts �
   };
   const plainText = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&quot;", '"');
 
-  test("an entry's details: who, why and what it names, identifiers shortened", () => {
+  test("an entry's details: who, why and what it names, with no identifier", () => {
     expect(plainText(detailsCell("freeze", { principal: "h-author", role: "author", reason: "synthetic incident" }))).toBe('h-author author "synthetic incident"');
-    expect(plainText(detailsCell("drift", { record: 3, change: "opened", observation: "obs_abcdefghijklmnopqrstuvwxyz" }))).toBe("opened obs_abcd…wxyz");
+    expect(plainText(detailsCell("drift", { record: 3, change: "opened", observation: "obs_abcdefghijklmnopqrstuvwxyz" }))).toBe("opened");
     expect(detailsCell("unknown-kind", null)).toBe("");
-    // A principal the names read has not named (yet) shows its shortened identifier, the whole one as the title.
-    expect(detailsCell("freeze", { principal: "idn_abcdefghijklmnopqrstuvwxya", role: "author" })).toBe('<span title="idn_abcdefghijklmnopqrstuvwxya">idn_abcd…wxya</span> author');
+    // A principal the names read has not named (yet) is a person or service not named.
+    expect(detailsCell("freeze", { principal: "idn_abcdefghijklmnopqrstuvwxya", role: "author" })).toBe("a person or service not named author");
   });
 
   // G23: the principal an entry names shows its name once the names read answered, with the identifier as the title.
@@ -802,26 +802,26 @@ describe("the timeline: newest page, Load older and the poll (client contracts �
     const principal = "idn_abcdefghijklmnopqrstuvwxya";
     namesOf(named as never).want("v|0", [principal]);
     await namesOf(named as never).idle();
-    expect(detailsCell("freeze", { principal, role: "author" }, named)).toBe(`<span title="${principal}">Ada</span> author`);
-    expect(detailsCell("approval", { plan: "pln_abcdefghijklmnopqrstuvwxyz", principal }, named)).toContain(`<span title="${principal}">Ada</span> <a href="/plans/`);
+    expect(detailsCell("freeze", { principal, role: "author" }, named)).toBe("Ada author");
+    expect(detailsCell("approval", { plan: "pln_abcdefghijklmnopqrstuvwxyz", principal }, named)).toContain(`Ada <a href="/plans/`);
   });
 
   // W3's links (ginsys/bronzeward#359): a plan or an operation an entry names opens its page; the text is the shortened id as before.
   test("an entry's details: a plan or an operation it names is a link, whatever the kind", () => {
     const op = "op_abcdefghijklmnopqrstuvwxyz";
     const plan = "pln_abcdefghijklmnopqrstuvwxyz";
-    const opLink = `<a href="/operations/${op}" title="${op}">op_abcd…wxyz</a>`;
-    const planLink = `<a href="/plans/${plan}" title="${plan}">pln_abcd…wxyz</a>`;
+    const opLink = `<a href="/operations/${op}">name unavailable</a>`;
+    const planLink = `<a href="/plans/${plan}">name unavailable</a>`;
     const obs = "obs_abcdefghijklmnopqrstuvwxyz";
     expect(detailsCell("commitment", { operation: op, plan, approval: "apr_abcdefghijklmnopqrstuvwxyz", observation: obs }))
-      .toBe(`<span title="${obs}">obs_abcd…wxyz</span> ${opLink} ${planLink}`);
+      .toBe(`${opLink} ${planLink}`);
     expect(detailsCell("operation-state", { operation: op, from: "committed", to: "unresolved" })).toBe(`committed unresolved ${opLink}`);
     expect(detailsCell("approval", { plan, approval: "apr_abcdefghijklmnopqrstuvwxyz", principal: "h-approver" })).toBe(`h-approver ${planLink}`);
     expect(detailsCell("approval-revocation", { plan, approval: "apr_abcdefghijklmnopqrstuvwxyz", reason: "synthetic" })).toBe(`&quot;synthetic&quot; ${planLink}`);
     expect(detailsCell("use-time-check", { plan, dependencies: {} })).toBe(planLink);
     expect(detailsCell("response", { operation: op, attempt: "att_abcdefghijklmnopqrstuvwxyz" })).toBe(opLink);
     // The attempt (internal/api/attempt.go) and the plan cancellation (internal/api/cancellations.go) entries name them too.
-    expect(detailsCell("attempt", { attempt: "att_abcdefghijklmnopqrstuvwxyz", operation: op, number: 1, observation: obs })).toBe(`<span title="${obs}">obs_abcd…wxyz</span> ${opLink}`);
+    expect(detailsCell("attempt", { attempt: "att_abcdefghijklmnopqrstuvwxyz", operation: op, number: 1, observation: obs })).toBe(opLink);
     expect(detailsCell("plan-cancellation", { plan, principal: "h-author", role: "author", reason: "synthetic" })).toBe(`h-author author &quot;synthetic&quot; ${planLink}`);
   });
 
@@ -883,9 +883,10 @@ describe("the machine heading (client contracts A9)", () => {
       km: { view: "v", data: machine({}), restarted: false }, ko: { view: "v", data: undefined, restarted: false },
       tl: { kind: "ok", data: { ...UNREAD, read: true } }, kt: { view: "v", data: { ...UNREAD, read: true }, restarted: false }, older: undefined, busy: false,
     })));
-    expect(page).toContain('<p><small>Identifier <code>mch_a</code> <button type="button" class="outline">Copy</button></small></p>');
+    expect(page).not.toContain("Identifier");
+    expect(page).not.toContain("<small>");
     // No word stands before the fallback link: "Cluster This cluster" would read as a name.
-    expect(page).toContain('<p><a href="/clusters/cl_a" title="cl_a">This cluster</a>, 10.5.0.2:50000, Talos node ID node-a, metal.</p>');
+    expect(page).toContain('<p><a href="/clusters/cl_a">This cluster</a>, 10.5.0.2:50000, Talos node ID node-a, metal.</p>');
   });
   // A machine's role stands beside its platform in a person's words, and no word stands there for a machine
   // that has none: one imported before the role was stored shows nothing, not a sentence about it (ginsys/bronzeward#1096).

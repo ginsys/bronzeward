@@ -174,10 +174,9 @@ describe("a draft with no safe title (ginsys/bronzeward#1055, client contracts A
     expect(draftName(undefined)).toBeUndefined();
   });
 
-  test("in a sentence it is Untitled draft with the shortened identifier, and a safe title is quoted", () => {
-    const id = "drf_k2pq3rstuvwxyz234567abcdef";
-    expect(draftCalled({ id, title: "a\nb" })).toBe("Untitled draft (drf_k2pq…cdef)");
-    expect(draftCalled({ id, title: "Office labels" })).toBe('"Office labels"');
+  test("in a sentence it is Untitled draft, and a safe title is quoted", () => {
+    expect(draftCalled({ title: "a\nb" })).toBe("Untitled draft");
+    expect(draftCalled({ title: "Office labels" })).toBe('"Office labels"');
   });
 });
 

@@ -90,7 +90,7 @@ describe.each(["profile", "revision"] as const)("ginsys/bronzeward#997: the %s p
     expect(heads).toEqual(["base (cluster)", "network (scope)", "labels (machine)"]);
   });
 
-  test("a fragment whose read fails says a revision (its identifier only as title) and the reason, and the others still show", async () => {
+  test("a fragment whose read fails says a revision and the reason, and the others still show", async () => {
     answers["/fragment-revisions/frv_2"] = { kind: "refused", status: 404, problem: null };
     await mount(page);
     await settled();
@@ -98,7 +98,7 @@ describe.each(["profile", "revision"] as const)("ginsys/bronzeward#997: the %s p
     const rows = shown();
     expect(rows).toHaveLength(3);
     expect(rows[1]!.textContent).toContain("a revision");
-    expect(rows[1]!.querySelector('[title="frv_2"]')).not.toBeNull();
+    expect(rows[1]!.querySelector("[title]")).toBeNull();
     expect(rows[1]!.textContent).toContain("FAILED");
   });
 
@@ -125,8 +125,8 @@ describe.each(["profile", "revision"] as const)("ginsys/bronzeward#997: the %s p
     await mount(page);
     await settled();
     expect(documents()).toHaveLength(3);
-    // The revision page's one control is the identifier's Copy on its detail line, none of the documents'.
-    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual(page === "revision" ? [COPY] : []);
+    // No page has a Copy control for an identifier, and the documents have none.
+    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual([]);
     expect(box.querySelector("a[download]")).toBeNull();
     expect(box.querySelector("textarea")).toBeNull();
     expect(localStorage.length + sessionStorage.length).toBe(0);
@@ -159,12 +159,12 @@ describe("ginsys/bronzeward#997: the profile page with no revision", () => {
     expect(shown()).toHaveLength(0);
   });
 
-  test("a failed read of the revision says a revision (its identifier only as title) and the reason, not the documents", async () => {
+  test("a failed read of the revision says a revision and the reason, not the documents", async () => {
     answers["/profile-revisions/prv_a"] = { kind: "refused", status: 404, problem: null };
     await mount("profile");
     await settled();
     expect(box.textContent).toContain("a revision");
-    expect(box.querySelector('[title="prv_a"]')).not.toBeNull();
+    expect(box.querySelector("[title]")).toBeNull();
     expect(box.textContent).toContain("FAILED");
     expect(shown()).toHaveLength(0);
     expect(fragmentReads()).toHaveLength(0);
@@ -275,7 +275,7 @@ describe("ginsys/bronzeward#988: the fragment revision view", () => {
     expect(pre.tagName).toBe("PRE");
     expect(pre.textContent).toBe(text);
     expect(pre.children).toHaveLength(0);
-    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual([COPY]);
+    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual([]);
     expect(box.querySelector("a[download]")).toBeNull();
     expect(box.querySelector("textarea, input")).toBeNull();
     expect(box.querySelector("script, b")).toBeNull();

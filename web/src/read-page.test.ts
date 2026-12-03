@@ -121,7 +121,7 @@ describe("an import entry of the draft page and its imported configuration", () 
     sentence.querySelectorAll('[data-testid="request-ref"]').forEach((e) => e.remove());
     // Codes and rules both: `conflict` and `forbidden` are plain words nowhere in these sentences.
     for (const code of ["import-not-reviewed", "not-the-importer", "conflict", "forbidden"]) expect(sentence.textContent!.toLowerCase()).not.toContain(code);
-    expect(box.querySelector('[data-testid="request-ref"]')!.textContent).toContain("Rule:");
+    expect(box.querySelector('[data-testid="request-ref"]')!.textContent).not.toContain("Rule:");
     expect([...box.querySelectorAll("button")].some((b) => b.textContent === "Show imported configuration")).toBe(true);
   });
 });
