@@ -140,7 +140,7 @@ describe("empty lists say so inside their panel, as a status line", () => {
     ["The assignment list", () => h(Sources, {}), "No assignments recorded yet."],
     ["The dependency list", () => h(Dependencies, { query: "", go }), "Nothing outside Bronzeward is needed yet."],
     ["The dependency alert list", () => h(Dependencies, { query: "", go }), "No alerts raised."],
-    ["The act list", () => h(Audit, {}), "No acts recorded yet."],
+    ["The act list", () => h(Audit, {}), "Nothing recorded yet."],
   ] as const)("%s", async (label, page, empty) => {
     await shown(page());
     expect(text(panel(label).querySelector('[data-testid="status"]'))).toBe(empty);

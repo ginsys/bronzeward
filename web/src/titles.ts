@@ -6,7 +6,7 @@ import type { components } from "./api/v1";
 import { short } from "./list.tsx";
 import { SAFE, safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
-import { UNTITLED_DRAFT } from "./words.ts";
+import { ACT_WORDS, UNTITLED_DRAFT } from "./words.ts";
 
 type S = components["schemas"];
 
@@ -24,6 +24,9 @@ export const draftCalled = (d: Pick<S["DraftBody"], "id" | "title">): string => 
   const title = draftText(d);
   return title === undefined ? `${UNTITLED_DRAFT} (${short(d.id)})` : `"${title}"`;
 };
+
+// An act's action in words; one this client has no words for is the server's own word, as safe text.
+export const actWords = (action: string): string => ACT_WORDS[action] ?? safeWord(action);
 
 // An assignment has no name: it is named by the machine it covers (a list row and a revision's heading both use this).
 export const assignmentName = (machine: string): string => `Assignment of ${machine}`;
