@@ -57,7 +57,9 @@ It gives:
 - to execution and recovery, nothing it may rely on for authority (§8).
 
 The PoC deletes no dependency record (design §7.8 item 1), so the set the
-monitor watches only grows. Local stores are out of scope: they are not the
+monitor watches only grows, but for a cluster's deletion, which takes its records
+with it ([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster-specified-not-built),
+specified, not built). Local stores are out of scope: they are not the
 selected profile, and RC found they give only `retained` and `unknown`
 ([RC §8](../design/research/20260924-retention-metadata-classification.md#8-recommendation)
 item 2).
