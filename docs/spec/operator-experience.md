@@ -991,6 +991,14 @@ draft is shown chosen; of several none is; a draft is made only on the press tha
 then opens that editor, when it is first read and the draft is open; an address that changes later on the same page
 replaces no editor. The command line has no equal form: `draft create` and `--draft` already make the choice.
 
+**What an open draft changes (web).** Under its entries the draft's page shows each one's difference against what is
+published now, or, for an adoption, against what the cluster follows: a fragment's layer and declarations with its
+text, a profile's and an assignment's pins by name and number. An entry another publication overtook says **changed by
+another publication**, by the comparison publication makes (the head's counter against the entry's base; the cluster's
+adoption counter for an adoption or a shared edit), and says what to do: a cluster's own entry is made again in another
+draft, a shared one is saved again, an adoption is pressed again. Where that cannot be told, or a side was not read, the
+page says so. `draft show` adds the same words to the line of an open draft's entry.
+
 The web editors name it themselves, and only a revision they showed. When a new entry's name or
 machine is published, the pane shows what is published beside the editor, read for the name or
 machine typed now, and does not write into the editor. The one exception is a pane opened by **Edit** on the

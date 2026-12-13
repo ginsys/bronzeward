@@ -286,6 +286,16 @@ export const EDIT_IN_DRAFT = "Edit in this draft";
 export const MAKE_AND_EDIT = "Make the draft and edit";
 export const DRAFT_MADE = "Draft made.";
 export const OPEN_ITS_EDITOR = "Open its editor";
+export const WHAT_IT_CHANGES = "What this draft changes";
+export const NO_DIFFERENCE = "No difference from what is published.";
+export const DIFFERENCE_NOT_READ = "The change was not read.";
+export const SINCE_NOT_READ = "Whether it changed since this draft took it was not read.";
+export const CHANGED_BY_ANOTHER = "changed by another publication";
+export const CLUSTER_MOVED = "Changed by another publication. Publishing this draft now is refused. Make the change again in a new draft.";
+export const SHARED_MOVED = "Changed by another publication. Publishing this draft now is refused. Open it, compare, save again.";
+export const SHARED_REMOVAL_MOVED = "Changed by another publication. Publishing this draft now is refused. Open it, compare, remove it again.";
+export const ADOPTION_MOVED ="Changed by another publication. Publishing this draft now is refused. Press Adopt or Stop following again.";
+export const CHANGE_IN_NEW_DRAFT = "Make the change again";
 export const DRAFT_HOLDS_TEXT = "This draft already changes it: the editor holds the draft's text, not the published one.";
 
 // The pickers of an assignment and of a cluster's profile (ginsys/bronzeward#1355).

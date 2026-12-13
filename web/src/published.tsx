@@ -117,7 +117,7 @@ export function usePrefill<T>(wanted: boolean, published: Published<T>, load: (c
 }
 
 /** Why the pane shows the published text: the entry is new over it, or the shared head moved since the entry's text. */
-export type Why = "new" | "moved";
+export type Why = "new" | "moved" | "removal-moved";
 
 /** What a Save or Remove names as read, or why it cannot be sent yet. `view` is what the pane shows beside the text. */
 export type Reading =
@@ -142,7 +142,7 @@ export function readingOf<T>(noun: Noun, entry: { base: number | null; revision?
   // The head the entry was written over, shown by the entry's own text, needs no second view.
   const counter = published.state === "shown" || published.state === "none" ? published.counter : null;
   // A removal the draft holds has no text of its own, so what is published is shown before a write names it.
-  return { ready: true, base, view: counter !== entry.base ? "moved" : entry.revision === null && base !== undefined ? "new" : undefined, adopted };
+  return { ready: true, base, view: counter !== entry.base ? (entry.revision === null && base !== undefined ? "removal-moved" : "moved") : entry.revision === null && base !== undefined ? "new" : undefined, adopted };
 }
 
 /** What this cluster follows of the shared name the pane read, in one sentence: the adoption a shared Save names. */
@@ -168,6 +168,7 @@ export function FollowedNow({ sentence }: { sentence: string | undefined }) {
 const sentence = (noun: Noun, called: string, why: Why, published: boolean) => {
   if (!published) return `The ${noun} ${called} is no longer published: it was removed after the text you wrote from.`;
   if (why === "new") return `The ${noun} ${called} is already published. Saving replaces it with what you save.`;
+  if (why === "removal-moved") return `The ${noun} ${called} changed after this draft removed it.`;
   return `The ${noun} ${called} changed after the text you wrote from. Compare the published one with yours, change yours if needed, then save.`;
 };
 

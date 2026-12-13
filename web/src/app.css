@@ -182,6 +182,8 @@ main:has(.page-head) .alert p, main:has(.page-head) .panel-head p { max-width: n
 .page-head .titles { flex: 1 1 24rem; min-width: 0; }
 .page-head h2 { margin: 0 0 var(--s1); }
 .page-head .state { margin: 0; color: var(--muted-foreground); }
+/* A page's button that starts a change, and the choice it opens in its place. */
+.start { margin-bottom: var(--s4); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .actions button, .actions > span { margin: 0; }
 .lede { margin: 0 0 var(--s2); }

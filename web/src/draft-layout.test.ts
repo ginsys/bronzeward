@@ -73,9 +73,9 @@ afterEach(async () => {
 });
 
 describe("the open draft page, panel by panel", () => {
-  test("the panels come in the design's order: Entries, Shared names, Adopt these machines, Publish this draft, Discard this draft", async () => {
+  test("the panels come in the design's order: Entries, What this draft changes, Shared names, Adopt these machines, Publish this draft, Discard this draft", async () => {
     await shown("open", [fragment, imported]);
-    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["Entries", "Shared names", "Adopt these machines", "Publish this draft", "Discard this draft"]);
+    expect(panels().map((p) => p.getAttribute("aria-label"))).toEqual(["Entries", "What this draft changes", "Shared names", "Adopt these machines", "Publish this draft", "Discard this draft"]);
   });
   test("a published draft shows What it did and What it held, and no Entries, Shared names, Adopt, Publish or Discard", async () => {
     await shown("published", [imported]);

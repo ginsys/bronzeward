@@ -454,7 +454,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   - The page has the state badge, the four steps, the next-step bar, Entries (open) or "What it held" (published,
     discarded; closed by default, read only), "What it did" for a published draft, Publish this draft as a panel after the
     entries, Discard last and the note last. The state line shows no revision.
-  - **The entries' differences are not built yet** (part A2): the Entries table keeps its "What changes" column.
+  - **The entries' differences** (part A2) are a panel under Entries, "What this draft changes", so the table stays
+    one line per entry; an overtaken entry is marked in both. An imported configuration is not in it. A head is read
+    once with each read of the draft. The list of adoptions leaves out a name the cluster stopped following while the
+    server keeps its counter, so the page says it could not tell for an entry written over such a counter.
   - **Discarded** reads "Discarded. Nothing from it was published." with no date: `DraftBody` carries no date of a
     discard (an API limit). **Published** takes its date from the release.
   - **The release link** is found by reading the pages of `GET /releases` in turn, which has no filter, and the search
