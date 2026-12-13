@@ -8,6 +8,8 @@
 #                         --exec <command> gives them to that command's environment instead;
 #                         --only <human> sets that one human's alone
 #   session shell         the participant's shell: its own client configuration, no history file
+#   session empty         as t1, on a server with no cluster recorded (README, "Start with no
+#                         cluster")
 #   session t1 ... t11    the task's precondition, the names to read out, then the reads that
 #                         confirm it; in the session order T1, T3 to T9, T2, T10, T11
 #   session t5 collide    h-all's competing save into the participant's open draft (collide.mjs)
@@ -356,12 +358,18 @@ t1() {
     case $out in *"not signed in: nothing is stored in the token file $1;"*) ;; *) exit 1 ;; esac' sh "$part/home/lab-token"
 }
 
+# empty: T1's state on a server that no setup has recorded a cluster on, to connect one's own.
+empty() {
+  t1
+  read_ok "no cluster is recorded" test "$(sql 'SELECT count(*) FROM cluster')" = 0
+}
+
 # The task setups T2-T11, in the session order of README.md: T1, T3 to T9, T2, T10, T11. Each runs
 # the acceptance scenarios' steps up to the task's precondition, on the fixture issuer, then hands A
 # back on Zitadel. A database restore cannot undo a change on a node, so a setup restores only to a
 # point no node has moved from since: p-base (seeded, nothing registered), p-s2 (S2's publication,
-# nothing applied) and p-labels (p-s2 and the published label bw-team). Each scenario's output goes
-# to the task's log in $part.
+# nothing applied) and p-labels (p-s2, the published label bw-team and the example configuration).
+# Each scenario's output goes to the task's log in $part.
 
 # sql <statement>: a read of the fixture's database, through the containers need_state verified
 # (the dispatch below runs it for every setup).
@@ -1124,9 +1132,9 @@ cmd=${1:-}
 case $cmd in
 start | shell | t1 | stop) "$cmd" ;;
 passwords | scan) "$cmd" "$@" ;;
-t2 | t3 | t4 | t5 | t6 | t7 | t8 | t9 | t10 | t11 | s6web)
+empty | t2 | t3 | t4 | t5 | t6 | t7 | t8 | t9 | t10 | t11 | s6web)
   need_state
   "$cmd" "$@"
   ;;
-*) die "usage: fixtures/participants/session start | passwords [--only <human>] [--exec <command>...] | shell | t1 | t2 | t3 | t4 | t5 [collide] | t6 | t7 | t8 | t9 [disconnect [--web]] | t10 [revert] | t11 | s6web | scan [path]... | stop (run stop before fixtures/bin/down or fixtures/dev-idp down; one participant session per Docker daemon; the session uses the host's one default dev-idp, so no other checkout may start or stop the default dev-idp on that daemon while a session starts or runs)" ;;
+*) die "usage: fixtures/participants/session start | passwords [--only <human>] [--exec <command>...] | shell | empty | t1 | t2 | t3 | t4 | t5 [collide] | t6 | t7 | t8 | t9 [disconnect [--web]] | t10 [revert] | t11 | s6web | scan [path]... | stop (run stop before fixtures/bin/down or fixtures/dev-idp down; one participant session per Docker daemon; the session uses the host's one default dev-idp, so no other checkout may start or stop the default dev-idp on that daemon while a session starts or runs)" ;;
 esac

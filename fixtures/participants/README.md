@@ -86,6 +86,27 @@ Between `session start` and the end of the t4 setup, change no tracked file in t
 commit and no edit. S2's steps in the t4 setup check that the checkout is the commit that the
 server image was built from, and a commit or an edited tracked file fails them.
 
+## Start with no cluster
+
+To connect a cluster of your own instead of the example one, run `session start`,
+`session passwords`, then `fixtures/participants/session empty`. It gives T1's state and fails if
+any cluster is recorded. The setups from T3 on record the example cluster, so run none of them in a
+session that you use this way.
+
+## The example configuration
+
+The t4 setup publishes it, on the fixture's cluster `bw-fixture`. Every value is synthetic.
+
+- `time-servers`: a shared fragment (global layer) with two time servers. The worker and the
+  control plane each select it, so one change to it changes both rendered configurations.
+- `workers-kubelet`: a role fragment that sets the kubelet's `maxPods`. Only the worker renders it.
+- `workers`: the profile that combines `workers-kubelet` with the node label fragments.
+- `bw-second`: a second cluster with no machine. Its draft can adopt `time-servers`.
+
+The setups of T4 to T7 therefore show two clusters; the second one is empty and exists only to
+adopt the shared fragment. T8 and T9 go back to the snapshot taken before these examples, so
+later tasks show neither the examples nor `bw-second`.
+
 ## Running a task
 
 1. Run the task's setup command. Do not show its output to the participant.
