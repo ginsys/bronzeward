@@ -2960,6 +2960,7 @@ paths:
         Idempotency-Key or Bronzeward-Expected-Epoch and writes nothing. same is about the texts and never says what the
         machine receives or runs.
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      x-bronzeward-human-only: true
       parameters:
       - name: id
         in: path

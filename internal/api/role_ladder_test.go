@@ -142,14 +142,14 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 	return true, nil
 }
 
-// Test 1: all 97 operations, each human role and each service role with and without each
+// Test 1: all 98 operations, each human role and each service role with and without each
 // permission. A mutating request carries no Idempotency-Key, so an admitted one is refused after
 // the role check and writes nothing.
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 97 {
-		t.Fatalf("%d operations listed; §10.3.4 has 97", len(floors))
+	if len(floors) != 98 {
+		t.Fatalf("%d operations listed; §10.3.4 has 98", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {
