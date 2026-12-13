@@ -122,7 +122,7 @@ function Fields({ g }: { g: Grant }) {
 // [Revoke grant]: offered while the grant can be revoked, that is while it reads active or subject-revoked; a required
 // reason, what the press records, and one press. The answer keeps one place in the tree, so the reread that removes the
 // form leaves it.
-function Revoke({ g, reread }: { g: Grant; reread: () => void }) {
+function Revoke({ g, current, reread }: { g: Grant; current: boolean; reread: () => void }) {
   const writes = useWrites()!;
   const [note, setNote] = useState<string | undefined>();
   const [w, send] = useSend();
@@ -150,7 +150,7 @@ function Revoke({ g, reread }: { g: Grant; reread: () => void }) {
   const busy = (w !== undefined && !startsNew(writes, w)) || done;
   return (
     <>
-      {(g.state === "active" || g.state === "subject-revoked") && (
+      {current && (g.state === "active" || g.state === "subject-revoked") && (
         <Panel title="Revoke" label="Revocation">
           <form onSubmit={submit} aria-label="Revoke grant">
             <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
@@ -176,24 +176,22 @@ function Item({ id }: { id: string }) {
   const reread = useCallback(() => setN((x) => x + 1), []);
   const item = useItem<Grant>(grantPath(id), undefined, n);
   const pending = usePending(item, "the grant");
-  // The grant last read stays where a read after a write is refused, so that the write's receipt stays with it.
+  // A grant's role and person never change, so the heading and a write's receipt stand on the last read where the read
+  // after the write is refused. Its state, details and form do not: the write made them untrue.
   const last = useRef<Grant>(undefined);
-  if (item.kind === "ok") last.current = item.data;
-  const g = item.kind === "ok" ? item.data : n > 0 ? last.current : undefined;
+  const now = item.kind === "ok" ? item.data : undefined;
+  if (now !== undefined) last.current = now;
+  const g = now ?? (n > 0 ? last.current : undefined);
   return (
     <>
       <PageHead heading={g === undefined ? "Grant" : <>Grant of {safeWord(g.role)} to <Who id={g.principal} /></>}>
-        {g !== undefined && <p><StateBadge state={g.state} /></p>}
+        {now !== undefined && <p><StateBadge state={now.state} /></p>}
       </PageHead>
       <p><Ref to="/grants">All grants</Ref></p>
       {pending}
       {item.kind === "refused" && item.status === 404 && <Status role="alert">{GRANT_NOT_FOUND}</Status>}
-      {g !== undefined && (
-        <>
-          <Fields g={g} />
-          <Revoke g={g} reread={reread} />
-        </>
-      )}
+      {now !== undefined && <Fields g={now} />}
+      {g !== undefined && <Revoke g={g} current={now !== undefined} reread={reread} />}
     </>
   );
 }
@@ -223,7 +221,7 @@ function New() {
   const rows = listed.filter((c) => chosen.includes(c.id));
   const named = rows.map((c) => c.id);
   // Cluster names are not unique, so the endpoint tells two of one name apart.
-  const label = (c: Cluster) => <>{safeText(c.name) ?? <>a cluster {NAME_NOT_SHOWN}</>} ({safeText(c.endpoint) ?? NAME_NOT_SHOWN})</>;
+  const label = (c: Cluster) => <span className="exact">{safeText(c.name) ?? <>a cluster {NAME_NOT_SHOWN}</>} ({safeText(c.endpoint) ?? NAME_NOT_SHOWN})</span>;
   const problem = (): string | undefined => {
     if (issuer === "" || subject === "") return GRANT_PERSON_MISSING;
     if (!CONFIRMABLE.test(issuer)) return notConfirmable("issuer");
@@ -291,10 +289,10 @@ function New() {
           <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" type="text" autoComplete="off" value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} /></label></p>
           {complete ? (
             <p data-testid="grant-sentence">
-              Grant {role} to the subject {subject} of the issuer {issuer} on{" "}
+              Grant {role} to the subject <span className="exact">{subject}</span> of the issuer <span className="exact">{issuer}</span> on{" "}
               {scope === "installation" ? "the whole installation" : <>{rows.length === 1 ? "cluster" : "clusters"} {rows.map((c, i) => <Group key={c.id}>{i > 0 && ", "}{label(c)}</Group>)}</>}.<br />
               {/* The operator's own text, whole and as typed, so that it is what is recorded. */}
-              Reason: {reason}
+              Reason: <span className="exact">{reason}</span>
             </p>
           ) : <p>{GRANT_INCOMPLETE}</p>}
           <p><Action label="Grant role" needs={["admin"]} submit busy={busy} /></p>

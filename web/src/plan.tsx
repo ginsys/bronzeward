@@ -11,7 +11,7 @@ import { PlanHostWaits } from "./host-waits.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { type Load, Id, Ref, usePending, useReads, useSettled } from "./list.tsx";
 import type { Problem } from "./request.ts";
-import { Action, type Role, usePrincipal, useRoles } from "./shell.tsx";
+import { Action, type Role, useHeldRoles, usePrincipal } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { MachineById, Named, useBody, useReleaseNames } from "./titles.tsx";
 import { CREATE_PLAN_NOTE, NAME_NOT_READ, UNFREEZE_THE_MACHINE } from "./words.ts";
@@ -290,7 +290,8 @@ export const reasonProblem = (text: string): string | undefined =>
 export function CancelPlan({ id, creator, reread }: { id: string; creator: string | undefined; reread: () => void }) {
   const writes = useWrites()!;
   const own = usePrincipal() === creator;
-  const roles = useRoles();
+  // The roles the control's own gate judges, so that the sentence below never stands beside an enabled control.
+  const roles = useHeldRoles();
   // The creator needs publisher; anyone else needs warden (persistence and API §10.3.4).
   const needs: readonly Role[] = own ? ["publisher"] : ["warden"];
   // A publisher the control is off for because the plan is another's: the missing roles alone do not say that.
