@@ -30,8 +30,8 @@ export const actWords = (action: string): string => (Object.hasOwn(ACT_WORDS, ac
 
 // Labels that read alike are numbered so a choice can still tell them apart, with nothing of an identifier: the second of three
 // "Untitled draft (revision 2)" reads "Untitled draft (revision 2), 2 of 3". A label that is alone stays as it is.
-// Labels are alike as an option shows them: a run of spaces is one, and none stands at either end.
-const asOption = (label: string) => label.replace(/ +/g, " ").replace(/^ | $/g, "");
+// Labels are alike as an option shows them: a run of HTML's white space is one space, and none stands at either end.
+const asOption = (label: string) => label.replace(/[\t\n\f\r ]+/g, " ").replace(/^ | $/g, "");
 export const distinct = (labels: readonly string[]): string[] => {
   const total = new Map<string, number>();
   for (const l of labels) total.set(asOption(l), (total.get(asOption(l)) ?? 0) + 1);

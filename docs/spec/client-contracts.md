@@ -3180,8 +3180,8 @@ name (A7), which an audit needs, and a few characters of a node's own identity f
 read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints
 identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
 or profile's path, a cluster in the rule commands). The web client is built to this rule: no page of it shows a
-Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt, observation,
-epoch or request by number or identifier, which the copied fault report still carries
+Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt or observation
+identifier and no epoch or request number, which the copied fault report still carries
 ([console pages §6](../design/console-pages.md#6-no-machine-made-identifier-is-shown)). An attempt's sequence number
 within its operation (1, 2, 3) is no machine-made identifier and is shown: an unresolved outcome and the recovery
 page name by it the attempt to account for. A link whose name is not read

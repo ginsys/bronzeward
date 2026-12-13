@@ -797,6 +797,11 @@ describe("the timeline: newest page, Load older and the poll (client contracts Â
     expect(detailsCell("freeze", { principal: "idn_abcdefghijklmnopqrstuvwxya", role: "author" })).toBe("a person or service not named author");
   });
 
+  // ginsys/bronzeward#1399: a cause is a server sentence, so an identifier in it reads as its kind.
+  test("an entry's cause that holds an identifier names its kind", () => {
+    expect(plainText(detailsCell("refusal", { cause: "the machine mch_abcdefghijklmnopqrstuvwxya holds the name" }))).toBe("the machine a machine holds the name");
+  });
+
   // G23: the principal an entry names shows its name once the names read answered, with the identifier as the title.
   test("an entry's details: a principal is named once the names read answered", async () => {
     const principal = "idn_abcdefghijklmnopqrstuvwxya";

@@ -6,6 +6,7 @@ import type { components } from "./api/v1";
 import type { Bar, BarAction, Tone } from "./cluster-state.ts";
 import { operationNext, operationNow } from "./operation-words.ts";
 import { planPath } from "./plan.tsx";
+import { withKinds } from "./problems.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
 
@@ -114,7 +115,7 @@ export function resultOf(op: Operation): { cause: string | undefined; release: s
   const err = op.error as { cause?: unknown } | null;
   const result = op.result as { appliedRelease?: unknown } | null;
   return {
-    cause: typeof err?.cause === "string" ? safeText(err.cause.trim()) : undefined,
+    cause: typeof err?.cause === "string" ? safeText(withKinds(err.cause.trim())) : undefined,
     release: typeof result?.appliedRelease === "string" ? result.appliedRelease : undefined,
   };
 }

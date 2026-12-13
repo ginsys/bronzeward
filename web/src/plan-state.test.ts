@@ -159,6 +159,11 @@ describe("what the operation did", () => {
       .toBe("a completion observation contradicts the postconditions");
     expect(resultOf(op("rejected", { error: { outcome: "rejected", cause: "bad\nline", attempts: 1 } as never })).cause).toBeUndefined();
   });
+  // ginsys/bronzeward#1399: a cause is a server sentence, so an identifier in it reads as its kind.
+  test("a cause that holds an identifier names its kind", () => {
+    expect(resultOf(op("failed", { error: { outcome: "failed", cause: "machine mch_k2pq3rstuvwxyz234567abcdef holds the node name" } as never })).cause)
+      .toBe("machine a machine holds the node name");
+  });
   test("an adoption result names no release", () => {
     expect(resultOf(op("completed", { kind: "adopt", result: { adoptionRecord: "ado_1" } as never })).release).toBeUndefined();
   });
