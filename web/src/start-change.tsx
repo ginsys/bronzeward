@@ -5,12 +5,12 @@ import { type ComponentProps, useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { createdId, isShared, isSource, keepOnDone } from "./drafts.tsx";
 import { field, Result, Text, useSend, useWrites } from "./forms.tsx";
-import { useList, usePending, useReads } from "./list.tsx";
+import { ReadsProvider, Ref, useList, usePending, useReads } from "./list.tsx";
 import { Panel } from "./layout.tsx";
 import { safeText } from "./safe.ts";
-import { Action } from "./shell.tsx";
+import { Action, useHeldRoles } from "./shell.tsx";
 import { distinct, draftName } from "./titles.ts";
-import { ALREADY_CHANGES, DRAFT_MADE, EDIT_IN_DRAFT, MAKE_AND_EDIT, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
+import { ALREADY_CHANGES, DRAFT_MADE, EDIT_IN_DRAFT, MAKE_AND_EDIT, OPEN_ITS_EDITOR, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
 
 type S = components["schemas"];
 type Draft = S["DraftBody"];
@@ -30,6 +30,16 @@ export function targetOf(query: string): Target | undefined {
 
 const NEW = "new";
 
+// The server takes a title of at most 256 bytes; a machine's name alone can be 253.
+const bounded = (title: string) => {
+  let out = "";
+  for (const c of title) {
+    if (new TextEncoder().encode(out + c).length > 256) break;
+    out += c;
+  }
+  return out;
+};
+
 const changes = (d: Draft, t: Target) => d.entries.some((e) => isSource(e) && e.kind === t.kind && (e.name ?? e.machine) === t.name && isShared(e) === t.shared);
 
 /** The button on an object's page, and the choice it opens. `cluster` is the object's, null where any cluster's draft can
@@ -37,7 +47,12 @@ const changes = (d: Draft, t: Target) => d.entries.some((e) => isSource(e) && e.
  *  at once, for a link that asked for it. */
 export function StartChange({ target, cluster, what, label, opened = false, variant = "primary" }: { target: Target; cluster: string | null; what: string; label: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"] }) {
   const [open, setOpen] = useState(opened);
-  return open ? <Choice target={target} cluster={cluster} what={what} label={label} /> : <Action label={label} needs={["author"]} variant={variant} onClick={() => setOpen(true)} />;
+  const reads = useReads();
+  // Also a link that asks for the choice opens it for an author only.
+  const author = useHeldRoles().includes("author");
+  if (!open || !author) return <Action label={label} needs={["author"]} variant={variant} onClick={() => setOpen(true)} />;
+  // The choice's reads settle as the shell's own, so a page that counts its reads (a machine's) does not count these.
+  return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} /></ReadsProvider>;
 }
 
 function Choice({ target, cluster, what, label }: { target: Target; cluster: string | null; what: string; label: string }) {
@@ -48,17 +63,19 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
   const [picked, pick] = useState<string>();
   const [w, send] = useSend();
   const outcome = w?.outcome;
+  // The draft this choice made: once there is one, it is offered and no second one is made, also where leaving was declined.
+  const made = outcome?.kind === "done" ? createdId(outcome.data) : undefined;
   useEffect(() => {
-    const id = outcome?.kind === "done" ? createdId(outcome.data) : undefined;
-    if (id !== undefined) go(editLink(id, target));
-  }, [outcome]);
-  const pending = usePending(drafts, "drafts");
+    if (made !== undefined) go(editLink(made, target));
+  }, [made]);
+  const draftsPending = usePending(drafts, "drafts");
+  const clustersPending = usePending(clusters, "clusters");
   const title = `${label}: ${WHICH_DRAFT}`;
-  if (drafts.kind !== "ok") return <Panel title={title}>{pending}</Panel>;
+  if (drafts.kind !== "ok" || clusters.kind !== "ok") return <Panel title={title}>{draftsPending ?? clustersPending}</Panel>;
   const open = drafts.data.items.filter((d) => d.state === "open" && (cluster === null || d.cluster === cluster));
   // One open draft is shown already chosen; of several the person picks; with none only a new one is left.
   const chosen = picked ?? (open.length === 0 ? NEW : open.length === 1 ? open[0]!.id : undefined);
-  const known = clusters.kind === "ok" ? clusters.data.items : [];
+  const known = clusters.data.items;
   const clusterName = (id: string) => safeText(known.find((c) => c.id === id)?.name ?? "") || NAME_NOT_SHOWN;
   const labels = distinct(open.map((d) => `${draftName(d)}, cluster ${clusterName(d.cluster)}${changes(d, target) ? ` (${ALREADY_CHANGES})` : ""}`));
   const submit = (data: FormData) => {
@@ -83,17 +100,17 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
               <p>
                 <label>Cluster:{" "}
                   <select name="cluster" required defaultValue={known.length === 1 ? known[0]!.id : ""} key={known.length}>
-                    <option value="" disabled>{clusters.kind === "ok" ? "choose" : "clusters not read"}</option>
+                    <option value="" disabled>choose</option>
                     {known.map((c) => <option key={c.id} value={c.id}>{clusterName(c.id)}</option>)}
                   </select>
                 </label>
               </p>
             )}
-            <Text label="Title:" name="title" value={what} />
+            <Text label="Title:" name="title" value={bounded(what)} />
           </>
         )}
-        <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>
-        <Result w={w} done={() => DRAFT_MADE} />
+        {made === undefined && <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>}
+        <Result w={w} done={() => <>{DRAFT_MADE} <Ref to={editLink(made!, target)}>{OPEN_ITS_EDITOR}</Ref></>} />
       </form>
     </Panel>
   );

@@ -17,7 +17,7 @@ import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { FollowedNow, followedSentence, isStaleBase, movedSince, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
+import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
 import { DRAFT_HOLDS_TEXT, followedNotRead, NAME_NOT_SHOWN,READ_FOLLOWED_AGAIN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
@@ -236,9 +236,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   // The published profile, where this pane's Save or Remove has to name it (published.tsx).
   const [rereads, setRereads] = useState(0);
   const published = usePublished<S["ProfileRevisionBody"]>("profile", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
-  const named = readingOf("profile", entry, shared, published);
   const publishedPins = published.state === "shown" ? published.content.fragments : undefined;
   const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: pinned(EMPTY, r.fragments) }));
+  const named = readingOf("profile", entry, shared, published, prefilled);
   // A published pin is named, never shown by its identifier: one whose name is not read says so.
   const nameOfPin = (revision: string) => known.get(revision) ?? names[revision];
   const publishedLabel = (revision: string) => {
@@ -448,7 +448,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && pinsNotRead &&<p><button type="button" onClick={readPinNamesAgain}>{READ_PIN_NAMES_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
-        <PublishedView noun="profile" called={called} why={movedSince(prefilled, published) ? "moved" : named.view} published={publishedPins !== undefined} same={publishedPins !== undefined && publishedPins.join("\n") === held.document}>
+        <PublishedView noun="profile" called={called} why={named.view} published={publishedPins !== undefined} same={publishedPins !== undefined && publishedPins.join("\n") === held.document}>
           <ol aria-label="Published pins">{(publishedPins ?? []).map((r) => <li key={r}>{publishedLabel(r)}{publishedNote(r)}</li>)}</ol>
         </PublishedView>
       )}
@@ -765,9 +765,9 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
   // The published assignment, which a new entry's Save has to name (published.tsx). An existing entry keeps its base.
   const [rereads, setRereads] = useState(0);
   const published = usePublished<S["AssignmentRevisionBody"]>("assignment", readsPublished(entry, false) ? machine : "", false, draft.cluster, rereads);
-  const named = readingOf("assignment", entry, false, published);
   const publishedLists = published.state === "shown" ? fromRevision(published.content) : undefined;
   const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: withLists(EMPTY, fromRevision(r)) }));
+  const named = readingOf("assignment", entry, false, published, prefilled);
 
   useEffect(() => {
     const revision = entry?.revision;
@@ -937,7 +937,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {followFailed && <FollowedNotRead what={followedProfiles.now !== null ? "fragments" : followedFragments.now !== null ? "profiles" : "profiles and fragments"} again={() => followAgain((x) => x + 1)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
-        <PublishedView noun="assignment" called={`of ${called}`} why={movedSince(prefilled, published) ? "moved" : named.view} published={publishedLists !== undefined} same={publishedLists !== undefined && withLists(EMPTY, publishedLists).document === held.document}>
+        <PublishedView noun="assignment" called={`of ${called}`} why={named.view} published={publishedLists !== undefined} same={publishedLists !== undefined && withLists(EMPTY, publishedLists).document === held.document}>
           {publishedLists !== undefined && total(publishedLists) === 0
             ? <p>Nothing is selected.</p>
             : <ul aria-label="Published selection">{publishedLists !== undefined && SLOTS.flatMap((s) => publishedLists[s].map((n) => <li key={`${s} ${n}`}>{s} {safeText(n) ?? NAME_NOT_SHOWN}</li>))}</ul>}
