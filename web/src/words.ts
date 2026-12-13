@@ -277,7 +277,7 @@ export const AGAIN_STOP = "The cluster's adoption changed since this was staged:
 /** The shared choice of the fragment and profile editors: what Save and Remove record for a shared entry, in this draft only. */
 export const SHARED_CHOICE = "Shared (library)";
 // The pickers of an assignment and of a cluster's profile (ginsys/bronzeward#1355).
-export const FOLLOWED_NOT_READ = "Which shared names this cluster follows was not read, so none of them is offered.";
+export const followedNotRead = (what: "fragments" | "profiles" | "profiles and fragments") => `Which shared ${what} this cluster follows was not read, so none of those is offered.`;
 export const READ_FOLLOWED_AGAIN = "Read the followed names again";
 export const SHARED_SAVE_SENTENCE ="Save records a shared revision in this draft. Publishing the draft moves this cluster to it; no other cluster changes.";
 export const SHARED_REMOVE_SENTENCE = "Remove records, in this draft, that the shared name leaves the library. Clusters that adopted it keep their revision.";
