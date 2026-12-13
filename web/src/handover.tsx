@@ -11,7 +11,7 @@ import { Panel } from "./layout.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { watch } from "./progress.ts";
 import { established, notEstablished, PinNote, publishEnd } from "./publish.tsx";
-import { useGate, useRoles } from "./shell.tsx";
+import { useGate, useHeldRoles } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { MachineById } from "./titles.tsx";
 import { Write } from "./write.ts";
@@ -45,7 +45,7 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
   const reads = useReads();
   const now = useRef(reads);
   now.current = reads;
-  const roles = useRoles();
+  const roles = useHeldRoles();
   const gate = useGate(["publisher"]);
   const [lines, setLines] = useState<Readonly<Record<string, Line>>>({});
   const [running, setRunning] = useState(false);

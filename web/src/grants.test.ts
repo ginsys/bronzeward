@@ -11,7 +11,9 @@ import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
 import { view } from "./resources.tsx";
 import { GROUPS, PAGES } from "./router.ts";
+import { Handover } from "./handover.tsx";
 import { HideCopy } from "./hidden.tsx";
+import { CancelPlan } from "./plan.tsx";
 import { Action, type Role, ShellContext, shellRoles, shownPage } from "./shell.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
 import { Writes } from "./write.ts";
@@ -270,6 +272,10 @@ describe("one grant", () => {
     await submit();
     expect(text()).toContain("Revocation recorded by Ben Okafor (admin).");
     expect(text()).toContain("FAILED 404");
+    // What the page read before the write is no longer true: no state, no details and nothing to revoke.
+    expect(text()).not.toContain("Active");
+    expect(field("State")).toBeUndefined();
+    expect(box.querySelector("form")).toBeNull();
   });
 
   test("a grant that already ended is said in words and read again", async () => {
@@ -327,6 +333,23 @@ describe("granting a role", () => {
     const long = "a".repeat(1024);
     await type(input("reason"), long);
     expect(box.querySelector('[data-testid="grant-sentence"]')!.textContent).toContain(`Reason: ${long}`);
+    // Spaces are sent as typed, so they are drawn as typed (app.css .exact).
+    await type(input("reason"), "on  call");
+    expect([...box.querySelectorAll('[data-testid="grant-sentence"] .exact')].map((e) => e.textContent)).toEqual(["anna", ISSUER, "on  call"]);
+  });
+
+  test("a control judged by more than one rule follows the roles held on a cluster too", async () => {
+    const value = { roles: ["viewer", "publisher"] as Role[], held: ["viewer", "publisher", "warden"] as Role[], offline: false, principal: BEN };
+    held = reads();
+    const nothing = () => undefined;
+    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value }, h(ReadsProvider, { value: held },
+      h(CancelPlan, { id: id("pln", "p"), creator: ANNA, reread: nothing }),
+      h(Handover, { draft: id("drf", "f"), machines: [id("mch", "m")], etag: nothing, seeChange: nothing, written: nothing }))))));
+    await settle();
+    // The warden of one cluster presses Cancel plan, so nothing beside it says they may not.
+    expect(box.querySelector('[data-testid="cancel-own"]')).toBeNull();
+    expect(text()).not.toContain("Needs the warden role");
+    expect([...box.querySelectorAll("button")].map((b) => b.disabled)).toEqual([false, false]);
   });
 
   test("admin is granted on the whole installation only", async () => {
