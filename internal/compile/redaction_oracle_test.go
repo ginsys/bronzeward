@@ -14,8 +14,8 @@ import (
 
 // What an author learns about a resolved secret from text they wrote themselves
 // (ginsys/bronzeward#1367). Every value here is synthetic. Each case records what the compiler does
-// today, so a change to redaction or to publication fails here and has to restate the limit
-// (compilation.md §8.4).
+// today, so a change to what it redacts or refuses fails here and has to restate the limit
+// (compilation.md §8.4). Publication itself is not exercised.
 func TestRedactionOracle(t *testing.T) {
 	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
 	// compileWith compiles the base with one fragment that references app/str, which holds secret.
@@ -90,8 +90,8 @@ func TestRedactionOracle(t *testing.T) {
 		}
 	})
 
-	// Below the six-byte floor nothing refuses, and the review marks the guess that equals the
-	// secret and shows the others.
+	// Below the six-byte floor the output check refuses nothing, and the review marks the guess that
+	// equals the secret and shows the others.
 	t.Run("review mark confirms a short guess", func(t *testing.T) {
 		c, err := try(t, "q7-", "q6-", "q7-", "q8-")
 		shown(t, c, err, "g0: q6-", "g1: <redacted:value>", "g2: q8-")
@@ -99,7 +99,7 @@ func TestRedactionOracle(t *testing.T) {
 
 	// The review also looks for a string value's base64 encoding, which the output check does only
 	// where the reference declares it, so an encoded guess of a plain string value of any length
-	// passes that check and is marked.
+	// that holds no other form passes that check and is marked.
 	t.Run("review mark confirms an encoded guess of a long value", func(t *testing.T) {
 		enc := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 		c, err := try(t, "synth-7", enc("synth-6"), enc("synth-7"))
