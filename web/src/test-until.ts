@@ -1,9 +1,12 @@
+// Importing this file sets the test timeout of the importing file to 30 s.
 // The wait of the page tests: act turns until the condition holds, bounded by time and not by a number of turns, since a loaded
-// runner can spend the turns before what the page waits for arrives (ginsys/bronzeward#1414). The bound stays under vitest's
-// 5 s test timeout, so a condition that never holds prints this message, with the page as it was.
+// runner can spend the turns before what the page waits for arrives (ginsys/bronzeward#1414). Each wait has 4 s; the raised test
+// timeout leaves room for a test's earlier waits, so a condition that never holds prints this message, with the page as it was.
 
 import { act } from "react";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const BOUND_MS = 4000;
 // Taken at import, before a test fakes the timers: the wait's own turns run on real time.
