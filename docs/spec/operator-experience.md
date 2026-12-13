@@ -983,9 +983,21 @@ and leaves it out where the cluster follows none; the client never looks it up f
 followed the revision, was moved off it and back before the write has the state its author read, so the write
 is accepted.
 
+**Starting a change from the object (web).** The page of a published fragment, profile or assignment has **Edit**,
+a machine's page has **Edit what it gets**, and Fragments and profiles has **New fragment**, **New profile** and an
+Edit link on each row. Each asks which draft takes the change: the open drafts of the object's cluster (every
+cluster's for a shared name or a new one), a draft that already changes the entry saying so, or a new one. One open
+draft is shown chosen; of several none is; a draft is made only on the press that says it makes one. The draft's page
+then opens that editor. The command line has no equal form: `draft create` and `--draft` already make the choice.
+
 The web editors name it themselves, and only a revision they showed. When a new entry's name or
 machine is published, the pane shows what is published beside the editor, read for the name or
-machine typed now, and never writes into the editor. A shared entry whose head moved since its text
+machine typed now, and does not write into the editor. The one exception is a pane opened by **Edit** on the
+object's page ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355), whose scope asks for the
+editor with the published text in it): on a name or machine the draft holds no entry for, it fills the empty editor
+once from the published revision its Save then names. It never fills it again; where that revision is no longer the
+published one when the pane reads it again, the text stays and the pane says that it changed.
+A shared entry whose head moved since its text
 shows the published content beside the person's text with a sentence that says what happened. A
 Save refused `stale-base` reads the name typed now again and shows what is published now; an answer
 for a name no longer typed only makes the pane read the name typed now again, and keeps no flag. A

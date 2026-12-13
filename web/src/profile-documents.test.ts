@@ -125,8 +125,9 @@ describe.each(["profile", "revision"] as const)("ginsys/bronzeward#997: the %s p
     await mount(page);
     await settled();
     expect(documents()).toHaveLength(3);
-    // No page has a Copy control for an identifier, and the documents have none.
-    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual([]);
+    // No page has a Copy control for an identifier, and the documents have none. A profile's page has the one button
+    // Edit; a revision's page has no action.
+    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual(page === "profile" ? ["Edit"] : []);
     expect(box.querySelector("a[download]")).toBeNull();
     expect(box.querySelector("textarea")).toBeNull();
     expect(localStorage.length + sessionStorage.length).toBe(0);

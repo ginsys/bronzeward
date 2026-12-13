@@ -32,12 +32,13 @@ import { ClusterLink, ClusterOption, ClusterRef, ReleaseRef, useMachineText } fr
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
+import { FollowedNow, followedSentence, isStaleBase, movedSince, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
+import type { Target } from "./start-change.tsx";
 import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
 import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
 import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, RELEASE_NOT_READ, stateOf } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
-import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
+import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -284,7 +285,7 @@ export function CreateDraft({ query = "" }: { query?: string }) {
 // The draft's page (W4). Its first read's ETag is kept; a later read only shows, so a write after
 // another author's change is refused (412) instead of overwriting it unseen (§8.3). A write's own
 // answer keeps its ETag.
-export function DraftItem({ id }: { id: string }) {
+export function DraftItem({ id, start }: { id: string; start?: Target | undefined }) {
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
   const [n, reread] = useState(0);
@@ -296,9 +297,13 @@ export function DraftItem({ id }: { id: string }) {
     keep.current = false;
     if (item.etag !== undefined && item.data.state === "open") keepETag(id, item.etag, epoch);
   }, [item, id, epoch]);
-  const [selected, select] = useState<string | undefined>();
+  // An object's page can send the person here for one editor (ginsys/bronzeward#1355): that pane is open from the start,
+  // on the entry of the name where the draft holds one, else on a new one. The next pick is an ordinary one.
+  const named = start !== undefined && start.name !== "" ? { name: start.name, shared: start.shared } : undefined;
+  const [initial, setInitial] = useState(named);
+  const [selected, select] = useState<string | undefined>(start === undefined ? undefined : `${start.kind}:`);
   // The name Add fragment's last Save sent: the pane edits that entry once the draft holds it (H1).
-  const [claimed, claim] = useState<string | undefined>();
+  const [claimed, claim] = useState<string | undefined>(named === undefined ? undefined : claimedName(named.name, named.shared));
   // Each pick opens a new pane; binding a new pane to its entry keeps it.
   const [pane, nextPane] = useState(0);
   const pending = usePending(item, "the draft");
@@ -328,6 +333,7 @@ export function DraftItem({ id }: { id: string }) {
     if (k === current || !mayDrop()) return;
     select(k);
     claim(undefined);
+    setInitial(undefined);
     nextPane((x) => x + 1);
   };
   const seeChange = () => {
@@ -403,13 +409,13 @@ export function DraftItem({ id }: { id: string }) {
           {/* An editor stays mounted when a refresh reports the draft closed: the text typed in it and its leave warning must not vanish
               with the draft's state. A pane can be opened only on an open draft; each editor shows a closed draft read only. */}
           {selected !== undefined && selected.startsWith("fragment:") && (
-            <FragmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} />
+            <FragmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
           )}
           {selected !== undefined && selected.startsWith("profile:") && (
-            <ProfilePane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} />
+            <ProfilePane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
           )}
           {selected !== undefined && selected.startsWith("assignment:") && (
-            <AssignmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} />
+            <AssignmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
           )}
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
@@ -592,6 +598,8 @@ export type EditorEvent =
   | { kind: "done"; revision?: string } // that write is done; a Save's answer names the revision it created
   | { kind: "released" } // the write layer dropped that write, and no event above applies an answer to it
   | { kind: "revert"; at: number; text: Held; note: string } // Revert to base's read answers; `at`: the version at the click
+  // The published text a pane opened from the object starts with. It is no change of the person's, so it counts as saved.
+  | { kind: "load"; text: Held }
   | { kind: "note"; text?: string };
 
 export const NOT_REVERTED = "Not reverted: the text changed while the base text was read, or a conflict keeps your text. Show their change first.";
@@ -827,6 +835,9 @@ function step(s: Editor, e: EditorEvent): Editor {
       return { ...s, held: e.text, note: e.note, ...(c !== undefined && { conflict: { ...c, typed: true as const } }) };
     case "note":
       return { ...s, note: e.text };
+    // Only into an editor nothing was typed or sent in: it never replaces the person's text.
+    case "load":
+      return c === undefined && s.sent === undefined && same(s.held, EMPTY) && same(s.saved, EMPTY) ? { ...s, held: e.text, saved: e.text } : s;
   }
 }
 
@@ -956,21 +967,26 @@ export const ROW_HOLDS_EMBEDDED = "Not changed: an embedded document is declared
 export const MARKS_UNCONFIRMED = "Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
 export const TEXT_CHANGED = "The text changed since this Save was sent, so the page cannot tell which field the refusal means. Save again.";
 
+/** What a pane opened from an object starts on: the name (a machine's identifier for an assignment) and its scope. */
+export interface Initial { name: string; shared: boolean }
+
 // The fragment entry (W4): name, layer, the fields of the document as a form or the B12 textarea, marks, and the references list with each
 // `!bwref` and its declaration. Save is PUT, remove DELETE; Revert to base restores the base text
 // for saving (no route drops an entry). The form is a view of the one held document: an edit replaces the text of the
 // node it changes (config-edit.ts), so switching to the text keeps every unsaved edit, and the text is what Save sends.
-export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown = true }: { draft: Draft; entry: Source | undefined; seeChange: () => void; claim?: (name: string) => void; shown?: boolean }) {
+export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown = true, initial }: { draft: Draft; entry: Source | undefined; seeChange: () => void; claim?: (name: string) => void; shown?: boolean; initial?: Initial | undefined }) {
   const writes = useWrites();
   // Every read settles through the shell: a refusal of the credentials ends the page (H11).
   const read = useSettled();
   // A new fragment's typed name, until the pane edits the entry its Save created (H1).
-  const [typed, setName] = useState("");
+  const [typed, setName] = useState(initial?.name ?? "");
   const name = entry === undefined ? typed : nameOf(entry);
+  // Whether the pane was opened from the object on an entry this draft already held.
+  const [openedHeld] = useState(initial !== undefined && entry !== undefined);
   // The name as a person reads it, a server's name only where it is safe text; `name` stays raw for the request and the identity.
   const called = name === "" ? "" : (safeText(name) ?? NAME_NOT_SHOWN);
   // Whether the entry is the shared (library) one: chosen for a new entry, fixed by the entry it opens (never changed by a save).
-  const [sharedNew, setSharedNew] = useState(false);
+  const [sharedNew, setSharedNew] = useState(initial?.shared ?? false);
   const shared = entry === undefined ? sharedNew : isShared(entry);
   // Show their change while their revision read is awaited reads it again: a failed read retries.
   const [attempt, retry] = useState(0);
@@ -1147,6 +1163,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
   const named = readingOf("fragment", entry, shared, published);
   const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
+  const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: fromRevision(r) }));
 
   const o = w?.outcome;
   useEffect(() => {
@@ -1282,8 +1299,9 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   };
   return (
     <section className="editor" aria-label={`Fragment ${called || "(new)"}`}>
-      <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
-      {entry === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
+      <h3>Fragment {entry === undefined ? <label>name <input value={name} onChange={(e) => setName(e.target.value)} readOnly={initial !== undefined} autoComplete="off" required /></label> : called}{shared && ` (${SHARED_LIBRARY})`}</h3>
+      {openedHeld && <p>{DRAFT_HOLDS_TEXT}</p>}
+      {entry === undefined && initial === undefined && <p><label><input type="checkbox" checked={sharedNew} onChange={(e) => setSharedNew(e.target.checked)} /> {SHARED_CHOICE}</label></p>}
       <p>
         <label>Layer:{" "}
           <select value={held.layer} onChange={(e) => hold({ ...held, layer: e.target.value })} disabled={!editable}>
@@ -1336,7 +1354,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {open && shared && name !== "" && <FollowedNow sentence={followedSentence("fragment", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
-        <PublishedView noun="fragment" called={called} why={named.view} published={publishedText !== undefined} same={publishedText !== undefined && same({ ...held, marks: "", unconfirmed: [] }, publishedText)}>
+        <PublishedView noun="fragment" called={called} why={movedSince(prefilled, published) ? "moved" : named.view} published={publishedText !== undefined} same={publishedText !== undefined && same({ ...held, marks: "", unconfirmed: [] }, publishedText)}>
           {publishedText !== undefined && (
             <>
               <p>Layer: {safeWord(publishedText.layer)}</p>

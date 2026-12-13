@@ -14,6 +14,7 @@ import { CreateDraft, DraftItem, Drafts } from "./drafts.tsx";
 import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 
 export { ReleaseItem };
+import { StartChange, targetOf } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
 import { CancelPlan, FrozenLine, PlanNew, PlanState, PROPOSED, takeFresh } from "./plan.tsx";
@@ -248,16 +249,29 @@ const NoSources = ({ kind }: { kind: "fragment" | "profile" }) => (
   <>{noSourcesStart(kind)} <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> {noSourcesEnd(kind)}</>
 );
 
+// Edit on a fragment's, profile's or assignment's page (ginsys/bronzeward#1355): a removed one has no text to start from.
+function EditSource({ kind, s, opened }: { kind: Kind; s: Source; opened: boolean }) {
+  const machine = useMachineText("machine" in s ? s.machine : undefined);
+  const what = "machine" in s ? `Change what ${machine ?? "a machine"} gets` : `Change ${kind} ${safeName(s.name)}`;
+  const target = { kind, name: "machine" in s ? s.machine : s.name, shared: s.cluster === null };
+  return s.revision === null ? null : <StartChange target={target} cluster={s.cluster} what={what} label="Edit" opened={opened} />;
+}
+// The list's way to the same choice: the object's page, with the choice open.
+const editColumn = <T extends { id: string; revision: string | null }>(kind: "fragment" | "profile"): Col<T> =>
+  ["Edit", (s) => s.revision === null ? "removed" : <Ref to={`/${kind}s/${encodeURIComponent(s.id)}?edit=1`}>Edit</Ref>];
+
 export function Sources() {
   return (
     <>
       <ListHead heading={FRAGMENTS_AND_PROFILES} note={SOURCES_NOTE} />
+      <StartChange target={{ kind: "fragment", name: "", shared: false }} cluster={null} what="New fragment" label="New fragment" variant="secondary" />{" "}
+      <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
       {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
       <Panel title="Fragments" label="The fragment list">
-        <ListOf label="Fragments" path="/fragments" cols={FRAGMENTS} empty={<NoSources kind="fragment" />} />
+        <ListOf label="Fragments" path="/fragments" cols={[...FRAGMENTS, editColumn("fragment")]} empty={<NoSources kind="fragment" />} />
       </Panel>
       <Panel title="Profiles" label="The profile list">
-        <ListOf label="Profiles" path="/profiles" cols={PROFILES} empty={<NoSources kind="profile" />} />
+        <ListOf label="Profiles" path="/profiles" cols={[...PROFILES, editColumn("profile")]} empty={<NoSources kind="profile" />} />
       </Panel>
       <Panel title="Assignments" label="The assignment list">
         <ListOf label="Assignments" path="/assignments" cols={ASSIGNMENTS} empty="No assignments recorded yet." />
@@ -291,13 +305,14 @@ type Revision = { id: string; number: number; author: string; createdAt: string 
 export const REVISIONS: readonly Col<Revision>[] = [["Revision", (r) => <Id id={r.id} text={revisionWords(r.number)} />], ["Author", (r) => <Who id={r.author} />], CREATED];
 type Kind = "fragment" | "profile" | "assignment";
 
-export function SourceItem({ kind, id }: { kind: Kind; id: string }) {
+export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: string; opened?: boolean | undefined }) {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
   return (
     <ItemOf<Source> path={path} what={`the ${kind}`} head title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
+          <EditSource kind={kind} s={s} opened={opened} />
           <Panel title="Details">
             <Fields rows={[
               ["Cluster", <Owner cluster={s.cluster} />],
@@ -775,12 +790,12 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   }
   // Keyed by the path, so a move to another source or revision keeps none of the last one's rows: a
   // profile's pinned fragment reads, and the rest the page was asked to read (ginsys/bronzeward#997).
-  if (source !== undefined) return <SourceItem key={path} kind={source} id={id} />;
+  if (source !== undefined) return <SourceItem key={path} kind={source} id={id} opened={new URLSearchParams(query).has("edit") || undefined} />;
   if (revision !== undefined) return <RevisionItem key={path} kind={revision} id={id} />;
   // A draft's page is keyed by its id: a move to another draft keeps none of the last one's reads,
   // ETag or editor text (ginsys/bronzeward#517 H2).
   const items: Record<string, () => ReactNode> = {
-    machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} />,
+    machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} start={targetOf(query)} />,
     plans: () => <PlanItem key={id} id={id} />, operations: () => <OperationItem id={id} />, dependencies: () => <DependencyItem id={id} />,
     ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />, rules: () => <RuleItem key={id} id={id} />,
     grants: () => <GrantItem key={id} id={id} />,

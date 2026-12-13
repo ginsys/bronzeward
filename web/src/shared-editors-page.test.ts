@@ -292,6 +292,9 @@ describe("the shared choice of the editors", () => {
       restore();
       expect(box.textContent).not.toContain("changed after this was read");
       expect(box.querySelector('ol[aria-label="Composition order"]')).not.toBeNull();
+      // The pane says itself which names it does not offer, and reads them again on the press.
+      expect(box.textContent).toContain("Which shared profiles and fragments this cluster follows was not read");
+      expect(button("Read the followed names again")).toBeDefined();
     });
 
     test("while the adoptions are read again, no followed name is offered to pick", async () => {

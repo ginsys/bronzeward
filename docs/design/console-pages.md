@@ -366,6 +366,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   page reads again. With no Desired release it says so; a hidden or withheld
   review is its own state. "What this machine gets" (row 6) and the rest of the page are not built; the observations
   table stays, without identifiers.
+  **Edit what it gets** (row 6) stands outlined under the next-step bar and opens the choice of the draft; it does not
+  show what the machine gets today.
   ([1280 px](console-pages/built/config-machine-1280.png), [1600 px](console-pages/built/config-machine-1600.png))
 
 ![A machine: what it gets and the configuration as sections](console-pages/new-machine-1280.webp)
@@ -638,6 +640,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   once, through a shared profile's pin (`via`) too. That read counts only machines that have an import base.
 - **Actions:** **New fragment**, **New profile** (author, panel band); **Edit** on each row. Until the change model is
   decided, each makes or picks a draft in the same step and says so. Remove stays in a draft.
+  **Built (row 6, the actions):** New fragment and New profile stand outlined above the lists, and each row's Edit
+  opens the object's page with the choice of the draft open. The rest of this section is not built.
 - **Empty:** "No fragment yet." with New fragment. **Ten machines** change only the "used by" numbers.
 - **Wrong today:** no New or Edit; five panels, three of them other things; revisions as identifiers. **[model]**
 
@@ -654,6 +658,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   next to it, is gone.
 - **Actions:** **Edit** (author), filled: opens the editor on the published text, in a draft the person sees and can
   change ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)). The sanitized-text notice stays.
+  **Built (row 6):** a fragment's, profile's and assignment's page has Edit, not on a removed one. The draft's editor
+  opens filled with the published text where the draft holds no entry of it, and with the draft's text where it does,
+  saying so.
 - **Assignment:** the page stays at its address and is linked from the machine; the machine page is where a person
   reads and changes what a machine gets.
 - **[model]**

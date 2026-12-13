@@ -276,6 +276,17 @@ export const AGAIN_ADOPT = "The cluster's adoption may have changed since this w
 export const AGAIN_STOP = "The cluster's adoption changed since this was staged: Stop following again to record the current one.";
 /** The shared choice of the fragment and profile editors: what Save and Remove record for a shared entry, in this draft only. */
 export const SHARED_CHOICE = "Shared (library)";
+// Starting a change from an object (ginsys/bronzeward#1355).
+export const WHICH_DRAFT = "which draft takes this change?";
+export const STARTS_IN_A_DRAFT = "A change is made in a draft and takes effect when the draft is published.";
+export const SHARED_MOVES_ONE = "Publishing the draft moves only its cluster to what you save; no other cluster changes.";
+export const ALREADY_CHANGES = "already changes this";
+export const NEW_DRAFT_CHOICE = "A new draft";
+export const EDIT_IN_DRAFT = "Edit in this draft";
+export const MAKE_AND_EDIT = "Make the draft and edit";
+export const DRAFT_MADE = "Draft made. Its editor opens.";
+export const DRAFT_HOLDS_TEXT = "This draft already changes it: the editor holds the draft's text, not the published one.";
+
 // The pickers of an assignment and of a cluster's profile (ginsys/bronzeward#1355).
 export const followedNotRead = (what: "fragments" | "profiles" | "profiles and fragments") => `Which shared ${what} this cluster follows was not read, so none of those is offered.`;
 export const READ_FOLLOWED_AGAIN = "Read the followed names again";
