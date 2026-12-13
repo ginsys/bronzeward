@@ -13,11 +13,13 @@ import (
 const (
 	changedByAnother = "; changed by another publication"
 	sinceNotRead     = "; whether another publication changed it was not read"
+	notFollowedSince = "; this cluster does not follow it now, and publishing is refused if that changed since the draft took it"
 )
 
 // overtakenEntries is the note of each entry of an open draft, by its place among the entries. The comparison is the one
-// publication makes (internal/api/publish.go checkInputs).
-func overtakenEntries(c *client.Client, d *apitypes.DraftBody) map[int]string {
+// publication makes (internal/api/publish.go checkInputs). moves is c.EpochMoves() as the draft's read left it: after a
+// change of epoch a counter read now says nothing about the draft read before it (§8.5).
+func overtakenEntries(c *client.Client, d *apitypes.DraftBody, moves int) map[int]string {
 	notes := map[int]string{}
 	for i, item := range d.Entries {
 		x, err := item.AsSourceEntry()
@@ -32,6 +34,11 @@ func overtakenEntries(c *client.Client, d *apitypes.DraftBody) map[int]string {
 		}
 		// A shared edit also moves the cluster's adoption, from the counter it was written from.
 		notes[i] = overtaken(c, d.Cluster, "/"+string(x.Kind)+"s/", x.Head, true, x.Base, x.Scope != nil && x.Revision != nil, x.AdoptionBase)
+	}
+	if c.EpochMoves() != moves {
+		for i := range notes {
+			notes[i] = sinceNotRead
+		}
 	}
 	return notes
 }
@@ -53,25 +60,32 @@ func overtaken(c *client.Client, cluster, prefix string, head *string, checkHead
 	if !checkAdoption {
 		return note
 	}
-	items, err := c.List(path + "/adoptions")
-	if err != nil {
-		return sinceNotRead
-	}
-	rows, err := decode[apitypes.ClusterAdoptionBody](c, items...)
-	if err != nil {
-		return sinceNotRead
-	}
-	i := slices.IndexFunc(rows, func(r apitypes.ClusterAdoptionBody) bool { return r.Cluster == cluster && r.Via == nil })
-	switch {
-	case i >= 0:
-		if now := rows[i].AdoptionRevision; now == nil || adoptionBase == nil || *now != *adoptionBase {
-			return changedByAnother
+	// Page by page, and no further than the cluster's row.
+	for cursor := ""; ; {
+		page, err := c.Page(path+"/adoptions", cursor)
+		if err != nil {
+			return sinceNotRead
 		}
-	// The list leaves out a name the cluster stopped following while the server keeps its counter.
-	case adoptionBase != nil:
-		return sinceNotRead
+		rows, err := decode[apitypes.ClusterAdoptionBody](c, page.Items...)
+		if err != nil {
+			return sinceNotRead
+		}
+		if i := slices.IndexFunc(rows, func(r apitypes.ClusterAdoptionBody) bool { return r.Cluster == cluster && r.Via == nil }); i >= 0 {
+			if now := rows[i].AdoptionRevision; now == nil || adoptionBase == nil || *now != *adoptionBase {
+				return changedByAnother
+			}
+			return note
+		}
+		if page.Next == "" {
+			break
+		}
+		cursor = page.Next
 	}
-	return note
+	// The list leaves out a name the cluster stopped following while the server keeps its counter.
+	if note != "" {
+		return note
+	}
+	return notFollowedSince
 }
 
 func headCounter(c *client.Client, path string) (int, error) {

@@ -1,8 +1,14 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
 // draft show of an open draft says which entry another publication overtook, by the comparison publication makes:
@@ -57,10 +63,11 @@ func TestDraftShowSaysWhatAnotherPublicationChanged(t *testing.T) {
 		return ""
 	}
 	const moved, unread = "; changed by another publication", "; whether another publication changed it was not read"
+	const unlisted = "; this cluster does not follow it now, and publishing is refused if that changed since the draft took it"
 	for name, note := range map[string]string{
 		"moved": moved, "same": "", "fresh": "", "taken": moved, "unread": unread,
-		"lib-adoption": moved, "lib-unadopted": "",
-		"follows-moved": moved, "follows-same": "", "follows-gone": unread,
+		"lib-adoption": moved, "lib-unadopted": unlisted,
+		"follows-moved": moved, "follows-same": "", "follows-gone": unlisted,
 	} {
 		l := line(out, name)
 		if note == "" && strings.Contains(l, "another publication") {
@@ -78,5 +85,62 @@ func TestDraftShowSaysWhatAnotherPublicationChanged(t *testing.T) {
 	}
 	if n := asked("/fragments/"); n != 0 {
 		t.Errorf("a closed draft read %d heads", n)
+	}
+}
+
+// The adoptions are read no further than the cluster's row, so a later page that fails takes nothing away; and a change
+// of epoch during the reads leaves nothing said of another publication, only that it could not be told (§8.5).
+func TestDraftShowReadsNoFurtherAndTrustsNoOtherEpoch(t *testing.T) {
+	draft := `{"id":"drf_1","cluster":"cl_1","title":"t","state":"open","revision":2,"entries":[` +
+		`{"kind":"adoption","of":"fragment","name":"ntp","head":"frg_s","base":1,"revision":"` + frv1 + `"}]}`
+	row := `{"cluster":"cl_1","revision":"` + frv1 + `","adoptionRevision":2,"behind":false,"release":null,"via":null,"machines":[]}`
+	for _, c := range []struct {
+		name, epochAfter, want string
+	}{
+		{"the row on the first page", "ep_1", "; changed by another publication"},
+		{"another epoch after the draft's read", "ep_2", "; whether another publication changed it was not read"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var mu sync.Mutex
+			epoch, later := "ep_1", 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+				if strings.HasSuffix(path, "/adoptions") {
+					epoch = c.epochAfter
+				}
+				w.Header().Set("Bronzeward-Epoch", epoch)
+				w.Header().Set("ETag", `"2-x"`)
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case path == "/server":
+					fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+				case path == "/identity":
+					fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
+				case path == "/drafts/drf_1":
+					fmt.Fprint(w, draft)
+				case path == "/fragments/frg_s/adoptions" && r.URL.Query().Get("cursor") == "":
+					// A later page only in the case about pages: a failed one would hide what the other case checks.
+					next := ""
+					if c.epochAfter == "ep_1" {
+						next = `,"next":"c2"`
+					}
+					fmt.Fprint(w, `{"items":[`+row+`]`+next+`}`)
+				case strings.HasSuffix(path, "/adoptions"):
+					later++
+					http.Error(w, "no", http.StatusInternalServerError)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			automationContext(t, srv.URL)
+			out := ctl(t, "draft", "show", "drf_1")
+			wantIn(t, out, "(based on adoption 1)"+c.want)
+			if later != 0 {
+				t.Errorf("read %d further pages past the cluster's row", later)
+			}
+		})
 	}
 }

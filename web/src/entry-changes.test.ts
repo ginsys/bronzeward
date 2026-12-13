@@ -4,12 +4,13 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { DraftItem, forgetETag } from "./drafts.tsx";
+import { DraftItem, forgetETag, settledFragment } from "./drafts.tsx";
 import { lineDiff, revisionText, since } from "./entry-changes.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
+import { readingOf } from "./published.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
-import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NO_DIFFERENCE, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
+import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_REMOVAL_MOVED, SINCE_NOT_READ, WHAT_IT_CHANGES } from "./words.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,13 +31,15 @@ describe("whether another publication overtook an entry", () => {
     ["the head was not read", entry(), undefined, null, "unread"],
     ["a shared edit over the adoption it took", entry({ scope: "library", adoptionBase: 1 }), head(2), use(1), "same"],
     ["a shared edit whose cluster's adoption moved", entry({ scope: "library", adoptionBase: 1 }), head(2), use(2), "moved"],
-    ["a shared edit of a name the cluster did not follow", entry({ scope: "library", adoptionBase: null }), head(2), null, "same"],
-    ["a shared edit of a name no longer listed", entry({ scope: "library", adoptionBase: 1 }), head(2), null, "unread"],
+    ["a shared edit of a name the cluster does not follow", entry({ scope: "library", adoptionBase: null }), head(2), null, "unlisted"],
+    ["a shared edit of a name no longer listed", entry({ scope: "library", adoptionBase: 1 }), head(2), null, "unlisted"],
     ["a shared removal writes no adoption", entry({ scope: "library", revision: null }), head(2), null, "same"],
     ["an adoption over the counter it took", adoption(), head(9), use(1), "same"],
     ["an adoption another publication moved", adoption(), head(2), use(2), "moved"],
-    ["an adoption of a name the cluster never followed", adoption({ base: null }), head(2), null, "same"],
-    ["an adoption over a counter that is not listed", adoption(), head(2), null, "unread"],
+    // Another draft may have adopted the name and a third stopped following it: the counter moved and no row says so.
+    ["an adoption of a name the cluster does not follow", adoption({ base: null }), head(2), null, "unlisted"],
+    ["an adoption over a counter that is not listed", adoption(), head(2), null, "unlisted"],
+    ["an adoption of a name with no shared head", adoption({ head: null, base: null }), null, null, "same"],
     ["an adoption whose rows were not read", adoption(), head(2), undefined, "unread"],
   ] as const)("%s", (_, e, at, row, want) => expect(since(e as never, at, row as never)).toBe(want));
 });
@@ -55,16 +58,33 @@ describe("the difference", () => {
     expect(lineDiff(before, after)).toContain("-reference token: string, version 1\n+reference token: string, version 2");
   });
 
+  test("a document of very many lines is compared, not lost", () => {
+    const many = (mark: string) => Array.from({ length: 200_000 }, (_, i) => `# ${mark}${i}`).join("\n");
+    expect(lineDiff(many("a"), many("b")).split("\n")).toHaveLength(400_000);
+  });
+
+  test("a revision that selects nothing differs from no revision", async () => {
+    expect(await revisionText("assignment", { profiles: [], fragments: {} }, async () => "")).toBe("no profiles or fragments selected");
+  });
+
   test("an assignment's pins are lines by name, in the layers' order", async () => {
     const text = await revisionText("assignment", { profiles: ["prv_a"], fragments: { site: ["frv_b"], cluster: ["frv_c"] } }, async (id) => `name-of-${id} revision 1`);
-    expect(text).toBe("profile name-of-prv_a revision 1\ncluster fragment name-of-frv_c revision 1\nsite fragment name-of-frv_b revision 1");
+    expect(text).toBe("profile name-of-prv_a revision 1\nsite fragment name-of-frv_b revision 1\ncluster fragment name-of-frv_c revision 1");
+  });
+});
+
+describe("a removal the draft holds, after the name was removed by another publication too", () => {
+  test("is told as a removal", () => {
+    expect(readingOf("fragment", { base: 1, revision: null }, true, { state: "none", counter: 2, adopted: undefined })).toMatchObject({ view: "removal-moved" });
   });
 });
 
 let box: HTMLDivElement;
 let root: Root;
 let answers: Record<string, unknown>;
-const read = async (path: string) => (Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null });
+// Set: a read of the draft is not answered.
+let hanging = false;
+const read = async (path: string) => (hanging && path === `/drafts/${DRF}` ? new Promise<never>(() => {}) : Object.hasOwn(answers, path) ?{ kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null });
 const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true);
 const reads = { client: { read }, settle, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))));
@@ -82,6 +102,7 @@ describe("an open draft's page", () => {
     document.body.append(box);
     root = createRoot(box);
     forgetETag(DRF);
+    hanging = false;
     answers = {
       "/fragments/frg_c": { headRevision: 2, revision: "frv_p" },
       "/fragment-revisions/frv_p": revision("frv_p", "ntp: published\n"),
@@ -135,6 +156,58 @@ describe("an open draft's page", () => {
     answers["/fragment-revisions/frv_d"] = revision("frv_d", "ntp: published\n");
     await page([entry()]);
     expect(changes()[0]).toContain(NO_DIFFERENCE);
+  });
+
+  test("says nothing it cannot tell of a name the cluster does not follow", async () => {
+    answers["/fragments/frg_s"] = { headRevision: 4, revision: "frv_head" };
+    answers["/fragments/frg_s/adoptions"] = { items: [] };
+    await page([adoption({ base: null })]);
+    expect(changes()[0]).toContain(NOT_FOLLOWED_SINCE);
+    expect(rows()[0]).not.toContain("another publication");
+  });
+
+  test("shows no facts of an earlier read while the draft is read again", async () => {
+    answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
+    await page([entry()]);
+    expect(changes()[0]).toContain(CLUSTER_MOVED);
+    // A write of the draft settles, and the read that follows it has not answered.
+    hanging = true;
+    await act(async () => settledFragment(DRF, () => "p")({ kind: "done", status: 200, data: {}, replayed: false, etag: '"6-t"' } as never, { epoch: "p" } as never));
+    await settled();
+    expect(changes()).toEqual([]);
+    expect(rows()[0]).not.toContain("another publication");
+  });
+
+  test("keeps the sanitized text's notice with the difference", async () => {
+    await page([entry()]);
+    const notice = box.querySelector('[data-testid="sanitized-notice"]')!;
+    expect(notice.textContent).toBe(SANITIZED_NOTICE);
+    expect(box.querySelector("pre.diff")!.getAttribute("aria-describedby")).toBe(notice.id);
+  });
+
+  test("one entry that cannot be worked out leaves the others theirs", async () => {
+    answers["/profiles/prf_c"] = { headRevision: 2, revision: "prv_p" };
+    // A revision body without its pins.
+    answers["/profile-revisions/prv_p"] = { id: "prv_p", number: 1, cluster: "cl_a", name: "workers" };
+    answers["/profile-revisions/prv_d"] = { id: "prv_d", number: 2, cluster: "cl_a", name: "workers" };
+    await page([entry({ kind: "profile", name: "workers", head: "prf_c", revision: "prv_d" }), entry()]);
+    expect(changes()[0]).toContain(DIFFERENCE_NOT_READ);
+    expect(changes()[1]).toContain("+ntp: draft");
+  });
+
+  test("reads each path once for one read of the draft, and no head of an adoption's name", async () => {
+    const asked: string[] = [];
+    const pins = (id: string) => ({ id, number: 1, cluster: "cl_a", name: "workers", fragments: ["frv_p"] });
+    answers["/profiles/prf_c"] = { headRevision: 2, revision: "prv_p" };
+    answers["/profile-revisions/prv_p"] = pins("prv_p");
+    answers["/profile-revisions/prv_d"] = pins("prv_d");
+    answers["/fragments/frg_s/adoptions"] = { items: [use(1)] };
+    const counting = { ...reads, client: { read: (path: string) => (asked.push(path), read(path)) } } as unknown as Reads;
+    answers[`/drafts/${DRF}`] = { id: DRF, title: "workers", cluster: "cl_a", state: "open", revision: 3, entries: [entry({ kind: "profile", name: "workers", head: "prf_c", revision: "prv_d" }), adoption()] };
+    await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: counting }, h(DraftItem, { id: DRF }))))));
+    await settled();
+    expect(asked.filter((p) => p === "/fragment-revisions/frv_p")).toHaveLength(1);
+    expect(asked).not.toContain("/fragments/frg_s");
   });
 
   test("a closed draft compares nothing", async () => {
