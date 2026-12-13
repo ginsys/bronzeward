@@ -5,7 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { DraftItem, editor, EMPTY, forgetETag, FRESH, keepETag } from "./drafts.tsx";
+import { DraftItem, editor, EMPTY, forgetETag, FRESH } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -26,7 +26,8 @@ let answers: Record<string, unknown>;
 let writes: Writes;
 let submit: ReturnType<typeof vi.spyOn>;
 const go = vi.fn();
-const read = async (path: string) => (Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null });
+// A draft's read carries its ETag, as the server's does: a write's If-Match is the one the page kept from it.
+const read = async (path: string) => (Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null });
 const client = { read };
 const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true);
 const undropped = () => () => true;
@@ -40,7 +41,6 @@ beforeEach(() => {
   submit = vi.spyOn(writes, "submit").mockImplementation(async () => ({ kind: "unknown" }) as never);
   go.mockClear();
   forgetETag(DRF);
-  keepETag(DRF, '"5-t"', undefined);
   answers = {
     "/drafts": { items: [] },
     "/clusters": { items: [{ id: "cl_a", name: "orchard" }, { id: "cl_b", name: "lab" }] },
@@ -153,6 +153,24 @@ describe("the choice of the draft", () => {
     expect(button("Make the draft and edit")).toBeUndefined();
     const link = [...box.querySelectorAll("a")].find((a) => a.textContent === "Open its editor")!;
     expect(link.getAttribute("href")).toBe(editLink(DRF, fragment));
+    // Enter in the title field submits the form again: it sends nothing.
+    await act(async () => void box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  test("a create answered as done with no draft named still ends the form", async () => {
+    submit.mockImplementation(async (w: unknown) => {
+      (w as { outcome: unknown }).outcome = { kind: "done", status: 201, data: null, replayed: false, etag: undefined };
+      return (w as { outcome: never }).outcome;
+    });
+    await mount(chooser());
+    await press("Edit");
+    await settled();
+    await press("Make the draft and edit");
+    await settled();
+    expect(button("Make the draft and edit")).toBeUndefined();
+    await act(async () => void box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   test("the suggested title is one the server takes: at most 256 bytes", async () => {
@@ -225,6 +243,16 @@ describe("the editor a draft page opens on", () => {
     expect(box.querySelector('[data-testid="published-now"]')!.textContent).toContain("is already published");
   });
 
+  test("a removal whose published head has moved since says that it moved", async () => {
+    const removed = { kind: "fragment", name: "ntp", scope: "library", head: "frg_s", base: 1, adoptionBase: null, revision: null, number: null };
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a", [removed]);
+    answers["/fragments"] = { items: [{ ...head, id: "frg_s", cluster: null, scope: "library" }] };
+    answers["/fragments/frg_s/adoptions"] = { items: [] };
+    await mount(page({ ...fragment, shared: true }));
+    await settled();
+    expect(box.querySelector('[data-testid="published-now"]')!.textContent).toContain("changed after the text you wrote from");
+  });
+
   test("a name with the key's separator opens no other entry", async () => {
     const shared = { kind: "fragment", name: "ntp", scope: "library", head: "frg_s", base: 2, adoptionBase: null, revision: "frv_d", number: 3 };
     answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a", [shared]);
@@ -252,16 +280,32 @@ describe("the editor a draft page opens on", () => {
     expect(box.querySelector("textarea")).toBeNull();
   });
 
-  test("another target in the same draft's address replaces the pane", async () => {
+  test("an address that changes on the same page leaves the open editor, which names what it saves", async () => {
     answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
     answers["/fragments"] = { items: [head, { ...head, id: "frg_m", name: "motd", revision: "frv_m" }] };
-    answers["/fragment-revisions/frv_m"] = { ...revision("frv_m", "motd: published\n"), name: "motd" };
     await mount(page(fragment));
     await settled();
     await mount(page({ ...fragment, name: "motd" }));
     await settled();
     await asText();
-    expect(area().value).toBe("motd: published\n");
+    expect(area().value).toBe("ntp: published\n");
+    expect((box.querySelector("h3 input") as HTMLInputElement).value).toBe("ntp");
+  });
+
+  test("an address that comes after the page was read opens nothing over what the person typed", async () => {
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
+    await mount(h(DraftItem, { id: DRF }));
+    await settled();
+    await press("Add fragment");
+    await settled();
+    const name = box.querySelector("h3 input") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "mine");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await mount(page(fragment));
+    await settled();
+    expect((box.querySelector("h3 input") as HTMLInputElement).value).toBe("mine");
   });
 
   test("on an entry the draft already holds, the editor holds the draft's text and says so", async () => {
