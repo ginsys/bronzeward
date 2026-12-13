@@ -393,7 +393,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   entry", "Review and adopt" or "Publish it"; a published one reads "Became" and its release, once that is found. The
   draft list reads every release only while the Published drafts are shown. The release list is read a page at a time, and the positions read are those of
   the machines of the releases shown. Its state is the machines' readings in the order a person acts, "Replaced" once
-  every machine has another release selected, or "Not read". **Apply** is offered where a machine reads not applied yet,
+  every machine's reading is "another release selected", or "Not read". **Apply** is offered where a machine reads not applied yet,
   else the cell is a dash.
 
 ![Drafts and releases](console-pages/new-changes-1280.webp)
@@ -513,9 +513,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   header keeps an outlined **Apply to machines** where the next-step bar does not carry it, so a page has at most one
   filled button. A machine with no plan or operation of this release that selects another one reads "another release
   selected", without saying which release is later; one that selects none, has another release applied and no open
-  change reads "without a selected release". Where the next step is adoption, **Review and adopt** links the release's
-  draft only where that draft imported every unadopted machine, else **Open the machine** links the first one's page;
-  until the draft is read that step has no link.
+  change reads "without a selected release". Where the next step is adoption, **Review and adopt**, off with its reason
+  for a person who is no warden, links the release's draft only where that draft imported every unadopted machine, else
+  **Open the machine** links the first one's page; until the draft is read that step has no link.
 
 ![A release](console-pages/new-release-1280.webp)
 
