@@ -99,4 +99,6 @@ Recommended: A. C and D do not remove a signal without adding a cost of their ow
 
 ## 8. Decision
 
-A security trade-off for the owner. The answer and its reason are recorded in the specification.
+The owner chose A, accept and document, on 13 December 2026 at 21:06 CET. The limit is in
+[compilation §8.4](../../spec/compilation.md#84-what-redaction-does-not-cover) and the choice in
+§16.45 there, with B and C as rejected alternatives. No code changes.
