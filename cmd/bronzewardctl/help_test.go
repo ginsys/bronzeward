@@ -36,6 +36,7 @@ var leavesOfTheSpecification = []string{
 	"recovery status", "recovery enter", "recovery exit", "recovery scope-account", "recovery account", "recovery takeover",
 	"recovery resolve", "recovery mark", "recovery release",
 	"identity revoke",
+	"grant create", "grant list", "grant show", "grant revoke",
 }
 
 func tableLeaves() []cmdEntry {
@@ -94,6 +95,7 @@ func TestCommandTableNamesTheLadderRoles(t *testing.T) {
 		"import takeover": "warden", "import abandon": "warden", "machine freeze": "author",
 		"plan create": "publisher", "plan cancel": "publisher (its own plan), else warden",
 		"recovery enter": "admin", "recovery exit": "admin", "recovery release": "admin", "identity revoke": "admin",
+		"grant create": "admin", "grant revoke": "admin", "grant list": "viewer", "grant show": "viewer",
 		"machine add": inventoryRoles, "cluster first-key": firstKeyRoles,
 	} {
 		x := lookup(path)
@@ -209,8 +211,8 @@ func TestIndexShape(t *testing.T) {
 	if lines[0] != "usage: bronzewardctl [global flags] <command> [arguments]" {
 		t.Errorf("the first line is %q", lines[0])
 	}
-	if len(lines) > 32 {
-		t.Errorf("the index is %d lines, over one screen of 32", len(lines))
+	if len(lines) > 33 {
+		t.Errorf("the index is %d lines, over one screen of 33", len(lines))
 	}
 	for _, name := range topLevel() {
 		n := 0

@@ -223,15 +223,24 @@ job that onboards clusters. What stays with a person is listed in
 [the client words](clients/terms.md).
 
 **Stored grants.** Besides the group mapping, an `admin` gives a person a role that Bronzeward
-stores and takes it back, through the API only: `POST /api/v1/grants`,
-`POST /api/v1/grants/{id}/revocations` and `GET /api/v1/grants`
-([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants-decided-not-built)). A
-grant covers the whole installation (`"installation": true`) or one to 256 named clusters
-(`"clusters": ["cl_..."]`, each existing, none twice; `admin` takes the whole installation only). No
-client command or page for grants exists yet. `GET /api/v1/identity` shows a person their own roles,
-and for each cluster where a grant or the mapping gives more than they hold on the whole
-installation, a `clusterRoles` entry. Revoking a `warden` or `admin` grant also ends the standing
-approval rules that person wrote on the clusters it covered.
+stores and takes it back ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants-decided-not-built)).
+A grant covers the whole installation or one to 256 named clusters (each existing, none twice;
+`admin` takes the whole installation only). The person is named by their issuer and subject, which
+`bronzewardctl whoami` shows them, and need not have signed in:
+
+```sh
+bronzewardctl grant create --iss <issuer> --sub <subject> --role author --cluster lab-a --reason "on call"
+bronzewardctl grant list
+bronzewardctl grant revoke <grant> --reason "off call"
+```
+
+`create` and `revoke` show what they will record and ask y or N. `list` and `show` need `viewer` on
+the whole installation. The routes are `POST /api/v1/grants`,
+`POST /api/v1/grants/{id}/revocations` and `GET /api/v1/grants`; no web page for grants exists yet.
+`GET /api/v1/identity` shows a person their own roles, and for each cluster where a grant or the
+mapping gives more than they hold on the whole installation, a `clusterRoles` entry. Revoking a
+`warden` or `admin` grant also ends the standing approval rules that person wrote on the clusters it
+covered.
 
 Where no group maps to `admin`, or no `admin` can act, grant the role on the server host. Like the
 token tool, the command talks to the database directly:

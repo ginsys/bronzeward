@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Stored grants from the command line (ginsys/bronzeward#1346; persistence-api.md §10.6): a grant of one
+# cluster, the refusal it leaves on another, and its revocation, through bronzewardctl against instance A.
+# Needs a fresh `up`; no Go tests and no dev-db.
+#
+# Usage: fixtures/scenarios/grants run
+#
+# h-admin is an admin by the group mapping, h-warden records the two clusters, and h-viewer, a viewer of
+# the installation, is granted author on the first of them. The refusal on the second is for author: a
+# viewer of the installation still reads both.
+set -uo pipefail
+here=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+bin=$here/../bin
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$here/../lib.sh"
+
+[ "${1:-}" = run ] || die "usage: scenarios/grants run"
+need docker curl jq timeout id git date base64 sha256sum head tr
+need_state
+# No fixture lock of its own: bw, seed, inject and evidence each take the one they need.
+umask 077
+image_id=$(cat -- "$STATE/up-image") || die "no server image is recorded in $STATE; run fixtures/bin/up"
+image_own "$image_id" || die "the recorded server image is not this run's; run fixtures/bin/down, then up"
+EV=$STATE/evidence/grants-run-$(date -u +%Y%m%dT%H%M%SZ)
+mkdir -p -- "$EV" "$EV/http"
+scenario=grants
+# shellcheck source-path=SCRIPTDIR source=common.sh
+. "$here/common.sh"
+
+issuer=http://issuer:5556
+
+# refused <name> <human> <args>...: the command answers 403 forbidden, in words.
+refused() { ! ctl "$@" && cli_kept "$1" '403' && cli_kept "$1" '\(forbidden\)' && cli_kept "$1" '^Needs one of the roles \[author'; }
+# recorded <name> <cluster name>: h-warden records a cluster; its ID is in the output.
+recorded() {
+  ctl "$1" h-warden cluster add --name "$2" --endpoint "https://$2.example.test:6443" --contract v1.14 \
+    --talos-cluster-id "$(printf %s "$2" | sha256sum | head -c 32 | base64 -w0)"
+}
+cluster_id() { sql "SELECT id FROM cluster WHERE name = '$1'"; }
+# asked <name> <human> <args>...: the command, answering y to its question.
+asked() { ctl "$@" <<<y; }
+
+check 'grants precondition' 'bw migrate' "$bin/bw" migrate
+check 'grants precondition' 'inject start A' "$bin/inject" start A
+check 'grants precondition' 'A answers /livez' answers 204 - GET /livez ''
+cli_prepare 'grants' h-admin h-warden h-viewer
+
+check 'grants clusters' 'h-warden records cluster lab-a' recorded add-a lab-a
+check 'grants clusters' 'h-warden records cluster lab-b' recorded add-b lab-b
+a=$(cluster_id lab-a) b=$(cluster_id lab-b)
+
+check 'grants before' 'h-viewer cannot start a draft on lab-a' refused before h-viewer draft create --cluster "$a" --title before
+check 'grants grant' 'h-admin grants h-viewer author on cluster lab-a' asked grant h-admin grant create --iss "$issuer" --sub h-viewer \
+  --role author --cluster lab-a --reason 'BWSYNTH on call'
+check 'grants grant' 'the grant is printed as recorded' cli_kept grant '^Granted: h-viewer at .* holds author on cluster lab-a, by grant grt_'
+grant=$(sql "SELECT id FROM role_grant") || die "grants: cannot read the grant"
+check 'grants scoped' 'h-viewer starts a draft on lab-a' ctl on-a h-viewer draft create --cluster "$a" --title on-a
+check 'grants scoped' 'h-viewer is refused on lab-b, in words' refused on-b h-viewer draft create --cluster "$b" --title on-b
+check 'grants read' 'grant list names the person, the cluster and the state' ctl list h-admin grant list
+check 'grants read' 'the list row reads Active' cli_kept list '^Active +author +h-viewer at .* cluster lab-a '
+check 'grants read' 'grant show reads the grant' ctl show h-admin grant show "$grant"
+check 'grants read' 'the grant has no end' cli_kept show '^ +End +none$'
+check 'grants revoke' 'h-admin revokes the grant with a reason' asked revoke h-admin grant revoke "$grant" --reason 'BWSYNTH off call'
+check 'grants revoke' 'the revocation is printed as recorded' cli_kept revoke "^Revocation of grant $grant recorded by .*\(admin\), act act_"
+check 'grants revoke' 'h-viewer cannot start a draft on lab-a any more' refused after h-viewer draft create --cluster "$a" --title after
+check 'grants revoke' 'one grant and one end are recorded' same "$(sql 'SELECT (SELECT count(*) FROM role_grant) * 10 + (SELECT count(*) FROM role_grant_end)')" 11
+
+rm -f -- "$cli_dir"/h-*.json
+# The final bundle: the evidence directory and the run directory scanned, then the tokens this run
+# minted searched in both, with a control holding the last of them that must be the one file listed.
+ev_log=$(mktemp)
+local_ctl=$STATE/grants-token-control
+trap 'rm -f -- "$ev_log" "$local_ctl"' EXIT
+if final=$("$bin/evidence" "$EV" 2>"$ev_log"); then
+  cat -- "$ev_log" >&2
+  if grep --quiet --fixed-strings -- 'positive control found; 0 other file(s) contain' "$ev_log" && [ ! -e "$final/unavailable.txt" ]; then
+    result PASS 'grants evidence' 'the bundle is complete and no file but the control holds a fixture secret'
+  else
+    result FAIL 'grants evidence' "the bundle is incomplete or holds a fixture secret: $final"
+  fi
+  printf 'x %s x\n' "${secrets[-1]}" >"$local_ctl"
+  hits=$(grep --recursive --files-with-matches --fixed-strings --file=<(printf '%s\n' "${secrets[@]}") -- "$EV" "$final" "$local_ctl") || hits=
+  check 'grants evidence' "none of the ${#secrets[@]} tokens this run minted is in the bundle or the run directory (control found)" \
+    same "$hits" "$local_ctl"
+else
+  cat -- "$ev_log" >&2
+  result FAIL 'grants evidence' 'bin/evidence failed'
+fi
+say "grants: $failed failed; evidence in $EV, bundle ${final:-none}"
+[ "$failed" -eq 0 ]

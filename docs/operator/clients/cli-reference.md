@@ -38,6 +38,7 @@ commands:
   act          list
   recovery     status, enter, exit, scope-account, account, takeover, resolve, mark, release
   identity     revoke
+  grant        list, show, create, revoke
 Run bronzewardctl help <command> for a command's flags, notes and roles, and bronzewardctl help global for the global flags and the exit codes.
 ```
 
@@ -1905,6 +1906,89 @@ permanent; names the identity (or the subject and its issuer), then sends only a
 Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --identity, --iss, --reason, --sub
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+## grant
+
+```text
+usage: bronzewardctl [global flags] grant <command> [arguments]
+
+roles given to people, on the whole installation or on named clusters
+
+  grant list                  list the grants with their state
+  grant show                  show one grant
+  grant create                grant a role to a person
+  grant revoke                revoke a grant
+
+Run bronzewardctl help grant <command> for a command's flags, notes and roles.
+```
+
+### grant list
+
+```text
+usage: bronzewardctl grant list [--state active|revoked|subject-revoked|earlier-epoch]
+
+list the grants with their state.
+
+needs viewer on the whole installation. One page unless --all.
+
+Roles: viewer.
+
+Flags: --all, --cursor, --limit, --state
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### grant show
+
+```text
+usage: bronzewardctl grant show <grant>
+
+show one grant.
+
+needs viewer on the whole installation. <grant> is a grant's ID (grt_...), which grant list prints.
+
+Roles: viewer.
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### grant create
+
+```text
+usage: bronzewardctl grant create --iss <iss> --sub <sub> --role viewer|author|publisher|warden|admin
+                     (--installation | --cluster <cluster> [--cluster <cluster>]...) --reason <text>
+
+grant a role to a person.
+
+the person is named by their issuer and subject, which whoami shows them; they need not have signed in.
+--cluster is a cluster's name or ID, once per cluster; admin takes --installation only.
+Prints what will be granted on standard error, then asks Grant it? [y/N] and sends only on y or yes. There is
+no --yes, and --no-input refuses.
+
+Roles: admin. Needs a person signed in, not an automation token.
+
+Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --installation, --iss, --reason, --role, --sub
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### grant revoke
+
+```text
+usage: bronzewardctl grant revoke <grant> --reason <text>
+
+revoke a grant.
+
+shows the grant and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or
+yes. There is no --yes, and --no-input refuses. Revoking a warden or admin grant also ends the standing approval
+rules that person wrote on the clusters it covered.
+
+Roles: admin. Needs a person signed in, not an automation token.
+
+Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 
 Global flags and exit codes: bronzewardctl help global.
 ```

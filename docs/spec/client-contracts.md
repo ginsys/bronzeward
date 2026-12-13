@@ -192,6 +192,7 @@ no role included (`internal/api/api.go:339`).
 | fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | draft impact | `GET /drafts/{id}/impact` | no | no | what an open draft changes and reaches, before publication; `409 conflict` for a draft that is not open (API revision 19) |
 | principal names | `GET /principals?id=…` | no, one batch | no | what identifiers name, for display; takes no pagination (A7) |
+| `grant list` / `show` | `GET /grants`, `/grants/{id}` | list | no | `viewer` on the whole installation; the route filters `principal` and `state`, the CLI offers `--state` ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)) |
 | Talos access held | `GET /clusters/{id}/talos-access` | no | no | `warden`; a service `author` and `first-key` or `key-replacement` (API revision 22; human only before it); `Cache-Control: no-store`; whether the cluster's CA key is held, never the key (API revision 12) |
 | find a cluster from a first key | `POST /discoveries` | no | no | `warden`; a service `author` and `inventory` (API revision 21; human only before it); the one `POST` that only reads: it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | `whoami`, roles in the web header | `GET /identity` | no | no | the caller's kind, issuer and subject or service, principal, roles, expiry and epoch; takes no query (`internal/api/identity.go:22-59`). The web header shows the roles and says who is signed in by name from the provider's userinfo, not from this answer ([§9.3](#93-browser-sign-in) item 6), and shows no epoch |
@@ -235,6 +236,8 @@ no role included (`internal/api/api.go:339`).
 | `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | admin | yes | | 201 | | |
 | `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | admin | yes | | 201 | | |
 | `identity revoke` | `POST /identity-revocations` | admin | yes | | 201 | | |
+| `grant create` | `POST /grants` | admin | yes | | 201 | | |
+| `grant revoke` | `POST /grants/{id}/revocations` | admin | yes | | 201 | | |
 | none: an automation's script calls the route; `bronzewardctl` has no renewal command | `POST /identity/token-renewals` | viewer, author, publisher | service only | | 201 | | |
 
 Sources: `internal/api/routes.go:100-173`; the success status each handler returns (for example
