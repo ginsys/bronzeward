@@ -79,7 +79,7 @@ func TestDeletionAdmitsOnlyItsCluster(t *testing.T) {
 // decides.
 func TestEveryImmutableTableHasADeletionRule(t *testing.T) {
 	db, _ := migrated(t)
-	kept := []string{"act", "identity_revocation", "recovery_epoch", "recovery_exit", "recovery_restore",
+	kept := []string{"act", "cluster_deletion", "identity_revocation", "recovery_epoch", "recovery_exit", "recovery_restore",
 		"role_grant", "role_grant_end", "schema_migrations"}
 	rows, err := db.Query(`SELECT c.relname, t.tgnargs FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
 		WHERE t.tgname IN ('immutable_rows', 'no_delete') ORDER BY 1`)

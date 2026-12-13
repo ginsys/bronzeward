@@ -154,6 +154,26 @@ CREATE TABLE act (
 );
 CALL make_immutable('act');
 
+-- What a deleted cluster was and who deleted it (§3.6): written by the deleting transaction, with
+-- no key to the cluster it removed, no configuration and no secret value, and never deleted.
+CREATE TABLE cluster_deletion (
+  id               text PRIMARY KEY CHECK (id ~ '^cdl_[a-z2-7]{26}$'),
+  cluster          text NOT NULL UNIQUE CHECK (cluster ~ '^cl_[a-z2-7]{26}$'),
+  name             text NOT NULL,
+  endpoint         text NOT NULL,
+  talos_cluster_id text NOT NULL,
+  machines         jsonb NOT NULL CHECK (jsonb_typeof(machines) = 'array'),
+  records          jsonb NOT NULL CHECK (jsonb_typeof(records) = 'array'),
+  principal        text NOT NULL,
+  principal_kind   text NOT NULL GENERATED ALWAYS AS ('human') STORED,
+  role             text NOT NULL CHECK (role = 'admin'),
+  epoch            text NOT NULL REFERENCES recovery_epoch (epoch),
+  at               timestamptz NOT NULL,
+  act              text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (principal, principal_kind) REFERENCES principal (id, kind)
+);
+CALL make_immutable('cluster_deletion');
+
 -- Inventory (§3, §3.3, §7.3; execution and recovery choice §10.26) ----------------------------
 
 -- An endpoint as ParseEndpoint (internal/talos) returns it: an IPv4 literal or a bracketed IPv6
@@ -598,7 +618,8 @@ CALL make_immutable('identity_revocation');
 -- installation only, and a service's roles stay on its token row. granted_role is NULL for the
 -- server's tool, which grants installation-wide admin and nothing else. A grant is never edited,
 -- and two may hold the same subject, role and scope. That each cluster exists is the writer's
--- check: no cluster is deleted (§3). The act is checked at commit, as above.
+-- check: a deleted cluster's grants stay and give no role there (§3.6). The act is checked at
+-- commit, as above.
 CREATE TABLE role_grant (
   id              text PRIMARY KEY CHECK (id ~ '^grt_[a-z2-7]{26}$'),
   subject         text NOT NULL,
@@ -2410,3 +2431,18 @@ CALL admit_deletion('CASE WHEN ($1).dependency IS NOT NULL AND NOT EXISTS (SELEC
       AND d.created = ($1).created) THEN current_setting(''bronzeward.deleting_cluster'') END', 'dependency_alert');
 CREATE OR REPLACE TRIGGER no_delete BEFORE DELETE ON plan_state
   FOR EACH ROW EXECUTE FUNCTION refuse_mutation('(SELECT cluster FROM plan WHERE id = ($1).plan)');
+
+-- A cluster's records refer to each other in cycles (a draft and its release, a plan and its
+-- operation), so the deletion alone defers the foreign keys to its commit (SET CONSTRAINTS ALL
+-- DEFERRED). Every other transaction checks them at once, as before.
+DO $$
+DECLARE
+  c record;
+BEGIN
+  FOR c IN SELECT conrelid::regclass AS t, conname FROM pg_constraint
+    WHERE contype = 'f' AND NOT condeferrable AND connamespace = current_schema()::regnamespace
+  LOOP
+    EXECUTE format('ALTER TABLE %s ALTER CONSTRAINT %I DEFERRABLE INITIALLY IMMEDIATE', c.t, c.conname);
+  END LOOP;
+END
+$$;

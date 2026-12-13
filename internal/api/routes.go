@@ -208,6 +208,10 @@ func routes() []*route {
 		firstKeySupply().on(scopedTo(fromCluster, keyRight(m(post, "/clusters/{id}/first-keys", warden)))),
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
+		// A deletion is installation-wide and a person's (§3.6). It takes the installation state FOR
+		// UPDATE, so no request or job writes a record of the cluster while it runs.
+		read(human(m(http.MethodGet, "/clusters/{id}/deletion", admin)), getClusterDeletion),
+		clusterDeletion().on(exclusive(human(m(post, "/clusters/{id}/deletions", admin)))),
 	)
 	rs = append(rs,
 		fragmentUpdate().on(library(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/fragments/{name}", author))))),
