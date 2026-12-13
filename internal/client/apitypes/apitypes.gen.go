@@ -125,6 +125,84 @@ func (e ApprovalRuleInputOperation) Valid() bool {
 	}
 }
 
+// Defines values for ClusterDeletionBodyRole.
+const (
+	ClusterDeletionBodyRoleAdmin ClusterDeletionBodyRole = "admin"
+)
+
+// Valid indicates whether the value is a known member of the ClusterDeletionBodyRole enum.
+func (e ClusterDeletionBodyRole) Valid() bool {
+	switch e {
+	case ClusterDeletionBodyRoleAdmin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeletionPreviewBodyStays.
+const (
+	DeletionPreviewBodyStaysActs                      DeletionPreviewBodyStays = "acts"
+	DeletionPreviewBodyStaysOtherIdempotencyRecords   DeletionPreviewBodyStays = "other-idempotency-records"
+	DeletionPreviewBodyStaysPeopleAndGrants           DeletionPreviewBodyStays = "people-and-grants"
+	DeletionPreviewBodyStaysRecoveryAndMonitorRecords DeletionPreviewBodyStays = "recovery-and-monitor-records"
+	DeletionPreviewBodyStaysSharedLibrary             DeletionPreviewBodyStays = "shared-library"
+)
+
+// Valid indicates whether the value is a known member of the DeletionPreviewBodyStays enum.
+func (e DeletionPreviewBodyStays) Valid() bool {
+	switch e {
+	case DeletionPreviewBodyStaysActs:
+		return true
+	case DeletionPreviewBodyStaysOtherIdempotencyRecords:
+		return true
+	case DeletionPreviewBodyStaysPeopleAndGrants:
+		return true
+	case DeletionPreviewBodyStaysRecoveryAndMonitorRecords:
+		return true
+	case DeletionPreviewBodyStaysSharedLibrary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeletionResourceKind.
+const (
+	DeletionResourceKindFrozenMachine       DeletionResourceKind = "frozen-machine"
+	DeletionResourceKindIngestion           DeletionResourceKind = "ingestion"
+	DeletionResourceKindOpenDrift           DeletionResourceKind = "open-drift"
+	DeletionResourceKindOperation           DeletionResourceKind = "operation"
+	DeletionResourceKindPublication         DeletionResourceKind = "publication"
+	DeletionResourceKindRecoveryMode        DeletionResourceKind = "recovery-mode"
+	DeletionResourceKindUnresolvedOperation DeletionResourceKind = "unresolved-operation"
+	DeletionResourceKindWaitingPlan         DeletionResourceKind = "waiting-plan"
+)
+
+// Valid indicates whether the value is a known member of the DeletionResourceKind enum.
+func (e DeletionResourceKind) Valid() bool {
+	switch e {
+	case DeletionResourceKindFrozenMachine:
+		return true
+	case DeletionResourceKindIngestion:
+		return true
+	case DeletionResourceKindOpenDrift:
+		return true
+	case DeletionResourceKindOperation:
+		return true
+	case DeletionResourceKindPublication:
+		return true
+	case DeletionResourceKindRecoveryMode:
+		return true
+	case DeletionResourceKindUnresolvedOperation:
+		return true
+	case DeletionResourceKindWaitingPlan:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiscoveryInputKind.
 const (
 	DiscoveryInputKindMachineConfig DiscoveryInputKind = "machine-config"
@@ -1983,6 +2061,29 @@ type ClusterBody struct {
 	TalosClusterId string `json:"talosClusterId"`
 }
 
+// ClusterDeletionBody The record of one cluster's deletion (persistence and API §3.6). It holds no configuration and no secret value.
+type ClusterDeletionBody struct {
+	At time.Time `json:"at"`
+
+	// By The principal that deleted the cluster.
+	By       string `json:"by"`
+	Cluster  string `json:"cluster"`
+	Endpoint string `json:"endpoint"`
+	Epoch    string `json:"epoch"`
+	Id       string `json:"id"`
+
+	// Left The secret store paths left for the operator to remove, data and metadata.
+	Left           []string                `json:"left"`
+	Machines       []DeletedMachine        `json:"machines"`
+	Name           string                  `json:"name"`
+	Records        []DeletedCount          `json:"records"`
+	Role           ClusterDeletionBodyRole `json:"role"`
+	TalosClusterId string                  `json:"talosClusterId"`
+}
+
+// ClusterDeletionBodyRole defines model for ClusterDeletionBody.Role.
+type ClusterDeletionBodyRole string
+
 // ClusterInput defines model for ClusterInput.
 type ClusterInput struct {
 	// Contract A Talos contract minor, as v1.14.
@@ -2024,6 +2125,52 @@ type Declarations struct {
 	Embedded   *[]Embedded                `json:"embedded,omitempty"`
 	References *map[string]ReferenceInput `json:"references,omitempty"`
 }
+
+// DeletedCount defines model for DeletedCount.
+type DeletedCount struct {
+	Count int `json:"count"`
+
+	// Kind A kind of record
+	Kind string `json:"kind"`
+}
+
+// DeletedMachine defines model for DeletedMachine.
+type DeletedMachine struct {
+	Id   string  `json:"id"`
+	Name *string `json:"name"`
+}
+
+// DeletionPreviewBody defines model for DeletionPreviewBody.
+type DeletionPreviewBody struct {
+	Cluster  string           `json:"cluster"`
+	Endpoint string           `json:"endpoint"`
+	Left     []string         `json:"left"`
+	Machines []DeletedMachine `json:"machines"`
+	Name     string           `json:"name"`
+	Records  []DeletedCount   `json:"records"`
+
+	// Refusals The running work that refuses the deletion now.
+	Refusals       []DeletionResource         `json:"refusals"`
+	Stays          []DeletionPreviewBodyStays `json:"stays"`
+	TalosClusterId string                     `json:"talosClusterId"`
+	Warnings       []DeletionResource         `json:"warnings"`
+}
+
+// DeletionPreviewBodyStays defines model for DeletionPreviewBody.Stays.
+type DeletionPreviewBodyStays string
+
+// DeletionResource defines model for DeletionResource.
+type DeletionResource struct {
+	// Id The resource, where there is one.
+	Id   *string              `json:"id,omitempty"`
+	Kind DeletionResourceKind `json:"kind"`
+
+	// Machine The machine it concerns, where it concerns one.
+	Machine *string `json:"machine,omitempty"`
+}
+
+// DeletionResourceKind defines model for DeletionResource.Kind.
+type DeletionResourceKind string
 
 // DependencyBody defines model for DependencyBody.
 type DependencyBody struct {
@@ -3693,6 +3840,15 @@ type GetClustersParams struct {
 
 // PostClustersParams defines parameters for PostClusters.
 type PostClustersParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PostClustersIdDeletionsParams defines parameters for PostClustersIdDeletions.
+type PostClustersIdDeletionsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 

@@ -184,7 +184,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `dep` | monitored dependency ([dependency monitor §2](dependency-monitor.md#2-what-is-monitored)) | `dal` | dependency alert |
 | `ep` | recovery epoch | `act` | act record |
 | `req` | API request | `rul` | standing approval rule (§10.3.3) |
-| `grt` | stored grant (§10.6) | `cdl` | cluster deletion (§3.6, specified, not built) |
+| `grt` | stored grant (§10.6) | `cdl` | cluster deletion (§3.6) |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
@@ -214,7 +214,7 @@ record is deleted without a reference graph, and this contract extends that to
 every table **(choice §17.9)**, with two exceptions: an adoption removal or
 detachment deletes the library entry of an open draft that introduced an
 adoption the cluster has no row for (§3.1.1, "One slot per name"), and the
-deletion of a cluster deletes its records together (§3.6, specified, not built).
+deletion of a cluster deletes its records together (§3.6).
 The only
 in-place clearing is compilation's: a claim's payload is set to `NULL` on
 release or abandonment.
@@ -268,7 +268,7 @@ statement.
 | Principal | mutable | human (`iss`, `sub`) or service identity (its name and responsible human); creation time; revoked flag | §10 |
 | AutomationToken | mutable | token id, SHA-256 of the secret, roles, owner, expiry, epoch, revoked time | §10.2 |
 | RoleGrant, RoleGrantEnd | immutable | a human's stored role and its scope; at most one end per grant | §10.6 |
-| ClusterDeletion | immutable | what a deleted cluster was and who deleted it (specified, not built) | §3.6 |
+| ClusterDeletion | immutable | what a deleted cluster was and who deleted it | §3.6 |
 | Act | immutable | every mutating act: principal, role, action, subject, epoch, time | §10.5 |
 | IdempotencyRecord | immutable | key, fingerprint, stored response | §7 |
 | InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups | §12 |
@@ -2080,9 +2080,11 @@ revision 10 (§9.1), which adds `name` on a machine and on `POST /machines`, the
 - **Roles.** `warden` for a person (§10.3.4); `author` and the inventory permission for a service (§10.3.1; API revision 21, human
   only before it), as inventory and the endpoint route.
 
-### 3.6 Deleting a cluster (specified, not built)
+### 3.6 Deleting a cluster
 
-**Specified, not built** (ginsys/bronzeward#1365; choice §17.80). A person who
+**Built in the API** (ginsys/bronzeward#1418; choice §17.80); the command line
+and the web console follow under the same issue, and the reads of past deletions
+under ginsys/bronzeward#1419. A person who
 connected a test or example cluster removes it, and the cluster and its records
 are then gone. The owner chose this on 1 December 2026, 13:24:32 CET, answering
 "Which kind of removal should be designed?" with "C", the option "Delete: it is
@@ -2185,7 +2187,7 @@ recovery §7.6). Not chosen: refusing on all of them.
 | --- | --- | --- |
 | `GET /clusters/{id}/deletion` | 200: the number of records that would be deleted of each kind, the machines, what stays, what is left in the provider, what refuses the deletion now, and the warnings above; `404 not-found` for no such cluster | `admin`, human only |
 | `POST /clusters/{id}/deletions`, no body | 201, the deletion record, with its `Location`; `404` for no such cluster; `409 conflict` as above | `admin`, human only |
-| `GET /cluster-deletions[/{id}]`, the list paged | 200, deletion records | `viewer`, installation-wide |
+| `GET /cluster-deletions[/{id}]`, the list paged (specified, not built: ginsys/bronzeward#1419; until then the `201`'s `Location` answers `404`) | 200, deletion records | `viewer`, installation-wide |
 
 The `POST` takes an idempotency key and the expected epoch (§7, §9.1). Its
 replay answers the stored `201` although the cluster is gone. The person reads
@@ -2196,9 +2198,15 @@ read again at the press. Not chosen: a token from the read that the press must
 match, for which a cluster has no ETag (§4.1).
 
 **The transaction.** One database transaction and no asynchronous operation. It
-locks `InstallationState` `FOR SHARE` and the rows of the cluster, its machines
-and its operations `FOR UPDATE`, checks the refusals, writes the act and the deletion record, and
-deletes. A writer that reaches the cluster or a machine of it after the commit
+locks `InstallationState` `FOR UPDATE`, then the rows of the cluster, its
+machines, the dependency statuses its releases refer to and its operations
+`FOR UPDATE`, checks the refusals, deletes, and writes the deletion record and
+the act. It takes the installation state exclusively, as identity revocation
+does, so it waits for every request and job that holds it and holds new ones
+off: a publication request locks its draft and no row of the cluster, and would
+otherwise queue work between the check and the delete. It alone defers the
+foreign keys among the cluster's records, which refer to each other in cycles,
+to its commit. A writer that reaches the cluster or a machine of it after the commit
 is answered as for a resource that does not exist. A running loop (drift,
 adoption, dependency monitor) that finds its row gone drops that piece of work.
 The immutability triggers (§3) admit a `DELETE` only inside this transaction and
@@ -2460,6 +2468,7 @@ The transactions this contract defines or constrains:
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
 | T9 | Recovery-mode entry | key lock; installation state `FOR UPDATE`, its epoch the one the process read at its recovery start (§12.2); every machine row `FOR UPDATE`; every live staging claim `FOR UPDATE`, in id order; the row of each `publish` or `ingest` operation it fails `FOR UPDATE` (T7), in rule 5's order | §12.2 |
 | T10 | Migration | `pg_advisory_xact_lock` | §11 |
+| T12 | Cluster deletion (§3.6) | key lock; installation state `FOR UPDATE`; the cluster row, its machine rows by id, the dependency statuses its releases refer to and its operations by id `FOR UPDATE`; the refusals read after those locks | the deletes, the deletion record, idempotency record, act |
 | T11 | Any other API request (§9.2): inventory, draft creation and discard, ingestion start, marks, continuation, takeover and abandonment, plan cancellation, freeze and unfreeze, recovery acts other than entry, accounting decisions, resolutions, takeover requests | key lock; installation state `FOR SHARE` (§12.2); the effect's own locks in rule 5's order, as execution and recovery or compilation define the effect. Leaving recovery mode takes installation state `FOR UPDATE` instead, before it checks that every machine scope is released: it waits for an inventory request, which holds that row `FOR SHARE`, and then sees the machine that request inserted | the effect, idempotency record, act. Ingestion start writes the staging claim and its `ingest` operation `running` together, only if the serving process's epoch is the current one (§5.1), after writing abandoned a due claim whose operation holds its draft revision's natural key (§7.3, compilation §3.5); a mark or a continuation takes a `paused` claim (compilation §3.6) and moves its operation's owner fields with it, with its event, only if the serving process's epoch is the current one; an abandonment also fails the claim's `ingest` operation `ingestion-abandoned`, with its terminal event (§8.2) |
 
 T7 allocates every revision in a machine scope, for a plan, an operation or a
@@ -3058,7 +3067,7 @@ Two directions, each walked in §13.2 and §13.3:
 
 An **orphan** is a provider generation under Bronzeward's generation path that
 no committed reference row names. A deleted cluster's generations become orphans
-(§3.6, specified, not built): the command below reports them, its claims being
+(§3.6): the command below reports them, its claims being
 ones the database no longer holds. The other sources are all from ingestion:
 
 1. an ingestion refused or interrupted after compilation §2.3 step 6, whose
@@ -3735,6 +3744,7 @@ API revisions:
 | 32 | A role on named clusters (§10.6): `POST /grants` accepts `clusters`, so a grant's `installation` is `false` and its `clusters` the named list; `GET /identity` answers `clusterRoles`, the roles held on each cluster beyond the installation-wide `roles`. The server's configuration takes a scope on each group of `auth.roles` (§10.1): the old list of group names is refused at start. The clients read `roles` as before and do not need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 33 | The number of a revision where a body names the revision by its identifier (§3.1): `revisionNumber` on a fragment, profile and assignment head, `number` on a release's source and on a draft's source entry (so also in the answer of a draft write and of a detachment's `copy`), each `null` with its `revision`; and the revisions of a head in the order of their numbers, oldest first, a cursor still the identifier of the last revision listed (a cursor that names a revision outside the head's series starts the list from its first revision, and shows nothing of that revision). An adoption row, an impact row and a profile's pins carry none: a client reads those revisions |
 | 34 | The equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks` (§3.2.3): a `POST` that only reads. No other request or response changes. The clients' minimum stays below it: `bronzewardctl release compare` refuses an older server before it sends, and the web console draws the check's button only from this revision |
+| 35 | Deleting a cluster (§3.6): `GET /clusters/{id}/deletion`, what it would delete, leave and refuse, and `POST /clusters/{id}/deletions`, both for an `admin` who is a person. A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -3814,6 +3824,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /recovery/accountings` (the post-restore accounting decision, covering one or more scopes) | 201 | `admin`, human only (EaR) |
 | `POST /operations/{id}/attempts/{attempt}/accountings`, `/operations/{id}/takeovers`, `/operations/{id}/resolutions` | 201 | `admin`, human only (EaR) |
 | `POST /identity-revocations` | 201 | `admin`, human only (§10.4) |
+| `GET /clusters/{id}/deletion` (what deleting the cluster would delete, leave and refuse, §3.6; no query, no ETag; API revision 34) | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `admin`, human only |
+| `POST /clusters/{id}/deletions` (delete the cluster, §3.6; no body; API revision 34) | 201, the deletion record, `Location`; `404 not-found`; `409 conflict` naming `publication`, `ingestion` or `operation` | `admin`, human only |
 | `POST /identity/token-renewals` (an automation renews its own token, §10.3.1; API revision 20; no body): the new token, shown once, with the caller's roles and permissions and the lifetime of the token it replaces, at most 90 days; the replaced token is revoked in the same transaction. `401 unauthenticated` where the caller's token is no longer the identity's valid token when the transaction reads it, `403 identity-revoked` for a revoked or denied identity. The idempotency record keeps a `409 conflict` "renewed; shown once", which a repeat of the request answers, and never the token | 201 | `viewer`, `author`, `publisher`, service only: a human is refused `403 forbidden` naming `serviceOnly` (§10.3, §10.3.1) |
 | `POST /grants` (grants a role to a person, §10.6; API revision 27; body `subject`, an object of `issuer` and `subject`, `role`, `installation` or `clusters`, `reason`): the grant, with its `Location`. `422 validation-failed` and `409 conflict` with `rule: subject-revoked` as §10.6 "Routes" states; `clusters` is accepted since API revision 32. Accepted in recovery mode after entry | 201 | `admin`, human only (§10.6) |
 | `POST /grants/{id}/revocations` (body `reason`, as an approval revocation's; API revision 27): `grant`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such grant, `409 conflict` for one that reads `revoked` or `earlier-epoch`. It may end standing approval rules (§10.6). Accepted in recovery mode after entry | 201 | `admin`, human only (§10.6) |
@@ -5665,7 +5677,8 @@ ladder, required; a route added since says that it did not exist.
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
-| **All** | | | **98** |
+| `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
+| **All** | | | **100** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5744,7 +5757,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 98 operations, from a table of floors written in the test and not
+1. For all 100 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6236,7 +6249,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 98 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 100 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6256,8 +6269,8 @@ floor does not change; it is checked on the cluster named here.
 | the fragment or profile; a library one has none | `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/revisions`, `GET /fragment-revisions/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/revisions`, `GET /profile-revisions/{id}`, `GET /profiles/{id}/adoptions` | 10 |
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}` | 10 |
-| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations` | 11 |
-| **All** | | **98** |
+| none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
+| **All** | | **100** |
 
 One operation specified and not built joins this table when it is built: the
 thinning route (§3.2.2), which reads its cluster from the draft.
@@ -6542,7 +6555,7 @@ the scope **(choice §17.13)**:
   remove authority (approval, grant and identity revocation, plan
   cancellation, freeze) and acts that record recovery (accounting decisions, takeover
   requests, scope marks, scope release, resolutions, leaving recovery mode).
-  A cluster's deletion (§3.6, specified, not built) is accepted too, for every
+  A cluster's deletion (§3.6) is accepted too, for every
   scope, unless work is running on the cluster.
 - **Accepted installation-wide**: inventory (a machine's Talos endpoint
   change included, §3.3), drafts, ingestion and
@@ -6596,7 +6609,7 @@ For a database restored to a backup taken at time *T*:
 | Automation tokens | earlier epoch | refused; reissued with the tool **(choice §17.27)** |
 | Stored grants | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
 | Tokens revoked after *T* | valid again in the rows | refused anyway: earlier epoch |
-| A cluster deleted after *T* (§3.6, specified, not built) | present again, without its deletion record or act | an `admin` deletes it again; provider objects the operator had removed read as lost or unknown |
+| A cluster deleted after *T* (§3.6) | present again, without its deletion record or act | an `admin` deletes it again; provider objects the operator had removed read as lost or unknown |
 | `DependencyStatus` | as at *T* | a dependency recorded `retained` and now answering 404 alerts at once as a regression (§6.3) |
 | `DependencyAlert` after *T* | absent | their log lines remain ([dependency monitor §9](dependency-monitor.md#9-restored-state)) |
 | `DependencyMonitor` | as at *T* | an alert recorded before *T* and logged after it is logged again, told apart by its `dal` (at-least-once delivery); the alerts after *T* are absent |
@@ -8843,7 +8856,7 @@ design and evidence do not settle the question. Each is marked in place as
     newer one. A row with no revision, never adopted or removed, reads the same
     as no row: the author read the cluster following none.
 80. **A cluster and its records are deleted together, in one transaction, by an
-    `admin`** (§3.6; ginsys/bronzeward#1365; specified, not built). Two points
+    `admin`** (§3.6; ginsys/bronzeward#1365, ginsys/bronzeward#1418). Two points
     are the owner's: that removal means deletion (1 December 2026), and that
     Bronzeward removes nothing in the provider and lists what is left (13
     December 2026). The rest is this contract's own, under the campaign lead's

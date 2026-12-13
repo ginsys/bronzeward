@@ -236,6 +236,15 @@ func deletionResources(ctx context.Context, tx *sql.Tx, query, cluster string) (
 	return out, rows.Err()
 }
 
+// rowDeleted reports whether table holds no row id, so a loop that failed on that machine or
+// operation drops the piece of work rather than report it (§3.6): only a cluster's deletion removes
+// either. A read that fails answers false, and the loop reports its own error.
+func (a *API) rowDeleted(ctx context.Context, table, id string) bool {
+	var found bool
+	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM `+table+` WHERE id = $1)`, id).Scan(&found)
+	return err == nil && !found
+}
+
 func getClusterDeletion(a *API, w http.ResponseWriter, q *request) {
 	item(id.Cluster, func(ctx context.Context, tx *sql.Tx, cluster string) (string, any, error) {
 		c, only, err := deletedClusterRows(ctx, tx, cluster, false)
@@ -275,7 +284,7 @@ func getClusterDeletion(a *API, w http.ResponseWriter, q *request) {
 // deleteCluster is the deleting transaction (§3.6). It holds the installation state FOR UPDATE, so
 // no other request or job writes while it runs, then the cluster's rows in §5 rule 5's order, and
 // checks the refusals after those locks.
-func deleteCluster(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
+func deleteCluster(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
 	cluster := q.r.PathValue("id")
 	if id.MustHave(cluster, id.Cluster) != nil {
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such cluster")
@@ -296,6 +305,9 @@ func deleteCluster(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result,
 		phrase := map[string]string{"publication": "a publication is queued or running", "ingestion": "an ingestion is running or paused; abandon it first",
 			"operation": "an operation is committed, sending or verifying"}[r.Kind]
 		return result{}, refuse(http.StatusConflict, "conflict", phrase+": "+r.ID).with(r.Kind, r.ID)
+	}
+	if a.o.deletionRead != nil {
+		a.o.deletionRead()
 	}
 	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, $2, true)`, migrate.DeletionSetting, cluster); err != nil {
 		return result{}, err

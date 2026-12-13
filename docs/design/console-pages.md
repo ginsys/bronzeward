@@ -851,7 +851,7 @@ Every address keeps working.
 
 The owner asked to remove an example cluster and everything that belongs to it. No delete exists yet. It is **not designed
 here**: on 1 December 2026 the owner chose delete (option C below), and
-[persistence and API §3.6](../spec/persistence-api.md#36-deleting-a-cluster-specified-not-built) specifies it
+[persistence and API §3.6](../spec/persistence-api.md#36-deleting-a-cluster) specifies it
 ([ginsys/bronzeward#1365](https://github.com/ginsys/bronzeward/issues/1365)).
 
 | Option | What a person gets | Cost |

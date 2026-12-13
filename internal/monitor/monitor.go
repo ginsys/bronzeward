@@ -265,7 +265,9 @@ func (m *Monitor) record(ctx context.Context, conn *sql.Conn, d dependency, from
 	var first, since, persistent, observed, warned sql.NullTime
 	if err := tx.QueryRowContext(ctx, `SELECT class, reason, first_retained_at, unknown_since, persistent_alerted_at,
 		deletion_observed, deletion_warned FROM dependency_status WHERE id = $1 FOR UPDATE`, d.id).
-		Scan(&old.class, &reason, &first, &since, &persistent, &observed, &warned); err != nil {
+		Scan(&old.class, &reason, &first, &since, &persistent, &observed, &warned); errors.Is(err, sql.ErrNoRows) {
+		return false, nil // deleted with the last cluster that referred to it (persistence-api.md §3.6)
+	} else if err != nil {
 		return false, fmt.Errorf("status: %w", err)
 	}
 	old.reason = classify.Reason(reason.String)
