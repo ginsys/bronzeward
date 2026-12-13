@@ -279,6 +279,11 @@ func inTx(ctx context.Context, conn *sql.Conn, o options, fn func(*sql.Tx) error
 // ImmutableSQLState is the SQLSTATE an immutable table's trigger raises (0001_schema.sql).
 const ImmutableSQLState = "BW001"
 
+// DeletionSetting names the transaction-local setting that holds the identifier of the cluster a
+// deletion removes (persistence-api.md §3.6): while it is set, the immutability triggers admit a
+// DELETE of that cluster's rows.
+const DeletionSetting = "bronzeward.deleting_cluster"
+
 // Install records the installation once (§12.1): the first run mints its epoch, with that
 // epoch's recovery_epoch row, and every run sets schema_version to the highest applied
 // migration. Run it after Apply; it takes the same lock, so concurrent runs mint one epoch.

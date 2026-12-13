@@ -5,9 +5,21 @@
 -- it executes, are each closed by an ALTER after the later table.
 
 -- An immutable table refuses UPDATE, DELETE and TRUNCATE (§3, choice §17.3), with SQLSTATE BW001
--- so a test can tell this refusal from any other error.
+-- so a test can tell this refusal from any other error. The one exception is a cluster's deletion
+-- (§3.6): a transaction that set bronzeward.deleting_cluster may DELETE that cluster's rows, in the
+-- tables whose trigger carries the SQL expression that yields a row's cluster from OLD ($1). The
+-- expressions are at the end of this file.
 CREATE FUNCTION refuse_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  deleting text := current_setting('bronzeward.deleting_cluster', true);
+  owner text;
 BEGIN
+  IF TG_OP = 'DELETE' AND TG_NARGS = 1 AND deleting <> '' THEN
+    EXECUTE 'SELECT ' || TG_ARGV[0] INTO owner USING OLD;
+    IF owner = deleting THEN
+      RETURN OLD;
+    END IF;
+  END IF;
   RAISE EXCEPTION 'table % is immutable: % refused', TG_TABLE_NAME, TG_OP USING ERRCODE = 'BW001';
 END
 $$;
@@ -2355,3 +2367,46 @@ END
 $$;
 CREATE TRIGGER record BEFORE INSERT ON dependency_alert
   FOR EACH ROW EXECUTE FUNCTION record_dependency_alert();
+
+-- Cluster deletion (§3.6) ---------------------------------------------------------------------
+
+-- How each immutable table's row names the cluster it belongs to, for refuse_mutation. A table
+-- with no call here is one a deletion never removes from. Each expression may read the row's
+-- parents, so a deletion removes a row before the rows it names.
+CREATE PROCEDURE admit_deletion(cluster text, VARIADIC tables text[]) LANGUAGE plpgsql AS $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY tables LOOP
+    EXECUTE format('CREATE OR REPLACE TRIGGER immutable_rows BEFORE UPDATE OR DELETE ON %I
+      FOR EACH ROW EXECUTE FUNCTION refuse_mutation(%L)', t, cluster);
+  END LOOP;
+END
+$$;
+
+CALL admit_deletion('($1).cluster',
+  'first_key_act', 'fragment_revision', 'profile_revision', 'assignment_revision', 'release',
+  'release_source', 'release_machine', 'plan', 'approval_rule', 'adoption_record');
+CALL admit_deletion('(SELECT cluster FROM machine WHERE id = ($1).machine)',
+  'import_base_revision', 'machine_event', 'machine_endpoint_change', 'machine_freeze', 'approval',
+  'approval_revocation', 'plan_cancellation', 'observation_start', 'observation',
+  'operation_classification', 'attempt', 'attempt_response', 'attempt_accounting',
+  'scope_accounting', 'scope_release', 'dependency');
+CALL admit_deletion('(SELECT m.cluster FROM import_base_revision r JOIN machine m ON m.id = r.machine
+    WHERE r.id = ($1).revision)', 'import_base_reference', 'import_copy_hide');
+CALL admit_deletion('(SELECT cluster FROM fragment_revision WHERE id = ($1).revision)', 'fragment_reference');
+CALL admit_deletion('(SELECT cluster FROM profile_revision WHERE id = ($1).revision)', 'profile_revision_fragment');
+CALL admit_deletion('(SELECT cluster FROM assignment_revision WHERE id = ($1).revision)',
+  'assignment_revision_profile', 'assignment_revision_fragment');
+CALL admit_deletion('(SELECT cluster FROM approval_rule WHERE id = ($1).rule)', 'approval_rule_end');
+-- An apply-config or adopt operation names its cluster; a publish or ingest one, through its draft.
+CALL admit_deletion('(SELECT coalesce(o.cluster, d.cluster) FROM operation o LEFT JOIN draft d ON d.id = o.draft
+    WHERE o.id = ($1).operation)', 'operation_event');
+CALL admit_deletion('(SELECT coalesce(o.cluster, d.cluster) FROM operation o LEFT JOIN draft d ON d.id = o.draft
+    WHERE o.id = ($1).operation_id)', 'idempotency_record');
+-- A shared Transit key's alerts go only when no cluster's dependency record names its version.
+CALL admit_deletion('CASE WHEN ($1).dependency IS NOT NULL AND NOT EXISTS (SELECT FROM dependency d
+    WHERE d.provider = ($1).provider AND d.object = ($1).object AND d.version = ($1).version
+      AND d.created = ($1).created) THEN current_setting(''bronzeward.deleting_cluster'') END', 'dependency_alert');
+CREATE OR REPLACE TRIGGER no_delete BEFORE DELETE ON plan_state
+  FOR EACH ROW EXECUTE FUNCTION refuse_mutation('(SELECT cluster FROM plan WHERE id = ($1).plan)');
