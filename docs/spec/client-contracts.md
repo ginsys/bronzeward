@@ -192,7 +192,7 @@ no role included (`internal/api/api.go:339`).
 | fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | draft impact | `GET /drafts/{id}/impact` | no | no | what an open draft changes and reaches, before publication; `409 conflict` for a draft that is not open (API revision 19) |
 | principal names | `GET /principals?id=…` | no, one batch | no | what identifiers name, for display; takes no pagination (A7) |
-| `grant list` / `show` | `GET /grants`, `/grants/{id}` | list | no | `viewer` on the whole installation; the route filters `principal` and `state`, the CLI offers `--state` ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)) |
+| `grant list` / `show` | `GET /grants`, `/grants/{id}` | list | no | `viewer` on the whole installation; the route filters `principal` and `state`, the CLI offers `--state` ([persistence and API §10.6](persistence-api.md#106-stored-grants)) |
 | Talos access held | `GET /clusters/{id}/talos-access` | no | no | `warden`; a service `author` and `first-key` or `key-replacement` (API revision 22; human only before it); `Cache-Control: no-store`; whether the cluster's CA key is held, never the key (API revision 12) |
 | find a cluster from a first key | `POST /discoveries` | no | no | `warden`; a service `author` and `inventory` (API revision 21; human only before it); the one `POST` that only reads: it takes no `Idempotency-Key`, no `Bronzeward-Expected-Epoch` and no query, records nothing and has no replay; the body is a first key's `kind`, `document` and `endpoint`; `200`, `no-store` (API revision 11, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
 | `whoami`, roles in the web header | `GET /identity` | no | no | the caller's kind, issuer and subject or service, principal, roles, expiry and epoch; takes no query (`internal/api/identity.go:22-59`). The web header shows the roles and says who is signed in by name from the provider's userinfo, not from this answer ([§9.3](#93-browser-sign-in) item 6), and shows no epoch |
@@ -1187,7 +1187,7 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    change is not sent again; the header of the failed attempt is not enough, because a dropped
    connection shows none. That read needs no role, so a person who holds roles on one cluster
    only, who may not read `GET /recovery`, has the epoch confirmed too
-   ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)); a person who
+   ([persistence and API §10.6](persistence-api.md#106-stored-grants)); a person who
    has lost every role then sends the repeat, which is refused `403 forbidden` and runs nothing. If the principal or the epoch differs, the confirming read yields no
    epoch header (for example its own `503`), or the repeat is answered that `409` or `412`, the
    write is set aside: not repeated, not sent under a new key; the client reads the resource and
@@ -1406,7 +1406,7 @@ the CLI: `status` (`cmd/bronzewardctl/reads.go:436`, `cmd/bronzewardctl/reads.go
 `machine show` (`cmd/bronzewardctl/reads.go:312-337`). The web client has no command of this shape.
 
 **Without `viewer` on the whole installation.** `GET /recovery` is refused `403 forbidden` to a person
-who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built)).
+who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants)).
 Then `status` ends with no error and shows the rest: the epoch of its answers, and the recovery mode
 those answers carry in `Bronzeward-Recovery-Mode` (`Client.RecoveryMode`, `internal/client/client.go:403`, `internal/client/client.go:442-456`),
 with one line saying that the entry and the scopes need `viewer` on the whole installation; in `json` and
@@ -2527,7 +2527,7 @@ the client's rule wins wherever the two meet.
    effort below that). A top bar holds the product name, the principal line, the banners and Sign
    out, in the order they already have, so Tab order after the skip link does not change. A left
    navigation, one `nav` landmark and no `aside`, groups the pages as Inventory (Machines, Clusters,
-   Fragments and profiles, Dependencies), Delivery (Drafts and releases, Plans, Operations) and Governance (Audit, Recovery) and marks the
+   Fragments and profiles, Dependencies), Delivery (Drafts and releases, Plans, Operations) and Governance (Audit, Grants, Recovery; Grants for an `admin`) and marks the
    current page by `aria-current`, a bar and a bold label, never by colour alone. The page sits in a
    column of at most 90 rem. Below 68 rem the navigation stacks above the page, which keeps the
    reflow of 1.4.10 at 320 CSS pixels. One spacing scale (`--s1` to `--s6`, 0.25 to 2 rem) is the only

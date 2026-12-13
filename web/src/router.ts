@@ -15,6 +15,7 @@ export const PAGES = [
   ["/sources", FRAGMENTS_AND_PROFILES],
   ["/dependencies", "Dependencies"],
   ["/audit", "Audit"],
+  ["/grants", "Grants"],
   ["/recovery", "Recovery"],
 ] as const;
 
@@ -23,7 +24,7 @@ export const PAGES = [
 export const GROUPS = [
   ["Inventory", ["/machines", "/clusters", "/sources", "/dependencies"]],
   ["Delivery", ["/changes", "/plans", "/operations"]],
-  ["Governance", ["/audit", "/recovery"]],
+  ["Governance", ["/audit", "/grants", "/recovery"]],
 ] as const;
 
 // The page where a machine is imported (again): its machine and the draft its result goes to, where known.

@@ -288,6 +288,19 @@ export const NO_RULE = "No standing approval rule for this cluster. Every plan w
 export const NO_RULE_MATCHES = "No rule matches this filter.";
 export const REVOKE_RULE = "This records the rule's end, by you. The rule approves no further plan. A plan it approved since the last recovery and not yet committed can no longer run. A committed operation is not stopped, and a plan a person approved after a recovery is not affected.";
 export const RULE_ENDED = "This rule already has an end. Nothing changed.";
+// The Grants pages (console pages §5.26); what a write records is said in the command line's words (bronzewardctl grant).
+export const GRANTS_NEED_ADMIN = "Grants need the admin role.";
+export const GRANTS_NOTE = "A grant gives a person a role on the whole installation or on named clusters, beside the roles the group mapping gives. It has no expiry and is never edited: to change one, revoke it and grant again.";
+export const NO_GRANT = "No grant is stored.";
+export const NO_GRANT_MATCHES = "No grant has this state.";
+export const GRANT_NOT_FOUND = "No grant at this address.";
+export const REVOKE_GRANT = "This records the grant's end, by you. The roles another grant or a group mapping gives are not touched.";
+export const GRANT_ENDED = "This grant gives nothing already; nothing more was recorded.";
+export const GRANT_NOT_WRITTEN = "No grant was written.";
+export const GRANT_INCOMPLETE = "Give the person, the role, the scope and a reason to see what will be recorded.";
+export const ADMIN_ON_INSTALLATION = "admin is granted on the whole installation only.";
+export const GRANT_PERSON_MISSING = "Give the person's issuer and subject.";
+export const notConfirmable = (what: "issuer" | "subject") => `The ${what} holds a character that cannot be confirmed here. Only plain letters, digits and signs are accepted, with no space at the start or end.`;
 export const RULE_NOT_FOUND = "No such cluster, or no such rule.";
 export const RULE_NOT_WRITTEN = "Not written.";
 export const NAME_NOT_READ = "(name not read)";

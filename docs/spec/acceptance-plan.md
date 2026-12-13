@@ -128,7 +128,7 @@ closing paragraph.
    then `h-recovery` records the identity revocation of `h-all`.
 5. Request a dispatch, token-issuing or role-setting path: the table's rows denying a direct
    dispatch and a token issued or revoked through the API. The grant routes
-   ([PA §10.6](persistence-api.md#106-stored-grants-decided-not-built)), which give a person a
+   ([PA §10.6](persistence-api.md#106-stored-grants)), which give a person a
    role by a grant of its own, are among the human-only routes step 4 calls.
 
 Every other row of that table is exercised in the scenario whose issue builds its route, since its

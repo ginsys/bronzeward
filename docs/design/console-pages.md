@@ -51,7 +51,7 @@ Inventory beside the machines. Proposed groups follow what a person came to do:
 | --- | --- | --- |
 | Work | Clusters, Machines, Drafts and releases, Plans | see where things stand and act |
 | Configuration | Fragments and profiles | see and change what machines get |
-| Records | Operations, Dependencies, Audit, Recovery (admin or in recovery) | check what happened |
+| Records | Operations, Dependencies, Audit, Grants (admin), Recovery (admin or in recovery) | check what happened and who may do what |
 
 Clusters comes first and is where the root address leads: a cluster is what a person connected, and its page carries
 the next step. `/` keeps working and shows the cluster list (today it shows the machine list).
@@ -168,7 +168,9 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
   plan and baseline counters are no revision's number either, and keep their words.
   Releases, plans and approval rules get no number: what they do, the machine or cluster, and the date and time name them.
 - **A drawn action a person may not press** stays where it is, disabled, with the role that may: "Needs warden". The
-  next step bar then says who acts: "Waits for a publisher".
+  next step bar then says who acts: "Waits for a publisher". The console judges this by the roles held on the whole
+  installation or on any one cluster, so that a grant of named clusters can be used: where the person does not hold the
+  role on the cluster in front of them, the control is enabled and the server refuses in words.
 - **Empty** says what is missing and offers the action that fills it. **One machine** and **ten machines** use the same
   table; counts and sentences are written for one and for many ("1 machine is", "9 machines are").
 - **Change model.** Pages marked **[model]** may change with the choice made for
@@ -684,6 +686,22 @@ is headed "Dependency".
 ### 5.25 Sign-in, `/callback`, `/signed-out`, not found
 
 - Unchanged. Not found says "Start from Clusters".
+
+### 5.26 Grants: `/grants`, `/grants/new`, `/grants/{id}`
+
+The stored grants of [persistence and API §10.6](../spec/persistence-api.md#106-stored-grants). The navigation shows
+Grants, under Governance, to an `admin` only; anyone else who opens an address reads "Grants need the admin role." and
+nothing is read. The route itself admits a `viewer` of the whole installation, so this is not a boundary.
+
+- **Shows:** the list with each grant's state (Active, Revoked, Subject revoked, Earlier epoch), role, person, scope,
+  reason and date, filtered by state; one grant adds who granted it (and in which role, or "with the server's
+  grant-admin tool") and its end. People and clusters by name; no epoch, act or identifier.
+- **Actions:** Grant a role; Revoke grant, while the grant reads Active or Subject revoked. One press each. The form
+  takes the person's issuer (the signed-in person's own to start with) and subject as typed text, a role, the whole
+  installation or clusters chosen by name and endpoint (`admin`: the whole installation only) and a reason, and says
+  what will be recorded before the press. Revoking a `warden` or `admin` grant says that the person's standing rules on
+  its clusters end with it.
+- **Empty:** "No grant is stored."
 
 ## 6. No machine-made identifier is shown
 

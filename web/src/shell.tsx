@@ -81,6 +81,14 @@ export function useGate(needs: readonly Role[]): string | undefined {
   const { roles, offline, kept = false, due = false } = useContext(Shell);
   return offline ? "Offline" : kept ? KEPT_PAGE : due ? SIGN_IN_DUE_GATE : needs.some((r) => roles.includes(r)) ? undefined : `Needs ${needs.join(" or ")}`;
 }
+export const useHasRole = (role: Role) => useContext(Shell).roles.includes(role);
+// The roles a control may be pressed with: those of the whole installation and of any one cluster, so that a grant of
+// named clusters can be used from the console (console pages §3). The server judges each request on its own cluster
+// and refuses in words elsewhere. `admin` is never held on a cluster.
+export const heldRoles = (id: Pick<Identity, "roles" | "clusterRoles">): Role[] => [...new Set([...id.roles, ...id.clusterRoles.flatMap((c) => c.roles)])];
+// Which pages the navigation names: Recovery to an admin and in recovery mode, Grants to an admin.
+export const shownPage = (to: string, roles: readonly Role[], recoveryMode: boolean): boolean =>
+  to === "/recovery" ? recoveryMode || roles.includes("admin") : to !== "/grants" || roles.includes("admin");
 // How an action is drawn (the console layout design §2.3): primary is Oat's filled button and the page's one; secondary is the
 // outline; destructive is the outline in the danger colour. The variant changes the look only: the gate is the same for all three.
 export type Variant = "primary" | "secondary" | "destructive";
@@ -559,7 +567,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
 
   const id = identity.load.kind === "ok" ? identity.load.data : undefined;
   return (
-    <ShellContext value={{ roles: id?.roles ?? [], offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
+    <ShellContext value={{ roles: id === undefined ? [] : heldRoles(id), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
       <StatusPage>
       <a className="skip" href="#main">Skip to the page</a>
       <div className={id !== undefined ? "shell with-nav" : "shell"}>
@@ -586,7 +594,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
           {GROUPS.map(([label, tos]) => (
             <div key={label} role="group" aria-label={label}>
               <p className="group">{label}</p>
-              {PAGES.filter(([to]) => (tos as readonly string[]).includes(to) && (to !== "/recovery" || recoveryMode || id.roles.includes("admin"))).map(([to, title]) => (
+              {PAGES.filter(([to]) => (tos as readonly string[]).includes(to) && shownPage(to, id.roles, recoveryMode)).map(([to, title]) => (
                 <a key={to} href={to} aria-current={current(path) === to ? "page" : undefined} onClick={(e) => follow(e, go, to)}><Icon name={to.slice(1) as IconName} />{title}</a>
               ))}
             </div>

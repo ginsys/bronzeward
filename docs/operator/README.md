@@ -223,7 +223,7 @@ job that onboards clusters. What stays with a person is listed in
 [the client words](clients/terms.md).
 
 **Stored grants.** Besides the group mapping, an `admin` gives a person a role that Bronzeward
-stores and takes it back ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants-decided-not-built)).
+stores and takes it back ([persistence and API §10.6](../spec/persistence-api.md#106-stored-grants)).
 A grant covers the whole installation or one to 256 named clusters (each existing, none twice;
 `admin` takes the whole installation only). The person is named by their issuer and subject, which
 `bronzewardctl whoami` shows them, and need not have signed in:
@@ -236,8 +236,10 @@ bronzewardctl grant revoke <grant> --reason "off call"
 
 `create` and `revoke` show what they will record and ask y or N. `list` and `show` need `viewer` on
 the whole installation. The routes are `POST /api/v1/grants`,
-`POST /api/v1/grants/{id}/revocations`, `GET /api/v1/grants` and `GET /api/v1/grants/{id}`; no web
-page for grants exists yet.
+`POST /api/v1/grants/{id}/revocations`, `GET /api/v1/grants` and `GET /api/v1/grants/{id}`. In the
+web console an `admin` does the same on the Grants page, under Governance. A person who holds a role
+on some clusters only finds the controls enabled everywhere; the server refuses, in words, an act on
+a cluster where they do not hold it.
 `GET /api/v1/identity` shows a person their own roles, and for each cluster where a grant or the
 mapping gives more than they hold on the whole installation, a `clusterRoles` entry. Revoking a
 `warden` or `admin` grant also ends the standing approval rules that person wrote on the clusters it
