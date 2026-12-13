@@ -99,15 +99,16 @@ time_select() {
   answers 200 - PUT "/api/v1/drafts/$draft/assignments/$2" "$tok" "$body" "$(key "assignment-$2")" "$etag" || return 1
   etag=$(etag_of_last)
 }
-# examples_rendered <machine> <true|false>: the review of the machine's Desired holds the shared time
-# servers, and the workers' kubelet setting exactly when the second argument is true.
+# examples_rendered <machine> <true|false>: the review of the machine's Desired holds both shared
+# time servers, and the workers' kubelet setting exactly when the second argument is true.
 examples_rendered() {
   local rel
   rel=$(sql "SELECT desired FROM machine_state WHERE machine = '$1'") && [ -n "$rel" ] || return 1
   fresh h-author
   answers 200 - GET "/api/v1/releases/$rel/machines/$1/review" "$tok" || return 1
-  jq -e --argjson w "$2" '.configuration
-    | contains("time1.fixture.test") and (contains("maxPods: 60") == $w)' "$EV/last.body" >/dev/null
+  jq -e --argjson w "$2" '[.configuration | split("\n")[] | sub("^ +"; "")] as $ls
+    | ($ls | any(. == "- time1.fixture.test")) and ($ls | any(. == "- time2.fixture.test"))
+      and ($ls | any(. == "maxPods: 60")) == $w' "$EV/last.body" >/dev/null
 }
 # profile_with <who> <name> [revision]: the workers profile, under the draft's ETag, listing its
 # head's fragment revisions with frag_rev in place of any earlier participants-labels revision, and
