@@ -86,7 +86,12 @@ func ruleCluster(c *client.Client, ref string) (apitypes.ClusterBody, error) {
 	var x apitypes.ClusterBody
 	if strings.HasPrefix(ref, "cl_") {
 		err := getJSON(c, "/clusters/"+url.PathEscape(ref), &x)
-		return x, err
+		// A name may begin with cl_ too: one that is no identifier and that no cluster has as one is a name.
+		var p *client.Problem
+		if id.MustHave(ref, id.Cluster) == nil || !errors.As(err, &p) || p.Code() != "not-found" {
+			return x, err
+		}
+		x = apitypes.ClusterBody{}
 	}
 	items, err := c.List("/clusters?limit=500")
 	if err != nil {

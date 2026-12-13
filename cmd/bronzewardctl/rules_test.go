@@ -39,6 +39,7 @@ type ruleFake struct {
 	twins    bool
 	epoch    string
 	moveAt   string // the epoch moves once this path is served
+	also     string // one more item of the cluster list
 }
 
 func ruleRevisionBody(id, kind, name, cluster, saved, extra string) string {
@@ -167,6 +168,9 @@ func (f *ruleFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		items := `{"id":"cl_lab","name":"lab-a"}`
 		if f.twins {
 			items += `,{"id":"cl_twin","name":"lab-a"}`
+		}
+		if f.also != "" {
+			items += "," + f.also
 		}
 		body, ok = `{"items":[`+items+`]}`, true
 	}
@@ -516,6 +520,20 @@ func TestRuleCreateMachines(t *testing.T) {
 		}
 		holds(t, c.name, errOut, c.want, "nothing was sent")
 	}
+}
+
+// TestRuleClusterNamedLikeAnID: a cluster's name may begin with cl_. It is read as an identifier first and,
+// where it is none and no cluster has it as one, as a name.
+func TestRuleClusterNamedLikeAnID(t *testing.T) {
+	f := newRuleFake()
+	f.also = `{"id":"cl_other","name":"cl_edge"}`
+	f.answers["/approval-rules"] = `{"items":[]}`
+	f.start(t)
+	code, out, errOut := ruleRun(t, "", "rule", "list", "--cluster", "cl_edge")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	holds(t, "list", out, "None found.")
 }
 
 // TestRuleCreateRelease: --release is the content's source, and one of another cluster is refused.
