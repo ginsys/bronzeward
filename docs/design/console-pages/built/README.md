@@ -77,3 +77,18 @@ design's picture.
 ![The plan list, 1280 px, synthetic data](plans-list-1280.png)
 
 ![A plan that ran, 1280 px, synthetic data](plan-done-1280.png)
+
+# The Grants pages (§5.26)
+
+Pictures for [ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346), as PNG reduced to 48 colours.
+The running console in headless Chrome at 1280 px, on a disposable server with the fixture issuer and two synthetic
+clusters: the browser case `web/e2e/auth/grants.e2e.ts` takes them when `BW_SCREENSHOTS` names a directory. The person
+granted has not signed in with a name, so the pages show the subject.
+
+| Page | 1280 px |
+| --- | --- |
+| The grant form, before the press | [form](grant-new-1280.png) |
+| The list | [list](grants-list-1280.png) |
+| One grant, with Revoke grant | [grant](grant-1280.png) |
+
+![The grant form on named clusters, 1280 px, synthetic data](grant-new-1280.png)

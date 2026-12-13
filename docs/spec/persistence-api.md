@@ -5707,7 +5707,7 @@ Both unsettled cases are marked as self-approval, the conservative reading: a
 mark never blocks an approval (design §13.7 item 3 allows self-approval), and
 an unmarked self-approval would hide it from the audit.
 
-### 10.6 Stored grants (decided, not built)
+### 10.6 Stored grants
 
 Design
 [§13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy),
@@ -5718,8 +5718,8 @@ idenmtity should remain". The roles are the ladder of that rework, each role
 including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
-**Built so far** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
-its first seven code changes): the records and their schema; a request's roles
+**Built** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
+in eight code changes): the records and their schema; a request's roles
 from both sources, with those a grant of clusters or a mapping of clusters gives
 on each cluster read beside the installation-wide ones; the lost role reading them, judged for the
 rule's own cluster; the grant routes (API revision 27) with T5h and T5i, the rule
@@ -5738,14 +5738,13 @@ duplicate machine identity key ("Reads and lists", "Reads for a role on any
 cluster", "Other clusters' names"); the move of the epoch confirmation to
 `GET /identity`; and the scope itself (API revision 32): `POST /grants` takes
 `clusters`, each group of `auth.roles` carries a scope, and `GET /identity`
-answers `clusterRoles`; and the commands `bronzewardctl grant
-create|list|show|revoke`.
+answers `clusterRoles`; the commands `bronzewardctl grant
+create|list|show|revoke`; and the web console's Grants page for `admin`
+([console pages §5.26](../design/console-pages.md#526-grants-grants-grantsnew-grantsid)).
 
-**The rest is not built:** the page for grants. This heading
-keeps "decided, not built" until it lands. §3.1.1, §9.2, §12.2 and §15 items
-11 and 12 describe what the server does today, and each change that builds a
-part of this section changes, in the same change, what they say about that part
-(choice §17.68). Everything below is *derived*, except where it names a
+§3.1.1, §9.2, §12.2 and §15 items
+11 and 12 describe what the server does today (choice §17.68). Everything below
+is *derived*, except where it names a
 decision (choice §17.58).
 
 **Records.** Both are immutable (§3).

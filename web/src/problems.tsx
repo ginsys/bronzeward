@@ -66,6 +66,8 @@ export const RULE_WORDS: Readonly<Record<string, Words>> = {
   "validation-failed/detach-pin-not-in-view": { what: "A profile of this cluster pins a fragment at a revision the cluster does not hold.", next: "Adopt that fragment at the pinned revision, or set the profile again, then publish again." },
   "forbidden/copy-hidden": { what: "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked.", next: "Nothing needs doing here. A warden or an admin may read it, if they could read it before." },
   "conflict/stale-base": { what: "Someone changed this since the text you wrote from.", next: "Compare the current text with yours, change yours if needed, then save again." },
+  // A grant to a person whose identity is revoked or listed (persistence and API §10.6).
+  "conflict/subject-revoked": { what: "This person's access is revoked or denied, so no grant was written.", next: "A revoked or denied identity gets no role from a grant." },
   "conflict/already-hidden":{ what: "This copy is already hidden, so nothing changed.", next: "Open the page again to see who hid it." },
   "forbidden/not-the-importer": { what: "The server did not show you this import's text. It shows a file import only to the person who imported it, and an import read from a machine only if the server is new enough to show it.", next: "Ask that person. If this import was read from a machine, ask whoever runs the server whether it is up to date." },
 };
@@ -166,7 +168,7 @@ export const visibleDetail = (p: Problem): string | undefined => (p.detail !== u
 const KIND_OF: Record<string, string> = {
   cl: "a cluster", mch: "a machine", drf: "a draft", rel: "a release", pln: "a plan", op: "an operation", ing: "an import", ibr: "an imported configuration",
   rul: "a rule", frg: "a fragment", frv: "a fragment revision", prf: "a profile", prv: "a profile revision", asg: "an assignment", asr: "an assignment revision",
-  idn: "a person or service", dep: "a dependency",
+  idn: "a person or service", dep: "a dependency", grt: "a grant",
 };
 // The boundary is a letter or digit, never `\b`: an underscore is a word character, and an identifier set between underscores or
 // followed by one (`mch_..._suffix`) is still one (the same boundary as record-fields.tsx).

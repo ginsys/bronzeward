@@ -20,6 +20,7 @@ import { PublishDraft } from "./publish.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
 import { OnboardCluster } from "./onboard.tsx";
 import { HideCopy } from "./hidden.tsx";
+import { GrantItem, GrantList, GrantNew } from "./grants.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
 import { EmptyList, Head, Id, type Listed, More, NoIdentifiers, Ref, Scroll, useItem, useList, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
@@ -806,6 +807,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (id === "new" && kind === "ingestions") return <StartImport query={query} />;
   if (id === "new" && kind === "publications") return <PublishDraft query={query} />;
   if (id === "new" && kind === "plans") return <PlanNew query={query} />;
+  if (id === "new" && kind === "grants") return <GrantNew />;
   if (id === undefined) {
     // /fragments, /profiles and /assignments open the page that lists all three (ginsys/bronzeward#1087); a filter there moves to /sources.
     const sources = () => <Sources />;
@@ -815,7 +817,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
       changes: () => <Changes />, drafts: () => <Changes />, releases: () => <Changes />,
       plans: () => <Plans query={query} go={go} />, operations: () => <Operations query={query} go={go} />,
       sources, fragments: sources, profiles: sources, assignments: sources, dependencies: () => <Dependencies query={query} go={go} />, audit: () => <Audit />, recovery: () => <RecoveryConsole />,
-      ingestions: () => <Imports query={query} go={go} />,
+      ingestions: () => <Imports query={query} go={go} />, grants: () => <GrantList query={query} go={go} />,
     };
     return kind !== undefined && Object.hasOwn(pages, kind) ? pages[kind]!() : undefined;
   }
@@ -829,6 +831,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
     machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} />,
     plans: () => <PlanItem key={id} id={id} />, operations: () => <OperationItem id={id} />, dependencies: () => <DependencyItem id={id} />,
     ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />, rules: () => <RuleItem key={id} id={id} />,
+    grants: () => <GrantItem key={id} id={id} />,
   };
   return kind !== undefined && Object.hasOwn(items, kind) ? items[kind]!() : undefined;
 }

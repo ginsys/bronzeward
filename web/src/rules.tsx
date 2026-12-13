@@ -34,7 +34,7 @@ const planKind = (operation: string) => (operation === "adopt" ? "Adopt a machin
 // A name a read gave, or the kind of thing where the name is not safe to show.
 const given = (what: string, name: string): ReactNode => safeText(name) ?? <>{what} {NAME_NOT_SHOWN}</>;
 
-function ClusterName({ id }: { id: string }) {
+export function ClusterName({ id }: { id: string }) {
   const c = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
   if (c === null) return <>a cluster {NAME_NOT_READ}</>;
   return c === undefined ? <>{NAME_UNAVAILABLE}</> : <>{given("a cluster", c.name)}</>;

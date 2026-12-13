@@ -348,7 +348,7 @@ Roles form a ladder, `viewer` < `author` < `publisher` < `warden` < `admin`, eac
 every role below it (API revision 25,
 [persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)). A person holds
 one on the whole installation or on named clusters, from the identity provider's group claims
-or a stored grant ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built));
+or a stored grant ([persistence and API §10.6](persistence-api.md#106-stored-grants));
 automation is granted only `viewer`, `author` and `publisher`
 ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy);
 `internal/auth/tokens.go:376-381`). Human-only routes refuse automation whatever its roles

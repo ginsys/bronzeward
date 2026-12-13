@@ -177,12 +177,12 @@ const BY_FIELD: Record<string, string> = {
   plan: "pln", operation: "op", observation: "obs", ingestion: "ing", importBase: "ibr", importBaseRevision: "ibr", revision: "frv", head: "frg",
   principal: "idn", author: "idn", publishedBy: "idn", decidedBy: "idn", requestedBy: "idn", resolvedBy: "idn", createdBy: "idn", approvedBy: "idn", revokedBy: "idn",
   act: "act", epoch: "ep", dependency: "dep", assignment: "asg", approval: "apr", assignmentRevision: "asr", baselineRevision: "asr", driftRecord: "obs",
-  subjects: "mch", enteredBy: "idn", exitedBy: "idn", lastObservation: "obs", rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
+  clusters: "cl", grant: "grt", grantedBy: "idn", subjects: "mch", enteredBy: "idn", exitedBy: "idn", lastObservation: "obs", rule: "rul", adoptionRecord: "adr", attempt: "att", start: "obs", end: "obs", record: "obs", request: "req", pinnedBy: "prv", profile: "prf", fragment: "frg",
 };
 const OWN: Record<string, string> = {
   machines: "mch", clusters: "cl", drafts: "drf", releases: "rel", plans: "pln", operations: "op", dependencies: "dep", ingestions: "ing", observations: "obs",
   "import-base-revisions": "ibr", "approval-rules": "rul", fragments: "frg", profiles: "prf", assignments: "asg", "fragment-revisions": "frv",
-  "profile-revisions": "prv", "assignment-revisions": "asr", approvals: "apr", "dependency-alerts": "alt", identity: "idn", principals: "idn",
+  "profile-revisions": "prv", "assignment-revisions": "asr", grants: "grt", approvals: "apr", "dependency-alerts": "alt", identity: "idn", principals: "idn",
 };
 const id = (prefix: string) => `${prefix}_${SEED}`;
 
@@ -240,7 +240,7 @@ function body(path: string): unknown {
 }
 
 const REL = id("rel"), MCH = id("mch"), CL = id("cl"), DRF = id("drf"), OP = id("op"), PLN = id("pln"), DEP = id("dep"), ING = id("ing");
-const IBR = id("ibr"), RUL = id("rul"), FRG = id("frg"), PRF = id("prf"), ASG = id("asg"), FRV = id("frv"), PRV = id("prv"), ASR = id("asr");
+const IBR = id("ibr"), RUL = id("rul"), FRG = id("frg"), PRF = id("prf"), ASG = id("asg"), FRV = id("frv"), PRV = id("prv"), ASR = id("asr"), GRT = id("grt");
 
 // Every page route of the console: [path, query]. The count is the design's, and the test below pins it.
 const ROUTES: [string, string][] = [
@@ -254,6 +254,7 @@ const ROUTES: [string, string][] = [
   [`/fragment-revisions/${FRV}`, ""], [`/profile-revisions/${PRV}`, ""], [`/assignment-revisions/${ASR}`, ""],
   [`/releases/${REL}/machines/${MCH}`, ""], [`/releases/${REL}/apply`, ""], [`/machines/${MCH}/drift`, ""],
   [`/recovery/operations/${OP}`, ""], [`/clusters/${CL}/rules`, ""], [`/clusters/${CL}/rules/new`, ""],
+  ["/grants", ""], ["/grants/new", ""], [`/grants/${GRT}`, ""],
 ];
 
 let root: Root;
@@ -331,9 +332,9 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
     expect(seen(box)).toEqual([`text: ${MCH}`, `title: ${CL}`, `aria-label: ${ING}`]);
   });
 
-  test("the routes are the design's 38 plus the root, each once", () => {
+  test("the routes are the design's 38 plus the root and the three of Grants, each once", () => {
     expect(new Set(ROUTES.map(([p, q]) => `${p}?${q}`)).size).toBe(ROUTES.length);
-    expect(ROUTES.length).toBe(45);
+    expect(ROUTES.length).toBe(48);
   });
 
   for (const [path, query] of ROUTES) {
