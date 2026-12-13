@@ -160,7 +160,8 @@ func (e *env) handlers() map[string]func([]string) error {
 		"fragment": e.fragmentCmd, "profile": e.profileCmd, "assignment": e.assignmentCmd,
 		"draft": e.draftCmd, "import": e.importCmd, "import-base": e.importBaseCmd, "publish": e.publish, "release": e.releaseCmd, "plan": e.planCmd,
 		"apply": e.apply, "approve": e.approve, "approval": e.approvalCmd, "rule": e.ruleCmd, "operation": e.operationCmd, "act": e.actCmd,
-		"drift": e.driftCmd, "recovery": e.recoveryCmd, "identity": e.identityCmd}
+		"drift": e.driftCmd, "recovery": e.recoveryCmd, "identity": e.identityCmd,
+		"grant": e.grantCmd}
 }
 
 // helpRequest is --help or help as the error run returns: it carries the text report prints on standard output.

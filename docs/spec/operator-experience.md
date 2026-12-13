@@ -346,9 +346,10 @@ does not stop an attempt already recorded, and does not block an adoption record
 
 Roles form a ladder, `viewer` < `author` < `publisher` < `warden` < `admin`, each including
 every role below it (API revision 25,
-[persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)). They are
-installation-wide in the PoC and mapped from the identity provider's
-group claims for humans; automation is granted only `viewer`, `author` and `publisher`
+[persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)). A person holds
+one on the whole installation or on named clusters, from the identity provider's group claims
+or a stored grant ([persistence and API §10.6](persistence-api.md#106-stored-grants-decided-not-built));
+automation is granted only `viewer`, `author` and `publisher`
 ([design §13.7](../design/Talos_Configuration_and_Machine_Management_Design.md#137-poc-identity-and-approval-policy);
 `internal/auth/tokens.go:376-381`). Human-only routes refuse automation whatever its roles
 ([persistence and API §10.3](persistence-api.md#103-authorization)). The table names what each
@@ -360,7 +361,7 @@ role adds to those below it.
 | author | edit and discard drafts; read an import base's summary and document (a hidden copy's document needs `warden`); freeze. An automation token of `author` or above also needs the `inventory` permission to record clusters and machines and replace Talos endpoints and names (API revision 21), and `first-key` or `key-replacement` to supply or replace a cluster's first key (API revision 22) | the import base reads |
 | publisher | publish, create plans, cancel plans it created | no |
 | warden | record clusters and machines and replace Talos endpoints and names; supply a cluster's first key and replace it; import and review; approve plans, revoke approvals, write and revoke standing approval rules ([§5.10](#510-standing-approval-rules)), cancel any plan, unfreeze | every ingestion route, approval, rule writing and rule revocation |
-| admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation | every route it adds |
+| admin | recovery entry and exit, accounting, takeovers, resolutions, scope marks and releases, identity revocation, granting and revoking roles | every route it adds |
 
 Sources: `internal/api/routes.go:98-135`. The token administration for automation stays a
 server-side command (`cmd/bronzeward/token.go:22-26`); neither client offers it.
@@ -422,6 +423,7 @@ bronzewardctl
   recovery status | enter | exit
   recovery takeover | account | resolve | scope-account | mark | release
   identity revoke
+  grant create | list | show | revoke stored roles (persistence and API §10.6); create and revoke ask y/N
 
 Global: --context, -o table|json|yaml, --no-input, --no-wait, --idempotency-key, --if-match
 ```
@@ -2565,6 +2567,8 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `recovery account` | `POST /operations/{id}/attempts/{attempt}/accountings` | admin | yes | no |
 | `recovery takeover` / `resolve` | `POST /operations/{id}/takeovers` / `resolutions` | admin | yes | no |
 | `identity revoke` | `POST /identity-revocations` | admin | yes | no |
+| `grant list` / `show` | `GET /grants`, `/grants/{id}` | viewer, on the whole installation | no | no |
+| `grant create` / `revoke` | `POST /grants` / `POST /grants/{id}/revocations` | admin | yes | no |
 | `login`, `logout`, `context` | none: client and identity provider (#253) | — | — | — |
 | `whoami`, `status` (roles) | `GET /identity` | any authenticated credential, none needed | no | no |
 | `status` (start mode, server settings), the version check of a command's first request in a context (not the `context use` command) | `GET /server` | any | no | no |

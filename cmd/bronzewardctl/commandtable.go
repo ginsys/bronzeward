@@ -343,6 +343,24 @@ var cmdTable = []cmdEntry{
 	{path: "identity revoke", line: "revoke an identity", roles: "admin", person: true,
 		synopsis: "identity revoke (--identity <id> | --iss <iss> --sub <sub>) --reason <text>",
 		notes:    "permanent; names the identity (or the subject and its issuer), then sends only after a y."},
+
+	{path: "grant", line: "roles given to people, on the whole installation or on named clusters"},
+	{path: "grant list", line: "list the grants with their state", roles: "viewer",
+		synopsis: "grant list [--state active|revoked|subject-revoked|earlier-epoch]",
+		notes:    "needs viewer on the whole installation. One page unless --all."},
+	{path: "grant show", line: "show one grant", synopsis: "grant show <grant>", roles: "viewer",
+		notes: "needs viewer on the whole installation. <grant> is a grant's ID (grt_...), which grant list prints."},
+	{path: "grant create", line: "grant a role to a person", roles: "admin", person: true,
+		synopsis: "grant create --iss <iss> --sub <sub> --role viewer|author|publisher|warden|admin\n" +
+			"                  (--installation | --cluster <cluster> [--cluster <cluster>]...) --reason <text>",
+		notes: "the person is named by their issuer and subject, which whoami shows them; they need not have signed in.\n" +
+			"--cluster is a cluster's name or ID, once per cluster; admin takes --installation only.\n" +
+			"Prints what will be granted on standard error, then asks Grant it? [y/N] and sends only on y or yes. There is\n" +
+			"no --yes, and --no-input refuses."},
+	{path: "grant revoke", line: "revoke a grant", synopsis: "grant revoke <grant> --reason <text>", roles: "admin", person: true,
+		notes: "shows the grant and what its end records on standard error, then asks Revoke it? [y/N] and sends only on y or\n" +
+			"yes. There is no --yes, and --no-input refuses. Revoking a warden or admin grant also ends the standing approval\n" +
+			"rules that person wrote on the clusters it covered."},
 }
 
 // libraryNote is the note of the leaves that take --library.

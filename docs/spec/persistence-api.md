@@ -5719,7 +5719,7 @@ including those below it: `viewer`, `author`, `publisher`, `warden`, `admin`.
 A scope is the whole installation or a set of clusters.
 
 **Built so far** ([ginsys/bronzeward#1346](https://github.com/ginsys/bronzeward/issues/1346),
-its first six code changes): the records and their schema; a request's roles
+its first seven code changes): the records and their schema; a request's roles
 from both sources, with those a grant of clusters or a mapping of clusters gives
 on each cluster read beside the installation-wide ones; the lost role reading them, judged for the
 rule's own cluster; the grant routes (API revision 27) with T5h and T5i, the rule
@@ -5738,10 +5738,11 @@ duplicate machine identity key ("Reads and lists", "Reads for a role on any
 cluster", "Other clusters' names"); the move of the epoch confirmation to
 `GET /identity`; and the scope itself (API revision 32): `POST /grants` takes
 `clusters`, each group of `auth.roles` carries a scope, and `GET /identity`
-answers `clusterRoles`.
+answers `clusterRoles`; and the commands `bronzewardctl grant
+create|list|show|revoke`.
 
-**The rest is not built:** the commands and the page for grants. This heading
-keeps "decided, not built" until they land. §3.1.1, §9.2, §12.2 and §15 items
+**The rest is not built:** the page for grants. This heading
+keeps "decided, not built" until it lands. §3.1.1, §9.2, §12.2 and §15 items
 11 and 12 describe what the server does today, and each change that builds a
 part of this section changes, in the same change, what they say about that part
 (choice §17.68). Everything below is *derived*, except where it names a
@@ -6176,6 +6177,11 @@ without. Not chosen: recording the highest role held.
 create|list|show|revoke`, and a Grants page for `admin`. These are names only:
 their forms belong to the change that builds them. Reason: one command for each
 thing the grant routes do. Not chosen: leaving the names to the build.
+The commands' forms, chosen by the change that built them (the lead's, not the
+owner's, and reversible): `grant create --iss <issuer> --sub <subject> --role
+<role> (--installation | --cluster <cluster>...) --reason <text>`, `grant list
+[--state <state>]`, `grant show <grant>` and `grant revoke <grant> --reason
+<text>`; `create` and `revoke` ask y or N.
 
 **Not designed:** a scope of an organisation or tenant, or a project, which
 waits for a design discussion with the owner (design §17.2).
