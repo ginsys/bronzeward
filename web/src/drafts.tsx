@@ -331,7 +331,8 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   useEffect(() => watchWrites(id, written), [id, written]);
   const sources = d?.entries.filter(isSource) ?? [];
   // What each entry changes, and whether another publication overtook it (console design §5.9).
-  const changed = useEntryChanges(d);
+  // Of the draft as the last read answered it: nothing of an earlier read while this one runs, or after it failed.
+  const changed = useEntryChanges(item.kind === "ok" && !unshown ? item.data : undefined);
   // The machines this draft holds an import of: the handover button takes them under management.
   const handedOver = d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
   // An object's page sends the person here for one editor. The address opens it only on the page's first read, and only

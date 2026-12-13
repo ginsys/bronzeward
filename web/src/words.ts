@@ -296,6 +296,9 @@ export const SHARED_MOVED = "Changed by another publication. Publishing this dra
 export const SHARED_REMOVAL_MOVED = "Changed by another publication. Publishing this draft now is refused. Open it, compare, remove it again.";
 export const ADOPTION_MOVED ="Changed by another publication. Publishing this draft now is refused. Press Adopt or Stop following again.";
 export const CHANGE_IN_NEW_DRAFT = "Make the change again";
+export const NOT_FOLLOWED_SINCE = "This cluster does not follow it now. Publishing is refused if another publication changed that since this draft took it.";
+export const SHARED_LIBRARY_PIN = "shared library";
+export const SANITIZED_NOTICE = "This text is sanitized by the server, which cannot promise it holds no value nobody marked.";
 export const DRAFT_HOLDS_TEXT = "This draft already changes it: the editor holds the draft's text, not the published one.";
 
 // The pickers of an assignment and of a cluster's profile (ginsys/bronzeward#1355).

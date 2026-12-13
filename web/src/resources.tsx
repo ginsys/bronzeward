@@ -50,6 +50,7 @@ import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
   NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
+  SANITIZED_NOTICE,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -351,7 +352,7 @@ const PINNED_SHOWN = 20;
 // sanitized text and can still hold a value nobody marked. A page shows this once above the text, a plain
 // paragraph in the reading order and not a live region (it is part of the page, not an event), and each `pre`
 // points at it with `aria-describedby`, so a reader who jumps straight to one document still hears it.
-export const SANITIZED_NOTICE = "This text is sanitized by the server, which cannot promise it holds no value nobody marked.";
+export { SANITIZED_NOTICE };
 const NOTICE_ID = "sanitized-notice";
 const SanitizedNotice = () => <p id={NOTICE_ID} data-testid="sanitized-notice">{SANITIZED_NOTICE}</p>;
 

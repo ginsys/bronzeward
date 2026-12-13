@@ -5,30 +5,33 @@
 import { useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { type Changed, EntryName, isAdoption, isShared, keyOf, useEntryParts } from "./drafts.tsx";
+import { LAYERS } from "./layers.ts";
 import { Panel } from "./layout.tsx";
 import { useSettled } from "./list.tsx";
 import { safeText } from "./safe.ts";
 import { StartChange } from "./start-change.tsx";
-import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NAME_NOT_SHOWN, NO_DIFFERENCE, SHARED_MOVED, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
+import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NAME_NOT_SHOWN, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_LIBRARY_PIN, SHARED_MOVED, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
 
 type S = components["schemas"];
 type Head = { headRevision: number; revision: string | null };
 type Use = S["ClusterAdoptionBody"];
 
-/** Whether another publication moved what the entry was written over; `unread` where that could not be told. */
-export type Since = "same" | "moved" | "unread";
+/** Whether another publication moved what the entry was written over: `unlisted` where the cluster follows the name no
+ *  longer, or not yet, so its counter cannot be read; `unread` where a read gave no answer. */
+export type Since = "same" | "moved" | "unlisted" | "unread";
 
 /** `head` is the head the entry names, null where the name has none; `use` is this cluster's adoption of the name, null
  *  where no adoption is listed; either is undefined where it was not read. The list leaves out a name the cluster stopped
- *  following while the server keeps its counter, so a base over no listed adoption cannot be told. */
+ *  following while the server keeps its counter, so over no listed adoption nothing is claimed either way. */
 export function since(e: Changed, head: Head | null | undefined, use: Use | null | undefined): Since {
-  const adoption = (base: number | null | undefined): Since =>
-    use === undefined ? "unread" : use !== null ? (use.adoptionRevision === base ? "same" : "moved") : base == null ? "same" : "unread";
+  // A name with no head has nothing that could have moved.
+  if (e.head === null) return "same";
+  const adoption = (base: number | null | undefined): Since => (use === undefined ? "unread" : use === null ? "unlisted" : use.adoptionRevision === base ? "same" : "moved");
   if (isAdoption(e)) return adoption(e.base);
   const own = head === undefined ? "unread" : head === null || head.headRevision === e.base ? "same" : "moved";
   // A shared edit also moves the cluster's adoption, from the counter it was written from.
   const both = [own, isShared(e) && e.revision !== null ? adoption(e.adoptionBase) : "same"];
-  return both.includes("moved") ? "moved" : both.includes("unread") ? "unread" : "same";
+  return (["moved", "unread", "unlisted"] as const).find((s) => both.includes(s)) ?? "same";
 }
 
 /** Every line of both texts, each marked kept (space), published only (-) or this draft's (+). Past a size where the
@@ -40,8 +43,9 @@ export function lineDiff(published: string, draft: string): string {
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
   const x = a.slice(head, a.length - tail), y = b.slice(head, b.length - tail);
-  const middle: string[] = [];
-  if (x.length * y.length > 4_000_000) middle.push(...x.map((l) => `-${l}`), ...y.map((l) => `+${l}`));
+  // Never a spread into a call: a large document has more lines than a call takes arguments.
+  let middle: string[] = [];
+  if (x.length * y.length > 4_000_000) middle = x.map((l) => `-${l}`).concat(y.map((l) => `+${l}`));
   else {
     // common[i][j]: how many lines x from i and y from j keep.
     const common = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
@@ -53,7 +57,8 @@ export function lineDiff(published: string, draft: string): string {
       else middle.push(`+${y[j++]}`);
     }
   }
-  return [...a.slice(0, head).map((l) => ` ${l}`), ...middle, ...a.slice(a.length - tail).map((l) => ` ${l}`)].join("\n");
+  const kept = (l: string) => ` ${l}`;
+  return a.slice(0, head).map(kept).concat(middle, a.slice(a.length - tail).map(kept)).join("\n");
 }
 
 type Body = Partial<S["FragmentRevisionBody"]> & { profiles?: string[]; fragments?: unknown };
@@ -67,27 +72,31 @@ export async function revisionText(kind: "fragment" | "profile" | "assignment", 
     const embedded = (r.declarations?.embedded ?? []).map((d) => `embedded ${d.format} at ${d.path}`);
     return [`layer: ${r.layer}`, ...refs, ...embedded, r.document ?? ""].join("\n");
   }
-  if (kind === "profile") return (await Promise.all((r.fragments as string[]).map(async (id) => `fragment ${await pin(id)}`))).join("\n");
+  // A revision that selects nothing is a line of its own, told apart from no revision at all.
+  if (kind === "profile") return (await Promise.all((r.fragments as string[]).map(async (id) => `fragment ${await pin(id)}`))).join("\n") || "no fragments pinned";
   const profiles = (r.profiles ?? []).map(async (id) => `profile ${await pin(id)}`);
-  const layers = Object.entries(r.fragments as Record<string, string[]>).sort(([a], [b]) => (a < b ? -1 : 1))
-    .flatMap(([layer, ids]) => ids.map(async (id) => `${layer} fragment ${await pin(id)}`));
-  return (await Promise.all([...profiles, ...layers])).join("\n");
+  const layers = LAYERS.flatMap((layer) => ((r.fragments as Record<string, string[]>)[layer] ?? []).map(async (id) => `${layer} fragment ${await pin(id)}`));
+  return (await Promise.all([...profiles, ...layers])).join("\n") || "no profiles or fragments selected";
 }
 
 /** `difference` is undefined where a side was not read, "" where the two sides are alike. */
 export interface EntryFact { since: Since; difference: string | undefined }
 
-/** The facts of every entry that changes something, read again with every read of the draft. None for a closed one. */
+/** The facts of every entry that changes something, of the draft as this read answered it: `d` is undefined while the
+ *  draft is read again or that read failed, and facts of an earlier read are never shown. None for a closed one. */
 export function useEntryChanges(d: S["DraftBody"] | undefined): ReadonlyMap<string, EntryFact> {
   const read = useSettled();
-  const [got, setGot] = useState<{ id: string; facts: ReadonlyMap<string, EntryFact> }>();
+  const [got, setGot] = useState<{ of: S["DraftBody"]; facts: ReadonlyMap<string, EntryFact> }>();
   useEffect(() => {
     if (d === undefined || d.state !== "open") return;
     let live = true;
     const alive = () => live;
-    const body = async <T,>(path: string) => {
-      const r = await read<T>(path, alive);
-      return r?.kind === "ok" ? r.data : undefined;
+    // One read of each path for this read of the draft: entries share pins and heads.
+    const asked = new Map<string, Promise<unknown>>();
+    const body = <T,>(path: string): Promise<T | undefined> => {
+      let answer = asked.get(path);
+      if (answer === undefined) asked.set(path, (answer = read<T>(path, alive).then((r) => (r?.kind === "ok" ? r.data : undefined))));
+      return answer as Promise<T | undefined>;
     };
     const useOf = async (of: string, head: string): Promise<Use | null | undefined> => {
       for (let cursor: string | undefined; ; ) {
@@ -102,14 +111,15 @@ export function useEntryChanges(d: S["DraftBody"] | undefined): ReadonlyMap<stri
     };
     const fact = async (e: Changed): Promise<EntryFact> => {
       const kind = isAdoption(e) ? e.of : e.kind;
-      const head = e.head === null ? null : await body<Head>(`/${kind}s/${encodeURIComponent(e.head)}`);
+      // An adoption is compared with what the cluster follows, never with the shared head.
+      const head = e.head === null || isAdoption(e) ? null : await body<Head>(`/${kind}s/${encodeURIComponent(e.head)}`);
       const follows = isAdoption(e) || (isShared(e) && e.revision !== null);
       const use = !follows ? null : e.head === null ? null : await useOf(kind, e.head);
       const pin = async (id: string) => {
         const view = id.startsWith("prv_") ? "profile" : "fragment";
-        const r = await body<{ name?: string; number?: number }>(`/${view}-revisions/${encodeURIComponent(id)}`);
+        const r = await body<{ name?: string; number?: number; cluster?: string | null }>(`/${view}-revisions/${encodeURIComponent(id)}`);
         if (r === undefined) throw new Error("not read");
-        return `${safeText(r.name ?? "") ?? NAME_NOT_SHOWN} revision ${r.number}`;
+        return `${safeText(r.name ?? "") ?? NAME_NOT_SHOWN} revision ${r.number}${r.cluster === null ? ` (${SHARED_LIBRARY_PIN})` : ""}`;
       };
       // An adoption changes what this cluster follows; every other entry what is published.
       const before = isAdoption(e) ? (use === undefined ? undefined : (use?.revision ?? null)) : head === undefined ? undefined : (head?.revision ?? null);
@@ -123,14 +133,20 @@ export function useEntryChanges(d: S["DraftBody"] | undefined): ReadonlyMap<stri
       return { since: since(e, head, use), difference };
     };
     const entries = d.entries.filter((e): e is Changed => e.kind !== "import-base");
-    void Promise.all(entries.map(async (e) => [keyOf(e), await fact(e)] as const)).then((facts) => {
-      if (live) setGot({ id: d.id, facts: new Map(facts) });
+    // One entry that cannot be worked out leaves the others theirs.
+    const unread: EntryFact = { since: "unread", difference: undefined };
+    void Promise.all(entries.map(async (e) => [keyOf(e), await fact(e).catch(() => unread)] as const)).then((facts) => {
+      if (live) setGot({ of: d, facts: new Map(facts) });
     });
     return () => void (live = false);
   }, [read, d]);
-  return d !== undefined && d.state === "open" && got?.id === d.id ? got.facts : NO_FACTS;
+  return d !== undefined && got?.of === d ? got.facts : NO_FACTS;
 }
 const NO_FACTS: ReadonlyMap<string, EntryFact> = new Map();
+
+// The fragment texts are the server's sanitized ones and keep their notice (console design §5.9).
+const NOTICE_ID = "entry-changes-notice";
+const isFragment = (e: Changed) => (isAdoption(e) ? e.of : e.kind) === "fragment";
 
 function EntryChange({ e, fact, draft, cluster }: { e: Changed; fact: EntryFact; draft: string; cluster: string }) {
   const { kind, name, shared } = useEntryParts(e);
@@ -140,13 +156,14 @@ function EntryChange({ e, fact, draft, cluster }: { e: Changed; fact: EntryFact;
       <h4><EntryName e={e} /></h4>
       {fact.since === "moved" && <p role="status">{moved}</p>}
       {fact.since === "unread" && <p role="status">{SINCE_NOT_READ}</p>}
+      {fact.since === "unlisted" && <p>{NOT_FOLLOWED_SINCE}</p>}
       {/* A cluster entry keeps its base, so this draft cannot take the change again: another one can. */}
       {fact.since === "moved" && !shared && !isAdoption(e) && (
         <div className="start"><StartChange target={{ kind: e.kind, name: e.name ?? e.machine ?? "", shared: false }} cluster={cluster} except={draft} what={`Change ${kind} ${name} again`} label={CHANGE_IN_NEW_DRAFT} variant="secondary" /></div>
       )}
       {fact.difference === undefined ? <p>{DIFFERENCE_NOT_READ}</p>
         : fact.difference === "" ? <p>{NO_DIFFERENCE}</p>
-        : <pre className="diff" tabIndex={0} aria-label={`Change of ${kind} ${name}`}>{fact.difference}</pre>}
+        : <pre className="diff" tabIndex={0} aria-label={`Change of ${kind} ${name}`} {...(isFragment(e) && { "aria-describedby": NOTICE_ID })}>{fact.difference}</pre>}
     </div>
   );
 }
@@ -156,6 +173,7 @@ export function EntryChanges({ d, facts }: { d: S["DraftBody"]; facts: ReadonlyM
   const entries = d.entries.filter((e): e is Changed => e.kind !== "import-base" && facts.has(keyOf(e)));
   return entries.length === 0 ? null : (
     <Panel title={WHAT_IT_CHANGES}>
+      {entries.some((e) => isFragment(e) && facts.get(keyOf(e))!.difference) && <p id={NOTICE_ID} className="muted" data-testid="sanitized-notice">{SANITIZED_NOTICE}</p>}
       {entries.map((e) => <EntryChange key={keyOf(e)} e={e} fact={facts.get(keyOf(e))!} draft={d.id} cluster={d.cluster} />)}
     </Panel>
   );

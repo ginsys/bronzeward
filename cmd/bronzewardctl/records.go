@@ -451,7 +451,7 @@ func (e *env) draftCmd(args []string) error {
 		keep(e, c, d.Id, map[bool]string{true: r.Header.Get("ETag")}[current])
 		// A closed draft has nothing left to publish, and its own publication moved the heads.
 		if d.State == "open" && e.output == "table" {
-			overtaken = overtakenEntries(c, d)
+			overtaken = overtakenEntries(c, d, r.Moves)
 		}
 		return nil
 	}, func(w *tabwriter.Writer, d *apitypes.DraftBody) {
