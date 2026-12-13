@@ -18,7 +18,7 @@ import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
-import { NAME_NOT_SHOWN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
+import { FOLLOWED_NOT_READ, NAME_NOT_SHOWN, READ_FOLLOWED_AGAIN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
 import { Conflict, Status } from "./states.tsx";
@@ -63,16 +63,44 @@ export const pinRefusal = (pins: string[]) =>
     : pins.length > PINS_MAX ? `Not sent: a profile pins at most ${PINS_MAX} fragment revisions.` : undefined;
 export const profileBody = (pins: string[]) => ({ fragments: pins });
 
-// A revision a pin can name: the draft's own revision of a fragment, or for a fragment the draft
-// holds no entry for, the fragment's head revision (api: updateProfile). A fragment the draft removes
-// has none, and a fragment of another cluster is not offered.
+// A revision a pin can name, and what an assignment's name resolves to for the draft's cluster.
 export interface Choice { name: string; revision: string; from: "draft" | "base"; number?: number }
-export function choices(draft: { cluster: string; entries: Draft["entries"] }, fragments: Fragment[]): Choice[] {
-  const held = draft.entries.filter((e): e is Source => e.kind === "fragment" && !isShared(e as Source));
-  const names = new Set(held.map((e) => e.name));
-  const own = held.flatMap((e) => (e.revision == null || e.name === undefined ? [] : [{ name: e.name, revision: e.revision, from: "draft" as const, ...(e.number != null && { number: e.number }) }]));
-  const base = fragments.flatMap((f) => (f.cluster !== draft.cluster || f.revision === null || names.has(f.name) ? [] : [{ name: f.name, revision: f.revision, from: "base" as const, ...(f.revisionNumber != null && { number: f.revisionNumber }) }]));
-  return [...own, ...base].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+// The revision of each shared name of one kind that the draft's cluster follows now, by name.
+export type Followed = ReadonlyMap<string, string>;
+export interface Adopted { fragment: Followed; profile: Followed }
+const NONE: Followed = new Map();
+export const NONE_ADOPTED: Adopted = { fragment: NONE, profile: NONE };
+
+// Every name of one kind the draft's cluster can select, with the revision it resolves to, as `profile set` resolves it
+// (operator experience §5.4): the draft's own entry, its adoption or shared edit, the cluster's own head, the revision
+// the cluster adopted. A shared head by itself is none of these, and a removal takes its own source out.
+function viewOf(draft: { cluster: string; entries: Draft["entries"] }, kind: "fragment" | "profile", heads: readonly (Fragment | Profile)[], followed: Followed): Map<string, Choice> {
+  const out = new Map<string, Choice>();
+  const put = (name: string, revision: string, from: Choice["from"], number?: number | null) => void out.set(name, { name, revision, from, ...(number != null && { number }) });
+  const own: Source[] = [];
+  const shared: { name: string; revision: string | null; number?: number | null }[] = [];
+  const stopped = new Set<string>();
+  for (const e of draft.entries) {
+    if (e.kind === "adoption") {
+      if (e.of !== kind) continue;
+      if (e.revision === null) stopped.add(e.name);
+      else shared.push({ name: e.name, revision: e.revision });
+    } else if (e.kind === kind) {
+      const s = e as Source;
+      if (s.name === undefined) continue;
+      if (isShared(s)) shared.push({ name: s.name, revision: s.revision, number: s.number });
+      else own.push(s);
+    }
+  }
+  for (const [name, revision] of followed) if (!stopped.has(name)) put(name, revision, "base");
+  const owned = new Set(own.map((e) => e.name));
+  for (const h of heads) if (h.cluster === draft.cluster && h.revision !== null && !owned.has(h.name)) put(h.name, h.revision, "base", h.revisionNumber);
+  for (const e of shared) if (e.revision !== null) put(e.name, e.revision, "draft", e.number);
+  for (const e of own) if (e.revision != null) put(e.name!, e.revision, "draft", e.number);
+  return out;
+}
+export function choices(draft: { cluster: string; entries: Draft["entries"] }, fragments: Fragment[], followed: Followed = NONE): Choice[] {
+  return [...viewOf(draft, "fragment", fragments, followed).values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 // What a shared profile can pin (`profile set --library`): the revision the draft saves as shared for a fragment, else the
 // shared fragment's head revision (api: updateProfile). A shared fragment the draft removes has none; a cluster's fragment
@@ -95,6 +123,44 @@ export const unknownPins = (pins: string[], known: Map<string, string>, names: R
 // The pins a name and number are wanted for: the list as held, the list the person kept aside in a conflict (its
 // revisions may no longer be offered once the draft changed under it), and the published pins, each once.
 export const pinsToName = (held: string[], kept: string[], published: string[]) => [...new Set([...held, ...kept, ...published])];
+
+// The shared names of one kind that a cluster follows: its row without a via in the adoptions of each library head,
+// every page. A removed head is read too, since a cluster that adopted it keeps its revision. undefined while it is
+// read, null where a read failed; a change of `again` reads once more.
+function useFollowed(kind: "fragment" | "profile", heads: readonly (Fragment | Profile)[] | undefined, cluster: string, again: number): Followed | null | undefined {
+  const read = useSettled();
+  const library = heads?.flatMap((h) => (h.cluster === null ? [[h.id, h.name] as const] : []));
+  const wanted = library === undefined ? "" : JSON.stringify([cluster, again, library]);
+  const [got, setGot] = useState<{ wanted: string; names: Followed | null }>();
+  useEffect(() => {
+    if (library === undefined) return;
+    let live = true;
+    void (async () => {
+      const names = new Map<string, string>();
+      for (const [id, name] of library) {
+        const path = `/${kind}s/${enc(id)}/adoptions`;
+        for (let cursor: string | undefined; ; ) {
+          const r = await read<{ items: S["ClusterAdoptionBody"][]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${enc(cursor)}`, () => live);
+          if (!live) return;
+          if (r?.kind !== "ok") return setGot({ wanted, names: null });
+          for (const u of r.data.items) if (u.cluster === cluster && u.via === null) names.set(name, u.revision);
+          if (r.data.next === undefined) break;
+          cursor = r.data.next;
+        }
+      }
+      setGot({ wanted, names });
+    })();
+    return () => void (live = false);
+  }, [read, kind, wanted]);
+  return got?.wanted === wanted ? got.names : undefined;
+}
+
+const FollowedNotRead = ({ again }: { again: () => void }) => (
+  <>
+    <Status>{FOLLOWED_NOT_READ}</Status>
+    <p><button type="button" onClick={again}>{READ_FOLLOWED_AGAIN}</button></p>
+  </>
+);
 
 // Whether the view is still shown: an answer that arrives later sets nothing.
 function useMounted() {
@@ -140,7 +206,10 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
   // The pins the draft can name, and the names of the pins it cannot.
   const [fragments] = useList<Fragment>("/fragments", "", true);
   const listed = fragments.kind === "ok";
-  const options = (shared ? libraryChoices : choices)(draft, listed ? fragments.data.items : []);
+  // A cluster's profile can also pin a shared fragment its cluster follows; a shared profile pins shared heads.
+  const [followTry, followAgain] = useState(0);
+  const followed = useFollowed("fragment", listed && !shared ? fragments.data.items : undefined, draft.cluster, followTry);
+  const options = shared ? libraryChoices(draft, listed ? fragments.data.items : []) : choices(draft, listed ? fragments.data.items : [], followed ?? undefined);
   const [names, setNames] = useState<Record<string, string>>({});
   // The number of a pinned revision: from the choice that holds it, else from the revision body read for its name.
   const [nums, setNums] = useState<Record<string, number>>({});
@@ -160,7 +229,9 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
     return n === undefined || n === "" ? PIN_NAME_NOT_READ : (safeText(n) ?? NAME_NOT_SHOWN);
   };
   const publishedNote = (revision: string) => (pins.includes(revision) ? "" : pins.some((p) => nameOfPin(p) !== undefined && nameOfPin(p) === nameOfPin(revision)) ? " (another revision than in your list)" : " (not in your list)");
-  const lookup = unknownPins(pinsToName(pins, conflict === undefined ? [] : pinsOf(conflict.mine), publishedPins ?? []), known, names, !listed).join(",");
+  // A followed revision comes with no name of its own and no number: its body is read once for the number.
+  const unnumbered = options.flatMap((c) => (c.number === undefined && names[c.revision] === undefined ? [c.revision] : []));
+  const lookup = [...new Set([...unknownPins(pinsToName(pins, conflict === undefined ? [] : pinsOf(conflict.mine), publishedPins ?? []), known, names, !listed), ...unnumbered])].join(",");
   // The published pins the person has to compare: until every name is read, nothing that names this profile is sent.
   const pinNames = readsPublished(entry, shared) ? (publishedPins ?? []).map(nameOfPin) : [];
   const pinsNotRead = pinNames.some((n) => n === "");
@@ -333,7 +404,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
         <ol aria-label="Pinned fragment revisions">
           {pins.map((r, i) => (
             <li key={r}>
-              {label(r)} {revisionWords(numberOf(r))}{listed && !isCurrent(r, options) && ` ${NOT_CURRENT}`}{" "}
+              {label(r)} {revisionWords(numberOf(r))}{listed && (shared || followed != null) && !isCurrent(r, options) && ` ${NOT_CURRENT}`}{" "}
               <button type="button" ref={(b) => void (b === null ? buttons.current.delete(`${r}:-1`) : buttons.current.set(`${r}:-1`, b))} aria-label={`Move up ${label(r)}`} disabled={!editable || i === 0} onClick={() => shift(i, -1)}>Move up</button>{" "}
               <button type="button" ref={(b) => void (b === null ? buttons.current.delete(`${r}:1`) : buttons.current.set(`${r}:1`, b))} aria-label={`Move down ${label(r)}`} disabled={!editable || i === pins.length - 1} onClick={() => shift(i, 1)}>Move down</button>{" "}
               <button type="button" aria-label={`Remove ${label(r)} from the list`} disabled={!editable} onClick={() => hold(withoutPin(pins, i))}>Remove from list</button>
@@ -346,13 +417,14 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
           <label>Fragment:{" "}
             <select value={pick} onChange={(e) => setPick(e.target.value)} disabled={!editable}>
               <option value="">choose</option>
-              {free.map((c) => <option key={c.revision} value={c.revision}>{safeText(c.name) ?? NAME_NOT_SHOWN} ({c.from === "draft" ? "this draft" : "base"}, {revisionWords(c.number)})</option>)}
+              {free.map((c) => <option key={c.revision} value={c.revision}>{safeText(c.name) ?? NAME_NOT_SHOWN} ({c.from === "draft" ? "this draft" : "base"}, {revisionWords(numberOf(c.revision))})</option>)}
             </select>
           </label>{" "}
           <button type="button" onClick={add} disabled={!editable || pick === ""}>Add to profile</button>
         </p>
       )}
       {open && pending}
+      {open && !shared && followed === null && <FollowedNotRead again={() => followAgain((x) => x + 1)} />}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
       {open && shared && name !== "" && <FollowedNow sentence={followedSentence("profile", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
@@ -427,27 +499,19 @@ export function assignmentRefusal(l: Lists): string | undefined {
   return f === undefined ? undefined : `Not sent: fragment ${f} is selected twice.`;
 }
 
-// The profiles an assignment can name: the draft's own, and the cluster's with a head revision. A
-// profile the draft removes is not offered.
-export function profileOffers(draft: Pick<Draft, "cluster" | "entries">, profiles: Profile[]): string[] {
-  const held = draft.entries.filter((e): e is Source => e.kind === "profile" && !isShared(e as Source));
-  const names = new Set(held.map((e) => e.name));
-  const own = held.flatMap((e) => (e.revision == null || e.name === undefined ? [] : [e.name]));
-  const base = profiles.flatMap((p) => (p.cluster !== draft.cluster || p.revision === null || names.has(p.name) ? [] : [p.name]));
-  return [...own, ...base].sort();
+// The profiles an assignment can name (viewOf).
+export function profileOffers(draft: Pick<Draft, "cluster" | "entries">, profiles: Profile[], followed: Followed = NONE): string[] {
+  return [...viewOf(draft, "profile", profiles, followed).keys()].sort();
 }
 
-// The fragments a layer can name: only fragments of that layer. A fragment the draft holds has the
-// layer of its revision, `layers` by revision id; one whose layer is not read yet is left out.
-export function fragmentOffers(draft: Pick<Draft, "cluster" | "entries">, fragments: Fragment[], layers: Record<string, string>): Record<Layer, string[]> {
+// The fragments a layer can name: only fragments of that layer. The layer is that of the revision the name resolves to,
+// from `layers` by revision id, else from the head that is at it; one whose layer is not read yet is left out.
+export function fragmentOffers(draft: Pick<Draft, "cluster" | "entries">, fragments: Fragment[], layers: Record<string, string>, followed: Followed = NONE): Record<Layer, string[]> {
   const out: Record<Layer, string[]> = { global: [], site: [], cluster: [], role: [], workload: [], override: [] };
-  const held = draft.entries.filter((e): e is Source => e.kind === "fragment" && !isShared(e as Source));
-  const names = new Set(held.map((e) => e.name));
-  for (const e of held) {
-    const layer = e.revision == null || !Object.hasOwn(layers, e.revision) ? "" : layers[e.revision]!;
-    if (e.name !== undefined && isLayer(layer)) out[layer].push(e.name);
+  for (const c of viewOf(draft, "fragment", fragments, followed).values()) {
+    const layer = Object.hasOwn(layers, c.revision) ? layers[c.revision]! : (fragments.find((f) => f.revision === c.revision)?.layer ?? "");
+    if (isLayer(layer)) out[layer].push(c.name);
   }
-  for (const f of fragments) if (f.cluster === draft.cluster && f.revision !== null && !names.has(f.name) && isLayer(f.layer)) out[f.layer].push(f.name);
   for (const l of LAYERS) out[l].sort();
   return out;
 }
@@ -468,16 +532,15 @@ export function compose(profiles: { name: string; pins: { name: string; revision
   ]).filter((c) => !seen.has(c.revision) && seen.add(c.revision));
 }
 
-// The draft's own revision of a name, else the head of the cluster's: what a composition reads.
-export function revisionOf(draft: Pick<Draft, "cluster" | "entries">, profiles: Profile[], fragments: Fragment[], kind: "profile" | "fragment", name: string) {
-  const own = draft.entries.find((e): e is Source => e.kind === kind && !isShared(e as Source) && e.name === name);
-  return own !== undefined ? own.revision : (kind === "profile" ? profiles : fragments).find((x) => x.cluster === draft.cluster && x.name === name)?.revision;
+// The revision a name resolves to (viewOf): what a composition reads.
+export function revisionOf(draft: Pick<Draft, "cluster" | "entries">, profiles: Profile[], fragments: Fragment[], kind: "profile" | "fragment", name: string, adopted: Adopted = NONE_ADOPTED) {
+  return viewOf(draft, kind, kind === "profile" ? profiles : fragments, adopted[kind]).get(name)?.revision;
 }
 // What a composition read depends on: the lists and the revisions their names resolve to now. A
 // result belongs to the same key, so a change of either one makes it stale.
-export const sourceKey = (draft: Pick<Draft, "cluster" | "entries">, lists: Lists, profiles: Profile[], fragments: Fragment[]) =>
-  [...lists.profile.map((n) => `profile ${n} ${revisionOf(draft, profiles, fragments, "profile", n) ?? "-"}`),
-    ...LAYERS.flatMap((l) => lists[l].map((n) => `${l} ${n} ${revisionOf(draft, profiles, fragments, "fragment", n) ?? "-"}`))].join("\n");
+export const sourceKey = (draft: Pick<Draft, "cluster" | "entries">, lists: Lists, profiles: Profile[], fragments: Fragment[], adopted: Adopted = NONE_ADOPTED) =>
+  [...lists.profile.map((n) => `profile ${n} ${revisionOf(draft, profiles, fragments, "profile", n, adopted) ?? "-"}`),
+    ...LAYERS.flatMap((l) => lists[l].map((n) => `${l} ${n} ${revisionOf(draft, profiles, fragments, "fragment", n, adopted) ?? "-"}`))].join("\n");
 
 // What a fragment revision does with each reference: its name, its declaration, and the state.
 // Never a value, and never the document.
@@ -519,7 +582,7 @@ export const shownResult = (before: Shown | undefined, now: Shown, unanswered: b
 // when a read gives none.
 export async function readComposition(
   draft: Pick<Draft, "cluster" | "entries">, lists: Lists, profiles: Profile[], fragments: Fragment[],
-  get: <T>(path: string) => Promise<T | undefined>,
+  get: <T>(path: string) => Promise<T | undefined>, adopted: Adopted = NONE_ADOPTED,
 ): Promise<Composition | string> {
   const revisions: Record<string, Revision> = {};
   const fragment = async (id: string) => {
@@ -532,7 +595,7 @@ export async function readComposition(
   };
   const used: Parameters<typeof compose>[0] = [];
   for (const name of lists.profile) {
-    const id = revisionOf(draft, profiles, fragments, "profile", name);
+    const id = revisionOf(draft, profiles, fragments, "profile", name, adopted);
     if (id == null) return `Profile ${name} has no revision to read.`;
     const p = await get<S["ProfileRevisionBody"]>(`/profile-revisions/${enc(id)}`);
     if (p === undefined) return `The revision of profile ${name} could not be read.`;
@@ -547,7 +610,7 @@ export async function readComposition(
   const own: Parameters<typeof compose>[1] = [];
   for (const layer of LAYERS) {
     for (const name of lists[layer]) {
-      const id = revisionOf(draft, profiles, fragments, "fragment", name);
+      const id = revisionOf(draft, profiles, fragments, "fragment", name, adopted);
       if (id == null) return `Fragment ${name} has no revision to read.`;
       const f = await fragment(id);
       if (f === undefined) return `The revision of fragment ${name} could not be read.`;
@@ -644,10 +707,21 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
   // stays out of the pickers meanwhile. Show does not wait for it: it reads its own sources.
   const [layerFailed, setLayerFailed] = useState<Record<string, true>>({});
   const [layerTry, tryLayers] = useState(0);
+  // The shared names this cluster follows, of both kinds.
+  const [followTry, followAgain] = useState(0);
+  const followedProfiles = useFollowed("profile", profiles.kind === "ok" ? profiles.data.items : undefined, draft.cluster, followTry);
+  const followedFragments = useFollowed("fragment", fragments.kind === "ok" ? fragments.data.items : undefined, draft.cluster, followTry);
+  const adopted: Adopted = { profile: followedProfiles ?? NONE_ADOPTED.profile, fragment: followedFragments ?? NONE_ADOPTED.fragment };
+  const followFailed = followedProfiles === null || followedFragments === null;
+  const followRead = followedProfiles != null && followedFragments != null;
+  // The revisions whose layer the fragment pickers need: the draft's own and the followed ones.
+  const layered = [...new Set([
+    ...draft.entries.flatMap((e) => ((e.kind === "fragment" || (e.kind === "adoption" && e.of === "fragment")) && e.revision != null ? [e.revision] : [])),
+    ...adopted.fragment.values(),
+  ])];
   useEffect(() => {
-    for (const e of draft.entries) {
-      const r = e.kind === "fragment" ? e.revision : null;
-      if (r == null || asked.current.has(r)) continue;
+    for (const r of layered) {
+      if (asked.current.has(r)) continue;
       asked.current.add(r);
       void read<Revision>(`/fragment-revisions/${enc(r)}`, () => mounted.current).then((x) => {
         if (!mounted.current) return;
@@ -656,15 +730,15 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
         setLayerFailed((f) => ({ ...f, [r]: true }));
       });
     }
-  }, [read, draft.entries, layerTry]);
-  const layersRead = draft.entries.every((e) => e.kind !== "fragment" || e.revision == null || layers[e.revision] !== undefined);
-  // Only a revision the draft holds now, whose last read failed, offers the button.
-  const layersFailed = draft.entries.some((e) => e.kind === "fragment" && e.revision != null && layers[e.revision] === undefined && layerFailed[e.revision] === true);
-  const ready = showable(profiles, fragments) && layersRead;
+  }, [read, draft.entries, followedFragments, layerTry]);
+  const layersRead = layered.every((r) => layers[r] !== undefined);
+  // Only a revision a picker needs now, whose last read failed, offers the button.
+  const layersFailed = layered.some((r) => layers[r] === undefined && layerFailed[r] === true);
+  const ready = showable(profiles, fragments) && followRead && layersRead;
   const profileList = profiles.kind === "ok" ? profiles.data.items : [];
   const fragmentList = fragments.kind === "ok" ? fragments.data.items : [];
-  const forProfiles = profileOffers(draft, profileList);
-  const forLayers = fragmentOffers(draft, fragmentList, layers);
+  const forProfiles = profileOffers(draft, profileList, adopted.profile);
+  const forLayers = fragmentOffers(draft, fragmentList, layers, adopted.fragment);
 
   // The published assignment, which a new entry's Save has to name (published.tsx). An existing entry keeps its base.
   const [rereads, setRereads] = useState(0);
@@ -760,7 +834,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
   // and the revisions its names resolved to when it was read.
   const [reads, setReads] = useState<number | undefined>();
   const [result, setResult] = useState<{ key: string; value: Composition | string } | undefined>();
-  const nowKey = sourceKey(draft, lists, profileList, fragmentList);
+  const nowKey = sourceKey(draft, lists, profileList, fragmentList, adopted);
   const show = () => {
     const key = nowKey;
     setReads(0);
@@ -772,7 +846,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       if (r === undefined) unanswered = true;
       return r?.kind === "ok" ? r.data : undefined;
     };
-    void readComposition(draft, lists, profileList, fragmentList, get).then((value) => {
+    void readComposition(draft, lists, profileList, fragmentList, get, adopted).then((value) => {
       if (!mounted.current) return;
       setReads(undefined);
       setResult((before) => shownResult(before, { key, value }, unanswered));
@@ -836,6 +910,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {open && entry === undefined && pendingMachines}
       {open && pendingProfiles}
       {open && pendingFragments}
+      {open && followFailed && <FollowedNotRead again={() => followAgain((x) => x + 1)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
         <PublishedView noun="assignment" called={`of ${called}`} why={named.view} published={publishedLists !== undefined} same={publishedLists !== undefined && withLists(EMPTY, publishedLists).document === held.document}>
@@ -855,7 +930,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       <WriteResult w={w} conflict={conflictView("alert") || undefined} done={() => `Assignment of machine ${called} ${w?.spec.method === "DELETE" ? "removed from" : "saved in"} draft ${draftCalled(draft)}.`} />
       <h4>Composition and references</h4>
       <p>
-        <button type="button" onClick={show} disabled={!showable(profiles, fragments) || reads !== undefined || total(lists) === 0}>Show composition and references</button>
+        <button type="button" onClick={show} disabled={!showable(profiles, fragments) || !followRead || reads !== undefined || total(lists) === 0}>Show composition and references</button>
         {reads !== undefined && ` Reads done: ${reads}.`}
       </p>
       {result !== undefined && result.key !== nowKey && <Status>The list or a revision it names changed after this was read. Show it again.</Status>}

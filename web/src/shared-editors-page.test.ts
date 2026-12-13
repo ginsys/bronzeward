@@ -5,7 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ProfilePane } from "./composition.tsx";
+import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { forgetETag, FragmentPane, keepETag } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
@@ -27,7 +27,11 @@ const answers: Record<string, unknown> = {
   "/fragment-revisions/frv_u": { ...revision("frv_u"), name: "a‮b" },
   "/fragments": { items: [head("frg_L1", "ntp-servers", null, "frv_L1"), head("frg_L2", "motd", null, "frv_L2"), head("frg_L3", "x‮y", null, "frv_L3"), head("frg_C1", "dns", "cl_a", "frv_C1")] },
   "/profiles": { items: [] },
+  "/fragments/frg_L1/adoptions": { items: [] },
+  "/fragments/frg_L2/adoptions": { items: [] },
+  "/fragments/frg_L3/adoptions": { items: [] },
 };
+const follows = (cluster: string, revision: string) => ({ cluster, revision, adoptionRevision: 1, behind: false, release: null, via: null, machines: [] });
 
 describe("the shared choice of the editors", () => {
   let box: HTMLDivElement;
@@ -146,6 +150,71 @@ describe("the shared choice of the editors", () => {
     await act(async () => void (box.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     await act(async () => void button("Save")!.click());
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  // ginsys/bronzeward#1355: a shared name the cluster follows is one of the choices, in both pickers.
+  describe("a shared name in the pickers", () => {
+    const kept = { ...answers };
+    beforeEach(() => {
+      Object.assign(answers, {
+        "/fragments/frg_L1/adoptions": { items: [follows("cl_a", "frv_a")] },
+        "/fragments/frg_L2/adoptions": { items: [follows("cl_b", "frv_b"), { ...follows("cl_a", "frv_via"), via: "prf_x" }] },
+        "/fragment-revisions/frv_a": { ...revision("frv_a"), name: "ntp-servers", layer: "site", number: 4 },
+        "/profiles": { items: [head("prf_L1", "edge", null, "prv_L1"), head("prf_L2", "lab", null, "prv_L2")] },
+        "/profiles/prf_L1/adoptions": { items: [follows("cl_a", "prv_a")] },
+        "/profiles/prf_L2/adoptions": { items: [] },
+        "/machines?cluster=cl_a": { items: [] },
+      });
+    });
+    afterEach(() => {
+      for (const k of Object.keys(answers)) if (!Object.hasOwn(kept, k)) delete answers[k];
+      Object.assign(answers, kept);
+    });
+    const options = (label: string) => [...box.querySelectorAll(`select[aria-label="${label}"] option`)].map((o) => o.textContent);
+
+    test("an assignment offers the adopted profile and the adopted fragment in its revision's layer", async () => {
+      await mount(h(AssignmentPane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim }));
+      await settled();
+      expect(options("Add to Profiles")).toEqual(["choose", "edge"]);
+      expect(options("Add to Layer site")).toEqual(["choose", "ntp-servers"]);
+      // dns is the cluster's own fragment; motd is followed by another cluster, and here only through a profile's pin.
+      expect(options("Add to Layer global")).toEqual(["choose", "dns"]);
+    });
+
+    test("a cluster profile offers the adopted fragment's followed revision", async () => {
+      await mount(h(ProfilePane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim }));
+      await settled();
+      const offered = [...box.querySelectorAll("select option")].map((o) => o.textContent);
+      expect(offered).toEqual(["choose", "dns (base, a revision)", "ntp-servers (base, revision 4)"]);
+    });
+
+    test("a pin of a followed revision is not called stale, also where the adoption read fails", async () => {
+      const profileEntry = { kind: "profile", name: "workers", head: "prf_c", base: 1, revision: "prv_c", number: 1 };
+      Object.assign(answers, { "/profile-revisions/prv_c": { id: "prv_c", name: "workers", number: 1, fragments: ["frv_a"] } });
+      await mount(h(ProfilePane, { draft: draftOf([profileEntry]), entry: profileEntry as never, seeChange: () => {}, claim }));
+      await settled();
+      expect(box.textContent).toContain("ntp-servers revision 4");
+      expect(box.textContent).not.toContain("pin is not current");
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      delete answers["/fragments/frg_L1/adoptions"];
+      await mount(h(ProfilePane, { draft: draftOf([profileEntry]), entry: profileEntry as never, seeChange: () => {}, claim }));
+      await settled();
+      expect(box.textContent).toContain("Which shared names this cluster follows was not read");
+      expect(box.textContent).not.toContain("pin is not current");
+    });
+
+    test("where an adoption read fails, the pane says so and reads again on the press", async () => {
+      delete answers["/fragments/frg_L1/adoptions"];
+      await mount(h(AssignmentPane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim }));
+      await settled();
+      expect(box.textContent).toContain("Which shared names this cluster follows was not read");
+      expect(options("Add to Layer site")).toEqual(["choose"]);
+      answers["/fragments/frg_L1/adoptions"] = { items: [follows("cl_a", "frv_a")] };
+      await act(async () => void button("Read the followed names again")!.click());
+      await settled();
+      expect(options("Add to Layer site")).toEqual(["choose", "ntp-servers"]);
+    });
   });
 
   test("a new shared profile offers shared fragments only and saves them under the scope; a cluster profile offers the cluster's", async () => {
