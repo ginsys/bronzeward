@@ -9,6 +9,9 @@ import { CreateDraft } from "./drafts.tsx";
 import { RecordMachine, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { NextBar } from "./cluster-page.tsx";
+import { Handover } from "./handover.tsx";
+import { Imports } from "./resources.tsx";
+import { StartChange } from "./start-change.tsx";
 import { ShellContext, shellRoles } from "./shell.tsx";
 import { Writes } from "./write.ts";
 
@@ -16,12 +19,20 @@ import { Writes } from "./write.ts";
 
 const A = "cl_aaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B = "cl_bbbbbbbbbbbbbbbbbbbbbbbbbb";
+const MCH_B = "mch_b";
 const CLUSTERS = { items: [{ id: A, name: "lab-a" }, { id: B, name: "lab-b" }], next: undefined };
 
 let root: Root;
 let box: HTMLElement;
 const reads = (): Reads => ({
-  client: { read: async (path: string) => (path.split("?")[0] === "/clusters" ? { kind: "ok", data: CLUSTERS } : { kind: "refused", status: 404, problem: null }) },
+  client: {
+    read: async (path: string) => {
+      const bare = path.split("?")[0]!;
+      if (bare === "/clusters") return { kind: "ok", data: CLUSTERS };
+      if (bare === `/machines/${MCH_B}`) return { kind: "ok", data: { id: MCH_B, cluster: B } };
+      return { kind: "refused", status: 404, problem: null };
+    },
+  },
   settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => {
     if (live()) set(res);
     return false;
@@ -31,9 +42,9 @@ const reads = (): Reads => ({
 }) as unknown as Reads;
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
 
-// A person with `role` on cluster A only, and `viewer` on the installation.
-const shown = async (page: ReactNode, role: "author" | "warden") => {
-  const value = { ...shellRoles({ roles: ["viewer"], clusterRoles: [{ cluster: A, roles: ["viewer", role] }] } as Parameters<typeof shellRoles>[0]), offline: false };
+// A person with `role` (or several) on cluster A only, and `viewer` on the installation.
+const shown = async (page: ReactNode, role: "author" | "warden" | readonly ("author" | "publisher" | "warden")[]) => {
+  const value = { ...shellRoles({ roles: ["viewer"], clusterRoles: [{ cluster: A, roles: ["viewer", ...(typeof role === "string" ? [role] : role)] }] } as Parameters<typeof shellRoles>[0]), offline: false };
   await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value }, h(ReadsProvider, { value: reads() }, page)))));
   await settle();
 };
@@ -91,5 +102,31 @@ describe("the next step bar's button is judged on the cluster of the page's obje
     await shown(h(NextBar, { bar: { ...bar, action: { ...bar.action, needs: ["author"] } }, cluster: B }), "author");
     expect(box.querySelector('a[href="/drafts/new"]')).toBeNull();
     expect(box.textContent).toContain("Needs author");
+  });
+});
+
+describe("the repairs of the first review", () => {
+  const press = () => [...box.querySelectorAll<HTMLButtonElement>("button")];
+  test("adopting a draft that holds a library entry needs a publisher of the whole installation, besides the warden of its cluster", async () => {
+    const drawn = (publishScope: "installation" | { cluster: string }) =>
+      h(Handover, { draft: "drf_a", cluster: A, publishScope, machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} });
+    await shown(drawn({ cluster: A }), ["publisher", "warden"]);
+    expect(press().find((b) => b.textContent === "Adopt these machines")?.disabled).toBe(false);
+    await shown(drawn("installation"), ["publisher", "warden"]);
+    expect(press().find((b) => b.textContent === "Adopt these machines")?.disabled).toBe(true);
+    expect(box.textContent).toContain("Needs publisher");
+  });
+  test("editing a known library object needs an author of the whole installation; a new one is offered for a role held anywhere", async () => {
+    const edit = (name: string) => h(StartChange, { target: { kind: "fragment", name, shared: true }, cluster: null, what: "ntp", label: "Edit" });
+    await shown(edit("ntp"), "author");
+    expect(press().find((b) => b.textContent === "Edit")?.disabled).toBe(true);
+    await shown(edit(""), "author");
+    expect(press().find((b) => b.textContent === "Edit")?.disabled).toBe(false);
+  });
+  test("Start import on an imports list pinned to a machine is judged on that machine's cluster", async () => {
+    await shown(h(Imports, { query: `machine=${MCH_B}`, go: () => {} }), "warden");
+    expect(press().find((b) => b.textContent === "Start import")?.disabled).toBe(true);
+    await shown(h(Imports, { query: "", go: () => {} }), "warden");
+    expect(press().find((b) => b.textContent === "Start import")?.disabled).toBe(false);
   });
 });

@@ -477,10 +477,14 @@ const INGESTIONS: readonly Col<S["IngestionBody"]>[] = [
 
 export function Imports({ query, go }: { query: string; go: (to: string) => void }) {
   const { q, set, sent } = useFilters("/ingestions", query, go);
+  // An import started from a machine's list opens the form with that machine chosen, so it is judged on the machine's cluster
+  // once read; an unfiltered list, or a read not answered yet, has no cluster.
+  const pinned = q.get("machine");
+  const cluster = useBody<S["MachineBody"]>(pinned === null || pinned === "" ? undefined : `/machines/${encodeURIComponent(pinned)}`)?.cluster ?? "";
   return (
     <>
       <ListHead heading="Imports" note={IMPORTS_NOTE}
-        actions={<Action label="Start import" needs={["warden"]} scope="anywhere" onClick={() => go(q.has("machine") ? `/ingestions/new?machine=${q.get("machine")}` : "/ingestions/new")} />} />
+        actions={<Action label="Start import" needs={["warden"]} scope={{ cluster }} onClick={() => go(q.has("machine") ? `/ingestions/new?machine=${q.get("machine")}` : "/ingestions/new")} />} />
       <Panel title="Imports" label="The import list">
         <div className="toolbar">
           <Pinned label="Machine" id={q.get("machine")} clear={() => set("machine", "")} />
