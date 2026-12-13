@@ -2161,27 +2161,23 @@ with the stand-in format **(choice §16.22)**.
   ([persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)), can
   confirm guesses about a secret of the machine's cluster that someone wrote into
   a fragment. One publication holds many. It answers in these ways:
-  - **A mark.** The release review writes a whole scalar or key equal to a value
-    form (§8.3), of any length, as `<redacted:value>`, and marks a copy of six
-    bytes or more inside a longer one. A refusal's paths write an equal key as
-    `<redacted>`. The value forms include the base64 encoding of a string value,
-    which §6 step 7 does not look for, so an encoded guess of a value of any
-    length publishes and is marked.
-  - **A copy refusal.** §6 step 7 refuses a publication whose output holds a
-    value of six bytes or more outside the leaves attributed to a reference (a
-    mapping member's key as a whole word), and names the paths. A composition
-    refused before that step shows its message redacted as §8.3 says, so a mark
-    there answers the same way.
+  - **A mark.** The release review marks a scalar or key that matches a value
+    form (§8.3), and the paths of a refusal are redacted likewise. The review
+    looks for forms that §6 step 7 does not refuse, among them a value under six
+    bytes and the base64 encoding, of any length, of a `string` value whose
+    reference declares no encoding. A guess of either is not refused and is
+    marked.
+  - **A copy refusal.** §6 step 7 refuses a publication that holds a copy it
+    looks for, and names the paths. A composition refused before that step shows
+    its message redacted as §8.3 says, where a mark answers the same way.
   - **No review.** A rendered review that would still hold a value form of six
     bytes or more, which a key and its value written side by side can spell, is
     not produced, and the publication is refused (§8.3).
-  - **A stand-in refusal.** A literal that holds a value's stand-in (§8.1) is
-    refused as a fidelity failure. A value equal to its own stand-in, such as an
-    integer equal to 61000 plus its occurrence number, and two values whose
-    stand-ins hold each other, are refused as `trace-indistinct`. These confirm
-    what a stand-in keeps and not the value: for each line under five bytes its
-    length, which bytes are lower case, upper case or digits, and every other
-    byte; for a longer line the same from its sixth byte on.
+  - **A stand-in refusal.** A literal that matches a value's stand-in (§8.1) is
+    refused as a fidelity failure, and a value equal to its own stand-in, or two
+    values whose stand-ins match, as `trace-indistinct`. These answer about what
+    a stand-in keeps of a value (§8.1), except for an integer, which the refusal
+    of its own stand-in identifies.
 
   The answers are on the failed operation's error and the release review, which
   any role that may read the cluster's releases reads, except the review over a

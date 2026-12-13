@@ -97,8 +97,9 @@ func TestRedactionOracle(t *testing.T) {
 		shown(t, c, err, "g0: q6-", "g1: <redacted:value>", "g2: q8-")
 	})
 
-	// The review also looks for a string value's base64 encoding, which the output check does not,
-	// so an encoded guess of a value of any length publishes and is marked.
+	// The review also looks for a string value's base64 encoding, which the output check does only
+	// where the reference declares it, so an encoded guess of a plain string value of any length
+	// compiles and is marked.
 	t.Run("review mark confirms an encoded guess of a long value", func(t *testing.T) {
 		enc := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 		c, err := try(t, "synth-7", enc("synth-6"), enc("synth-7"))
@@ -144,10 +145,13 @@ func TestRedactionOracle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = got.Redacted()
+			out, err := got.Redacted()
 			t.Log("observed: review error:", err)
-			if errors.Is(err, errRedactSurvive) != c.withheld {
-				t.Errorf("synth: %s: want withheld %v, got %v", c.val, c.withheld, err)
+			if c.withheld && (!errors.Is(err, errRedactSurvive) || out != "") {
+				t.Errorf("synth: %s: want no review, got %d bytes and %v", c.val, len(out), err)
+			}
+			if !c.withheld && (err != nil || out == "") {
+				t.Errorf("synth: %s: want a review, got %d bytes and %v", c.val, len(out), err)
 			}
 		}
 	})
@@ -230,8 +234,9 @@ func TestRedactionOracle(t *testing.T) {
 			}
 		}
 		t.Log("observed: refused integers:", refused)
-		if len(refused) != 1 {
-			t.Errorf("want one refused integer, got %v", refused)
+		// The port is occurrence 9, after the generated base's schema secrets.
+		if !slices.Equal(refused, []int{61009}) {
+			t.Errorf("want only 61009 refused, got %v", refused)
 		}
 	})
 }
