@@ -14,7 +14,7 @@ import { importPath } from "./router.ts";
 import { Action, useFocusOn, useSignInHeld } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { importedConfiguration } from "./titles.ts";
-import { useMachineText } from "./titles.tsx";
+import { useBody, useMachineText } from "./titles.tsx";
 import type { Outcome, Write, WriteSpec } from "./write.ts";
 import { CA_KEY_WORKER_NOTE } from "./words.ts";
 
@@ -67,10 +67,10 @@ export function rereadOnce(w: Write | undefined, last: Write | undefined, again:
 }
 
 // An action's button, when its verb is offered, and its outcome line, as long as the page shows it.
-export function ClaimView({ verb, offered, w, send }: { verb: Verb; offered: boolean; w: Write | undefined; send: () => void }) {
+export function ClaimView({ verb, cluster, offered, w, send }: { verb: Verb; cluster: string; offered: boolean; w: Write | undefined; send: () => void }) {
   return (
     <>
-      {offered && <Action label={LABEL[verb]} needs={["warden"]} variant={verb === "abandon" ? "destructive" : "secondary"} onClick={send} busy={w !== undefined && w.outcome === undefined} />}
+      {offered && <Action label={LABEL[verb]} needs={["warden"]} scope={{ cluster }} variant={verb === "abandon" ? "destructive" : "secondary"} onClick={send} busy={w !== undefined && w.outcome === undefined} />}
       <Result w={w} done={(d) => WHAT[verb](d as { operation?: string })} />
     </>
   );
@@ -79,7 +79,7 @@ export function ClaimView({ verb, offered, w, send }: { verb: Verb; offered: boo
 // One action: a second click while it runs, or while its outcome is unknown, sends nothing new (B10).
 // Once it is done, or refused with a 409, the ingestion is read again, and the progress watch follows
 // the new claim generation. `sent` tells the section this verb was sent, so that its outcome stays.
-function ClaimAction({ id, verb, offered, again, sent, ended }: { id: string; verb: Verb; offered: boolean; again: () => void; sent: (v: Verb) => void; ended: () => void }) {
+function ClaimAction({ id, cluster, verb, offered, again, sent, ended }: { id: string; cluster: string; verb: Verb; offered: boolean; again: () => void; sent: (v: Verb) => void; ended: () => void }) {
   const [w, send] = useSend();
   const read = useRef<Write>(undefined);
   const settled = rereads(w?.outcome);
@@ -90,7 +90,7 @@ function ClaimAction({ id, verb, offered, again, sent, ended }: { id: string; ve
   useEffect(() => {
     if (outcome !== undefined) ended();
   }, [outcome, ended]);
-  return <ClaimView verb={verb} offered={offered} w={w} send={() => { sent(verb); send(claimSpec(id, verb)); }} />;
+  return <ClaimView verb={verb} cluster={cluster} offered={offered} w={w} send={() => { sent(verb); send(claimSpec(id, verb)); }} />;
 }
 
 // The page reads an ingestion again once its expiry has passed. The progress watch stops at a pause, and
@@ -162,7 +162,7 @@ function useCloser(drop: () => void) {
 
 // The review view (W5): read on request, `no-store`, shown read-only as served, with no copy, download
 // or print action. A failed or dropped read keeps nothing, and the review is read again on request.
-function Review({ b, marking }: { b: Ingestion; marking: { send: (marks: string[]) => void; busy: boolean } }) {
+function Review({ b, cluster, marking }: { b: Ingestion; cluster: string; marking: { send: (marks: string[]) => void; busy: boolean } }) {
   const read = useSettled();
   const { failure } = useReads();
   const [text, setText] = useState<string>();
@@ -198,7 +198,7 @@ function Review({ b, marking }: { b: Ingestion; marking: { send: (marks: string[
   const { section, close } = useCloser(drop);
   return (
     <section ref={section} tabIndex={-1} aria-label="Protected review">
-      {text === undefined ? <Action label="Review import" needs={["warden"]} variant="secondary" onClick={() => void open()} busy={reading} /> : <Shown id={b.id} text={text} close={close} marking={marking} />}
+      {text === undefined ? <Action label="Review import" needs={["warden"]} scope={{ cluster }} variant="secondary" onClick={() => void open()} busy={reading} /> : <Shown id={b.id} text={text} close={close} marking={{ ...marking, cluster }} />}
       {why}
     </section>
   );
@@ -218,6 +218,8 @@ export function BaseDocument({ id, machine }: { id: string; machine?: string | n
   const { failure } = useReads();
   // The document is named by its machine, with the identifier as the label's title: "Imported configuration of cp1".
   const named = importedConfiguration(useMachineText(machine));
+  // The document is read on the cluster of its machine; until that is read, on any cluster.
+  const cluster = useBody<components["schemas"]["MachineBody"]>(machine == null ? undefined : `/machines/${enc(machine)}`)?.cluster ?? "";
   const [text, setText] = useState<string>();
   const [why, setWhy] = useState<ReactNode>();
   const [reading, setReading] = useState(false);
@@ -259,7 +261,7 @@ export function BaseDocument({ id, machine }: { id: string; machine?: string | n
   return (
     <Panel title="Protected document" focus={section} actions={swap}>
       {text === undefined ? (
-        <Action label="Show imported configuration" needs={["author"]} onClick={() => void open()} busy={reading} />
+        <Action label="Show imported configuration" needs={["author"]} scope={{ cluster }} onClick={() => void open()} busy={reading} />
       ) : (
         <Shown id={id} text={text} close={close} kind="document" named={named} again={importPath({ machine })} body={body} sentence={sentence} region={body === undefined ? undefined : { ref: region, ready: fields }} />
       )}
@@ -274,7 +276,7 @@ export function BaseDocument({ id, machine }: { id: string; machine?: string | n
 //
 // A document may be shown as parsed fields in place of the text (`body`, with `region` as the focus target once it is
 // `ready`), or as the text under one sentence that says why there are no fields (`sentence`). The review is always the text.
-export function Shown({ id, text, close, marking, kind = "review", again, named = importedConfiguration(undefined), body, sentence, region }: { id: string; text: string; close: () => void; marking?: { send: (marks: string[]) => void; busy: boolean }; kind?: "review" | "document"; again?: string; named?: string; body?: ReactNode; sentence?: string | undefined; region?: { ref: RefObject<HTMLElement | null>; ready: boolean } | undefined }) {
+export function Shown({ id, text, close, marking, kind = "review", again, named = importedConfiguration(undefined), body, sentence, region }: { id: string; text: string; close: () => void; marking?: { send: (marks: string[]) => void; busy: boolean; cluster: string }; kind?: "review" | "document"; again?: string; named?: string; body?: ReactNode; sentence?: string | undefined; region?: { ref: RefObject<HTMLElement | null>; ready: boolean } | undefined }) {
   const doc = kind === "document";
   // The button that opened it is gone: focus is on the text, or on the parsed fields once they are drawn, with the marks and Close after it.
   const area = useRef<HTMLTextAreaElement>(null);
@@ -285,7 +287,7 @@ export function Shown({ id, text, close, marking, kind = "review", again, named 
       {sentence !== undefined && <p data-testid="no-fields">{sentence}</p>}
       {body ?? <p><label>{doc ? named : "Review of the import"}<br /><textarea ref={area} readOnly data-testid="review-text" value={text} rows={24} cols={100} {...NO_ASSIST} /></label></p>}
       {doc && <p data-testid="ca-key-note">{CA_KEY_WORKER_NOTE}</p>}
-      {marking && <MarksPanel text={text} send={marking.send} busy={marking.busy} />}
+      {marking && <MarksPanel text={text} cluster={marking.cluster} send={marking.send} busy={marking.busy} />}
       {again !== undefined && <p data-testid="hide-note">A value found here that should be hidden cannot be marked on this import. <Ref to={again}>Import this machine again</Ref>, and put the value's path in Marks. This copy stays stored and readable as it is.</p>}
       <p><button type="button" onClick={close}>{doc ? "Close imported configuration" : "Close review"}</button></p>
     </>
@@ -309,6 +311,8 @@ function ClaimSection({ b, again, now }: { b: Ingestion; again: () => void; now:
   // §9.3 item 1: held for the sign-in, the page drops no editor by its own clock either. The offer
   // stays as it stood before the hold, so the open review and its typed marks stay past the expiry.
   const held = useSignInHeld();
+  // The claim's actions are judged on the cluster of its draft; until that is read, on any cluster.
+  const cluster = useBody<components["schemas"]["DraftBody"]>(`/drafts/${enc(b.draft)}`)?.cluster ?? "";
   const offeredAt = useRef(now);
   if (!held) offeredAt.current = now;
   const o = offers(b, held ? offeredAt.current : now);
@@ -361,9 +365,9 @@ function ClaimSection({ b, again, now }: { b: Ingestion; again: () => void; now:
   return (
     <Panel title="Claim" focus={section}>
       <p>{b.state === "paused" ? expiry(b.expiresAt, now) : null}</p>
-      {o.review && <Review b={b} marking={{ send: (marks) => msend(markSpec(b.id, marks)), busy: marking }} />}
+      {o.review && <Review b={b} cluster={cluster} marking={{ send: (marks) => msend(markSpec(b.id, marks)), busy: marking }} />}
       <Result w={mw} done={markSent} />
-      {shown.map((v) => <ClaimAction key={v} id={b.id} verb={v} offered={o.verbs.includes(v)} again={again} sent={sentVerb} ended={ended} />)}
+      {shown.map((v) => <ClaimAction key={v} id={b.id} cluster={cluster} verb={v} offered={o.verbs.includes(v)} again={again} sent={sentVerb} ended={ended} />)}
     </Panel>
   );
 }

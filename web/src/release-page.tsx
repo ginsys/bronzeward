@@ -94,7 +94,7 @@ export function ReleaseItem({ id }: { id: string }) {
       <PageHead heading={r === undefined ? "Release" : <ReleaseHeading r={r} />} actions={apply}>
         {standings !== undefined && <p data-testid="release-state"><StateBadge of={releaseState(standings)} /></p>}
       </PageHead>
-      {bar !== undefined && <NextBar bar={bar} />}
+      {bar !== undefined && <NextBar bar={bar} cluster={r?.cluster ?? ""} />}
       {r === undefined ? pending : (
         <>
           <Panel title={`Machines (${r.machines.length})`} label="The covered machine list">

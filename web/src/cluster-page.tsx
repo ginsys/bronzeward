@@ -30,8 +30,8 @@ export const StateBadge = ({ of }: { of: { word: string; tone: Tone } }) => (
   <span className="state" data-tone={of.tone}><span aria-hidden="true">{ICONS[of.tone]} </span>{of.word}</span>
 );
 
-function Gated({ action }: { action: BarAction }) {
-  const reason = useGate(action.needs);
+function Gated({ action, cluster }: { action: BarAction; cluster: string }) {
+  const reason = useGate(action.needs, { cluster });
   const id = useId();
   if (reason === undefined) return <Open action={action} />;
   return (
@@ -43,15 +43,16 @@ function Gated({ action }: { action: BarAction }) {
 }
 const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} button={action.filled ? "filled" : "outline"}>{action.label}</Ref>;
 
-// The one next step: a sentence and at most one button (§2.2 item 3).
-export function NextBar({ bar, testid }: { bar: Bar; testid?: string }) {
+// The one next step: a sentence and at most one button (§2.2 item 3). `cluster` is the cluster of the object the page shows,
+// where the button's role is judged.
+export function NextBar({ bar, cluster, testid }: { bar: Bar; cluster: string; testid?: string }) {
   return (
     <section className="next" aria-label="Next step" data-testid={testid ?? "next-step-bar"} data-done={bar.label !== "Next step"}>
       <div>
         <h3>{bar.label}</h3>
         <p>{bar.text}</p>
       </div>
-      {bar.action !== undefined && (bar.action.needs.length > 0 ? <Gated action={bar.action} /> : <Open action={bar.action} />)}
+      {bar.action !== undefined && (bar.action.needs.length > 0 ? <Gated action={bar.action} cluster={cluster} /> : <Open action={bar.action} />)}
     </section>
   );
 }
@@ -198,13 +199,13 @@ export function ClusterItem({ id }: { id: string }) {
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
-      {bar !== undefined && <NextBar bar={bar} />}
+      {bar !== undefined && <NextBar bar={bar} cluster={d.id} />}
       <Panel title={machines.kind === "ok" ? `Machines (${machines.data.items.length})` : "Machines"} label="Machines" actions={<RecordMachineAction cluster={d.id} variant="secondary" />}>
         {machines.kind === "ok" && <Restarted list={machines.data} />}
         {machinesPending ?? draftsPending ?? releasesPending ?? (facts === undefined ? <Status>Loading each machine's state</Status>
           : facts.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status> : <MachineTable facts={facts} />)}
       </Panel>
-      <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
+      <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} scope={{ cluster: d.id }} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
         <p>{DRAFT_MEANS}</p>
         {drafts.kind === "ok" ? <><Restarted list={drafts.data} /><OpenDraftsView drafts={openDrafts(drafts.data.items, d.id)} /></> : draftsPending}
       </Panel>

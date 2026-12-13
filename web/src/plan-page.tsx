@@ -125,7 +125,7 @@ export function PlanBar({ p }: { p: Plan }) {
   const f = usePlanFacts(p);
   const machine = useMachineText(p.state === "proposed" ? p.machine : undefined);
   const bar = p.state === "proposed" && machine === undefined ? undefined : barOf(f, machine ?? THE_MACHINE);
-  return bar === undefined ? null : <NextBar bar={bar} />;
+  return bar === undefined ? null : <NextBar bar={bar} cluster={p.cluster} />;
 }
 
 // What a committed plan's operation did, as facts: when it was committed, the release it applied, its cause, and the operation.

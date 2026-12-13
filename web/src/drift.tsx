@@ -36,8 +36,8 @@ export function driftId(path: string): string | undefined {
 
 // A link that is a control: where the role does not allow it, the same words as a disabled button with the reason, as an
 // Action shows one. The server's refusal stays authoritative.
-function LinkAction({ label, to, id, needs }: { label: string; to: string; id: string; needs: readonly components["schemas"]["IdentityBody"]["roles"][number][] }) {
-  const reason = useGate(needs);
+function LinkAction({ label, to, cluster, needs }: { label: string; to: string; cluster: string; needs: readonly components["schemas"]["IdentityBody"]["roles"][number][] }) {
+  const reason = useGate(needs, { cluster });
   const why = useId();
   if (reason === undefined) return <Ref to={to} button="outline">{label}</Ref>;
   return <span><button type="button" className="outline" disabled aria-describedby={why}>{label}</button><span id={why}> {reason}</span></span>;
@@ -48,7 +48,7 @@ function LinkAction({ label, to, id, needs }: { label: string; to: string; id: s
 // swaps one control for the other, does not unmount it. Each instance sends once; the page draws a fresh one (a new key)
 // when a read shows the machine moved the other way, so a freeze after an unfreeze works, whoever unfroze, and shows only
 // its own answer.
-function Reasoned({ id, kind, show, finished }: { id: string; kind: "freeze" | "unfreeze"; show: boolean; finished: () => void }) {
+function Reasoned({ id, cluster, kind, show, finished }: { id: string; cluster: string; kind: "freeze" | "unfreeze"; show: boolean; finished: () => void }) {
   const writes = useWrites()!;
   const [note, setNote] = useState<string | undefined>();
   const [w, send] = useSend();
@@ -76,7 +76,7 @@ function Reasoned({ id, kind, show, finished }: { id: string; kind: "freeze" | "
       {show && (
         <form onSubmit={submit} aria-label={label}>
           <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-          <p><Action label={label} variant="secondary" needs={kind === "freeze" ? ["author"] : ["warden"]} submit busy={busy} /></p>
+          <p><Action label={label} variant="secondary" needs={kind === "freeze" ? ["author"] : ["warden"]} scope={{ cluster }} submit busy={busy} /></p>
           {note !== undefined && <p role="alert" data-testid={`${kind}-input`}>{note}</p>}
         </form>
       )}
@@ -143,14 +143,14 @@ export function DriftItem({ id }: { id: string }) {
       {d.frozen && <Status testid="drift-frozen">{FROZEN}</Status>}
       {choice("Freeze", DRIFT_FREEZE, (
         <>
-          <Reasoned key={`freeze-${seen.unfroze}`} id={d.id} kind="freeze" show={!d.frozen} finished={reread} />
-          <Reasoned key={`unfreeze-${seen.froze}`} id={d.id} kind="unfreeze" show={d.frozen} finished={reread} />
+          <Reasoned key={`freeze-${seen.unfroze}`} id={d.id} cluster={d.cluster} kind="freeze" show={!d.frozen} finished={reread} />
+          <Reasoned key={`unfreeze-${seen.froze}`} id={d.id} cluster={d.cluster} kind="unfreeze" show={d.frozen} finished={reread} />
         </>
       ))}
-      {open && choice("Adopt", DRIFT_ADOPT, <p><LinkAction label="Start adoption" to={`/ingestions/new?${new URLSearchParams({ machine: d.id, kind: "drift-adoption", source: "machine" })}`} id={d.id} needs={["warden"]} /></p>)}
+      {open && choice("Adopt", DRIFT_ADOPT, <p><LinkAction label="Start adoption" to={`/ingestions/new?${new URLSearchParams({ machine: d.id, kind: "drift-adoption", source: "machine" })}`} cluster={d.cluster} needs={["warden"]} /></p>)}
       {open && choice("Revert", DRIFT_REVERT, d.desired === null
         ? <p>No release is selected for this machine, so there is nothing to revert it to.</p>
-        : <p><LinkAction label="Plan revert" to={planPath(d.desired, d.id, "apply-config")} id={d.id} needs={["publisher"]} /></p>)}
+        : <p><LinkAction label="Plan revert" to={planPath(d.desired, d.id, "apply-config")} cluster={d.cluster} needs={["publisher"]} /></p>)}
     </>
   );
 }

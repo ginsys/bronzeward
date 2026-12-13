@@ -49,8 +49,9 @@ export const deprecated = (route: string) => `The server marks ${route} as depre
 // What an action needs to know: the roles GET /identity served, whether the page is offline, and
 // whether it is a page kept across an epoch change (keepsPage), and the recovery console's: the
 // start mode the last answer showed and whether recovery mode is on.
-// `roles` are those of the whole installation; `held` (shellRoles) those a control may be pressed with.
-const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
+// `roles` are those of the whole installation; `held` (shellRoles) those a control with no cluster yet may be pressed with;
+// `clusters` the effective roles on each cluster that adds to `roles` (GET /identity `clusterRoles`).
+const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; clusters?: ReadonlyMap<string, readonly Role[]>; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
 export const ShellContext = Shell.Provider;
 export const useRecoveryState = () => {
   const { mode = "unknown", recoveryMode = false } = useContext(Shell);
@@ -58,10 +59,10 @@ export const useRecoveryState = () => {
 };
 // The installation-wide roles GET /identity served, for a view that reads or shows something to a role only.
 export const useRoles = () => useContext(Shell).roles;
-// The roles a control is offered to: those of the whole installation and of any one cluster.
-export const useHeldRoles = () => {
-  const { roles, held = roles } = useContext(Shell);
-  return held;
+// The roles a control is offered to where its scope is judged (see Scope).
+export const useRolesFor = (scope: Scope): readonly Role[] => {
+  const { roles, held = roles, clusters } = useContext(Shell);
+  return rolesFor(scope, roles, held, clusters);
 };
 // The signed-in principal's identifier (GET /identity): null for a human with no row yet, and until it is read.
 export const usePrincipal = () => useContext(Shell).principal ?? null;
@@ -83,16 +84,25 @@ export const releasedByMove = (heldAt: string | undefined, view: string, editors
 // authoritative (journeys §7), so `needs` only names what the route accepts. A page kept across an
 // epoch change sends nothing (ginsys/bronzeward#517 H10), nor does one held for the sign-in
 // (§9.3 item 1).
-export function useGate(needs: readonly Role[]): string | undefined {
+export function useGate(needs: readonly Role[], scope: Scope): string | undefined {
   const { offline, kept = false, due = false } = useContext(Shell);
-  const held = useHeldRoles();
+  const held = useRolesFor(scope);
   return offline ? "Offline" : kept ? KEPT_PAGE : due ? SIGN_IN_DUE_GATE : needs.some((r) => held.includes(r)) ? undefined : `Needs ${needs.join(" or ")}`;
 }
-// A control is offered for a role held anywhere, so that a grant of named clusters can be used from the console
-// (console pages §3); the server judges each request on its own cluster and refuses in words elsewhere. A read is
-// never started on that wider list: it would ask about a cluster the role does not cover. `admin` is never held on a
-// cluster.
-export const shellRoles = (id: Pick<Identity, "roles" | "clusterRoles">): { roles: Role[]; held: Role[] } => ({ roles: id.roles, held: [...new Set([...id.roles, ...id.clusterRoles.flatMap((c) => c.roles)])] });
+// Where a control's role is judged (ginsys/bronzeward#1404, console pages §3): on the cluster of its object, on the whole
+// installation where the route needs that (the library, creating a cluster, an admin act), or on any cluster for a control
+// that has no cluster yet (a list's entry button, a form that chooses its cluster). A cluster not read yet is the last,
+// so a pending read never disables what the server would allow. The server judges each request and stays authoritative.
+export type Scope = { cluster: string } | "installation" | "anywhere";
+const rolesFor = (scope: Scope, roles: readonly Role[], held: readonly Role[], clusters: ReadonlyMap<string, readonly Role[]> | undefined): readonly Role[] =>
+  scope === "installation" ? roles : scope === "anywhere" || scope.cluster === "" ? held : [...roles, ...(clusters?.get(scope.cluster) ?? [])];
+// `held` lists a role held anywhere, for a control with no cluster yet; a read is never started on it: it would ask
+// about a cluster the role does not cover. `admin` is never held on a cluster.
+export const shellRoles = (id: Pick<Identity, "roles" | "clusterRoles">): { roles: Role[]; held: Role[]; clusters: Map<string, Role[]> } => ({
+  roles: id.roles,
+  held: [...new Set([...id.roles, ...id.clusterRoles.flatMap((c) => c.roles)])],
+  clusters: new Map(id.clusterRoles.map((c) => [c.cluster, c.roles])),
+});
 // Which pages the navigation names: Recovery to an admin and in recovery mode, Grants to an admin.
 export const shownPage = (to: string, roles: readonly Role[], recoveryMode: boolean): boolean =>
   to === "/recovery" ? recoveryMode || roles.includes("admin") : to !== "/grants" || roles.includes("admin");
@@ -101,8 +111,8 @@ export const shownPage = (to: string, roles: readonly Role[], recoveryMode: bool
 export type Variant = "primary" | "secondary" | "destructive";
 export const variantProps = (variant: Variant): { className?: string; "data-variant"?: string } =>
   variant === "primary" ? {} : variant === "secondary" ? { className: "outline" } : { className: "outline", "data-variant": "danger" };
-export function Action({ label, needs, onClick, submit = false, busy = false, variant = "primary" }: { label: string; needs: readonly Role[]; onClick?: () => void; submit?: boolean; busy?: boolean; variant?: Variant }) {
-  const reason = useGate(needs);
+export function Action({ label, needs, scope, onClick, submit = false, busy = false, variant = "primary" }: { label: string; needs: readonly Role[]; scope: Scope; onClick?: () => void; submit?: boolean; busy?: boolean; variant?: Variant }) {
+  const reason = useGate(needs, scope);
   const id = useId();
   return (
     <span>

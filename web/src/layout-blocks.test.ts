@@ -27,7 +27,7 @@ afterEach(async () => {
 
 describe("Action variants", () => {
   const draw = async (variant?: "primary" | "secondary" | "destructive") => {
-    await mount(h(Action, { label: "Go", needs: ["author"], ...(variant === undefined ? {} : { variant }) }));
+    await mount(h(Action, { label: "Go", needs: ["author"], scope: "anywhere", ...(variant === undefined ? {} : { variant }) }));
     return box.querySelector("button")!;
   };
   test("primary is the default and is Oat's filled button: no class and no variant attribute", async () => {
@@ -47,7 +47,7 @@ describe("Action variants", () => {
     expect(b.getAttribute("data-variant")).toBe("danger");
   });
   test("a variant changes nothing about the gate: a role the person lacks still disables the button and names the reason", async () => {
-    await act(async () => void root.render(h(ShellContext, { value: { roles: [], offline: false } }, h(Action, { label: "Go", needs: ["author"], variant: "destructive" }))));
+    await act(async () => void root.render(h(ShellContext, { value: { roles: [], offline: false } }, h(Action, { label: "Go", needs: ["author"], scope: "anywhere", variant: "destructive" }))));
     const b = box.querySelector("button")!;
     expect(b.disabled).toBe(true);
     expect(box.textContent).toContain("Needs author");

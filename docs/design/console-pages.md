@@ -168,10 +168,15 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
   plan and baseline counters are no revision's number either, and keep their words.
   Releases, plans and approval rules get no number: what they do, the machine or cluster, and the date and time name them.
 - **A drawn action a person may not press** stays where it is, disabled, with the role that may: "Needs warden". The
-  next step bar then says who acts: "Waits for a publisher". The console judges this by the roles held on the whole
-  installation or on any one cluster, so that a grant of named clusters can be used: where the person does not hold the
-  role on the cluster in front of them, the control is enabled and the server refuses in words. This is for controls
-  only: a read that a role decides, such as the Talos access sign, still needs the role on the whole installation.
+  next step bar then says who acts: "Waits for a publisher". The console judges a control on the cluster of its object:
+  the roles held on the whole installation and on that cluster count, and a role held on another cluster does not, so
+  that a grant of named clusters is used where it is given and a control is disabled where it is not. An act that needs the
+  role on the whole installation (writing the shared library, publishing a draft that holds a library entry, creating or
+  discovering a cluster) is judged on the installation. A control with no cluster yet, such as a list's entry button
+  ("Create draft", "Add machine", "Start import"), is offered for a role held on any cluster; the form it opens judges its
+  submit on the cluster chosen in it. A control whose object's cluster is not read yet is judged as that entry button
+  is. The server stays the boundary and refuses in words what the console offered. This is for controls only: a read that
+  a role decides, such as the Talos access sign, still needs the role on the whole installation.
 - **Empty** says what is missing and offers the action that fills it. **One machine** and **ten machines** use the same
   table; counts and sentences are written for one and for many ("1 machine is", "9 machines are").
 - **Change model.** Pages marked **[model]** may change with the choice made for

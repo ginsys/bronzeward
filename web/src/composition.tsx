@@ -454,8 +454,8 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
       )}
       {open && (
         <p>
-          <Action label="Save" needs={["author"]} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
-          {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} onClick={remove} />}
+          <Action label="Save" needs={["author"]} scope={shared ? "installation" : { cluster: draft.cluster }} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
+          {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} scope={shared ? "installation" : { cluster: draft.cluster }} onClick={remove} />}
         </p>
       )}
       {note !== undefined && <Status testid="editor-note">{note}</Status>}
@@ -945,8 +945,8 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       )}
       {open && (
         <p>
-          <Action label="Save" needs={["author"]} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
-          {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} onClick={remove} />}
+          <Action label="Save" needs={["author"]} scope={{ cluster: draft.cluster }} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
+          {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} scope={{ cluster: draft.cluster }} onClick={remove} />}
         </p>
       )}
       {note !== undefined && <Status testid="editor-note">{note}</Status>}

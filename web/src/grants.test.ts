@@ -160,18 +160,25 @@ describe("who sees the Grants pages", () => {
     }
   });
 
-  test("a role held on any cluster enables a control, so a cluster grant can be used; the server still judges", () => {
+  test("the roles of each cluster are kept apart from the installation's, and the roles held anywhere are listed", () => {
     const id = { roles: ["viewer"], clusterRoles: [{ cluster: CL, roles: ["viewer", "author"] }, { cluster: CL2, roles: ["viewer", "warden"] }] } as Parameters<typeof shellRoles>[0];
     expect(shellRoles(id).roles).toEqual(["viewer"]);
     expect([...shellRoles(id).held].sort()).toEqual(["author", "viewer", "warden"]);
+    expect([...shellRoles(id).clusters]).toEqual([[CL, ["viewer", "author"]], [CL2, ["viewer", "warden"]]]);
   });
 
-  test("a warden of one cluster presses warden controls, and no read starts on the strength of that role", async () => {
-    const value = { roles: ["viewer"] as Role[], held: ["viewer", "warden"] as Role[], offline: false };
+  test("a warden of one cluster presses warden controls there and not on another, and no read starts on the strength of that role (ginsys/bronzeward#1404)", async () => {
+    const value = shellRoles({ roles: ["viewer"], clusterRoles: [{ cluster: CL2, roles: ["viewer", "warden"] }] } as Parameters<typeof shellRoles>[0]);
     held = reads();
-    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value }, h(ReadsProvider, { value: held }, h(Action, { label: "Press", needs: ["warden"] }), h(HideCopy, { id: id("ibr", "i"), hidden: null }), h(TalosAccessSign, { cluster: CL2 }))))));
+    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { ...value, offline: false } }, h(ReadsProvider, { value: held },
+      h(Action, { label: "Press there", needs: ["warden"], scope: { cluster: CL2 } }),
+      h(Action, { label: "Press elsewhere", needs: ["warden"], scope: { cluster: CL } }),
+      h(Action, { label: "Press installation", needs: ["warden"], scope: "installation" }),
+      h(HideCopy, { id: id("ibr", "i"), machine: null, hidden: null }),
+      h(TalosAccessSign, { cluster: CL2 }))))));
     await settle();
-    expect([...box.querySelectorAll("button")].map((b) => [b.textContent, b.disabled])).toEqual([["Press", false], ["Hide this copy", false]]);
+    expect([...box.querySelectorAll("button")].map((b) => [b.textContent, b.disabled])).toEqual([["Press there", false], ["Press elsewhere", true], ["Press installation", true], ["Hide this copy", false]]);
+    expect(text()).toContain("Needs warden");
     expect(asked).toEqual([]);
   });
 });
@@ -338,18 +345,24 @@ describe("granting a role", () => {
     expect([...box.querySelectorAll('[data-testid="grant-sentence"] .exact')].map((e) => e.textContent)).toEqual(["anna", ISSUER, "on  call"]);
   });
 
-  test("a control judged by more than one rule follows the roles held on a cluster too", async () => {
-    const value = { roles: ["viewer", "publisher"] as Role[], held: ["viewer", "publisher", "warden"] as Role[], offline: false, principal: BEN };
+  test("a control judged by more than one rule follows the roles held on its own cluster", async () => {
+    const value = { ...shellRoles({ roles: ["viewer", "publisher"], clusterRoles: [{ cluster: CL2, roles: ["viewer", "publisher", "warden"] }] } as Parameters<typeof shellRoles>[0]), offline: false, principal: BEN };
     held = reads();
     const nothing = () => undefined;
-    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value }, h(ReadsProvider, { value: held },
-      h(CancelPlan, { id: id("pln", "p"), creator: ANNA, reread: nothing }),
-      h(Handover, { draft: id("drf", "f"), machines: [id("mch", "m")], etag: nothing, seeChange: nothing, written: nothing }))))));
+    const drawn = (cluster: string) => act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value }, h(ReadsProvider, { value: held },
+      h(CancelPlan, { id: id("pln", "p"), cluster, creator: ANNA, reread: nothing }),
+      h(Handover, { draft: id("drf", "f"), cluster, machines: [id("mch", "m")], etag: nothing, seeChange: nothing, written: nothing }))))));
+    await drawn(CL2);
     await settle();
-    // The warden of one cluster presses Cancel plan, so nothing beside it says they may not.
+    // The warden of the plan's cluster presses Cancel plan, so nothing beside it says they may not.
     expect(box.querySelector('[data-testid="cancel-own"]')).toBeNull();
     expect(text()).not.toContain("Needs the warden role");
     expect([...box.querySelectorAll("button")].map((b) => b.disabled)).toEqual([false, false]);
+    // On another cluster the same person holds publisher only: Cancel plan is off, and the sentence says why.
+    await drawn(CL);
+    await settle();
+    expect(box.querySelector('[data-testid="cancel-own"]')).not.toBeNull();
+    expect(box.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
   });
 
   test("admin is granted on the whole installation only", async () => {

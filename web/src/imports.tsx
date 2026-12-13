@@ -695,7 +695,7 @@ export function StartImport({ query }: { query: string }) {
       <Note line={firstSentence(startNote)} parts={[startNote]} />
       {params.refusal !== undefined && <Status testid="start-refused">{params.refusal}</Status>}
       <Panel title={label}>
-        <Form label={label} needs={["warden"]} onSubmit={(d) => void submit(d)} w={w} done={(data) => <><Named id={(data as { ingestion: string }).ingestion} /> started.</>}>
+        <Form label={label} needs={["warden"]} scope={{ cluster: m?.cluster ?? "" }} onSubmit={(d) => void submit(d)} w={w} done={(data) => <><Named id={(data as { ingestion: string }).ingestion} /> started.</>}>
           <p>
             <label>Machine:{" "}
               <select name="machine" required value={machine} onChange={(e) => setMachine(e.target.value)}>
@@ -711,7 +711,7 @@ export function StartImport({ query }: { query: string }) {
                 {distinct(open.map((d) => `${draftName(d)} (revision ${d.revision})`)).map((label, i) => <option key={open[i]!.id} value={open[i]!.id}>{label}</option>)}
               </select>
             </label>{" "}
-            <Action label="Create draft" needs={["author"]} onClick={() => go("/drafts/new")} variant="secondary" />
+            <Action label="Create draft" needs={["author"]} scope={{ cluster: m?.cluster ?? "" }} onClick={() => go("/drafts/new")} variant="secondary" />
           </p>
           <fieldset>
             <legend>Source</legend>

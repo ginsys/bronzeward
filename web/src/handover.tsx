@@ -11,7 +11,7 @@ import { Panel } from "./layout.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { watch } from "./progress.ts";
 import { established, notEstablished, PinNote, publishEnd } from "./publish.tsx";
-import { useGate, useHeldRoles } from "./shell.tsx";
+import { useGate, useRolesFor } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { MachineById } from "./titles.tsx";
 import { Write } from "./write.ts";
@@ -39,14 +39,14 @@ function LineView({ k, line, show }: { k: string; line: Line; show: () => void }
 // `started` is told when a press begins, so the page keeps this panel and its lines after publishing turns the draft published.
 // `eligible` is whether a press may start now: a published draft's machines all read adopted leave the lines of the press that
 // finished on view and the button off.
-export function Handover({ draft, machines, primary = false, eligible = true, waiting, take, running: onRunning, started, etag, seeChange, written }: { draft: string; machines: readonly string[]; primary?: boolean; eligible?: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
+export function Handover({ draft, cluster, machines, primary = false, eligible = true, waiting, take, running: onRunning, started, etag, seeChange, written }: { draft: string; cluster: string; machines: readonly string[]; primary?: boolean; eligible?: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; started?: () => void; etag: () => string | undefined; seeChange: () => string | undefined; written: () => void }) {
   const writes = useWrites()!;
   const read = useSettled();
   const reads = useReads();
   const now = useRef(reads);
   now.current = reads;
-  const roles = useHeldRoles();
-  const gate = useGate(["publisher"]);
+  const roles = useRolesFor({ cluster });
+  const gate = useGate(["publisher"], { cluster });
   const [lines, setLines] = useState<Readonly<Record<string, Line>>>({});
   const [running, setRunning] = useState(false);
   const [held, setHeld] = useState(false);

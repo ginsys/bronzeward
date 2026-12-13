@@ -8,7 +8,7 @@ import { field, Result, Text, useSend, useWrites } from "./forms.tsx";
 import { ReadsProvider, Ref, useList, usePending, useReads } from "./list.tsx";
 import { Panel } from "./layout.tsx";
 import { safeText } from "./safe.ts";
-import { Action, useHeldRoles } from "./shell.tsx";
+import { Action, type Scope, useRolesFor } from "./shell.tsx";
 import { distinct, draftName } from "./titles.ts";
 import { ALREADY_CHANGES, DRAFT_MADE, DRAFTS_AND_RELEASES,EDIT_IN_DRAFT, MAKE_AND_EDIT, OPEN_ITS_EDITOR, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
 
@@ -49,8 +49,9 @@ export function StartChange({ target, cluster, what, label, opened = false, vari
   const [open, setOpen] = useState(opened);
   const reads = useReads();
   // Also a link that asks for the choice opens it for an author only.
-  const author = useHeldRoles().includes("author");
-  if (!open || !author) return <Action label={label} needs={["author"]} variant={variant} onClick={() => setOpen(true)} />;
+  const scope: Scope = cluster === null ? "anywhere" : { cluster };
+  const author = useRolesFor(scope).includes("author");
+  if (!open || !author) return <Action label={label} needs={["author"]} scope={scope} variant={variant} onClick={() => setOpen(true)} />;
   // The choice's reads settle as the shell's own, so a page that counts its reads (a machine's) does not count these.
   return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} /></ReadsProvider>;
 }
@@ -61,6 +62,8 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
   const [drafts] = useList<Draft>("/drafts", "", true);
   const [clusters] = useList<S["ClusterBody"]>("/clusters", "", true);
   const [picked, pick] = useState<string>();
+  // The cluster chosen for a new draft, which the submit's role is judged on.
+  const [newCluster, chooseCluster] = useState<string>();
   const [w, send] = useSend();
   const outcome = w?.outcome;
   // The draft this choice made: once there is one, it is offered and no second one is made, also where leaving was declined.
@@ -76,6 +79,9 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
   // One open draft is shown already chosen; of several the person picks; with none only a new one is left.
   const chosen = picked ?? (open.length === 0 ? NEW : open.length === 1 ? open[0]!.id : undefined);
   const known = clusters.data.items;
+  const newOn = newCluster ?? (known.length === 1 ? known[0]!.id : "");
+  // A new draft is made on the cluster of the object, or the one chosen below; an existing one is opened on its own cluster.
+  const scope: Scope = { cluster: chosen === NEW ? cluster ?? newOn : open.find((d) => d.id === chosen)?.cluster ?? "" };
   const clusterName = (id: string) => safeText(known.find((c) => c.id === id)?.name ?? "") || NAME_NOT_SHOWN;
   const labels = distinct(open.map((d) => `${draftName(d)}, cluster ${clusterName(d.cluster)}${changes(d, target) ? ` (${ALREADY_CHANGES})` : ""}`));
   const submit = (data: FormData) => {
@@ -100,7 +106,7 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
             {cluster === null && (
               <p>
                 <label>Cluster:{" "}
-                  <select name="cluster" required defaultValue={known.length === 1 ? known[0]!.id : ""} key={known.length}>
+                  <select name="cluster" required value={newOn} onChange={(e) => chooseCluster(e.target.value)}>
                     <option value="" disabled>choose</option>
                     {known.map((c) => <option key={c.id} value={c.id}>{clusterName(c.id)}</option>)}
                   </select>
@@ -110,7 +116,7 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
             <Text label="Title:" name="title" value={bounded(what)} />
           </>
         )}
-        {outcome?.kind !== "done" && <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>}
+        {outcome?.kind !== "done" && <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} scope={scope} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>}
         <Result w={w} done={() => <>{DRAFT_MADE} {made === undefined ? <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> : <Ref to={editLink(made, target)}>{OPEN_ITS_EDITOR}</Ref>}</>} />
       </form>
     </Panel>

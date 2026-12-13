@@ -153,7 +153,7 @@ function PlanButton({ release, machine, m }: { release: string; machine: string;
   const { go } = useReads();
   const op = planFor(release, m);
   if (op === undefined) return null;
-  return <p><Action label={op === "adopt" ? "Plan adopt" : "Plan apply"} needs={["publisher"]} onClick={() => go(planPath(release, machine, op))} /></p>;
+  return <p><Action label={op === "adopt" ? "Plan adopt" : "Plan apply"} needs={["publisher"]} scope={{ cluster: m.cluster }} onClick={() => go(planPath(release, machine, op))} /></p>;
 }
 
 // The page's next step. A position that was not read draws the failure and a way to read again, and no sentence, line or

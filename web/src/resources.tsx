@@ -463,7 +463,7 @@ function ImportBaseHeading({ id, r }: { id: string; r: S["ImportBaseSummary"] | 
 export const ImportBaseItem = ({ id }: { id: string }) => (
   <ItemOf<S["ImportBaseSummary"]> path={`/import-base-revisions/${encodeURIComponent(id)}`} what="the imported configuration"
     head title={(r) => <ImportBaseHeading id={id} r={r} />}>
-    {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} hidden={r.hidden} /></>}
+    {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} machine={r.machine} hidden={r.hidden} /></>}
   </ItemOf>
 );
 
@@ -480,7 +480,7 @@ export function Imports({ query, go }: { query: string; go: (to: string) => void
   return (
     <>
       <ListHead heading="Imports" note={IMPORTS_NOTE}
-        actions={<Action label="Start import" needs={["warden"]} onClick={() => go(q.has("machine") ? `/ingestions/new?machine=${q.get("machine")}` : "/ingestions/new")} />} />
+        actions={<Action label="Start import" needs={["warden"]} scope="anywhere" onClick={() => go(q.has("machine") ? `/ingestions/new?machine=${q.get("machine")}` : "/ingestions/new")} />} />
       <Panel title="Imports" label="The import list">
         <div className="toolbar">
           <Pinned label="Machine" id={q.get("machine")} clear={() => set("machine", "")} />
@@ -499,7 +499,7 @@ export function Changes() {
   const { go } = useReads();
   return (
     <>
-      <ListHead heading={DRAFTS_AND_RELEASES} note={CHANGES_NOTE} actions={<Action label="Create draft" needs={["author"]} onClick={() => go("/drafts/new")} />} />
+      <ListHead heading={DRAFTS_AND_RELEASES} note={CHANGES_NOTE} actions={<Action label="Create draft" needs={["author"]} scope="anywhere" onClick={() => go("/drafts/new")} />} />
       <Panel title="Drafts" label="The draft list"><Drafts /></Panel>
       <p><Ref to="/ingestions">Imports</Ref>, of every machine.</p>
       <Panel title="Releases" label="The release list">
@@ -608,7 +608,7 @@ export function PlanItem({ id }: { id: string }) {
             {p.state === "revoked" && <RevocationReason p={p} />}
             <Closing p={p}>
               <RevokeControl p={p} reread={reread} />
-              {(p.state === "proposed" || p.state === "approved" || p.state === "committed") && <CancelPlan id={p.id} creator={p.createdBy?.principal} reread={reread} />}
+              {(p.state === "proposed" || p.state === "approved" || p.state === "committed") && <CancelPlan id={p.id} cluster={p.cluster} creator={p.createdBy?.principal} reread={reread} />}
             </Closing>
             <Note line={firstSentence(PLAN_NOTE)} parts={[PLAN_NOTE]} />
           </>

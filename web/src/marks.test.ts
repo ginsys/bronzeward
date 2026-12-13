@@ -92,7 +92,7 @@ describe("the values a review offers to mark (compilation §2.2 paths)", () => {
 });
 
 describe("the marks panel", () => {
-  const html = page(h(MarksPanel, { text: review(), send: () => {}, busy: false }));
+  const html = page(h(MarksPanel, { text: review(), cluster: "", send: () => {}, busy: false }));
   function review() {
     return `machine:\n  files:\n    - content: "token = ${SENTINEL}"\n`;
   }
@@ -107,15 +107,15 @@ describe("the marks panel", () => {
   });
   test("says how many values it cannot mark, and says nothing when there are none", () => {
     expect(html).not.toContain("line break");
-    expect(page(h(MarksPanel, { text: '"a\\n": one\na: two', send: () => {}, busy: false }))).toContain("Values under a key with a line break cannot be marked here: 1.");
+    expect(page(h(MarksPanel, { text: '"a\\n": one\na: two', cluster: "", send: () => {}, busy: false }))).toContain("Values under a key with a line break cannot be marked here: 1.");
   });
 });
 
 describe("the marks panel inside the open review (the seam with the review view)", () => {
   const text = `machine:\n  files:\n    - content: "token = ${SENTINEL}"\n`;
-  const shown = (marking?: { send: (marks: string[]) => void; busy: boolean }) => page(h(Shown, { id: "ing_6fdq2la", text, close: () => {}, ...(marking === undefined ? {} : { marking }) }));
+  const shown = (marking?: { send: (marks: string[]) => void; busy: boolean; cluster: string }) => page(h(Shown, { id: "ing_6fdq2la", text, close: () => {}, ...(marking === undefined ? {} : { marking }) }));
   test("the review carries the panel when marking is passed, and Close review stays after it", () => {
-    const html = shown({ send: () => {}, busy: false });
+    const html = shown({ send: () => {}, busy: false, cluster: "" });
     expect(html).toContain("Send marks");
     expect(html.indexOf("Send marks")).toBeLessThan(html.indexOf("Close review"));
   });
@@ -125,7 +125,7 @@ describe("the marks panel inside the open review (the seam with the review view)
     expect(html).toContain("Close review");
   });
   test("Close review is a plain button, so a busy send does not disable it", () => {
-    expect(shown({ send: () => {}, busy: true })).not.toMatch(/<button[^>]*disabled[^>]*>Close review/);
+    expect(shown({ send: () => {}, busy: true, cluster: "" })).not.toMatch(/<button[^>]*disabled[^>]*>Close review/);
   });
 });
 
