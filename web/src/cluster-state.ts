@@ -190,7 +190,8 @@ export function clusterBar(f: Facts): Bar | undefined {
     const named = running.filter(waitsForName);
     const why = running.length === 1 ? held(running[0]!) : [];
     if (running.length === 1 && named.length === 1) why.push(`the last release applied to another machine records the Kubernetes node name this plan would give ${name(running[0]!)}`);
-    // Where every plan waits for a node name, nothing Bronzeward does ends the wait.
+    // Where every plan waits for a node name, the bar does not advise only to wait: another machine's release may have to be
+    // applied first.
     const wait = named.length === running.length ? "" : " Wait for Bronzeward.";
     const others = running.length === 1 || named.length === 0 ? "" : ` ${named.length} of them ${named.length === 1 ? "waits" : "wait"} for another machine's hostname.`;
     return say(atStage(running[0]!), `${counted(running.length, "plan is", "plans are")} approved or running.${wait}${others}${why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`}`,

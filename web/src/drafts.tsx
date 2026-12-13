@@ -332,7 +332,7 @@ export function DraftItem({ id }: { id: string }) {
   // reads it and acts again.
   const [adopting, setAdopting] = useState(false);
   // Adopt and Publish write under one ETag of this draft: the one that is running holds the other, and each tells the page when it runs.
-  // The guard is one ref both panels take at press time, before any await, so two presses of one frame start one flow; the panel
+  // Both panels take one guard at press time, before any await, so two presses of one frame start one flow; the panel
   // lets go once every write its flow started is settled or dismissed, and the state beside it says why the other is off.
   const [adoptRunning, setAdoptRunning] = useState(false);
   const [publishRunning, setPublishRunning] = useState(false);

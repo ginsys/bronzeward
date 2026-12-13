@@ -322,11 +322,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Wrong today:** a count sentence with overlapping states, a Node column, no next step. **[model]** (open drafts).
 - **A plan held by a node name** is named as such in the row of a machine whose state reads Approved, with a link to
   the machine, and in the next-step bar where the bar is about approved and running plans (a state that comes first in
-  the bar's order takes the bar). The machine's page says which release to apply first only where the plan's release
-  could be read, else only that the plan waits for another machine's hostname.
-- **A read again** of the same machines is shown once every one of them has answered, a failed read shown as not read;
-  until then the page keeps the last complete round. Where the list of machines changed, the page says it is loading
-  until the new round is complete.
+  the bar's order takes the bar). The machine's page carries the wait's own line
+  ([client contracts A9 item 8](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
+- **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
+  as not read: no answer of an unfinished read is shown beside older ones.
 
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
