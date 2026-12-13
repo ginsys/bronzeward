@@ -160,23 +160,21 @@ func TestEquivalenceCheck(t *testing.T) {
 	// The build environment's own fragment holds a reference: never decided.
 	shared, sharedBase := b.published()
 	b.readableBase(b.ibr)
+	code, got, raw := b.equivalence(b.human("h-viewer"), shared)
+	if code != http.StatusOK || got.Verdict != "cannot-decide" || got.Reason != "no-applied" || got.Applied != nil {
+		t.Fatalf("with no Applied: %d %s", code, raw)
+	}
+	// The next draft covers the machine by its Applied release's import base.
 	b.adopted(shared, sharedBase)
-	if code, got, raw := b.equivalence(b.human("h-author"), shared); got.Reason != "unsupported-reference" {
+	if code, got, raw = b.equivalence(b.human("h-author"), shared); got.Reason != "unsupported-reference" {
 		t.Fatalf("a reference in a fragment: %d %s", code, raw)
 	}
-	mustExec(t, b.db, `UPDATE machine_state SET applied_release = NULL, applied_digest = NULL, applied_source = NULL,
-		baseline_revision = NULL WHERE machine = $1`, b.machine)
 	rel := b.republish("k-equivalence-plain-0001", plainNetwork("kj3Qz8"))
 	var base []byte
 	if err := b.db.QueryRow(`SELECT configuration_digest FROM import_base_revision WHERE id = $1`, b.ibr).Scan(&base); err != nil {
 		t.Fatal(err)
 	}
 	author := b.human("h-author")
-
-	code, got, raw := b.equivalence(b.human("h-viewer"), rel)
-	if code != http.StatusOK || got.Verdict != "cannot-decide" || got.Reason != "no-applied" || got.Applied != nil {
-		t.Fatalf("with no Applied: %d %s", code, raw)
-	}
 	b.adopted(rel, base)
 
 	before := b.dump()
