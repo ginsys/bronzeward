@@ -3,13 +3,16 @@ package api
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
@@ -304,4 +307,257 @@ func TestClusterDeletion(t *testing.T) {
 	wantProblem(t, e.deletion(admin, "k-delete-other-0123456789", p.cluster), http.StatusNotFound, "not-found")
 	wantProblem(t, e.deletionPreview(admin, p.cluster), http.StatusNotFound, "not-found")
 	decode[clusterBody](t, e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + kept.cluster, token: admin}), http.StatusOK)
+}
+
+func resourceKinds(rs []deletionResource) []string {
+	out := []string{}
+	for _, r := range rs {
+		out = append(out, r.Kind)
+	}
+	return out
+}
+
+// publishing adds a publish operation in state of a new open draft of p's cluster.
+func publishing(state string) func(*planEnv) {
+	return func(p *planEnv) {
+		owner, lease := any("run-1/4242/publish"), any("1 minute")
+		gen := 1
+		if state == "queued" {
+			owner, lease, gen = nil, nil, 0
+		}
+		mustExec(p.t, p.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch, lease_until, draft,
+				draft_revision, created_by, created_by_kind, created_role, created_at)
+			SELECT $1, 'publish', $2, epoch, $3, $4, CASE WHEN $3::text IS NULL THEN NULL ELSE epoch END, now() + $5::interval, $6, 1,
+				$7, 'human', 'publisher', now() FROM installation_state`,
+			id.New(id.Operation), state, owner, gen, lease, p.secondDraft("k-draft-refusal-0123456789"), p.seed)
+	}
+}
+
+// PA §3.6 test 2, the refusals: each alone, in the preview and at the deletion, which changes
+// nothing. The control is TestClusterDeletionWarns' plain cluster, deleted with no refusal.
+func TestClusterDeletionRefuses(t *testing.T) {
+	t.Parallel()
+	ingesting := func(t *testing.T) (*env, string) {
+		ie := newIngestEnv(t, options{})
+		if rec := ie.do(ie.api, ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(nil))); rec.Code != http.StatusAccepted {
+			t.Fatalf("ingestion: %d %s", rec.Code, rec.Body)
+		}
+		return ie.env, ie.cluster
+	}
+	applying := func(states ...string) func(t *testing.T) (*env, string) {
+		return func(t *testing.T) (*env, string) {
+			ae := newAttemptEnv(t, "")
+			if len(states) > 0 {
+				ae.seedAttempt(t)
+			}
+			for _, s := range states {
+				mustExec(t, ae.db, `UPDATE operation SET state = $2 WHERE id = $1`, ae.op, s)
+			}
+			return ae.env, ae.cluster
+		}
+	}
+	published := func(state string) func(t *testing.T) (*env, string) {
+		return func(t *testing.T) (*env, string) {
+			p := newPlanEnv(t)
+			publishing(state)(p)
+			return p.env, p.cluster
+		}
+	}
+	for name, c := range map[string]struct {
+		setup func(t *testing.T) (*env, string)
+		kind  string
+	}{
+		"a publication queued":  {published("queued"), "publication"},
+		"a publication running": {published("running"), "publication"},
+		"an ingestion running":  {ingesting, "ingestion"},
+		"an ingestion paused": {func(t *testing.T) (*env, string) {
+			e, cluster := ingesting(t)
+			mustExec(t, e.db, `UPDATE staging_claim SET mode = 'encrypted', state = 'paused', review = 'pending', payload = '\x01',
+				payload_digest = $1`, make([]byte, 32))
+			return e, cluster
+		}, "ingestion"},
+		"an operation committed": {applying(), "operation"},
+		"an operation sending":   {applying("sending"), "operation"},
+		"an operation verifying": {applying("sending", "verifying"), "operation"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, cluster := c.setup(t)
+			admin := e.human("h-recovery")
+			preview := decode[deletionPreviewBody](t, e.deletionPreview(admin, cluster), http.StatusOK)
+			if got := resourceKinds(preview.Refusals); !slices.Equal(got, []string{c.kind}) {
+				t.Fatalf("refusals %v, want %s", preview.Refusals, c.kind)
+			}
+			before := dumped(t, e.db)
+			doc := wantProblem(t, e.deletion(admin, "k-delete-0123456789ab", cluster), http.StatusConflict, "conflict")
+			if doc[c.kind] != preview.Refusals[0].ID {
+				t.Errorf("problem %v does not name the %s %s", doc, c.kind, preview.Refusals[0].ID)
+			}
+			after := dumped(t, e.db)
+			for row := range before {
+				if !after[row] {
+					t.Errorf("the refused deletion changed %s", row)
+				}
+			}
+		})
+	}
+}
+
+// PA §3.6 test 2, the warnings: each alone is named by the preview and refuses nothing. The plain
+// cluster is every case's control.
+func TestClusterDeletionWarns(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		setup func(t *testing.T) (*env, string)
+		want  []string
+	}{
+		"nothing": {func(t *testing.T) (*env, string) {
+			p := newPlanEnv(t)
+			return p.env, p.cluster
+		}, []string{}},
+		"a frozen machine": {func(t *testing.T) (*env, string) {
+			p := newPlanEnv(t)
+			mustExec(t, p.db, `UPDATE machine SET frozen = true WHERE id = $1`, p.machine)
+			return p.env, p.cluster
+		}, []string{"frozen-machine"}},
+		"an unresolved operation": {func(t *testing.T) (*env, string) {
+			ae := newAttemptEnv(t, "")
+			mustExec(t, ae.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, ae.op)
+			return ae.env, ae.cluster
+		}, []string{"unresolved-operation"}},
+		"a waiting plan": {func(t *testing.T) (*env, string) {
+			ce := newCommitEnv(t, "")
+			return ce.env, ce.cluster
+		}, []string{"waiting-plan"}},
+		"open drift": {func(t *testing.T) (*env, string) {
+			p := newPlanEnv(t)
+			openDriftOn(t, p.db, p.machine)
+			return p.env, p.cluster
+		}, []string{"open-drift"}},
+		"recovery mode": {func(t *testing.T) (*env, string) {
+			p := newPlanEnv(t)
+			mustExec(t, p.db, `UPDATE installation_state SET recovery_mode = true`)
+			return p.env, p.cluster
+		}, []string{"recovery-mode"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, cluster := c.setup(t)
+			admin := e.human("h-recovery")
+			preview := decode[deletionPreviewBody](t, e.deletionPreview(admin, cluster), http.StatusOK)
+			if got := resourceKinds(preview.Warnings); !slices.Equal(got, c.want) || len(preview.Refusals) != 0 {
+				t.Errorf("warnings %v, refusals %v; want warnings %v", preview.Warnings, preview.Refusals, c.want)
+			}
+			decode[clusterDeletionBody](t, e.deletion(admin, "k-delete-0123456789ab", cluster), http.StatusCreated)
+		})
+	}
+}
+
+// PA §3.6 test 4: a shared Transit key's dependency status, with its alert, stays while another
+// cluster's release refers to it and goes with the last.
+func TestClusterDeletionSharedKeyStatus(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	var clusters []string
+	var releases []string
+	for _, tag := range []string{"", "2"} {
+		// Every seeded release refers to the installation's one Transit key.
+		p := newPlanEnvOn(newDraftEnvOn(e, tag), tag, "machine:\n  type: worker\n", "machine:\n  type: controlplane\n")
+		clusters, releases = append(clusters, p.cluster), append(releases, p.target.rel)
+	}
+	if n := count(t, e.db, `SELECT count(*) FROM dependency_status WHERE provider = 'transit'`); n != 1 {
+		t.Fatalf("%d Transit statuses, want the one both clusters refer to", n)
+	}
+	mustExec(t, e.db, `INSERT INTO dependency_alert (id, kind, dependency, provider, object, version, created, class, reason,
+			releases, observed_from, epoch, recorded_at)
+		SELECT $1, 'lost', s.id, s.provider, s.object, s.version, s.created, 'lost', 'trimmed', ARRAY[$2, $3], now(), i.epoch, now()
+		FROM dependency_status s, installation_state i`, id.New(id.DependencyAlert), releases[0], releases[1])
+	admin := e.human("h-recovery")
+	for i, want := range []int{1, 0} {
+		decode[clusterDeletionBody](t, e.deletion(admin, fmt.Sprintf("k-delete-%d-0123456789", i), clusters[i]), http.StatusCreated)
+		for _, table := range []string{"dependency_status", "dependency_alert"} {
+			if n := count(t, e.db, `SELECT count(*) FROM `+table); n != want {
+				t.Errorf("after deletion %d: %d %s rows, want %d", i+1, n, table, want)
+			}
+		}
+	}
+}
+
+// PA §3.6 test 5: a failure before the commit leaves every row in place, and the request can be sent
+// again.
+func TestClusterDeletionFailedCommit(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	admin := p.human("h-recovery")
+	decode[deletionPreviewBody](t, p.deletionPreview(admin, p.cluster), http.StatusOK)
+	var failed atomic.Bool
+	failing := p.build(options{beforeCommit: func(int) error {
+		if failed.CompareAndSwap(false, true) {
+			return errors.New("injected")
+		}
+		return nil
+	}})
+	c := call{method: "POST", path: prefix + "/clusters/" + p.cluster + "/deletions", token: admin, key: "k-delete-0123456789ab"}
+	before := dumped(t, p.db)
+	if rec := p.do(failing, c); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	// The admitted request refreshes its principal's display in its own transaction (§10).
+	unchanged := []string{"principal"}
+	after := dumped(t, p.db)
+	for _, table := range append(added(before, after), added(after, before)...) {
+		if !slices.Contains(unchanged, table) {
+			t.Errorf("the failed deletion changed rows of %s", table)
+		}
+	}
+	decode[clusterDeletionBody](t, p.do(failing, c), http.StatusCreated)
+}
+
+// PA §3.6 test 7: the provider receives no request from a preview or a deletion. The control is the
+// ingestion before them, whose requests the same count sees.
+func TestClusterDeletionAsksNoProvider(t *testing.T) {
+	t.Parallel()
+	ie := newIngestEnv(t, options{})
+	asked := func() int {
+		ie.f.mu.Lock()
+		defer ie.f.mu.Unlock()
+		return len(ie.f.versions) + ie.f.calls + ie.f.decrypts
+	}
+	author := ie.human("h-importer")
+	if rec := ie.do(ie.api, ingestCall(author, key, ie.etag, ie.body(nil))); rec.Code != http.StatusAccepted {
+		t.Fatalf("ingestion: %d %s", rec.Code, rec.Body)
+	}
+	claim := ie.runs()[0].claim.ID
+	if rec := ie.do(ie.api, abandonCall(author, "k-abandon-0123456789ab", claim)); rec.Code >= 300 {
+		t.Fatalf("abandonment: %d %s", rec.Code, rec.Body)
+	}
+	before := asked()
+	if before == 0 {
+		t.Fatal("the ingestion asked the provider nothing: the count proves nothing")
+	}
+	admin := ie.human("h-recovery")
+	decode[deletionPreviewBody](t, ie.deletionPreview(admin, ie.cluster), http.StatusOK)
+	decode[clusterDeletionBody](t, ie.deletion(admin, "k-delete-0123456789ab", ie.cluster), http.StatusCreated)
+	if n := asked(); n != before {
+		t.Errorf("%d provider requests from a preview and a deletion", n-before)
+	}
+}
+
+// PA §3.6 test 8: only an admin who is a person deletes: every role below is refused, and a service
+// with publisher and every permission.
+func TestClusterDeletionRoles(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	all, err := auth.NewStore(p.db, p.cfg).Issue(t.Context(), "deleter", []auth.Role{auth.Publisher},
+		[]auth.Permission{auth.Inventory, auth.FirstKey, auth.KeyReplacement}, auth.DefaultExpiry, "h-all", "h-all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, token := range map[string]string{"viewer": p.human("h-viewer"), "author": p.human("h-author"),
+		"publisher": p.human("h-publisher"), "warden": p.human("h-approver"), "a service": all.Token} {
+		wantProblem(t, p.deletionPreview(token, p.cluster), http.StatusForbidden, "forbidden")
+		wantProblem(t, p.deletion(token, "k-delete-"+strings.ReplaceAll(name, " ", "-")+"-0123456789", p.cluster),
+			http.StatusForbidden, "forbidden")
+	}
+	decode[clusterDeletionBody](t, p.deletion(p.human("h-recovery"), "k-delete-0123456789ab", p.cluster), http.StatusCreated)
 }
