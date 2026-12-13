@@ -75,9 +75,13 @@ func TestLoadRefusesBareGroups(t *testing.T) {
 }
 
 func TestLoadRefusesRoleEntries(t *testing.T) {
+	// 257 distinct valid identifiers, so that the count alone can refuse them; 256 of them load.
 	long := make([]string, 257)
 	for i := range long {
-		long[i] = "cl_" + strings.Repeat("a", 25) + string(rune('a'+i%26))
+		long[i] = "cl_" + strings.Repeat("a", 23) + string([]rune{rune('a' + i/26), rune('a' + i%26)}) + "a"
+	}
+	if _, err := Load(strings.NewReader(withRoles("    warden:\n      - {group: g, clusters: [" + strings.Join(long[:256], ", ") + "]}\n"))); err != nil {
+		t.Errorf("256 clusters: %v; want loaded", err)
 	}
 	for name, c := range map[string]struct{ entry, want string }{
 		"both scopes":              {`{group: g, installation: true, clusters: [` + clusterA + `]}`, "exactly one of installation and clusters"},

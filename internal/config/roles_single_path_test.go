@@ -33,7 +33,6 @@ func TestRolesHiddenTagsMergesAndAliasesAreRefused(t *testing.T) {
 		"an anchor on the flag": "\n    warden: [{group: g, installation: &t true}]\n",
 		"an alias flag":         "\n    warden:\n      - {group: a, installation: &t true}\n      - {group: b, installation: *t}\n",
 		"an anchored block":     " &r\n    warden: [{group: g, installation: true}]\n",
-		"an alias block":        "\n    warden: [{group: g, installation: true}]\n  other: &x {}\n",
 		// A block entry under a tag, and a tag on a block list.
 		"a tagged block entry":  "\n    warden:\n      - !!null\n        group: g\n        installation: yes\n",
 		"a bare ! block entry":  "\n    warden:\n      - !\n        group: g\n        installation: true\n",
@@ -44,6 +43,39 @@ func TestRolesHiddenTagsMergesAndAliasesAreRefused(t *testing.T) {
 		if r, err := rolesAt(block); err == nil {
 			t.Errorf("%s: loaded as %+v", name, r)
 		}
+	}
+	// An alias inside auth.roles whose anchor is outside it, so that only the alias can be what is refused.
+	_, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: https://idp.example.test\n    audience: &x bronzeward\n" +
+		"  roles:\n    warden: *x\n"))
+	if err == nil || !strings.Contains(err.Error(), "auth.roles.warden") || !strings.Contains(err.Error(), "alias") {
+		t.Errorf("an alias as a role's list: %v; want a refusal of auth.roles.warden naming the alias", err)
+	}
+}
+
+// Input the parser rejects, a character outside the basic plane before a node on its line, and a merge
+// key above auth.roles (persistence-api.md §10.6 "The mapping").
+func TestRolesParserAndColumnEdges(t *testing.T) {
+	for name, block := range map[string]string{
+		"a form feed":                     "\n    warden: [{group: g,\f installation: true}]\n",
+		"a vertical tab":                  "\n    warden: [{group: g,\v installation: true}]\n",
+		"a raw surrogate":                 "\n    warden: [{group: \"\xed\xa0\x80\", installation: true}]\n",
+		"a bare ! after a wide character": "\n    warden: [{group: \"\U0001F600\", installation: true}, {group: h, installation: ! true}]\n",
+	} {
+		if r, err := rolesAt(block); err == nil {
+			t.Errorf("%s: loaded as %+v", name, r)
+		}
+	}
+	// The column after a wide character counts code points, so what follows it is read as written.
+	r, err := rolesAt("\n    warden: [{group: \"\U0001F600\", installation: true}, {group: h, installation: true}]\n")
+	if err != nil || len(r.Warden) != 2 || r.Warden[1].Group != "h" || !r.Warden[1].Installation {
+		t.Errorf("after a wide character: %+v, %v", r.Warden, err)
+	}
+	// A merge key above auth.roles never replaces the roles written there.
+	c, err := Load(strings.NewReader(base + "auth:\n  oidc:\n    issuer: https://idp.example.test\n    audience: bronzeward\n" +
+		"  roles:\n    warden: [{group: g, clusters: [" + clusterA + "]}]\n" +
+		"  <<: {roles: {warden: [{group: g, installation: true}]}}\n"))
+	if err == nil && (len(c.Auth.Roles.Warden) != 1 || c.Auth.Roles.Warden[0].Installation) {
+		t.Errorf("a merge above auth.roles widened the roles: %+v", c.Auth.Roles.Warden)
 	}
 }
 
