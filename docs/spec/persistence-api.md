@@ -1067,21 +1067,23 @@ read for this one.
 stays. What Talos does on an apply of the configuration it already runs was not
 measured (execution and recovery). Nothing here is built or tested.
 
-### 3.2.3 The equivalence check (specified, not built)
+### 3.2.3 The equivalence check
 
 **Decided** (owner, 1 December 2026;
 [ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)): the
 check **never opens a key** (answer "A" at 14:41 CET to whether to switch to
 such a check), **anyone who can read every text it compares may use it, and it
 may be built now** (answer "A" at 15:00 CET to who may use the key-free check).
-**Specified, not built.** The rest of this section is the campaign lead's
-decisions and this contract's, not the owner's, which the owner may reverse
-**(choice §17.75)**.
+**The server is built (API revision 34, §9.1); the clients are not.** The
+thinned revisions of §3.2.2 are not built either, so until they are, only the
+same import base passes the `import-base` reason. The rest of this section is the
+campaign lead's decisions and this contract's, not the owner's, which the owner
+may reverse **(choice §17.75)**.
 
 The check compares the configuration texts of a published release with those of
 a machine's `Applied` release. It composes both with a stand-in wherever a key
 stands, and says whether the two results are the same
-([compilation §6.2](compilation.md#62-equivalence-of-two-configurations-specified-not-built)).
+([compilation §6.2](compilation.md#62-equivalence-of-two-configurations)).
 It reads, resolves and compares no secret value, makes no provider request and
 dials no node.
 
@@ -1120,7 +1122,9 @@ release that was compared, or `null`) and `verdict`:
 
 A difference has no member for a value. What its `kind`, `name` and `path` can
 show of a secret that nobody marked is
-[compilation §6.2](compilation.md#62-equivalence-of-two-configurations-specified-not-built)'s.
+[compilation §6.2](compilation.md#62-equivalence-of-two-configurations)'s.
+The `kind` and `name` are the composed document's own `kind` and `name` members:
+both are empty for the `v1alpha1` document, which has neither.
 
 **Reasons.** The first that holds is the `reason`:
 
@@ -3132,12 +3136,12 @@ Design: [§11.1](../design/Talos_Configuration_and_Machine_Management_Design.md#
 ### 7.1 The key
 
 Every mutating request (`POST`, `PUT`, `DELETE`) carries an `Idempotency-Key`
-header: 16 to 128 characters of `[A-Za-z0-9_-]`. The one exception is `POST
-/discoveries`, which only reads and records nothing (§9.2). A missing key is
+header: 16 to 128 characters of `[A-Za-z0-9_-]`. The exceptions are two `POST`s
+that only read and record nothing: `POST /discoveries` (§9.2) and the
+equivalence check (§3.2.3). A missing key is
 `428 idempotency-key-required` **(choice §17.9)**; design §11.1 asks for keys on
 "every mutating operation that might be retried by clients or proxies", and any
-of them can be. A second exception is specified and not built: the equivalence
-check (§3.2.3), a `POST` that changes nothing and stores no response.
+of them can be.
 
 A key is scoped to the authenticated principal: two principals may use the same
 key independently. The record stores:
@@ -3729,6 +3733,7 @@ API revisions:
 | 31 | `number` on a fragment revision, a profile revision and an assignment revision, in the lists `GET /fragments/{id}/revisions`, `GET /profiles/{id}/revisions` and `GET /assignments/{id}/revisions` and in `GET /fragment-revisions/{id}`, `GET /profile-revisions/{id}` and `GET /assignment-revisions/{id}`: the revision's number in its series, from 1, in the order the revisions committed, never changing and never reused (§3.1). No other body carried it at that revision, and a list kept its identifier order (revision 33 changes both) |
 | 32 | A role on named clusters (§10.6): `POST /grants` accepts `clusters`, so a grant's `installation` is `false` and its `clusters` the named list; `GET /identity` answers `clusterRoles`, the roles held on each cluster beyond the installation-wide `roles`. The server's configuration takes a scope on each group of `auth.roles` (§10.1): the old list of group names is refused at start. The clients read `roles` as before and do not need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 33 | The number of a revision where a body names the revision by its identifier (§3.1): `revisionNumber` on a fragment, profile and assignment head, `number` on a release's source and on a draft's source entry (so also in the answer of a draft write and of a detachment's `copy`), each `null` with its `revision`; and the revisions of a head in the order of their numbers, oldest first, a cursor still the identifier of the last revision listed (a cursor that names a revision outside the head's series starts the list from its first revision, and shows nothing of that revision). An adoption row, an impact row and a profile's pins carry none: a client reads those revisions |
+| 34 | The equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks` (§3.2.3): a `POST` that only reads. No other request or response changes, and the clients do not need this revision until they ask the check |
 
 ### 9.2 Resources and routes
 
@@ -3768,6 +3773,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /fragments/{id}/adoptions`, `GET /profiles/{id}/adoptions` (the clusters whose adoption of a library name holds a revision, §3.1.1, so a removed adoption is not listed; API revision 19; `behind=true` keeps those whose revision is not the head's, every one once the head is removed, and any other value of `behind` is `400 invalid-request`; paged like the list reads, in the order of cluster, `via` and revision): `items`, each `cluster`, `revision` (adopted), `adoptionRevision` (the counter), `behind`, `release` (the release that set the adoption at that counter, not a later one that holds it unchanged; `null` before one is published), `via` (`null`, or for a fragment a library profile revision pins, that profile's name: the cluster has no adoption of the fragment at that revision, and one it holds at another is an item of its own, `revision` is the pinned one, `adoptionRevision` and `release` are `null`, `behind` compares the pin with the head), `machines` (the machines of that cluster with an import base, choice §17.33, whose composition holds the item's revision, through the `via` profile where it is set; the composition is read from the cluster's current assignment and profile heads, and a machine published and not yet adopted or applied has no import base there, §3.2). `404 not-found` for a cluster-scope source | 200 | any role |
 | `GET /drafts/{id}/impact` (what the draft changes and reaches, before publication, §3.1.1; no ETag; API revision 19): `items`, one per fragment or profile entry of the draft, in the order of kind, name and scope, each `kind`, `name`, `scope`, `machines` (those the draft's publication would cover whose composition includes the name at that scope before or after the draft, each `machine`, `reason`, `assignment`, `profile` or `adoption`, and `change`, `gains`, `loses` or `keeps`, §3.1.1) and `otherClusters` (empty for a cluster-scope item; each other cluster that has adopted the name, or pins the fragment through an adopted library profile, with its `revision`, `via` as in the adoptions read, and `unchanged: true`). It reads sources only and renders nothing. `404 not-found` for no such draft; `409 conflict` for a draft that is not open | 200 | any role |
 | `GET /drafts[/{id}]`, `/ingestions[/{id}]`, `/releases[/{id}]`, `/releases/{id}/machines/{m}/review` (a hidden base empties a machine review for most callers, `hidden: true`, §3.2.1) | 200 | any role |
+| `POST /releases/{id}/machines/{m}/equivalence-checks` (whether the release composes the same configuration as the machine's `Applied` one, §3.2.3; API revision 34). A `POST` that only reads: no body, query, `Idempotency-Key` or `Bronzeward-Expected-Epoch`, and nothing is written | 200, `Cache-Control: no-store`, `release`, `machine`, `applied`, `verdict`, `reason`, `differences` | any role, human only; where the machine has an `Applied`, each import base's document read too |
 | `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` (a hidden base withholds a plan's diff from most callers, on `POST /plans` too, §3.2.1) | 200 | any role |
 | `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason`, `act` and `grant` (API revision 27), `revokedBy`, `role`, `reason` and `act` `null` for `author-role-lost` and for `author-grant-revoked`, and `grant` the revoked grant for the latter, `null` otherwise; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /grants[/{id}]` (the stored grants, §10.6; API revision 27; the list takes the filters `principal` and `state`, is paged and is in identifier order): each grant as §10.6 "The grant resource" states it; no ETag. `404 not-found` for no such grant | 200 | `viewer`, installation-wide (§10.6) |
@@ -5643,6 +5649,7 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | any role | `GET /acts`, `GET /approval-rules`, `GET /approval-rules/{id}`, `GET /approvals/{id}`, `GET /assignment-revisions/{id}`, `GET /assignments`, `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /clusters`, `GET /clusters/{id}`, `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/alerts`, `GET /dependencies/{id}/releases`, `GET /dependency-alerts`, `GET /drafts`, `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `GET /fragment-revisions/{id}`, `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/adoptions`, `GET /fragments/{id}/revisions`, `GET /ingestions`, `GET /ingestions/{id}`, `GET /machines`, `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `GET /operations`, `GET /operations/{id}`, `GET /operations/{id}/events`, `GET /plans`, `GET /plans/{id}`, `GET /principals`, `GET /profile-revisions/{id}`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/adoptions`, `GET /profiles/{id}/revisions`, `GET /recovery`, `GET /releases`, `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `GET /server` | 46 |
 | no role | no role | `GET /identity` | 1 |
 | `viewer`, service only | `viewer`, `author` or `publisher`, service only | `POST /identity/token-renewals` | 1 |
+| `viewer`, human only | the route did not exist (API revision 34, §3.2.3) | `POST /releases/{id}/machines/{m}/equivalence-checks` | 1 |
 | `author` | `author` | `POST /drafts`, `POST /drafts/{id}/discard`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` | 11 |
 | `author` | `author`, `publisher`, `approver` or `recovery-admin` | `POST /machines/{id}/freezes` | 1 |
 | `author`, human only | `author`, human only | `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document` | 2 |
@@ -5657,7 +5664,7 @@ ladder, required; a route added since says that it did not exist.
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
-| **All** | | | **97** |
+| **All** | | | **98** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5736,7 +5743,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 97 operations, from a table of floors written in the test and not
+1. For all 98 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6228,7 +6235,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 97 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 98 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6237,7 +6244,7 @@ floor does not change; it is checked on the cluster named here.
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications` | 13 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
-| the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review` | 2 |
+| the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `POST /releases/{id}/machines/{m}/equivalence-checks` | 3 |
 | the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 5 |
 | the rule | `GET /approval-rules/{id}`, `POST /approval-rules/{id}/revocations` | 2 |
 | the operation: its draft for a `publish` or `ingest`, its own cluster for a plan's | `GET /operations/{id}`, `GET /operations/{id}/events` | 2 |
@@ -6249,11 +6256,10 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}` | 10 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations` | 11 |
-| **All** | | **97** |
+| **All** | | **98** |
 
-Two operations specified and not built join this table when they are built: the
-thinning route (§3.2.2) reads its cluster from the draft, and the equivalence
-check (§3.2.3) from the release.
+One operation specified and not built joins this table when it is built: the
+thinning route (§3.2.2), which reads its cluster from the draft.
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -7420,7 +7426,7 @@ refused plan reaches. Drift detection and release reviews read neither, and
 there is no evidence bundle. The removed-hostname record is read for the
 form-only verdict (`internal/api/pipeline.go:631`), recorded `false` here.
 
-Owed by the build of the equivalence check (§3.2.3), which is not built:
+Of the equivalence check (§3.2.3):
 
 - **No key is opened**: every verdict and reason with the provider unreachable
   and no provider request, with a control that resolves one value and must then
@@ -8703,8 +8709,8 @@ design and evidence do not settle the question. Each is marked in place as
     not designed here. This contract still describes what the server does.
 
 75. **The equivalence check opens no key, and whoever may read the texts it
-    compares may use it** (§3.2.3; compilation §6.2; specified, not built;
-    ginsys/bronzeward#918). Owner decisions, 1 December 2026: at 14:41 CET, "A"
+    compares may use it** (§3.2.3; compilation §6.2; the server built, the
+    clients not; ginsys/bronzeward#918). Owner decisions, 1 December 2026: at 14:41 CET, "A"
     to whether to switch to a check that never opens a key; at 15:00 CET, "A" to
     who may use that check, namely anyone who can read every compared text, with
     the check free to be built now. The owner took the second with its risk
@@ -8853,7 +8859,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
 | §3.1.2 draft preview | §6.6, §11.1, §13.7 | none: choice §17.77; compilation §8.5 and its choice §16.43 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
-| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | none for the behaviour, which is not built; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
+| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | thinning: none, it is not built; the check: `internal/compile/equivalence_test.go`, `internal/api/equivalence_test.go`; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
 | §3.2.4 proposing shared fragments | §9.1, §13.7 | none for the behaviour, which is not built; the classes and the sizes: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; the fragment read by every role: choice §17.79 (d) and ginsys/bronzeward#974; choice §17.79 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |
