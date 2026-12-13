@@ -236,7 +236,8 @@ bronzewardctl grant revoke <grant> --reason "off call"
 
 `create` and `revoke` show what they will record and ask y or N. `list` and `show` need `viewer` on
 the whole installation. The routes are `POST /api/v1/grants`,
-`POST /api/v1/grants/{id}/revocations` and `GET /api/v1/grants`; no web page for grants exists yet.
+`POST /api/v1/grants/{id}/revocations`, `GET /api/v1/grants` and `GET /api/v1/grants/{id}`; no web
+page for grants exists yet.
 `GET /api/v1/identity` shows a person their own roles, and for each cluster where a grant or the
 mapping gives more than they hold on the whole installation, a `clusterRoles` entry. Revoking a
 `warden` or `admin` grant also ends the standing approval rules that person wrote on the clusters it
