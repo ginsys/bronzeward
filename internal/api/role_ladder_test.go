@@ -53,6 +53,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"GET /operations/{id}/events", "GET /plans", "GET /plans/{id}", "GET /principals", "GET /profile-revisions/{id}",
 		"GET /profiles", "GET /profiles/{id}", "GET /profiles/{id}/adoptions", "GET /profiles/{id}/revisions", "GET /recovery",
 		"GET /releases", "GET /releases/{id}", "GET /releases/{id}/machines/{m}/review", "GET /server")
+	add(ladderRow{floor: "viewer", humanOnly: true}, "POST /releases/{id}/machines/{m}/equivalence-checks")
 	add(ladderRow{}, "GET /identity") // no role
 	add(ladderRow{floor: "viewer", service: true}, "POST /identity/token-renewals")
 	add(ladderRow{floor: "author"},

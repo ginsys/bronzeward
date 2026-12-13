@@ -2950,6 +2950,37 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ReviewBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /releases/{id}/machines/{m}/equivalence-checks:
+    post:
+      operationId: postReleasesIdMachinesMEquivalenceChecks
+      tags: [releases]
+      description: Says whether the release composes the same configuration as the machine's Applied release, comparing the
+        stored texts with a stand-in wherever a key stands, so that no key is opened (API revision 34; persistence and API
+        §3.2.3). A POST that only reads, for a person who may read every text compared. It takes no body, query, If-Match,
+        Idempotency-Key or Bronzeward-Expected-Epoch and writes nothing. same is about the texts and never says what the
+        machine receives or runs.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: m
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EquivalenceBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /server:
     get:
       operationId: getServer
@@ -3710,6 +3741,33 @@ components:
           items: {$ref: '#/components/schemas/DependencyRecordBody'}
       additionalProperties: false
     DiscardInput: {type: object, additionalProperties: false}
+    EquivalenceBody:
+      type: object
+      required: [release, machine, applied, verdict]
+      properties:
+        release: {type: string}
+        machine: {type: string}
+        applied:
+          type: [string, 'null']
+          description: The machine's Applied release that was compared, or null when it has none.
+        verdict: {type: string, enum: [same, not-same, cannot-decide]}
+        reason:
+          type: string
+          enum: [no-applied, import-base, renderer, unsupported-reference, not-composed, key-differs]
+          description: With cannot-decide only.
+        differences:
+          type: array
+          description: With not-same, and with the reason key-differs.
+          items: {$ref: '#/components/schemas/DifferenceBody'}
+      additionalProperties: false
+    DifferenceBody:
+      type: object
+      required: [kind, name, path]
+      properties:
+        kind: {type: string, description: 'The document''s kind; empty for the v1alpha1 document, which has none.'}
+        name: {type: string, description: 'The document''s name; empty where it has none.'}
+        path: {type: string, description: 'A JSON Pointer inside the document; empty for a whole document.'}
+      additionalProperties: false
     DiscoveryBody:
       type: object
       required: [clusterId, version, contract, supported, endpoint, kubernetesEndpoint, members, complete]

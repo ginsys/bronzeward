@@ -176,6 +176,8 @@ func routes() []*route {
 		rows(list("/releases", listReleases)),
 		scopedTo(fromRelease, read(g("/releases/{id}"), getRelease)),
 		scopedTo(fromRelease, read(g("/releases/{id}/machines/{m}/review"), getReview)),
+		// A POST that only reads (§3.2.3): any role of the cluster, then each import base's own read.
+		read(scopedTo(fromRelease, human(readOnlyPost(m(http.MethodPost, "/releases/{id}/machines/{m}/equivalence-checks", auth.Viewer), nil))), postEquivalenceCheck),
 		rows(list("/plans", listPlans, "state", "machine")), scopedTo(fromPlan, read(g("/plans/{id}"), getPlan)),
 		scopedTo(fromApproval, read(g("/approvals/{id}"), getApproval)),
 		rows(list("/approval-rules", listRules, "cluster", "state")), scopedTo(fromRule, read(g("/approval-rules/{id}"), getRule)),
