@@ -328,25 +328,28 @@ describe("the publish panel's sentence", () => {
 });
 
 describe("the release page's note", () => {
-  test("is drawn with the body, under the title, once the release is read", async () => {
+  // The design's place for a page built to it (console-pages §2.2 item 5): under the last panel.
+  const underThePanels = (n: Element) => expect([...box.querySelectorAll("section.panel")].at(-1)!.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  test("is drawn with the body, under the last panel, once the release is read", async () => {
     served[`/releases/${REL}`] = release;
     await shown(h(ReleaseItem, { id: REL }));
     const n = note();
     expect(n.textContent).toBe(RELEASE_NOTE);
-    underTheTitle(n);
+    underThePanels(n);
   });
-  test("names the Rendered configuration link of each covered machine, which the page draws, and is not drawn while the read is pending", async () => {
+  test("names the Read it link of each covered machine, which the page draws, and is not drawn while the read is pending", async () => {
     served[`/releases/${REL}`] = { ...release, machines: [{ machine: MCH, mode: "no-reboot", publicationObservation: null }] };
     held = true;
     await shown(h(ReleaseItem, { id: REL }));
     expect(notes()).toHaveLength(0);
     held = false;
     await shown(h(ReleaseItem, { id: REL, key: "answered" }));
-    expect(RELEASE_NOTE).toContain("Rendered configuration");
-    const links = [...box.querySelectorAll("a")].filter((a) => a.textContent!.startsWith("Rendered configuration of"));
+    expect(RELEASE_NOTE).toContain("Read it");
+    const links = [...box.querySelectorAll("a")].filter((a) => a.textContent === "Read it");
     expect(links).toHaveLength(1);
     expect(links[0]!.getAttribute("href")).toBe(`/releases/${REL}/machines/${MCH}`);
-    underTheTitle(note());
+    expect(links[0]!.getAttribute("aria-label")).toMatch(/^Rendered configuration of /);
+    underThePanels(note());
   });
 });
 

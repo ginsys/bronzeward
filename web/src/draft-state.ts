@@ -90,7 +90,23 @@ export function draftSteps(state: DraftState, release: ReleaseRead, standings: r
 }
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const open = (to: string, label: string, needs: BarAction["needs"] = []): BarAction => ({ to, label, needs, filled: true });
+// A reading's words for `n` machines.
+export const readingWords = (r: Reading, n: number): string => (r === "waits" && n > 1 ? "wait for approval" : READING_WORDS[r]);
+
+// Where a release's machines stand, as one badge: "9 applied, 1 waits for approval", or "Replaced" once every one of them
+// has a later release selected.
+export function releaseState(standings: readonly Standing[]): { word: string; tone: Tone } {
+  if (standings.length === 0) return { word: "No machine", tone: "grey" };
+  const is = (...r: Reading[]) => standings.some((s) => r.includes(s.reading));
+  if (is("unread")) return { word: "Not read", tone: "grey" };
+  if (standings.every((s) => s.reading === "replaced")) return { word: "Replaced", tone: "grey" };
+  return {
+    word: groups(standings).map((g) => `${g.machines.length} ${readingWords(g.reading, g.machines.length)}`).join(", "),
+    tone: is("unknown", "drift") ? "red" : is("waits", "not-applied", "unadopted") ? "amber" : is("running", "approved") ? "blue" : "green",
+  };
+}
+
+const open =(to: string, label: string, needs: BarAction["needs"] = []): BarAction => ({ to, label, needs, filled: true });
 const say = (text: string, action?: BarAction): Bar => ({ stage: undefined, label: "Next step", text, action });
 
 // A draft's one next step. The press of Publish and of Adopt stands after the entries (design §2.2), so an open draft's bar
@@ -104,24 +120,33 @@ export function draftBar(d: Pick<Draft, "state" | "entries">, release: ReleaseRe
   if (release.kind === "reading") return say("Published. Reading its release.");
   if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);
   if (release.kind === "none") return say(`Published. ${NO_RELEASE}`);
-  const r = release.release;
-  const published = `Published ${when(r.publishedAt)}.`;
-  if (standings === undefined) return say(`${published} Reading where each machine stands.`);
+  return releaseBar(release.release, standings, `Published ${when(release.release.publishedAt)}.`, true);
+}
+
+// The next step of a release, from where each of its machines stands. `lead` opens the sentence where the page's title does
+// not say it; `onDraft` says the page is the release's draft, which has Adopt below, where the release's own page links there.
+export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] | undefined, lead: string, onDraft: boolean): Bar {
+  const after = (text: string) => (lead === "" ? text : `${lead} ${text}`);
+  if (standings === undefined) return say(after("Reading where each machine stands."));
   const of = (...k: Reading[]) => standings.filter((s) => k.includes(s.reading));
   const unread = of("unread").length;
-  if (unread > 0) return say(`${published} The state of ${counted(unread, "machine", "machines")} was not read, so no step is named.`);
+  if (unread > 0) return say(after(`The state of ${counted(unread, "machine", "machines")} was not read, so no step is named.`));
   const [unknown] = of("unknown");
-  if (unknown !== undefined) return say(`${published} The outcome of an operation on ${counted(of("unknown").length, "machine", "machines")} is not yet established. The controller keeps examining it.`, open(`/operations/${unknown.operation}`, "Open the operation"));
+  if (unknown !== undefined) return say(after(`The outcome of an operation on ${counted(of("unknown").length, "machine", "machines")} is not yet established. The controller keeps examining it.`), open(`/operations/${unknown.operation}`, "Open the operation"));
   const drifted = of("drift");
-  if (drifted.length > 0) return say(`${published} ${counted(drifted.length, "machine was", "machines were")} changed on the machine: adopt or revert.`, open(driftPath(drifted[0]!.machine), "Decide on the change"));
+  if (drifted.length > 0) return say(after(`${counted(drifted.length, "machine was", "machines were")} changed on the machine: adopt or revert.`), open(driftPath(drifted[0]!.machine), "Decide on the change"));
   const waiting = of("waits");
-  if (waiting.length > 0) return say(`${published} ${counted(waiting.length, "plan waits", "plans wait")} for approval by a warden.`, open(`/plans/${waiting[0]!.plan}`, waiting.length > 1 ? "Read the first plan" : "Read the plan"));
+  if (waiting.length > 0) return say(after(`${counted(waiting.length, "plan waits", "plans wait")} for approval by a warden.`), open(`/plans/${waiting[0]!.plan}`, waiting.length > 1 ? "Read the first plan" : "Read the plan"));
   const running = of("running", "approved");
-  if (running.length > 0) return say(`${published} ${counted(running.length, "plan is", "plans are")} approved or running. Wait for Bronzeward.`);
+  if (running.length > 0) return say(after(`${counted(running.length, "plan is", "plans are")} approved or running. Wait for Bronzeward.`));
   const unadopted = of("unadopted").length;
-  if (unadopted > 0) return say(`${published} ${counted(unadopted, "machine is", "machines are")} not adopted yet: adopt ${unadopted === 1 ? "it" : "them"} below.`);
-  if (of("not-applied").length > 0) return say(`${published} ${APPLY_STEP}`, open(applyPath(r.id), "Apply to machines", ["publisher"]));
+  if (unadopted > 0) {
+    const not = `${counted(unadopted, "machine is", "machines are")} not adopted yet`;
+    return onDraft ? say(after(`${not}: adopt ${unadopted === 1 ? "it" : "them"} below.`)) : say(after(`${not}.`), open(`/drafts/${r.draft}`, "Review and adopt", ["warden"]));
+  }
+  if (of("not-applied").length > 0) return say(after(APPLY_STEP), open(applyPath(r.id), "Apply to machines", ["publisher"]));
   const replaced = of("replaced").length;
-  const later = replaced === 0 ? "" : ` A later release replaced this one on ${counted(replaced, "machine", "machines")}.`;
-  return { stage: undefined, label: "Up to date", text: `${published}${later} ${NOTHING_LEFT}`, action: undefined };
+  const all = replaced > 0 && replaced === standings.length;
+  const later = replaced === 0 ? "" : all ? "A later release replaced this one. " : `A later release replaced this one on ${counted(replaced, "machine", "machines")}. `;
+  return { stage: undefined, label: all ? "Nothing to do" : "Up to date", text: after(`${later}${NOTHING_LEFT}`), action: undefined };
 }

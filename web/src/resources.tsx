@@ -11,6 +11,9 @@ import { ApprovalRecord, ApproveControl, RevocationReason, RevokeControl } from 
 import { Change } from "./change.tsx";
 import { BaseDocument } from "./claim.tsx";
 import { CreateDraft, DraftItem, Drafts } from "./drafts.tsx";
+import { ReleaseItem, ReleaseList } from "./release-page.tsx";
+
+export { ReleaseItem };
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
 import { CancelPlan, FrozenLine, PlanNew, PlanState, PROPOSED, takeFresh } from "./plan.tsx";
@@ -449,11 +452,6 @@ export const ImportBaseItem = ({ id }: { id: string }) => (
   </ItemOf>
 );
 
-const RELEASES: readonly Col<S["ReleaseBody"]>[] = [
-  ["Release", (r) => <ReleaseRef r={r} />], CLUSTER, ["Published", (r) => when(r.publishedAt)], ["By", (r) => by(r.publishedBy)],
-  [BUILT_FROM, (r) => r.sources.length], ["Machines", (r) => r.machines.length],
-];
-
 // The imports (#340): GET /ingestions filtered by state finds paused and lapsed imports (G10), and
 // by machine, as a machine's page links them.
 const INGESTIONS: readonly Col<S["IngestionBody"]>[] = [
@@ -490,7 +488,7 @@ export function Changes() {
       <Panel title="Drafts" label="The draft list"><Drafts /></Panel>
       <p><Ref to="/ingestions">Imports</Ref>, of every machine.</p>
       <Panel title="Releases" label="The release list">
-        <ListOf label="Releases" path="/releases" cols={RELEASES} empty="No releases published yet." secondary />
+        <ReleaseList />
       </Panel>
     </>
   );
@@ -511,60 +509,14 @@ export const NO_LONGER_FOLLOWED = "no longer followed by this cluster (shared li
 function SourceRevision({ revision, number, shared }: { revision: string | null; number: number | null; shared: boolean }) {
   return <Id id={revision} none={shared ? NO_LONGER_FOLLOWED : "removed"} text={revisionWords(number)} />;
 }
-// The observation a release was published with, by when it was read and why. The machine's list is read once (its first page)
-// for each covered machine, and an observation it does not hold is "an observation".
-function PublicationObservation({ machine, id }: { machine: string; id: string }) {
-  const list = useBody<{ items?: S["ObservationBody"][] }>(`/machines/${encodeURIComponent(machine)}/observations`);
-  const o = list?.items?.find((x) => x.id === id);
-  const purpose = o === undefined ? undefined : safeWord(o.purpose);
-  return o === undefined || purpose === undefined ? "an observation" : <>Read {when(o.at)} ({purpose})</>;
-}
-const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
+export const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
   ["Kind", (s) => safeWord(s.kind)], ["Source", (s) => <SourceName kind={s.kind} head={s.head} />], ["Revision", (s) => <SourceRevision revision={s.revision} number={s.number} shared={s.headRevision === null} />],
 ];
-const RenderedLink = ({ to, machine }: { to: string; machine: string }) => (
-  <Ref to={to}>Rendered configuration of {useMachineText(machine) ?? THE_MACHINE}</Ref>
-);
-const covered = (release: string): readonly Col<S["ReleaseMachineBody"]>[] => [
-  ["Machine", (m) => <MachineById id={m.machine} />], ["Mode", (m) => safeWord(m.mode)], ["Publication observation", (m) => <PublicationObservation machine={m.machine} id={m.publicationObservation} />],
-  ["Rendered configuration", (m) => {
-    const to = reviewPath(release, m.machine);
-    return to === undefined ? "none" : <RenderedLink to={to} machine={m.machine} />;
-  }],
-];
-
 function ApplyItem({ id }: { id: string }) {
   return (
     <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head title={() => <>Apply release <Named id={id} /></>}
       actions={(r) => <Ref to={`/releases/${encodeURIComponent(r.id)}`}>Back to the release</Ref>}>
       {(r) => <ApplyForm release={id} r={r} />}
-    </ItemOf>
-  );
-}
-
-export function ReleaseItem({ id }: { id: string }) {
-  return (
-    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head title={(r) => (r === undefined ? "Release" : <ReleaseHeading r={r} />)}
-      actions={(r) => <Ref to={applyPath(r.id)} button="filled">Apply this release to machines</Ref>}>
-      {(r) => (
-        <>
-          <Note line={firstSentence(RELEASE_NOTE)} parts={[RELEASE_NOTE]} />
-          <Panel title="Details">
-            <Fields rows={[
-              ["Cluster", <ClusterLink id={r.cluster} />], ["Published", <>{when(r.publishedAt)} by {by(r.publishedBy)}</>],
-              ["Renderer", `contract ${r.renderer.contract} · machinery ${r.renderer.machineryVersion} · Kubernetes ${r.renderer.kubernetesVersion}`],
-              ["Draft", <><Named id={r.draft} />, built from its revision {r.draftRevision}</>], ["Publication", <Named id={r.operation} />],
-            ]} />
-          </Panel>
-          {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
-          <Panel title="Source revisions this release was built from (these are not configuration)" label="The source list">
-            <Rows label="Source revisions" cols={BUILT} items={r.sources} keyOf={(s) => `${s.kind}:${s.head}:${s.revision}`} />
-          </Panel>
-          <Panel title={`Machines covered (${r.machines.length})`} label="The covered machine list">
-            <Rows label="Machines covered" cols={covered(r.id)} items={r.machines} keyOf={(m) => m.machine} />
-          </Panel>
-        </>
-      )}
     </ItemOf>
   );
 }

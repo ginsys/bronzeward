@@ -79,6 +79,43 @@ describe("the apply page's refused approval", () => {
     expect(row(B).textContent).toBe(before);
   });
 
+  test("after Apply the page says how many are applied and how many wait, each with a link to the machine", async () => {
+    const served: Record<string, unknown> = {
+      [`/machines/${A}`]: { ...machine(A), name: "ash" }, [`/machines/${B}`]: { ...machine(B), name: "birch" },
+      [`/machines/${A}/position`]: position(A, "pln_a"), [`/machines/${B}/position`]: position(B, "pln_b"),
+      "/plans/pln_a": plan("pln_a", A), "/plans/pln_b": plan("pln_b", B),
+    };
+    const reads = {
+      client: { read: vi.fn(async (path: string) => (path in served ? { kind: "ok", data: served[path], etag: '"1"' } : { kind: "refused", status: 404, problem: null })) },
+      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
+      undropped: () => () => true,
+      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+    } as unknown as Reads;
+    const writes = new Writes(() => "p");
+    vi.spyOn(writes, "submit").mockImplementation(async (w) => {
+      // The approvals land: the first machine is applied by the time it is read again, the second still waits.
+      served[`/machines/${A}/position`] = { ...position(A, "pln_a"), step: "no-step", plan: null, machine: { ...machine(A), applied: { release: REL }, pendingConvergence: false } };
+      served[`/machines/${B}/position`] = waiting(B, "pln_b");
+      w.outcome = { kind: "done", status: 201, data: { id: "apr_1" }, replayed: false };
+      return w.outcome;
+    });
+    const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    await act(async () =>
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
+    );
+    await settled();
+    const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
+    for (const m of [A, B]) await act(async () => void row(m).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    await settled();
+    const summary = () => box.querySelector('[data-testid="apply-summary"]');
+    expect(summary()).toBeNull();
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Apply")!.click());
+    await settled();
+    await settled();
+    expect(summary()?.textContent).toBe("1 applied (ash), 1 waiting (birch).");
+    expect([...summary()!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([`/machines/${A}`, `/machines/${B}`]);
+  });
+
   // The person leaves the page while a plan is being made: the request is answered after the page is gone, and the
   // plan, which this page made and nobody saw, is cancelled by that answer. The plan a publisher prepared for B is not.
   test("a plan whose creation is answered after the person left the page is cancelled", async () => {

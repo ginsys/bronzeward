@@ -19,7 +19,7 @@ import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLISH_WAITS_FOR_ADOPT, writeGuard }
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { type Load, NoIdentifiers, Ref, Scroll, useItem, useList, usePending, useSettled } from "./list.tsx";
+import { type Dropped, type Listed, type Load, NoIdentifiers,Ref, Scroll, useItem, useList, usePending, useSettled } from "./list.tsx";
 import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
@@ -28,20 +28,21 @@ import { Reach } from "./shared.tsx";
 import { SharedNames } from "./shared-names.tsx";
 import { Conflict, Refused, Status } from "./states.tsx";
 import { DraftLink } from "./draft-link.tsx";
-import { ClusterLink, ClusterOption, ClusterRef, useMachineText } from "./titles.tsx";
+import { ClusterLink, ClusterOption, ClusterRef, ReleaseRef, useMachineText } from "./titles.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
-import { NextBar } from "./cluster-page.tsx";
+import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
 import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
-import { draftBar, draftSteps, holdsImports, stateOf } from "./draft-state.ts";
+import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, RELEASE_NOT_READ, stateOf } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
 import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_NOTE, DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
 type Draft = S["DraftBody"];
+type Release = S["ReleaseBody"];
 type Source = S["SourceEntry"];
 type Adoption = S["AdoptionEntry"];
 type Changed = Source | Adoption;
@@ -174,18 +175,61 @@ export const inUse = (draft: Pick<Draft, "entries">, name: string, kind: "fragme
 // Whether the draft already holds a shared entry of this kind and name, a removed one included.
 export const inUseShared = (draft: Pick<Draft, "entries">, name: string, kind: "fragment" | "profile") => draft.entries.some((e) => isSource(e) && isShared(e) && e.kind === kind && nameOf(e) === name);
 
-// The Drafts and releases page's drafts, every page read, filtered by cluster in the browser (#339 scope).
-// Its Cluster filter is the toolbar row of the panel the page puts it in; Create draft is the page header's (Changes).
+// A draft's next step in the list, or for a published one the release it became (design §5.7).
+function DraftNext({ d, releases }: { d: Draft; releases?: Load<Listed<Release>> | Dropped }) {
+  const to = `/drafts/${enc(d.id)}`;
+  switch (stateOf(d)) {
+    case "open": return <Ref to={to}>{d.entries.length === 0 ? "Add an entry" : holdsImports(d) ? "Review and adopt" : "Publish it"}</Ref>;
+    case "discarded": return <>Nothing</>;
+    case "other": return <>None named</>;
+  }
+  if (releases === undefined || releases.kind === "loading") return <>Reading its release</>;
+  if (releases.kind !== "ok") return <>{RELEASE_NOT_READ}</>;
+  const r = releases.data.items.find((x) => x.draft === d.id);
+  return r === undefined ? <>{NO_RELEASE}</> : <>Became <ReleaseRef r={r} /></>;
+}
+
+const DRAFT_CHIPS = [["open", "Open"], ["published", "Published"], ["discarded", "Discarded"], ["other", "State not shown"]] as const;
+
+// Every release, read only while the published drafts are on view: each names the one it became.
+function WithReleases({ children }: { children: (releases: Load<Listed<Release>> | Dropped) => ReactNode }) {
+  const [releases] = useList<Release>("/releases", "", true);
+  return <>{children(releases)}</>;
+}
+
+// The Drafts and releases page's drafts, every page read, filtered by state and cluster in the browser (#339 scope), the
+// open ones first. Its filters are the toolbar row of the panel the page puts it in; Create draft is the page header's (Changes).
 export function Drafts() {
   const [list] = useList<Draft>("/drafts", "", true);
   const [cluster, setCluster] = useState("");
+  const [state, setState] = useState<DraftState>("open");
   const pending = usePending(list, "drafts");
   const items = list.kind === "ok" ? list.data.items : [];
   const clusters = [...new Set(items.map((d) => d.cluster))];
-  const shown = items.filter((d) => cluster === "" || d.cluster === cluster);
+  const mine = items.filter((d) => cluster === "" || d.cluster === cluster);
+  const shown = mine.filter((d) => stateOf(d) === state);
+  const table = (releases?: Load<Listed<Release>> | Dropped) => (
+    <Scroll label="Drafts">
+      <thead><tr>{["Draft", "Cluster", "State", "Holds", "Next step"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+      <tbody>
+        {shown.map((d) => (
+          <tr key={d.id}>
+            <th scope="row"><DraftLink d={d} /></th><td><ClusterLink id={d.cluster} /></td><td><StateBadge of={draftBadge(d)} /></td><td>{holds(d)}</td>
+            <td><DraftNext d={d} {...(releases !== undefined && { releases })} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </Scroll>
+  );
   return (
     <>
       <div className="toolbar">
+        <div className="chips" role="group" aria-label="Drafts by state">
+          {DRAFT_CHIPS.map(([key, word]) => {
+            const count = mine.filter((d) => stateOf(d) === key).length;
+            return key === "other" && count === 0 ? null : <button key={key} type="button" className="outline chip" aria-pressed={state === key} onClick={() => setState(key)}>{word} ({count})</button>;
+          })}
+        </div>
         <label>Cluster:{" "}
           <select value={cluster} onChange={(e) => setCluster(e.target.value)}>
             <option value="">all</option>
@@ -193,16 +237,8 @@ export function Drafts() {
           </select>
         </label>
       </div>
-      {pending ?? (shown.length === 0 ? <Status>No drafts{cluster === "" ? "" : " in this cluster"}.</Status> : (
-        <Scroll label="Drafts">
-          <thead><tr>{["Draft", "Cluster", "State", "Revision"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-          <tbody>
-            {shown.map((d) => (
-              <tr key={d.id}><th scope="row"><DraftLink d={d} /></th><td><ClusterLink id={d.cluster} /></td><td>{safeWord(d.state)}</td><td>{d.revision}</td></tr>
-            ))}
-          </tbody>
-        </Scroll>
-      ))}
+      {pending ?? (shown.length === 0 ? <Status>No {state === "other" ? "such" : state} draft{cluster === "" ? "" : " in this cluster"}.</Status>
+        : state === "published" ? <WithReleases>{table}</WithReleases> : table())}
     </>
   );
 }
@@ -332,7 +368,7 @@ export function DraftItem({ id }: { id: string }) {
   // reads it and acts again.
   const [adopting, setAdopting] = useState(false);
   // Adopt and Publish write under one ETag of this draft: the one that is running holds the other, and each tells the page when it runs.
-  // Both panels take one guard at press time, before any await, so two presses of one frame start one flow; the panel
+  // Both panels take one guard at press time, before any await, so a press of Adopt and one of Publish in one frame start one flow; the panel
   // lets go once every write its flow started is settled or dismissed, and the state beside it says why the other is off.
   const [adoptRunning, setAdoptRunning] = useState(false);
   const [publishRunning, setPublishRunning] = useState(false);

@@ -208,30 +208,29 @@ describe("the machine page", () => {
 
 describe("the release page", () => {
   const serve = (over: Record<string, unknown> = {}) => Object.assign(served, { [`/releases/${REL}`]: release(over) });
-  test("a page header whose one filled button is Apply this release to machines, the note as one line and a disclosure, then three panels", async () => {
+  // With the machines not read the bar names no step, so Apply stays in the header, outlined.
+  test("a page header with Apply, the three panels in order and the note under them", async () => {
     serve();
     await shown(h(ReleaseItem, { id: REL }));
-    expect(top().slice(0, 3)).toEqual(["page-head", "lede", "about"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
-    const apply = links("Apply this release to machines");
+    const apply = links("Apply to machines");
     expect(apply).toHaveLength(1);
-    expect(apply[0]!.className).toBe("button");
+    expect(apply[0]!.className).toBe("button outline");
     expect(apply[0]!.getAttribute("href")).toBe(`/releases/${REL}/apply`);
     expect(box.querySelector(".page-head > .actions")!.contains(apply[0]!)).toBe(true);
-    expect(filled(box)).toEqual(["Apply this release to machines"]);
-    before(apply[0]!, box.querySelector("details.about > summary")!);
+    expect(filled(box)).toEqual([]);
+    expect(titles().filter((t) => t !== "Next step")).toEqual(["Machines (1)", "Built from", "Details"]);
+    before(panel("Details"), box.querySelector("details.about > summary")!);
     noteOf(firstSentence(RELEASE_NOTE), RELEASE_NOTE);
-    expect(titles()).toEqual(["Details", "Source revisions this release was built from (these are not configuration)", "Machines covered (1)"]);
     expect(box.querySelectorAll(":scope > h3, :scope > dl")).toHaveLength(0);
   });
-  test("the headings keep their words as the panels' titles, and each table sits in its panel", async () => {
+  test("each table sits in its panel", async () => {
     serve();
     await shown(h(ReleaseItem, { id: REL }));
-    expect([...box.querySelectorAll("h3")].map(text)).toContain("Machines covered (1)");
-    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Cluster", "Published", "Renderer", "Draft", "Publication"]);
+    expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Cluster", "Published", "Draft", "Versions"]);
     const covered = panel("The covered machine list");
-    expect(covered.querySelector('.scroll[aria-label="Machines covered"] table')).not.toBeNull();
-    expect([...covered.querySelectorAll("a")].filter((a) => text(a).startsWith("Rendered configuration of"))).toHaveLength(1);
+    expect(covered.querySelector('.scroll[aria-label="Machines to act on"] table')).not.toBeNull();
+    expect([...covered.querySelectorAll("a")].filter((a) => text(a) === "Read it")).toHaveLength(1);
     expect(panel("The source list").querySelector('.scroll[aria-label="Source revisions"]')).not.toBeNull();
   });
   test("no panel is drawn while the release is read", async () => {

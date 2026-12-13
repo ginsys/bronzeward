@@ -517,7 +517,7 @@ describe("Adopt and Publish on an open draft hold each other", () => {
   });
 });
 
-// The guard that keeps two presses of one frame to one flow holds for as long as the flow runs.
+// The guard that keeps an Adopt and a Publish press of one frame to one flow holds for as long as the flow runs.
 describe("the guard between Adopt and Publish", () => {
   test("a flow that reports itself running again still holds the other", () => {
     const g = writeGuard(() => {}, () => {});
