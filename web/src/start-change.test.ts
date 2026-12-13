@@ -5,7 +5,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { DraftItem, forgetETag } from "./drafts.tsx";
+import { DraftItem, editor, EMPTY, forgetETag, FRESH, keepETag } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -40,6 +40,7 @@ beforeEach(() => {
   submit = vi.spyOn(writes, "submit").mockImplementation(async () => ({ kind: "unknown" }) as never);
   go.mockClear();
   forgetETag(DRF);
+  keepETag(DRF, '"5-t"', undefined);
   answers = {
     "/drafts": { items: [] },
     "/clusters": { items: [{ id: "cl_a", name: "orchard" }, { id: "cl_b", name: "lab" }] },
@@ -120,9 +121,61 @@ describe("the choice of the draft", () => {
     expect([...box.querySelectorAll('select[name="cluster"] option')].map((o) => o.textContent)).toEqual(["choose", "orchard", "lab"]);
   });
 
-  test("a person who is no author gets no choice", async () => {
+  test("a person who is no author gets no choice, also from an address that asks for it open", async () => {
     await mount(chooser(), ["viewer"]);
     expect(button("Edit")!.disabled).toBe(true);
+    // Its own instance, as a page opened by the link is: the one above keeps its closed state.
+    await mount(h(StartChange, { key: "from-address", target: fragment, cluster: "cl_a", what: "Change fragment ntp", label: "Edit", opened: true }), ["viewer"]);
+    await settled();
+    expect(radios()).toEqual([]);
+    expect(button("Edit")!.disabled).toBe(true);
+  });
+
+  test("no choice by cluster is asked before the clusters are read", async () => {
+    delete answers["/clusters"];
+    answers["/drafts"] = { items: [draft(DRF, "workers", "cl_a")] };
+    await mount(chooser());
+    await press("Edit");
+    await settled();
+    expect(radios()).toEqual([]);
+  });
+
+  test("once the draft is made the choice offers its editor and no second draft", async () => {
+    submit.mockImplementation(async (w: unknown) => {
+      (w as { outcome: unknown }).outcome = { kind: "done", status: 201, data: draft(DRF, "Change fragment ntp", "cl_a"), replayed: false, etag: '"1-t"' };
+      return (w as { outcome: never }).outcome;
+    });
+    await mount(chooser());
+    await press("Edit");
+    await settled();
+    await press("Make the draft and edit");
+    await settled();
+    expect(button("Make the draft and edit")).toBeUndefined();
+    const link = [...box.querySelectorAll("a")].find((a) => a.textContent === "Open its editor")!;
+    expect(link.getAttribute("href")).toBe(editLink(DRF, fragment));
+  });
+
+  test("the suggested title is one the server takes: at most 256 bytes", async () => {
+    await mount(h(StartChange, { target: fragment, cluster: "cl_a", what: `Change what ${"é".repeat(200)} gets`, label: "Edit" }));
+    await press("Edit");
+    await settled();
+    const title = box.querySelector<HTMLInputElement>('input[name="title"]')!.value;
+    expect(new TextEncoder().encode(title).length).toBeLessThanOrEqual(256);
+    expect(title.startsWith("Change what é")).toBe(true);
+  });
+});
+
+describe("the fill", () => {
+  const load = { kind: "load" as const, text: { ...EMPTY, document: "published" } };
+
+  test("fills an editor nothing was done in", () => {
+    expect(editor(FRESH, load).held.document).toBe("published");
+  });
+
+  test("never one the person typed in and emptied again", () => {
+    const typed = editor(FRESH, { kind: "type", held: { ...EMPTY, document: "mine" } });
+    const cleared = editor(typed, { kind: "type", held: EMPTY });
+    expect(editor(cleared, load).held.document).toBe("");
   });
 });
 
@@ -142,6 +195,73 @@ describe("the editor a draft page opens on", () => {
     expect(box.textContent).not.toContain("(unsaved)");
     expect(box.textContent).toContain("The editor holds what is published now.");
     expect((box.querySelector("h3 input") as HTMLInputElement).readOnly).toBe(true);
+    await press("Save");
+    expect(sent()).toMatchObject({ method: "PUT", path: `/drafts/${DRF}/fragments/ntp`, ifMatch: '"5-t"', body: { baseRevision: "frv_p", layer: "site", document: "ntp: published\n" } });
+  });
+
+  test("a removed head after the fill is said, and the text stays", async () => {
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
+    submit.mockImplementation(async (w: unknown) => {
+      (w as { outcome: unknown }).outcome = { kind: "refused", status: 409, problem: { type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, rule: "stale-base" } };
+      return (w as { outcome: never }).outcome;
+    });
+    await mount(page(fragment));
+    await settled();
+    await asText();
+    answers["/fragments"] = { items: [{ ...head, revision: null, headRevision: 3 }] };
+    await press("Save");
+    await settled();
+    expect(area().value).toBe("ntp: published\n");
+    expect(box.textContent).toContain("is no longer published");
+  });
+
+  test("a shared name the draft removes shows what is published before a Save can name it", async () => {
+    const removed = { kind: "fragment", name: "ntp", scope: "library", head: "frg_s", base: 2, adoptionBase: null, revision: null, number: null };
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a", [removed]);
+    answers["/fragments"] = { items: [{ ...head, id: "frg_s", cluster: null, scope: "library" }] };
+    answers["/fragments/frg_s/adoptions"] = { items: [] };
+    await mount(page({ ...fragment, shared: true }));
+    await settled();
+    expect(box.querySelector('[data-testid="published-now"]')!.textContent).toContain("is already published");
+  });
+
+  test("a name with the key's separator opens no other entry", async () => {
+    const shared = { kind: "fragment", name: "ntp", scope: "library", head: "frg_s", base: 2, adoptionBase: null, revision: "frv_d", number: 3 };
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a", [shared]);
+    answers["/fragment-revisions/frv_d"] = revision("frv_d", "ntp: of the draft\n");
+    await mount(page({ kind: "fragment", name: "ntp:library", shared: false }));
+    await settled();
+    expect(box.querySelector("h3")!.textContent).not.toContain("shared library");
+    expect(box.textContent).not.toContain("ntp: of the draft");
+  });
+
+  test("Add opens a blank pane after the object's one", async () => {
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
+    await mount(page(fragment));
+    await settled();
+    await press("Add fragment");
+    await settled();
+    const name = box.querySelector("h3 input") as HTMLInputElement;
+    expect([name.value, name.readOnly]).toEqual(["", false]);
+  });
+
+  test("an address opens no editor on a draft that is closed", async () => {
+    answers[`/drafts/${DRF}`] = { ...draft(DRF, "workers", "cl_a"), state: "discarded" };
+    await mount(page(fragment));
+    await settled();
+    expect(box.querySelector("textarea")).toBeNull();
+  });
+
+  test("another target in the same draft's address replaces the pane", async () => {
+    answers[`/drafts/${DRF}`] = draft(DRF, "workers", "cl_a");
+    answers["/fragments"] = { items: [head, { ...head, id: "frg_m", name: "motd", revision: "frv_m" }] };
+    answers["/fragment-revisions/frv_m"] = { ...revision("frv_m", "motd: published\n"), name: "motd" };
+    await mount(page(fragment));
+    await settled();
+    await mount(page({ ...fragment, name: "motd" }));
+    await settled();
+    await asText();
+    expect(area().value).toBe("motd: published\n");
   });
 
   test("on an entry the draft already holds, the editor holds the draft's text and says so", async () => {

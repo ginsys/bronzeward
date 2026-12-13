@@ -116,9 +116,6 @@ export function usePrefill<T>(wanted: boolean, published: Published<T>, load: (c
   return from;
 }
 
-/** Whether a publication moved the head since the pane filled its editor from `filled`. */
-export const movedSince = <T,>(filled: string | undefined, published: Published<T>) => filled !== undefined && published.state === "shown" && published.revision !== filled;
-
 /** Why the pane shows the published text: the entry is new over it, or the shared head moved since the entry's text. */
 export type Why = "new" | "moved";
 
@@ -133,17 +130,19 @@ export const READ_PUBLISHED_AGAIN = "Read the published one again";
 
 /** `entry` is the draft's entry the pane edits, if any: a cluster entry keeps its base, so its writes name nothing; a
  *  shared one takes a new base at every write. It reads only what the pane shows now, for the name typed now. */
-export function readingOf<T>(noun: Noun, entry: { base: number | null } | undefined, shared: boolean, published: Published<T>): Reading {
+export function readingOf<T>(noun: Noun, entry: { base: number | null; revision?: string | null } | undefined, shared: boolean, published: Published<T>, filled?: string): Reading {
   if (entry !== undefined && !shared) return { ready: true, base: undefined, view: undefined, adopted: undefined };
   if (published.state === "reading") return { ready: false, why: notReading(noun) };
   if (published.state === "failed") return { ready: false, why: notReadFailed(noun) };
   const base = published.state === "shown" ? published.revision : undefined;
   // A shared write also names the adoption the pane read, which a cluster's own write never takes a base from.
   const adopted = shared && (published.state === "shown" || published.state === "none") ? published.adopted : undefined;
-  if (entry === undefined) return { ready: true, base, view: base === undefined ? undefined : "new", adopted };
+  // A pane filled from a published revision says when that revision is no longer the published one, a removal included.
+  if (entry === undefined) return { ready: true, base, view: filled !== undefined && base !== filled ? "moved" : base === undefined ? undefined : "new", adopted };
   // The head the entry was written over, shown by the entry's own text, needs no second view.
   const counter = published.state === "shown" || published.state === "none" ? published.counter : null;
-  return { ready: true, base, view: counter === entry.base ? undefined : "moved", adopted };
+  // A removal the draft holds has no text of its own, so what is published is shown before a write names it.
+  return { ready: true, base, view: entry.revision === null && base !== undefined ? "new" : counter === entry.base ? undefined : "moved", adopted };
 }
 
 /** What this cluster follows of the shared name the pane read, in one sentence: the adoption a shared Save names. */

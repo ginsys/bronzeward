@@ -32,7 +32,7 @@ import { ClusterLink, ClusterOption, ClusterRef, ReleaseRef, useMachineText } fr
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
-import { FollowedNow, followedSentence, isStaleBase, movedSince, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
+import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
 import type { Target } from "./start-change.tsx";
 import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
 import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
@@ -297,13 +297,11 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
     keep.current = false;
     if (item.etag !== undefined && item.data.state === "open") keepETag(id, item.etag, epoch);
   }, [item, id, epoch]);
-  // An object's page can send the person here for one editor (ginsys/bronzeward#1355): that pane is open from the start,
-  // on the entry of the name where the draft holds one, else on a new one. The next pick is an ordinary one.
-  const named = start !== undefined && start.name !== "" ? { name: start.name, shared: start.shared } : undefined;
-  const [initial, setInitial] = useState(named);
-  const [selected, select] = useState<string | undefined>(start === undefined ? undefined : `${start.kind}:`);
+  // What the object's page asked for, while its pane is open (ginsys/bronzeward#1355).
+  const [initial, setInitial] = useState<Initial>();
+  const [selected, select] = useState<string | undefined>();
   // The name Add fragment's last Save sent: the pane edits that entry once the draft holds it (H1).
-  const [claimed, claim] = useState<string | undefined>(named === undefined ? undefined : claimedName(named.name, named.shared));
+  const [claimed, claim] = useState<string | undefined>();
   // Each pick opens a new pane; binding a new pane to its entry keeps it.
   const [pane, nextPane] = useState(0);
   const pending = usePending(item, "the draft");
@@ -326,8 +324,24 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   const sources = d?.entries.filter(isSource) ?? [];
   // The machines this draft holds an import of: the handover button takes them under management.
   const handedOver = d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
-  const entry = paneEntry(sources, selected, claimed);
-  const current = entry === undefined ? selected : keyOf(entry);
+  // An object's page sends the person here for one editor: it opens once the draft is read open, and again when the
+  // address names another one, asking first as any switch does (a move within one draft's page asks nothing itself).
+  const asked = start === undefined ? "" : JSON.stringify(start);
+  const applied = useRef("");
+  useEffect(() => {
+    if (start === undefined || d === undefined || applied.current === asked) return;
+    const first = applied.current === "";
+    applied.current = asked;
+    if (d.state !== "open" || (!first && !mayDrop())) return;
+    setInitial(start.name === "" ? undefined : { name: start.name, shared: start.shared });
+    select(`${start.kind}:`);
+    claim(undefined);
+    nextPane((x) => x + 1);
+  }, [asked, d]);
+  // The object's pane finds its entry by kind, name and scope, each a field of its own: an address holds any text as a name.
+  const entry = initial === undefined ? paneEntry(sources, selected, claimed) : sources.find((e) => `${e.kind}:` === selected && (e.name ?? e.machine) === initial.name && isShared(e) === initial.shared);
+  // The object's pane on a new entry is not the blank one an Add button opens.
+  const current = entry !== undefined ? keyOf(entry) : initial === undefined ? selected : `${selected} ${initial.name}`;
   // A switch to another entry, or to a new one, asks first while the editor holds unsaved text.
   const pick = (k: string) => {
     if (k === current || !mayDrop()) return;
@@ -837,7 +851,7 @@ function step(s: Editor, e: EditorEvent): Editor {
       return { ...s, note: e.text };
     // Only into an editor nothing was typed or sent in: it never replaces the person's text.
     case "load":
-      return c === undefined && s.sent === undefined && same(s.held, EMPTY) && same(s.saved, EMPTY) ? { ...s, held: e.text, saved: e.text } : s;
+      return c === undefined && s.sent === undefined && (s.version ?? 0) === 0 && same(s.held, EMPTY) && same(s.saved, EMPTY) ? { ...s, held: e.text, saved: e.text } : s;
   }
 }
 
@@ -1161,9 +1175,9 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // shared entry's. It is read for the name typed now and shown beside the editor; a stale answer reads it again.
   const [rereads, setRereads] = useState(0);
   const published = usePublished<Revision>("fragment", readsPublished(entry, shared) ? name : "", shared, draft.cluster, rereads);
-  const named = readingOf("fragment", entry, shared, published);
   const publishedText = published.state === "shown" ? fromRevision(published.content) : undefined;
   const prefilled = usePrefill(initial !== undefined && entry === undefined, published, (r) => act({ kind: "load", text: fromRevision(r) }));
+  const named = readingOf("fragment", entry, shared, published, prefilled);
 
   const o = w?.outcome;
   useEffect(() => {
@@ -1354,7 +1368,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {open && shared && name !== "" && <FollowedNow sentence={followedSentence("fragment", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
-        <PublishedView noun="fragment" called={called} why={movedSince(prefilled, published) ? "moved" : named.view} published={publishedText !== undefined} same={publishedText !== undefined && same({ ...held, marks: "", unconfirmed: [] }, publishedText)}>
+        <PublishedView noun="fragment" called={called} why={named.view} published={publishedText !== undefined} same={publishedText !== undefined && same({ ...held, marks: "", unconfirmed: [] }, publishedText)}>
           {publishedText !== undefined && (
             <>
               <p>Layer: {safeWord(publishedText.layer)}</p>

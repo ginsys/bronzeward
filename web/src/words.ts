@@ -284,7 +284,8 @@ export const ALREADY_CHANGES = "already changes this";
 export const NEW_DRAFT_CHOICE = "A new draft";
 export const EDIT_IN_DRAFT = "Edit in this draft";
 export const MAKE_AND_EDIT = "Make the draft and edit";
-export const DRAFT_MADE = "Draft made. Its editor opens.";
+export const DRAFT_MADE = "Draft made.";
+export const OPEN_ITS_EDITOR = "Open its editor";
 export const DRAFT_HOLDS_TEXT = "This draft already changes it: the editor holds the draft's text, not the published one.";
 
 // The pickers of an assignment and of a cluster's profile (ginsys/bronzeward#1355).
