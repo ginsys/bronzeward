@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CopyButton } from "./copy.tsx";
 import { COPIED, COPY } from "./words.ts";
-import { PROBLEM_WORDS, referenceText, RequestRef, RULE_WORDS, shownDetail, storedProblem, withKinds, wordsFor } from "./problems.tsx";
+import { PROBLEM_WORDS, referenceText, RequestRef, RULE_WORDS, shownDetail, storedProblem, whyRefused, withKinds, wordsFor } from "./problems.tsx";
 import type { Problem } from "./request.ts";
 import { problemSentences, Refused, SetAside, Unknown } from "./states.tsx";
 
@@ -150,6 +150,19 @@ describe("a server sentence that holds an identifier (docs/design/console-pages.
     const p = problem("stale-input", { conflicts: [{ scope: "adoption", head, expected: 2, actual: 3 }] }, 409);
     expect(problemSentences(p, 409)).toContain("a fragment was at adoption 2 and is at 3");
     expect(problemSentences(p, 409)).not.toContain("frg_");
+  });
+  // ginsys/bronzeward#1399: replaced before the 1,000-code-point cut, so a cut identifier never prints in part.
+  const crossing = `${"x".repeat(990)} ${MCH}`;
+  test("an identifier that crosses the cut of a detail prints no part of itself", () => {
+    expect(shownDetail(problem("conflict", { detail: crossing }, 409))).not.toContain("mch_");
+  });
+  test("the title of a code with no words holds no identifier, whole or cut", () => {
+    expect(problemSentences(problem("brand-new-code", { title: `Missing ${MCH}` }), 400)).toBe("Missing a machine.");
+    expect(problemSentences(problem("brand-new-code", { title: crossing }), 400)).not.toContain("mch_");
+  });
+  test("a refused publication's message holds no identifier, whole or cut", () => {
+    expect(whyRefused({ message: `no route to ${MCH}` }).facts).toBe("The server says: no route to a machine.");
+    expect(whyRefused({ message: crossing }).facts).not.toContain("mch_");
   });
   test("an unknown prefix reads an object, and only the exact shape is replaced", () => {
     expect(withKinds("zzz_k2pq3rstuvwxyz234567abcdef")).toBe("an object");

@@ -166,12 +166,22 @@ describe("the form as it opens", () => {
     ["a failed names read", () => (publisher = undefined), "name not read"],
     ["an identifier no row holds", () => (publisher = { id: BEN, kind: "unknown", display: null, subject: null, issuer: null, service: null }), "name not read"],
     ["a name that is not safe to show", () => (publisher = { ...publisher!, display: "Ben‮Okafor" }), "name not shown"],
-  ])("a release's publisher after %s is a person or service not named", async (_, given, _said) => {
+  ])("a release's publisher after %s is a person or service not named, with that said", async (_, given, said) => {
     given();
     await mount();
     const text = box.querySelector<HTMLSelectElement>('select[name="release"]')!.options[0]!.textContent!;
-    expect(text).toContain("by a person or service not named, from draft");
+    expect(text).toContain(`by a person or service not named (${said}), from draft`);
     expect(text).not.toContain("‮");
+  });
+
+  // ginsys/bronzeward#1399: "from draft" never runs into "a draft".
+  test.each([
+    ["is being read", () => (served[`/drafts/${DRF}`] = HOLD), "from a draft (newest)"],
+    ["failed to read", () => delete served[`/drafts/${DRF}`], "from a draft (name not read) (newest)"],
+  ])("a release whose draft %s is from a draft", async (_, given, end) => {
+    given();
+    await mount();
+    expect(box.querySelector<HTMLSelectElement>('select[name="release"]')!.options[0]!.textContent!.endsWith(`, ${end}`)).toBe(true);
   });
 
   test.each([

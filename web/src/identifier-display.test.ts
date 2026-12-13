@@ -2,8 +2,9 @@
 // ginsys/bronzeward#1353, row 5, part 3: no console page shows a machine-made identifier (docs/design/console-pages.md §6),
 // guarded two ways.
 //
-// (a) A text scan of the console's non-test sources for the ways a page puts an identifier on screen: `short(`, an identifier
-//     as a `title` or `aria-label`, `IdentifierText`, and `<Id` with no text of its own. The allowlist below states what is let through and why.
+// (a) A scan of the console's non-test sources for the ways a page puts an identifier on screen: by line, `short(`,
+//     `IdentifierText`, `<Id` with no text of its own and a path in a sentence; by syntax tree, an identifier as a `title` or
+//     `aria-label`, an identifier field as text and a link with no text. The allowlist below states what is let through and why.
 // (b) A mounted check of every page route: each is rendered on bodies generated from api/openapi.yaml in which every
 //     identifier-valued field holds an identifier, and the text, every `title` and every `aria-label` are searched for an
 //     identifier. The check has positive controls: an injected identifier must be seen in text, in a title and in a label.
@@ -16,6 +17,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { act, createElement as h, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import ts from "typescript";
 import { parse } from "yaml";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
@@ -45,13 +47,50 @@ const ALLOWED: Record<string, { file: string; why: string }[]> = {
 const PATTERNS: [string, RegExp][] = [
   ["short(", /\bshort\(/],
   ["IdentifierText", /\bIdentifierText\b/],
-  ["title with an identifier", /<[a-z][\w-]*\s[^<]*\btitle=\{(?:\w+\.)*id\}/],
-  ["aria-label with an identifier", /aria-label=\{`[^`]*\$\{(?:\w+\.)*id\}/],
   ["<Id", /<Id\s(?![^>]*\btext=)/],
-  ["an identifier field as text", /(?<![$=]\s*)\{\s*[\w.?!]*\.(?:driftRecord|observation|lastObservation|epoch|act|attempt|adoptionRecord|baselineRevision)\s*\}/],
-  ["a link with no text", /<Ref\s[^>]*\/>/],
   ["a path in a sentence", /\b[Rr]ead \$\{(?:to|path|resource)\}/],
 ];
+
+// The JSX shapes are read from the syntax tree: a line scan misses a tag over several lines and cannot tell an attribute from text.
+const FIELD = /^(driftRecord|observation|lastObservation|epoch|act|attempt|adoptionRecord|baselineRevision)$/;
+const isField = (e: ts.Expression) => ts.isPropertyAccessExpression(e) && FIELD.test(e.name.text);
+const isId = (e: ts.Expression) => (ts.isPropertyAccessExpression(e) ? e.name.text === "id" : ts.isIdentifier(e) && e.text === "id");
+// What an expression can put on screen: itself, a template's parts and a choice's sides, never a call's arguments.
+const drawn = (e: ts.Expression): ts.Expression[] => {
+  if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) return drawn(e.expression);
+  if (ts.isTemplateExpression(e)) return e.templateSpans.flatMap((s) => drawn(s.expression));
+  if (ts.isConditionalExpression(e)) return [...drawn(e.whenTrue), ...drawn(e.whenFalse)];
+  if (!ts.isBinaryExpression(e)) return [e];
+  const op = e.operatorToken.kind;
+  if (op === ts.SyntaxKind.AmpersandAmpersandToken) return drawn(e.right);
+  return op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.PlusToken ? [...drawn(e.left), ...drawn(e.right)] : [];
+};
+const attributes = (tag: ts.JsxOpeningLikeElement) => tag.attributes.properties.filter(ts.isJsxAttribute);
+// An attribute that gives nothing to draw: absent, or written as undefined, null, false or "".
+const nothing = (a: ts.JsxAttribute | undefined) => a === undefined || /=(""|\{(undefined|null|false|"")\})$/.test(a.getText());
+const emptyRef = (tag: ts.JsxOpeningLikeElement) =>
+  tag.tagName.getText() === "Ref" && nothing(attributes(tag).find((a) => a.name.getText() === "children")) &&
+  (ts.isJsxSelfClosingElement(tag) || tag.parent.children.every((c) => ts.isJsxText(c) && c.containsOnlyTriviaWhiteSpaces));
+
+const shapes = ({ name, text }: { name: string; text: string }): string[] => {
+  const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const out: string[] = [];
+  const hit = (node: ts.Node, label: string) => out.push(`${name}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${label}: ${node.getText().slice(0, 100)}`);
+  const visit = (node: ts.Node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && emptyRef(node)) hit(node, "a link with no text");
+    if (ts.isJsxExpression(node) && node.expression !== undefined) {
+      if (ts.isJsxAttribute(node.parent)) {
+        const attr = node.parent.name.getText();
+        // `title` is a prop of this console's own components too, so only a DOM element's is hover text.
+        const shown = attr === "aria-label" || (attr === "title" && /^[a-z]/.test(node.parent.parent.parent.tagName.getText()));
+        if (shown && drawn(node.expression).some((e) => isId(e) || isField(e))) hit(node.parent, `${attr} with an identifier`);
+      } else if ((ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent)) && drawn(node.expression).some(isField)) hit(node, "an identifier field as text");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return out;
+};
 
 const scan = (patterns: [string, RegExp][], files: { name: string; text: string }[]) => {
   const found: string[] = [];
@@ -76,18 +115,38 @@ describe("(a) no console source writes an identifier for display", () => {
     expect(sources).toContain("resources.tsx");
   });
 
-  test("no line matches a pattern outside the allowlist", () => {
-    expect(scan(PATTERNS, files)).toEqual([]);
+  test("no source holds a pattern or a JSX shape outside the allowlist", () => {
+    expect([...scan(PATTERNS, files), ...files.flatMap(shapes)]).toEqual([]);
   });
 
   test("the control: every pattern finds the line it is meant to", () => {
     const sample = [
-      "<code>{short(c.revision)}</code>", "<IdentifierText id={x} />", "<span title={d.id}>x</span>", "<span title={id}>x</span>",
-      "<button aria-label={`Open ${m.id}`}>", "<td><Id id={a.act} /></td>", "const d = `could not be read. Read ${to}`;", "<p>of drift record {p.data.driftRecord}, which</p>", "<p>of { p.data.driftRecord }</p>", "Machine <Ref to={`/machines/${m.id}`} /> recorded",
+      "<code>{short(c.revision)}</code>", "<IdentifierText id={x} />", "<td><Id id={a.act} /></td>", "const d = `could not be read. Read ${to}`;",
     ].map((text, i) => ({ name: `sample${i}.tsx`, text }));
     const hits = scan(PATTERNS, sample).map((f) => f.split(": ")[1]);
     expect(new Set(hits)).toEqual(new Set(PATTERNS.map(([label]) => label)));
-    expect(scan(PATTERNS, [{ name: "ok.tsx", text: "<Id id={x} text={name} /> {safe(t)} title={when(a)} <Named id={p.observation} /> <input value={p.epoch} /> <input value = { p.epoch } />" }])).toEqual([]);
+  });
+
+  test.each([
+    ["title with an identifier", "<span title={d.id}>x</span>"],
+    ["title with an identifier", "<span title={id}>x</span>"],
+    ["title with an identifier", "<span title={p.data.driftRecord}>x</span>"],
+    ["title with an identifier", "<span title={`Drift ${p.driftRecord}`}>x</span>"],
+    ["aria-label with an identifier", "<button aria-label={`Open ${m.id}`}>x</button>"],
+    ["aria-label with an identifier", "<Row aria-label={m.lastObservation ?? name} />"],
+    ["an identifier field as text", "<p>of drift record { p.data.driftRecord }, which</p>"],
+    ["an identifier field as text", "<p>epoch = {p.epoch}</p>"],
+    ["a link with no text", "<p>Machine <Ref to={`/machines/${m.id}`} /> recorded</p>"],
+    ["a link with no text", "<Ref\n  to={`/machines/${m.id}`}\n/>"],
+    ["a link with no text", "<Ref to={to}>\n</Ref>"],
+    ["a link with no text", "<Ref to={to} children={undefined}></Ref>"],
+  ])("the control, a JSX shape: %s in %j", (label, text) => {
+    expect(shapes({ name: "sample.tsx", text: `const a = ${text};` }).map((f) => f.split(": ")[1])).toEqual([label]);
+  });
+
+  test("the control: what draws no identifier is let through", () => {
+    const text = "const a = <p title={when(a)}><Id id={x} text={name} /> {safe(t)} <Named id={p.observation} /> <input value={p.epoch} /> <input value = { p.epoch } /> <Panel title={id} /> <Ref to={to}>{name}</Ref> <Ref to={to} children={name} />{p.epoch !== undefined && <b>read</b>}</p>;";
+    expect(shapes({ name: "ok.tsx", text })).toEqual([]);
   });
 });
 

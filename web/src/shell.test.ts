@@ -164,6 +164,8 @@ describe("the shell", () => {
     expect(status(h(Failure, { res: forbidden({ roles: ["author", "publisher"] }), sub: "h-viewer" }))).toBe("Needs author or publisher; you are signed in as h-viewer");
     expect(status(h(Failure, { res: forbidden({ humanOnly: true, roles: ["warden"] }), sub: "svc" }))).toBe(HUMAN_ONLY);
     expect(status(h(Failure, { res: forbidden({ plan: "pln_1", detail: "only the plan's creator may cancel it" }), sub: "h-publisher" }))).toBe("only the plan's creator may cancel it; you are signed in as h-publisher");
+    // ginsys/bronzeward#1399: the plan's detail is a server sentence, so an identifier in it reads as its kind.
+    expect(status(h(Failure, { res: forbidden({ plan: "pln_1", detail: "only the creator of pln_k2pq3rstuvwxyz234567abcdef may cancel it" }), sub: "u" }))).toBe("only the creator of a plan may cancel it; you are signed in as u");
     // Each of the three 403 lines is a refusal, so it is announced as an alert (ginsys/bronzeward#815).
     for (const extra of [{ roles: ["author"] }, { humanOnly: true }, { plan: "pln_1", detail: "only the creator" }]) {
       const shown = html(h(Failure, { res: forbidden(extra), sub: "u" }));
