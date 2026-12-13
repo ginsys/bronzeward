@@ -2,6 +2,7 @@ package compile
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -183,7 +184,7 @@ func TestEquivalentUnsupported(t *testing.T) {
 				t.Fatal(reason)
 			}
 			s := sanitized(t, f, nil)
-			r, _, err := ingest.StandIns(s, nil)
+			r, err := ingest.StandIns(s, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,6 +201,108 @@ func TestEquivalentUnsupported(t *testing.T) {
 	t.Run("a write at the key", func(t *testing.T) {
 		refused(t, side(t, eqBase, "version: v1alpha1\nmachine:\n  token: abc\n"), equivalenceRules{anyWrite: true})
 	})
+}
+
+func TestEquivalentSourceForms(t *testing.T) {
+	ok := side(t, eqBase)
+	// A key that is not a string is not matched by name: the write counts as reaching.
+	boolKey := side(t, eqBase, "version: v1alpha1\nmachine:\n  env:\n    true: x\n")
+	st := &standIns{by: map[standInIdentity]string{}}
+	p, reason := st.prepare(boolKey)
+	if reason == ReasonNotComposed {
+		t.Fatal(reason)
+	}
+	if got, err := reaches(p.fragments[0], []keyField{{"", []string{"machine", "env", "true"}}}); err != nil || !got {
+		t.Fatalf("reaches %v %v", got, err)
+	}
+	// A key brought to a document's kind by an alias is said from the source, not as not-composed.
+	alias := side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: &k !bwref token\n---\napiVersion: v1alpha1\nkind: *k\n")
+	want(t, Equivalent(ok, alias), VerdictCannotDecide, ReasonUnsupportedReference)
+}
+
+// compilation.md §6.2's generated writes: beside each key's field, composing with stand-ins and
+// putting each value back gives what composing with the values gives.
+func TestEquivalentGeneratedWrites(t *testing.T) {
+	const base = `version: v1alpha1
+machine:
+  type: controlplane
+  token: !bwref token
+cluster:
+  token: !bwref cluster-token
+  secret: !bwref secret
+  controlPlane:
+    endpoint: !bwref endpoint
+`
+	refs := map[string]ingest.Reference{}
+	values := map[string]provider.Value{}
+	placed := map[string]string{"endpoint": "https://192.0.2.1:6443"}
+	for _, name := range []string{"token", "cluster-token", "secret"} {
+		placed[name] = "made-up-" + name
+	}
+	s := EquivalenceSide{Keys: map[string]KeyRecord{}}
+	for name, v := range placed {
+		refs[name] = ingest.Reference{Kind: provider.KindString, Version: 1}
+		s.Keys[name] = KeyRecord{Object: "kv/" + name, Version: 1}
+		value, err := provider.NewValue(provider.KindString, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values[name] = value
+	}
+	s.Base = sanitized(t, base, refs)
+	// compare reports whether the two ways of composing write give the same bytes.
+	compare := func(write string) bool {
+		t.Helper()
+		f := sanitized(t, write, nil)
+		in := s
+		in.Fragments = []ingest.Sanitized{f}
+		st := &standIns{by: map[standInIdentity]string{}, rules: equivalenceRules{anyWrite: true}}
+		p, reason := st.prepare(in)
+		if reason != "" {
+			t.Fatal(write, reason)
+		}
+		stood, err := Compose(p.base, p.fragments)
+		if err != nil {
+			return false
+		}
+		resolved, err := ingest.Resolve(s.Base, values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fragment, err := ingest.Resolve(f, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		real, err := Compose(resolved, []ingest.Resolved{fragment})
+		if err != nil {
+			t.Fatal(write, err)
+		}
+		text := string(stood.bytes())
+		for id, v := range st.by {
+			text = strings.ReplaceAll(text, v, placed[id.name])
+		}
+		return text == string(real.bytes())
+	}
+	for _, write := range []string{
+		"version: v1alpha1\nmachine:\n  env:\n    A: b\n",
+		"version: v1alpha1\nmachine:\n  certSANs:\n    - a.example\n",
+		"version: v1alpha1\ncluster:\n  clusterName: beside\n",
+		"version: v1alpha1\ncluster:\n  network:\n    dnsDomain: beside.local\n",
+		"version: v1alpha1\ncluster:\n  controlPlane:\n    localAPIServerPort: 6444\n",
+	} {
+		if !compare(write) {
+			t.Errorf("a write beside a key differs:\n%s", write)
+		}
+	}
+	// The control, an earlier rule's wrong case: the machinery merges a URL part by part, so a
+	// stand-in over a fragment that writes it does not compose as the value does.
+	const over = "version: v1alpha1\ncluster:\n  controlPlane:\n    endpoint: https://other.example\n"
+	if compare(over) {
+		t.Fatal("control: a write at a URL key composes alike")
+	}
+	in := s
+	in.Fragments = []ingest.Sanitized{sanitized(t, over, nil)}
+	want(t, Equivalent(in, in), VerdictCannotDecide, ReasonUnsupportedReference)
 }
 
 func TestEquivalentNotComposed(t *testing.T) {
