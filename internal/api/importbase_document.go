@@ -24,6 +24,49 @@ type importBaseDocumentBody struct {
 const selectImportBaseDocument = `SELECT document FROM import_base_revision
 	WHERE id = $1 AND ($2::boolean OR NOT EXISTS (SELECT FROM import_copy_hide h WHERE h.revision = $1))`
 
+// readImportBaseDocument is the document of revision rev, or the refusal of the caller's read of
+// it, past the author role its callers hold the caller to.
+func readImportBaseDocument(ctx context.Context, tx *sql.Tx, q *request, rev string) (importBaseDocumentBody, error) {
+	var body importBaseDocumentBody
+	// The importer, and the claim that carried the import: its kind, its source, its review and who
+	// continued it. A revision with no ingest operation or claim, and a claim with no recorded source,
+	// read empty strings, which no check below admits.
+	var author, kind, source, review, continuedBy string
+	err := tx.QueryRowContext(ctx, `SELECT r.machine, r.author, coalesce(c.kind, ''), coalesce(c.source, ''), coalesce(c.review, ''),
+			coalesce(c.continued_by, '')
+		FROM import_base_revision r
+		LEFT JOIN operation o ON o.kind = 'ingest' AND o.result ->> 'importBaseRevision' = r.id
+		LEFT JOIN staging_claim c ON c.id = o.ingestion
+		WHERE r.id = $1`, rev).Scan(&body.Machine, &author, &kind, &source, &review, &continuedBy)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return body, refuse(http.StatusNotFound, "not-found", "no such import base revision")
+	case err != nil:
+		return body, err
+	case source == "machine":
+		// The author role may read a node's configuration (the route admits only that role): no
+		// importer, review or kind test applies, a drift adoption included.
+	case q.principal.ID != author:
+		// Whatever the review state: the refusal tells another identity nothing about it.
+		return body, refuse(http.StatusForbidden, "forbidden", "only the author of this import reads its document").
+			with("rule", "not-the-importer")
+	case source != "document":
+		// A claim with no recorded source cannot say what it read (fail closed).
+		return body, refuse(http.StatusConflict, "conflict", "this import's configuration was not provided as a file").
+			with("rule", "import-not-reviewed")
+	case kind != "import" || review != "continued" || continuedBy != author:
+		return body, refuse(http.StatusConflict, "conflict", "this import was not continued by you after an operator review").
+			with("rule", "import-not-reviewed")
+	}
+	body.ID = rev
+	// The hide only adds a refusal, after every check above (§3.2.1).
+	err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q, q.cluster)).Scan(&body.Document)
+	if errors.Is(err, sql.ErrNoRows) {
+		return body, refuse(http.StatusForbidden, "forbidden", "a warden hid this stored copy").with("rule", "copy-hidden")
+	}
+	return body, err
+}
+
 // getImportBaseDocument is GET /import-base-revisions/{id}/document (§9.2, choice §17.41): the
 // sanitized document of an import base revision, to any `author` when the claim recorded the source
 // machine (the owner's decision of 2026-11-21: the author role may read a node's configuration), a
@@ -43,42 +86,8 @@ func getImportBaseDocument(a *API, w http.ResponseWriter, q *request) {
 		if id.MustHave(rev, id.ImportBase) != nil {
 			return refuse(http.StatusNotFound, "not-found", "no such import base revision")
 		}
-		// The importer, and the claim that carried the import: its kind, its source, its review and who
-		// continued it. A revision with no ingest operation or claim, and a claim with no recorded source,
-		// read empty strings, which no check below admits.
-		var author, kind, source, review, continuedBy string
-		err := tx.QueryRowContext(ctx, `SELECT r.machine, r.author, coalesce(c.kind, ''), coalesce(c.source, ''), coalesce(c.review, ''),
-				coalesce(c.continued_by, '')
-			FROM import_base_revision r
-			LEFT JOIN operation o ON o.kind = 'ingest' AND o.result ->> 'importBaseRevision' = r.id
-			LEFT JOIN staging_claim c ON c.id = o.ingestion
-			WHERE r.id = $1`, rev).Scan(&body.Machine, &author, &kind, &source, &review, &continuedBy)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			return refuse(http.StatusNotFound, "not-found", "no such import base revision")
-		case err != nil:
-			return err
-		case source == "machine":
-			// The author role may read a node's configuration (the route admits only that role): no
-			// importer, review or kind test applies, a drift adoption included.
-		case q.principal.ID != author:
-			// Whatever the review state: the refusal tells another identity nothing about it.
-			return refuse(http.StatusForbidden, "forbidden", "only the author of this import reads its document").
-				with("rule", "not-the-importer")
-		case source != "document":
-			// A claim with no recorded source cannot say what it read (fail closed).
-			return refuse(http.StatusConflict, "conflict", "this import's configuration was not provided as a file").
-				with("rule", "import-not-reviewed")
-		case kind != "import" || review != "continued" || continuedBy != author:
-			return refuse(http.StatusConflict, "conflict", "this import was not continued by you after an operator review").
-				with("rule", "import-not-reviewed")
-		}
-		body.ID = rev
-		// The hide only adds a refusal, after every check above (§3.2.1).
-		err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q, q.cluster)).Scan(&body.Document)
-		if errors.Is(err, sql.ErrNoRows) {
-			return refuse(http.StatusForbidden, "forbidden", "a warden hid this stored copy").with("rule", "copy-hidden")
-		}
+		var err error
+		body, err = readImportBaseDocument(ctx, tx, q, rev)
 		return err
 	})
 	setEpoch(w, q) // the epoch the read held; a 401 drops it again

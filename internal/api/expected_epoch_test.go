@@ -270,9 +270,9 @@ func TestExpectedEpochEveryMutation(t *testing.T) {
 	}
 	mutations := 0
 	for _, s := range specRoutes {
-		// POST /discoveries is the one POST that only reads (§9.2): it takes no Idempotency-Key and no
+		// POST /discoveries and the equivalence check only read (§9.2): they take no Idempotency-Key and no
 		// expected epoch, so it is not a mutation to walk. TestDiscoveryTakesNoKeyOrEpoch holds it to that.
-		if !strings.HasPrefix(s, "GET ") && !strings.HasPrefix(s, "POST /discoveries ") {
+		if !strings.HasPrefix(s, "GET ") && !strings.HasPrefix(s, "POST /discoveries ") && !strings.HasPrefix(s, "POST /releases/{id}/machines/{m}/equivalence-checks ") {
 			mutations++
 		}
 	}

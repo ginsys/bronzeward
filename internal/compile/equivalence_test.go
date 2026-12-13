@@ -1,0 +1,214 @@
+package compile
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
+)
+
+func sanitized(t *testing.T, text string, refs map[string]ingest.Reference, embedded ...ingest.Embedded) ingest.Sanitized {
+	t.Helper()
+	s, err := ingest.Stored(text, ingest.Declarations{References: refs, Embedded: embedded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+const eqBase = `version: v1alpha1
+machine:
+  type: worker
+  token: !bwref token
+  network:
+    hostname: Xk3qT9
+`
+
+var eqRefs = map[string]ingest.Reference{"token": {Kind: provider.KindString, Version: 1}}
+
+var eqKey = KeyRecord{Object: "kv/token", Version: 1, Created: "2026-01-02T03:04:05.000000001Z"}
+
+func side(t *testing.T, base string, fragments ...string) EquivalenceSide {
+	t.Helper()
+	refs := eqRefs
+	s := EquivalenceSide{Base: sanitized(t, base, refs), Keys: map[string]KeyRecord{"token": eqKey}}
+	for _, f := range fragments {
+		s.Fragments = append(s.Fragments, sanitized(t, f, nil))
+	}
+	return s
+}
+
+func plain(t *testing.T, base string, fragments ...string) EquivalenceSide {
+	t.Helper()
+	s := EquivalenceSide{Base: sanitized(t, base, nil)}
+	for _, f := range fragments {
+		s.Fragments = append(s.Fragments, sanitized(t, f, nil))
+	}
+	return s
+}
+
+func want(t *testing.T, got Equivalence, verdict, reason string) {
+	t.Helper()
+	if got.Verdict != verdict || got.Reason != reason {
+		t.Fatalf("got %s/%s %v, want %s/%s", got.Verdict, got.Reason, got.Differences, verdict, reason)
+	}
+}
+
+// not is a control's assertion: with its test skipped, the required answer is not produced.
+func not(t *testing.T, got Equivalence, reason string) {
+	t.Helper()
+	if got.Reason == reason {
+		t.Fatalf("control still answers %s", reason)
+	}
+}
+
+func TestEquivalentVerdicts(t *testing.T) {
+	base := side(t, eqBase)
+	want(t, Equivalent(base, side(t, eqBase)), VerdictSame, "")
+
+	changed := Equivalent(base, side(t, `version: v1alpha1
+machine:
+  type: worker
+  token: !bwref token
+  network:
+    hostname: Pw8mZ2
+`))
+	want(t, changed, VerdictNotSame, "")
+	if w := []Difference{{Path: "/machine/network/hostname"}}; !reflect.DeepEqual(changed.Differences, w) {
+		t.Fatalf("differences %v", changed.Differences)
+	}
+
+	dropped := Equivalent(base, side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: !bwref token\n"))
+	want(t, dropped, VerdictNotSame, "")
+
+	// A setting moved from the base into a fragment composes the same.
+	moved := Equivalent(base, side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: !bwref token\n",
+		"version: v1alpha1\nmachine:\n  network:\n    hostname: Xk3qT9\n"))
+	want(t, moved, VerdictSame, "")
+}
+
+func TestEquivalentDocumentOrder(t *testing.T) {
+	const main = "version: v1alpha1\nmachine:\n  type: worker\n"
+	const a = "apiVersion: v1alpha1\nkind: SideroLinkConfig\napiUrl: https://a.example/?jointoken=x\n"
+	const b = "apiVersion: v1alpha1\nkind: KmsgLogConfig\nname: remote\nurl: tcp://10.0.0.1:514\n"
+	one := plain(t, main+"---\n"+a+"---\n"+b)
+	other := plain(t, main, b, a)
+	want(t, Equivalent(one, other), VerdictSame, "")
+	// The control: a digest of each composition is not equal, so a check deciding by it fails here.
+	var digests [2][32]byte
+	for i, s := range []EquivalenceSide{one, other} {
+		st := &standIns{by: map[standInIdentity]string{}}
+		p, reason := st.prepare(s)
+		if reason != "" {
+			t.Fatal(reason)
+		}
+		m, err := Compose(p.base, p.fragments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if digests[i], err = m.Digest(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if digests[0] == digests[1] {
+		t.Fatal("control: the move does not change the composed bytes")
+	}
+	dropped := Equivalent(one, plain(t, main, b))
+	want(t, dropped, VerdictNotSame, "")
+	if w := []Difference{{Kind: "SideroLinkConfig"}}; !reflect.DeepEqual(dropped.Differences, w) {
+		t.Fatalf("differences %v", dropped.Differences)
+	}
+}
+
+func TestEquivalentKeys(t *testing.T) {
+	a, b := side(t, eqBase), side(t, eqBase)
+	b.Keys = map[string]KeyRecord{"token": {Object: eqKey.Object, Version: 1, Created: "2026-01-02T03:04:05.000000002Z"}}
+	got := Equivalent(a, b)
+	want(t, got, VerdictCannotDecide, ReasonKeyDiffers)
+	if w := []Difference{{Path: "/machine/token"}}; !reflect.DeepEqual(got.Differences, w) {
+		t.Fatalf("differences %v", got.Differences)
+	}
+	not(t, equivalent(a, b, equivalenceRules{noCreated: true}), ReasonKeyDiffers)
+	not(t, equivalent(a, b, equivalenceRules{nameVersionOnly: true}), ReasonKeyDiffers)
+	not(t, equivalent(a, b, equivalenceRules{keysEqual: true}), ReasonKeyDiffers)
+
+	// A plain difference beside it is still key-differs.
+	c := side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: !bwref token\n")
+	c.Keys = b.Keys
+	want(t, Equivalent(a, c), VerdictCannotDecide, ReasonKeyDiffers)
+
+	// A source that holds a stand-in's form does not make the sides the same.
+	forged := plain(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: AAAAAAAAAAAAAAAAAAAAAA==\n  network:\n    hostname: Xk3qT9\n")
+	want(t, Equivalent(a, forged), VerdictCannotDecide, ReasonKeyDiffers)
+}
+
+func TestEquivalentUnsupported(t *testing.T) {
+	ok := side(t, eqBase)
+	refused := func(t *testing.T, s EquivalenceSide, skip equivalenceRules) {
+		t.Helper()
+		want(t, Equivalent(ok, s), VerdictCannotDecide, ReasonUnsupportedReference)
+		want(t, Equivalent(s, ok), VerdictCannotDecide, ReasonUnsupportedReference)
+		not(t, equivalent(ok, s, skip), ReasonUnsupportedReference)
+	}
+	t.Run("a fragment holds a reference", func(t *testing.T) {
+		s := side(t, eqBase)
+		s.Fragments = []ingest.Sanitized{sanitized(t, "version: v1alpha1\nmachine:\n  env:\n    A: !bwref token\n", eqRefs)}
+		refused(t, s, equivalenceRules{anyFragmentReference: true})
+	})
+	t.Run("a kind that is no string", func(t *testing.T) {
+		s := side(t, eqBase)
+		s.Base = sanitized(t, eqBase, map[string]ingest.Reference{"token": {Kind: provider.KindInteger, Version: 1}})
+		refused(t, s, equivalenceRules{anyKind: true})
+	})
+	t.Run("a key at a document's name", func(t *testing.T) {
+		s := side(t, eqBase+"---\napiVersion: v1alpha1\nkind: KmsgLogConfig\nname: !bwref token\nurl: tcp://10.0.0.1:514\n")
+		refused(t, s, equivalenceRules{structural: true})
+	})
+
+	writes := map[string]string{
+		"a literal at the field":     "version: v1alpha1\nmachine:\n  token: abc\n",
+		"an empty value at it":       "version: v1alpha1\nmachine:\n  token: \"\"\n",
+		"a null at it":               "version: v1alpha1\nmachine:\n  token: null\n",
+		"a null above it":            "version: v1alpha1\nmachine: null\n",
+		"a $patch on the way":        "version: v1alpha1\nmachine:\n  $patch: delete\n",
+		"a $patch on the document":   "version: v1alpha1\n$patch: delete\n",
+		"a merge key bringing it":    "version: v1alpha1\ndebug: false\nx: &m\n  token: abc\nmachine:\n  <<: *m\n",
+		"an alias of a whole parent": "version: v1alpha1\nx: &m\n  token: abc\nmachine: *m\n",
+	}
+	for name, f := range writes {
+		t.Run(name, func(t *testing.T) {
+			p, reason := (&standIns{by: map[standInIdentity]string{}}).prepare(side(t, eqBase))
+			if reason != "" || len(p.fragments) != 0 {
+				t.Fatal(reason)
+			}
+			s := sanitized(t, f, nil)
+			r, _, err := ingest.StandIns(s, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := reaches(r, []keyField{{"", []string{"machine", "token"}}})
+			if err != nil || !got {
+				t.Fatalf("reaches %v %v", got, err)
+			}
+		})
+	}
+	t.Run("a write beside the key is compared", func(t *testing.T) {
+		s := side(t, eqBase, "version: v1alpha1\nmachine:\n  env:\n    A: b\n")
+		want(t, Equivalent(ok, s), VerdictNotSame, "")
+	})
+	t.Run("a write at the key", func(t *testing.T) {
+		refused(t, side(t, eqBase, "version: v1alpha1\nmachine:\n  token: abc\n"), equivalenceRules{anyWrite: true})
+	})
+}
+
+func TestEquivalentNotComposed(t *testing.T) {
+	ok := side(t, eqBase)
+	want(t, Equivalent(ok, side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: !bwref token\n  nosuch: 1\n")),
+		VerdictCannotDecide, ReasonNotComposed)
+	two := "apiVersion: v1alpha1\nkind: KmsgLogConfig\nname: remote\nurl: tcp://10.0.0.1:514\n"
+	want(t, Equivalent(plain(t, two+"---\n"+two), plain(t, two)), VerdictCannotDecide, ReasonNotComposed)
+	missing := side(t, eqBase)
+	missing.Keys = nil
+	want(t, Equivalent(ok, missing), VerdictCannotDecide, ReasonNotComposed)
+}

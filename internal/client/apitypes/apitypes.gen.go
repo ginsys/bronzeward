@@ -182,6 +182,57 @@ func (e EmbeddedFormat) Valid() bool {
 	}
 }
 
+// Defines values for EquivalenceBodyReason.
+const (
+	EquivalenceBodyReasonImportBase           EquivalenceBodyReason = "import-base"
+	EquivalenceBodyReasonKeyDiffers           EquivalenceBodyReason = "key-differs"
+	EquivalenceBodyReasonNoApplied            EquivalenceBodyReason = "no-applied"
+	EquivalenceBodyReasonNotComposed          EquivalenceBodyReason = "not-composed"
+	EquivalenceBodyReasonRenderer             EquivalenceBodyReason = "renderer"
+	EquivalenceBodyReasonUnsupportedReference EquivalenceBodyReason = "unsupported-reference"
+)
+
+// Valid indicates whether the value is a known member of the EquivalenceBodyReason enum.
+func (e EquivalenceBodyReason) Valid() bool {
+	switch e {
+	case EquivalenceBodyReasonImportBase:
+		return true
+	case EquivalenceBodyReasonKeyDiffers:
+		return true
+	case EquivalenceBodyReasonNoApplied:
+		return true
+	case EquivalenceBodyReasonNotComposed:
+		return true
+	case EquivalenceBodyReasonRenderer:
+		return true
+	case EquivalenceBodyReasonUnsupportedReference:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EquivalenceBodyVerdict.
+const (
+	EquivalenceBodyVerdictCannotDecide EquivalenceBodyVerdict = "cannot-decide"
+	EquivalenceBodyVerdictNotSame      EquivalenceBodyVerdict = "not-same"
+	EquivalenceBodyVerdictSame         EquivalenceBodyVerdict = "same"
+)
+
+// Valid indicates whether the value is a known member of the EquivalenceBodyVerdict enum.
+func (e EquivalenceBodyVerdict) Valid() bool {
+	switch e {
+	case EquivalenceBodyVerdictCannotDecide:
+		return true
+	case EquivalenceBodyVerdictNotSame:
+		return true
+	case EquivalenceBodyVerdictSame:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FirstKeyBodyKind.
 const (
 	FirstKeyBodyKindMachineConfig FirstKeyBodyKind = "machine-config"
@@ -2020,6 +2071,18 @@ type DetachmentUpdate struct {
 	Entry AdoptionEntry `json:"entry"`
 }
 
+// DifferenceBody defines model for DifferenceBody.
+type DifferenceBody struct {
+	// Kind The document's kind; empty for the v1alpha1 document, which has none.
+	Kind string `json:"kind"`
+
+	// Name The document's name; empty where it has none.
+	Name string `json:"name"`
+
+	// Path A JSON Pointer inside the document; empty for a whole document.
+	Path string `json:"path"`
+}
+
 // DiscardInput defines model for DiscardInput.
 type DiscardInput = map[string]interface{}
 
@@ -2173,6 +2236,27 @@ type EntryRequest struct {
 	Restored  []RestoredBackup `json:"restored"`
 	StoppedAt time.Time        `json:"stoppedAt"`
 }
+
+// EquivalenceBody defines model for EquivalenceBody.
+type EquivalenceBody struct {
+	// Applied The machine's Applied release that was compared, or null when it has none.
+	Applied *string `json:"applied"`
+
+	// Differences With not-same, and with the reason key-differs.
+	Differences *[]DifferenceBody `json:"differences,omitempty"`
+	Machine     string            `json:"machine"`
+
+	// Reason With cannot-decide only.
+	Reason  *EquivalenceBodyReason `json:"reason,omitempty"`
+	Release string                 `json:"release"`
+	Verdict EquivalenceBodyVerdict `json:"verdict"`
+}
+
+// EquivalenceBodyReason With cannot-decide only.
+type EquivalenceBodyReason string
+
+// EquivalenceBodyVerdict defines model for EquivalenceBody.Verdict.
+type EquivalenceBodyVerdict string
 
 // EventBody defines model for EventBody.
 type EventBody struct {
