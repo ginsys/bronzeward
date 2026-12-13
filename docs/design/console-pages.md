@@ -843,9 +843,9 @@ The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the 
 
 ## 12. Checks and limits
 
-- **Every route has a section:** checked again at `4a71e00a`. A script took the 45 entries of `ROUTES` in
+- **Every route has a section:** checked again at `3de2d87a`. A script took the 48 entries of `ROUTES` in
   `web/src/identifier-display.test.ts` (`/` and the routes `view` in `web/src/resources.tsx` answers, compared by hand)
-  and looked each path up in the headings of section 5: none was missing, and an added `/grants` was reported as
+  and looked each path up in the headings of section 5: none was missing, and an added made-up route was reported as
   missing. `/callback` and `/signed-out`, which `web/src/app.tsx` answers, are in 5.25. No test ties a route to a
   heading, so a route added later is not caught.
 - **Renders:** headless Chrome at 1280 and 1600 px, the real Oat 1.1.0 files and `app.css`, plus the proposal's rules;
