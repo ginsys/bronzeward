@@ -82,8 +82,8 @@ export function usePositions(ids: readonly string[] | undefined, generation = ""
     if (wanted === undefined) return;
     const ok = undropped();
     let live = true;
-    // A round is shown whole, once every machine of it has answered, a failed read included: until then the last round
-    // of the same machines stays, so no claim rests on old and new readings side by side.
+    // A round is taken whole, once every machine of it has answered, a failed read included: until then the last round
+    // read for the same machines and `generation` stays, so no claim rests on old and new readings side by side.
     const all = wanted.split(" ").filter((x) => x !== "");
     const by: Record<string, Load<Position>> = {};
     for (const id of all) {
