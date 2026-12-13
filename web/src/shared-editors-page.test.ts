@@ -241,6 +241,49 @@ describe("the shared choice of the editors", () => {
       expect(button("Read the followed names again")).toBeDefined();
     });
 
+    const under = (value: Reads, pane: unknown) => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value }, pane as never)));
+
+    // The shell raises its offline banner for a read with no answer only where the view says it keeps what it holds.
+    test("an adoption read with no answer is settled as one the pane keeps its text under", async () => {
+      const kept: boolean[] = [];
+      const answer = read.getMockImplementation()!;
+      read.mockImplementation(async (path: string) => (path === "/fragments/frg_L1/adoptions" ? ({ kind: "offline" } as never) : answer(path)));
+      const settle = (res: { kind: string }, set: (r: unknown) => void, live: () => boolean, held: () => boolean) => {
+        if (res.kind === "offline") kept.push(held());
+        return reads.settle(res as never, set as never, live, held);
+      };
+      await act(async () => root.render(under({ ...reads, settle } as never, assignment(draftOf([])))));
+      await settled();
+      read.mockImplementation(answer);
+      expect(kept).toEqual([true]);
+    });
+
+    test("a cluster profile of a draft no longer open also says that a read failed, and reads again", async () => {
+      delete answers["/fragments/frg_L1/adoptions"];
+      await mount(h(ProfilePane, { draft: draftOf([], "discarded"), entry: undefined, seeChange: () => {}, claim }));
+      await settled();
+      expect(box.textContent).toContain("Which shared fragments this cluster follows was not read");
+      expect(button("Read the followed names again")).toBeDefined();
+    });
+
+    test("a composition is not called changed while the adoptions are only being read again", async () => {
+      const assigned = { kind: "assignment", machine: "mch_1", head: "asg_1", base: 1, revision: "asr_1", number: 1 };
+      Object.assign(answers, { "/assignment-revisions/asr_1": { id: "asr_1", number: 1, profiles: [], fragments: { site: ["ntp-servers"] } } });
+      const pane = h(AssignmentPane, { draft: draftOf([assigned]), entry: assigned as never, seeChange: () => {}, claim });
+      await act(async () => root.render(under(reads, pane)));
+      await settled();
+      await act(async () => void button("Show composition and references")!.click());
+      await settled();
+      expect(box.querySelector('ol[aria-label="Composition order"]')!.textContent).toContain("site ntp-servers");
+      const answer = read.getMockImplementation()!;
+      read.mockImplementation((path: string) => (path.endsWith("/adoptions") ? new Promise<never>(() => {}) : answer(path)));
+      await act(async () => root.render(under({ ...reads, again: 1 } as never, pane)));
+      await settled();
+      read.mockImplementation(answer);
+      expect(box.textContent).not.toContain("changed after this was read");
+      expect(box.querySelector('ol[aria-label="Composition order"]')).not.toBeNull();
+    });
+
     test("a later page whose position is refused is read again from the first", async () => {
       const answer = read.getMockImplementation()!;
       read.mockImplementation(async (path: string) => {
