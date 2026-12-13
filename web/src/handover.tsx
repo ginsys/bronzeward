@@ -65,9 +65,11 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
   const missing = missingRoles(roles);
   const reason = missing.length > 0 ? MISSING(missing) : gate;
   // The page holds Publish while a press runs (one ETag, one writer), and this panel tells it when that is.
-  // It is on while the press runs and while a write of any press is still open (in flight, or unknown until it settles or is dismissed).
+  // It is on while the press runs, while a write of any press is still open (in flight, or unknown until it settles or is dismissed)
+  // and after a press that could not read how its publication ended; the next press reads it again.
   const open = sent.some((w) => w.spec.resource === `/drafts/${draft}` && !startsNew(writes, w));
-  const on = running || open;
+  const [unseen, setUnseen] = useState(false);
+  const on = running || open || unseen;
   useEffect(() => {
     onRunning?.(on);
     return () => onRunning?.(false);
@@ -85,6 +87,7 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
     setNote(undefined);
     if (take?.() === false) return;
     setRunning(true);
+    setUnseen(false);
     started?.();
     setLines({});
     // The press goes on only while the page is here and the shell has not invalidated the reads it began with
@@ -108,8 +111,8 @@ export function Handover({ draft, machines, primary = false, eligible = true, wa
       const reading = settledReads(client, { settle: now.current.settle, undropped: now.current.undropped }, current);
       const r = await watch(reading, op, { show: () => {}, clear: () => {}, signal: ctl.signal });
       if (r.kind === "stopped" || !current()) return { kind: "stopped" };
-      if (r.kind === "failed") return { kind: "unread" };
-      if (!established(r, client.currentEpoch)) return { kind: "ended", text: notEstablished() };
+      if (r.kind === "failed") return setUnseen(true), { kind: "unread" };
+      if (!established(r, client.currentEpoch)) return setUnseen(true), { kind: "ended", text: notEstablished() };
       const e = publishEnd(r.operation);
       return "release" in e ? { kind: "released" } : { kind: "ended", text: e.text, ...(e.pin !== undefined && { pin: e.pin }) };
     };

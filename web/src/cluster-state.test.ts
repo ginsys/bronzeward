@@ -209,6 +209,21 @@ describe("the next step of a cluster", () => {
     expect(bar(facts([approved(0, { rolloutHeldBy: { id: "op_9", machine: "mch_9" } })])).text).toBe("1 plan is approved or running. Wait for Bronzeward. Held now: another machine's operation holds the cluster's rollout scope.");
   });
 
+  test("a plan held by a node name says so, not only that it waits", () => {
+    const behind = { desired: "rel_2", applied: applied("rel_1", "adoption"), pendingConvergence: true };
+    const approved = (n: number, over: Over = {}) => pos(n, { step: "awaiting-dispatch", plan: plan(n, { state: "approved", approvalCurrent: true }), machine: behind, ...over });
+    const holder = { id: "mch_9", cluster: "cl_a", name: "rowan", talosEndpoint: "192.0.2.20:50000" } as unknown as Position["hostnameHeldBy"];
+    const named = (n: number) => approved(n, { hostnameHeldBy: holder });
+    expect(bar(facts([named(8)]))).toMatchObject({
+      text: "1 plan is approved or running. Held now: the last release applied to another machine records the Kubernetes node name this plan would give oak.",
+      action: { to: "/machines/mch_8", label: "Open the machine" },
+    });
+    expect(bar(facts([approved(0), named(8)]))).toMatchObject({ text: "2 plans are approved or running. Wait for Bronzeward. 1 of them waits for another machine's hostname.", action: { to: "/machines/mch_8" } });
+    expect(bar(facts([named(0), named(8)])).text).toBe("2 plans are approved or running. 2 of them wait for another machine's hostname.");
+    expect(rowStep({ position: named(8), recovery: false })).toEqual({ text: "Waits for another machine's hostname", to: "/machines/mch_8" });
+    expect(rowStep({ position: approved(8), recovery: false })).toEqual({ text: "Wait for Bronzeward" });
+  });
+
   test("what needs a person's attention comes first", () => {
     const changed = (n: number) => pos(n, { machine: { openDrift: drift } });
     const waits = pos(5, { step: "awaiting-approval", plan: plan(5) });

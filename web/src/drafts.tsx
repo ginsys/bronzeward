@@ -4,7 +4,7 @@
 // as If-Match (client contracts §8.3). A document is typed into a plain textarea (B12) and lives in
 // this page's state only: never stored, and guarded while unsaved (§11.4).
 
-import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useReducer,useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { type Adds, type Change, ConfigFields, focusPlace, type Places, type RowsChange, type Secrets } from "./config-fields.tsx";
@@ -15,7 +15,7 @@ import { markLines, withMark } from "./marks.tsx";
 import { Unmarked } from "./unmarked.tsx";
 import { Form, field, NO_ASSIST, Result, startsNew, Text, unsaved, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { useClusterContract, useParsed } from "./parsed-document.ts";
-import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLISH_WAITS_FOR_ADOPT } from "./handover.ts";
+import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLICATION_UNSETTLED, PUBLISH_WAITS_FOR_ADOPT, writeGuard } from "./handover.ts";
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -336,19 +336,9 @@ export function DraftItem({ id }: { id: string }) {
   // lets go once every write its flow started is settled or dismissed, and the state beside it says why the other is off.
   const [adoptRunning, setAdoptRunning] = useState(false);
   const [publishRunning, setPublishRunning] = useState(false);
-  const holder = useRef<"adopt" | "publish">(undefined);
-  const guard = useMemo(() => {
-    const take = (who: "adopt" | "publish") => () => {
-      if (holder.current !== undefined && holder.current !== who) return false;
-      holder.current = who;
-      return true;
-    };
-    const run = (who: "adopt" | "publish", set: (on: boolean) => void) => (on: boolean) => {
-      set(on);
-      if (!on && holder.current === who) holder.current = undefined;
-    };
-    return { takeAdopt: take("adopt"), takePublish: take("publish"), runAdopt: run("adopt", setAdoptRunning), runPublish: run("publish", setPublishRunning) };
-  }, []);
+  const [guard] = useState(() => writeGuard(setAdoptRunning, setPublishRunning));
+  // A publication an earlier page of this draft sent has no panel here to hold either button: the write layer still has it.
+  const unsettled = !adoptRunning && !publishRunning && (writes?.open.some((w) => w.spec.method === "POST" && w.spec.path === `/drafts/${enc(id)}/publications`) ?? false);
   const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
@@ -390,8 +380,8 @@ export function DraftItem({ id }: { id: string }) {
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={unsettled ? PUBLICATION_UNSETTLED : publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={unsettled ? PUBLICATION_UNSETTLED : adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
             line={open ? `${firstSentence(DRAFT_NOTE)} ${lastSentence(DRAFT_NOTE_OPEN)}` : firstSentence(DRAFT_NOTE)}

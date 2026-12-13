@@ -121,7 +121,7 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     const f = "the fragment ntp";
     expect(pinSentence({ kind: "cluster" }, "edge", f, "revision 2")).toBe("Profile edge pins revision 2 of the fragment ntp, not the revision the draft leaves.");
     expect(pinSentence({ kind: "shared" }, "edge", f, "revision 2")).toBe("The shared profile edge pins revision 2 of the fragment ntp that is neither its shared head nor proposed by this draft.");
-    expect(pinSentence({ kind: "detached" }, "edge", f, "a revision")).toBe("Profile edge, which this cluster stopped following, pins a revision of the fragment ntp that the cluster's view does not hold.");
+    expect(pinSentence({ kind: "detached" }, "edge", f, "a revision")).toBe("Profile edge, which this draft detaches, pins a revision of the fragment ntp that the cluster's view does not hold.");
     // The shared rule never claims "not the revision the draft leaves": a cluster may hold the pinned revision.
     expect(pinSentence({ kind: "shared" }, "edge", f, "revision 2")).not.toContain("the draft leaves");
   });

@@ -115,6 +115,35 @@ describe("a position read again", () => {
     expect(box.querySelector("tbody .state")?.textContent).toContain("State not read");
     expect(box.textContent).not.toContain("Nothing is left to do");
   });
+
+  // Two machines read again, the first one's answer taken by `answer`, the second one now frozen.
+  const again = async (answer: () => Promise<unknown>) => {
+    serve(2);
+    const read = reads.client.read;
+    const draw = (n: number) => h(ReadsProvider, { value: { ...reads, again: n } }, h(ShellContext, { value: { roles: ["warden"], offline: false } as never }, h(ClusterItem, { id: CL })));
+    const settled = async (e: ReactNode) => {
+      await act(async () => void root.render(e));
+      for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
+    };
+    await settled(draw(0));
+    // A new object: the old round still holds the one it was answered with.
+    served["/machines/mch_1x/position"] = { ...position(1), machine: { ...machine(1), frozen: true } };
+    reads.client.read = ((path: string) => (path.startsWith("/machines/mch_0x/position") ? answer() : read(path))) as typeof read;
+    await settled(draw(1));
+    reads.client.read = read;
+    return { settled, states: () => [...box.querySelectorAll("tbody .state")].map((s) => s.textContent!.replace(/^\S+ /, "")) };
+  };
+  test("the last complete round stays until every machine of the new one has answered", async () => {
+    let release = () => {};
+    const { states } = await again(() => new Promise((r) => (release = () => r({ kind: "ok", data: position(0) }))));
+    expect(states()).toEqual(["Up to date", "Up to date"]);
+    await act(async () => release());
+    expect(states()).toEqual(["Up to date", "Frozen"]);
+  });
+  test("a read that fails counts as answered, so it does not hold the page on the old round", async () => {
+    const { states } = await again(() => Promise.resolve({ kind: "refused", status: 500, problem: null }));
+    expect(states()).toEqual(["State not read", "Frozen"]);
+  });
 });
 
 // A move to another cluster must start over: the last one's machine list would otherwise draw one more round of

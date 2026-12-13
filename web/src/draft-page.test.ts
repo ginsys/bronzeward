@@ -12,7 +12,7 @@ import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
-import { ADOPT_WAITS_FOR_PUBLISH, PUBLISH_WAITS_FOR_ADOPT } from "./handover.ts";
+import { ADOPT_WAITS_FOR_PUBLISH, LINES, PUBLICATION_UNSETTLED, PUBLISH_WAITS_FOR_ADOPT, writeGuard } from "./handover.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,6 +83,7 @@ beforeEach(() => {
   fails = () => false;
   waiting = [];
   client = newClient();
+  unsaved.clear();
   served = {
     "/releases": { items: [other], next: "c1" },
     "/releases?cursor=c1": { items: [release], next: "c2" },
@@ -292,7 +293,7 @@ describe("a publication refused for a profile's pin", () => {
     served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "ntp", number: 3, layer: "role" };
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "detached", fragment: "ntp" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    expect(box.textContent).toBe(" Profile edge, which this cluster stopped following, pins revision 3 of the fragment ntp that the cluster's view does not hold.");
+    expect(box.textContent).toBe(" Profile edge, which this draft detaches, pins revision 3 of the fragment ntp that the cluster's view does not hold.");
     expect(readPaths.some((p) => p.startsWith("/fragment-revisions/"))).toBe(true);
     await act(async () => void root.render(h(ReadsProvider, { value: reads() }, h(PinNote, { pin: { profile: "edge", revision: "frv_old", kind: "shared" } }))));
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
@@ -303,6 +304,8 @@ describe("a publication refused for a profile's pin", () => {
     served["/fragment-revisions/frv_old"] = { id: "frv_old", name: "a‮b" };
     await act(async () => root.unmount());
     root = createRoot(box);
+    // A new client: the store of read bodies is kept per client, and would answer the first mount's 404 again.
+    client = newClient();
     expect(await mountPin()).toBe(" Profile edge pins a revision of a fragment whose name could not be read, not the revision the draft leaves.");
   });
 });
@@ -511,6 +514,82 @@ describe("Adopt and Publish on an open draft hold each other", () => {
     await pause();
     expect(adopt().disabled).toBe(true);
     expect(text("handover-waiting")).toBe(` ${ADOPT_WAITS_FOR_PUBLISH}`);
+  });
+});
+
+// The hold lasts as long as the publication's outcome is not known, over a new page and over a failed progress read.
+describe("Adopt and Publish stay off while a publication's outcome is not known", () => {
+  const pause = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  const publish = () => button("Publish")!;
+  const adopt = () => button("Adopt these machines")!;
+  const mount = async (writes: Writes) => {
+    served[`/drafts/${DRF}`] = draft("open");
+    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+    await pause();
+  };
+  const answer = (status: number, data: unknown) => ({ status, headers: new Headers({ "Bronzeward-Epoch": "e1", ETag: '"t2"' }), data });
+  // A write layer whose writes are answered by `attempt`, and whose read of the publish operation is refused.
+  const writing = (attempt: (method: string, path: string) => Promise<unknown>) => {
+    const writes = new Writes(() => "p", async () => {});
+    writes.client = {
+      currentEpoch: "e1",
+      writesEnded: false,
+      moves: 0,
+      attempt,
+      read: async () => ({ kind: "refused", status: 404, problem: null }),
+      readWithEpoch: async () => ({ result: { kind: "refused", status: 404, problem: null }, epoch: "e1" }),
+      open: async () => ({ kind: "refused", status: 404, problem: null }),
+    } as never;
+    keepETag(DRF, '"t1"', "e1");
+    return writes;
+  };
+
+  test("a page opened again while the publication has no outcome holds both, and says why", async () => {
+    const writes = writing(() => new Promise(() => {}));
+    await mount(writes);
+    await act(async () => void publish().click());
+    await pause();
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount(writes);
+    expect(publish().disabled).toBe(true);
+    expect(adopt().disabled).toBe(true);
+    expect(text("publish-waiting")).toBe(` ${PUBLICATION_UNSETTLED}`);
+    expect(text("handover-waiting")).toBe(` ${PUBLICATION_UNSETTLED}`);
+  });
+  test("a publication whose progress could not be read keeps Adopt off", async () => {
+    const writes = writing(async () => answer(202, { id: "op_1" }));
+    await mount(writes);
+    await act(async () => void publish().click());
+    await pause(200);
+    expect(box.querySelector('section[aria-label="Progress"]')!.textContent).toContain("FAILED");
+    expect(adopt().disabled).toBe(true);
+    expect(text("handover-waiting")).toBe(` ${ADOPT_WAITS_FOR_PUBLISH}`);
+  });
+  test("an adoption whose publication could not be read keeps Publish off, and Adopt may be pressed again", async () => {
+    served["/assignments"] = { items: [], next: undefined };
+    const writes = writing(async (method) => answer(method === "PUT" ? 200 : 202, method === "PUT" ? {} : { id: "op_1" }));
+    await mount(writes);
+    await act(async () => void adopt().click());
+    await pause(300);
+    expect(box.textContent).toContain(LINES.publishUnread);
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
+    expect(adopt().disabled).toBe(false);
+  });
+});
+
+// The ref that keeps two presses of one frame to one flow holds for as long as the flow runs.
+describe("the guard between Adopt and Publish", () => {
+  test("a flow that reports itself running again still holds the other", () => {
+    const g = writeGuard(() => {}, () => {});
+    expect(g.takeAdopt()).toBe(true);
+    // An effect's cleanup reports it stopped before the next run reports it running.
+    g.runAdopt(false);
+    g.runAdopt(true);
+    expect(g.takePublish()).toBe(false);
+    g.runAdopt(false);
+    expect(g.takePublish()).toBe(true);
   });
 });
 
