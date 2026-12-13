@@ -149,6 +149,7 @@ type options struct {
 	recordOrder    bool                                                                                 // the ordering control at settlement: an observation ordered by its recorded revision, not its basis (ER §4.1, DS §7)
 	dispatchRoute  bool                                                                                 // the route control: a plan's observation dials the machine's current endpoint, resolved at dispatch, not the plan's route (PA §3.3, §16)
 	afterEffect    func()                                                                               // runs in the transaction, after the effect, act and record
+	deletionRead   func()                                                                               // runs in a cluster's deletion, after its refusals are read and before its deletes
 	beforeRead     func()                                                                               // runs when a read route starts, after routing
 	beforeCommit   func(attempt int) error                                                              // fails an attempt before COMMIT
 	beforeLostRole func() error                                                                         // runs in a lost role's transaction, before its locks (rules.go); an error fails it

@@ -15,6 +15,7 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/classify"
 	"github.com/ginsys/bronzeward/internal/dbtest"
+	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/provider"
 )
 
@@ -372,6 +373,22 @@ func TestPassSkipsLockedDependency(t *testing.T) {
 	pass(t, m)
 	if s := statusOf(t, f.db, f.depKV); s.class != "lost" {
 		t.Fatalf("after unlock: %+v", s)
+	}
+}
+
+// §6.1 step 5, persistence-api.md §3.6: a status a cluster's deletion removed while the pass
+// classified it is dropped, with no record and no error.
+func TestRecordDropsADeletedStatus(t *testing.T) {
+	f := seed(t)
+	m, l := monitorFor(f, &fake{}, Defaults())
+	conn, err := f.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	logged, err := m.record(t.Context(), conn, dependency{id: id.New(id.Dependency)}, time.Now(), classify.Result{})
+	if err != nil || logged || l.count() != 0 {
+		t.Fatalf("record of a deleted status: %v %v %v", logged, err, l.lines)
 	}
 }
 

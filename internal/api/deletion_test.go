@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -9,10 +10,13 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/dbtest"
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
@@ -511,6 +515,231 @@ func TestClusterDeletionFailedCommit(t *testing.T) {
 		}
 	}
 	decode[clusterDeletionBody](t, p.do(failing, c), http.StatusCreated)
+}
+
+// gate stops the first transaction that calls hold until open is called.
+type gate struct {
+	once, opening   sync.Once
+	reached, opened chan struct{}
+}
+
+func newGate() *gate { return &gate{reached: make(chan struct{}), opened: make(chan struct{})} }
+
+func (g *gate) hold() {
+	g.once.Do(func() {
+		close(g.reached)
+		<-g.opened
+	})
+}
+
+func (g *gate) open() { g.opening.Do(func() { close(g.opened) }) }
+
+func (g *gate) commit(tx *sql.Tx) error {
+	g.hold()
+	return tx.Commit()
+}
+
+// raceBound is how long a race waits for a step that should be immediate.
+const raceBound = 20 * time.Second
+
+// raceRun runs run and returns a channel closed when it has ended.
+func raceRun(run func()) <-chan struct{} {
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		run()
+	}()
+	return ended
+}
+
+func await(t *testing.T, what string, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(raceBound):
+		t.Fatalf("no %s within %s", what, raceBound)
+	}
+}
+
+// heldFirst runs first until g holds it; the gate is opened when the test ends, however it ends.
+func heldFirst(t *testing.T, g *gate, first func()) <-chan struct{} {
+	t.Helper()
+	ended := raceRun(first)
+	t.Cleanup(func() {
+		g.open()
+		<-ended
+	})
+	select {
+	case <-g.reached:
+	case <-ended:
+		t.Fatal("the first request ended before it was held")
+	case <-time.After(raceBound):
+		t.Fatalf("the first request was not held within %s", raceBound)
+	}
+	return ended
+}
+
+// raceHeld runs first until g holds it, then second until it waits on a lock of first's, then opens
+// g, and returns when both have ended.
+func raceHeld(t *testing.T, db *sql.DB, g *gate, first, second func()) {
+	t.Helper()
+	firstEnded := heldFirst(t, g, first)
+	secondEnded := raceRun(second)
+	dbtest.WaitForLockWait(t, db)
+	g.open()
+	await(t, "end of the first request", firstEnded)
+	await(t, "end of the second request", secondEnded)
+}
+
+// publicationCall is a request to publish a new open draft of p's cluster.
+func publicationCall(p *planEnv) call {
+	p.t.Helper()
+	d := p.secondDraft("k-draft-race-0123456789ab")
+	rec := p.do(p.api, call{method: "GET", path: prefix + "/drafts/" + d, token: p.human("h-author")})
+	const once = "k-publish-race-0123456789" // apart from its field, or the bundle's secret scan reads a credential
+	return call{method: "POST", path: prefix + "/drafts/" + d + "/publications", token: p.robot, key: once,
+		ifMatch: rec.Header().Get("ETag"), body: `{}`}
+}
+
+// PA §3.6 test 6: a deletion raced against a publication, a commitment, an attempt and an ingestion
+// start: one of the two is refused and nothing is left half done. The control is the publication
+// against a deletion that holds the installation state FOR SHARE only.
+func TestClusterDeletionRaces(t *testing.T) {
+	t.Parallel()
+	const k = "k-delete-race-0123456789"
+	// deletedFirst holds a deletion after its refusals are read, and runs writer against it.
+	deletedFirst := func(t *testing.T, e *env, cluster string, writer func()) {
+		t.Helper()
+		g := newGate()
+		d := e.build(options{deletionRead: g.hold})
+		admin := e.human("h-recovery")
+		raceHeld(t, e.db, g, func() {
+			decode[clusterDeletionBody](t, e.do(d, call{method: "POST", path: prefix + "/clusters/" + cluster + "/deletions",
+				token: admin, key: k}), http.StatusCreated)
+		}, writer)
+	}
+	// writtenFirst holds a writer before its commit, and runs a deletion against it, refused for kind.
+	writtenFirst := func(t *testing.T, e *env, cluster, kind string, g *gate, writer func()) {
+		t.Helper()
+		admin := e.human("h-recovery")
+		raceHeld(t, e.db, g, writer, func() {
+			doc := wantProblem(t, e.deletion(admin, k, cluster), http.StatusConflict, "conflict")
+			if doc[kind] == nil {
+				t.Errorf("refused %v, want for the %s", doc, kind)
+			}
+		})
+	}
+	t.Run("publication", func(t *testing.T) {
+		t.Parallel()
+		p := newPlanEnv(t)
+		c := publicationCall(p)
+		deletedFirst(t, p.env, p.cluster, func() { wantProblem(t, p.do(p.api, c), http.StatusNotFound, "not-found") })
+
+		w := newPlanEnv(t)
+		c = publicationCall(w)
+		g := newGate()
+		held := w.build(options{commit: g.commit})
+		writtenFirst(t, w.env, w.cluster, "publication", g, func() {
+			if rec := w.do(held, c); rec.Code != http.StatusAccepted {
+				t.Errorf("publication: %d %s", rec.Code, rec.Body)
+			}
+		})
+	})
+	t.Run("ingestion start", func(t *testing.T) {
+		t.Parallel()
+		ie := newIngestEnv(t, options{})
+		c := ingestCall(ie.human("h-importer"), key, ie.etag, ie.body(nil))
+		deletedFirst(t, ie.env, ie.cluster, func() { wantProblem(t, ie.do(ie.api, c), http.StatusNotFound, "not-found") })
+
+		w := newIngestEnv(t, options{})
+		c = ingestCall(w.human("h-importer"), key, w.etag, w.body(nil))
+		g := newGate()
+		o := w.captured
+		o.commit = g.commit
+		held := w.build(o)
+		writtenFirst(t, w.env, w.cluster, "ingestion", g, func() {
+			if rec := w.do(held, c); rec.Code != http.StatusAccepted {
+				t.Errorf("ingestion: %d %s", rec.Code, rec.Body)
+			}
+		})
+	})
+	t.Run("commitment", func(t *testing.T) {
+		t.Parallel()
+		ce := newCommitEnv(t, "")
+		ce.ready(t)
+		deletedFirst(t, ce.env, ce.cluster, func() {
+			if r, err := ce.a.commitPlan(context.Background(), ce.pid); err == nil {
+				t.Errorf("committed %+v after the deletion", r)
+			}
+		})
+
+		w := newCommitEnv(t, "")
+		w.ready(t)
+		g := newGate()
+		held := observer(t, w.env, &fakeExecutor{}, options{commit: g.commit})
+		writtenFirst(t, w.env, w.cluster, "operation", g, func() {
+			if _, err := held.commitPlan(context.Background(), w.pid); err != nil {
+				t.Errorf("commitment: %v", err)
+			}
+		})
+	})
+	t.Run("attempt", func(t *testing.T) {
+		t.Parallel()
+		g := newGate()
+		var armed atomic.Bool
+		ae, _ := hookedAttemptEnv(t, func(_ *attemptEnv, tx *sql.Tx) error {
+			if armed.Load() {
+				g.hold()
+			}
+			return tx.Commit()
+		})
+		armed.Store(true)
+		writtenFirst(t, ae.env, ae.cluster, "operation", g, func() {
+			if _, err := ae.a.recordAttempt(context.Background(), ae.op, 1); err != nil {
+				t.Errorf("attempt: %v", err)
+			}
+		})
+	})
+	t.Run("control", func(t *testing.T) {
+		t.Parallel()
+		p := newPlanEnv(t)
+		c := publicationCall(p)
+		g := newGate()
+		shared := p.build(options{deletionRead: g.hold, shareDelete: true})
+		admin := p.human("h-recovery")
+		var deleted, published *httptest.ResponseRecorder
+		ended := heldFirst(t, g, func() {
+			deleted = p.do(shared, call{method: "POST", path: prefix + "/clusters/" + p.cluster + "/deletions", token: admin, key: k})
+		})
+		await(t, "publication beside a sharing deletion", raceRun(func() { published = p.do(p.api, c) }))
+		if published.Code != http.StatusAccepted {
+			t.Errorf("publication beside a sharing deletion: %d %s", published.Code, published.Body)
+		}
+		g.open()
+		await(t, "end of the sharing deletion", ended)
+		if deleted.Code == http.StatusCreated {
+			t.Error("a deletion that holds the installation state FOR SHARE deleted past a queued publication")
+		}
+	})
+}
+
+// A loop drops its work on a machine or operation a deletion removed, and reports it on one that
+// is there.
+func TestClusterDeletionLoopsDropTheRow(t *testing.T) {
+	t.Parallel()
+	ae := newAttemptEnv(t, "")
+	mustExec(t, ae.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, ae.op)
+	for table, row := range map[string]string{"machine": ae.machine, "operation": ae.op} {
+		if ae.a.rowDeleted(t.Context(), table, row) {
+			t.Errorf("%s %s reads deleted before the deletion", table, row)
+		}
+	}
+	decode[clusterDeletionBody](t, ae.deletion(ae.human("h-recovery"), "k-delete-0123456789ab", ae.cluster), http.StatusCreated)
+	for table, row := range map[string]string{"machine": ae.machine, "operation": ae.op} {
+		if !ae.a.rowDeleted(t.Context(), table, row) {
+			t.Errorf("%s %s does not read deleted", table, row)
+		}
+	}
 }
 
 // PA §3.6 test 7: the provider receives no request from a preview or a deletion. The control is the

@@ -1616,7 +1616,7 @@ Recovery mode is enforced per scope, not by refusing the whole installation
 | Plan creation and approval, unfreeze, adoption, and anything that could send to a machine | refused on a scope still pre-restore unaccounted |
 | Commitment and attempt transactions, and adoption records | refused on every scope not released in the current epoch (comparison 6; §6.3 requirement 4.5) |
 | Every act on a released scope | allowed, as outside recovery mode |
-| A cluster's deletion ([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster-specified-not-built); specified, not built) | recovery mode refuses it on no scope; to `admin`, refused only while work is running (§3.6 there); it removes the cluster's scopes with it |
+| A cluster's deletion ([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster)) | recovery mode refuses it on no scope; to `admin`, refused only while work is running (§3.6 there); it removes the cluster's scopes with it |
 
 Plan creation is refused with approval on a pre-restore unaccounted scope,
 since the plan's preconditions would be judged against a scope whose state is
@@ -1646,8 +1646,8 @@ clears it (§7.4, choice §10.26). The PoC specifies
 no decommission or exclusion act for one machine; that is a gap (§9.3), and until
 one exists the scopes outside its rollout scope stay fully usable because they are
 released individually. Where the whole cluster goes, its deletion
-([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster-specified-not-built);
-specified, not built) removes these scopes and operations with it. Leaving
+([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster))
+removes these scopes and operations with it. Leaving
 never reopens a scope that was not checked. Leaving returns every released
 scope to `normal`, each with a scope state entry naming the exit, and ends the
 recovery timeline; the epoch stays current until the next entry. Leaving reads
@@ -2081,8 +2081,8 @@ whose node now reports another identity likewise keeps the installation in
 recovery mode, its scope `blocked` (§7.4), though a restored operation on it
 with an attempt fails on that contradicting completion observation and
 releases its slot (§4, §5). Deleting the whole cluster removes either machine
-([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster-specified-not-built);
-specified, not built); excluding one machine of a cluster stays unspecified. A second
+([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster));
+excluding one machine of a cluster stays unspecified. A second
 specification gap: completion and adoption consult recorded observations only
 (§4, §6.3), so a machine change read by a started but unrecorded higher-basis
 observation is neither refused nor recorded as drift; `Applied` names a digest
