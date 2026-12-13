@@ -2135,9 +2135,10 @@ releases and approvals readable, which is hiding, not the deletion the owner
 chose; rewriting older acts, which changes the audit record; one tombstone per
 deleted record.
 
-**What stays in the provider** (owner's choice pending). Bronzeward makes no
-provider request to delete a cluster, so no part of a deletion can fail half
-way. Design §7.8 item 1 has Bronzeward remove no provider object. Two places
+**What stays in the provider.** The owner decided on 13 December 2026, 20:53
+CET, to keep the rule of design §7.8 item 1, that Bronzeward removes no provider
+object, and to list what is left. So Bronzeward makes no provider request to
+delete a cluster, and no part of a deletion can fail half way. Two places
 therefore keep what the cluster put there: its imported secrets under
 `secret/data/gen/<cluster id>/` (§6.4) and its Talos signing key at
 `secret/data/access/talos-ca/<cluster id>` (§3.3). The confirmation and the
@@ -2149,9 +2150,9 @@ Bronzeward's copy and does not make the cluster stop trusting that authority
 cluster's identifier: naming them lists nothing in the provider, unlike the
 orphan report, which no route serves (§6.4). The Transit keys are the
 installation's, shared by every cluster, and a deletion does not concern them.
-Not chosen, pending the owner's answer: Bronzeward deletes the signing key only,
-or both places, each of which gives it a delete right it does not hold today and
-a half-done deletion to recover from.
+Not chosen: Bronzeward deletes the signing key only, or both places, each of
+which gives it a delete right it does not hold today and a half-done deletion to
+recover from.
 
 **Who.** `admin`, a person only, whose role is installation-wide (§10.6). No
 service and no scoped grant may delete. Not chosen: `warden`, who connects
@@ -8835,13 +8836,13 @@ design and evidence do not settle the question. Each is marked in place as
     newer one. A row with no revision, never adopted or removed, reads the same
     as no row: the author read the cluster following none.
 80. **A cluster and its records are deleted together, in one transaction, by an
-    `admin`** (§3.6; ginsys/bronzeward#1365; specified, not built). That removal
-    means deletion is the owner's choice of 1 December 2026. The rest is this
-    contract's own, under the campaign lead's mandate, and the owner may
-    reverse it, except what stays in the provider, which is the owner's choice
-    pending. The alternatives for each point are in §3.6: what says the cluster
-    existed, what refuses the deletion, the role, the confirmation, the single
-    transaction, a restore and the provider.
+    `admin`** (§3.6; ginsys/bronzeward#1365; specified, not built). Two points
+    are the owner's: that removal means deletion (1 December 2026), and that
+    Bronzeward removes nothing in the provider and lists what is left (13
+    December 2026). The rest is this contract's own, under the campaign lead's
+    mandate, and the owner may reverse it. The alternatives for each point are
+    in §3.6: what says the cluster existed, what refuses the deletion, the role,
+    the confirmation, the single transaction, a restore and the provider.
 
 ## 18. Traceability
 
