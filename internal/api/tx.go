@@ -265,7 +265,7 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 		return nil, false, err
 	}
 	exclusive := q.route.exclusive && !(a.o.shareExit && q.route.pattern == exitPattern) &&
-		!(a.o.shareRevoke && q.route.action == "identity.revoke")
+		!(a.o.shareRevoke && q.route.action == "identity.revoke") && !(a.o.shareDelete && q.route.action == "cluster.delete")
 	if rec, err := lookup(ctx, tx, q, exclusive); err != nil || rec != nil {
 		return rec, false, err
 	}
