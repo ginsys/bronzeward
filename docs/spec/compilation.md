@@ -2118,10 +2118,12 @@ with the stand-in format **(choice §16.22)**.
 - **Embedded JSON.** A token written into re-serialized embedded JSON has its
   angle brackets written as JSON Unicode escapes, so a reader searching for the
   literal token prefix will not find it (SP §6.3).
-- **Value forms.** The value means looks for the forms §6 step 7 refuses: a
-  resolved `string` value, a mapping reference's key or `string` member, both
-  forms of the CA key (§5.2), the standard base64 encoding of one of the others
-  and its canonical re-encoding. In a
+- **Value forms.** The value means looks for a resolved `string` value, a
+  mapping reference's key or `string` member, both forms of the CA key (§5.2),
+  the standard base64 encoding of one of the others and its canonical
+  re-encoding. §6 step 7 refuses fewer: the base64 encoding of a `string` value
+  only where its reference declares it (§5.2), and never that of a mapping's
+  key, so such an encoded copy is marked and not refused (§8.4). In a
   message it replaces each run of text covered by copies of six bytes or more,
   copies that overlap or touch as one run, so no part of a copy is left. In the
   redacted configuration it also replaces a whole scalar or key equal to a form
@@ -2154,23 +2156,36 @@ with the stand-in format **(choice §16.22)**.
   matching.
 - An authored literal that copies a secret value shorter than six bytes, or an
   integer or boolean secret value, quoted verbatim in a message (§8.3).
-- **A guess an author tests (choice §16.45).** A person with `publisher`, who
-  may write fragments and publish
+- **A guess an author tests (choice §16.45).** A publication, which needs
+  `publisher`
   ([persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)), can
-  learn about a secret of the machine's cluster from text they wrote themselves.
-  One publication holds many guesses. Three signals answer:
-  - The release review writes a whole scalar or key equal to a value form (§8.3)
-    as `<redacted:value>`, at any length, and shows any other. It confirms a
-    value under six bytes; a longer copy in a scalar is refused first.
-  - §6 step 7 refuses a publication where a literal holds a value of six bytes or
-    more, and names each such path.
-  - A literal that holds a value's stand-in (§8.1) is refused as a fidelity
-    failure. It confirms a shape, not the value: a length and byte classes, for
-    a line under five bytes from its first byte, for a line of five bytes or
-    more from its sixth.
+  confirm guesses about a secret of the machine's cluster that someone wrote into
+  a fragment. One publication holds many. It answers in these ways:
+  - **A mark.** The release review writes a whole scalar or key equal to a value
+    form (§8.3), of any length, as `<redacted:value>`, and marks a copy of six
+    bytes or more inside a longer one. A refusal's paths write an equal key as
+    `<redacted>`. The value forms include the base64 encoding of a string value,
+    which §6 step 7 does not look for, so an encoded guess of a value of any
+    length publishes and is marked.
+  - **A copy refusal.** §6 step 7 refuses a publication whose output holds a
+    value of six bytes or more outside the leaves attributed to a reference (a
+    mapping member's key as a whole word), and names the paths. A composition
+    refused before that step shows its message redacted as §8.3 says, so a mark
+    there answers the same way.
+  - **No review.** A rendered review that would still hold a value form of six
+    bytes or more, which a key and its value written side by side can spell, is
+    not produced, and the publication is refused (§8.3).
+  - **A stand-in refusal.** A literal that holds a value's stand-in (§8.1) is
+    refused as a fidelity failure. A value equal to its own stand-in, such as an
+    integer equal to 61000 plus its occurrence number, and two values whose
+    stand-ins hold each other, are refused as `trace-indistinct`. These confirm
+    what a stand-in keeps and not the value: for each line under five bytes its
+    length, which bytes are lower case, upper case or digits, and every other
+    byte; for a longer line the same from its sixth byte on.
 
-  Asking needs `publisher`. The answers are on the release review and the failed
-  operation's error, which are reads of any role
+  The answers are on the failed operation's error and the release review, which
+  any role that may read the cluster's releases reads, except the review over a
+  hidden import base (persistence and API §3.2.1)
   ([research note](../design/research/20261213-redaction-guess.md)).
 - The formats: SP measured its prototype's own log and support formats (SP §3).
   The PoC's formats must be re-checked against the same oracle (§15).
@@ -3382,12 +3397,14 @@ in place as
     (§6 step 7, §8.1, §8.3, §8.4;
     [ginsys/bronzeward#1367](https://github.com/ginsys/bronzeward/issues/1367)).
     **Decided by the owner on 13 December 2026, 21:06 CET: accept and document.**
-    Each signal is a reaction to a copy of a value. Not chosen: a minimum length
-    for an imported secret, which refuses the import of a configuration that
-    holds a shorter one and leaves a weak longer secret testable; no longer
-    marking a short equal value, which shows a copied short secret to every role
-    that reads the review and leaves both refusals. Cost: a secret that is short
-    or easy to guess is not protected from a `publisher`.
+    The mark of an encoded guess or of a key in a refusal's path, the missing
+    review and the `trace-indistinct` refusals were found after the answer and
+    are listed with the rest. Not chosen: a minimum length for an imported
+    secret, which refuses the import of a configuration that holds a shorter one
+    and leaves a guessable longer secret testable; no longer marking a short
+    equal value, which shows a copied short secret to every role that reads the
+    review and leaves the refusals. Cost: a secret that can be guessed is not
+    protected from someone who can publish.
 
 ## 17. Traceability
 
