@@ -142,7 +142,7 @@ func (s *standIns) prepare(side EquivalenceSide) (p prepared, reason string) {
 	}
 	var placed []string
 	draw := s.of(side)
-	base, structural, err := ingest.StandIns(side.Base, func(name string, r ingest.Reference) string {
+	base, err := ingest.StandIns(side.Base, func(name string, r ingest.Reference) string {
 		v := draw(name, r)
 		placed = append(placed, v)
 		return v
@@ -150,20 +150,17 @@ func (s *standIns) prepare(side EquivalenceSide) (p prepared, reason string) {
 	if err != nil {
 		return p, ReasonNotComposed
 	}
-	if structural && !s.rules.structural {
+	// Read from the source, aliases and merge keys expanded: a key there may stop the base loading.
+	if at, err := identifies(base, placed); err != nil {
+		return p, ReasonNotComposed
+	} else if at && !s.rules.structural {
 		return p, ReasonUnsupportedReference
 	}
 	p.base = base
-	for _, f := range side.Fragments {
-		// A fragment with a reference gets stand-ins too: only a control reaches one.
-		r, _, err := ingest.StandIns(f, draw)
-		if err != nil {
-			return p, ReasonNotComposed
-		}
-		p.fragments = append(p.fragments, r)
-	}
-	if side.Hostname != "" {
-		r, _, err := ingest.StandIns(sources[len(sources)-1], draw)
+	// sources is the fragments and, last, the hostname patch. A fragment with a reference gets
+	// stand-ins too: only a control reaches one.
+	for _, f := range sources {
+		r, err := ingest.StandIns(f, draw)
 		if err != nil {
 			return p, ReasonNotComposed
 		}
@@ -186,10 +183,6 @@ func (s *standIns) prepare(side EquivalenceSide) (p prepared, reason string) {
 		for _, v := range placed {
 			for _, at := range fieldsHolding(d.node, v, nil) {
 				found[v] = true
-				// A patch finds its document by these, so a key shown there is not decided either.
-				if len(at) == 1 && (at[0] == "apiVersion" || at[0] == "kind" || at[0] == "name") && !s.rules.structural {
-					return p, ReasonUnsupportedReference
-				}
 				fields = append(fields, keyField{d.kind, at})
 			}
 		}
@@ -340,26 +333,54 @@ type keyField struct {
 	at   []string
 }
 
-// reaches reports whether a fragment, its aliases and merge keys expanded, writes at or below a
-// key's field, meets anything but a mapping on the way, or has a $patch directive on the way.
-func reaches(f ingest.Resolved, fields []keyField) (bool, error) {
-	b, err := f.Input().Bytes()
+// expandedDocuments is every document of a source that is not empty, its aliases and merge keys
+// expanded.
+func expandedDocuments(r ingest.Resolved) ([]any, error) {
+	b, err := r.Input().Bytes()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
+	var out []any
 	for {
 		var doc any
 		err := dec.Decode(&doc)
 		if errors.Is(err, io.EOF) {
-			return false, nil
+			return out, nil
 		}
 		if err != nil {
-			return false, errors.New("compile: a fragment does not parse")
+			return nil, errors.New("compile: a source does not parse")
 		}
-		if doc == nil {
-			continue
+		if doc != nil {
+			out = append(out, doc)
 		}
+	}
+}
+
+// identifies reports whether a stand-in stands at a document's apiVersion, kind or name, by which
+// a patch finds the document it is merged into.
+func identifies(base ingest.Resolved, standIns []string) (bool, error) {
+	docs, err := expandedDocuments(base)
+	for _, doc := range docs {
+		top, _ := mapping(doc)
+		for _, key := range []string{"apiVersion", "kind", "name"} {
+			v, _ := top[key].(string)
+			if slices.ContainsFunc(standIns, func(s string) bool { return strings.Contains(v, s) }) {
+				return true, err
+			}
+		}
+	}
+	return false, err
+}
+
+// reaches reports whether a fragment, its aliases and merge keys expanded, writes at or below a
+// key's field, meets anything but a mapping on the way, or has a $patch directive on the way.
+func reaches(f ingest.Resolved, fields []keyField) (bool, error) {
+	docs, err := expandedDocuments(f)
+	if err != nil {
+		return false, err
+	}
+	for _, doc := range docs {
 		top, ok := mapping(doc)
 		if !ok {
 			return true, nil
@@ -371,6 +392,7 @@ func reaches(f ingest.Resolved, fields []keyField) (bool, error) {
 			}
 		}
 	}
+	return false, nil
 }
 
 func walkReaches(node map[string]any, at []string) bool {
@@ -389,20 +411,12 @@ func walkReaches(node map[string]any, at []string) bool {
 	return true
 }
 
+// mapping is v as a mapping of string keys. One with any other key, such as an unquoted true,
+// decodes apart: the machinery may still load that key as a field's name, so it is not matched and
+// counts as no mapping, which reaches.
 func mapping(v any) (map[string]any, bool) {
-	switch m := v.(type) {
-	case map[string]any:
-		return m, true
-	case map[any]any:
-		out := map[string]any{}
-		for k, x := range m {
-			if s, ok := k.(string); ok {
-				out[s] = x
-			}
-		}
-		return out, true
-	}
-	return nil, false
+	m, ok := v.(map[string]any)
+	return m, ok
 }
 
 // comparison collects the differences of two compositions, and whether a differing node holds a

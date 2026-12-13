@@ -3,11 +3,14 @@ package api
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 
+	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 )
 
@@ -99,15 +102,75 @@ func (b *buildEnv) dump() map[string]string {
 	return out
 }
 
+// A release names a pin-only revision under the name the assignment selects: the composed one is
+// taken, never the pin's.
+func TestEquivalenceReleaseFragments(t *testing.T) {
+	p := newPublishEnv(t)
+	f := p.sharedFragment("ntp")
+	p.adopt("fragment", "ntp", f.head, f.older, 2)
+	p.share("profile", "shared-set", p.sharedProfileRevision("shared-set", f.newer), nil, nil)
+	p.selectToo(nil, "cluster/ntp")
+	p.compiled()
+	m := &p.unit.machines[0]
+	m.effective = nil
+	m.provenance[0].Output = ""
+	m.provenance[0].OverriddenBy = &compile.Origin{Fragment: 0, Revision: f.older, Digest: textDigest("machine: {}")}
+	rel := p.published()
+	tx, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	got, err := releaseFragments(t.Context(), tx, releaseRecord{release: rel, assignment: m.assignment}, p.machine)
+	if err != nil || !slices.Contains(got, f.older) || slices.Contains(got, f.newer) {
+		t.Fatalf("fragments %v %v; want %s and never %s", got, err, f.older, f.newer)
+	}
+}
+
+// A grant ended after the request was routed admits nothing: the reads are judged in the snapshot.
+func TestEquivalenceEndedGrant(t *testing.T) {
+	b := newBuildEnv(t)
+	rel, base := b.published()
+	b.readableBase(b.ibr)
+	b.adopted(rel, base)
+	token := b.human("h-viewer")
+	grant := b.grant("h-viewer", auth.Author)
+	if code, _, raw := b.equivalence(token, rel); code != http.StatusOK {
+		t.Fatalf("with the grant: %d %s", code, raw)
+	}
+	var armed bool
+	b.api = b.env.build(options{beforeRead: func() {
+		if armed {
+			armed = false
+			b.endGrant(grant)
+		}
+	}})
+	armed = true
+	if code, _, raw := b.equivalence(token, rel); code != http.StatusForbidden {
+		t.Fatalf("the grant ended after routing: %d %s", code, raw)
+	}
+}
+
 // PA §3.2.3. The server under test has no provider configured, so no answer here opened a key.
 func TestEquivalenceCheck(t *testing.T) {
 	b := newBuildEnv(t)
 	plainNetwork := func(value string) func() {
 		return func() { b.fragment("network", "site", "machine:\n  env:\n    BW_PLAIN: "+value+"\n") }
 	}
-	plainNetwork("kj3Qz8")()
-	rel, base := b.published()
+	// The build environment's own fragment holds a reference: never decided.
+	shared, sharedBase := b.published()
 	b.readableBase(b.ibr)
+	b.adopted(shared, sharedBase)
+	if code, got, raw := b.equivalence(b.human("h-author"), shared); got.Reason != "unsupported-reference" {
+		t.Fatalf("a reference in a fragment: %d %s", code, raw)
+	}
+	mustExec(t, b.db, `UPDATE machine_state SET applied_release = NULL, applied_digest = NULL, applied_source = NULL,
+		baseline_revision = NULL WHERE machine = $1`, b.machine)
+	rel := b.republish("k-equivalence-plain-0001", plainNetwork("kj3Qz8"))
+	var base []byte
+	if err := b.db.QueryRow(`SELECT configuration_digest FROM import_base_revision WHERE id = $1`, b.ibr).Scan(&base); err != nil {
+		t.Fatal(err)
+	}
 	author := b.human("h-author")
 
 	code, got, raw := b.equivalence(b.human("h-viewer"), rel)
@@ -158,10 +221,15 @@ func TestEquivalenceCheck(t *testing.T) {
 		t.Fatalf("another renderer: %d %s", code, raw)
 	}
 
+	var next string
 	other := b.republish("k-equivalence-base-0001", func() {
-		b.readableBase(b.importBase(b.machine, generatedConfig(t, constants.DefaultKubernetesVersion)))
-
+		next = b.importBase(b.machine, generatedConfig(t, constants.DefaultKubernetesVersion))
 	})
+	// The Applied release's base is read, the checked one's is not: the read's refusal, before any reason.
+	if code, _, raw = b.equivalence(author, other); code != http.StatusForbidden && code != http.StatusConflict {
+		t.Fatalf("a base this author may not read: %d %s", code, raw)
+	}
+	b.readableBase(next)
 	if code, got, raw = b.equivalence(author, other); got.Reason != "import-base" {
 		t.Fatalf("another import base: %d %s", code, raw)
 	}

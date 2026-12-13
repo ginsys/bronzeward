@@ -50,13 +50,21 @@ type releaseRecord struct {
 }
 
 func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
-	deadline := time.Now().Add(equivalenceDeadline)
+	// The deadline bounds the reads too: one that outlasts it fails the request, so a refusal that
+	// was not established is never answered past.
+	deadline, cancel := context.WithTimeout(q.r.Context(), equivalenceDeadline)
+	defer cancel()
+	q.r = q.r.WithContext(deadline)
 	w.Header().Set("Cache-Control", "no-store")
 	rel, m := q.r.PathValue("id"), q.r.PathValue("m")
 	body := equivalenceBody{Release: rel, Machine: m, Verdict: compile.VerdictCannotDecide}
 	var sides []compile.EquivalenceSide
 	err := readSnapshot(a, q, func(ctx context.Context, tx *sql.Tx) error {
 		body.Applied, body.Reason, sides = nil, "", nil // a retried attempt starts again
+		// The grants are the snapshot's: one ended since the request was routed admits nothing.
+		if err := reread(ctx, tx, q); err != nil {
+			return err
+		}
 		if q.r.URL.RawQuery != "" {
 			return refuse(http.StatusBadRequest, "invalid-request", "this request takes no query")
 		}
@@ -97,7 +105,7 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 		if !slices.ContainsFunc(atLeast(auth.Author), func(r auth.Role) bool {
 			return slices.Contains(q.principal.RolesOn(q.cluster), r)
 		}) {
-			return refuse(http.StatusForbidden, "forbidden", "reading an import base's document needs the author role")
+			return refuse(http.StatusForbidden, "forbidden", "no role of this credential qualifies").with("roles", atLeast(auth.Author))
 		}
 		for _, rev := range []string{was.importBase, checked.importBase} {
 			if _, err := readImportBaseDocument(ctx, tx, q, rev); err != nil {
@@ -135,7 +143,7 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 		return
 	}
 	if len(sides) == 2 {
-		e := compare(sides[0], sides[1], time.Until(deadline))
+		e := compare(deadline, sides[0], sides[1])
 		body.Verdict, body.Reason = e.Verdict, e.Reason
 		for _, d := range e.Differences {
 			body.Differences = append(body.Differences, differenceBody(d))
@@ -144,9 +152,9 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 	writeJSON(w, "application/json", http.StatusOK, body)
 }
 
-// compare answers not-composed where the comparison outlasts left or fails. An abandoned
+// compare answers not-composed where the comparison outlasts ctx or fails. An abandoned
 // comparison runs to its end and is discarded: it holds no value and writes nothing.
-func compare(a, b compile.EquivalenceSide, left time.Duration) compile.Equivalence {
+func compare(ctx context.Context, a, b compile.EquivalenceSide) compile.Equivalence {
 	failed := compile.Equivalence{Verdict: compile.VerdictCannotDecide, Reason: compile.ReasonNotComposed}
 	done := make(chan compile.Equivalence, 1)
 	go func() {
@@ -160,7 +168,7 @@ func compare(a, b compile.EquivalenceSide, left time.Duration) compile.Equivalen
 	select {
 	case e := <-done:
 		return e
-	case <-time.After(left):
+	case <-ctx.Done():
 		return failed
 	}
 }
@@ -175,28 +183,45 @@ func recordOf(ctx context.Context, tx *sql.Tx, release, machine string) (release
 	return r, err
 }
 
-// equivalenceSide is r's composition of machine: its sources in the order the release's own names
-// give them, and the dependency each of the base's references has on record.
-func equivalenceSide(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) (compile.EquivalenceSide, error) {
-	side := compile.EquivalenceSide{Hostname: r.hostname, Keys: map[string]compile.KeyRecord{}}
+// releaseFragments is the fragment revisions r composes for machine, in composition order, as the
+// release's own names give them.
+func releaseFragments(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) ([]string, error) {
 	reader := &snapshotReader{ctx: ctx, tx: tx, states: map[string]map[string]sourceState{"fragment": {}, "profile": {}}}
-	err := reader.query(`SELECT kind, name, coalesce(fragment_revision, profile_revision) FROM release_source
-		WHERE release = $1 AND kind <> 'assignment' AND coalesce(fragment_revision, profile_revision) IS NOT NULL`,
+	// A release also names revisions only a pin reaches, under a name the assignment may select: the
+	// selected fragment is the row composedSQL takes.
+	err := reader.query(`SELECT 'profile', name, profile_revision FROM release_source
+			WHERE release = $1 AND kind = 'profile' AND profile_revision IS NOT NULL
+		UNION ALL SELECT 'fragment', s.name, s.fragment_revision FROM assignment_revision_fragment af
+			JOIN release_source s ON s.release = $1 AND s.kind = 'fragment' AND s.name = af.fragment
+				AND (s.scope = 'cluster' OR s.adoption_revision IS NOT NULL)
+			JOIN fragment_revision r ON r.id = s.fragment_revision AND r.layer = af.layer
+			WHERE af.revision = $2`,
 		func(row *sql.Rows) error {
 			var kind, name, revision string
 			err := row.Scan(&kind, &name, &revision)
 			reader.states[kind][name] = sourceState{revision: revision}
 			return err
-		}, r.release)
+		}, r.release, r.assignment)
+	if err != nil {
+		return nil, err
+	}
+	sel, _, err := reader.loadSelections([]snapshotMachine{{machine: machine, assignment: r.assignment}})
+	if err != nil {
+		return nil, err
+	}
+	return sel.compose(reader, r.assignment), nil
+}
+
+// equivalenceSide is r's composition of machine, and the dependency each of the base's references
+// has on record.
+func equivalenceSide(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) (compile.EquivalenceSide, error) {
+	side := compile.EquivalenceSide{Hostname: r.hostname, Keys: map[string]compile.KeyRecord{}}
+	fragments, err := releaseFragments(ctx, tx, r, machine)
 	if err != nil {
 		return side, err
 	}
-	machines := []snapshotMachine{{machine: machine, importBase: r.importBase, assignment: r.assignment}}
-	sel, _, err := reader.loadSelections(machines)
-	if err != nil {
-		return side, err
-	}
-	machines[0].fragments = sel.compose(reader, r.assignment)
+	machines := []snapshotMachine{{machine: machine, importBase: r.importBase, assignment: r.assignment, fragments: fragments}}
+	reader := &snapshotReader{ctx: ctx, tx: tx}
 	sources, err := reader.readSources(machines)
 	if err != nil {
 		return side, err
