@@ -132,6 +132,9 @@ export const isChange = (e: Draft["entries"][number]): e is Changed => e.kind !=
 // A shared (library) entry has a slot of its own, apart from the cluster's entry of the name: its pane saves and removes
 // the shared entry (scope library), and the cluster's pane the cluster's own.
 export const isShared = (e: Source) => e.scope !== undefined;
+// A draft that holds a library entry moves the shared head when it is published, so its publication is judged on the
+// whole installation; any other draft's on its cluster (persistence and API §10.6, "The library").
+export const publishScope = (d: Pick<Draft, "entries" | "cluster">): Scope => (d.entries.some((e) => isSource(e) && isShared(e)) ? "installation" : { cluster: d.cluster });
 export const SHARED_LIBRARY = "shared library";
 const THIS_CLUSTER_WHERE = "this cluster";
 // Whether the draft's page reads what its shared entries reach: the draft is open (the route refuses any other draft with
@@ -433,7 +436,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} cluster={d.cluster} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
           {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
@@ -1382,7 +1385,7 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {open && (
         <p>
           <Action label="Save" needs={["author"]} scope={scope} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
-          <Action label="Revert to base" needs={["author"]} scope={scope} onClick={() => void revert()} />{" "}
+          <Action label="Revert to base" needs={["author"]} scope={{ cluster: draft.cluster }} onClick={() => void revert()} />{" "}
           {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} scope={scope} onClick={remove} />}
         </p>
       )}

@@ -49,7 +49,8 @@ export function StartChange({ target, cluster, what, label, opened = false, vari
   const [open, setOpen] = useState(opened);
   const reads = useReads();
   // Also a link that asks for the choice opens it for an author only.
-  const scope: Scope = cluster === null ? "anywhere" : { cluster };
+  // A known library object is written by an author of the whole installation; a new one, or any draft to start in, has no cluster yet.
+  const scope: Scope = cluster !== null ? { cluster } : target.shared && target.name !== "" ? "installation" : "anywhere";
   const author = useRolesFor(scope).includes("author");
   if (!open || !author) return <Action label={label} needs={["author"]} scope={scope} variant={variant} onClick={() => setOpen(true)} />;
   // The choice's reads settle as the shell's own, so a page that counts its reads (a machine's) does not count these.
