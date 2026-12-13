@@ -132,12 +132,12 @@ export const unknownPins = (pins: string[], known: Map<string, string>, names: R
 export const pinsToName = (held: string[], kept: string[], published: string[]) => [...new Set([...held, ...kept, ...published])];
 
 // The shared names of one kind that a cluster follows: its row without a via in the adoptions of each library head,
-// every page. A removed head is read too, since a cluster that adopted it keeps its revision. The answer belongs to the
-// list of heads it was read for, so a list read again reads the adoptions again. undefined while it is read, null where a
-// read failed; a change of `again` reads once more.
+// every page. A removed head is read too, since a cluster that adopted it keeps its revision. A list of heads read again
+// reads the adoptions again, and as a list does, keeps the answer it has until the new one arrives. undefined until the
+// first answer, null where a read failed; a change of `again` reads once more.
 function useFollowed(kind: "fragment" | "profile", heads: readonly (Fragment | Profile)[] | undefined, cluster: string, again: number): Followed | null | undefined {
   const { client, settle, undropped } = useReads();
-  const [got, setGot] = useState<{ heads: object; again: number; names: Followed | null }>();
+  const [got, setGot] = useState<{ names: Followed | null }>();
   useEffect(() => {
     if (heads === undefined) return;
     let live = true;
@@ -148,16 +148,17 @@ function useFollowed(kind: "fragment" | "profile", heads: readonly (Fragment | P
         const ok = undropped();
         const res = await readPages<S["ClusterAdoptionBody"]>(client, `/${kind}s/${enc(h.id)}/adoptions`, "", { items: [], next: undefined, restarted: false }, true, () => live);
         let out: Load<Listed<S["ClusterAdoptionBody"]>> | undefined;
-        settle(res.kind === "dropped" ? res.failed : res, (r) => void (out = r), () => live && ok(), () => false);
+        // Held: the pane keeps what it shows, so a read with no answer raises the shell's offline banner.
+        settle(res.kind === "dropped" ? res.failed : res, (r) => void (out = r), () => live && ok(), () => true);
         if (!live) return;
-        if (out?.kind !== "ok") return setGot({ heads, again, names: null });
+        if (out?.kind !== "ok") return setGot({ names: null });
         for (const u of out.data.items) if (u.cluster === cluster && u.via === null) names.set(h.name, u.revision);
       }
-      setGot({ heads, again, names });
+      setGot({ names });
     })();
     return () => void (live = false);
   }, [client, settle, undropped, kind, heads, cluster, again]);
-  return got !== undefined && got.heads === heads && got.again === again ? got.names : undefined;
+  return heads === undefined ? undefined : got?.names;
 }
 
 // A name a server or an author wrote is drawn only as safe text; the raw name stays the value a request sends.
@@ -432,7 +433,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
         </p>
       )}
       {open && pending}
-      {open && !shared && followed === null && <FollowedNotRead what="fragments" again={() => followAgain((x) => x + 1)} />}
+      {!shared && followed === null && <FollowedNotRead what="fragments" again={() => followAgain((x) => x + 1)} />}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
       {open && shared && name !== "" && <FollowedNow sentence={followedSentence("profile", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
