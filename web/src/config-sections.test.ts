@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ConfigSections } from "./config-sections.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
+import { until as waitFor } from "./test-until.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -79,10 +80,7 @@ describe("the configuration as sections", () => {
     } as unknown as Reads;
   };
   const mount = (text: string, reads: Reads, machine = "mch_a") => act(async () => root.render(h(ReadsProvider, { value: reads }, h(ConfigSections, { text, machine, label: "Configuration of cp1" }))));
-  const until = async (done: () => boolean) => {
-    for (let i = 0; i < 50 && !done(); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
-    expect(done()).toBe(true);
-  };
+  const until = (done: () => boolean) => waitFor(done, box);
   const chip = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label)!;
   const press = (label: string) => act(async () => void chip(label).click());
 

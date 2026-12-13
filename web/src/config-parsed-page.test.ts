@@ -10,6 +10,7 @@ import { BaseDocument } from "./claim.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
+import { until as waitFor } from "./test-until.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -81,10 +82,7 @@ describe("the imported configuration page, parsed", () => {
   const textarea = () => box.querySelector<HTMLTextAreaElement>('[data-testid="review-text"]');
   const fields = () => box.querySelector<HTMLElement>('[data-testid="config-fields"]');
   // Waits for a state, not for a time: the schema is a lazy chunk, and a loaded machine takes longer than a quiet one to fetch it.
-  const until = async (done: () => boolean) => {
-    for (let i = 0; i < 200 && !done(); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 25))));
-    expect(done()).toBe(true);
-  };
+  const until = (done: () => boolean) => waitFor(done, box);
   // The text is open and the view has left "Reading the fields.": the parsed fields or the text are drawn.
   const shown = () => fields() !== null || textarea() !== null;
   const open = async (reads: Reads) => {
