@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { FIXTURE_ISSUER, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, answered, api, disposable, fixtureSignIn, hex, writes } from "./helpers.ts";
+import { absent, answered, api, disposable, eventually, fixtureSignIn, hex, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 const NAV = 'nav[aria-label="Main"]';
@@ -80,7 +80,9 @@ describe("stored grants (#1346)", () => {
     await signIn("h-viewer");
     await absent(() => $(NAV).$("a=Grants").isExisting(), "the Grants entry");
     await browser.url(`${FIXTURE_PAGE}/grants`);
-    await expect($("main")).toHaveText(expect.stringContaining("Grants need the admin role."), { wait: 20_000 });
+    // Read in one step in the page: the reload signs in again, and Firefox keeps an element of the document before
+    // that redirect, which then is gone.
+    await eventually(() => browser.execute(() => (document.querySelector("main")?.textContent ?? "").includes("Grants need the admin role.")), "the refusal on /grants", 20_000);
     // once: this document's requests, read after the refusal shows; the page asked for no grant.
     expect(await answered("/grants", 1)).toBe(false);
 
