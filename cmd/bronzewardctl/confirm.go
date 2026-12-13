@@ -38,7 +38,8 @@ func (e *env) confirmYes(question string) error {
 	if err != nil {
 		return err
 	}
-	if strings.EqualFold(got, "y") || strings.EqualFold(got, "yes") {
+	switch strings.ToLower(got) { // not EqualFold, which takes a long s for an s
+	case "y", "yes":
 		return nil
 	}
 	return notConfirmed{errors.New("stopped: the answer is not y or yes; nothing was sent")}
