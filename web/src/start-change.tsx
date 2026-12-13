@@ -43,9 +43,9 @@ const bounded = (title: string) => {
 const changes = (d: Draft, t: Target) => d.entries.some((e) => isSource(e) && e.kind === t.kind && (e.name ?? e.machine) === t.name && isShared(e) === t.shared);
 
 /** The button on an object's page, and the choice it opens. `cluster` is the object's, null where any cluster's draft can
- *  take the change (a shared name, a new one); `what` names the object in the new draft's title; `opened` shows the choice
+ *  take the change (a shared name, a new one); `except` is left out of the drafts offered; `what` names the object in the new draft's title; `opened` shows the choice
  *  at once, for a link that asked for it. */
-export function StartChange({ target, cluster, what, label, opened = false, variant = "primary" }: { target: Target; cluster: string | null; what: string; label: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"] }) {
+export function StartChange({ target, cluster, what, label, except, opened = false, variant = "primary" }: { target: Target; cluster: string | null; what: string; label: string; except?: string; opened?: boolean | undefined; variant?: ComponentProps<typeof Action>["variant"] }) {
   const [open, setOpen] = useState(opened);
   const reads = useReads();
   // Also a link that asks for the choice opens it for an author only.
@@ -54,10 +54,10 @@ export function StartChange({ target, cluster, what, label, opened = false, vari
   const author = useRolesFor(scope).includes("author");
   if (!open || !author) return <Action label={label} needs={["author"]} scope={scope} variant={variant} onClick={() => setOpen(true)} />;
   // The choice's reads settle as the shell's own, so a page that counts its reads (a machine's) does not count these.
-  return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} /></ReadsProvider>;
+  return <ReadsProvider value={{ ...reads, settle: reads.shell ?? reads.settle }}><Choice target={target} cluster={cluster} what={what} label={label} except={except} /></ReadsProvider>;
 }
 
-function Choice({ target, cluster, what, label }: { target: Target; cluster: string | null; what: string; label: string }) {
+function Choice({ target, cluster, what, label, except }: { target: Target; cluster: string | null; what: string; label: string; except: string | undefined }) {
   const { go } = useReads();
   const writes = useWrites();
   const [drafts] = useList<Draft>("/drafts", "", true);
@@ -75,8 +75,11 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
   const draftsPending = usePending(drafts, "drafts");
   const clustersPending = usePending(clusters, "clusters");
   const title = `${label}: ${WHICH_DRAFT}`;
+  // A create the server answered as done ends the choice, whatever the answer held: what is left is what it made.
+  if (outcome?.kind === "done") return <Panel title={title}><Result w={w} done={() => <>{DRAFT_MADE} {made === undefined ? <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> : <Ref to={editLink(made, target)}>{OPEN_ITS_EDITOR}</Ref>}</>} /></Panel>;
   if (drafts.kind !== "ok" || clusters.kind !== "ok") return <Panel title={title}>{draftsPending ?? clustersPending}</Panel>;
-  const open = drafts.data.items.filter((d) => d.state === "open" && (cluster === null || d.cluster === cluster));
+  // `except` is a draft that cannot take the change: the one that was overtaken.
+  const open = drafts.data.items.filter((d) => d.state === "open" && d.id !== except && (cluster === null || d.cluster === cluster));
   // One open draft is shown already chosen; of several the person picks; with none only a new one is left.
   const chosen = picked ?? (open.length === 0 ? NEW : open.length === 1 ? open[0]!.id : undefined);
   const known = clusters.data.items;
@@ -86,8 +89,7 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
   const clusterName = (id: string) => safeText(known.find((c) => c.id === id)?.name ?? "") || NAME_NOT_SHOWN;
   const labels = distinct(open.map((d) => `${draftName(d)}, cluster ${clusterName(d.cluster)}${changes(d, target) ? ` (${ALREADY_CHANGES})` : ""}`));
   const submit = (data: FormData) => {
-    // A create the server answered as done ends the form, whatever the answer held.
-    if (chosen === undefined || outcome?.kind === "done") return;
+    if (chosen === undefined) return;
     if (chosen !== NEW) return go(editLink(chosen, target));
     const settled = keepOnDone((o) => createdId(o.kind === "done" ? o.data : null), () => writes?.client?.currentEpoch);
     send({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster: cluster ?? field(data, "cluster"), title: field(data, "title") }, settled });
@@ -117,8 +119,9 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
             <Text label="Title:" name="title" value={bounded(what)} />
           </>
         )}
-        {outcome?.kind !== "done" && <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} scope={scope} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>}
-        <Result w={w} done={() => <>{DRAFT_MADE} {made === undefined ? <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> : <Ref to={editLink(made, target)}>{OPEN_ITS_EDITOR}</Ref>}</>} />
+        <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} scope={scope} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>
+        {/* A done create left this form above, so only its other outcomes show here. */}
+        <Result w={w} done={() => DRAFT_MADE} />
       </form>
     </Panel>
   );

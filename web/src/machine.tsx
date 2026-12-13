@@ -516,7 +516,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
       {m.kind !== "ok" && pm}
       {obs.kind !== "ok" && po}
       {bar !== undefined && <NextBar bar={bar} cluster={d.cluster} testid="next-step" />}
-      <p><StartChange target={{ kind: "assignment", name: d.id, shared: false }} cluster={d.cluster} what={`Change what ${machineText(d)} gets`} label="Edit what it gets" variant="secondary" /></p>
+      <div className="start"><StartChange target={{ kind: "assignment", name: d.id, shared: false }} cluster={d.cluster} what={`Change what ${machineText(d)} gets`} label="Edit what it gets" variant="secondary" /></div>
       <MachineConfiguration machine={d} pageAgain={pageAgain} />
       {/* Each panel's name differs from its table region's or its list's, so a screen reader never meets two regions of one name. */}
       <Panel title="Status" label="Machine status">

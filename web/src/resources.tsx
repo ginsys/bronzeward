@@ -254,7 +254,7 @@ function EditSource({ kind, s, opened }: { kind: Kind; s: Source; opened: boolea
   const machine = useMachineText("machine" in s ? s.machine : undefined);
   const what = "machine" in s ? `Change what ${machine ?? "a machine"} gets` : `Change ${kind} ${safeName(s.name)}`;
   const target = { kind, name: "machine" in s ? s.machine : s.name, shared: s.cluster === null };
-  return s.revision === null ? null : <StartChange target={target} cluster={s.cluster} what={what} label="Edit" opened={opened} />;
+  return s.revision === null ? null : <div className="start"><StartChange target={target} cluster={s.cluster} what={what} label="Edit" opened={opened} /></div>;
 }
 // The list's way to the same choice: the object's page, with the choice open.
 const editColumn = <T extends { id: string; revision: string | null }>(kind: "fragment" | "profile"): Col<T> =>
@@ -264,8 +264,10 @@ export function Sources() {
   return (
     <>
       <ListHead heading={FRAGMENTS_AND_PROFILES} note={SOURCES_NOTE} />
-      <StartChange target={{ kind: "fragment", name: "", shared: false }} cluster={null} what="New fragment" label="New fragment" variant="secondary" />{" "}
-      <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
+      <div className="start">
+        <StartChange target={{ kind: "fragment", name: "", shared: false }} cluster={null} what="New fragment" label="New fragment" variant="secondary" />{" "}
+        <StartChange target={{ kind: "profile", name: "", shared: false }} cluster={null} what="New profile" label="New profile" variant="secondary" />
+      </div>
       {/* Each panel's name differs from its table region's, so a screen reader never meets two regions of one name. */}
       <Panel title="Fragments" label="The fragment list">
         <ListOf label="Fragments" path="/fragments" cols={[...FRAGMENTS, editColumn("fragment")]} empty={<NoSources kind="fragment" />} />

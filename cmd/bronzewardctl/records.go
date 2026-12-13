@@ -445,13 +445,18 @@ func (e *env) draftCmd(args []string) error {
 	// T11: the read's ETag is the next write's If-Match while the draft is open; a closed draft's
 	// is dropped, and so is one read at an epoch older than the newest this command saw (§8.5
 	// item 1): the GET /server a new epoch calls for can show a newer one still.
+	var overtaken map[int]string
 	return showThen(e, "/drafts/"+url.PathEscape(pos[0]), func(c *client.Client, r *client.Response, d *apitypes.DraftBody) error {
 		current := d.State == "open" && r.Header.Get("Bronzeward-Epoch") == c.Context.LastEpoch
 		keep(e, c, d.Id, map[bool]string{true: r.Header.Get("ETag")}[current])
+		// A closed draft has nothing left to publish, and its own publication moved the heads.
+		if d.State == "open" && e.output == "table" {
+			overtaken = overtakenEntries(c, d)
+		}
 		return nil
 	}, func(w *tabwriter.Writer, d *apitypes.DraftBody) {
 		tf(w, "Draft %s \"%s\" %s, revision %d, cluster %s\n", d.Id, client.Quoted(d.Title), d.State, d.Revision, d.Cluster)
-		for _, item := range d.Entries {
+		for i, item := range d.Entries {
 			x, err := item.AsSourceEntry()
 			if err != nil {
 				tf(w, "  unreadable entry\t%v\n", err)
@@ -468,8 +473,8 @@ func (e *env) draftCmd(args []string) error {
 				if a.Revision == nil {
 					change = "stops following it"
 				}
-				tf(w, "  %s\t%s\t%s\t%s: this cluster %s (based on adoption %s)\n", a.Of, a.Name, or(a.Revision, "-"), sharedLibrary,
-					change, orInt(a.Base, "none"))
+				tf(w, "  %s\t%s\t%s\t%s: this cluster %s (based on adoption %s)%s\n", a.Of, a.Name, or(a.Revision, "-"), sharedLibrary,
+					change, orInt(a.Base, "none"), overtaken[i])
 				continue
 			}
 			name, change := or(x.Name, or(x.Machine, "")), ""
@@ -486,7 +491,7 @@ func (e *env) draftCmd(args []string) error {
 			if x.Scope != nil {
 				change = sharedLibrary + ": " + change
 			}
-			tf(w, "  %s\t%s\t%s\t%s\n", x.Kind, name, revisionOf(x.Revision, x.Number, "-"), change)
+			tf(w, "  %s\t%s\t%s\t%s%s\n", x.Kind, name, revisionOf(x.Revision, x.Number, "-"), change, overtaken[i])
 		}
 		fmt.Fprintln(w, "Not rendered: publish to see each machine's configuration.")
 	})

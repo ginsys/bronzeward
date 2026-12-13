@@ -34,11 +34,12 @@ import { draftCalled, draftName, draftText, importedConfiguration } from "./titl
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePrefill, usePublished } from "./published.tsx";
 import type { Target } from "./start-change.tsx";
+import { EntryChanges, useEntryChanges } from "./entry-changes.tsx";
 import { holds, NextBar, StateBadge } from "./cluster-page.tsx";
 import { DraftLines, IMPORT_READERS, StepsStrip, UNADOPTED_REASON, UNREAD_ADOPTION_REASON, usePublishedFacts, WhatItDid } from "./draft-page.tsx";
 import { draftBadge, draftBar, draftSteps, type DraftState, holdsImports, NO_RELEASE, RELEASE_NOT_READ, stateOf } from "./draft-state.ts";
 import { PublishPanel } from "./publish.tsx";
-import { CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
+import { CHANGED_BY_ANOTHER, CREATE_DRAFT_NOTE, DISCARD_SENTENCE, DISCARD_TITLE, DRAFT_HOLDS_TEXT, DRAFT_NOTE,DRAFT_NOTE_OPEN, DRAFT_NOTE_START, DRAFTS_AND_RELEASES, ENTRIES_HELD, ENTRIES_TITLE, ENTRY_ACTION, ENTRY_COLUMNS, NAME_NOT_SHOWN, NO_EDITOR, revisionWords, SHARED_CHOICE, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, WHAT_IT_DID } from "./words.ts";
 import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -46,7 +47,7 @@ type Draft = S["DraftBody"];
 type Release = S["ReleaseBody"];
 type Source = S["SourceEntry"];
 type Adoption = S["AdoptionEntry"];
-type Changed = Source | Adoption;
+export type Changed = Source | Adoption;
 type Revision = S["FragmentRevisionBody"];
 type Fragment = S["FragmentBody"];
 type Declared = S["FragmentDeclarations"]["references"];
@@ -328,6 +329,8 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   }, [item]);
   useEffect(() => watchWrites(id, written), [id, written]);
   const sources = d?.entries.filter(isSource) ?? [];
+  // What each entry changes, and whether another publication overtook it (console design §5.9).
+  const changed = useEntryChanges(d);
   // The machines this draft holds an import of: the handover button takes them under management.
   const handedOver = d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
   // An object's page sends the person here for one editor. The address opens it only on the page's first read, and only
@@ -378,7 +381,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
           </tr>
         </thead>
         <tbody>
-          {d.entries.map((e) => isChange(e) ? <EntryRow key={keyOf(e)} e={e} pressed={current === keyOf(e)} pick={open ? () => pick(keyOf(e)) : undefined} /> : <ImportRow key={`import-base:${e.machine}`} machine={e.machine} revision={e.revision} />)}
+          {d.entries.map((e) => isChange(e) ? <EntryRow key={keyOf(e)} e={e} moved={changed.get(keyOf(e))?.since === "moved"} pressed={current === keyOf(e)} pick={open ? () => pick(keyOf(e)) : undefined} /> : <ImportRow key={`import-base:${e.machine}`} machine={e.machine} revision={e.revision} />)}
         </tbody>
       </Scroll>
       {imports && <p className="muted" data-testid="import-readers">{IMPORT_READERS}</p>}
@@ -433,6 +436,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
           {selected !== undefined && selected.startsWith("assignment:") && (
             <AssignmentPane key={pane} draft={d} entry={entry} seeChange={seeChange} claim={claim} shown={!unshown} initial={initial} />
           )}
+          <EntryChanges d={d} facts={changed} />
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
@@ -452,14 +456,14 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
 // One row of Entries (the layout design §2.5): the name, its kind, where it lives, what it changes, and one action. An adoption
 // has no editor, so its row says so. The button's name carries the entry, so a list of buttons is readable by name, and the
 // shared entry of a name is told from the cluster's own.
-function EntryRow({ e, pressed, pick }: { e: Changed; pressed: boolean; pick: (() => void) | undefined }) {
+function EntryRow({ e, moved, pressed, pick }: { e: Changed; moved: boolean; pressed: boolean; pick: (() => void) | undefined }) {
   const { kind, name, shared } = useEntryParts(e);
   return (
     <tr>
       <th scope="row">{name}</th>
       <td>{kind}</td>
       <td>{shared ? SHARED_LIBRARY : THIS_CLUSTER_WHERE}</td>
-      <td>{change(e)}</td>
+      <td>{change(e)}{moved && <>; <strong>{CHANGED_BY_ANOTHER}</strong></>}</td>
       <td className="action">
         {isAdoption(e)
           ? <span className="muted">{NO_EDITOR}</span>

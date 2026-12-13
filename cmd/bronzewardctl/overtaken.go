@@ -1,0 +1,92 @@
+package main
+
+import (
+	"net/url"
+	"slices"
+
+	"github.com/ginsys/bronzeward/internal/client"
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
+)
+
+// What `draft show` adds to the line of an open draft's entry that another publication overtook
+// (ginsys/bronzeward#1355), in the web console's words.
+const (
+	changedByAnother = "; changed by another publication"
+	sinceNotRead     = "; whether another publication changed it was not read"
+)
+
+// overtakenEntries is the note of each entry of an open draft, by its place among the entries. The comparison is the one
+// publication makes (internal/api/publish.go checkInputs).
+func overtakenEntries(c *client.Client, d *apitypes.DraftBody) map[int]string {
+	notes := map[int]string{}
+	for i, item := range d.Entries {
+		x, err := item.AsSourceEntry()
+		if err != nil || x.Kind == "import-base" {
+			continue
+		}
+		if x.Kind == adoptionEntryKind {
+			if a, err := item.AsAdoptionEntry(); err == nil {
+				notes[i] = overtaken(c, d.Cluster, "/"+string(a.Of)+"s/", a.Head, false, nil, true, a.Base)
+			}
+			continue
+		}
+		// A shared edit also moves the cluster's adoption, from the counter it was written from.
+		notes[i] = overtaken(c, d.Cluster, "/"+string(x.Kind)+"s/", x.Head, true, x.Base, x.Scope != nil && x.Revision != nil, x.AdoptionBase)
+	}
+	return notes
+}
+
+// overtaken compares one entry's bases with its head, where checkHead says it has one over it, and with the cluster's
+// adoption of the name, where checkAdoption says it moves that. A name with no head has nothing to have moved.
+func overtaken(c *client.Client, cluster, prefix string, head *string, checkHead bool, base *int, checkAdoption bool, adoptionBase *int) string {
+	if head == nil {
+		return ""
+	}
+	path, note := prefix+url.PathEscape(*head), ""
+	if checkHead {
+		if now, err := headCounter(c, path); err != nil {
+			note = sinceNotRead
+		} else if base == nil || *base != now {
+			return changedByAnother
+		}
+	}
+	if !checkAdoption {
+		return note
+	}
+	items, err := c.List(path + "/adoptions")
+	if err != nil {
+		return sinceNotRead
+	}
+	rows, err := decode[apitypes.ClusterAdoptionBody](c, items...)
+	if err != nil {
+		return sinceNotRead
+	}
+	i := slices.IndexFunc(rows, func(r apitypes.ClusterAdoptionBody) bool { return r.Cluster == cluster && r.Via == nil })
+	switch {
+	case i >= 0:
+		if now := rows[i].AdoptionRevision; now == nil || adoptionBase == nil || *now != *adoptionBase {
+			return changedByAnother
+		}
+	// The list leaves out a name the cluster stopped following while the server keeps its counter.
+	case adoptionBase != nil:
+		return sinceNotRead
+	}
+	return note
+}
+
+func headCounter(c *client.Client, path string) (int, error) {
+	r, err := c.Get(path)
+	if err != nil {
+		return 0, err
+	}
+	heads, err := decode[struct {
+		HeadRevision *int `json:"headRevision"`
+	}](c, r.Body)
+	if err != nil {
+		return 0, err
+	}
+	if heads[0].HeadRevision == nil {
+		return 0, ef("%s: the answer names no head revision", c.Context.Where())
+	}
+	return *heads[0].HeadRevision, nil
+}

@@ -153,9 +153,9 @@ describe("the choice of the draft", () => {
     expect(button("Make the draft and edit")).toBeUndefined();
     const link = [...box.querySelectorAll("a")].find((a) => a.textContent === "Open its editor")!;
     expect(link.getAttribute("href")).toBe(editLink(DRF, fragment));
-    // Enter in the title field submits the form again: it sends nothing.
-    await act(async () => void box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    expect(submit).toHaveBeenCalledTimes(1);
+    // Nothing is left to choose or send.
+    expect(box.querySelector("form")).toBeNull();
+    expect(radios()).toEqual([]);
   });
 
   test("a create answered as done with no draft named still ends the form", async () => {
@@ -169,7 +169,7 @@ describe("the choice of the draft", () => {
     await press("Make the draft and edit");
     await settled();
     expect(button("Make the draft and edit")).toBeUndefined();
-    await act(async () => void box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(box.querySelector("form")).toBeNull();
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
@@ -250,7 +250,9 @@ describe("the editor a draft page opens on", () => {
     answers["/fragments/frg_s/adoptions"] = { items: [] };
     await mount(page({ ...fragment, shared: true }));
     await settled();
-    expect(box.querySelector('[data-testid="published-now"]')!.textContent).toContain("changed after the text you wrote from");
+    // A removal has no text of its own to compare.
+    expect(box.querySelector('[data-testid="published-now"]')!.textContent).toContain("changed after this draft removed it");
+    expect(box.querySelector('[data-testid="published-now"]')!.textContent).not.toContain("you wrote");
   });
 
   test("a name with the key's separator opens no other entry", async () => {
