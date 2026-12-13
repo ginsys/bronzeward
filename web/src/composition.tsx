@@ -12,13 +12,13 @@ import type { components } from "./api/v1";
 import { change, declaredOf, doneOnce, editor, EMPTY, FRESH, type Held, holdsUnsaved, inUse, inUseShared, isShared, keptETag, NO_ETAG, rows, sendRefusal, SHARED_LIBRARY, settledFragment, staleRead, unread, WriteResult } from "./drafts.tsx";
 import { startsNew, useSend, useUnsaved, useWrites } from "./forms.tsx";
 import { LAYERS } from "./layers.ts";
-import { useList, usePending, useSettled } from "./list.tsx";
+import { type Listed, type Load, readPages, useList, usePending, useReads, useSettled } from "./list.tsx";
 import { machineOption, machineText, sharedAddresses } from "./machines.tsx";
 import { draftCalled } from "./titles.ts";
 import { safeText } from "./safe.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
 import { FollowedNow, followedSentence, isStaleBase, PublishedView, READ_PUBLISHED_AGAIN, readingOf, readsPublished, usePublished } from "./published.tsx";
-import { FOLLOWED_NOT_READ, NAME_NOT_SHOWN, READ_FOLLOWED_AGAIN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
+import { followedNotRead, NAME_NOT_SHOWN,READ_FOLLOWED_AGAIN, revisionWords, SHARED_CHOICE, SHARED_PROFILE_PINS, SHARED_REMOVE_SENTENCE, SHARED_SAVE_SENTENCE, THE_MACHINE } from "./words.ts";
 import { type EmbeddedPath, references } from "./position.ts";
 import { Action } from "./shell.tsx";
 import { Conflict, Status } from "./states.tsx";
@@ -71,10 +71,12 @@ export interface Adopted { fragment: Followed; profile: Followed }
 const NONE: Followed = new Map();
 export const NONE_ADOPTED: Adopted = { fragment: NONE, profile: NONE };
 
-// Every name of one kind the draft's cluster can select, with the revision it resolves to, as `profile set` resolves it
-// (operator experience §5.4): the draft's own entry, its adoption or shared edit, the cluster's own head, the revision
-// the cluster adopted. A shared head by itself is none of these, and a removal takes its own source out.
-function viewOf(draft: { cluster: string; entries: Draft["entries"] }, kind: "fragment" | "profile", heads: readonly (Fragment | Profile)[], followed: Followed): Map<string, Choice> {
+// Every name of one kind the draft's cluster can select, with the revision it resolves to (operator experience §5.4).
+// The draft's own entry comes first and the revision the cluster adopted last. Between them the two orders differ: a
+// pin takes the draft's adoption or shared edit before the cluster's own head, as `profile set` does; a name takes the
+// cluster's own head first, as publication composes it (internal/api/pipeline.go readStates). A shared head by itself
+// is none of these, and a removal takes its own source out.
+function viewOf(draft: { cluster: string; entries: Draft["entries"] }, kind: "fragment" | "profile", heads: readonly (Fragment | Profile)[], followed: Followed, order: "pin" | "name"): Map<string, Choice> {
   const out = new Map<string, Choice>();
   const put = (name: string, revision: string, from: Choice["from"], number?: number | null) => void out.set(name, { name, revision, from, ...(number != null && { number }) });
   const own: Source[] = [];
@@ -94,13 +96,18 @@ function viewOf(draft: { cluster: string; entries: Draft["entries"] }, kind: "fr
   }
   for (const [name, revision] of followed) if (!stopped.has(name)) put(name, revision, "base");
   const owned = new Set(own.map((e) => e.name));
-  for (const h of heads) if (h.cluster === draft.cluster && h.revision !== null && !owned.has(h.name)) put(h.name, h.revision, "base", h.revisionNumber);
-  for (const e of shared) if (e.revision !== null) put(e.name, e.revision, "draft", e.number);
+  const fromCluster = () => {
+    for (const h of heads) if (h.cluster === draft.cluster && h.revision !== null && !owned.has(h.name)) put(h.name, h.revision, "base", h.revisionNumber);
+  };
+  const fromShared = () => {
+    for (const e of shared) if (e.revision !== null) put(e.name, e.revision, "draft", e.number);
+  };
+  for (const source of order === "pin" ? [fromCluster, fromShared] : [fromShared, fromCluster]) source();
   for (const e of own) if (e.revision != null) put(e.name!, e.revision, "draft", e.number);
   return out;
 }
 export function choices(draft: { cluster: string; entries: Draft["entries"] }, fragments: Fragment[], followed: Followed = NONE): Choice[] {
-  return [...viewOf(draft, "fragment", fragments, followed).values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return [...viewOf(draft, "fragment", fragments, followed, "pin").values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 // What a shared profile can pin (`profile set --library`): the revision the draft saves as shared for a fragment, else the
 // shared fragment's head revision (api: updateProfile). A shared fragment the draft removes has none; a cluster's fragment
@@ -125,39 +132,40 @@ export const unknownPins = (pins: string[], known: Map<string, string>, names: R
 export const pinsToName = (held: string[], kept: string[], published: string[]) => [...new Set([...held, ...kept, ...published])];
 
 // The shared names of one kind that a cluster follows: its row without a via in the adoptions of each library head,
-// every page. A removed head is read too, since a cluster that adopted it keeps its revision. undefined while it is
-// read, null where a read failed; a change of `again` reads once more.
+// every page. A removed head is read too, since a cluster that adopted it keeps its revision. The answer belongs to the
+// list of heads it was read for, so a list read again reads the adoptions again. undefined while it is read, null where a
+// read failed; a change of `again` reads once more.
 function useFollowed(kind: "fragment" | "profile", heads: readonly (Fragment | Profile)[] | undefined, cluster: string, again: number): Followed | null | undefined {
-  const read = useSettled();
-  const library = heads?.flatMap((h) => (h.cluster === null ? [[h.id, h.name] as const] : []));
-  const wanted = library === undefined ? "" : JSON.stringify([cluster, again, library]);
-  const [got, setGot] = useState<{ wanted: string; names: Followed | null }>();
+  const { client, settle, undropped } = useReads();
+  const [got, setGot] = useState<{ heads: object; again: number; names: Followed | null }>();
   useEffect(() => {
-    if (library === undefined) return;
+    if (heads === undefined) return;
     let live = true;
     void (async () => {
       const names = new Map<string, string>();
-      for (const [id, name] of library) {
-        const path = `/${kind}s/${enc(id)}/adoptions`;
-        for (let cursor: string | undefined; ; ) {
-          const r = await read<{ items: S["ClusterAdoptionBody"][]; next?: string }>(cursor === undefined ? path : `${path}?cursor=${enc(cursor)}`, () => live);
-          if (!live) return;
-          if (r?.kind !== "ok") return setGot({ wanted, names: null });
-          for (const u of r.data.items) if (u.cluster === cluster && u.via === null) names.set(name, u.revision);
-          if (r.data.next === undefined) break;
-          cursor = r.data.next;
-        }
+      for (const h of heads) {
+        if (h.cluster !== null) continue;
+        const ok = undropped();
+        const res = await readPages<S["ClusterAdoptionBody"]>(client, `/${kind}s/${enc(h.id)}/adoptions`, "", { items: [], next: undefined, restarted: false }, true, () => live);
+        let out: Load<Listed<S["ClusterAdoptionBody"]>> | undefined;
+        settle(res.kind === "dropped" ? res.failed : res, (r) => void (out = r), () => live && ok(), () => false);
+        if (!live) return;
+        if (out?.kind !== "ok") return setGot({ heads, again, names: null });
+        for (const u of out.data.items) if (u.cluster === cluster && u.via === null) names.set(h.name, u.revision);
       }
-      setGot({ wanted, names });
+      setGot({ heads, again, names });
     })();
     return () => void (live = false);
-  }, [read, kind, wanted]);
-  return got?.wanted === wanted ? got.names : undefined;
+  }, [client, settle, undropped, kind, heads, cluster, again]);
+  return got !== undefined && got.heads === heads && got.again === again ? got.names : undefined;
 }
 
-const FollowedNotRead = ({ again }: { again: () => void }) => (
+// A name a server or an author wrote is drawn only as safe text; the raw name stays the value a request sends.
+const shownAs = (name: string) => safeText(name) ?? NAME_NOT_SHOWN;
+
+const FollowedNotRead = ({ what, again }: { what: Parameters<typeof followedNotRead>[0]; again: () => void }) => (
   <>
-    <Status>{FOLLOWED_NOT_READ}</Status>
+    <Status>{followedNotRead(what)}</Status>
     <p><button type="button" onClick={again}>{READ_FOLLOWED_AGAIN}</button></p>
   </>
 );
@@ -424,7 +432,7 @@ export function ProfilePane({ draft, entry, seeChange, claim = () => {}, shown =
         </p>
       )}
       {open && pending}
-      {open && !shared && followed === null && <FollowedNotRead again={() => followAgain((x) => x + 1)} />}
+      {open && !shared && followed === null && <FollowedNotRead what="fragments" again={() => followAgain((x) => x + 1)} />}
       {open && shared && <p data-testid="shared-sentence">{SHARED_SAVE_SENTENCE}{entry !== undefined && entry.revision !== null && ` ${SHARED_REMOVE_SENTENCE}`}</p>}
       {open && shared && name !== "" && <FollowedNow sentence={followedSentence("profile", called, published)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
@@ -494,21 +502,21 @@ export function assignmentRefusal(l: Lists): string | undefined {
   if (n > ASSIGNMENT_MAX) return `Not sent: an assignment selects at most ${ASSIGNMENT_MAX} profiles and fragments in all.`;
   const twice = (names: string[]) => names.find((x, i) => names.indexOf(x) !== i);
   const p = twice(l.profile);
-  if (p !== undefined) return `Not sent: profile ${p} is selected twice.`;
+  if (p !== undefined) return `Not sent: profile ${shownAs(p)} is selected twice.`;
   const f = twice(LAYERS.flatMap((x) => l[x]));
-  return f === undefined ? undefined : `Not sent: fragment ${f} is selected twice.`;
+  return f === undefined ? undefined : `Not sent: fragment ${shownAs(f)} is selected twice.`;
 }
 
 // The profiles an assignment can name (viewOf).
 export function profileOffers(draft: Pick<Draft, "cluster" | "entries">, profiles: Profile[], followed: Followed = NONE): string[] {
-  return [...viewOf(draft, "profile", profiles, followed).keys()].sort();
+  return [...viewOf(draft, "profile", profiles, followed, "name").keys()].sort();
 }
 
 // The fragments a layer can name: only fragments of that layer. The layer is that of the revision the name resolves to,
 // from `layers` by revision id, else from the head that is at it; one whose layer is not read yet is left out.
 export function fragmentOffers(draft: Pick<Draft, "cluster" | "entries">, fragments: Fragment[], layers: Record<string, string>, followed: Followed = NONE): Record<Layer, string[]> {
   const out: Record<Layer, string[]> = { global: [], site: [], cluster: [], role: [], workload: [], override: [] };
-  for (const c of viewOf(draft, "fragment", fragments, followed).values()) {
+  for (const c of viewOf(draft, "fragment", fragments, followed, "name").values()) {
     const layer = Object.hasOwn(layers, c.revision) ? layers[c.revision]! : (fragments.find((f) => f.revision === c.revision)?.layer ?? "");
     if (isLayer(layer)) out[layer].push(c.name);
   }
@@ -534,7 +542,7 @@ export function compose(profiles: { name: string; pins: { name: string; revision
 
 // The revision a name resolves to (viewOf): what a composition reads.
 export function revisionOf(draft: Pick<Draft, "cluster" | "entries">, profiles: Profile[], fragments: Fragment[], kind: "profile" | "fragment", name: string, adopted: Adopted = NONE_ADOPTED) {
-  return viewOf(draft, kind, kind === "profile" ? profiles : fragments, adopted[kind]).get(name)?.revision;
+  return viewOf(draft, kind, kind === "profile" ? profiles : fragments, adopted[kind], "name").get(name)?.revision;
 }
 // What a composition read depends on: the lists and the revisions their names resolve to now. A
 // result belongs to the same key, so a change of either one makes it stale.
@@ -563,8 +571,8 @@ export function referenceLines(c: Composition): { key: string; text: string }[] 
     const f = c.revisions[id]!;
     const refs = referenceStates(f.document, f.declarations.references, f.declarations.embedded);
     return refs.length === 0
-      ? [{ key: id, text: `${f.name}: no references` }]
-      : refs.map((r) => ({ key: `${id} ${r.name}`, text: `${f.name} ${r.name}: ${r.declared === undefined ? "no declaration" : `${r.declared.kind}, version ${r.declared.version}`}, ${r.state}` }));
+      ? [{ key: id, text: `${shownAs(f.name)}: no references` }]
+      : refs.map((r) => ({ key: `${id} ${r.name}`, text: `${shownAs(f.name)} ${r.name}: ${r.declared === undefined ? "no declaration" : `${r.declared.kind}, version ${r.declared.version}`}, ${r.state}` }));
   });
 }
 
@@ -596,13 +604,13 @@ export async function readComposition(
   const used: Parameters<typeof compose>[0] = [];
   for (const name of lists.profile) {
     const id = revisionOf(draft, profiles, fragments, "profile", name, adopted);
-    if (id == null) return `Profile ${name} has no revision to read.`;
+    if (id == null) return `Profile ${shownAs(name)} has no revision to read.`;
     const p = await get<S["ProfileRevisionBody"]>(`/profile-revisions/${enc(id)}`);
-    if (p === undefined) return `The revision of profile ${name} could not be read.`;
+    if (p === undefined) return `The revision of profile ${shownAs(name)} could not be read.`;
     const pins: Parameters<typeof compose>[0][number]["pins"] = [];
     for (const r of p.fragments) {
       const f = await fragment(r);
-      if (f === undefined) return `A fragment revision that profile ${name} pins could not be read.`;
+      if (f === undefined) return `A fragment revision that profile ${shownAs(name)} pins could not be read.`;
       pins.push({ name: f.name, revision: f.id, layer: f.layer });
     }
     used.push({ name, pins });
@@ -611,10 +619,10 @@ export async function readComposition(
   for (const layer of LAYERS) {
     for (const name of lists[layer]) {
       const id = revisionOf(draft, profiles, fragments, "fragment", name, adopted);
-      if (id == null) return `Fragment ${name} has no revision to read.`;
+      if (id == null) return `Fragment ${shownAs(name)} has no revision to read.`;
       const f = await fragment(id);
-      if (f === undefined) return `The revision of fragment ${name} could not be read.`;
-      if (f.layer !== layer) return `Fragment ${name} is in layer ${f.layer}, not ${layer}. Remove it from the list and add it again.`;
+      if (f === undefined) return `The revision of fragment ${shownAs(name)} could not be read.`;
+      if (f.layer !== layer) return `Fragment ${shownAs(name)} is in layer ${f.layer}, not ${layer}. Remove it from the list and add it again.`;
       own.push({ layer, name, revision: f.id });
     }
   }
@@ -646,10 +654,10 @@ function Members({ slot, names, offers, ready, open, editable, change: set }: { 
         <ol aria-label={title}>
           {names.map((n, i) => (
             <li key={n}>
-              {n}{ready && !offers.includes(n) && ` ${NOT_OFFERED}`}{" "}
-              <button type="button" ref={ref(n, -1)} aria-label={`Move up ${slot} ${n}`} disabled={!editable || i === 0} onClick={() => { focus.current = { name: n, by: -1 }; set(move(names, i, -1)); }}>Move up</button>{" "}
-              <button type="button" ref={ref(n, 1)} aria-label={`Move down ${slot} ${n}`} disabled={!editable || i === names.length - 1} onClick={() => { focus.current = { name: n, by: 1 }; set(move(names, i, 1)); }}>Move down</button>{" "}
-              <button type="button" aria-label={`Remove ${slot} ${n} from the list`} disabled={!editable} onClick={() => set(withoutPin(names, i))}>Remove from list</button>
+              {shownAs(n)}{ready && !offers.includes(n) && ` ${NOT_OFFERED}`}{" "}
+              <button type="button" ref={ref(n, -1)} aria-label={`Move up ${slot} ${shownAs(n)}`} disabled={!editable || i === 0} onClick={() => { focus.current = { name: n, by: -1 }; set(move(names, i, -1)); }}>Move up</button>{" "}
+              <button type="button" ref={ref(n, 1)} aria-label={`Move down ${slot} ${shownAs(n)}`} disabled={!editable || i === names.length - 1} onClick={() => { focus.current = { name: n, by: 1 }; set(move(names, i, 1)); }}>Move down</button>{" "}
+              <button type="button" aria-label={`Remove ${slot} ${shownAs(n)} from the list`} disabled={!editable} onClick={() => set(withoutPin(names, i))}>Remove from list</button>
             </li>
           ))}
         </ol>
@@ -659,7 +667,7 @@ function Members({ slot, names, offers, ready, open, editable, change: set }: { 
           <label>{slot === "profile" ? "Profile:" : "Fragment:"}{" "}
             <select aria-label={`Add to ${title}`} value={pick} onChange={(e) => setPick(e.target.value)} disabled={!editable}>
               <option value="">choose</option>
-              {free.map((n) => <option key={n} value={n}>{n}</option>)}
+              {free.map((n) => <option key={n} value={n}>{shownAs(n)}</option>)}
             </select>
           </label>{" "}
           <button type="button" disabled={!editable || pick === ""} onClick={() => { set(withPin(names, pick)); setPick(""); }}>Add to {slot === "profile" ? "profiles" : `layer ${slot}`}</button>
@@ -867,7 +875,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {conflict.revision === draft.revision && (
         <div>
           <h4>Your list</h4>
-          <ul aria-label="Your list">{SLOTS.flatMap((s) => listsOf(conflict.mine)[s].map((n) => <li key={`${s} ${n}`}>{s} {n}</li>))}</ul>
+          <ul aria-label="Your list">{SLOTS.flatMap((s) => listsOf(conflict.mine)[s].map((n) => <li key={`${s} ${n}`}>{s} {shownAs(n)}</li>))}</ul>
         </div>
       )}
       <button type="button" onClick={() => act({ kind: "copy" })} disabled={conflict.phase !== "theirs" || conflict.awaits === true || waits || conflict.revision !== draft.revision}>
@@ -910,7 +918,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {open && entry === undefined && pendingMachines}
       {open && pendingProfiles}
       {open && pendingFragments}
-      {open && followFailed && <FollowedNotRead again={() => followAgain((x) => x + 1)} />}
+      {followFailed && <FollowedNotRead what={followedProfiles !== null ? "fragments" : followedFragments !== null ? "profiles" : "profiles and fragments"} again={() => followAgain((x) => x + 1)} />}
       {open && published.state === "failed" && <p><button type="button" onClick={() => setRereads((x) => x + 1)}>{READ_PUBLISHED_AGAIN}</button></p>}
       {open && named.ready && named.view !== undefined && (
         <PublishedView noun="assignment" called={`of ${called}`} why={named.view} published={publishedLists !== undefined} same={publishedLists !== undefined && withLists(EMPTY, publishedLists).document === held.document}>
@@ -938,7 +946,7 @@ export function AssignmentPane({ draft, entry, seeChange, claim = () => {}, show
       {composed !== undefined && (
         <>
           <ol aria-label="Composition order">
-            {composed.order.map((c, i) => <li key={i}>{c.layer} {c.name} {revisionWords(composed.revisions[c.revision]?.number)} {c.via === undefined ? "from this assignment" : `pinned by profile ${c.via}`}</li>)}
+            {composed.order.map((c, i) => <li key={i}>{c.layer} {shownAs(c.name)} {revisionWords(composed.revisions[c.revision]?.number)} {c.via === undefined ? "from this assignment" : `pinned by profile ${shownAs(c.via)}`}</li>)}
           </ol>
           <ul aria-label="Reference states">
             {refLines.map((l) => <li key={l.key}>{l.text}</li>)}

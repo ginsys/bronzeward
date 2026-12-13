@@ -200,15 +200,67 @@ describe("the shared choice of the editors", () => {
       delete answers["/fragments/frg_L1/adoptions"];
       await mount(h(ProfilePane, { draft: draftOf([profileEntry]), entry: profileEntry as never, seeChange: () => {}, claim }));
       await settled();
-      expect(box.textContent).toContain("Which shared names this cluster follows was not read");
+      expect(box.textContent).toContain("Which shared fragments this cluster follows was not read");
       expect(box.textContent).not.toContain("pin is not current");
+    });
+
+    const assignment = (draft: never) => h(AssignmentPane, { draft, entry: undefined, seeChange: () => {}, claim });
+
+    test("a list read again reads the adoptions again, so a name no longer followed is no longer offered", async () => {
+      const render = (again: number) => act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, again } }, assignment(draftOf([])))))));
+      await render(0);
+      await settled();
+      expect(options("Add to Layer site")).toEqual(["choose", "ntp-servers"]);
+      answers["/fragments/frg_L1/adoptions"] = { items: [] };
+      await render(1);
+      await settled();
+      expect(options("Add to Layer site")).toEqual(["choose"]);
+    });
+
+    test("a followed name with a bidirectional control is never drawn as it is", async () => {
+      Object.assign(answers, { "/fragments/frg_L3/adoptions": { items: [follows("cl_a", "frv_u")] }, "/fragment-revisions/frv_u": { ...revision("frv_u"), name: "x‮y", layer: "role" } });
+      await mount(assignment(draftOf([])));
+      await settled();
+      expect(options("Add to Layer role")).toEqual(["choose", "(name not shown)"]);
+      const select = box.querySelector('select[aria-label="Add to Layer role"]') as HTMLSelectElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "x‮y");
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await act(async () => void button("Add to layer role")!.click());
+      expect(box.textContent).toContain("(name not shown)");
+      expect(box.textContent).not.toContain("‮");
+      expect([...box.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")).join("|")).not.toContain("‮");
+    });
+
+    test("a draft no longer open still says that a read failed, and reads again", async () => {
+      delete answers["/fragments/frg_L1/adoptions"];
+      await mount(assignment(draftOf([], "discarded")));
+      await settled();
+      expect(box.textContent).toContain("Which shared fragments this cluster follows was not read");
+      expect(button("Read the followed names again")).toBeDefined();
+    });
+
+    test("a later page whose position is refused is read again from the first", async () => {
+      const answer = read.getMockImplementation()!;
+      read.mockImplementation(async (path: string) => {
+        if (path !== "/fragments/frg_L1/adoptions?cursor=c1") return answer(path);
+        answers["/fragments/frg_L1/adoptions"] = { items: [follows("cl_a", "frv_a")] };
+        return { kind: "restart", problem: {} } as never;
+      });
+      answers["/fragments/frg_L1/adoptions"] = { items: [], next: "c1" };
+      await mount(assignment(draftOf([])));
+      await settled();
+      read.mockImplementation(answer);
+      expect(options("Add to Layer site")).toEqual(["choose", "ntp-servers"]);
     });
 
     test("where an adoption read fails, the pane says so and reads again on the press", async () => {
       delete answers["/fragments/frg_L1/adoptions"];
       await mount(h(AssignmentPane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim }));
       await settled();
-      expect(box.textContent).toContain("Which shared names this cluster follows was not read");
+      expect(box.textContent).toContain("Which shared fragments this cluster follows was not read, so none of those is offered.");
+      expect(options("Add to Profiles")).toEqual(["choose", "edge"]);
       expect(options("Add to Layer site")).toEqual(["choose"]);
       answers["/fragments/frg_L1/adoptions"] = { items: [follows("cl_a", "frv_a")] };
       await act(async () => void button("Read the followed names again")!.click());

@@ -78,6 +78,16 @@ describe("the pickers and a shared name", () => {
     expect(profileOffers(draft({ ...adopting, of: "profile" } as never), [])).toEqual(["dns"]);
   });
 
+  // A publication composes a name from the cluster's own revision before a shared one (pipeline.go readStates), while
+  // `profile set` pins the draft's shared edit first.
+  test("an assignment's name is the cluster's head over the draft's shared edit, a pin is the shared edit", () => {
+    const layers = { frv_shared: "site" };
+    expect(fragmentOffers(draft(shared), [head], layers)).toMatchObject({ cluster: ["ntp"], site: [] });
+    expect(revisionOf(draft(shared), [], [head], "fragment", "ntp")).toBe("frv_head");
+    expect(choices(draft(shared), [head]).map((c) => c.revision)).toEqual(["frv_shared"]);
+    expect(revisionOf(draft(shared), [], [], "fragment", "ntp")).toBe("frv_shared");
+  });
+
   test("the draft's shared edit comes before the cluster's head, and the cluster's head before an adopted revision", () => {
     expect(choices(draft(shared), [head, library]).map((c) => c.revision)).toEqual(["frv_shared"]);
     expect(choices(draft(), [head], new Map([["ntp", "frv_followed"]])).map((c) => c.revision)).toEqual(["frv_head"]);
