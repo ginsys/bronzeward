@@ -2154,6 +2154,24 @@ with the stand-in format **(choice §16.22)**.
   matching.
 - An authored literal that copies a secret value shorter than six bytes, or an
   integer or boolean secret value, quoted verbatim in a message (§8.3).
+- **A guess an author tests (choice §16.45).** A person with `publisher`, who
+  may write fragments and publish
+  ([persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)), can
+  learn about a secret of the machine's cluster from text they wrote themselves.
+  One publication holds many guesses. Three signals answer:
+  - The release review writes a whole scalar or key equal to a value form (§8.3)
+    as `<redacted:value>`, at any length, and shows any other. It confirms a
+    value under six bytes; a longer copy in a scalar is refused first.
+  - §6 step 7 refuses a publication where a literal holds a value of six bytes or
+    more, and names each such path.
+  - A literal that holds a value's stand-in (§8.1) is refused as a fidelity
+    failure. It confirms a shape, not the value: a length and byte classes, for
+    a line under five bytes from its first byte, for a line of five bytes or
+    more from its sixth.
+
+  Asking needs `publisher`. The answers are on the release review and the failed
+  operation's error, which are reads of any role
+  ([research note](../design/research/20261213-redaction-guess.md)).
 - The formats: SP measured its prototype's own log and support formats (SP §3).
   The PoC's formats must be re-checked against the same oracle (§15).
 
@@ -3360,6 +3378,16 @@ in place as
     and the projection is of the `Applied` release's record, so a rename, a head
     another draft advanced or a first key supplied again after it can make the
     check answer differently once the proposal is published.
+45. **An author can test a guess about a secret, and that is an accepted limit**
+    (§6 step 7, §8.1, §8.3, §8.4;
+    [ginsys/bronzeward#1367](https://github.com/ginsys/bronzeward/issues/1367)).
+    **Decided by the owner on 13 December 2026, 21:06 CET: accept and document.**
+    Each signal is a reaction to a copy of a value. Not chosen: a minimum length
+    for an imported secret, which refuses the import of a configuration that
+    holds a shorter one and leaves a weak longer secret testable; no longer
+    marking a short equal value, which shows a copied short secret to every role
+    that reads the review and leaves both refusals. Cost: a secret that is short
+    or easy to guess is not protected from a `publisher`.
 
 ## 17. Traceability
 
