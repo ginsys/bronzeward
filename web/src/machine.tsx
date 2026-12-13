@@ -8,6 +8,7 @@ import type { components } from "./api/v1";
 import { ChangeEndpoint, RenameMachine } from "./forms.tsx";
 import { type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, Ref, type Reads, ReadsProvider, RESTARTED, RuleWord, Scroll, settledRead, settling, useHeld, useItem, useList, usePending, useReads } from "./list.tsx";
 import { ConfigSections } from "./config-sections.tsx";
+import { StartChange } from "./start-change.tsx";
 import { type Machine, machineHeading, machineName, machineText, node, release } from "./machines.tsx";
 import { ClusterRef, ImportBaseRef, Named, useReleaseNames } from "./titles.tsx";
 import { withKinds } from "./problems.tsx";
@@ -515,6 +516,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
       {m.kind !== "ok" && pm}
       {obs.kind !== "ok" && po}
       {bar !== undefined && <NextBar bar={bar} testid="next-step" />}
+      <p><StartChange target={{ kind: "assignment", name: d.id, shared: false }} cluster={d.cluster} what={`Change what ${machineText(d)} gets`} label="Edit what it gets" variant="secondary" /></p>
       <MachineConfiguration machine={d} pageAgain={pageAgain} />
       {/* Each panel's name differs from its table region's or its list's, so a screen reader never meets two regions of one name. */}
       <Panel title="Status" label="Machine status">

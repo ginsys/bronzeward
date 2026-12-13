@@ -103,6 +103,22 @@ export function usePublished<T>(noun: Noun, key: string, shared: boolean, cluste
   return { state: "shown", counter: head.headRevision, revision, content: body.content, adopted };
 }
 
+/** A pane opened by Edit from the object starts with the published text (operator experience §5.4,
+ *  ginsys/bronzeward#1355): the editor is filled once, from the published revision a write then names. Answers that
+ *  revision once it did, so a later publication is shown beside the text and never written into the editor. */
+export function usePrefill<T>(wanted: boolean, published: Published<T>, load: (content: T) => void): string | undefined {
+  const [from, setFrom] = useState<string>();
+  useEffect(() => {
+    if (!wanted || from !== undefined || published.state !== "shown") return;
+    load(published.content);
+    setFrom(published.revision);
+  }, [wanted, published.state]);
+  return from;
+}
+
+/** Whether a publication moved the head since the pane filled its editor from `filled`. */
+export const movedSince = <T,>(filled: string | undefined, published: Published<T>) => filled !== undefined && published.state === "shown" && published.revision !== filled;
+
 /** Why the pane shows the published text: the entry is new over it, or the shared head moved since the entry's text. */
 export type Why = "new" | "moved";
 
