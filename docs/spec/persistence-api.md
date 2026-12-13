@@ -2142,8 +2142,10 @@ therefore keep what the cluster put there: its imported secrets under
 `secret/data/gen/<cluster id>/` (§6.4) and its Talos signing key at
 `secret/data/access/talos-ca/<cluster id>` (§3.3). The confirmation and the
 deletion's answers name both as left for the operator to remove, data and
-metadata, with their own provider access. Until then the signing key can still sign
-an administrator's certificate for that cluster. The names follow from the
+metadata, with their own provider access. Until then the stored signing key can
+still sign an administrator's certificate for that cluster; removing it removes
+Bronzeward's copy and does not make the cluster stop trusting that authority
+(§3.4). The names follow from the
 cluster's identifier: naming them lists nothing in the provider, unlike the
 orphan report, which no route serves (§6.4). The Transit keys are the
 installation's, shared by every cluster, and a deletion does not concern them.
@@ -2162,14 +2164,14 @@ the resource, checked after the deletion's locks are held:
 - an ingestion running or paused (abandon it first);
 - an operation `committed`, `sending` or `verifying`.
 
-Nothing else refuses. A frozen machine, an operation whose outcome is unknown
-(`unresolved`), plans and approvals that wait, drift and recovery mode are
-**named in what the person reads**. Refusing on any of them would leave a
-destroyed cluster undeletable. A machine that can never be observed again keeps
-its `unresolved` operation for ever, and after a restore its scope stays
-pre-restore unaccounted, where unfreezing is refused (§12.2) and the
-installation cannot leave recovery mode (execution and recovery §7.6). Not
-chosen: refusing on all of them.
+No other state of the cluster refuses it. A frozen machine, an operation whose
+outcome is unknown (`unresolved`), plans and approvals that wait, drift and
+recovery mode are **named in what the person reads**. Refusing on any of them
+could leave a destroyed cluster undeletable. A machine that can never be
+observed again may hold an `unresolved` operation that nothing can end, and
+after a restore its scope stays pre-restore unaccounted, where unfreezing is
+refused (§12.2) and the installation cannot leave recovery mode (execution and
+recovery §7.6). Not chosen: refusing on all of them.
 
 **Routes and confirmation.**
 
@@ -2188,32 +2190,35 @@ read again at the press. Not chosen: a token from the read that the press must
 match, for which a cluster has no ETag (§4.1).
 
 **The transaction.** One database transaction and no asynchronous operation. It
-locks `InstallationState` `FOR SHARE`, the cluster's row and its machines' rows
-`FOR UPDATE`, checks the refusals, writes the act and the deletion record, and
+locks `InstallationState` `FOR SHARE` and the rows of the cluster, its machines
+and its operations `FOR UPDATE`, checks the refusals, writes the act and the deletion record, and
 deletes. A writer that reaches the cluster or a machine of it after the commit
 is answered as for a resource that does not exist. A running loop (drift,
 adoption, dependency monitor) that finds its row gone drops that piece of work.
 The immutability triggers (§3) admit a `DELETE` only inside this transaction and
-only of the deleted cluster's rows; `UPDATE` and `TRUNCATE` stay refused. Not
+only of the records listed above; `UPDATE` and `TRUNCATE` stay refused. Not
 chosen: marking records deleted and keeping them, which is hiding.
 
 **Machines.** Bronzeward changes nothing on a machine. Each keeps running its
 configuration. The same Talos cluster can be connected again, as new records
 with new identifiers.
 
-**Recovery and restore.** A deletion is accepted in recovery mode (§12.2), for
-every scope. A database restored to before the deletion holds the cluster again
-and neither the deletion record nor its act; an `admin` deletes it again. If the
-operator has already removed the cluster's provider objects, the restored
-cluster's dependencies read as lost or unknown until then (§12.3). Not chosen: a
-list of deleted clusters in the deployment configuration, as `deniedSubjects` is
-for people: a deleted cluster that comes back gives nobody authority.
+**Recovery and restore.** Once a recovery-mode entry has committed, a deletion
+is accepted for every scope (§12.2). A database restored to before the deletion
+holds the cluster again and neither the deletion record nor its act; an `admin`
+deletes it again. If the operator has already removed the cluster's provider
+objects, the restored cluster's dependencies read as lost or unknown until then
+(§12.3). Not chosen: a list of deleted clusters in the deployment
+configuration, as `deniedSubjects` is for people: after the entry, the restored
+cluster's approvals and rules are of an earlier epoch and authorize nothing.
 
 **Tests the contract requires**, each with a control that can fail:
 
-1. A cluster with records of every kind above is deleted: no row of it remains
-   in any table, and every row of a second cluster and of the library is
-   unchanged, compared by a full data dump.
+1. A cluster with records of every kind above is deleted: none of the records
+   listed under "What is deleted" remains; its acts, the grants that name it and
+   the other idempotency records are unchanged; the deletion record and the
+   act `cluster.delete` exist; and every row of a second cluster and of the
+   library is unchanged, compared by a full data dump.
 2. Each refusal, and each condition that only warns, one at a time.
 3. Outside the deletion transaction a `DELETE` of an immutable row is still
    refused, and inside it a row of another cluster is refused.
@@ -6530,7 +6535,7 @@ the scope **(choice §17.13)**:
   cancellation, freeze) and acts that record recovery (accounting decisions, takeover
   requests, scope marks, scope release, resolutions, leaving recovery mode).
   A cluster's deletion (§3.6, specified, not built) is accepted too, for every
-  scope.
+  scope, unless work is running on the cluster.
 - **Accepted installation-wide**: inventory (a machine's Talos endpoint
   change included, §3.3), drafts, ingestion and
   publication. They write the database and the provider and change nothing on
