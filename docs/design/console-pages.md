@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 1 December 2026 |
-| Status | **Proposed**, except rows 1, 3 and 8 of section 9 and part A of row 2 (sections 5.8 to 5.10, without the entry differences), which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)) in look C |
+| Status | **Proposed**, except rows 1, 3, 4, 5 and 8 of section 9 and part A of row 2 (sections 5.8 to 5.10, without the entry differences), which are built ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), [ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)) in look C |
 | Work item | [Review every console page, ginsys/bronzeward#1357](https://github.com/ginsys/bronzeward/issues/1357) |
 | Reads | `origin/main` at `9452b3af` |
 | Pictures | Static renders on synthetic data (a cluster "orchard" of ten machines), not the running console |
@@ -364,8 +364,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   badge, with **Text** one press away and a link, **Open the full review**. It is read once for a Desired release and
   again when the page reads again, never for a poll tick, so a read that gave no answer shows its failure until the
   page reads again. With no Desired release it says so; a hidden or withheld
-  review is its own state. "What this machine gets" (row 4) and the rest of the page are not built; the identifier line
-  and the observations table stay for row 5.
+  review is its own state. "What this machine gets" (row 6) and the rest of the page are not built; the observations
+  table stays, without identifiers.
   ([1280 px](console-pages/built/config-machine-1280.png), [1600 px](console-pages/built/config-machine-1600.png))
 
 ![A machine: what it gets and the configuration as sections](console-pages/new-machine-1280.webp)
@@ -511,8 +511,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   fragments and revision numbers; next step Plan adopt or Plan apply as today.
 - **Built (row 8):** the sections and Text, each secret a badge, in the panel Rendered configuration
   ([1280 px](console-pages/built/config-review-1280.png), [1600 px](console-pages/built/config-review-1600.png)).
-  Provenance shows each source revision as "revision n" (read from the revision), its identifier only as hover text until
-  row 5 removes that; naming the fragments it came from stays with row 5 (ginsys/bronzeward#1353).
+  Provenance shows each source revision as "revision n" (read from the revision); naming the fragments it came from is
+  not built ([ginsys/bronzeward#1409](https://github.com/ginsys/bronzeward/issues/1409)).
 
 ### 5.13 Plans: `/plans`
 
@@ -606,6 +606,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 
 - Unchanged: parsed fields first, raw text on request. Title "Imported configuration of <machine>, <date>". Its
   identifier line goes.
+- **Actions:** **Hide this copy** (warden), with what it does and a reason; a hidden copy says who hid it and when. No
+  list of imported configurations exists, so the action stands on this page only.
 
 ### 5.18 Fragments and profiles: `/sources`, `/fragments`, `/profiles`
 
@@ -693,6 +695,9 @@ is headed "Dependency".
 
 - Changes only in names: operations by what they did, machines by name, observations by time and purpose. Its layout,
   roles and confirmations stay: it is used rarely and under stress.
+- **Actions** (admin): on `/recovery`, Enter recovery, account for a scope, Mark, Release, Exit recovery and Revoke
+  identity; on an operation's recovery page, account for an attempt, Take over and Resolve as cancelled. The Operations
+  list offers none of them (section 5.15).
 
 ### 5.25 Sign-in, `/callback`, `/signed-out`, not found
 
@@ -722,7 +727,7 @@ lines, hover text, copy controls and messages of the web console. Two values an 
 nothing else tells two things apart: the identity provider's subject of a person with no display name, which an audit
 needs, and a few characters of a node's own identity for two machines that would otherwise read alike in one list or
 choice. A server sentence can hold an identifier (a hostname refusal names an unnamed machine by it): the page puts
-the object's name in its place, else its kind, and changes nothing else of the sentence.
+the object's kind in its place, not its name, and changes nothing else of the sentence.
 
 **How today was counted.** Every page route was rendered on bodies generated from `api/openapi.yaml` and searched for
 identifiers in text, `title` and `aria-label`: 38 of 38 routes, with an injected control that was counted. **60
@@ -777,8 +782,9 @@ Every address keeps working.
 
 ## 8. Removing or hiding a cluster
 
-The owner asked to remove an example cluster and everything that belongs to it. No delete exists and nothing carries
-the request. It is **not designed here**.
+The owner asked to remove an example cluster and everything that belongs to it. No delete exists. It is **not designed
+here**: on 1 December 2026 the owner chose delete (option C below), and
+[ginsys/bronzeward#1365](https://github.com/ginsys/bronzeward/issues/1365) carries its specification.
 
 | Option | What a person gets | Cost |
 | --- | --- | --- |
@@ -786,7 +792,7 @@ the request. It is **not designed here**.
 | B. Retire | hide, plus Bronzeward refuses new drafts, plans and applies for it and stops reading its nodes | a new state with refusals in several writes and loops; the largest of A and B |
 | C. Delete | the records are gone | breaks the audit trail and what releases and approvals refer to; needs rules for shared fragments and for secrets held outside |
 
-Recommended: A, designed as its own item. Against it: the data stays, so it is not what "delete" says.
+This plan recommended A; the owner chose C.
 
 ## 9. Order of the changes
 
@@ -867,9 +873,11 @@ The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the 
 
 ## 12. Checks and limits
 
-- **Every route has a section:** a script run once while writing took the 38 page routes that `view` in
-  `web/src/resources.tsx` and `web/src/router.ts` answer, and `/`, and looked each up in the headings of section 5: none was
-  missing. It is not a test in the repository, so a route added later is not caught.
+- **Every route has a section:** checked again at `4a71e00a`. A script took the 45 entries of `ROUTES` in
+  `web/src/identifier-display.test.ts` (`/` and the routes `view` in `web/src/resources.tsx` answers, compared by hand)
+  and looked each path up in the headings of section 5: none was missing, and an added `/grants` was reported as
+  missing. `/callback` and `/signed-out`, which `web/src/app.tsx` answers, are in 5.25. No test ties a route to a
+  heading, so a route added later is not caught.
 - **Renders:** headless Chrome at 1280 and 1600 px, the real Oat 1.1.0 files and `app.css`, plus the proposal's rules;
   reduced to a fixed palette. "Today" pictures are today's React components rendered to static HTML on the synthetic
   data, so they show layout and words, not live behaviour; the shell around them is written by hand. The repository
@@ -883,4 +891,5 @@ The text of ginsys/bronzeward#1352 and ginsys/bronzeward#1353 is widened to the 
   waiting cannot help; how the page finds it and says to make a new plan is not designed.
 - **Limit, Revoke identity:** Recovery's form takes and confirms an identity's identifier, which section 6 does not
   allow. Section 5.24 keeps that confirmation; how it names the exact target of a permanent revocation without an
-  identifier is not designed, so it stays as it is until it is.
+  identifier is not designed, so it stays as it is until it is
+  ([ginsys/bronzeward#1397](https://github.com/ginsys/bronzeward/issues/1397)).
