@@ -88,7 +88,7 @@ const StateBadge = ({ state }: { state: string }) => <span className={state === 
 // [Write a rule]: a link to the form, or, where the role or the server's start does not allow it, the same words as a
 // disabled button with the reason. The server's refusal stays authoritative.
 function WriteRule({ cluster }: { cluster: string }) {
-  const gate = useGate(["warden"]);
+  const gate = useGate(["warden"], { cluster });
   const { mode } = useRecoveryState();
   const reason = mode === "recovery" ? RULE_RECOVERY_START : gate;
   const why = useId();
@@ -224,7 +224,7 @@ function Revoke({ r, reread }: { r: Rule; reread: () => void }) {
           <form onSubmit={submit} aria-label="Revoke rule">
             <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
             <p>{REVOKE_RULE}</p>
-            <p><Action label="Revoke rule" variant="destructive" needs={["warden"]} submit busy={busy} /></p>
+            <p><Action label="Revoke rule" variant="destructive" needs={["warden"]} scope={{ cluster: r.cluster }} submit busy={busy} /></p>
             {note !== undefined && <p role="alert" data-testid="revoke-input">{note}</p>}
           </form>
         </Panel>

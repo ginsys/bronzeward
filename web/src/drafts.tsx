@@ -23,7 +23,7 @@ import { type Dropped, type Listed, type Load, NoIdentifiers,Ref, Scroll, useIte
 import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
-import { Action, useFocusOn } from "./shell.tsx";
+import { Action, type Scope, useFocusOn } from "./shell.tsx";
 import { Reach } from "./shared.tsx";
 import { SharedNames } from "./shared-names.tsx";
 import { Conflict, Refused, Status } from "./states.tsx";
@@ -261,15 +261,18 @@ export function CreateDraft({ query = "" }: { query?: string }) {
   const settled = keepOnDone((o) => createdId(o.kind === "done" ? o.data : null), () => writes?.client?.currentEpoch);
   const submit = (d: FormData) => send({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster: field(d, "cluster"), title: field(d, "title") }, settled });
   const options = clusters.kind === "ok" ? clusters.data.items : [];
+  // The operator's choice, which the submit's role is judged on; until one is made, the cluster the page was asked for.
+  const [picked, choose] = useState<string>();
+  const chosen = picked ?? (options.some((c) => c.id === asked) ? asked : "");
   return (
     <>
       <PageHead heading="Create draft" />
       <Note line={firstSentence(CREATE_DRAFT_NOTE)} parts={[CREATE_DRAFT_NOTE]} />
       <Panel title="Create draft">
-        <Form label="Create draft" onSubmit={submit} w={w} done={(data) => <CreatedDraft data={data} />}>
+        <Form label="Create draft" scope={{ cluster: chosen }} onSubmit={submit} w={w} done={(data) => <CreatedDraft data={data} />}>
           <p>
             <label>Cluster:{" "}
-              <select name="cluster" required defaultValue={options.some((c) => c.id === asked) ? asked : ""} key={options.length}>
+              <select name="cluster" required value={chosen} onChange={(e) => choose(e.target.value)}>
                 <option value="" disabled>{clusters.kind === "ok" ? "choose" : "clusters not read"}</option>
                 {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
@@ -396,7 +399,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
       <p className="crumbs"><Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref></p>
       <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`}>{d !== undefined && <DraftLines d={d} release={release} />}</PageHead>
       {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, release, standings)} />}
-      {d !== undefined && <NextBar bar={draftBar(d, release, standings)} />}
+      {d !== undefined && <NextBar bar={draftBar(d, release, standings)} cluster={d.cluster} />}
       {pending}
       {/* That read failed, also when the page keeps the data read before (no answer): reading it
           again keeps the editor, and lets Save and Remove send again. */}
@@ -408,9 +411,9 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
             title={open || state === "other" ? ENTRIES_TITLE : ENTRIES_HELD}
             actions={open ? (
               <>
-                <Action label="Add fragment" variant="secondary" needs={["author"]} onClick={() => pick("fragment:")} />
-                <Action label="Add profile" variant="secondary" needs={["author"]} onClick={() => pick("profile:")} />
-                <Action label="Add assignment" variant="secondary" needs={["author"]} onClick={() => pick("assignment:")} />
+                <Action label="Add fragment" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={() => pick("fragment:")} />
+                <Action label="Add profile" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={() => pick("profile:")} />
+                <Action label="Add assignment" variant="secondary" needs={["author"]} scope={{ cluster: d.cluster }} onClick={() => pick("assignment:")} />
               </>
             ) : undefined}
           >
@@ -430,7 +433,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
           {readsReach(d) && <Reach draft={d.id} n={n} />}
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
-          {adopt.length > 0 && <Handover key={d.id} draft={d.id} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {adopt.length > 0 && <Handover key={d.id} draft={d.id} cluster={d.cluster} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
           {(open || here) && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note
@@ -510,7 +513,7 @@ export function DiscardDraft({ draft, written, seeChange }: { draft: Draft; writ
   return (
     <Panel title={DISCARD_TITLE}>
       <p data-testid="discard-sentence">{DISCARD_SENTENCE}</p>
-      <p><Action label="Discard draft" variant="destructive" needs={["author"]} onClick={discard} busy={w !== undefined && w.outcome === undefined} /></p>
+      <p><Action label="Discard draft" variant="destructive" needs={["author"]} scope={{ cluster: draft.cluster }} onClick={discard} busy={w !== undefined && w.outcome === undefined} /></p>
       {note !== undefined && <Status>{note}</Status>}
       <WriteResult w={w} conflict={<DiscardRefused onShow={() => setNote(showTheirChange(seeChange))} />} done={() => `Draft ${draftCalled(draft)} discarded.`} />
     </Panel>
@@ -998,6 +1001,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   // Whether the entry is the shared (library) one: chosen for a new entry, fixed by the entry it opens (never changed by a save).
   const [sharedNew, setSharedNew] = useState(initial?.shared ?? false);
   const shared = entry === undefined ? sharedNew : isShared(entry);
+  // A library entry is written and removed by an author of the whole installation; a cluster's own by one of the draft's cluster.
+  const scope: Scope = shared ? "installation" : { cluster: draft.cluster };
   // Show their change while their revision read is awaited reads it again: a failed read retries.
   const [attempt, retry] = useState(0);
   // The saved text is EMPTY for a new entry or a removal.
@@ -1376,9 +1381,9 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       )}
       {open && (
         <p>
-          <Action label="Save" needs={["author"]} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
-          <Action label="Revert to base" needs={["author"]} onClick={() => void revert()} />{" "}
-          {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} onClick={remove} />}
+          <Action label="Save" needs={["author"]} scope={scope} onClick={save} busy={w !== undefined && w.outcome === undefined} />{" "}
+          <Action label="Revert to base" needs={["author"]} scope={scope} onClick={() => void revert()} />{" "}
+          {entry !== undefined && entry.revision !== null && <Action label="Remove" needs={["author"]} scope={scope} onClick={remove} />}
         </p>
       )}
       {note !== undefined && <Status testid="editor-note">{note}</Status>}

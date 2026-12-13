@@ -118,7 +118,7 @@ function Act({ label, route, op, off, finished, body, recorded }: {
     <>
       <form onSubmit={submit} aria-label={label}>
         <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label={label} needs={["admin"]} submit busy={busy} variant="secondary" /></p>
+        <p><Action label={label} needs={["admin"]} scope="installation" submit busy={busy} variant="secondary" /></p>
         {off !== undefined && <p data-testid={`${route}-off`}>{off}</p>}
         {note !== undefined && <p role="alert" data-testid={`${route}-input`}>{note}</p>}
       </form>

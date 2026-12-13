@@ -281,7 +281,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
         {picked.some((m) => seen[m]?.role === "controlplane") && <p data-testid="apply-control-plane">{CONTROL_PLANE_NOTE}</p>}
         {roles.some((x) => x === null) && <p data-testid="apply-no-role">{NO_ROLE_NOTE}</p>}
         <p>
-          <Action label="Show apply" variant="secondary" needs={["publisher"]} onClick={() => void show()} busy={busy || held || picked.length === 0} />
+          <Action label="Show apply" variant="secondary" needs={["publisher"]} scope={{ cluster: r.cluster }} onClick={() => void show()} busy={busy || held || picked.length === 0} />
           {picked.length === 0 && <span data-testid="apply-none"> Choose at least one machine.</span>}
         </p>
         {held && <p data-testid="apply-held">{LINES.held}</p>}
@@ -293,7 +293,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
           {[...plans].map(([m, id]) => <PlanChange key={id} id={id} machine={m} mine={made.current.has(id)} onRead={markRead} onWithheld={handOff} />)}
           <p data-testid="apply-sentence">{APPLY_SENTENCE}</p>
           {unreadOnly && <p data-testid="apply-unread">{LINES.unreadPlan}</p>}
-          <p><Action label="Apply" needs={["warden"]} onClick={() => void apply()} busy={busy || held || unread} /></p>
+          <p><Action label="Apply" needs={["warden"]} scope={{ cluster: r.cluster }} onClick={() => void apply()} busy={busy || held || unread} /></p>
         </Panel>
       )}
     </>

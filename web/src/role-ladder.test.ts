@@ -69,7 +69,7 @@ describe("the recovery controls need admin", () => {
 });
 
 describe("handover needs only warden", () => {
-  const drawn = () => h(Handover, { draft: "drf_a", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} });
+  const drawn = () => h(Handover, { draft: "drf_a", cluster: "", machines: ["mch_a"], etag: () => '"1"', seeChange: () => undefined, written: () => {} });
 
   test("a warden has it, and a publisher is told the one role it lacks", () => {
     expect(on(WARDEN, "Adopt these machines", drawn())).toBe(true);

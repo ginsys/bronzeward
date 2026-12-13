@@ -11,7 +11,7 @@ import { PlanHostWaits } from "./host-waits.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { type Load, Id, Ref, usePending, useReads, useSettled } from "./list.tsx";
 import type { Problem } from "./request.ts";
-import { Action, type Role, useHeldRoles, usePrincipal } from "./shell.tsx";
+import { Action, type Role, useRolesFor, usePrincipal } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { MachineById, Named, useBody, useReleaseNames } from "./titles.tsx";
 import { CREATE_PLAN_NOTE, NAME_NOT_READ, UNFREEZE_THE_MACHINE } from "./words.ts";
@@ -105,6 +105,8 @@ function Create({ release, machine, first }: { release: string; machine: string;
   // The operation the last submit was for: what that submit's answer says is shown only under it.
   const [sentFor, setSentFor] = useState<Operation | undefined>();
   const [w, send] = useSend();
+  // The plan is made for the machine, so the role is judged on its cluster; until the machine is read, on any cluster.
+  const cluster = useBody<Machine>(`/machines/${enc(machine)}`)?.cluster ?? "";
   const o = w?.outcome;
   const id = o?.kind === "done" && typeof o.data === "object" && o.data !== null ? (o.data as { id?: unknown }).id : undefined;
   const planned = typeof id === "string" ? id : undefined;
@@ -144,7 +146,7 @@ function Create({ release, machine, first }: { release: string; machine: string;
           <label>{l.label}{" "}<input name={l.key} inputMode="numeric" autoComplete="off" disabled={busy} /></label>
         </p>
       ))}
-      <p><Action label="Create plan" needs={["publisher"]} submit busy={busy} /></p>
+      <p><Action label="Create plan" needs={["publisher"]} scope={{ cluster }} submit busy={busy} /></p>
       {note !== undefined && <p role="alert" data-testid="plan-input">{note}</p>}
       {mine && <Result w={w} done={(): ReactNode => (planned === undefined ? <>The plan was created, but the answer named no plan. Find it in <Ref to="/plans">the plans list</Ref>.</> : <>{createdLine(o?.kind === "done" ? o.data : {})} <Named id={planned} /></>)} />}
       {next !== null && <p data-testid="plan-next">{next}</p>}
@@ -287,11 +289,11 @@ export const reasonProblem = (text: string): string | undefined =>
 
 // [Cancel plan] (B22): a reason of 1 to 1024 bytes, and the limit of a cancellation stated on the control. The server
 // counts `publisher` only for the plan's creator, so the control counts it only then.
-export function CancelPlan({ id, creator, reread }: { id: string; creator: string | undefined; reread: () => void }) {
+export function CancelPlan({ id, cluster, creator, reread }: { id: string; cluster: string; creator: string | undefined; reread: () => void }) {
   const writes = useWrites()!;
   const own = usePrincipal() === creator;
-  // The roles the control's own gate judges, so that the sentence below never stands beside an enabled control.
-  const roles = useHeldRoles();
+  // The roles the control's own gate judges, on the plan's cluster, so that the sentence below never stands beside an enabled control.
+  const roles = useRolesFor({ cluster });
   // The creator needs publisher; anyone else needs warden (persistence and API §10.3.4).
   const needs: readonly Role[] = own ? ["publisher"] : ["warden"];
   // A publisher the control is off for because the plan is another's: the missing roles alone do not say that.
@@ -314,7 +316,7 @@ export function CancelPlan({ id, creator, reread }: { id: string; creator: strin
     <Panel title="Cancel plan" label="Cancellation">
       <form onSubmit={submit} aria-label="Cancel plan">
         <p><label>Reason <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label="Cancel plan" variant="destructive" needs={needs} submit busy={busy} /> {CANCEL_NOTE}</p>
+        <p><Action label="Cancel plan" variant="destructive" needs={needs} scope={{ cluster }} submit busy={busy} /> {CANCEL_NOTE}</p>
         {anothers && <p data-testid="cancel-own">{OWN_PLANS_ONLY}</p>}
         {note !== undefined && <p role="alert" data-testid="cancel-input">{note}</p>}
         <Result w={w} done={() => "Cancellation recorded."} />

@@ -64,7 +64,7 @@ describe("the due redirect", () => {
   });
 
   test("while it is held every action is disabled with the reason", () => {
-    const out = renderToStaticMarkup(h(ShellContext, { value: { roles: ["author"], offline: false, due: true } }, h(Action, { label: "Save", needs: ["author"] })));
+    const out = renderToStaticMarkup(h(ShellContext, { value: { roles: ["author"], offline: false, due: true } }, h(Action, { label: "Save", needs: ["author"], scope: "anywhere" })));
     expect(out).toContain("disabled");
     expect(out).toContain(SIGN_IN_DUE_GATE);
   });

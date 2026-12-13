@@ -24,7 +24,7 @@ const HELD = "the talosconfig chosen for onboarding";
 
 export const OnboardClusterAction = ({ variant }: { variant?: Variant } = {}) => {
   const { go } = useReads();
-  return <Action label={CONNECT_A_CLUSTER} needs={["warden"]} onClick={() => go("/clusters/onboard")} {...(variant !== undefined && { variant })} />;
+  return <Action label={CONNECT_A_CLUSTER} needs={["warden"]} scope="installation" onClick={() => go("/clusters/onboard")} {...(variant !== undefined && { variant })} />;
 };
 
 // The form of the confirm screen, which a member's address choice belongs to though the table sits beside it.
@@ -86,7 +86,7 @@ export const ConfirmScreen = ({ p, busy, onSubmit }: { p: Plan; busy: boolean; o
         <p>{recorded === undefined
           ? "Pressing the button records the cluster and each member that answered and reported a platform, supplies the cluster's first key, and imports each machine into one draft."
           : "Pressing the button supplies the cluster's first key again, replacing any key stored before, records each member not yet recorded that answered and reported a platform, and imports each machine into one draft; an import already in that open draft is not made again."}</p>
-        <p><Action label={CONNECT_THIS_CLUSTER} needs={["warden"]} submit busy={busy} /></p>
+        <p><Action label={CONNECT_THIS_CLUSTER} needs={["warden"]} scope="installation" submit busy={busy} /></p>
       </form>
     </Panel>
   );
@@ -226,7 +226,7 @@ export function OnboardCluster() {
   const choose = moved || (failed?.key === "first-key" && p?.document === undefined);
   // The shell keeps this page, actions off, when it held the file as the epoch changed: only another page opens it afresh.
   // The gate's reason is the only sign of it here ("Offline" wins over it: an offline kept page still shows the button).
-  const keptPage = useGate(["warden"]) === KEPT_PAGE;
+  const keptPage = useGate(["warden"], "installation") === KEPT_PAGE;
   return (
     <>
       <PageHead heading={CONNECT_A_CLUSTER} />
@@ -245,7 +245,7 @@ export function OnboardCluster() {
             <p><label>Talos context: <input name="context" autoComplete="off" /></label> the current one when empty</p>
             <p><label>Talos endpoint: <input name="endpoint" autoComplete="off" /></label> the context's endpoints, tried in order, when empty</p>
             {said !== undefined && <p role="status" data-testid="onboard-endpoint">{said}</p>}
-            <p><Action label="Read cluster" needs={["warden"]} submit busy={busy} /></p>
+            <p><Action label="Read cluster" needs={["warden"]} scope="installation" submit busy={busy} /></p>
             {busy && <p role="status" data-testid="onboard-trying">{stopping ? "Stopping: no other endpoint will be tried after this one." : (trying ?? "Reading the cluster's nodes")}</p>}
             {busy && trying !== undefined && !stopping && <p><button type="button" className="outline" onClick={() => { stop.current = true; setStopping(true); }}>Stop</button></p>}
           </form>
@@ -278,8 +278,8 @@ export function OnboardCluster() {
               {moved && keptPage
                 ? <a href="/machines" onClick={(e) => { e.preventDefault(); go("/machines"); }}>Open the machines</a>
                 : choose
-                ? <Action label="Choose the file again" needs={["warden"]} onClick={() => { setPhase("file"); setNote(undefined); unsay(); }} />
-                : <Action label="Run again" needs={["warden"]} onClick={() => void run()} busy={busy} />}
+                ? <Action label="Choose the file again" needs={["warden"]} scope="installation" onClick={() => { setPhase("file"); setNote(undefined); unsay(); }} />
+                : <Action label="Run again" needs={["warden"]} scope="installation" onClick={() => void run()} busy={busy} />}
             </p>
           )}
         </Panel>

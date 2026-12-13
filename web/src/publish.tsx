@@ -6,13 +6,13 @@
 
 import { Fragment, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { DraftItem, EntryName, forgetETag, isAdoption, isChange, keptETag, keyOf, NO_ETAG, showTheirChange, WriteResult } from "./drafts.tsx";
+import { DraftItem, EntryName, forgetETag, isAdoption, isChange, isShared, isSource, keptETag, keyOf, NO_ETAG, showTheirChange, WriteResult } from "./drafts.tsx";
 import { startsNew, unsaved, useSend, useWrites } from "./forms.tsx";
 import { settledReads, watchView } from "./imports.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Panel } from "./layout.tsx";
 import { eventLine, refusalOf, terminal, watch } from "./progress.ts";
-import { Action, useFocusOn } from "./shell.tsx";
+import { Action, type Scope, useFocusOn } from "./shell.tsx";
 import { Status } from "./states.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { operationNext, type Pin, pinOf, staleWords, whyRefused, wordsOfCode } from "./problems.tsx";
@@ -210,6 +210,9 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
 // when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
 export function PublishPanel({ draft, primary, shown, waiting, take, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
+  // Publishing moves the shared head when the draft holds a library entry, so it needs a publisher of the whole installation;
+  // any other draft, a publisher of its cluster (persistence and API §10.6, "The library").
+  const scope: Scope = draft.entries.some((e) => isSource(e) && isShared(e)) ? "installation" : { cluster: draft.cluster };
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
   const [w, send] = useSend();
@@ -276,7 +279,7 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
   return (
     <Panel title={PUBLISH_THIS_DRAFT}>
       <p data-testid="publish-sentence">{PUBLISH_NOTE} {SENT_NOTHING}</p>
-      <p><Action label="Publish" needs={["publisher"]} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : waiting !== undefined ? <span data-testid="publish-waiting"> {waiting}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
+      <p><Action label="Publish" needs={["publisher"]} scope={scope} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : waiting !== undefined ? <span data-testid="publish-waiting"> {waiting}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
       {note !== undefined && <Status testid="no-etag">{note} <button type="button" onClick={again}>Read the draft again</button></Status>}
       <div ref={answer} tabIndex={-1} data-testid="publish-answer">
         <WriteResult

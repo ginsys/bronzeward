@@ -159,7 +159,7 @@ function Revoke({ g, current, reread }: { g: Grant; current: boolean; reread: ()
             {(g.role === "warden" || g.role === "admin") && (
               <p>Revoking this {g.role} grant also ends each standing approval rule this person wrote, of the current epoch, unexpired and not yet ended, on {g.installation ? "every cluster" : scopeOf(g)}, even where a group mapping or another grant still gives the role.</p>
             )}
-            <p><Action label="Revoke grant" variant="destructive" needs={["admin"]} submit busy={busy} /></p>
+            <p><Action label="Revoke grant" variant="destructive" needs={["admin"]} scope="installation" submit busy={busy} /></p>
             {note !== undefined && <p role="alert" data-testid="revoke-input">{note}</p>}
           </form>
         </Panel>
@@ -295,7 +295,7 @@ function New() {
               Reason: <span className="exact">{reason}</span>
             </p>
           ) : <p>{GRANT_INCOMPLETE}</p>}
-          <p><Action label="Grant role" needs={["admin"]} submit busy={busy} /></p>
+          <p><Action label="Grant role" needs={["admin"]} scope="installation" submit busy={busy} /></p>
           {note !== undefined && <p role="alert" data-testid="grant-input">{note}</p>}
         </form>
         <div ref={answer} tabIndex={-1} data-testid="grant-answer">

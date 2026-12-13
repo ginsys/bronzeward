@@ -1,10 +1,11 @@
 // Stored grants in the console (ginsys/bronzeward#1346, console pages §5.26): an admin grants a viewer author on one
-// cluster, the viewer then starts a draft there and is refused on another, and the admin revokes the grant.
+// cluster, the viewer then starts a draft there and is not offered the control on another (ginsys/bronzeward#1404), and the
+// admin revokes the grant.
 
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { FIXTURE_ISSUER, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, answered, api, disposable, eventually, fixtureSignIn, hex, writes } from "./helpers.ts";
+import { absent, api, disposable, eventually, fixtureSignIn, hex, seen, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 const NAV = 'nav[aria-label="Main"]';
@@ -17,19 +18,36 @@ async function screenshot(name: string): Promise<void> {
   await browser.saveScreenshot(`${SCREENSHOTS}/${name}-1280.png`);
 }
 
+// A red box on the control the picture is about, then the picture; with no picture asked for, nothing.
+async function marked(control: ReturnType<typeof $>, name: string): Promise<void> {
+  if (SCREENSHOTS === undefined) return;
+  await browser.execute((el: HTMLElement) => void (el.style.outline = "3px solid red"), await control);
+  await screenshot(name);
+}
+
 describe("stored grants (#1346)", () => {
   let at = "";
   const clusters: { id: string; name: string }[] = [];
   let grant = "";
 
   const signIn = async (human: string) => expect(await fixtureSignIn(human, {}, { upstream: at })).toMatch(SERVER);
-  // A draft of `cluster`, asked for through the console's own form.
-  const startDraft = async (cluster: string, title: string) => {
+  // The console's own form for a draft of `cluster`, the cluster chosen.
+  const draftForm = async (cluster: string) => {
     await $(NAV).$("a=Drafts and releases").click();
     await $("main").$("button=Create draft").click();
     await $('main select[name="cluster"]').selectByVisibleText(cluster);
+  };
+  // A draft of `cluster`, asked for through that form.
+  const startDraft = async (cluster: string, title: string) => {
+    await draftForm(cluster);
     await $('main input[name="title"]').setValue(title);
     await $("main form").$("button=Create draft").click();
+  };
+  // A cluster's own page, by the navigation.
+  const clusterPage = async (cluster: { id: string; name: string }) => {
+    await $(NAV).$("a=Clusters").click();
+    await $(`main a[href="/clusters/${cluster.id}"]`).click();
+    await expect($("main h2")).toHaveText(expect.stringContaining(cluster.name), { wait: 20_000 });
   };
 
   before(async () => {
@@ -75,22 +93,35 @@ describe("stored grants (#1346)", () => {
     expect((await writes()).filter((w) => w.startsWith("POST "))).toEqual(["POST /grants"]);
   });
 
-  it("the viewer starts a draft on the granted cluster and is refused on the other, and sees no Grants", async function () {
+  it("the viewer starts a draft on the granted cluster, is offered no control on the other, and sees no Grants", async function () {
     this.timeout(180_000);
     await signIn("h-viewer");
     await absent(() => $(NAV).$("a=Grants").isExisting(), "the Grants entry");
     await browser.url(`${FIXTURE_PAGE}/grants`);
     // Read in one step in the page: the reload signs in again, and Firefox keeps an element of the document before
-    // that redirect, which then is gone.
-    await eventually(() => browser.execute(() => (document.querySelector("main")?.textContent ?? "").includes("Grants need the admin role.")), "the refusal on /grants", 20_000);
-    // once: this document's requests, read after the refusal shows; the page asked for no grant.
-    expect(await answered("/grants", 1)).toBe(false);
+    // that redirect, which then is gone. The alert is required visible, as textContent would also read hidden text.
+    await eventually(
+      () => browser.execute(() => [...document.querySelectorAll('main [role="alert"]')].some((a) => (a.textContent ?? "").includes("Grants need the admin role.") && (a as HTMLElement).checkVisibility())),
+      "the visible refusal on /grants", 20_000);
+    // once: the requests the injector received since this sign-in, read after the refusal shows; none is a read of grants.
+    expect((await seen()).filter((p) => p.startsWith("/grants"))).toEqual([]);
 
     await signIn("h-viewer");
+    // The granted cluster's page offers Create draft, the other's offers it off, with the role that may.
+    await clusterPage(clusters[0]!);
+    await expect($("main").$("button=Create draft")).toBeEnabled({ wait: 20_000 });
+    await clusterPage(clusters[1]!);
+    await expect($("main").$("button=Create draft")).toBeDisabled({ wait: 20_000 });
+    await expect($("main")).toHaveText(expect.stringContaining("Needs author"), { wait: 20_000 });
+    await marked($("main").$("button=Create draft"), "cluster-other-disabled");
+
     await startDraft(clusters[0]!.name, "synthetic granted");
     await expect($('[data-testid="write-result"]')).toHaveText(expect.stringContaining("synthetic granted"), { wait: 30_000 });
-    await startDraft(clusters[1]!.name, "synthetic refused");
-    await expect($("main")).toHaveText(expect.stringContaining("Needs author"), { wait: 30_000 });
+    // The form's submit follows the cluster chosen: on the other cluster it is off, and nothing is sent.
+    await draftForm(clusters[1]!.name);
+    await expect($("main form").$("button=Create draft")).toBeDisabled({ wait: 20_000 });
+    await expect($("main form")).toHaveText(expect.stringContaining("Needs author"), { wait: 20_000 });
+    expect((await writes()).filter((w) => w === "POST /drafts")).toEqual(["POST /drafts"]);
     const drafts = (await api(at, "h-all", "GET", "/drafts")).body!["items"] as { cluster: string }[];
     expect(drafts.map((d) => d.cluster)).toEqual([clusters[0]!.id]);
   });

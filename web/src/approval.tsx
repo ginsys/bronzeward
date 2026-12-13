@@ -156,7 +156,7 @@ export function ApproveControl({ p, reread }: { p: Plan; reread: () => void }) {
       {over !== undefined && <Status testid="unseen-overwrite">{over}</Status>}
       <form onSubmit={submit} aria-label="Approve plan">
         <p>Pressing Approve records your approval of this plan. {afterApproval(p, releaseName)} Approval is for a human sign-in only.</p>
-        <p><Action label="Approve" needs={["warden"]} submit busy={busy} /></p>
+        <p><Action label="Approve" needs={["warden"]} scope={{ cluster: p.cluster }} submit busy={busy} /></p>
       </form>
     </Panel>
   );
@@ -205,7 +205,7 @@ export function RevokeControl({ p, reread }: { p: Plan; reread: () => void }) {
     <Panel title="Revoke approval" label="Revocation">
       <form onSubmit={submit} aria-label="Revoke approval">
         <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label="Revoke approval" variant="destructive" needs={["warden"]} submit busy={busy} /> <span data-testid="revoke-limit">{REVOKE_LIMIT}</span></p>
+        <p><Action label="Revoke approval" variant="destructive" needs={["warden"]} scope={{ cluster: p.cluster }} submit busy={busy} /> <span data-testid="revoke-limit">{REVOKE_LIMIT}</span></p>
         {note !== undefined && <p role="alert" data-testid="revoke-input">{note}</p>}
       </form>
     </Panel>

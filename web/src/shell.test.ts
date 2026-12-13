@@ -151,7 +151,7 @@ describe("the shell", () => {
   });
 
   const action = (roles: string[], offline = false) =>
-    html(h(ShellContext, { value: { roles: roles as never, offline } }, h(Action, { label: "Create draft", needs: ["author"], onClick: noop })));
+    html(h(ShellContext, { value: { roles: roles as never, offline } }, h(Action, { label: "Create draft", needs: ["author"], scope: "anywhere", onClick: noop })));
 
   test("an action the roles do not allow is disabled with its reason, and offline every action is", () => {
     expect(action(["author"])).toMatch(/<button type="button">Create draft<\/button>/);
@@ -278,7 +278,7 @@ describe("the shell", () => {
   });
 
   test("ginsys/bronzeward#517 H10: a page kept across an epoch change sends nothing", () => {
-    const kept = html(h(ShellContext, { value: { roles: ["author"], offline: false, kept: true } }, h(Action, { label: "Save", needs: ["author"], onClick: noop })));
+    const kept = html(h(ShellContext, { value: { roles: ["author"], offline: false, kept: true } }, h(Action, { label: "Save", needs: ["author"], scope: "anywhere", onClick: noop })));
     expect(kept).toMatch(new RegExp(`disabled="".*<span id=".+?"> ${KEPT_PAGE}</span>`));
   });
 });

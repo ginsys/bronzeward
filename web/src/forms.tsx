@@ -7,7 +7,7 @@ import type { components } from "./api/v1";
 import { type Dropped, type Listed, type Load, Ref, useList, usePending, useReads } from "./list.tsx";
 import type { Cluster, Machine } from "./machines.tsx";
 import { RequestRef } from "./problems.tsx";
-import { Action, useOffline, type Variant } from "./shell.tsx";
+import { Action, type Scope, useOffline, type Variant } from "./shell.tsx";
 import type { Problem } from "./request.ts";
 import { CHECK_STATE, CUT_OFF, problemSentences, Refused, Repeated, REPLAYED, SetAside, Status, unknown, Unknown } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -281,7 +281,8 @@ export function Result({ w, done }: { w: Write | undefined; done: (data: unknown
 // `variant` is how the submit button looks (the console layout's action hierarchy, §2.3); a form is drawn as the page's one filled button unless its
 // page already has one, as the machine page's two forms do not.
 // `needs` is the lowest role that may send it: author, or warden for inventory and imports (persistence and API §10.3.4).
-export function Form({ title, label, onSubmit, w, done, children, variant, needs = ["author"] }: { title?: string; label: string; onSubmit: (data: FormData) => void; w: Write | undefined; done: (data: unknown) => ReactNode; children: ReactNode; variant?: Variant; needs?: ComponentProps<typeof Action>["needs"] }) {
+// `scope` is where that role is judged: the cluster of the object the form changes, or the cluster the form's own field has chosen.
+export function Form({ title, label, onSubmit, w, done, children, variant, needs = ["author"], scope }: { title?: string; label: string; onSubmit: (data: FormData) => void; w: Write | undefined; done: (data: unknown) => ReactNode; children: ReactNode; variant?: Variant; needs?: ComponentProps<typeof Action>["needs"]; scope: Scope }) {
   const writes = useWrites()!;
   const held = w !== undefined && writes.open.includes(w);
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -291,7 +292,7 @@ export function Form({ title, label, onSubmit, w, done, children, variant, needs
   return (
     <form onSubmit={submit} aria-label={title ?? label}>
       {children}
-      <p><Action label={label} needs={needs} submit busy={held} {...(variant !== undefined && { variant })} /></p>
+      <p><Action label={label} needs={needs} scope={scope} submit busy={held} {...(variant !== undefined && { variant })} /></p>
       <Result w={w} done={done} />
     </form>
   );
@@ -317,7 +318,7 @@ export function AddCluster() {
       <PageHead heading={ENTER_A_CLUSTER_BY_HAND} />
       <Note line={firstSentence(BY_HAND_NOTE)} parts={[BY_HAND_NOTE]} />
       <Panel title={ENTER_A_CLUSTER_BY_HAND}>
-        <Form label={ENTER_A_CLUSTER_BY_HAND} needs={["warden"]} onSubmit={submit} w={w} done={done}>
+        <Form label={ENTER_A_CLUSTER_BY_HAND} needs={["warden"]} scope="installation" onSubmit={submit} w={w} done={done}>
           <Text label="Name:" name="name" />
           <Text label="Kubernetes endpoint:" name="endpoint" hint="https://host or https://host:port" />
           <Text label="Talos contract:" name="contract" hint="a minor version, as v1.14" />
@@ -374,7 +375,7 @@ export function RecordMachine({ query }: { query: string }) {
       <PageHead heading={ADD_MACHINE} />
       <Note line={firstSentence(ADD_MACHINE_NOTE)} parts={[ADD_MACHINE_NOTE]} />
       <Panel title={ADD_MACHINE}>
-        <Form label={ADD_MACHINE} needs={["warden"]} onSubmit={submit} w={w} done={done}>
+        <Form label={ADD_MACHINE} needs={["warden"]} scope={{ cluster: chosen }} onSubmit={submit} w={w} done={done}>
           <ClusterField clusters={clusters} chosen={chosen} choose={choose} />
           <Text label="Talos node ID:" name="talosNodeId" hint="as talosctl get identity prints it" />
           <p>
@@ -406,7 +407,7 @@ export function ChangeEndpoint({ machine, onChanged }: { machine: Machine; onCha
     return <>Endpoint changed from {c.previousEndpoint} to {c.talosEndpoint} (revision {c.revision}).</>;
   };
   return (
-    <Form title="Change endpoint" label="Change endpoint" needs={["warden"]} onSubmit={submit} w={w} done={done} variant="secondary">
+    <Form title="Change endpoint" label="Change endpoint" needs={["warden"]} scope={{ cluster: machine.cluster }} onSubmit={submit} w={w} done={done} variant="secondary">
       <Text label="Talos endpoint:" name="talosEndpoint" value={machine.talosEndpoint} />
     </Form>
   );
@@ -443,7 +444,7 @@ export function RenameMachine({ machine, onChanged }: { machine: Machine; onChan
   const holder = outcome?.kind === "refused" && outcome.problem?.type === "urn:bronzeward:problem:name-in-use" ? outcome.problem["machine"] : undefined;
   return (
     <>
-      <Form title={label} label={label} needs={["warden"]} onSubmit={submit} w={w} done={done} variant="secondary">
+      <Form title={label} label={label} needs={["warden"]} scope={{ cluster: machine.cluster }} onSubmit={submit} w={w} done={done} variant="secondary">
         {/* Keyed by the machine's name: a name changed elsewhere, or by this form, replaces the field's text. */}
         <Text key={current ?? ""} label="Name:" name="name" hint={NAME_HINT} value={current ?? ""} />
       </Form>
@@ -457,9 +458,9 @@ export function RenameMachine({ machine, onChanged }: { machine: Machine; onChan
 // The list pages' entries to the forms.
 export const AddClusterAction = ({ variant }: { variant?: Variant } = {}) => {
   const { go } = useReads();
-  return <Action label={ENTER_A_CLUSTER_BY_HAND} needs={["warden"]} onClick={() => go("/clusters/new")} {...(variant !== undefined && { variant })} />;
+  return <Action label={ENTER_A_CLUSTER_BY_HAND} needs={["warden"]} scope="installation" onClick={() => go("/clusters/new")} {...(variant !== undefined && { variant })} />;
 };
 export const RecordMachineAction = ({ cluster, variant }: { cluster: string; variant?: Variant }) => {
   const { go } = useReads();
-  return <Action label={ADD_MACHINE} needs={["warden"]} onClick={() => go(cluster === "" ? "/machines/new" : `/machines/new?${new URLSearchParams({ cluster })}`)} {...(variant !== undefined && { variant })} />;
+  return <Action label={ADD_MACHINE} needs={["warden"]} scope={{ cluster }} onClick={() => go(cluster === "" ? "/machines/new" : `/machines/new?${new URLSearchParams({ cluster })}`)} {...(variant !== undefined && { variant })} />;
 };

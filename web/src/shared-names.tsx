@@ -95,7 +95,7 @@ function Press({ draft, kind, name, revision, following, reading, label, seeChan
   const done = () => recorded(kind, name, revision === null);
   return (
     <>
-      <Action label={label} needs={["author"]} onClick={press} busy={reading || (w !== undefined && w.outcome === undefined)} />
+      <Action label={label} needs={["author"]} scope={{ cluster: draft.cluster }} onClick={press} busy={reading || (w !== undefined && w.outcome === undefined)} />
       {note !== undefined && <Status>{note}</Status>}
       <WriteResult w={w} conflict={refused} done={done} />
     </>

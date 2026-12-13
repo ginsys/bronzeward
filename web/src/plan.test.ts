@@ -177,7 +177,7 @@ describe("who may cancel a plan (ginsys/bronzeward#1247)", () => {
   const ONLY_OWN = "A publisher cancels only the plans it created.";
   const cancel = (roles: Role[], principal: string | null) =>
     html(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false, principal } },
-      h(CancelPlan, { id: "pln_a", creator: "prn_creator", reread: () => {} }))));
+      h(CancelPlan, { id: "pln_a", cluster: "", creator: "prn_creator", reread: () => {} }))));
   // Whether the control is disabled; it must be drawn, so that a missing button is not read as an enabled one.
   const off = (out: string) => {
     expect(out).toContain(">Cancel plan</button>");

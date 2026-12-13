@@ -10,7 +10,8 @@ import { Panel } from "./layout.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
-import { Action, useHeldRoles } from "./shell.tsx";
+import { Action, useRolesFor } from "./shell.tsx";
+import { useBody } from "./titles.tsx";
 import { HIDDEN, Status, when } from "./states.tsx";
 
 export const HIDE_EFFECT = "Hiding this copy leaves its text, and the releases and plan changes compiled from it, to a warden or an admin only. The value stays stored. Nothing removes a hide.";
@@ -18,8 +19,10 @@ export const HIDE_REASON_NOTE = "The reason is stored and shown to wardens: it m
 
 type Hidden = components["schemas"]["ImportBaseSummary"]["hidden"];
 
-export function HideCopy({ id, hidden }: { id: string; hidden: Hidden }) {
-  const roles = useHeldRoles();
+export function HideCopy({ id, machine, hidden }: { id: string; machine?: string | null; hidden: Hidden }) {
+  // The hide is judged on the cluster of the copy's machine; until that is read, on any cluster.
+  const cluster = useBody<components["schemas"]["MachineBody"]>(machine == null ? undefined : `/machines/${encodeURIComponent(machine)}`)?.cluster ?? "";
+  const roles = useRolesFor({ cluster });
   if (hidden != null) {
     return (
       <Panel title="Hidden">
@@ -29,10 +32,10 @@ export function HideCopy({ id, hidden }: { id: string; hidden: Hidden }) {
       </Panel>
     );
   }
-  return roles.includes("warden") ? <HideForm id={id} /> : null;
+  return roles.includes("warden") ? <HideForm id={id} cluster={cluster} /> : null;
 }
 
-function HideForm({ id }: { id: string }) {
+function HideForm({ id, cluster }: { id: string; cluster: string }) {
   const writes = useWrites();
   const [note, setNote] = useState<string | undefined>();
   const [w, send] = useSend();
@@ -52,7 +55,7 @@ function HideForm({ id }: { id: string }) {
         <p>{HIDE_EFFECT}</p>
         <p>{HIDE_REASON_NOTE}</p>
         <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" autoComplete="off" disabled={busy} /></label></p>
-        <p><Action label="Hide this copy" needs={["warden"]} variant="secondary" submit busy={busy} /></p>
+        <p><Action label="Hide this copy" needs={["warden"]} scope={{ cluster }} variant="secondary" submit busy={busy} /></p>
         {note !== undefined && <p role="alert" data-testid="hide-input">{note}</p>}
       </form>
       <div data-testid="hide-answer">

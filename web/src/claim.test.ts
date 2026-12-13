@@ -257,7 +257,7 @@ describe("the outcome of a sent action stays after its verb leaves the offered l
     if (outcome !== undefined) w.outcome = outcome;
     return w;
   };
-  const view = (verb: Parameters<typeof claimSpec>[1], offered: boolean, w: Write | undefined) => page(h(ClaimView, { verb, offered, w, send: () => {} }));
+  const view = (verb: Parameters<typeof claimSpec>[1], offered: boolean, w: Write | undefined) => page(h(ClaimView, { verb, cluster: "", offered, w, send: () => {} }));
 
   test("Abandon: no verb is left, the section stays, and the confirmation stays", () => {
     expect(offers(ing({ state: "abandoned" }), NOW).verbs).toEqual([]);
