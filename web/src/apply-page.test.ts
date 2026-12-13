@@ -121,12 +121,12 @@ describe("the apply page's refused approval", () => {
       [`/machines/${A}`]: { ...machine(A), name: "ash" }, [`/machines/${B}`]: { ...machine(B), name: "birch" },
       [`/machines/${A}/position`]: applied(A), [`/machines/${B}/position`]: position(B, "pln_b"), "/plans/pln_b": plan("pln_b", B),
     };
-    let held: (() => void) | undefined;
+    const held: (() => void)[] = [];
     let holding = false;
     const reads = {
       client: {
         read: vi.fn(async (path: string) => {
-          if (holding && path === `/machines/${B}/position`) await new Promise<void>((r) => (held = r));
+          if (holding && path === `/machines/${B}/position`) await new Promise<void>((r) => held.push(r));
           // A new object for each read, as the client parses each answer.
           return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
         }),
@@ -156,7 +156,7 @@ describe("the apply page's refused approval", () => {
     // The approval is in, the position read after it is not: no count rests on the reading from before.
     expect(summary()).toBeUndefined();
     holding = false;
-    await act(async () => held!());
+    await act(async () => held.forEach((r) => r()));
     await settled();
     expect(summary()).toBe("1 applied (ash), 1 waiting (birch).");
   });
@@ -220,13 +220,18 @@ describe("the apply page's refused approval", () => {
     expect(summary()).toBe("1 waiting (ash), 1 not read (birch).");
   });
   test("a read begun before the approvals landed does not count, though its answer is a new one", async () => {
-    let answer = () => {};
-    const { summary, settled } = await pressed(() => new Promise<unknown>((r) => (answer = () => r({ kind: "ok", data: structuredClone(waiting(B, "pln_b")) }))), true);
+    const answers: (() => void)[] = [];
+    const { summary, settled } = await pressed(() => new Promise<unknown>((r) => answers.push(() => r({ kind: "ok", data: structuredClone(waiting(B, "pln_b")) }))), true);
     // The early answer holds the plan as it was before the approval: it is no count of anything.
     expect(summary()).toBeUndefined();
-    await act(async () => answer());
+    await act(async () => answers.forEach((r) => r()));
     await settled();
     expect(summary()).toBe("2 waiting (ash, birch).");
+  });
+
+  test("a read after the press that gets no answer is not read, also where an earlier one was answered during the press", async () => {
+    const { summary } = await pressed(async () => ({ kind: "transport" }), true);
+    expect(summary()).toBe("1 waiting (ash), 1 not read (birch).");
   });
 
   // The person leaves the page while a plan is being made: the request is answered after the page is gone, and the
@@ -534,10 +539,11 @@ describe("the apply page's plans and approvals", () => {
         await p.choose(A);
         await p.press("Apply");
         const first = p.calls[path]!;
-        await p.elapse(5000);
-        expect(p.calls[path]).toBe(first + 1);
+        // A round reads a chosen machine's position twice: for its row and for the summary under the list.
         await p.elapse(5000);
         expect(p.calls[path]).toBe(first + 2);
+        await p.elapse(5000);
+        expect(p.calls[path]).toBe(first + 4);
         // Still reading near the end of the ten minutes, and silent after it.
         await p.elapse(9 * 60 * 1000 + 30 * 1000);
         const near = p.calls[path]!;
@@ -648,10 +654,10 @@ describe("the apply page's plans and approvals", () => {
       // 8 s on: the read that started at 5 s took 7 s and has not settled; no second read started.
       expect(p.calls[path]).toBe(first);
       await p.elapse(5000);
-      // It settled at 12 s and the next read waits until 17 s.
+      // It settled at 12 s and the next round waits until 17 s: the row's read and the summary's.
       expect(p.calls[path]).toBe(first);
       await p.elapse(5000);
-      expect(p.calls[path]).toBe(first + 1);
+      expect(p.calls[path]).toBe(first + 2);
       await p.stop();
     } finally {
       vi.useRealTimers();
@@ -680,7 +686,7 @@ describe("the apply page's plans and approvals", () => {
       await p.elapse(3000);
       expect(p.calls[path]).toBe(refreshed);
       await p.elapse(5000);
-      expect(p.calls[path]).toBe(refreshed + 1);
+      expect(p.calls[path]).toBe(refreshed + 2);
       await p.stop();
     } finally {
       vi.useRealTimers();
