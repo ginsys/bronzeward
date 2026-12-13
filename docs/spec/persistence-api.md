@@ -184,7 +184,7 @@ rel_fgqvcvz3ck7h7234ljgdbzsj6m
 | `dep` | monitored dependency ([dependency monitor §2](dependency-monitor.md#2-what-is-monitored)) | `dal` | dependency alert |
 | `ep` | recovery epoch | `act` | act record |
 | `req` | API request | `rul` | standing approval rule (§10.3.3) |
-| `grt` | stored grant (§10.6) | | |
+| `grt` | stored grant (§10.6) | `cdl` | cluster deletion (§3.6, specified, not built) |
 
 A collision is not checked for beyond the primary-key constraint, which refuses
 it. The manager machine ID of design §4.4, a "stable UUID allocated by this
@@ -211,9 +211,11 @@ A record is **immutable** (insert-only) or **mutable** (updated in place under a
 revision, a fence or a row lock, §4). No record of either kind is deleted in the PoC: design
 §7.8 item 1 derives that no release, artifact, source revision or dependency
 record is deleted without a reference graph, and this contract extends that to
-every table **(choice §17.9)**, with one exception: an adoption removal or
+every table **(choice §17.9)**, with two exceptions: an adoption removal or
 detachment deletes the library entry of an open draft that introduced an
-adoption the cluster has no row for (§3.1.1, "One slot per name"). The only
+adoption the cluster has no row for (§3.1.1, "One slot per name"), and the
+deletion of a cluster deletes its records together (§3.6, specified, not built).
+The only
 in-place clearing is compilation's: a claim's payload is set to `NULL` on
 release or abandonment.
 
@@ -266,6 +268,7 @@ statement.
 | Principal | mutable | human (`iss`, `sub`) or service identity (its name and responsible human); creation time; revoked flag | §10 |
 | AutomationToken | mutable | token id, SHA-256 of the secret, roles, owner, expiry, epoch, revoked time | §10.2 |
 | RoleGrant, RoleGrantEnd | immutable | a human's stored role and its scope; at most one end per grant | §10.6 |
+| ClusterDeletion | immutable | what a deleted cluster was and who deleted it (specified, not built) | §3.6 |
 | Act | immutable | every mutating act: principal, role, action, subject, epoch, time | §10.5 |
 | IdempotencyRecord | immutable | key, fingerprint, stored response | §7 |
 | InstallationState, RecoveryEpoch | mutable singleton / immutable | current epoch, recovery mode; each entry with its restored backups | §12 |
@@ -297,7 +300,8 @@ every revision the series stores, published or not, so a series has no gap, and 
 grows in the order the revisions committed: two transactions that store one
 series take their numbers one after the other, the second after the first has
 committed (§5 rule 5). It never changes and is never reused. A removal stores no
-revision and no head or revision is deleted (§3), so a name that a removal ended
+revision and no head or revision is deleted (§3; a cluster's deletion, §3.6,
+takes a whole series with it), so a name that a removal ended
 and a draft introduces again continues its series. A detachment's copy (§3.1.1) is a new
 revision of the cluster's series, so it takes the cluster name's next number and
 shows nothing of the shared revision's. The number is not the head's
@@ -2071,6 +2075,158 @@ revision 10 (§9.1), which adds `name` on a machine and on `POST /machines`, the
 - **Roles.** `warden` for a person (§10.3.4); `author` and the inventory permission for a service (§10.3.1; API revision 21, human
   only before it), as inventory and the endpoint route.
 
+### 3.6 Deleting a cluster (specified, not built)
+
+**Specified, not built** (ginsys/bronzeward#1365; choice §17.80). A person who
+connected a test or example cluster removes it, and the cluster and its records
+are then gone. The owner chose this on 1 December 2026, 13:24:32 CET, answering
+"Which kind of removal should be designed?" with "C", the option "Delete: it is
+really gone". Not chosen: hiding the cluster, retiring it (hidden, with all work
+on it refused), or leaving removal undesigned.
+
+**What is deleted.** Every record that belongs to the cluster or to one of its
+machines:
+
+- the cluster, its machines and their state, timeline entries, observations,
+  freezes, endpoint changes, drift records and first-key acts;
+- its drafts and their entries, staging claims, import base revisions and their
+  hides, and its releases;
+- its plans, approvals, approval revocations and plan cancellations, operations
+  and their events, attempts, accountings, adoption records and recovery
+  records;
+- its standing approval rules and their ends;
+- its cluster-scope fragments, profiles, assignments and their revisions, and
+  its adoptions of library names;
+- the dependency records of its releases, and each dependency status, with its
+  alerts, that no other cluster's dependency record refers to. A Transit key is
+  shared by every cluster, so its status stays while another release refers to
+  it, and an older alert on it goes on naming deleted releases, which a client
+  reads as "a deleted record";
+- the idempotency records that name one of its operations.
+
+**What stays.**
+
+- **The shared library**, whole, including what this cluster's drafts published
+  first. A library revision holds no secret reference (rule `library-reference`,
+  §3.1.1). Other clusters see no change; this cluster is no longer listed among
+  those that use a name. Removing a library name is the library's own act
+  (§3.1.1), and deletion does not do it.
+- **Every act** (§10.5), unchanged. An act keeps the identifiers it named, and
+  they no longer resolve; a client says "a deleted record" for one.
+- **People, stored grants and their ends, and the other idempotency records.**
+  A stored answer among those can name the cluster's resources; it holds no
+  secret value (§15 invariant 10) and is served only as the replay of the
+  request that made it (§7.2). A grant that names the cluster keeps its
+  identifier and gives no role there, as a mapping that names an unknown cluster
+  does (§10.6).
+- Recovery epochs and exits, and the dependency monitor's own record.
+
+**The deletion record.** The deleting transaction writes one immutable
+**ClusterDeletion** (identifier prefix `cdl`): the cluster's identifier, name,
+Kubernetes endpoint and Talos cluster ID, the identifier and name of each
+machine, the number of records deleted of each kind, who, role, epoch, time and
+the act (action `cluster.delete`, with the cluster and the deletion as
+subjects). It holds no configuration and no secret value, and it is never
+deleted. So a later reader can tell that the cluster existed, what it was
+called, which machines it had and who deleted it (decided by the campaign lead
+on 13 December 2026; the owner may reverse it). Not chosen: only who, when and
+an identifier, after which nobody can tell which cluster it was; keeping
+releases and approvals readable, which is hiding, not the deletion the owner
+chose; rewriting older acts, which changes the audit record; one tombstone per
+deleted record.
+
+**What stays in the provider** (owner's choice pending). Bronzeward makes no
+provider request to delete a cluster, so no part of a deletion can fail half
+way. Design §7.8 item 1 has Bronzeward remove no provider object. Two places
+therefore keep what the cluster put there: its imported secrets under
+`secret/data/gen/<cluster id>/` (§6.4) and its Talos signing key at
+`secret/data/access/talos-ca/<cluster id>` (§3.3). The confirmation and the
+deletion's answers name both as left for the operator to remove, data and
+metadata, with their own provider access. Until then the signing key can still sign
+an administrator's certificate for that cluster. The names follow from the
+cluster's identifier: naming them lists nothing in the provider, unlike the
+orphan report, which no route serves (§6.4). The Transit keys are the
+installation's, shared by every cluster, and a deletion does not concern them.
+Not chosen, pending the owner's answer: Bronzeward deletes the signing key only,
+or both places, each of which gives it a delete right it does not hold today and
+a half-done deletion to recover from.
+
+**Who.** `admin`, a person only, whose role is installation-wide (§10.6). No
+service and no scoped grant may delete. Not chosen: `warden`, who connects
+clusters. An act that destroys records takes the top of the ladder (§10.3.4).
+
+**What refuses it.** Only work that is running now, each `409 conflict` naming
+the resource, checked after the deletion's locks are held:
+
+- a publication queued or running;
+- an ingestion running or paused (abandon it first);
+- an operation `committed`, `sending` or `verifying`.
+
+Nothing else refuses. A frozen machine, an operation whose outcome is unknown
+(`unresolved`), plans and approvals that wait, drift and recovery mode are
+**named in what the person reads**. Refusing on any of them would leave a
+destroyed cluster undeletable. A machine that can never be observed again keeps
+its `unresolved` operation for ever, and after a restore its scope stays
+pre-restore unaccounted, where unfreezing is refused (§12.2) and the
+installation cannot leave recovery mode (execution and recovery §7.6). Not
+chosen: refusing on all of them.
+
+**Routes and confirmation.**
+
+| Route | Result | Roles |
+| --- | --- | --- |
+| `GET /clusters/{id}/deletion` | 200: the number of records that would be deleted of each kind, the machines, what stays, what is left in the provider, what refuses the deletion now, and the warnings above; `404 not-found` for no such cluster | `admin`, human only |
+| `POST /clusters/{id}/deletions`, no body | 201, the deletion record, with its `Location`; `404` for no such cluster; `409 conflict` as above | `admin`, human only |
+| `GET /cluster-deletions[/{id}]`, the list paged | 200, deletion records | `viewer`, installation-wide |
+
+The `POST` takes an idempotency key and the expected epoch (§7, §9.1). Its
+replay answers the stored `201` although the cluster is gone. The person reads
+what the `GET` answers and presses one button, or answers `[y/N]` to
+`bronzewardctl cluster delete`, which shows the same. Nobody types a name or a
+reason. The numbers can change between the read and the press; the refusals are
+read again at the press. Not chosen: a token from the read that the press must
+match, for which a cluster has no ETag (§4.1).
+
+**The transaction.** One database transaction and no asynchronous operation. It
+locks `InstallationState` `FOR SHARE`, the cluster's row and its machines' rows
+`FOR UPDATE`, checks the refusals, writes the act and the deletion record, and
+deletes. A writer that reaches the cluster or a machine of it after the commit
+is answered as for a resource that does not exist. A running loop (drift,
+adoption, dependency monitor) that finds its row gone drops that piece of work.
+The immutability triggers (§3) admit a `DELETE` only inside this transaction and
+only of the deleted cluster's rows; `UPDATE` and `TRUNCATE` stay refused. Not
+chosen: marking records deleted and keeping them, which is hiding.
+
+**Machines.** Bronzeward changes nothing on a machine. Each keeps running its
+configuration. The same Talos cluster can be connected again, as new records
+with new identifiers.
+
+**Recovery and restore.** A deletion is accepted in recovery mode (§12.2), for
+every scope. A database restored to before the deletion holds the cluster again
+and neither the deletion record nor its act; an `admin` deletes it again. If the
+operator has already removed the cluster's provider objects, the restored
+cluster's dependencies read as lost or unknown until then (§12.3). Not chosen: a
+list of deleted clusters in the deployment configuration, as `deniedSubjects` is
+for people: a deleted cluster that comes back gives nobody authority.
+
+**Tests the contract requires**, each with a control that can fail:
+
+1. A cluster with records of every kind above is deleted: no row of it remains
+   in any table, and every row of a second cluster and of the library is
+   unchanged, compared by a full data dump.
+2. Each refusal, and each condition that only warns, one at a time.
+3. Outside the deletion transaction a `DELETE` of an immutable row is still
+   refused, and inside it a row of another cluster is refused.
+4. A shared Transit key's dependency status stays while another cluster's
+   release refers to it, and goes with the last.
+5. A failure before the commit leaves every row in place; the request can be
+   sent again.
+6. A deletion raced against a publication, a commitment, an attempt and an
+   ingestion start: one of the two is refused and nothing is left half done.
+7. The provider receives no request.
+8. The role: each role below `admin` and a service holding `publisher` with
+   every permission are refused; an `admin` who is a person is admitted.
+
 ## 4. Revisions and optimistic concurrency
 
 Design: [§7.2](../design/Talos_Configuration_and_Machine_Management_Design.md#72-relational-revision-model-and-backend-contract),
@@ -2890,7 +3046,9 @@ Two directions, each walked in §13.2 and §13.3:
 ### 6.4 Orphans
 
 An **orphan** is a provider generation under Bronzeward's generation path that
-no committed reference row names. The sources, all from ingestion:
+no committed reference row names. A deleted cluster's generations become orphans
+(§3.6, specified, not built): the command below reports them, its claims being
+ones the database no longer holds. The other sources are all from ingestion:
 
 1. an ingestion refused or interrupted after compilation §2.3 step 6, whose
    claim is `abandoned`;
@@ -5751,7 +5909,7 @@ decision (choice §17.58).
 
 | Record | Holds and constraints |
 | --- | --- |
-| RoleGrant (identifier prefix `grt`) | The subject, a human principal: a service's roles stay on its token row, which the tool writes (§10.2). The role, one of the five. The scope, exactly one of `installation` `true` and `clusters`, 1 to 256 clusters, each existing when the grant is written (no cluster is deleted, §3); `admin` takes `installation` only. A reason, as an approval revocation's. Who granted it and in which role (for the first-`admin` tool below, the operator and no role), the epoch, the time and the act |
+| RoleGrant (identifier prefix `grt`) | The subject, a human principal: a service's roles stay on its token row, which the tool writes (§10.2). The role, one of the five. The scope, exactly one of `installation` `true` and `clusters`, 1 to 256 clusters, each existing when the grant is written (a cluster deleted later, §3.6, stays named and gives no role); `admin` takes `installation` only. A reason, as an approval revocation's. Who granted it and in which role (for the first-`admin` tool below, the operator and no role), the epoch, the time and the act |
 | RoleGrantEnd | At most one per grant: who revoked it and in which role, the reason, the epoch, the time and the act |
 
 A grant has no expiry and is never edited: a change of scope is a new grant and
@@ -6371,6 +6529,8 @@ the scope **(choice §17.13)**:
   remove authority (approval, grant and identity revocation, plan
   cancellation, freeze) and acts that record recovery (accounting decisions, takeover
   requests, scope marks, scope release, resolutions, leaving recovery mode).
+  A cluster's deletion (§3.6, specified, not built) is accepted too, for every
+  scope.
 - **Accepted installation-wide**: inventory (a machine's Talos endpoint
   change included, §3.3), drafts, ingestion and
   publication. They write the database and the provider and change nothing on
@@ -6423,6 +6583,7 @@ For a database restored to a backup taken at time *T*:
 | Automation tokens | earlier epoch | refused; reissued with the tool **(choice §17.27)** |
 | Stored grants | earlier epoch once entry commits; a grant or an end recorded after *T* is absent | after entry no earlier grant gives a role, and each is written again; before entry, and after a restore with no entry, a grant revoked after *T* gives its role (§10.6) |
 | Tokens revoked after *T* | valid again in the rows | refused anyway: earlier epoch |
+| A cluster deleted after *T* (§3.6, specified, not built) | present again, without its deletion record or act | an `admin` deletes it again; provider objects the operator had removed read as lost or unknown |
 | `DependencyStatus` | as at *T* | a dependency recorded `retained` and now answering 404 alerts at once as a regression (§6.3) |
 | `DependencyAlert` after *T* | absent | their log lines remain ([dependency monitor §9](dependency-monitor.md#9-restored-state)) |
 | `DependencyMonitor` | as at *T* | an alert recorded before *T* and logged after it is logged again, told apart by its `dal` (at-least-once delivery); the alerts after *T* are absent |
@@ -6721,7 +6882,8 @@ create none.
    comes from a database sequence.
 2. **Immutable is insert-only.** Immutable tables refuse `UPDATE` and
    `DELETE`; no table is deleted from in the PoC, but for the one library
-   entry of an open draft that an adoption removal or detachment drops (§3).
+   entry of an open draft that an adoption removal or detachment drops (§3) and
+   for a cluster's own records, deleted together with it (§3.6).
 3. **Every write is conditional.** A mutable record changes only by a
    compare-and-set on its revision, by a fenced `UPDATE` whose predicate
    includes owner, generation and epoch, or under a row lock that the same
@@ -8667,6 +8829,14 @@ design and evidence do not settle the question. Each is marked in place as
     is the loss this choice exists to stop, since the recorded base is already the
     newer one. A row with no revision, never adopted or removed, reads the same
     as no row: the author read the cluster following none.
+80. **A cluster and its records are deleted together, in one transaction, by an
+    `admin`** (§3.6; ginsys/bronzeward#1365; specified, not built). That removal
+    means deletion is the owner's choice of 1 December 2026. The rest is this
+    contract's own, under the campaign lead's mandate, and the owner may
+    reverse it, except what stays in the provider, which is the owner's choice
+    pending. The alternatives for each point are in §3.6: what says the cluster
+    existed, what refuses the deletion, the role, the confirmation, the single
+    transaction, a restore and the provider.
 
 ## 18. Traceability
 

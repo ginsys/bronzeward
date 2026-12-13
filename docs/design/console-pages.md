@@ -798,9 +798,10 @@ Every address keeps working.
 
 ## 8. Removing or hiding a cluster
 
-The owner asked to remove an example cluster and everything that belongs to it. No delete exists. It is **not designed
+The owner asked to remove an example cluster and everything that belongs to it. No delete exists yet. It is **not designed
 here**: on 1 December 2026 the owner chose delete (option C below), and
-[ginsys/bronzeward#1365](https://github.com/ginsys/bronzeward/issues/1365) carries its specification.
+[persistence and API §3.6](../spec/persistence-api.md#36-deleting-a-cluster-specified-not-built) specifies it
+([ginsys/bronzeward#1365](https://github.com/ginsys/bronzeward/issues/1365)).
 
 | Option | What a person gets | Cost |
 | --- | --- | --- |
