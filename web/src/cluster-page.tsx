@@ -82,9 +82,16 @@ export function usePositions(ids: readonly string[] | undefined, generation = ""
     if (wanted === undefined) return;
     const ok = undropped();
     let live = true;
-    for (const id of wanted.split(" ").filter((x) => x !== "")) {
+    // A round is shown whole, once every machine of it has answered, a failed read included: until then the last round
+    // stays, so no claim rests on old and new readings side by side.
+    const all = wanted.split(" ").filter((x) => x !== "");
+    const by: Record<string, Load<Position>> = {};
+    for (const id of all) {
       void client.read<Position>(`/machines/${encodeURIComponent(id)}/position`).then((res) => {
-        const put = (r: Load<Position>) => setRead((was) => ({ of: key, by: { ...(was.of === key ? was.by : {}), [id]: r } }));
+        const put = (r: Load<Position>) => {
+          by[id] = r;
+          if (all.every((x) => by[x] !== undefined)) setRead({ of: key, by: { ...by } });
+        };
         settle(res, put, () => live && ok(), () => false);
       });
     }

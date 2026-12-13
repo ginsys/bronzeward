@@ -49,8 +49,8 @@ describe("shared draft entries", () => {
   test("a refused publication's changes name an adoption entry and removal", () => {
     const d = { id: "drf_1", cluster: "cl_1", title: "t", state: "open", revision: 3, entries: [adopted, dropped] };
     const said = renderToStaticMarkup(h(ReadsProvider, { value: reads }, h(DraftChanges, { d, revision: 3 }))).replace(/<[^>]*>/g, "");
-    expect(said).toContain("fragment ntp (shared library) (adopted)");
-    expect(said).toContain("profile ntp (shared library) (no longer followed)");
+    expect(said).toContain("fragment ntp (shared library) (adopts)");
+    expect(said).toContain("profile ntp (shared library) (stops following)");
   });
 
   test("the pickers offer none of it, and a shared entry hides no cluster head", () => {

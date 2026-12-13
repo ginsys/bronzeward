@@ -187,8 +187,14 @@ export function clusterBar(f: Facts): Bar | undefined {
   if (unadopted.length > 0) return adopt(f, unadopted, total);
   const running = of("approved", "applying");
   if (running.length > 0) {
+    const named = running.filter(waitsForName);
     const why = running.length === 1 ? held(running[0]!) : [];
-    return say(atStage(running[0]!), `${counted(running.length, "plan is", "plans are")} approved or running. Wait for Bronzeward.${why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`}`);
+    if (running.length === 1 && named.length === 1) why.push(`the last release applied to another machine records the Kubernetes node name this plan would give ${name(running[0]!)}`);
+    // Where every plan waits for a node name, nothing Bronzeward does ends the wait.
+    const wait = named.length === running.length ? "" : " Wait for Bronzeward.";
+    const others = running.length === 1 || named.length === 0 ? "" : ` ${named.length} of them ${named.length === 1 ? "waits" : "wait"} for another machine's hostname.`;
+    return say(atStage(running[0]!), `${counted(running.length, "plan is", "plans are")} approved or running.${wait}${others}${why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`}`,
+      named[0] === undefined ? undefined : go(`/machines/${named[0].machine.id}`, "Open the machine"));
   }
   const behind = of("not-applied");
   if (behind.length > 0) {
@@ -243,6 +249,9 @@ function adopt(f: Facts, unadopted: readonly Position[], total: number): Bar {
     offering !== undefined && (draft !== undefined || offers) ? go(`/drafts/${offering.id}`, "Review and adopt", ["warden"]) : undefined);
 }
 
+// An approved apply plan another machine's hostname holds (client contracts A9 item 8; hostWaitsText names the same case).
+const waitsForName = (p: Position) => p.hostnameHeldBy != null && p.plan?.operation === "apply-config" && p.plan.state === "approved";
+
 const waitsFor = (p: Position, name: string) =>
   `A plan for ${name} waits for approval by a warden. ${p.plan!.approvalCurrent === false ? "Its approval is from an earlier epoch: it must be approved again." : `This plan has sent nothing to ${name}.`}`;
 
@@ -286,7 +295,7 @@ export function rowStep(seen: Seen): { text: string; to?: string } {
     case "not-imported": return { text: "Import it", to: `/ingestions/new?machine=${m!.id}` };
     case "importing": return { text: "Wait for the import" };
     case "approved":
-    case "applying": return { text: "Wait for Bronzeward" };
+    case "applying": return waitsForName(p!) ? { text: "Waits for another machine's hostname", to: `/machines/${m!.id}` } : { text: "Wait for Bronzeward" };
     case "adopted": return { text: m!.formOnly ? "Same settings; the first apply replaces the node's own text." : "The selected release is not applied yet." };
     case "up-to-date": return { text: "Nothing to do" };
     case "frozen": return { text: "Frozen; a warden can unfreeze" };

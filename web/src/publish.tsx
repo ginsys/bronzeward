@@ -93,8 +93,9 @@ export function changesRevision(o: Operation): number | undefined {
   const rule = (o.error as Record<string, unknown> | null)?.["rule"];
   return rule === "invalid" ? o.subject?.draftRevision : undefined;
 }
+// The draft is not published, so an adoption or a removal of one is what it does, never what was done (drafts.tsx change).
 const changeWord = (e: Source | Adoption) =>
-  isAdoption(e) ? (e.revision === null ? "no longer followed" : "adopted") : e.revision === null ? "removed" : e.head === null ? "new" : "changed";
+  isAdoption(e) ? (e.revision === null ? "stops following" : "adopts") : e.revision === null ? "removed" : e.head === null ? "new" : "changed";
 
 // After a publication refused with the rule invalid (`changesRevision`): what the draft this page holds changes, because a
 // refusal of the machine's whole configuration names no fragment and the cause may be one the draft changed. The draft must be the one the refused
@@ -124,7 +125,7 @@ export function ReleaseName({ id }: { id: string }) {
 // What each of the three pin refusals says, and only what its rule says; `fragment` is the fragment by its name, or says it
 // could not be read, and `revision` is the pinned revision in words ("revision 3", or "a revision" while its number is not read).
 export const pinSentence = (pin: Pick<Pin, "kind">, profile: string, fragment: string, revision: string): string =>
-  pin.kind === "detached" ? `Profile ${profile}, which this cluster stopped following, pins ${revision} of ${fragment} that the cluster's view does not hold.`
+  pin.kind === "detached" ? `Profile ${profile}, which this draft detaches, pins ${revision} of ${fragment} that the cluster's view does not hold.`
     : pin.kind === "shared" ? `The shared profile ${profile} pins ${revision} of ${fragment} that is neither its shared head nor proposed by this draft.`
       : `Profile ${profile} pins ${revision} of ${fragment}, not the revision the draft leaves.`;
 
@@ -173,8 +174,9 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
       signal: abort.signal,
     }).then((r) => {
       if (r.kind === "stopped" || abort.signal.aborted) return;
-      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) }), onEnd(op);
-      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() }), onEnd(op);
+      // An end that was not read, or was read under another epoch, ends nothing: the hold on Adopt stays.
+      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) });
+      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() });
       const e = publishEnd(r.operation);
       // A published draft takes no write: its ETag is forgotten once the operation is known to have succeeded,
       // whether or not its result names the release (the CLI does the same).

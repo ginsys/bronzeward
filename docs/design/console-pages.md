@@ -320,6 +320,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** the next step's button; Add machine (warden); Create draft (author); Standing approval rules.
 - **Empty / one / ten:** "No machine recorded. Connect with a talosconfig, or add one." / one row / ten rows.
 - **Wrong today:** a count sentence with overlapping states, a Node column, no next step. **[model]** (open drafts).
+- **A plan held by a node name** is named as such in the next-step bar and in the machine's row, with a link to the
+  machine, whose page says which release to apply first.
+- **A read again** of the machines is shown once every machine of it has answered, a failed read shown as not read;
+  until then the page keeps the last complete round.
 
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
@@ -447,7 +451,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     apply-config plan there), and a discarded draft offers no Adopt. Adopt and Publish write
     under one ETag of the draft, so one guard of the page lets one of them start, and each is off, with a sentence saying why,
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
-    the ETag, also a repeat, has the page read the entries again before Publish may send.
+    the ETag, also a repeat, has the page read the entries again before Publish may send. A publication whose end was not
+    read, or was read under another epoch, keeps the other button off: Adopt until the page is opened again, Publish until
+    a further press of Adopt reads the end. A publication still open in the write layer keeps both off on a page of the
+    draft opened again. The server's own refusals are what protect the draft; this hold only keeps the press back.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
     has no title attribute, and a name that is not read says "name unavailable". The embedded editors show a pinned revision
     as "revision n" (the number the pin's own entry or head carries, else the revision read for its name), and one whose
@@ -471,8 +478,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   the entry and stays. **[model]** Built: a refusal for a profile's pin (the server names the profile and the pinned
   fragment revision) says what its own rule says, and no more. A cluster profile's pin that is not its fragment's
   revision after the draft reads "Profile <name> pins revision n of the fragment <name>, not the revision the draft
-  leaves."; a detached profile's, which the server names the fragment of, "Profile <name>, which this cluster stopped
-  following, pins revision n of the fragment <name> that the cluster's view does not hold."; a shared profile's "The shared
+  leaves."; a detached profile's, which the server names the fragment of, "Profile <name>, which this draft detaches,
+  pins revision n of the fragment <name> that the cluster's view does not hold."; a shared profile's "The shared
   profile <name> pins revision n of the fragment <name> that is neither its shared head nor proposed by this draft." The
   fragment is shown by its name, and the revision by its number, both read from the pinned revision (the number reads "a
   revision" while it is not read). The server's refusal does not say the pinned revision is older, so no sentence does.
