@@ -2121,10 +2121,7 @@ with the stand-in format **(choice §16.22)**.
 - **Value forms.** The value means looks for a resolved `string` value, a
   mapping reference's key or `string` member, both forms of the CA key (§5.2),
   the standard base64 encoding of one of the others and its canonical
-  re-encoding. §6 step 7 does not look for every one of these: not the base64
-  encoding of a `string` value whose reference declares none (§5.2), nor that of
-  a mapping's key. A copy in such a form is refused only where it also holds a
-  form step 7 looks for (§8.4). In a
+  re-encoding. §6 step 7 looks for fewer of them. In a
   message it replaces each run of text covered by copies of six bytes or more,
   copies that overlap or touch as one run, so no part of a copy is left. In the
   redacted configuration it also replaces a whole scalar or key equal to a form
@@ -2157,35 +2154,15 @@ with the stand-in format **(choice §16.22)**.
   matching.
 - An authored literal that copies a secret value shorter than six bytes, or an
   integer or boolean secret value, quoted verbatim in a message (§8.3).
-- **A guess an author tests (choice §16.45).** A publication, which needs
-  `publisher`
-  ([persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)), can
-  confirm guesses about a secret of the machine's cluster that someone wrote into
-  a fragment. One publication holds many. It answers in these ways:
-  - **A mark.** Where the release review would otherwise show a scalar or key, it
-    marks one that matches a value form (§8.3), and the paths of a refusal are
-    redacted likewise. The review looks for forms that §6 step 7 does not look
-    for, among them a value under six bytes and the base64 encoding, of any
-    length, of a `string` value whose reference declares no encoding. Step 7
-    refuses a guess of either only where it also holds a form it looks for, and
-    the review of a release the guess publishes in marks it.
-  - **A copy refusal.** §6 step 7 refuses a publication that holds a copy it
-    looks for, and names the paths. A composition refused before that step shows
-    its message redacted as §8.3 says, and a mark in it answers the same way.
-  - **No review.** A rendered review that would still hold a value form of six
-    bytes or more, which a key and its value written side by side can spell, is
-    not produced, and the publication is refused (§8.3).
-  - **A stand-in refusal.** A literal value of the output (not a mapping key)
-    that matches a value's stand-in (§8.1) is refused as a fidelity failure, and
-    a value equal to its own stand-in, or two
-    values whose stand-ins match, as `trace-indistinct`. These answer about what
-    a stand-in keeps of a value (§8.1), except for an integer, which the refusal
-    of its own stand-in identifies.
-
-  The answers are on the failed operation's error and the release review, which
-  any role that may read the cluster's releases reads, except the review over a
-  hidden import base (persistence and API §3.2.1)
-  ([research note](../design/research/20261213-redaction-guess.md)).
+- **A guess an author tests (choice §16.45).** A person who may publish
+  (`publisher`,
+  [persistence and API §10.3.4](persistence-api.md#1034-the-role-ladder)) can
+  confirm a guess about a secret string of the machine's cluster from how
+  publication and the release review react to text written into a fragment. This
+  is an accepted limit: a visible reaction to such text is itself the signal
+  (the owner's answer of 13 December 2026, 21:06 CET). The reproduced signals and
+  their tests are in the
+  [research note](../design/research/20261213-redaction-guess.md).
 - The formats: SP measured its prototype's own log and support formats (SP §3).
   The PoC's formats must be re-checked against the same oracle (§15).
 
@@ -3393,17 +3370,12 @@ in place as
     another draft advanced or a first key supplied again after it can make the
     check answer differently once the proposal is published.
 45. **An author can test a guess about a secret, and that is an accepted limit**
-    (§6 step 7, §8.1, §8.3, §8.4;
+    (§8.4;
     [ginsys/bronzeward#1367](https://github.com/ginsys/bronzeward/issues/1367)).
     **Decided by the owner on 13 December 2026, 21:06 CET: accept and document.**
-    The mark of an encoded guess or of a key in a refusal's path, the missing
-    review and the `trace-indistinct` refusals were found after the answer and
-    are listed with the rest. Not chosen: a minimum length for an imported
-    secret, which refuses the import of a configuration that holds a shorter one
-    and leaves a guessable longer secret testable; no longer marking a short
-    equal value, which shows a copied short secret to every role that reads the
-    review and leaves the refusals. Cost: a secret that can be guessed is not
-    protected from someone who can publish.
+    The research note records more signals than the owner was asked with. Not
+    chosen: a minimum length for an imported secret, and no longer marking a
+    short equal value; the note states their costs.
 
 ## 17. Traceability
 
