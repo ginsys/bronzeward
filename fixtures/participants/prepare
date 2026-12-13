@@ -6,7 +6,11 @@
 # any FAIL.
 #
 #   prepare labels          h-author's role fragment participants-labels, one node label
-#                           (bw-team: blue), listed in the workers profile, published by h-publisher
+#                           (bw-team: blue), listed in the workers profile, and the examples
+#                           (README, "The example configuration"): the shared fragment time-servers,
+#                           selected by both machines, the role fragment workers-kubelet, listed in
+#                           the workers profile, and a second cluster with no machine; published by
+#                           h-publisher
 #   prepare t6-draft        h-author's saved, unpublished draft for T6: bw-team changed to green and
 #                           an empty label bw-note, the empty-looking field of T7
 #   prepare t7-publish      that draft published by h-publisher, unless it is published already; the
@@ -56,19 +60,58 @@ machine_w=$(sql "SELECT id FROM machine WHERE cluster = '$cluster' AND talos_end
 machine_cp=$(sql "SELECT id FROM machine WHERE cluster = '$cluster' AND talos_endpoint::text = '$TALOS_CONTROLPLANE_IP:50000'") ||
   die "cannot read the control plane's machine"
 
-# labels_put <who> <name> <document>: the role fragment participants-labels in the draft, under its
-# ETag: 200, the ETag replaced; its revision in frag_rev.
-labels_put() {
+# fragment_put <who> <name> <fragment> <layer> <document> [scope]: the fragment in the draft, under
+# its ETag: 200, the ETag replaced; its revision in frag_rev.
+fragment_put() {
   local body
   fresh "$1"
-  body=$(read_base fragment participants-labels "$(jq -nc --arg d "$3" '{layer: "role", document: $d, marks: []}')") || return 1
-  answers 200 - PUT "/api/v1/drafts/$draft/fragments/participants-labels" "$tok" \
+  body=$(read_base fragment "$3" "$(jq -nc --arg l "$4" --arg d "$5" --arg s "${6:-cluster}" \
+    '{scope: $s, layer: $l, document: $d, marks: []}')") || return 1
+  answers 200 - PUT "/api/v1/drafts/$draft/fragments/$3" "$tok" \
     "$body" "$(key "fragment-$2")" "$etag" || return 1
   etag=$(etag_of_last)
   frag_rev=$(jq -er '.entry.revision' "$EV/last.body")
 }
-# profile_with <who> <name>: the workers profile, under the draft's ETag, listing its head's
-# fragment revisions with frag_rev in place of any earlier participants-labels revision.
+# labels_put <who> <name> <document>: the role fragment participants-labels, as fragment_put.
+labels_put() { fragment_put "$1" "$2" participants-labels role "$3"; }
+# second_cluster: h-importer records bw-second, a cluster with no machine, for a draft that adopts
+# the shared fragment: 201. Its address and Talos cluster ID are synthetic.
+second_cluster() {
+  fresh h-importer
+  answers 201 - POST /api/v1/clusters "$tok" "$(jq -nc --arg v "${TALOS_VERSION%.*}" \
+    '{name: "bw-second", endpoint: "https://second.fixture.test:6443", contract: $v,
+      talosClusterId: ("bronzeward-synthetic-second-id!!" | @base64)}')" "$(key cluster-second)"
+}
+# time_select <who> <machine>: the machine's published selection with time-servers added, under the
+# draft's ETag: 200, the ETag replaced.
+time_select() {
+  local body
+  fresh "$1"
+  body=$(sql "SELECT jsonb_build_object(
+      'profiles', coalesce((SELECT jsonb_agg(p.profile ORDER BY p.position)
+        FROM assignment_revision_profile p WHERE p.revision = a.head_revision_id), '[]'::jsonb),
+      'fragments', coalesce((SELECT jsonb_object_agg(l.layer, l.names) FROM
+        (SELECT f.layer, jsonb_agg(f.fragment ORDER BY f.position) AS names
+          FROM assignment_revision_fragment f WHERE f.revision = a.head_revision_id
+          GROUP BY f.layer) l), '{}'::jsonb))
+    FROM assignment a WHERE a.machine = '$2'") && [ -n "$body" ] || return 1
+  body=$(read_base assignment "$2" "$(jq -c '.fragments.global += ["time-servers"]' <<<"$body")") || return 1
+  answers 200 - PUT "/api/v1/drafts/$draft/assignments/$2" "$tok" "$body" "$(key "assignment-$2")" "$etag" || return 1
+  etag=$(etag_of_last)
+}
+# examples_rendered <machine> <true|false>: the review of the machine's Desired holds the shared time
+# servers, and the workers' kubelet setting exactly when the second argument is true.
+examples_rendered() {
+  local rel
+  rel=$(sql "SELECT desired FROM machine_state WHERE machine = '$1'") && [ -n "$rel" ] || return 1
+  fresh h-author
+  answers 200 - GET "/api/v1/releases/$rel/machines/$1/review" "$tok" || return 1
+  jq -e --argjson w "$2" '.configuration
+    | contains("time1.fixture.test") and (contains("maxPods: 60") == $w)' "$EV/last.body" >/dev/null
+}
+# profile_with <who> <name> [revision]: the workers profile, under the draft's ETag, listing its
+# head's fragment revisions with frag_rev in place of any earlier participants-labels revision, and
+# the further revision.
 profile_with() {
   local body
   fresh "$1"
@@ -76,7 +119,8 @@ profile_with() {
     FROM profile p JOIN profile_revision_fragment f ON f.revision = p.head_revision_id
     JOIN fragment_revision r ON r.id = f.fragment_revision
     WHERE p.cluster = '$cluster' AND p.name = 'workers' AND r.name <> 'participants-labels'") || return 1
-  body=$(jq -nc --argjson l "$body" --arg f "$frag_rev" '{fragments: ($l + [$f])}') || return 1
+  body=$(jq -nc --argjson l "$body" --arg f "$frag_rev" --arg x "${3:-}" \
+    '{fragments: ($l + [$f, $x | select(. != "")])}') || return 1
   body=$(read_base profile workers "$body") || return 1
   answers 200 - PUT "/api/v1/drafts/$draft/profiles/workers" "$tok" "$body" "$(key "profile-$2")" "$etag" || return 1
   etag=$(etag_of_last)
@@ -117,11 +161,25 @@ applied_desired() {
 
 case $step in
   labels)
+    check "$ref" 'h-importer records the second cluster, with no machine: 201' second_cluster
     check "$ref" 'h-author opens a draft: 201' draft_by h-author labels
+    check "$ref" 'h-author puts the shared fragment time-servers in the library: 200' \
+      fragment_put h-author time time-servers global \
+      $'apiVersion: v1alpha1\nkind: TimeSyncConfig\nntp:\n  servers:\n    - time1.fixture.test\n    - time2.fixture.test\n' library
+    check "$ref" 'h-author puts the role fragment workers-kubelet, maxPods: 60: 200' \
+      fragment_put h-author kubelet workers-kubelet role \
+      $'apiVersion: v1alpha1\nkind: KubeletConfig\nconfig:\n  maxPods: 60\n'
+    kubelet_rev=${frag_rev:-}
     check "$ref" 'h-author puts the role fragment participants-labels, bw-team: blue: 200' \
       labels_put h-author labels $'apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  bw-team: blue\n'
-    check "$ref" 'h-author lists it in the workers profile: 200' profile_with h-author labels
+    check "$ref" 'h-author lists both role fragments in the workers profile: 200' \
+      profile_with h-author labels "$kubelet_rev"
+    check "$ref" "h-author selects time-servers for the worker: 200" time_select h-author "$machine_w"
+    check "$ref" "h-author selects time-servers for the control plane: 200" time_select h-author "$machine_cp"
     check "$ref" "h-publisher publishes it: 202, one release, the worker's Desired" publish_by h-publisher labels
+    check "$ref" "the worker renders the time servers and the kubelet setting" examples_rendered "$machine_w" true
+    check "$ref" "the control plane renders the time servers and not the kubelet setting" \
+      examples_rendered "$machine_cp" false
     ;;
   t6-draft)
     check "$ref" 'h-author opens the draft "participants t6": 201' draft_by h-author t6
