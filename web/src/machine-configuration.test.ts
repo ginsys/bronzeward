@@ -13,6 +13,7 @@ import { MachineItem, POLL_MS } from "./machine.tsx";
 import type { Machine } from "./machines.tsx";
 import type { ReadResult } from "./request.ts";
 import { ShellContext } from "./shell.tsx";
+import { until } from "./test-until.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,10 +93,7 @@ describe("the machine page's configuration it would receive", () => {
     box.remove();
     vi.useRealTimers();
   });
-  const fieldsShown = async () => {
-    for (let i = 0; i < 100 && box.querySelector('[data-testid="config-fields"]') === null; i++) await settled();
-    expect(box.querySelector('[data-testid="config-fields"]')).not.toBeNull();
-  };
+  const fieldsShown = () => until(() => box.querySelector('[data-testid="config-fields"]') !== null, box);
 
   test("draws the panel under the next-step bar and above Status: fields, a badge for each secret, and a link to the full review", async () => {
     await mount();

@@ -14,6 +14,7 @@ import { ShellContext } from "./shell.tsx";
 import { BAD_REFERENCE_NAME, NO_KIND_LIST, PARTIAL_LIST, SHARED_NO_SECRET } from "./config-fields.tsx";
 import { NO_SECRET_LIST } from "./parsed-document.ts";
 import * as secretList from "./talos-secret-fields.ts";
+import { until as waitFor } from "./test-until.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -75,10 +76,7 @@ describe("the fragment editor as a form", () => {
   const mount = (draft: never = draftOf(), fresh = false) =>
     act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: fresh ? undefined : (entry as never), seeChange: () => {} }))))));
   // The schema is a lazy chunk and the entry's text a read: wait for the state asserted, never a fixed time.
-  const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 100 && !ok(); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
-    expect(ok()).toBe(true);
-  };
+  const until = (ok: () => boolean) => waitFor(ok, box);
   const form = () => box.querySelector('[data-testid="config-fields"]');
   const button = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label);
   const control = (label: string): HTMLInputElement | HTMLSelectElement => {
