@@ -439,7 +439,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   ([configuration editing §5](../spec/configuration-editing.md),
   [client contracts §11.4](../spec/client-contracts.md)); the whole document is its difference. To anyone else the
   entry shows that it exists and who may read it.
-- **Holding imports not adopted:** the next step is **Adopt these machines** (warden), which also publishes.
+- **Holding imports not adopted:** the next step is **Adopt these machines** (warden on the draft's cluster), which also
+  publishes. While the draft is open and holds a library entry, publishing needs a publisher of the whole installation too,
+  and the button is disabled with "Needs publisher" without it.
 - **Published:** "Published <date>". The bar says which release it became and "Nothing is left to do here". "What it
   did": machines grouped by what happened and their state now, with the list one press away. No add, publish, adopt or
   discard. A machine of the draft that is still not adopted keeps Adopt, with the reason.
