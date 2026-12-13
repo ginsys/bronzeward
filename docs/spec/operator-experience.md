@@ -949,8 +949,9 @@ assignment stores names, so a later save of a profile or fragment changes what t
 composes. A profile stores revision IDs instead, and the editor shows that difference.
 The pickers of an assignment and of a cluster's profile offer what the draft's cluster can select
 ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)): the draft's own entries, its adoptions
-and shared edits, the cluster's own published names, and each shared name the cluster follows, at the revision it
-follows. The draft's own entry comes first and the followed revision last. Between them a profile's pin takes the
+and shared edits, the cluster's own published names, and each shared name the cluster follows and the draft does not
+stop following, at the revision it follows. While the adoptions are read again they offer no followed name until the
+answer arrives. The draft's own entry comes first and the followed revision last. Between them a profile's pin takes the
 draft's adoption or shared edit before the cluster's own name, as `profile set` does below, and an assignment's name
 takes the cluster's own name first, as publication composes it. A fragment is offered in the layer of the revision its
 name resolves to. A shared name that neither the cluster follows nor the draft adopts or edits is not offered. Where

@@ -243,19 +243,70 @@ describe("the shared choice of the editors", () => {
 
     const under = (value: Reads, pane: unknown) => h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value }, pane as never)));
 
-    // The shell raises its offline banner for a read with no answer only where the view says it keeps what it holds.
-    test("an adoption read with no answer is settled as one the pane keeps its text under", async () => {
+    // As the shell settles (shell.tsx): a read with no answer under a view that keeps what it holds raises the offline
+    // banner and sets nothing.
+    const offline = () => {
       const kept: boolean[] = [];
-      const answer = read.getMockImplementation()!;
-      read.mockImplementation(async (path: string) => (path === "/fragments/frg_L1/adoptions" ? ({ kind: "offline" } as never) : answer(path)));
       const settle = (res: { kind: string }, set: (r: unknown) => void, live: () => boolean, held: () => boolean) => {
-        if (res.kind === "offline") kept.push(held());
-        return reads.settle(res as never, set as never, live, held);
+        if (res.kind !== "transport") return reads.settle(res as never, set as never, live, held);
+        kept.push(held());
+        if (live() && !held()) set(res);
+        return held();
       };
-      await act(async () => root.render(under({ ...reads, settle } as never, assignment(draftOf([])))));
+      return { kept, value: { ...reads, settle } as unknown as Reads };
+    };
+    const unanswered = (of: (path: string) => boolean) => {
+      const answer = read.getMockImplementation()!;
+      read.mockImplementation(async (path: string) => (of(path) ? ({ kind: "transport" } as never) : answer(path)));
+      return () => void read.mockImplementation(answer);
+    };
+
+    test("an adoption read with no answer raises the offline banner, and the pane says what was not read", async () => {
+      const { kept, value } = offline();
+      const restore = unanswered((path) => path === "/fragments/frg_L1/adoptions");
+      await act(async () => root.render(under(value, assignment(draftOf([])))));
+      await settled();
+      restore();
+      expect(kept).toEqual([true]);
+      expect(box.textContent).toContain("Which shared fragments this cluster follows was not read");
+    });
+
+    const assigned = { kind: "assignment", machine: "mch_1", head: "asg_1", base: 1, revision: "asr_1", number: 1 };
+    const showComposition = async (value: Reads) => {
+      Object.assign(answers, { "/assignment-revisions/asr_1": { id: "asr_1", number: 1, profiles: [], fragments: { site: ["ntp-servers"] } } });
+      const pane = h(AssignmentPane, { draft: draftOf([assigned]), entry: assigned as never, seeChange: () => {}, claim });
+      await act(async () => root.render(under(value, pane)));
+      await settled();
+      await act(async () => void button("Show composition and references")!.click());
+      await settled();
+      expect(box.querySelector('ol[aria-label="Composition order"]')!.textContent).toContain("site ntp-servers");
+      return pane;
+    };
+
+    test("an unanswered read of the adoptions again keeps the composition on view", async () => {
+      const { value } = offline();
+      const pane = await showComposition(value);
+      const restore = unanswered((path) => path.endsWith("/adoptions"));
+      await act(async () => root.render(under({ ...value, again: 1 }, pane)));
+      await settled();
+      restore();
+      expect(box.textContent).not.toContain("changed after this was read");
+      expect(box.querySelector('ol[aria-label="Composition order"]')).not.toBeNull();
+    });
+
+    test("while the adoptions are read again, no followed name is offered to pick", async () => {
+      const pane = h(ProfilePane, { draft: draftOf([]), entry: undefined, seeChange: () => {}, claim });
+      const offered = () => [...box.querySelectorAll("select option")].map((o) => o.textContent).join("|");
+      await act(async () => root.render(under(reads, pane)));
+      await settled();
+      expect(offered()).toContain("ntp-servers");
+      const answer = read.getMockImplementation()!;
+      read.mockImplementation((path: string) => (path.endsWith("/adoptions") ? new Promise<never>(() => {}) : answer(path)));
+      await act(async () => root.render(under({ ...reads, again: 1 } as never, pane)));
       await settled();
       read.mockImplementation(answer);
-      expect(kept).toEqual([true]);
+      expect(offered()).not.toContain("ntp-servers");
+      expect(offered()).toContain("dns");
     });
 
     test("a cluster profile of a draft no longer open also says that a read failed, and reads again", async () => {
@@ -267,14 +318,7 @@ describe("the shared choice of the editors", () => {
     });
 
     test("a composition is not called changed while the adoptions are only being read again", async () => {
-      const assigned = { kind: "assignment", machine: "mch_1", head: "asg_1", base: 1, revision: "asr_1", number: 1 };
-      Object.assign(answers, { "/assignment-revisions/asr_1": { id: "asr_1", number: 1, profiles: [], fragments: { site: ["ntp-servers"] } } });
-      const pane = h(AssignmentPane, { draft: draftOf([assigned]), entry: assigned as never, seeChange: () => {}, claim });
-      await act(async () => root.render(under(reads, pane)));
-      await settled();
-      await act(async () => void button("Show composition and references")!.click());
-      await settled();
-      expect(box.querySelector('ol[aria-label="Composition order"]')!.textContent).toContain("site ntp-servers");
+      const pane = await showComposition(reads);
       const answer = read.getMockImplementation()!;
       read.mockImplementation((path: string) => (path.endsWith("/adoptions") ? new Promise<never>(() => {}) : answer(path)));
       await act(async () => root.render(under({ ...reads, again: 1 } as never, pane)));
