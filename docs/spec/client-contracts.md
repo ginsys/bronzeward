@@ -3181,8 +3181,10 @@ read alike in one list or choice (A9). Neither is a Bronzeward identifier. The C
 identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
 or profile's path, a cluster in the rule commands). The web client is built to this rule: no page of it shows a
 Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt, observation,
-epoch or request number, which the copied fault report still carries
-([console pages §6](../design/console-pages.md#6-no-machine-made-identifier-is-shown)). A link whose name is not read
+epoch or request by number or identifier, which the copied fault report still carries
+([console pages §6](../design/console-pages.md#6-no-machine-made-identifier-is-shown)). An attempt's sequence number
+within its operation (1, 2, 3) is no machine-made identifier and is shown: an unresolved outcome and the recovery
+page name by it the attempt to account for. A link whose name is not read
 says "name unavailable"; a release, plan or operation whose title cannot be built says what it is and its date. A guard
 test (`web/src/identifier-display.test.ts`) scans the sources for the ways a page shows one and mounts every page route
 on bodies that hold an identifier in every identifier field, with an injected identifier it must see. A form that takes

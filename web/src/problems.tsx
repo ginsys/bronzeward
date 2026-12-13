@@ -172,14 +172,14 @@ const KIND_OF: Record<string, string> = {
 // followed by one (`mch_..._suffix`) is still one (the same boundary as record-fields.tsx).
 export const withKinds = (text: string): string =>
   text.replace(/(?<![a-z0-9])([a-z]{2,3})_[a-z2-7]{26}(?![a-z0-9])/gi, (_, p: string) => (Object.hasOwn(KIND_OF, p.toLowerCase()) ? KIND_OF[p.toLowerCase()]! : "an object"));
+// A server sentence as the page prints it. The kinds go in before the cut, so that no cut identifier prints in part.
+export const shownText = (text: string): string => safeSentence(withKinds(text));
 // The detail as the page prints it.
-export const shownDetail = (p: Problem): string | undefined => {
-  const d = visibleDetail(p);
-  return d === undefined ? undefined : withKinds(d);
-};
+export const shownDetail = (p: Problem): string | undefined => (p.detail !== undefined && refusedAt(p) === "" ? shownText(p.detail) : undefined);
 
 // Why a configuration was refused, from the problem document a failed publication or import carries (compilation
-// §8.3): the rule, the input, the paths and the server's message, as safe text, shown as the server serves them. A fragment
+// §8.3): the rule, the input, the paths and the server's message, as safe text, shown as the server serves them (an
+// identifier in the message reads as its kind). A fragment
 // input is shown by the name and layer the server adds, with its position in brackets. The server redacts a message by
 // template and searches the rest for exact copies of resolved strings of six bytes or more, so a shorter copy, or a copy
 // of an integer or a boolean inside an authored literal, is not detected, and a message or a path may quote an authored
@@ -224,7 +224,7 @@ export function whyRefused(e: Record<string, unknown> | null | undefined): { fac
     rule === undefined ? "" : rule === "invalid" ? RULE_INVALID : `The rule: ${safeWord(rule)}.`,
     at === undefined ? "" : `The input: ${at}.`,
     paths.length === 0 ? "" : `The paths: ${paths.slice(0, MAX_PATHS).map((p) => safeWord(p)).join(", ")}${more}.`,
-    message === undefined ? "" : `The server says: ${ended(safeSentence(message.replace(/[\t\n\r]+/g, " ")))}`,
+    message === undefined ? "" : `The server says: ${ended(shownText(message.replace(/[\t\n\r]+/g, " ")))}`,
   ].filter((s) => s !== "").join(" ");
   const machine = text("machine");
   return { facts, ...(machine !== undefined && { machine }) };
@@ -238,7 +238,7 @@ export const earlierOf = (p: Problem): { request: string; epoch: string } | unde
 export function sentence(p: Problem, next = true): string {
   const detail = shownDetail(p);
   const w = wordsFor(p);
-  if (w === undefined) return `${safeSentence(p.title)}.`;
+  if (w === undefined) return `${shownText(p.title)}.`;
   return next && (w.explains !== true || detail !== undefined) ? `${w.what} ${w.next}` : w.what;
 }
 

@@ -718,10 +718,11 @@ too.
 
 **Built.** The shared link, `Id` and rule word write no `title` and no shortened identifier; a link with no text says
 "name unavailable", and a release, plan or operation whose title cannot be built says what it is and its date. The
-detail line with Copy, the `Identifier` rows and columns, the `code` lines and the epoch, act, attempt and request
-numbers are gone from every page, the recovery console included; an observation, an act and an attempt are no longer
-named in a sentence. `web/src/identifier-display.test.ts` holds the section's count as a test: a scan of the sources
-and a mounted check of every page route, with a control that must see an injected identifier.
+detail line with Copy, the `Identifier` rows and columns, the `code` lines, the epoch and request numbers and the act
+and attempt identifiers are gone from every page, the recovery console included; an observation and an act are no
+longer named in a sentence, and an attempt only by its sequence number within its operation, which is no machine-made
+identifier. `web/src/identifier-display.test.ts` holds the section's count as a test: a scan of the sources and a
+mounted check of every page route, with a control that must see an injected identifier.
 
 **The command line still prints identifiers where a command needs one.** Some commands already take a name (a machine,
 a fragment's or profile's path, a cluster in the rule commands); drafts, releases, plans and operations are given by

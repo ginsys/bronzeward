@@ -172,6 +172,11 @@ describe("labels that read alike (a picker the person must tell apart)", () => {
     expect(distinct([])).toEqual([]);
     expect(distinct(["x"])).toEqual(["x"]);
   });
+
+  // ginsys/bronzeward#1399: an option collapses its spaces, so labels that differ only there read alike.
+  test("labels that differ only in spaces are alike, and each keeps its own text", () => {
+    expect(distinct(["Update DNS (revision 1)", "Update  DNS (revision 1)", " Update DNS (revision 1) "])).toEqual(["Update DNS (revision 1), 1 of 3", "Update  DNS (revision 1), 2 of 3", " Update DNS (revision 1) , 3 of 3"]);
+  });
 });
 
 describe("a draft with no safe title (ginsys/bronzeward#1055, client contracts A8 rule 3)", () => {

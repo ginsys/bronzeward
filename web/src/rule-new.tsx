@@ -51,9 +51,9 @@ function useBodies(): { body: (path: string) => unknown; want: (paths: readonly 
 function ReleaseOption({ r, newest }: { r: Release; newest: boolean }) {
   const who = useName(r.publishedBy.principal);
   const draft = useBody<S["DraftBody"]>(`/drafts/${enc(r.draft)}`);
-  const title = draft === undefined ? "a draft" : draft === null ? `a draft ${NAME_NOT_READ}` : `"${draftName(draft)}"`;
-  const by = who.text ?? PERSON_NOT_NAMED;
-  return <option value={r.id}>{`published ${when(r.publishedAt)} by ${by}, from draft ${title}${newest ? " (newest)" : ""}`}</option>;
+  const from = draft === undefined ? "a draft" : draft === null ? `a draft ${NAME_NOT_READ}` : `draft "${draftName(draft)}"`;
+  const by = who.text ?? `${PERSON_NOT_NAMED}${who.answered ? ` ${who.unsafe ? NAME_NOT_SHOWN : NAME_NOT_READ}` : ""}`;
+  return <option value={r.id}>{`published ${when(r.publishedAt)} by ${by}, from ${from}${newest ? " (newest)" : ""}`}</option>;
 }
 
 const revisionText = (id: string, r: Revision | null | undefined) =>
