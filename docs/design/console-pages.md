@@ -320,10 +320,13 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** the next step's button; Add machine (warden); Create draft (author); Standing approval rules.
 - **Empty / one / ten:** "No machine recorded. Connect with a talosconfig, or add one." / one row / ten rows.
 - **Wrong today:** a count sentence with overlapping states, a Node column, no next step. **[model]** (open drafts).
-- **A plan held by a node name** is named as such in the next-step bar and in the machine's row, with a link to the
-  machine, whose page says more about the wait (which release to apply first, where the plan's release could be read).
-- **A read again** of the machines is shown once every machine of it has answered, a failed read shown as not read;
-  until then the page keeps the last complete round.
+- **A plan held by a node name** is named as such in the row of a machine whose state reads Approved, with a link to
+  the machine, and in the next-step bar where the bar is about approved and running plans (a state that comes first in
+  the bar's order takes the bar). The machine's page says which release to apply first only where the plan's release
+  could be read, else only that the plan waits for another machine's hostname.
+- **A read again** of the same machines is shown once every one of them has answered, a failed read shown as not read;
+  until then the page keeps the last complete round. Where the list of machines changed, the page says it is loading
+  until the new round is complete.
 
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
@@ -451,9 +454,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     apply-config plan there), and a discarded draft offers no Adopt. Adopt and Publish write
     under one ETag of the draft, so one guard of the page lets one of them start, and each is off, with a sentence saying why,
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
-    the ETag, also a repeat, has the page read the entries again before Publish may send. The hold does not outlive the
-    page or a failed read of the publication's progress ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402));
-    the server's own refusals are what protect the draft.
+    the ETag, also a repeat, has the page read the entries again before Publish may send. A failed read of a
+    publication's progress ends the hold, and opening the draft again drops it, except that a write of an adoption
+    without a known outcome still keeps Publish off
+    ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402)). The server's own refusals are what
+    protect the draft.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
     has no title attribute, and a name that is not read says "name unavailable". The embedded editors show a pinned revision
     as "revision n" (the number the pin's own entry or head carries, else the revision read for its name), and one whose
