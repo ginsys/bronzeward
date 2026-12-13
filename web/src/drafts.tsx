@@ -175,11 +175,11 @@ export const inUse = (draft: Pick<Draft, "entries">, name: string, kind: "fragme
 // Whether the draft already holds a shared entry of this kind and name, a removed one included.
 export const inUseShared = (draft: Pick<Draft, "entries">, name: string, kind: "fragment" | "profile") => draft.entries.some((e) => isSource(e) && isShared(e) && e.kind === kind && nameOf(e) === name);
 
-// A draft's next step in the list, or for a published one the release it became (design §5.7).
+// A draft's next step in the list, or for a published one the release it became (design §5.7). The step is words: the
+// draft's name in the row is the one link to it.
 function DraftNext({ d, releases }: { d: Draft; releases?: Load<Listed<Release>> | Dropped }) {
-  const to = `/drafts/${enc(d.id)}`;
   switch (stateOf(d)) {
-    case "open": return <Ref to={to}>{d.entries.length === 0 ? "Add an entry" : holdsImports(d) ? "Review and adopt" : "Publish it"}</Ref>;
+    case "open": return <>{d.entries.length === 0 ? "Add an entry" : holdsImports(d) ? "Review and adopt" : "Publish it"}</>;
     case "discarded": return <>Nothing</>;
     case "other": return <>None named</>;
   }

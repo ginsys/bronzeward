@@ -1006,7 +1006,8 @@ describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, a
     expect(cells(rows[0]!)).toEqual(["Untitled draft", "office", "● Open, not published", "nothing yet", "Add an entry"]);
     expect(cells(rows[1]!)).toEqual(["Office labels", "office", "● Open, not published", "nothing yet", "Add an entry"]);
     expect(rows[0]!.querySelector("a")?.getAttribute("title")).toBeNull();
-    expect(rows[0]!.querySelectorAll("a")).toHaveLength(3);
+    // The draft's name and its cluster: the next step is words.
+    expect(rows[0]!.querySelectorAll("a")).toHaveLength(2);
     expect(text()).not.toContain("evil");
     expect(box.querySelector("select option[value=cl_a]")?.textContent).toBe("office");
   });

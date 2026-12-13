@@ -93,7 +93,8 @@ describe("the draft list", () => {
     expect(heads("Drafts")).toEqual(["Draft", "Cluster", "State", "Holds", "Next step"]);
     expect(chip("Open (1)")?.getAttribute("aria-pressed")).toBe("true");
     expect(rows("Drafts")).toEqual([["Office labels", "orchard", "Open, not published", "1 change", "Publish it"]]);
-    expect(links()).toContainEqual(["Publish it", "/drafts/drf_new"]);
+    // One link per row leads to the draft, its name: the next step is words.
+    expect(links().filter(([, href]) => href === "/drafts/drf_new")).toHaveLength(1);
   });
   test("a published draft says which release it became; a discarded one that nothing is left", async () => {
     await mount("/changes");
