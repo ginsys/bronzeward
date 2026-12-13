@@ -203,7 +203,27 @@ describe("the release page", () => {
   test("a machine with no selected release and another release applied is not said to have nothing to apply", async () => {
     positions(position(0), position(1), position(2, {}, { desired: null, applied: { release: "rel_one", source: "operation", importBase: null } }));
     await mount("/releases/rel_two");
-    expect(rows("Machines to act on")).toEqual([["cedar", "not applied yet", "Read it"]]);
+    expect(rows("Machines to act on")).toEqual([["cedar", "without a selected release", "Read it"]]);
+    // The server makes no apply plan for a release the machine does not select, so no Apply is offered as the next step.
+    expect(bar()).toBe("1 machine has no release selected, so nothing can be applied to it.");
+    expect(barLink()).toBeNull();
+  });
+  test("the bar has no adoption link while the draft is read, so none is swapped for another", async () => {
+    served["/drafts/drf_two"] = draft("drf_two", "Add time servers", "published", [{ ...imported, machine: "mch_2x" }]);
+    positions(position(0), position(1), unadopted(2));
+    const read = reads.client.read;
+    let answer = () => {};
+    reads.client.read = (async (path: string) => {
+      if (path === "/drafts/drf_two") await new Promise<void>((r) => (answer = r));
+      return read(path);
+    }) as typeof read;
+    await mount("/releases/rel_two");
+    reads.client.read = read;
+    expect(bar()).toBe("1 machine is not adopted yet.");
+    expect(barLink()).toBeNull();
+    await act(async () => answer());
+    await settle();
+    expect(barLink()?.textContent).toBe("Review and adopt");
   });
   test("an unadopted machine whose import the release's draft does not hold is adopted from its own page", async () => {
     served["/drafts/drf_two"] = draft("drf_two", "Add time servers", "published", [fragment]);

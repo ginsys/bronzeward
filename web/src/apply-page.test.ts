@@ -161,6 +161,74 @@ describe("the apply page's refused approval", () => {
     expect(summary()).toBe("1 applied (ash), 1 waiting (birch).");
   });
 
+  // The second machine's position after the press is answered by `next`. With `early`, a read of it begun before the press is
+  // held until the approval is being sent.
+  const pressed = async (next: () => Promise<unknown>, early = false) => {
+    const served: Record<string, unknown> = {
+      [`/machines/${A}`]: { ...machine(A), name: "ash" }, [`/machines/${B}`]: { ...machine(B), name: "birch" },
+      [`/machines/${A}/position`]: position(A, "pln_a"), [`/machines/${B}/position`]: position(B, "pln_b"),
+      "/plans/pln_a": plan("pln_a", A), "/plans/pln_b": plan("pln_b", B),
+    };
+    let later: (() => Promise<unknown>) | undefined;
+    const reads = {
+      client: {
+        read: vi.fn(async (path: string) => {
+          if (path === `/machines/${B}/position` && later !== undefined) return later();
+          return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
+        }),
+      },
+      // As the shell settles: a read without answer keeps what is shown where `held` says something is.
+      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean, held?: () => boolean) => (((res as { kind: string }).kind !== "transport" || held?.() !== true) && live() && set(res), false),
+      undropped: () => () => true,
+      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+    } as unknown as Reads;
+    const writes = new Writes(() => "p");
+    let answerEarly: (() => void) | undefined;
+    vi.spyOn(writes, "submit").mockImplementation(async (w) => {
+      if (answerEarly !== undefined) {
+        answerEarly();
+        answerEarly = undefined;
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      served[`/machines/${A}/position`] = waiting(A, "pln_a");
+      served[`/machines/${B}/position`] = waiting(B, "pln_b");
+      later = next;
+      w.outcome = { kind: "done", status: 201, data: { id: "apr_1" }, replayed: false };
+      return w.outcome;
+    });
+    const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    const draw = (again: number) => act(async () =>
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: { ...reads, again } }, h(ApplyForm, { release: REL, r: release as never }))))),
+    );
+    await draw(0);
+    await settled();
+    const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
+    for (const m of [A, B]) await act(async () => void row(m).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    await settled();
+    if (early) {
+      later = () => new Promise<unknown>((r) => (answerEarly = () => ((later = undefined), r({ kind: "ok", data: structuredClone(position(B, "pln_b")) }))));
+      await draw(1);
+      await settled();
+    }
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Apply")!.click());
+    await settled();
+    await settled();
+    return { summary: () => box.querySelector('[data-testid="apply-summary"]')?.textContent, settled };
+  };
+  test("a machine whose read after the press gets no answer is counted as not read", async () => {
+    const { summary } = await pressed(async () => ({ kind: "transport" }));
+    expect(summary()).toBe("1 waiting (ash), 1 not read (birch).");
+  });
+  test("a read begun before the approvals landed does not count, though its answer is a new one", async () => {
+    let answer = () => {};
+    const { summary, settled } = await pressed(() => new Promise<unknown>((r) => (answer = () => r({ kind: "ok", data: structuredClone(waiting(B, "pln_b")) }))), true);
+    // The early answer holds the plan as it was before the approval: it is no count of anything.
+    expect(summary()).toBeUndefined();
+    await act(async () => answer());
+    await settled();
+    expect(summary()).toBe("2 waiting (ash, birch).");
+  });
+
   // The person leaves the page while a plan is being made: the request is answered after the page is gone, and the
   // plan, which this page made and nobody saw, is cancelled by that answer. The plan a publisher prepared for B is not.
   test("a plan whose creation is answered after the person left the page is cancelled", async () => {

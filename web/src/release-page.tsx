@@ -86,7 +86,7 @@ export function ReleaseItem({ id }: { id: string }) {
   const draft = useBody<S["DraftBody"]>(r === undefined ? undefined : `/drafts/${enc(r.draft)}`);
   const imported = new Set(draft?.entries?.flatMap((e) => (e.kind === "import-base" && "machine" in e ? [e.machine] : [])));
   const offered = standings?.every((s) => s.reading !== "unadopted" || imported.has(s.machine)) === true;
-  const bar = r === undefined ? undefined : releaseBar(r, standings, "", offered ? "draft" : "machine");
+  const bar = r === undefined ? undefined : releaseBar(r, standings, "", draft === undefined ? "pending" : offered ? "draft" : "machine");
   // One filled button: where the bar carries Apply the header has none.
   const apply = r !== undefined && bar?.action?.to !== applyPath(r.id) ? <Ref to={applyPath(r.id)} button="outline">Apply to machines</Ref> : undefined;
   return (

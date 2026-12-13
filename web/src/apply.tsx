@@ -27,14 +27,16 @@ const STATES: Record<Line["state"], string> = { "not-applied": "Not applied", re
 const POLL_MS = 5000;
 const POLL_FOR_MS = 10 * 60 * 1000;
 
-interface Seen { position: Position | undefined; role: string | null | undefined }
+interface Seen { position: Position | undefined; role: string | null | undefined; readAt: number }
 
 function Row({ release, machine, chosen, choose, locked, line, n, profiles, seen, settled }: { release: string; machine: string; chosen: boolean; choose: (on: boolean) => void; locked: boolean; line: Line | undefined; n: number; profiles: readonly string[] | undefined; seen: (m: string, s: Seen) => void; settled: () => void }) {
   const m = useItem<S["MachineBody"]>(`/machines/${enc(machine)}`, undefined, n, settled);
-  const p = useItem<Position>(`/machines/${enc(machine)}/position`, undefined, n, settled);
+  // The generation the position was last read under, an answer or not: the summary after Apply waits for one read after it.
+  const [readAt, setReadAt] = useState(-1);
+  const p = useItem<Position>(`/machines/${enc(machine)}/position`, undefined, n, () => (setReadAt(n), settled()));
   const role = m.kind === "ok" ? m.data.role : undefined;
   const position = p.kind === "ok" ? p.data : undefined;
-  useEffect(() => seen(machine, { position, role }), [seen, machine, position, role]);
+  useEffect(() => seen(machine, { position, role, readAt }), [seen, machine, position, role, readAt]);
   // The machine's line is read from its position and no other source (ginsys/bronzeward#1159). What a step of this page
   // says, and the answer of a write, is a note about the press, drawn after the line: a note whose write has since
   // succeeded (the person repeated it) is stale and goes.
@@ -82,10 +84,13 @@ function PlanChange({ id, machine, mine, onRead, onWithheld }: { id: string; mac
 
 // How the applied machines stand now (design §5.12): each count with its machines, as their rows read.
 const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["ready", "not approved"], ["not-applied", "not applied"], ["stopped", "stopped"], [undefined, "not read"]] as const;
-function AfterApply({ release, machines, seen }: { release: string; machines: readonly string[]; seen: Readonly<Record<string, Seen>> }) {
+interface After { was: ReadonlyMap<string, Position | undefined>; generation: number }
+function AfterApply({ release, was, seen }: { release: string; was: After["was"]; seen: Readonly<Record<string, Seen>> }) {
+  const machines = [...was.keys()];
+  // A read after the press that gave no answer leaves the reading held before it: that machine was not read.
   const state = (m: string) => {
     const p = seen[m]?.position;
-    return p === undefined ? undefined : rowOf(p, release).state;
+    return p === undefined || p === was.get(m) ? undefined : rowOf(p, release).state;
   };
   const groups = AFTER.flatMap(([key, word]) => {
     const of = machines.filter((m) => state(m) === key);
@@ -213,7 +218,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
 
   const see = useCallback((m: string, s: Seen) => {
     latest.current[m] = s;
-    setSeen((was) => (was[m]?.position === s.position && was[m]?.role === s.role ? was : { ...was, [m]: s }));
+    setSeen((was) => (was[m]?.position === s.position && was[m]?.role === s.role && was[m]?.readAt === s.readAt ? was : { ...was, [m]: s }));
   }, []);
   const machines = r.machines.map((x) => x.machine);
   const picked = machines.filter((m) => chosen.has(m));
@@ -238,7 +243,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     const next = new Set(on ? [...chosen, m] : [...chosen].filter((x) => x !== m));
     discard(next);
     setLines({});
-    setAfter(new Map());
+    setAfter(undefined);
     setChosen(next);
   };
   const show = async () => {
@@ -249,17 +254,20 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     batch.current = false;
     if (live.current) (setBusy(false), setN((x) => x + 1));
   };
-  // The machines chosen at the last press of Apply, each with the reading held then: the summary under the list says where
-  // they stand once every one was read again, so no count rests on a reading from before the press.
-  const [after, setAfter] = useState<ReadonlyMap<string, Position | undefined>>(new Map());
+  // The machines chosen at the last press of Apply, each with the reading held then, and the generation of the reads made
+  // after the approvals: the summary under the list waits for every one of them, so no count rests on an earlier reading.
+  const [after, setAfter] = useState<After>();
+  const generation = useRef(n);
+  generation.current = n;
   const apply = async () => {
     setBusy(true);
-    setAfter(new Map(picked.map((m) => [m, seen[m]?.position])));
+    setAfter(undefined);
+    const was = new Map(picked.map((m) => [m, seen[m]?.position]));
     for (const id of plans.values()) pressed.current.add(id);
     (batch.current = true), (until.current = Date.now() + POLL_FOR_MS);
     await applyPlans(plans, io());
     batch.current = false;
-    if (live.current) (setBusy(false), setN((x) => x + 1));
+    if (live.current) (setBusy(false), setAfter({ was, generation: generation.current + 1 }), setN((x) => x + 1));
   };
   const handOff = useCallback((id: string) => void pressed.current.add(id), []);
   const markRead = useCallback((id: string, s: Seeing) => setReadable((was) => (was[id] === s ? was : { ...was, [id]: s })), []);
@@ -279,7 +287,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
           {picked.length === 0 && <span data-testid="apply-none"> Choose at least one machine.</span>}
         </p>
         {held && <p data-testid="apply-held">{LINES.held}</p>}
-        {!busy && after.size > 0 && [...after].every(([m, was]) => seen[m] !== undefined && seen[m]?.position !== was) && <AfterApply release={release} machines={[...after.keys()]} seen={seen} />}
+        {!busy && after !== undefined && [...after.was.keys()].every((m) => (seen[m]?.readAt ?? -1) >= after.generation) && <AfterApply release={release} was={after.was} seen={seen} />}
         {picked.length > 0 && plans.size < picked.length && <p data-testid="apply-needs-publisher">{APPLY_NEEDS_PUBLISHER}</p>}
       </Panel>
       {plans.size > 0 && (
