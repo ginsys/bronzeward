@@ -1535,13 +1535,14 @@ says "normally" (client contracts A9 items 6 and 7). The fill is implemented by 
 record by ginsys/bronzeward#1041, and the client words by
 ginsys/bronzeward#1042 and ginsys/bronzeward#1043.
 
-### 6.2 Equivalence of two configurations (specified, not built)
+### 6.2 Equivalence of two configurations
 
-**Specified, not built.** The level is the research note's E3
+**Built in the server (`internal/compile/equivalence.go`); the clients are
+not.** The level is the research note's E3
 ([import analysis and equivalence §3](../design/research/20261118-import-analysis-and-equivalence.md#3-equivalence-written-down)),
 applied to two compositions that hold a stand-in wherever a key stands. Who may
 ask and which two releases are compared are
-[persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built)'s;
+[persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check)'s;
 this section defines the two compositions, what a stand-in cannot decide, and
 when the results are the same **(choice §16.42)**. **No secret value is read, so
 a result is about the texts and says nothing about what a machine receives or
@@ -1662,7 +1663,7 @@ stand-in, as a list does that also holds a key, and then it is `cannot-decide`.
 A difference carries no value of either side, but such text can be part of what
 names it: a document's `name`, or a mapping key in a `path`. There it is shown
 unredacted, since §8.3 does not run, and only to a person who passes the reads of
-[persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check-specified-not-built),
+[persistence and API §3.2.3](persistence-api.md#323-the-equivalence-check),
 who may read the texts that hold it.
 
 **Required rejection checks**, from the research note's controls: a changed plain
@@ -3387,7 +3388,7 @@ in place as
 | §6 early resolution, superset | §6.2, §6.9, §7.4 | SR §4, §5, [SR §6.2](../design/research/20260924-structural-reference-composition.md#62-criterion-2-effective-and-superset-dependencies), §6.4, §9 |
 | §2.3 step 2a, §6 step 5a, §6.1 hostname | none | Talos machinery v1.14.5 `config/types/network/hostname.go`, `config/generate/network.go`, `config/container/container.go`, the Talos 1.14 "Hostname" page; a scratch probe on the generated base, not kept (§6.1); none for `container` and `cloud`: choices §16.36 to §16.38 |
 | §6 step 7 literal copies | §6.9 | [SP §6.3](../design/research/20260925-sensitivity-provenance.md#63-criterion-3-remaining-leakage-risks-and-dependency-records), [SP §10](../design/research/20260925-sensitivity-provenance.md#10-hand-off) |
-| §6.2 equivalence (specified, not built) | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
+| §6.2 equivalence | §9.1 | [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §3, §5; choice §16.42 |
 | §6.3 proposing shared settings (specified, not built) | §9.1 | none for the behaviour, which is not built; the classes and rule R2: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; choice §16.44 |
 | §7 validation stages | §6.9 | [SR §6.3](../design/research/20260924-structural-reference-composition.md#63-criterion-3-parity-validation-collisions-and-rejections) |
 | §8.1 tracer, fidelity | §6.9 | [SP §6.1](../design/research/20260925-sensitivity-provenance.md#61-criterion-1-sensitivity-through-each-transformation), [SP §8](../design/research/20260925-sensitivity-provenance.md#8-limits), [SP §9](../design/research/20260925-sensitivity-provenance.md#9-alternatives-and-decision-enabled) |
