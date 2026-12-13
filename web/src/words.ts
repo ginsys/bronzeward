@@ -276,7 +276,10 @@ export const AGAIN_ADOPT = "The cluster's adoption may have changed since this w
 export const AGAIN_STOP = "The cluster's adoption changed since this was staged: Stop following again to record the current one.";
 /** The shared choice of the fragment and profile editors: what Save and Remove record for a shared entry, in this draft only. */
 export const SHARED_CHOICE = "Shared (library)";
-export const SHARED_SAVE_SENTENCE = "Save records a shared revision in this draft. Publishing the draft moves this cluster to it; no other cluster changes.";
+// The pickers of an assignment and of a cluster's profile (ginsys/bronzeward#1355).
+export const FOLLOWED_NOT_READ = "Which shared names this cluster follows was not read, so none of them is offered.";
+export const READ_FOLLOWED_AGAIN = "Read the followed names again";
+export const SHARED_SAVE_SENTENCE ="Save records a shared revision in this draft. Publishing the draft moves this cluster to it; no other cluster changes.";
 export const SHARED_REMOVE_SENTENCE = "Remove records, in this draft, that the shared name leaves the library. Clusters that adopted it keep their revision.";
 export const SHARED_PROFILE_PINS = "A shared profile pins shared fragment revisions: the ones this draft saves as shared first, else each shared fragment's current revision.";
 export const ADOPT_PIN_NOTE = "A profile of this cluster that pins the name keeps its pin: set it again to use the new revision.";

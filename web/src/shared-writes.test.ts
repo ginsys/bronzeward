@@ -62,8 +62,9 @@ describe("what a shared profile can pin", () => {
     expect(libraryChoices({ entries }, fragments)).toEqual([{ name: "ntp", revision: "frv_draft_ntp", from: "draft" }]);
   });
 
-  test("a cluster profile still offers the cluster's own and never a shared fragment", () => {
-    expect(choices({ cluster: "cl_a", entries: [shared("ntp")] }, fragments).map((c) => c.name)).toEqual(["dns"]);
+  test("a cluster profile offers the cluster's own and the draft's shared edit, never a shared head by itself", () => {
+    expect(choices({ cluster: "cl_a", entries: [shared("ntp")] }, fragments).map((c) => c.name)).toEqual(["dns", "ntp"]);
+    expect(choices({ cluster: "cl_a", entries: [] }, fragments).map((c) => c.name)).toEqual(["dns"]);
     expect(choices({ cluster: "cl_a", entries: [own("dns", "fragment", { revision: "frv_dns2" })] }, fragments)).toEqual([{ name: "dns", revision: "frv_dns2", from: "draft" }]);
   });
 });

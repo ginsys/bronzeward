@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
-import { choices, fragmentOffers, profileOffers } from "./composition.tsx";
+import { choices, fragmentOffers, profileOffers, revisionOf } from "./composition.tsx";
 import { change, EntryName, inUse, isChange, isSource, keyOf } from "./drafts.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { DraftChanges } from "./publish.tsx";
@@ -42,7 +42,6 @@ describe("shared draft entries", () => {
     expect(change(adopted)).toBe("this cluster adopts it (base adoption none)");
     expect(change(dropped)).toBe("this cluster stops following it (base adoption 4)");
     expect(inUse(draft(adopted as never), "ntp")).toBe(false);
-    expect(choices(draft(adopted as never), [])).toEqual([]);
     expect(profileOffers(draft(dropped as never), [])).toEqual([]);
   });
 
@@ -53,11 +52,46 @@ describe("shared draft entries", () => {
     expect(said).toContain("profile ntp (shared library) (stops following)");
   });
 
-  test("the pickers offer none of it, and a shared entry hides no cluster head", () => {
-    const head = { id: "frg_1", cluster: "cl_1", scope: "cluster", name: "ntp", layer: "cluster", revision: "frv_head", revisionNumber: 1, headRevision: 1, createdAt: "2026-11-02T00:00:00Z" };
-    const library = { ...head, id: "frg_2", cluster: null, scope: "library", name: "dns" };
-    expect(choices(draft(shared), [head, library]).map((c) => c.revision)).toEqual(["frv_head"]);
-    expect(fragmentOffers(draft(shared), [head, library], { frv_shared: "cluster" }).cluster).toEqual(["ntp"]);
-    expect(profileOffers(draft({ ...shared, kind: "profile" }), [])).toEqual([]);
+});
+
+// ginsys/bronzeward#1355: the pickers offer a shared name once this cluster follows it, as `profile set` resolves a
+// name (operator experience §5.4): the draft's own entry, its adoption or shared edit, the cluster's own head, the
+// revision the cluster adopted.
+describe("the pickers and a shared name", () => {
+  const head = { id: "frg_1", cluster: "cl_1", scope: "cluster", name: "ntp", layer: "cluster", revision: "frv_head", revisionNumber: 1, headRevision: 1, createdAt: "2026-11-02T00:00:00Z" };
+  const library = { ...head, id: "frg_2", cluster: null, scope: "library", name: "dns", layer: "global", revision: "frv_newest" };
+  const other = { ...library, id: "frg_3", name: "motd" };
+  const follows = new Map([["dns", "frv_followed"]]);
+  const adopting: Adoption = { ...adopted, name: "dns" };
+  const dropping: Adoption = { ...adopted, name: "dns", revision: null };
+
+  test("an adopted name is offered at the followed revision and in that revision's layer; one not adopted is not", () => {
+    expect(choices(draft(), [library, other], follows)).toEqual([{ name: "dns", revision: "frv_followed", from: "base" }]);
+    expect(fragmentOffers(draft(), [library, other], { frv_followed: "site" }, follows)).toMatchObject({ site: ["dns"], global: [] });
+    expect(profileOffers(draft(), [{ ...library, name: "edge" } as never], new Map([["edge", "prv_1"]]))).toEqual(["edge"]);
+    expect(choices(draft(), [library, other])).toEqual([]);
+  });
+
+  test("an adoption this draft makes is offered, and one it removes is not", () => {
+    expect(choices(draft(adopting as never), [library])).toEqual([{ name: "dns", revision: "frv_adopted", from: "draft" }]);
+    expect(choices(draft(dropping as never), [library], follows)).toEqual([]);
+    expect(profileOffers(draft({ ...adopting, of: "profile" } as never), [])).toEqual(["dns"]);
+  });
+
+  test("the draft's shared edit comes before the cluster's head, and the cluster's head before an adopted revision", () => {
+    expect(choices(draft(shared), [head, library]).map((c) => c.revision)).toEqual(["frv_shared"]);
+    expect(choices(draft(), [head], new Map([["ntp", "frv_followed"]])).map((c) => c.revision)).toEqual(["frv_head"]);
+    expect(choices(draft(own, shared), [head]).map((c) => c.revision)).toEqual(["frv_own"]);
+  });
+
+  test("a cluster entry the draft removes leaves the adopted revision of the name", () => {
+    const removed: Source = { ...own, revision: null, number: null };
+    expect(choices(draft(removed), [head], new Map([["ntp", "frv_followed"]])).map((c) => c.revision)).toEqual(["frv_followed"]);
+    expect(choices(draft(removed), [head])).toEqual([]);
+  });
+
+  test("a composition reads the revision the name resolves to", () => {
+    expect(revisionOf(draft(), [], [library], "fragment", "dns", { fragment: follows, profile: new Map() })).toBe("frv_followed");
+    expect(revisionOf(draft(), [], [library], "fragment", "dns")).toBeUndefined();
   });
 });

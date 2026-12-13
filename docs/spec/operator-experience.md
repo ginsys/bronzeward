@@ -947,6 +947,13 @@ The web editor edits an assignment as lists. The machine is the entry's key. The
 names and the list of each layer's fragment names are ordered, and the keyboard moves a row. An
 assignment stores names, so a later save of a profile or fragment changes what the machine
 composes. A profile stores revision IDs instead, and the editor shows that difference.
+The pickers of an assignment and of a cluster's profile offer what the draft's cluster can select
+([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)): the draft's own entries, its adoptions
+and shared edits, the cluster's own published names, and each shared name the cluster follows, at the revision it
+follows. A name is resolved in that order, as `profile set` resolves it below, so a profile pins the followed
+revision and a fragment is offered in that revision's layer. A shared name that neither the cluster follows nor the
+draft adopts or edits is not offered. Where the adoptions could not be read, the pane says that no followed name is
+offered and offers to read them again.
 "Show composition and references" reads the revisions that the lists name and shows the
 composition order above, with the profile pins of a layer first. For each fragment it shows each
 reference with its declared kind and version (the CA key's typed reference has a kind only), and whether the reference is declared, carried and
