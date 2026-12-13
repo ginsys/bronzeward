@@ -386,6 +386,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** Create draft (author, filled).
 - **Empty / one / ten:** "No open draft." / one row / ten rows.
 - **Wrong today:** published and open drafts in one list with an identifier column; releases carry no state. **[model]**
+- **Built (part B of row 2), and where it differs from the text above.** The next step of an open draft reads "Add an
+  entry", "Review and adopt" or "Publish it"; a published one reads "Became" and its release. Every release is read only
+  while the Published drafts are shown. The release list is read a page at a time, and the positions read are those of
+  the machines of the releases shown. Its state is the machines' readings in the order a person acts, "Replaced" once
+  every machine has a later release selected, or "Not read". **Apply** is offered where a machine reads not applied yet,
+  else the cell is a dash.
 
 ![Drafts and releases](console-pages/new-changes-1280.webp)
 
@@ -497,6 +503,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** Apply to machines (publisher shows, warden applies).
 - **Wrong today:** an Identifier row, "Publication observation" column, source revisions by date or identifier.
   **[model]**
+- **Built (part B of row 2), and where it differs from the text above.** The panels are Machines, Built from and Details,
+  with the note under them. Machines lists by name those with something left to do, or not read, and groups the applied,
+  nothing-to-apply and replaced ones in a closed disclosure with their hostname. "Read it" is named "Rendered
+  configuration of" the machine for a screen reader. The Publication observation and Mode columns and the Publication row
+  are gone. The header keeps an outlined **Apply to machines** where the next-step bar does not carry it, so a page has
+  one filled button.
 
 ![A release](console-pages/new-release-1280.webp)
 

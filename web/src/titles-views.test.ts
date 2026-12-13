@@ -549,42 +549,11 @@ describe("ginsys/bronzeward#996: an object named by its identifier", () => {
     expect(text()).not.toMatch(/obs_|op_|pln_/);
   });
 
-  test("a release's page names its draft and its publication", async () => {
-    answers[`/operations/${OP}`] = ok(operation("publish", { draft: DRF, draftRevision: 3 }));
+  test("a release's page names its draft", async () => {
     await mount(h(ReleaseItem, { id: REL }));
     await settled();
     expect(text()).toContain("DraftAdd the office labels, built from its revision 3");
-    expect(text()).toContain("PublicationPublish of Add the office labels");
-    expect(hrefs()).toEqual(expect.arrayContaining([pathOf(DRF), pathOf(OP)]));
-  });
-
-  describe("ginsys/bronzeward#1055: a release's publication observation", () => {
-    const OBS = "obs_k2pq3rstuvwxyz234567abcdef";
-    const covering = () => (answers[`/releases/${REL}`] = ok({ ...release(), machines: [{ machine: MCH, mode: "config", publicationObservation: OBS }] }));
-    const observed = () => asked.filter((p) => p.endsWith("/observations"));
-
-    test("reads when it was taken and why, with no title attribute, with one list read per covered machine", async () => {
-      covering();
-      answers[`/machines/${MCH}/observations`] = ok({ items: [{ id: OBS, machine: MCH, purpose: "publication", at }], next: null });
-      await mount(h(ReleaseItem, { id: REL }));
-      await settled();
-      expect(text()).toContain(`Read ${when(at)} (publication)`);
-      expect(titled("Read ")).toBeUndefined();
-      expect(observed()).toEqual([`/machines/${MCH}/observations`]);
-    });
-
-    test("says an observation when the machine's list does not hold it or cannot be read", async () => {
-      covering();
-      answers[`/machines/${MCH}/observations`] = ok({ items: [], next: null });
-      await mount(h(ReleaseItem, { id: REL }));
-      await settled();
-      expect(text()).toContain("an observation");
-      expect(text()).not.toContain("(publication)");
-      answers[`/machines/${MCH}/observations`] = missing;
-      await mount(h(ReleaseItem, { id: REL }), { ...freshReads(), view: "w" });
-      await settled();
-      expect(text()).toContain("an observation");
-    });
+    expect(hrefs()).toEqual(expect.arrayContaining([pathOf(DRF)]));
   });
 
   test("the plans list names each plan's release, the dependency's releases theirs", async () => {
@@ -959,9 +928,10 @@ describe("ginsys/bronzeward#1055: the draft and publish pages", () => {
     expect(box.querySelector('[data-testid="draft-state"]')?.textContent).toMatch(/^.{1,3}State not shown/);
     expect(box.textContent).not.toContain("bad");
     answers["/drafts"] = ok({ items: [{ ...draft, state: "bad\u202Estate" }], next: undefined });
-    await mount(h(Drafts, { query: "", go: () => {} }), { ...reads, view: "list" });
+    await mount(h(Drafts), { ...reads, view: "list" });
     await settled();
-    expect(box.querySelector("tbody tr")?.children[2]?.textContent).toBe("(not shown)");
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "State not shown (1)")!.click());
+    expect(box.querySelector("tbody tr")?.children[2]?.textContent).toContain("State not shown");
     expect(box.textContent).not.toContain("bad");
   });
 });
@@ -1031,12 +1001,12 @@ describe("ginsys/bronzeward#1055: the drafts lists open with the draft's name, a
     answers["/clusters/cl_a"] = ok({ id: "cl_a", name: "office" });
     await mount(h(Drafts));
     await settled();
-    expect([...box.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual(["Draft", "Cluster", "State", "Revision"]);
+    expect([...box.querySelectorAll("thead th")].map((c) => c.textContent)).toEqual(["Draft", "Cluster", "State", "Holds", "Next step"]);
     const rows = [...box.querySelectorAll("tbody tr")];
-    expect(cells(rows[0]!)).toEqual(["Untitled draft", "office", "open", "2"]);
-    expect(cells(rows[1]!)).toEqual(["Office labels", "office", "open", "2"]);
+    expect(cells(rows[0]!)).toEqual(["Untitled draft", "office", "● Open, not published", "nothing yet", "Add an entry"]);
+    expect(cells(rows[1]!)).toEqual(["Office labels", "office", "● Open, not published", "nothing yet", "Add an entry"]);
     expect(rows[0]!.querySelector("a")?.getAttribute("title")).toBeNull();
-    expect(rows[0]!.querySelectorAll("a")).toHaveLength(2);
+    expect(rows[0]!.querySelectorAll("a")).toHaveLength(3);
     expect(text()).not.toContain("evil");
     expect(box.querySelector("select option[value=cl_a]")?.textContent).toBe("office");
   });

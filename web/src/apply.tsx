@@ -2,7 +2,7 @@
 // none chosen; "Show apply" makes one plan for each machine chosen and shows what each changes; "Apply" records the
 // approval of those plans. The logic is apply.ts; every step is decided from the machine's position.
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback,useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { type ApplyIo, applyPlans, cancelPlans, type Line, LINES, rowOf, showApply } from "./apply.ts";
 import type { Assignment } from "./apply-shared.ts";
@@ -77,6 +77,28 @@ function PlanChange({ id, machine, mine, onRead, onWithheld }: { id: string; mac
       {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
       {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of this machine, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
     </>
+  );
+}
+
+// How the applied machines stand now (design §5.12): each count with its machines, as their rows read.
+const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["ready", "not approved"], ["not-applied", "not applied"], ["stopped", "stopped"], [undefined, "not read"]] as const;
+function AfterApply({ release, machines, seen }: { release: string; machines: readonly string[]; seen: Readonly<Record<string, Seen>> }) {
+  const state = (m: string) => {
+    const p = seen[m]?.position;
+    return p === undefined ? undefined : rowOf(p, release).state;
+  };
+  const groups = AFTER.flatMap(([key, word]) => {
+    const of = machines.filter((m) => state(m) === key);
+    return of.length === 0 ? [] : [{ word, of }];
+  });
+  return (
+    <p data-testid="apply-summary" aria-live="polite">
+      {groups.map((g, i) => (
+        <Fragment key={g.word}>
+          {i > 0 && ", "}{g.of.length} {g.word} ({g.of.map((m, j) => <Fragment key={m}>{j > 0 && ", "}<MachineById id={m} /></Fragment>)})
+        </Fragment>
+      ))}.
+    </p>
   );
 }
 
@@ -216,6 +238,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     const next = new Set(on ? [...chosen, m] : [...chosen].filter((x) => x !== m));
     discard(next);
     setLines({});
+    setAfter([]);
     setChosen(next);
   };
   const show = async () => {
@@ -226,8 +249,11 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     batch.current = false;
     if (live.current) (setBusy(false), setN((x) => x + 1));
   };
+  // The machines the last press of Apply approved a plan for: the summary under the list says where they stand.
+  const [after, setAfter] = useState<readonly string[]>([]);
   const apply = async () => {
     setBusy(true);
+    setAfter([...plans.keys()]);
     for (const id of plans.values()) pressed.current.add(id);
     (batch.current = true), (until.current = Date.now() + POLL_FOR_MS);
     await applyPlans(plans, io());
@@ -252,6 +278,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
           {picked.length === 0 && <span data-testid="apply-none"> Choose at least one machine.</span>}
         </p>
         {held && <p data-testid="apply-held">{LINES.held}</p>}
+        {!busy && after.length > 0 && <AfterApply release={release} machines={after} seen={seen} />}
         {picked.length > 0 && plans.size < picked.length && <p data-testid="apply-needs-publisher">{APPLY_NEEDS_PUBLISHER}</p>}
       </Panel>
       {plans.size > 0 && (

@@ -237,7 +237,7 @@ describe("the state catalogue", () => {
     // Both lists have answered: each shows its own empty text, and the region holds both.
     await browser.waitUntil(async () => {
       const held = await mirrored();
-      return held.includes("No drafts.") && held.includes("No releases published yet.");
+      return held.includes("No open draft.") && held.includes("No releases published yet.");
     }, { timeout: 10_000, timeoutMsg: "the status region did not mirror both empty lists" });
     expect((await $$('[role="status"]')).length).toBe(1);
     // A change to one message must not announce them all again.

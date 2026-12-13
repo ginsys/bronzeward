@@ -132,7 +132,7 @@ describe.each(pages)("$name", (p) => {
 
 describe("empty lists say so inside their panel, as a status line", () => {
   test.each([
-    ["The draft list", () => h(Changes, {}), "No drafts."],
+    ["The draft list", () => h(Changes, {}), "No open draft."],
     ["The release list", () => h(Changes, {}), "No releases published yet."],
     ["The plan list", () => h(Plans, { query: "", go }), "No plan yet."],
     ["The operation list", () => h(Operations, { query: "", go }), "Nothing has run yet."],
@@ -152,7 +152,8 @@ describe("Drafts and releases", () => {
     served["/drafts"] = { items: [draft], next: undefined };
     await shown(h(Changes, {}));
     expect(text(box.querySelector(".page-head .actions button"))).toBe("Create draft");
-    expect([...panel("The draft list").querySelectorAll("button")]).toHaveLength(0);
+    // The panel's only buttons are the state chips of the filter row.
+    expect([...panel("The draft list").querySelectorAll("button:not(.chip)")].length).toBe(0);
     expect(panel("The draft list").querySelector('.scroll[aria-label="Drafts"] table')).not.toBeNull();
     before(box.querySelector(".page-head .actions button")!, box.querySelector(".toolbar select")!);
   });

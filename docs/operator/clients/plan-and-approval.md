@@ -203,7 +203,8 @@ rest.
 
 ## Web client
 
-**One plan.** The release page lists its machines, each with a **Rendered configuration** link.
+**One plan.** The release page lists its machines, each with a **Read it** link to its rendered
+configuration.
 Under "Next step" on that rendered page, **Plan adopt** or **Plan apply** opens the plan form and
 sends nothing.
 
@@ -232,7 +233,7 @@ offers **Create a new plan**. Neither offers **Cancel plan** or **Revoke approva
 operation has ended; the API and the command line still accept both. The time beside a plan that
 ran is when it was committed, not when it finished: no read serves that.
 
-**Several machines.** On the release page choose **Apply this release to machines**.
+**Several machines.** On the release page choose **Apply to machines**.
 
 <!-- bw-web-steps: plan-and-approval-2 -->
 

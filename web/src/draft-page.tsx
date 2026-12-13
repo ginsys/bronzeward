@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import type { components } from "./api/v1";
 import { StateBadge, usePositions } from "./cluster-page.tsx";
-import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
+import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, readingWords, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
 import { ClusterRef, useMachineText } from "./titles.tsx";
@@ -72,17 +72,26 @@ export function usePlans(ids: readonly string[] | undefined, generation: string)
 export function usePublishedFacts(d: Draft | undefined, n: number): { release: ReleaseRead; standings: readonly Standing[] | undefined; unadopted: ReadonlySet<string> | undefined; adoptionKnown: boolean } {
   const release = useRelease(d?.id ?? "", d !== undefined && stateOf(d) === "published", n);
   const { again, regained } = useReads();
-  // The machines' positions and their plans are read again with each re-read of the page or refresh of the shell, and an
-  // answer of an earlier generation claims nothing (the steps would otherwise rest on what was true before).
-  const generation = `${n} ${again} ${regained}`;
-  const ids = release.kind === "found" ? release.release.machines.map((m) => m.machine) : undefined;
+  const found = release.kind === "found" ? release.release : undefined;
+  const { seen, of } = useStandings(found === undefined ? undefined : [found], `${n} ${again} ${regained}`);
+  if (found === undefined || seen === undefined) return { release, standings: undefined, unadopted: undefined, adoptionKnown: false };
+  // A machine whose position was not read is not taken as adopted either: it keeps Adopt, which reads it again.
+  const unadopted = new Set([...seen].filter(([, s]) => s === undefined || s.position.machine.applied === null).map(([id]) => id));
+  return { release, standings: of(found), unadopted, adoptionKnown: [...seen.values()].every((s) => s !== undefined) };
+}
+
+// Where the machines of `releases` stand: one position read for each distinct machine, and one for each plan an operation
+// names. They are read again for each `generation`, and an answer of an earlier one claims nothing (the steps would otherwise
+// rest on what was true before). `seen` is undefined until every position answered, `of` until the plans did too.
+export function useStandings(releases: readonly S["ReleaseBody"][] | undefined, generation: string) {
+  const ids = releases === undefined ? undefined : [...new Set(releases.flatMap((r) => r.machines.map((m) => m.machine)))];
   const positions = usePositions(ids, generation);
   const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])), generation);
-  if (release.kind !== "found" || ids === undefined || positions === undefined) return { release, standings: undefined, unadopted: undefined, adoptionKnown: false };
-  // A machine whose position was not read is not taken as adopted either: it keeps Adopt, which reads it again.
-  const unadopted = new Set(ids.filter((_, i) => positions[i] === undefined || positions[i]?.position.machine.applied === null));
-  const standings = plans === undefined ? undefined : ids.map((id, i) => standingOf(id, positions[i], release.release.id, plans));
-  return { release, standings, unadopted, adoptionKnown: positions.every((s) => s !== undefined) };
+  const seen = ids === undefined || positions === undefined ? undefined : new Map(ids.map((id, i) => [id, positions[i]]));
+  return {
+    seen,
+    of: (r: S["ReleaseBody"]): readonly Standing[] | undefined => (seen === undefined || plans === undefined ? undefined : r.machines.map((m) => standingOf(m.machine, seen.get(m.machine), r.id, plans))),
+  };
 }
 
 // The state, the cluster and, as the state needs it, the discard sentence or the release.
@@ -127,7 +136,7 @@ export function WhatItDid({ release, standings }: { release: ReleaseRead; standi
   if (standings.length === 0) return <Status>The release covers no machine.</Status>;
   return (
     <>
-      <p data-testid="what-it-did">{standings.length === 1 ? "1 machine" : `${standings.length} machines`}: {groups(standings).map((g) => `${g.machines.length} ${READING_WORDS[g.reading]}`).join(", ")}.</p>
+      <p data-testid="what-it-did">{standings.length === 1 ? "1 machine" : `${standings.length} machines`}: {groups(standings).map((g) => `${g.machines.length} ${readingWords(g.reading, g.machines.length)}`).join(", ")}.</p>
       <details>
         <summary>The machines</summary>
         <ul>{standings.map((s) => <li key={s.machine}><MachineName id={s.machine} />: {READING_WORDS[s.reading]}</li>)}</ul>

@@ -2575,6 +2575,7 @@ the client's rule wins wherever the two meet.
    from before a recovery entry) are alerts that stay between the next step and the first panel. The machine page, the release page and the rendered review draw theirs
    the same way ([ginsys/bronzeward#1263](https://github.com/ginsys/bronzeward/issues/1263)): the first sentence of the page's note
    is the line, and the whole note is behind the disclosure, with the link to Create a draft that the machine page's note carries.
+   The release page draws it under its last panel ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)).
    The review page draws no note, and so no line and no disclosure, where its configuration is withheld, as before. A fragment, a
    profile or an assignment, a revision of one of them, a dependency, an import and an imported configuration draw theirs the same
    way (the second part of [ginsys/bronzeward#1263](https://github.com/ginsys/bronzeward/issues/1263)): the first sentence of the

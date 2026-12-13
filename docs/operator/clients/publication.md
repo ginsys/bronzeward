@@ -92,8 +92,9 @@ bronzewardctl release provenance <release> <machine>
 2. Press **Publish**. It needs the `publisher` role. The panel shows the operation's progress, and
    at the end "Publication succeeded: release <release> was published. Nothing has been sent to
    any machine." The draft's page then reads **Published** and names the release.
-3. Open the release. Its page lists the source revisions "(these are not configuration)", the
-   machines covered, and for each a link **Rendered configuration of <machine>**.
+3. Open the release. Its page says where its machines stand and what to do next, lists the
+   machines (the applied ones under a closed line "with nothing to do") and what it was **Built
+   from**. Each machine has a **Read it** link to its rendered configuration.
 4. Open a machine's rendered configuration. The page shows the document, the note "A field that
    shows as empty is empty in the rendered review. A redacted field shows as a badge, so an empty
    one was not redacted.", where the release's hostname came from (taken from the machine's name, set in the configuration, left to the node, the legacy stable-hostname setting, or not recorded) and, for a name taken from the machine's name, how it differs from the release last applied to the machine and from the machine's current name, a line "Not checked: ..." where a clash with another machine's node name could not be checked (the review hides an input to the node name, or the release was made before node names were recorded), and a table "Provenance (secret references only)" with the

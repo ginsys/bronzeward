@@ -175,7 +175,7 @@ describe("the publication page (#342)", () => {
     await tabTo((f) => f.tag === "A" && f.text.startsWith("synthetic "), "the release link");
     await browser.keys("Enter");
     await releaseHeading(REL);
-    await expect($("main").$("h3=Machines covered (0)")).toBeExisting({ wait: 20_000 });
+    await expect($("main").$("h3=Machines (0)")).toBeExisting({ wait: 20_000 });
     await focusSettles(onMain, "the new page");
     expect((await writes()).map(([m, r]) => `${m} ${r}`)).toEqual([`POST /drafts/${id}/publications`]);
   });
@@ -201,7 +201,7 @@ describe("the publication page (#342)", () => {
       await $(`[data-testid="ended"] a[href="/releases/${REL}"]`).click();
       await releaseHeading(REL);
       // The heading shows while the release loads: wait for its tables, then measure.
-      await expect($("main").$("h3=Machines covered (0)")).toBeExisting({ wait: 20_000 });
+      await expect($("main").$("h3=Machines (0)")).toBeExisting({ wait: 20_000 });
       expect(["the release", await overflows()]).toEqual(["the release", 0]);
     });
   });

@@ -52,6 +52,20 @@ are left out. The Entries table still reads "What changes" as before: the entry 
 
 ![A published draft: one plan waits, 1280 px, synthetic data](draft-published-1280.png)
 
+## Row 2, part B: the lists, one release and apply
+
+The real page components and stylesheet drawn at 1280 px, as PNG reduced to 128 colours, on made-up answers for "orchard":
+a release with one plan waiting, one approved and one machine not applied, and the apply page after Apply was pressed
+for one machine. **They are not the running console and show no live behaviour**; the header and navigation are left out.
+
+| Page | 1280 px |
+| --- | --- |
+| Drafts and releases, the open drafts | [lists](lists-1280.png) |
+| A release with a plan waiting | [release](release-waiting-1280.png) |
+| Apply, after the press | [apply](apply-after-1280.png) |
+
+![A release with one plan waiting, 1280 px, synthetic data](release-waiting-1280.png)
+
 ## The running console
 
 The two-node fixture, onboarded with imports, in headless Chrome at 1280 px. The console in this one picture was built
