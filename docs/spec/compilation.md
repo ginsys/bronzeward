@@ -2121,9 +2121,9 @@ with the stand-in format **(choice §16.22)**.
 - **Value forms.** The value means looks for a resolved `string` value, a
   mapping reference's key or `string` member, both forms of the CA key (§5.2),
   the standard base64 encoding of one of the others and its canonical
-  re-encoding. §6 step 7 refuses fewer: the base64 encoding of a `string` value
-  only where its reference declares it (§5.2), and never that of a mapping's
-  key, so such an encoded copy is marked and not refused (§8.4). In a
+  re-encoding. §6 step 7 does not refuse every copy of these: not the base64
+  encoding of a `string` value whose reference declares none (§5.2), nor that of
+  a mapping's key, so such a copy is marked and not refused (§8.4). In a
   message it replaces each run of text covered by copies of six bytes or more,
   copies that overlap or touch as one run, so no part of a copy is left. In the
   redacted configuration it also replaces a whole scalar or key equal to a form
@@ -2165,8 +2165,8 @@ with the stand-in format **(choice §16.22)**.
     form (§8.3), and the paths of a refusal are redacted likewise. The review
     looks for forms that §6 step 7 does not refuse, among them a value under six
     bytes and the base64 encoding, of any length, of a `string` value whose
-    reference declares no encoding. A guess of either is not refused and is
-    marked.
+    reference declares no encoding. A guess of either passes step 7, and the
+    review of a release it publishes in marks it.
   - **A copy refusal.** §6 step 7 refuses a publication that holds a copy it
     looks for, and names the paths. A composition refused before that step shows
     its message redacted as §8.3 says, where a mark answers the same way.
