@@ -175,6 +175,7 @@ describe("labels that read alike (a picker the person must tell apart)", () => {
 
   // ginsys/bronzeward#1399: an option collapses its spaces, so labels that differ only there read alike.
   test("labels that differ only in spaces are alike, and each keeps its own text", () => {
+    expect(distinct(["Update\tDNS", "Update\n DNS"])).toEqual(["Update\tDNS, 1 of 2", "Update\n DNS, 2 of 2"]);
     expect(distinct(["Update DNS (revision 1)", "Update  DNS (revision 1)", " Update DNS (revision 1) "])).toEqual(["Update DNS (revision 1), 1 of 3", "Update  DNS (revision 1), 2 of 3", " Update DNS (revision 1) , 3 of 3"]);
   });
 });

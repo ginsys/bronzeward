@@ -337,6 +337,14 @@ describe("the outcome lines", () => {
     expect(text(h(Outcome, { o: op({ state: "failed", error: { ...error, cause: "a\nb" } }) }))).toBe("Failed (2 attempts).");
   });
 
+  // ginsys/bronzeward#1399: a cause is a server sentence, so an identifier in it reads as its kind.
+  test("a cause that holds an identifier names its kind, in the outcome and the timeline", () => {
+    const cause = "the Applied release of machine mch_k2pq3rstuvwxyz234567abcdef holds the node name";
+    const shown = "the Applied release of machine a machine holds the node name";
+    expect(text(h(Outcome, { o: op({ state: "failed", error: { outcome: "failed", cause, observation: "obs_a", attempts: 2 } }) }))).toBe(`Failed: ${shown} (2 attempts).`);
+    expect(rowOf({ id: "e1:3", type: "operation-state", data: { from: "committed", to: "failed", cause } }, "2026-11-19T10:08:00Z", true).line).toBe(`operation-state: committed → failed (${shown})`);
+  });
+
   test("an unresolved operation names a sentence cause from its state change row", () => {
     const row = rowOf({ id: "e1:3", type: "operation-state", data: { from: "committed", to: "unresolved", cause: "no completion observation by the verification deadline" } }, "2026-11-19T10:08:00Z", true);
     expect(text(h(Outcome, { o: op({ state: "unresolved" }), cause: causeOf([row], "unresolved") }))).toMatch(/^Outcome unknown \(no completion observation by the verification deadline\)\. /);

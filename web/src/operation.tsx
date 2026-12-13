@@ -10,7 +10,7 @@ import { useWrites } from "./forms.tsx";
 import { settledReads } from "./imports.tsx";
 import { type Failed, Id, readPages, Ref, useReads } from "./list.tsx";
 import { operationNext, operationNow, recoveryOperationPath } from "./operation-words.ts";
-import { whyRefused } from "./problems.tsx";
+import { whyRefused, withKinds } from "./problems.tsx";
 import { MachineById, Named } from "./titles.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { eventLine, RESTORED, watch } from "./progress.ts";
@@ -34,8 +34,9 @@ const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 const token = (v: unknown): string | undefined => (typeof v === "string" && TOKEN.test(v) ? v : undefined);
 // A cause is a token or a sentence the server wrote (`internal/api/settle.go`: "a completion observation
 // contradicts the postconditions"): safe text (client contracts A8 rule 6), so it is not shown with a control
-// or format character (a line feed, a bidirectional control) or over 300 characters.
-const causeText = (v: unknown): string | undefined => (typeof v === "string" ? safeText(v.trim()) : undefined);
+// or format character (a line feed, a bidirectional control) or over 300 characters. It may name a machine by its
+// identifier (`internal/api/commit.go`), which reads as its kind.
+const causeText = (v: unknown): string | undefined => (typeof v === "string" ? safeText(withKinds(v.trim())) : undefined);
 
 // An event as a row: the shared reader's line, except that a state change names the state it reached
 // and why (`internal/api/recovery_acts.go` and the other writers of `operation-state` set `from`, `to`

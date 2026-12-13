@@ -53,8 +53,10 @@ const PATTERNS: [string, RegExp][] = [
 
 // The JSX shapes are read from the syntax tree: a line scan misses a tag over several lines and cannot tell an attribute from text.
 const FIELD = /^(driftRecord|observation|lastObservation|epoch|act|attempt|adoptionRecord|baselineRevision)$/;
-const isField = (e: ts.Expression) => ts.isPropertyAccessExpression(e) && FIELD.test(e.name.text);
-const isId = (e: ts.Expression) => (ts.isPropertyAccessExpression(e) ? e.name.text === "id" : ts.isIdentifier(e) && e.text === "id");
+// The member an expression reads, written `x.name` or `x["name"]`.
+const member = (e: ts.Expression) => (ts.isPropertyAccessExpression(e) ? e.name.text : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text : "");
+const isField = (e: ts.Expression) => FIELD.test(member(e));
+const isId = (e: ts.Expression) => member(e) === "id" || (ts.isIdentifier(e) && e.text === "id");
 // What an expression can put on screen: itself, a template's parts and a choice's sides, never a call's arguments.
 const drawn = (e: ts.Expression): ts.Expression[] => {
   if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) return drawn(e.expression);
@@ -66,11 +68,13 @@ const drawn = (e: ts.Expression): ts.Expression[] => {
   return op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.PlusToken ? [...drawn(e.left), ...drawn(e.right)] : [];
 };
 const attributes = (tag: ts.JsxOpeningLikeElement) => tag.attributes.properties.filter(ts.isJsxAttribute);
-// An attribute that gives nothing to draw: absent, or written as undefined, null, false or "".
-const nothing = (a: ts.JsxAttribute | undefined) => a === undefined || /=(""|\{(undefined|null|false|"")\})$/.test(a.getText());
+// What draws nothing: no value, undefined, null, false or an empty text, braced or not.
+const blank = (e: ts.Node | undefined): boolean =>
+  e === undefined || (ts.isJsxExpression(e) ? blank(e.expression)
+    : (ts.isStringLiteralLike(e) && e.text === "") || e.kind === ts.SyntaxKind.NullKeyword || e.kind === ts.SyntaxKind.FalseKeyword || (ts.isIdentifier(e) && e.text === "undefined"));
 const emptyRef = (tag: ts.JsxOpeningLikeElement) =>
-  tag.tagName.getText() === "Ref" && nothing(attributes(tag).find((a) => a.name.getText() === "children")) &&
-  (ts.isJsxSelfClosingElement(tag) || tag.parent.children.every((c) => ts.isJsxText(c) && c.containsOnlyTriviaWhiteSpaces));
+  tag.tagName.getText() === "Ref" && blank(attributes(tag).find((a) => a.name.getText() === "children")?.initializer) &&
+  (ts.isJsxSelfClosingElement(tag) || tag.parent.children.every((c) => (ts.isJsxText(c) ? c.containsOnlyTriviaWhiteSpaces : ts.isJsxExpression(c) && blank(c))));
 
 const shapes = ({ name, text }: { name: string; text: string }): string[] => {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -84,7 +88,7 @@ const shapes = ({ name, text }: { name: string; text: string }): string[] => {
         // `title` is a prop of this console's own components too, so only a DOM element's is hover text.
         const shown = attr === "aria-label" || (attr === "title" && /^[a-z]/.test(node.parent.parent.parent.tagName.getText()));
         if (shown && drawn(node.expression).some((e) => isId(e) || isField(e))) hit(node.parent, `${attr} with an identifier`);
-      } else if ((ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent)) && drawn(node.expression).some(isField)) hit(node, "an identifier field as text");
+      } else if ((ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent)) && drawn(node.expression).some((e) => isField(e) || member(e) === "id")) hit(node, "an identifier field as text");
     }
     ts.forEachChild(node, visit);
   };
@@ -136,10 +140,16 @@ describe("(a) no console source writes an identifier for display", () => {
     ["aria-label with an identifier", "<Row aria-label={m.lastObservation ?? name} />"],
     ["an identifier field as text", "<p>of drift record { p.data.driftRecord }, which</p>"],
     ["an identifier field as text", "<p>epoch = {p.epoch}</p>"],
+    ["an identifier field as text", "<p>id = {p.id}</p>"],
+    ["an identifier field as text", "<p>{p[\"epoch\"]}</p>"],
+    ["title with an identifier", "<span title={p[\"epoch\"]}>x</span>"],
     ["a link with no text", "<p>Machine <Ref to={`/machines/${m.id}`} /> recorded</p>"],
     ["a link with no text", "<Ref\n  to={`/machines/${m.id}`}\n/>"],
     ["a link with no text", "<Ref to={to}>\n</Ref>"],
     ["a link with no text", "<Ref to={to} children={undefined}></Ref>"],
+    ["a link with no text", "<Ref to={to} children={ '' } />"],
+    ["a link with no text", "<Ref to={to}>{false}</Ref>"],
+    ["a link with no text", "<Ref to={to}>{/* a comment */}</Ref>"],
   ])("the control, a JSX shape: %s in %j", (label, text) => {
     expect(shapes({ name: "sample.tsx", text: `const a = ${text};` }).map((f) => f.split(": ")[1])).toEqual([label]);
   });

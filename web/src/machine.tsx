@@ -10,6 +10,7 @@ import { type Dropped, Head, Id, type Keep, type Listed, type Load, type Page, R
 import { ConfigSections } from "./config-sections.tsx";
 import { type Machine, machineHeading, machineName, machineText, node, release } from "./machines.tsx";
 import { ClusterRef, ImportBaseRef, Named, useReleaseNames } from "./titles.tsx";
+import { withKinds } from "./problems.tsx";
 import { safeWord } from "./safe.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { CHANGED_ON_THE_MACHINE, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
@@ -270,7 +271,7 @@ export function details(e: Entry): ReactNode {
   const waits = hostRefusalNode(e.kind, r);
   const names = e.kind === "name-change" ? [r["previous"], r["new"]].map(machineName).filter((n): n is string => n !== undefined) : [];
   return [...names.map((n, i) => ({ k: `name${i}`, v: n })), ...SHOWN.filter((k) => typeof r[k] === "string" && r[k] !== "").map((k) => ({ k, v: r[k] as string }))].map(({ k, v }, i) => (
-    <Fragment key={k}>{i > 0 && " "}{k === "cause" && waits !== undefined ? waits : k === "reason" ? `"${safeWord(v)}"` : k === "principal" && principalId(v) ? <Who id={v} /> : k === "rule" ? <>approved by <RuleWord id={v} />,</> :k === "author" && principalId(v) ? <>written by <Who id={v} /></> :(k === "plan" || k === "operation" || ((k === "from" || k === "to") && v.startsWith("rel_"))) && /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Named id={v} /> : /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Id id={v} /> : safeWord(v)}</Fragment>
+    <Fragment key={k}>{i > 0 && " "}{k === "cause" && waits !== undefined ? waits : k === "reason" ? `"${safeWord(v)}"` : k === "principal" && principalId(v) ? <Who id={v} /> : k === "rule" ? <>approved by <RuleWord id={v} />,</> :k === "author" && principalId(v) ? <>written by <Who id={v} /></> :(k === "plan" || k === "operation" || ((k === "from" || k === "to") && v.startsWith("rel_"))) && /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Named id={v} /> : /^[a-z]+_[a-z2-7]{26}$/.test(v) ? <Id id={v} /> : safeWord(k === "cause" ? withKinds(v) : v)}</Fragment>
   ));
 }
 
