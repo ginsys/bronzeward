@@ -733,8 +733,9 @@ describe("the read-only lists and items", () => {
     await expect($("main")).toHaveText(expect.stringContaining("Built from"));
     await expect($("main")).toHaveText(expect.stringContaining("contract v1.13 · machinery v1.13.6 · Kubernetes v1.34.1"));
     await expect($$(`main a[href$="/${s.frg.id}"]`)).toBeElementsArrayOfSize(1);
-    // The machine's own link, and the link to its rendered configuration (ginsys/bronzeward#342).
-    await expect($$(`main a[href$="/${m}"]`)).toBeElementsArrayOfSize(2);
+    // The machine's own link, the link to its rendered configuration (ginsys/bronzeward#342), and the next step's
+    // "Open the machine": it is not adopted yet (ginsys/bronzeward#1352).
+    await expect($$(`main a[href$="/${m}"]`)).toBeElementsArrayOfSize(3);
     await nav("Plans");
     await $(`a[href$="/${s.plan.id}"]`).click();
     // No release or machine is readable here, so the title cannot be built: the heading is the kind of thing, and the state is the badge.
