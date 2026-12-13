@@ -22,13 +22,13 @@ func (b *buildEnv) readableBase(ibr string) {
 	mustExec(b.t, b.db, `INSERT INTO staging_claim (id, mode, state, owner, owner_gen, owner_epoch, lease_until, expires_at,
 		principal, idempotency_key, cluster, machine, kind, source, created_at)
 		SELECT $1, 'transient', 'held', 'run/1/start', 1, epoch, now() + interval '1 minute', now() + interval '1 hour',
-		(SELECT min(id) FROM principal), 'k-' || $1, $2, $3, 'import', 'machine', now() FROM installation_state`,
-		claim, b.cluster, b.machine)
+		$4, 'k-' || $1, $2, $3, 'import', 'machine', now() FROM installation_state`,
+		claim, b.cluster, b.machine, b.seed)
 	mustExec(b.t, b.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch, lease_until, last_event,
 		draft, draft_revision, ingestion, result, created_by, created_by_kind, created_role, created_at)
 		SELECT $1, 'ingest', 'succeeded', epoch, 'run/1/start', 1, epoch, now() + interval '1 minute', 2, $2, 1, $3,
-		jsonb_build_object('importBaseRevision', $4::text), (SELECT min(id) FROM principal), 'human', 'warden', now()
-		FROM installation_state`, op, b.draft, claim, ibr)
+		jsonb_build_object('importBaseRevision', $4::text), $5, 'human', 'warden', now()
+		FROM installation_state`, op, b.draft, claim, ibr, b.seed)
 }
 
 // republish publishes a further release of the machine, from a new draft holding what change adds.
