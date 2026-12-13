@@ -14,7 +14,7 @@ import { Who } from "./principals.tsx";
 import { codeOf } from "./problems.tsx";
 import { ClusterName } from "./rules.tsx";
 import { safeSentence, safeText, safeWord } from "./safe.ts";
-import { Action, useFocusOn, useHasRole } from "./shell.tsx";
+import { Action, useFocusOn, useRoles } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { ADMIN_ON_INSTALLATION, GRANT_ENDED, GRANT_INCOMPLETE, GRANT_NOT_FOUND, GRANT_NOT_WRITTEN, GRANT_PERSON_MISSING, GRANTS_NEED_ADMIN, GRANTS_NOTE, NAME_NOT_SHOWN, NO_GRANT, NO_GRANT_MATCHES, notConfirmable, REVOKE_GRANT } from "./words.ts";
 
@@ -37,7 +37,7 @@ const CONFIRMABLE = /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/;
 // The route's floor is `viewer`, the page's `admin`: it names people and where each holds a role. The server's own
 // check stays the boundary.
 function AdminOnly({ heading, children }: { heading: string; children: ReactNode }) {
-  if (useHasRole("admin")) return children;
+  if (useRoles().includes("admin")) return children;
   return <><PageHead heading={heading} /><Status role="alert">{GRANTS_NEED_ADMIN}</Status></>;
 }
 
@@ -176,19 +176,19 @@ function Item({ id }: { id: string }) {
   const reread = useCallback(() => setN((x) => x + 1), []);
   const item = useItem<Grant>(grantPath(id), undefined, n);
   const pending = usePending(item, "the grant");
-  const g = item.kind === "ok" ? item.data : undefined;
+  // The grant last read stays where a read after a write is refused, so that the write's receipt stays with it.
+  const last = useRef<Grant>(undefined);
+  if (item.kind === "ok") last.current = item.data;
+  const g = item.kind === "ok" ? item.data : n > 0 ? last.current : undefined;
   return (
     <>
       <PageHead heading={g === undefined ? "Grant" : <>Grant of {safeWord(g.role)} to <Who id={g.principal} /></>}>
         {g !== undefined && <p><StateBadge state={g.state} /></p>}
       </PageHead>
       <p><Ref to="/grants">All grants</Ref></p>
-      {g === undefined ? (
-        <>
-          {pending}
-          {item.kind === "refused" && item.status === 404 && <Status role="alert">{GRANT_NOT_FOUND}</Status>}
-        </>
-      ) : (
+      {pending}
+      {item.kind === "refused" && item.status === 404 && <Status role="alert">{GRANT_NOT_FOUND}</Status>}
+      {g !== undefined && (
         <>
           <Fields g={g} />
           <Revoke g={g} reread={reread} />
@@ -219,7 +219,11 @@ function New() {
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
   const listed = clusters.kind === "ok" ? clusters.data.items : [];
-  const named = chosen.filter((c) => listed.some((l) => l.id === c));
+  // The chosen rows of the list: what is sent and what the sentence says come from the same ones.
+  const rows = listed.filter((c) => chosen.includes(c.id));
+  const named = rows.map((c) => c.id);
+  // Cluster names are not unique, so the endpoint tells two of one name apart.
+  const label = (c: Cluster) => <>{safeText(c.name) ?? <>a cluster {NAME_NOT_SHOWN}</>} ({safeText(c.endpoint) ?? NAME_NOT_SHOWN})</>;
   const problem = (): string | undefined => {
     if (issuer === "" || subject === "") return GRANT_PERSON_MISSING;
     if (!CONFIRMABLE.test(issuer)) return notConfirmable("issuer");
@@ -273,12 +277,11 @@ function New() {
             {scope === "clusters" && (
               <>
                 {unreadClusters}
-                {/* Cluster names are not unique, so the endpoint tells two of one name apart. */}
                 {listed.map((c) => (
                   <p key={c.id}>
                     <label>
                       <input type="checkbox" name="cluster" value={c.id} checked={chosen.includes(c.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} />{" "}
-                      {safeText(c.name) ?? <>a cluster {NAME_NOT_SHOWN}</>} ({safeText(c.endpoint) ?? NAME_NOT_SHOWN})
+                      {label(c)}
                     </label>
                   </p>
                 ))}
@@ -288,8 +291,10 @@ function New() {
           <p><label>Reason (at most {REASON_MAX} bytes) <input name="reason" type="text" autoComplete="off" value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} /></label></p>
           {complete ? (
             <p data-testid="grant-sentence">
-              Grant {role} to the subject {subject} of the issuer {issuer} on <Scope installation={scope === "installation"} clusters={named} />.<br />
-              Reason: {safeSentence(reason)}
+              Grant {role} to the subject {subject} of the issuer {issuer} on{" "}
+              {scope === "installation" ? "the whole installation" : <>{rows.length === 1 ? "cluster" : "clusters"} {rows.map((c, i) => <Group key={c.id}>{i > 0 && ", "}{label(c)}</Group>)}</>}.<br />
+              {/* The operator's own text, whole and as typed, so that it is what is recorded. */}
+              Reason: {reason}
             </p>
           ) : <p>{GRANT_INCOMPLETE}</p>}
           <p><Action label="Grant role" needs={["admin"]} submit busy={busy} /></p>

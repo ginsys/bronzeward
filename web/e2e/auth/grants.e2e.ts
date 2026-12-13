@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { FIXTURE_ISSUER, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, api, disposable, fixtureSignIn, hex, settled, writes } from "./helpers.ts";
+import { absent, answered, api, disposable, fixtureSignIn, hex, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 const NAV = 'nav[aria-label="Main"]';
@@ -54,7 +54,7 @@ describe("stored grants (#1346)", () => {
     await $('main input[name="scope"][value="clusters"]').click();
     await $(`main input[name="cluster"][value="${clusters[0]!.id}"]`).click();
     await $('main input[name="reason"]').setValue("synthetic on call");
-    await expect($('[data-testid="grant-sentence"]')).toHaveText(expect.stringContaining(`on cluster ${clusters[0]!.name}.`), { wait: 20_000 });
+    await expect($('[data-testid="grant-sentence"]')).toHaveText(expect.stringContaining(`on cluster ${clusters[0]!.name} (https://${clusters[0]!.name}.example.test:6443).`), { wait: 20_000 });
     await screenshot("grant-new");
     await $("main").$("button=Grant role").click();
     await expect($('[data-testid="write-result"]')).toHaveText(expect.stringMatching(/^Granted: .+ holds author on cluster lab-a-[0-9a-f]+\. Read the grant\.$/), { wait: 30_000 });
@@ -80,8 +80,9 @@ describe("stored grants (#1346)", () => {
     await signIn("h-viewer");
     await absent(() => $(NAV).$("a=Grants").isExisting(), "the Grants entry");
     await browser.url(`${FIXTURE_PAGE}/grants`);
-    await settled(FIXTURE_PAGE).catch(() => undefined);
     await expect($("main")).toHaveText(expect.stringContaining("Grants need the admin role."), { wait: 20_000 });
+    // once: this document's requests, read after the refusal shows; the page asked for no grant.
+    expect(await answered("/grants", 1)).toBe(false);
 
     await signIn("h-viewer");
     await startDraft(clusters[0]!.name, "synthetic granted");

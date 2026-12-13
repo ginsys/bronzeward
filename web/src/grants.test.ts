@@ -11,7 +11,9 @@ import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
 import { view } from "./resources.tsx";
 import { GROUPS, PAGES } from "./router.ts";
-import { heldRoles, type Role, ShellContext, shownPage } from "./shell.tsx";
+import { HideCopy } from "./hidden.tsx";
+import { Action, type Role, ShellContext, shellRoles, shownPage } from "./shell.tsx";
+import { TalosAccessSign } from "./talosaccess.tsx";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -157,8 +159,18 @@ describe("who sees the Grants pages", () => {
   });
 
   test("a role held on any cluster enables a control, so a cluster grant can be used; the server still judges", () => {
-    expect(heldRoles({ roles: ["viewer"], clusterRoles: [{ cluster: CL, roles: ["viewer", "author"] }, { cluster: CL2, roles: ["viewer", "warden"] }] }).sort()).toEqual(["author", "viewer", "warden"]);
-    expect(heldRoles({ roles: ["author"], clusterRoles: [] })).toEqual(["author"]);
+    const id = { roles: ["viewer"], clusterRoles: [{ cluster: CL, roles: ["viewer", "author"] }, { cluster: CL2, roles: ["viewer", "warden"] }] } as Parameters<typeof shellRoles>[0];
+    expect(shellRoles(id).roles).toEqual(["viewer"]);
+    expect([...shellRoles(id).held].sort()).toEqual(["author", "viewer", "warden"]);
+  });
+
+  test("a warden of one cluster presses warden controls, and no read starts on the strength of that role", async () => {
+    const value = { roles: ["viewer"] as Role[], held: ["viewer", "warden"] as Role[], offline: false };
+    held = reads();
+    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value }, h(ReadsProvider, { value: held }, h(Action, { label: "Press", needs: ["warden"] }), h(HideCopy, { id: id("ibr", "i"), hidden: null }), h(TalosAccessSign, { cluster: CL2 }))))));
+    await settle();
+    expect([...box.querySelectorAll("button")].map((b) => [b.textContent, b.disabled])).toEqual([["Press", false], ["Hide this copy", false]]);
+    expect(asked).toEqual([]);
   });
 });
 
@@ -250,6 +262,16 @@ describe("one grant", () => {
     expect(text()).toContain("Revocation recorded by Ben Okafor (admin).");
   });
 
+  test("the receipt of a recorded revocation stays when the grant cannot be read after it", async () => {
+    await item();
+    answers.push(json(201, { grant: GRT, ...END }));
+    await type(input("reason"), "off call");
+    delete served[`/grants/${GRT}`];
+    await submit();
+    expect(text()).toContain("Revocation recorded by Ben Okafor (admin).");
+    expect(text()).toContain("FAILED 404");
+  });
+
   test("a grant that already ended is said in words and read again", async () => {
     await item();
     answers.push(refusal(409, "conflict"));
@@ -290,11 +312,21 @@ describe("granting a role", () => {
     expect(text()).toContain("lab-a (https://lab-a.example.test:6443)");
     await press(input("cluster", CL));
     await type(input("reason"), "on call");
-    expect(box.querySelector('[data-testid="grant-sentence"]')!.textContent).toContain("on cluster lab-a.");
+    // By the chosen row itself: names are not unique, and nothing more is read to say it.
+    expect(box.querySelector('[data-testid="grant-sentence"]')!.textContent).toContain("on cluster lab-a (https://lab-a.example.test:6443).");
+    expect(asked).not.toContain(`/clusters/${CL}`);
     answers.push(json(201, grant({ role: "author", clusters: [CL] })));
     await submit();
     expect(sent).toEqual([{ method: "POST", path: "/grants", body: { subject: { issuer: ISSUER, subject: "anna" }, role: "author", clusters: [CL], reason: "on call" } }]);
     expect(text()).toContain("Granted: Anna Example holds author on cluster lab-a.");
+  });
+
+  test("the sentence says the reason whole, as it is recorded", async () => {
+    await create();
+    await fill("viewer", "installation");
+    const long = "a".repeat(1024);
+    await type(input("reason"), long);
+    expect(box.querySelector('[data-testid="grant-sentence"]')!.textContent).toContain(`Reason: ${long}`);
   });
 
   test("admin is granted on the whole installation only", async () => {

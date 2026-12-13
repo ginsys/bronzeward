@@ -10,7 +10,7 @@ import { Panel } from "./layout.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
-import { Action, useRoles } from "./shell.tsx";
+import { Action, useHeldRoles } from "./shell.tsx";
 import { HIDDEN, Status, when } from "./states.tsx";
 
 export const HIDE_EFFECT = "Hiding this copy leaves its text, and the releases and plan changes compiled from it, to a warden or an admin only. The value stays stored. Nothing removes a hide.";
@@ -19,7 +19,7 @@ export const HIDE_REASON_NOTE = "The reason is stored and shown to wardens: it m
 type Hidden = components["schemas"]["ImportBaseSummary"]["hidden"];
 
 export function HideCopy({ id, hidden }: { id: string; hidden: Hidden }) {
-  const roles = useRoles();
+  const roles = useHeldRoles();
   if (hidden != null) {
     return (
       <Panel title="Hidden">

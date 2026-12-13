@@ -170,7 +170,8 @@ at once than B, and its counts are smaller and easier to pass over than B's tile
 - **A drawn action a person may not press** stays where it is, disabled, with the role that may: "Needs warden". The
   next step bar then says who acts: "Waits for a publisher". The console judges this by the roles held on the whole
   installation or on any one cluster, so that a grant of named clusters can be used: where the person does not hold the
-  role on the cluster in front of them, the control is enabled and the server refuses in words.
+  role on the cluster in front of them, the control is enabled and the server refuses in words. This is for controls
+  only: a read that a role decides, such as the Talos access sign, still needs the role on the whole installation.
 - **Empty** says what is missing and offers the action that fills it. **One machine** and **ten machines** use the same
   table; counts and sentences are written for one and for many ("1 machine is", "9 machines are").
 - **Change model.** Pages marked **[model]** may change with the choice made for
@@ -700,8 +701,9 @@ is headed "Dependency".
 ### 5.26 Grants: `/grants`, `/grants/new`, `/grants/{id}`
 
 The stored grants of [persistence and API §10.6](../spec/persistence-api.md#106-stored-grants). The navigation shows
-Grants, under Governance, to an `admin` only; anyone else who opens an address reads "Grants need the admin role." and
-nothing is read. The route itself admits a `viewer` of the whole installation, so this is not a boundary.
+Grants, under Governance, to an `admin` only; anyone else with a role who opens an address reads "Grants need the
+admin role.", and no grant is read. A person with no role meets the console's ordinary refusal, as on every page. The
+route itself admits a `viewer` of the whole installation, so the page's own refusal is not a boundary.
 
 - **Shows:** the list with each grant's state (Active, Revoked, Subject revoked, Earlier epoch), role, person, scope,
   reason and date, filtered by state; one grant adds who granted it (and in which role, or "with the server's
