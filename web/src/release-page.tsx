@@ -12,7 +12,7 @@ import { BUILT, by, Rows } from "./resources.tsx";
 import { reviewPath } from "./review.tsx";
 import { safeText } from "./safe.ts";
 import { Status, when } from "./states.tsx";
-import { ClusterLink, MachineById, Named, ReleaseHeading, ReleaseRef, useMachineText } from "./titles.tsx";
+import { ClusterLink, MachineById, Named, ReleaseHeading, ReleaseRef, useBody, useMachineText } from "./titles.tsx";
 import { RELEASE_NOTE } from "./words.ts";
 
 type S = components["schemas"];
@@ -20,13 +20,20 @@ type Release = S["ReleaseBody"];
 type Covered = S["ReleaseMachineBody"];
 const enc = encodeURIComponent;
 
+// Where the release says each machine's hostname comes from; a name is served for the machine's own name alone.
+const HOSTNAME_SOURCE: Record<S["HostnameBody"]["source"], string> = {
+  "machine-name": "none recorded", configuration: "set in the configuration", none: "left to the node",
+  "legacy-stable": "legacy stable-hostname setting", unrecorded: "not recorded",
+};
+const hostnameWords = (h: S["HostnameBody"]) => safeText(h.name ?? "") || (HOSTNAME_SOURCE[h.source] ?? "not recorded");
+
 // A machine of the release with where it stands, which is undefined while it is read.
 interface Row { m: Covered; standing: Standing | undefined }
 
 function ReadIt({ release, machine }: { release: string; machine: string }) {
   const name = useMachineText(machine) ?? "the machine";
   const to = reviewPath(release, machine);
-  return to === undefined ? <>none</> : <Ref to={to} label={`Rendered configuration of ${name}`}>Read it</Ref>;
+  return to === undefined ? <>none</> : <Ref to={to} label={`Read it: rendered configuration of ${name}`}>Read it</Ref>;
 }
 
 function MachineRows({ release, label, rows, hostname = false }: { release: string; label: string; rows: readonly Row[]; hostname?: boolean }) {
@@ -38,7 +45,7 @@ function MachineRows({ release, label, rows, hostname = false }: { release: stri
           <tr key={m.machine}>
             <th scope="row"><MachineById id={m.machine} /></th>
             <td>{standing === undefined ? "reading" : READING_WORDS[standing.reading]}</td>
-            {hostname && <td>{safeText(m.hostname.name ?? "") || "none recorded"}</td>}
+            {hostname && <td>{hostnameWords(m.hostname)}</td>}
             <td><ReadIt release={release} machine={m.machine} /></td>
           </tr>
         ))}
@@ -74,7 +81,12 @@ export function ReleaseItem({ id }: { id: string }) {
   const { again, regained } = useReads();
   const { of } = useStandings(r === undefined ? undefined : [r], `${again} ${regained}`);
   const standings = r === undefined ? undefined : of(r);
-  const bar = r === undefined ? undefined : releaseBar(r, standings, "", false);
+  // The release's draft offers Adopt for the machines it imported (client contracts A11), so the bar links there only where
+  // it holds every unadopted one; a later release's draft may hold none of them.
+  const draft = useBody<S["DraftBody"]>(r === undefined ? undefined : `/drafts/${enc(r.draft)}`);
+  const imported = new Set(draft?.entries?.flatMap((e) => (e.kind === "import-base" && "machine" in e ? [e.machine] : [])));
+  const offered = standings?.every((s) => s.reading !== "unadopted" || imported.has(s.machine)) === true;
+  const bar = r === undefined ? undefined : releaseBar(r, standings, "", offered ? "draft" : "machine");
   // One filled button: where the bar carries Apply the header has none.
   const apply = r !== undefined && bar?.action?.to !== applyPath(r.id) ? <Ref to={applyPath(r.id)} button="outline">Apply to machines</Ref> : undefined;
   return (

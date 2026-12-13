@@ -56,7 +56,8 @@ export function standingOf(machine: string, seen: Seen, release: string, plans: 
   if (p.plan !== null && p.plan.release === release) return { machine, reading: p.plan.state === "approved" && p.plan.approvalCurrent === true ? "approved" : "waits", plan: p.plan.id };
   if (m.desired !== null && m.desired !== release) return { machine, reading: "replaced" };
   if (m.openDrift !== null) return { machine, reading: "drift" };
-  if (!m.pendingConvergence && m.applied !== null) return { machine, reading: m.applied.release === release ? "applied" : "nothing" };
+  // Nothing to apply is claimed only against this release (rowOf's test, apply.ts): with no release selected, nothing was compared.
+  if (!m.pendingConvergence && m.applied !== null && (m.applied.release === release || m.desired === release)) return { machine, reading: m.applied.release === release ? "applied" : "nothing" };
   // No Applied configuration at all: the server refuses an apply-config plan there ("adopt it first", internal/api/plans.go:296-298),
   // so the machine is told apart from one that only has a release to apply, and its step is adoption.
   if (m.applied === null) return { machine, reading: "unadopted" };
@@ -64,7 +65,7 @@ export function standingOf(machine: string, seen: Seen, release: string, plans: 
 }
 
 export const READING_WORDS: Record<Reading, string> = {
-  unknown: "outcome unknown", running: "applying", waits: "waits for approval", approved: "approved", replaced: "replaced by a later release",
+  unknown: "outcome unknown", running: "applying", waits: "waits for approval", approved: "approved", replaced: "another release selected",
   drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", "not-applied": "not applied yet", unadopted: "not adopted yet", unread: "not read",
 };
 const ORDER = Object.keys(READING_WORDS) as Reading[];
@@ -94,7 +95,7 @@ const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
 export const readingWords = (r: Reading, n: number): string => (r === "waits" && n > 1 ? "wait for approval" : READING_WORDS[r]);
 
 // Where a release's machines stand, as one badge: "9 applied, 1 waits for approval", or "Replaced" once every one of them
-// has a later release selected.
+// has another release selected.
 export function releaseState(standings: readonly Standing[]): { word: string; tone: Tone } {
   if (standings.length === 0) return { word: "No machine", tone: "grey" };
   const is = (...r: Reading[]) => standings.some((s) => r.includes(s.reading));
@@ -120,12 +121,13 @@ export function draftBar(d: Pick<Draft, "state" | "entries">, release: ReleaseRe
   if (release.kind === "reading") return say("Published. Reading its release.");
   if (release.kind === "unread") return say(`Published. ${RELEASE_NOT_READ}`);
   if (release.kind === "none") return say(`Published. ${NO_RELEASE}`);
-  return releaseBar(release.release, standings, `Published ${when(release.release.publishedAt)}.`, true);
+  return releaseBar(release.release, standings, `Published ${when(release.release.publishedAt)}.`, "below");
 }
 
 // The next step of a release, from where each of its machines stands. `lead` opens the sentence where the page's title does
-// not say it; `onDraft` says the page is the release's draft, which has Adopt below, where the release's own page links there.
-export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] | undefined, lead: string, onDraft: boolean): Bar {
+// not say it. `adopt` says where the unadopted machines are adopted: on this page (the release's draft, which has Adopt
+// below), on the release's draft, which imported all of them, or each on its own page.
+export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] | undefined, lead: string, adopt: "below" | "draft" | "machine"): Bar {
   const after = (text: string) => (lead === "" ? text : `${lead} ${text}`);
   if (standings === undefined) return say(after("Reading where each machine stands."));
   const of = (...k: Reading[]) => standings.filter((s) => k.includes(s.reading));
@@ -142,11 +144,14 @@ export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] |
   const unadopted = of("unadopted").length;
   if (unadopted > 0) {
     const not = `${counted(unadopted, "machine is", "machines are")} not adopted yet`;
-    return onDraft ? say(after(`${not}: adopt ${unadopted === 1 ? "it" : "them"} below.`)) : say(after(`${not}.`), open(`/drafts/${r.draft}`, "Review and adopt", ["warden"]));
+    if (adopt === "below") return say(after(`${not}: adopt ${unadopted === 1 ? "it" : "them"} below.`));
+    if (adopt === "draft") return say(after(`${not}.`), open(`/drafts/${r.draft}`, "Review and adopt", ["warden"]));
+    return say(after(`${not}. A machine's own page makes its adopt plan.`), open(`/machines/${of("unadopted")[0]!.machine}`, "Open the machine"));
   }
   if (of("not-applied").length > 0) return say(after(APPLY_STEP), open(applyPath(r.id), "Apply to machines", ["publisher"]));
   const replaced = of("replaced").length;
   const all = replaced > 0 && replaced === standings.length;
-  const later = replaced === 0 ? "" : all ? "A later release replaced this one. " : `A later release replaced this one on ${counted(replaced, "machine", "machines")}. `;
-  return { stage: undefined, label: all ? "Nothing to do" : "Up to date", text: after(`${later}${NOTHING_LEFT}`), action: undefined };
+  // Desired can go back to an older release (an adoption), so the sentence does not say which release is later.
+  const other = replaced === 0 ? "" : `Another release is selected on ${all ? "every machine" : counted(replaced, "machine", "machines")}. `;
+  return { stage: undefined, label: all ? "Nothing to do" : "Up to date", text: after(`${other}${NOTHING_LEFT}`), action: undefined };
 }

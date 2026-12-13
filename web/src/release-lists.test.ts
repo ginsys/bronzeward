@@ -47,7 +47,8 @@ const reads: Reads = {
       return Promise.resolve((data === undefined ? { kind: "refused", status: 404, problem: null } : { kind: "ok", data }) as never) as Promise<T> as never;
     },
   },
-  settle: (res, set, live) => (live() && set(res), false), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => "failed",
+  // As the shell settles (shell.tsx): a discarded answer is never handed on.
+  settle: (res, set, live) => ((res as { kind: string }).kind !== "discarded" && live() && set(res), false), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => "failed",
 };
 const positions = (...by: object[]) => by.forEach((p, i) => (served[`/machines/mch_${i}x/position`] = p));
 beforeEach(() => {
@@ -74,7 +75,7 @@ afterEach(async () => {
 });
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
 const mount = async (path: string, roles: Role[] = ["viewer", "author", "publisher", "warden"]) => {
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } as never }, h(ReadsProvider, { value: reads }, view(path, "", () => {}))))));
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } as never }, h(ReadsProvider, { value: { ...reads, client: { ...reads.client } } }, view(path, "", () => {}))))));
   for (let i = 0; i < 3; i++) await settle();
 };
 const table = (label: string) => box.querySelector(`[aria-label="${label}"] table`);
@@ -116,7 +117,31 @@ describe("the draft list", () => {
   });
 });
 
+describe("the draft list's filters", () => {
+  test("the chosen state keeps its chip when the cluster chosen has no such draft", async () => {
+    served["/drafts"] = { items: [draft("drf_new", "Office labels", "open", [fragment]), { ...draft("drf_odd", "Odd one", "held", [fragment]), cluster: "cl_b" }] };
+    await mount("/changes");
+    await press("State not shown (1)");
+    const cluster = box.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      cluster.value = CL;
+      cluster.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(chip("State not shown (0)")?.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
 describe("the release list", () => {
+  test("a plan read that is discarded does not leave the list reading", async () => {
+    positions(position(0), position(1), position(2, { step: "operation-in-flight", operation: { id: "op_a", kind: "apply-config", state: "sending", plan: "pln_x", createdAt: at } }));
+    served["/plans/pln_x"] = undefined;
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => (path === "/plans/pln_x" ? Promise.resolve({ kind: "discarded" }) : read(path))) as typeof read;
+    await mount("/changes");
+    reads.client.read = read;
+    expect(rows("Releases").map((r) => r[4])).toEqual(["Not read", "Not read"]);
+  });
+
   test("each release says where its machines stand, and offers Apply only where one is not applied", async () => {
     positions(position(0), position(1), waits(2));
     await mount("/changes");
@@ -140,7 +165,7 @@ describe("the release page", () => {
     expect(bar()).toBe("1 plan waits for approval by a warden.");
     expect(barLink()?.getAttribute("href")).toBe("/plans/pln_2");
     expect(rows("Machines to act on")).toEqual([["cedar", "waits for approval", "Read it"]]);
-    expect(box.querySelector('a[aria-label="Rendered configuration of cedar"]')?.getAttribute("href")).toBe("/releases/rel_two/machines/mch_2x");
+    expect(box.querySelector('a[aria-label="Read it: rendered configuration of cedar"]')?.getAttribute("href")).toBe("/releases/rel_two/machines/mch_2x");
     const held = box.querySelector("details:has([aria-label='Machines with nothing to do'])") as HTMLDetailsElement;
     expect(held.open).toBe(false);
     expect(held.querySelector("summary")?.textContent).toBe("2 machines with nothing to do");
@@ -161,17 +186,42 @@ describe("the release page", () => {
     expect(links().filter(([t]) => t === "Apply to machines")).toEqual([["Apply to machines", "/releases/rel_two/apply"]]);
     expect(box.querySelector("a.outline, a.button.outline")?.textContent).toBe("Apply to machines");
   });
-  test("a machine not adopted is adopted on the release's draft", async () => {
+  test("a machine not adopted is adopted on the release's draft, where that draft imported it", async () => {
+    served["/drafts/drf_two"] = draft("drf_two", "Add time servers", "published", [{ ...imported, machine: "mch_2x" }]);
     positions(position(0), position(1), unadopted(2));
     await mount("/releases/rel_two");
     expect(bar()).toBe("1 machine is not adopted yet.");
     expect(barLink()?.textContent).toBe("Review and adopt");
     expect(barLink()?.getAttribute("href")).toBe("/drafts/drf_two");
   });
-  test("a release every machine has moved past says a later one replaced it", async () => {
+  // Desired can go back to an older release (an adoption), so no sentence says which was published later.
+  test("a release no machine has selected says another one is, and claims nothing about which is later", async () => {
     await mount("/releases/rel_one");
     expect(box.querySelector('[data-testid="release-state"]')?.textContent).toContain("Replaced");
-    expect(bar()).toBe("A later release replaced this one. Nothing is left to do here.");
+    expect(bar()).toBe("Another release is selected on every machine. Nothing is left to do here.");
+  });
+  test("a machine with no selected release and another release applied is not said to have nothing to apply", async () => {
+    positions(position(0), position(1), position(2, {}, { desired: null, applied: { release: "rel_one", source: "operation", importBase: null } }));
+    await mount("/releases/rel_two");
+    expect(rows("Machines to act on")).toEqual([["cedar", "not applied yet", "Read it"]]);
+  });
+  test("an unadopted machine whose import the release's draft does not hold is adopted from its own page", async () => {
+    served["/drafts/drf_two"] = draft("drf_two", "Add time servers", "published", [fragment]);
+    positions(position(0), position(1), unadopted(2));
+    await mount("/releases/rel_two");
+    expect(bar()).toBe("1 machine is not adopted yet. A machine's own page makes its adopt plan.");
+    expect(barLink()?.textContent).toBe("Open the machine");
+    expect(barLink()?.getAttribute("href")).toBe("/machines/mch_2x");
+  });
+  test("the hostname of a machine is its name, or where it comes from", async () => {
+    const r = release("rel_two", "drf_two");
+    served["/releases/rel_two"] = { ...r, machines: [r.machines[0]!, { ...r.machines[1]!, hostname: { source: "configuration", nodeName: "birch" } }, { ...r.machines[2]!, hostname: { source: "none" } }] };
+    await mount("/releases/rel_two");
+    expect(rows("Machines with nothing to do").map((x) => x[2])).toEqual(["ash-node", "set in the configuration", "left to the node"]);
+  });
+  test("the Read it link is named by its visible words and the machine", async () => {
+    await mount("/releases/rel_two");
+    expect(box.querySelector('a[aria-label="Read it: rendered configuration of ash"]')?.textContent).toBe("Read it");
   });
   test("a machine that was not read gets no step named", async () => {
     delete served["/machines/mch_2x/position"];

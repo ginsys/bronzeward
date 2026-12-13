@@ -865,7 +865,7 @@ describe("the rendered review of a release's machine", () => {
     await nav("Drafts and releases");
     await $(`a[href$="/${rel}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
-    await $("main").$(`a[aria-label="Rendered configuration of ${ADDRESS}"]`).click();
+    await $("main").$(`a[aria-label="Read it: rendered configuration of ${ADDRESS}"]`).click();
     await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in this release`);
   }
 
@@ -949,8 +949,8 @@ describe("the rendered review of a release's machine", () => {
     await focusSettles(onMain, "the new page");
     await loaded();
     // The link shows the shortened identifier until the machine's read answers.
-    await expect($("main").$(`a[aria-label="Rendered configuration of ${ADDRESS}"]`)).toBeExisting({ wait: 20_000 });
-    await tabTo((f) => f.label === `Rendered configuration of ${ADDRESS}`, "the review link");
+    await expect($("main").$(`a[aria-label="Read it: rendered configuration of ${ADDRESS}"]`)).toBeExisting({ wait: 20_000 });
+    await tabTo((f) => f.label === `Read it: rendered configuration of ${ADDRESS}`, "the review link");
     await browser.keys("Enter");
     await expect($("main h2")).toHaveText(`Rendered configuration of ${ADDRESS} in this release`);
     await focusSettles(onMain, "the new page");
@@ -969,7 +969,7 @@ describe("the rendered review of a release's machine", () => {
       await expect($("main h2")).toHaveText(expect.stringMatching(/^Release, published /));
       await loaded();
       expect(["the release", await overflows()]).toEqual(["the release", 0]);
-      await $("main").$(`a[aria-label="Rendered configuration of ${ADDRESS}"]`).click();
+      await $("main").$(`a[aria-label="Read it: rendered configuration of ${ADDRESS}"]`).click();
       await expect($('[data-testid="config-fields"]')).toBeExisting({ wait: 20_000 });
       await loaded();
       expect(["the review", await overflows()]).toEqual(["the review", 0]);

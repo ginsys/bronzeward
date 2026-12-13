@@ -57,7 +57,8 @@ export function usePlans(ids: readonly string[] | undefined, generation: string)
     let live = true;
     for (const id of wanted.split(" ")) {
       void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live, () => false).then((r) => {
-        if (live && r !== undefined) setGot((was) => ({ of: key, by: { ...(was?.of === key ? was.by : {}), [id]: r.kind === "ok" ? r.data : null } }));
+        // A read the shell discarded gives no answer (undefined): it counts as failed, or the plans would never be complete.
+        if (live) setGot((was) => ({ of: key, by: { ...(was?.of === key ? was.by : {}), [id]: r?.kind === "ok" ? r.data : null } }));
       });
     }
     return () => void (live = false);

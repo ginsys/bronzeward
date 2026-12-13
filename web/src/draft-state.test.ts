@@ -145,10 +145,10 @@ describe("the next step", () => {
   test("a finished draft says nothing is left to do, and a machine a later release replaced is counted", () => {
     expect(draftBar(d("published"), found, [st("applied")])).toMatchObject({ label: "Up to date", action: undefined });
     expect(draftBar(d("published"), found, [st("applied")]).text).toMatch(new RegExp(`${NOTHING_LEFT}$`));
-    expect(draftBar(d("published"), found, [st("replaced"), st("applied")]).text).toMatch(/A later release replaced this one on 1 machine\. Nothing is left to do here\.$/);
-    // Where it was replaced on every machine, no count is said and the release is not called up to date.
+    expect(draftBar(d("published"), found, [st("replaced"), st("applied")]).text).toMatch(/Another release is selected on 1 machine\. Nothing is left to do here\.$/);
+    // Where no machine has it selected, no count is said and the release is not called up to date.
     expect(draftBar(d("published"), found, [st("replaced")])).toMatchObject({ label: "Nothing to do" });
-    expect(draftBar(d("published"), found, [st("replaced")]).text).toMatch(/A later release replaced this one\. Nothing is left to do here\.$/);
+    expect(draftBar(d("published"), found, [st("replaced")]).text).toMatch(/Another release is selected on every machine\. Nothing is left to do here\.$/);
   });
   test("no sentence holds a revision number or an identifier", () => {
     const all = [draftBar(d("open"), { kind: "reading" }, undefined), draftBar(d("published"), found, [st("waits", "mch_a", { plan: "pln_a" })]), draftBar(d("published"), found, [st("applied")])];
