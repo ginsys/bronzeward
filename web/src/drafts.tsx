@@ -324,20 +324,16 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   const sources = d?.entries.filter(isSource) ?? [];
   // The machines this draft holds an import of: the handover button takes them under management.
   const handedOver = d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
-  // An object's page sends the person here for one editor: it opens once the draft is read open, and again when the
-  // address names another one, asking first as any switch does (a move within one draft's page asks nothing itself).
-  const asked = start === undefined ? "" : JSON.stringify(start);
-  const applied = useRef("");
+  // An object's page sends the person here for one editor. The address opens it only on the page's first read, and only
+  // on an open draft: nothing of an editor the person has opened since is ever replaced by an address.
+  const applied = useRef(false);
   useEffect(() => {
-    if (start === undefined || d === undefined || applied.current === asked) return;
-    const first = applied.current === "";
-    applied.current = asked;
-    if (d.state !== "open" || (!first && !mayDrop())) return;
+    if (applied.current || d === undefined) return;
+    applied.current = true;
+    if (start === undefined || d.state !== "open") return;
     setInitial(start.name === "" ? undefined : { name: start.name, shared: start.shared });
     select(`${start.kind}:`);
-    claim(undefined);
-    nextPane((x) => x + 1);
-  }, [asked, d]);
+  }, [d]);
   // The object's pane finds its entry by kind, name and scope, each a field of its own: an address holds any text as a name.
   const entry = initial === undefined ? paneEntry(sources, selected, claimed) : sources.find((e) => `${e.kind}:` === selected && (e.name ?? e.machine) === initial.name && isShared(e) === initial.shared);
   // The object's pane on a new entry is not the blank one an Add button opens.

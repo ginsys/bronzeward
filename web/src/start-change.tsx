@@ -10,7 +10,7 @@ import { Panel } from "./layout.tsx";
 import { safeText } from "./safe.ts";
 import { Action, useHeldRoles } from "./shell.tsx";
 import { distinct, draftName } from "./titles.ts";
-import { ALREADY_CHANGES, DRAFT_MADE, EDIT_IN_DRAFT, MAKE_AND_EDIT, OPEN_ITS_EDITOR, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
+import { ALREADY_CHANGES, DRAFT_MADE, DRAFTS_AND_RELEASES,EDIT_IN_DRAFT, MAKE_AND_EDIT, OPEN_ITS_EDITOR, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
 
 type S = components["schemas"];
 type Draft = S["DraftBody"];
@@ -79,7 +79,8 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
   const clusterName = (id: string) => safeText(known.find((c) => c.id === id)?.name ?? "") || NAME_NOT_SHOWN;
   const labels = distinct(open.map((d) => `${draftName(d)}, cluster ${clusterName(d.cluster)}${changes(d, target) ? ` (${ALREADY_CHANGES})` : ""}`));
   const submit = (data: FormData) => {
-    if (chosen === undefined) return;
+    // A create the server answered as done ends the form, whatever the answer held.
+    if (chosen === undefined || outcome?.kind === "done") return;
     if (chosen !== NEW) return go(editLink(chosen, target));
     const settled = keepOnDone((o) => createdId(o.kind === "done" ? o.data : null), () => writes?.client?.currentEpoch);
     send({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster: cluster ?? field(data, "cluster"), title: field(data, "title") }, settled });
@@ -109,8 +110,8 @@ function Choice({ target, cluster, what, label }: { target: Target; cluster: str
             <Text label="Title:" name="title" value={bounded(what)} />
           </>
         )}
-        {made === undefined && <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>}
-        <Result w={w} done={() => <>{DRAFT_MADE} <Ref to={editLink(made!, target)}>{OPEN_ITS_EDITOR}</Ref></>} />
+        {outcome?.kind !== "done" && <p><Action label={chosen === NEW ? MAKE_AND_EDIT : EDIT_IN_DRAFT} needs={["author"]} submit busy={w !== undefined && writes?.open.includes(w) === true} /></p>}
+        <Result w={w} done={() => <>{DRAFT_MADE} {made === undefined ? <Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref> : <Ref to={editLink(made, target)}>{OPEN_ITS_EDITOR}</Ref>}</>} />
       </form>
     </Panel>
   );

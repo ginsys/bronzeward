@@ -142,7 +142,7 @@ export function readingOf<T>(noun: Noun, entry: { base: number | null; revision?
   // The head the entry was written over, shown by the entry's own text, needs no second view.
   const counter = published.state === "shown" || published.state === "none" ? published.counter : null;
   // A removal the draft holds has no text of its own, so what is published is shown before a write names it.
-  return { ready: true, base, view: entry.revision === null && base !== undefined ? "new" : counter === entry.base ? undefined : "moved", adopted };
+  return { ready: true, base, view: counter !== entry.base ? "moved" : entry.revision === null && base !== undefined ? "new" : undefined, adopted };
 }
 
 /** What this cluster follows of the shared name the pane read, in one sentence: the adoption a shared Save names. */
