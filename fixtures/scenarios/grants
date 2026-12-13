@@ -62,6 +62,9 @@ check 'grants read' 'grant show reads the grant' ctl show h-admin grant show "$g
 check 'grants read' 'the grant has no end' cli_kept show '^ +End +none$'
 check 'grants revoke' 'h-admin revokes the grant with a reason' asked revoke h-admin grant revoke "$grant" --reason 'BWSYNTH off call'
 check 'grants revoke' 'the revocation is printed as recorded' cli_kept revoke "^Revocation of grant $grant recorded by .*\(admin\), act act_"
+check 'grants revoke' 'grant show reads the grant after it' ctl ended h-admin grant show "$grant"
+check 'grants revoke' 'it reads Revoked' cli_kept ended '^ +State +Revoked$'
+check 'grants revoke' 'its end holds the revocation reason' cli_kept ended '^ +End +by .+: BWSYNTH off call$'
 check 'grants revoke' 'h-viewer cannot start a draft on lab-a any more' refused after h-viewer draft create --cluster "$a" --title after
 check 'grants revoke' 'one grant and one end are recorded' same "$(sql 'SELECT (SELECT count(*) FROM role_grant) * 10 + (SELECT count(*) FROM role_grant_end)')" 11
 

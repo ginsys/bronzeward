@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -60,6 +61,10 @@ func TestGrants(t *testing.T) {
 			f.want(ctl("y\n", c.args...), 2, c.says)
 		}
 		f.want(ctl("n\n", create("author", "--cluster", "lab-a")...), 2, "Grant it? [y/N]: ", "nothing was sent")
+		// A long s folds to s, and is neither y nor yes.
+		f.want(ctl("yeſ\n", create("author", "--cluster", "lab-a")...), 2, "nothing was sent")
+		// A cluster given by identifier is named with it, so that two of one name are told apart.
+		f.want(ctl("n\n", create("author", "--cluster", a.cluster)...), 2, "on cluster lab-a ("+a.cluster+").")
 		f.want(ctl("y\n", create("author", "--cluster", "lab-a", "--no-input")...), 2, "--no-input forbids", "nothing was sent")
 		if slices.Contains(in.requests(), "POST /api/v1/grants") {
 			t.Errorf("sent: %v", in.requests())
@@ -82,8 +87,7 @@ func TestGrants(t *testing.T) {
 		f.want(draft(a.cluster), 1, "403", "(forbidden)", "Needs one of the roles [author")
 		r := ctl("y\n", create("author", "--cluster", "lab-a")...)
 		f.want(r, 0, "Grant author to the subject 'h-viewer' of the issuer '"+f.iss.URL+"' on cluster lab-a.", "Reason: BWSYNTH on call",
-			"Granted: "+person+" holds author on cluster lab-a, by grant grt_", "recorded by ", "(admin), act act_",
-			"It gives the role from their next request.")
+			"Granted: "+person+" holds author on cluster lab-a, by grant grt_", "recorded by ", "(admin), act act_")
 		if grant = grantID.FindString(r.out); grant == "" || strings.Contains(r.out, "Grant it?") {
 			t.Fatalf("standard output %q", r.out)
 		}
@@ -124,12 +128,16 @@ func TestGrants(t *testing.T) {
 
 	t.Run("revoke asks, records and takes the role", func(t *testing.T) {
 		in.set(nil, nil)
-		f.want(ctl("n\n", revoke(grant)...), 2, "Scope", "This records the grant's end, by you.", "Revoke it? [y/N]: ", "nothing was sent")
+		f.want(ctl("n\n", revoke(grant)...), 2, "Scope", "Reason for the revocation: BWSYNTH off call",
+			"This records the grant's end, by you.", "Revoke it? [y/N]: ", "nothing was sent")
 		if _, ended := f.grants(t); ended != 0 {
 			t.Fatalf("%d ends after n", ended)
 		}
 		r := ctl("y\n", revoke(grant)...)
 		f.want(r, 0, "Revocation of grant "+grant+" recorded by ", "(admin), act act_")
+		if !strings.Contains(r.out, "Reason: BWSYNTH off call") {
+			t.Errorf("standard output %q", r.out)
+		}
 		if strings.Contains(r.err, rulesEnd) {
 			t.Errorf("an author grant ends no rule:\n%s", r.err)
 		}
@@ -168,5 +176,47 @@ func TestGrants(t *testing.T) {
 		f.want(r, 0, "holds admin on the whole installation, by grant grt_")
 		f.want(ctl("n\n", revoke(grantID.FindString(r.out))...), 2, "Revoking this admin grant "+rulesEnd+
 			", of the current epoch, unexpired and not yet ended, on every cluster, even where a group mapping or another grant still gives the role.")
+	})
+
+	// A name can stand for another cluster than the first send took, so a repeat gives identifiers, as
+	// the outcome-unknown block prints them (client-contracts.md §8.4 item 4).
+	t.Run("a create with an unknown outcome is repeated by identifier", func(t *testing.T) {
+		before, _ := f.grants(t)
+		var s sent
+		in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { in.commit(w, r) }), nil)
+		r := ctl("y\n", create("viewer", "--cluster", "lab-b", "--cluster", "lab-a")...)
+		f.want(r, 3, "outcome unknown", "--cluster '"+b.cluster+"' --cluster '"+a.cluster+"'", "grant list --all")
+		flags := repeatFlags(t, r.err)
+		in.set(nil, nil)
+		f.want(ctl("y\n", create("viewer", append([]string{"--cluster", "lab-b", "--cluster", "lab-a"}, flags...)...)...), 2,
+			"gives each cluster by identifier")
+		f.want(ctl("y\n", create("viewer", append([]string{"--cluster", b.cluster, "--cluster", a.cluster}, flags...)...)...), 0,
+			"holds viewer on clusters lab-b, lab-a, by grant grt_")
+		if n, _ := f.grants(t); n != before+1 {
+			t.Errorf("%d grants, want %d", n, before+1)
+		}
+	})
+
+	t.Run("a cluster whose name begins with cl_ is given by name", func(t *testing.T) {
+		in.set(nil, nil)
+		f.want(ctl("", clusterAdd("cl_edge", "--endpoint", "https://edge.example.test:6443")[2:]...), 0)
+		f.want(ctl("y\n", create("viewer", "--cluster", "cl_edge")...), 0, "holds viewer on cluster cl_edge, by grant grt_")
+	})
+
+	// Last, since it moves the installation to a new epoch.
+	t.Run("an epoch change between cluster reads sends nothing", func(t *testing.T) {
+		before, _ := f.grants(t)
+		var reads atomic.Int32
+		in.set(func(_ http.ResponseWriter, r *http.Request) bool {
+			if r.Method == http.MethodGet && r.URL.Path == "/api/v1/clusters" && reads.Add(1) == 2 {
+				f.newEpoch()
+			}
+			return false
+		}, nil)
+		f.want(ctl("y\n", create("author", "--cluster", "lab-a", "--cluster", "lab-b")...), 2,
+			"the epoch changed while the clusters were read")
+		if n, _ := f.grants(t); n != before || slices.Contains(in.requests(), "POST /api/v1/grants") {
+			t.Errorf("%d grants, want %d; %v", n, before, in.requests())
+		}
 	})
 }

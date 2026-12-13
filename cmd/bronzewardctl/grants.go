@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
+	"github.com/ginsys/bronzeward/internal/id"
 )
 
 // These are the stored grant commands (ginsys/bronzeward#1346; persistence-api.md §10.6): grant create, list,
@@ -56,8 +58,8 @@ func grantClusters(g *apitypes.GrantBody) []string {
 // grantScope is g's scope with its clusters by name.
 func grantScope(n *ruleNames, g *apitypes.GrantBody) string {
 	var names []string
-	for _, id := range grantClusters(g) {
-		names = append(names, n.cluster(id))
+	for _, cl := range grantClusters(g) {
+		names = append(names, n.cluster(cl))
 	}
 	return heldOn(g.Installation, names)
 }
@@ -147,6 +149,7 @@ func (e *env) grantList(args []string) error {
 		}
 		var rows []string
 		if e.output == "table" {
+			moves := c.EpochMoves()
 			n := e.newRuleNames(c, c.GetOnce)
 			var people []string
 			for i := range grants {
@@ -156,6 +159,10 @@ func (e *env) grantList(args []string) error {
 			for i := range grants {
 				g := &grants[i]
 				rows = append(rows, sf("%s\t%s\t%s\t%s\t%s\t%s", grantState(g.State), string(g.Role), n.person(g.Principal), grantScope(n, g), g.Reason, g.Id))
+			}
+			// The states were read before the names: across an epoch change they no longer hold.
+			if c.EpochMoves() != moves {
+				return errors.New("the epoch changed while the grants were read; nothing is shown. List them again with: grant list")
 			}
 		}
 		return e.emit(raw, func(w *tabwriter.Writer) {
@@ -237,18 +244,33 @@ func (e *env) grantCreate(args []string) error {
 	if err != nil {
 		return err
 	}
+	// A name resolved now can stand for another cluster than the first send took (§8.4 item 4).
+	if rp != nil && slices.ContainsFunc(clusters, func(ref string) bool { return id.MustHave(ref, id.Cluster) != nil }) {
+		return usageError{errors.New("a repeat of grant create gives each cluster by identifier, as the outcome-unknown block printed them; nothing was sent")}
+	}
 	w := &client.Write{Method: http.MethodPost, Path: "/grants", Repeat: rp, HumanOnly: true, Check: "grant list --all"}
 	ask := func(c *client.Client) error {
 		if err := serverRead(c); err != nil {
 			return err
 		}
-		var ids, names []string
+		moves := c.EpochMoves()
+		var ids, names, again []string
 		for _, ref := range clusters {
 			cl, err := ruleCluster(c, ref)
 			if err != nil {
 				return err
 			}
-			ids, names = append(ids, cl.Id), append(names, cl.Name)
+			name := cl.Name
+			if ref == cl.Id { // given by identifier: named with it, so that two of one name are told apart
+				name += " (" + cl.Id + ")"
+			}
+			ids, names, again = append(ids, cl.Id), append(names, name), append(again, "--cluster "+client.ShellWord(cl.Id))
+		}
+		if c.EpochMoves() != moves {
+			return notConfirmed{errors.New("the epoch changed while the clusters were read, so nothing is shown and nothing was sent; run the command again")}
+		}
+		if len(again) > 0 {
+			w.Input = strings.Join(again, " ") + " in place of the clusters you gave"
 		}
 		in := apitypes.GrantInput{Subject: apitypes.GrantSubject{Issuer: iss, Subject: sub}, Role: apitypes.GrantInputRole(role), Reason: reason.v}
 		if installation {
@@ -280,10 +302,8 @@ func (e *env) grantCreate(args []string) error {
 		if g.GrantedRole != nil {
 			by += " (" + *g.GrantedRole + ")"
 		}
-		return []string{
-			sf("Granted: %s holds %s on %s, by grant %s, recorded by %s, act %s.", n.person(g.Principal), string(g.Role), grantScope(n, &g), g.Id, by, g.Act),
-			"It gives the role from their next request.",
-		}, nil
+		return []string{sf("Granted: %s holds %s on %s, by grant %s, recorded by %s, act %s.",
+			n.person(g.Principal), string(g.Role), grantScope(n, &g), g.Id, by, g.Act)}, nil
 	})
 }
 
@@ -291,8 +311,8 @@ const revokeGrantSentence = "This records the grant's end, by you. The roles ano
 
 // revokeAsked is what grant revoke says will be recorded, after the grant's own lines. A warden or admin
 // grant takes its subject's standing approval rules with it (§10.6 "A revoked grant ends the subject's rules").
-func revokeAsked(n *ruleNames, g *apitypes.GrantBody) []string {
-	lines := []string{revokeGrantSentence}
+func revokeAsked(n *ruleNames, g *apitypes.GrantBody, reason string) []string {
+	lines := []string{sf("Reason for the revocation: %s", reason), revokeGrantSentence}
 	if g.Role != "warden" && g.Role != "admin" {
 		return lines
 	}
@@ -359,7 +379,7 @@ func (e *env) grantRevoke(args []string) (err error) {
 		}
 		lines, change := snapshot(c, r, func() []string {
 			n := e.newRuleNames(c, c.GetOnce)
-			return append(grantLines(n, g), revokeAsked(n, g)...)
+			return append(grantLines(n, g), revokeAsked(n, g, reason.v)...)
 		})
 		if change != "" {
 			return notConfirmed{ef("%s while the grant was read; nothing is shown and nothing was sent", change)}
@@ -379,6 +399,6 @@ func (e *env) grantRevoke(args []string) (err error) {
 			return nil, err
 		}
 		by := e.newRuleNames(c, c.GetOnce).person(x.RevokedBy)
-		return []string{sf("Revocation of grant %s recorded by %s (%s), act %s.", x.Grant, by, x.Role, x.Act)}, nil
+		return []string{sf("Revocation of grant %s recorded by %s (%s), act %s.", x.Grant, by, x.Role, x.Act), sf("Reason: %s", x.Reason)}, nil
 	})
 }
