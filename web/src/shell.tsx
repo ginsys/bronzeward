@@ -49,14 +49,20 @@ export const deprecated = (route: string) => `The server marks ${route} as depre
 // What an action needs to know: the roles GET /identity served, whether the page is offline, and
 // whether it is a page kept across an epoch change (keepsPage), and the recovery console's: the
 // start mode the last answer showed and whether recovery mode is on.
-const Shell = createContext<{ roles: readonly Role[]; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
+// `roles` are those of the whole installation; `held` (shellRoles) those a control may be pressed with.
+const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
 export const ShellContext = Shell.Provider;
 export const useRecoveryState = () => {
   const { mode = "unknown", recoveryMode = false } = useContext(Shell);
   return { mode, recoveryMode };
 };
-// The roles GET /identity served, for a view that shows something to a role only.
+// The installation-wide roles GET /identity served, for a view that reads or shows something to a role only.
 export const useRoles = () => useContext(Shell).roles;
+// The roles a control is offered to: those of the whole installation and of any one cluster.
+export const useHeldRoles = () => {
+  const { roles, held = roles } = useContext(Shell);
+  return held;
+};
 // The signed-in principal's identifier (GET /identity): null for a human with no row yet, and until it is read.
 export const usePrincipal = () => useContext(Shell).principal ?? null;
 // The header's role list: each role a word the server sets, so shown only when it is safe text.
@@ -78,14 +84,15 @@ export const releasedByMove = (heldAt: string | undefined, view: string, editors
 // epoch change sends nothing (ginsys/bronzeward#517 H10), nor does one held for the sign-in
 // (§9.3 item 1).
 export function useGate(needs: readonly Role[]): string | undefined {
-  const { roles, offline, kept = false, due = false } = useContext(Shell);
-  return offline ? "Offline" : kept ? KEPT_PAGE : due ? SIGN_IN_DUE_GATE : needs.some((r) => roles.includes(r)) ? undefined : `Needs ${needs.join(" or ")}`;
+  const { offline, kept = false, due = false } = useContext(Shell);
+  const held = useHeldRoles();
+  return offline ? "Offline" : kept ? KEPT_PAGE : due ? SIGN_IN_DUE_GATE : needs.some((r) => held.includes(r)) ? undefined : `Needs ${needs.join(" or ")}`;
 }
-export const useHasRole = (role: Role) => useContext(Shell).roles.includes(role);
-// The roles a control may be pressed with: those of the whole installation and of any one cluster, so that a grant of
-// named clusters can be used from the console (console pages §3). The server judges each request on its own cluster
-// and refuses in words elsewhere. `admin` is never held on a cluster.
-export const heldRoles = (id: Pick<Identity, "roles" | "clusterRoles">): Role[] => [...new Set([...id.roles, ...id.clusterRoles.flatMap((c) => c.roles)])];
+// A control is offered for a role held anywhere, so that a grant of named clusters can be used from the console
+// (console pages §3); the server judges each request on its own cluster and refuses in words elsewhere. A read is
+// never started on that wider list: it would ask about a cluster the role does not cover. `admin` is never held on a
+// cluster.
+export const shellRoles = (id: Pick<Identity, "roles" | "clusterRoles">): { roles: Role[]; held: Role[] } => ({ roles: id.roles, held: [...new Set([...id.roles, ...id.clusterRoles.flatMap((c) => c.roles)])] });
 // Which pages the navigation names: Recovery to an admin and in recovery mode, Grants to an admin.
 export const shownPage = (to: string, roles: readonly Role[], recoveryMode: boolean): boolean =>
   to === "/recovery" ? recoveryMode || roles.includes("admin") : to !== "/grants" || roles.includes("admin");
@@ -567,7 +574,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
 
   const id = identity.load.kind === "ok" ? identity.load.data : undefined;
   return (
-    <ShellContext value={{ roles: id === undefined ? [] : heldRoles(id), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
+    <ShellContext value={{ ...(id === undefined ? { roles: [] } : shellRoles(id)), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
       <StatusPage>
       <a className="skip" href="#main">Skip to the page</a>
       <div className={id !== undefined ? "shell with-nav" : "shell"}>
