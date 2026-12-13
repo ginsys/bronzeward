@@ -99,7 +99,7 @@ func TestRedactionOracle(t *testing.T) {
 
 	// The review also looks for a string value's base64 encoding, which the output check does only
 	// where the reference declares it, so an encoded guess of a plain string value of any length
-	// compiles and is marked.
+	// passes that check and is marked.
 	t.Run("review mark confirms an encoded guess of a long value", func(t *testing.T) {
 		enc := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 		c, err := try(t, "synth-7", enc("synth-6"), enc("synth-7"))
