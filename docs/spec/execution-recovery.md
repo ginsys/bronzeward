@@ -1616,7 +1616,7 @@ Recovery mode is enforced per scope, not by refusing the whole installation
 | Plan creation and approval, unfreeze, adoption, and anything that could send to a machine | refused on a scope still pre-restore unaccounted |
 | Commitment and attempt transactions, and adoption records | refused on every scope not released in the current epoch (comparison 6; §6.3 requirement 4.5) |
 | Every act on a released scope | allowed, as outside recovery mode |
-| A cluster's deletion ([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster-specified-not-built); specified, not built) | always allowed, to `admin`; it removes the cluster's scopes with it |
+| A cluster's deletion ([persistence and API §3.6](persistence-api.md#36-deleting-a-cluster-specified-not-built); specified, not built) | recovery mode refuses it on no scope; to `admin`, refused only while work is running (§3.6 there); it removes the cluster's scopes with it |
 
 Plan creation is refused with approval on a pre-restore unaccounted scope,
 since the plan's preconditions would be judged against a scope whose state is
