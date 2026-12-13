@@ -131,7 +131,7 @@ func TestEquivalenceCheck(t *testing.T) {
 	changed := b.republish("k-equivalence-changed-01", plainNetwork("wm5Tb2"))
 	code, got, raw = b.equivalence(author, changed)
 	if code != http.StatusOK || got.Verdict != "not-same" ||
-		!reflect.DeepEqual(got.Differences, []differenceBody{{Path: "/machine/env"}}) {
+		!reflect.DeepEqual(got.Differences, []differenceBody{{Path: "/machine/env/BW_PLAIN"}}) {
 		t.Fatalf("a changed value: %d %s", code, raw)
 	}
 	if strings.Contains(raw, "kj3Qz8") || strings.Contains(raw, "wm5Tb2") {
