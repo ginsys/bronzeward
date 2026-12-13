@@ -16,11 +16,11 @@ Yes, and in more ways than the issue named.
 
 | Signal | What is seen | What it confirms |
 | --- | --- | --- |
-| Review mark | `<redacted:value>` instead of the scalar or key | a guess equal to the value; its base64 encoding, for a value of any length |
-| Path mark | `<redacted>` instead of a key in a refusal's path | a key equal to the value |
+| Review mark | `<redacted:value>` instead of the scalar or key | a guess equal to the value; the base64 encoding of a string value declared without an encoding, of any length |
+| Path mark | `<redacted>` in a refusal's path, or in place of the whole path | a key equal to the value, or holding one of six bytes or more |
 | Copy refusal | `exact-copy`, naming each path that hit | text that contains a value of six bytes or more |
 | No review | the rendered review would hold a value, so there is none | a value spelled by a key and its value together |
-| Stand-in refusal | `fidelity` | the literal holds the value's stand-in |
+| Stand-in refusal | `fidelity` | the literal matches the value's stand-in |
 | Own stand-in | `trace-indistinct` | the value equals its stand-in, with no literal at all |
 
 One publication tests many guesses: each sits in its own leaf, and the review mark and the
@@ -29,10 +29,13 @@ One publication tests many guesses: each sits in its own leaf, and the review ma
 The stand-in signals come from [compilation §8.1](../../spec/compilation.md#81-provenance-by-tracer-composition):
 the trace pass puts a shape stand-in in the value's place (each letter `x` or `X`, each digit `0`,
 other bytes kept, and in a line of five bytes or more the first five replaced by `zq` and an
-occurrence number; an integer becomes 61000 plus its number). A literal that holds a stand-in but
-is the same in both passes is refused. So for a value under five bytes an author confirms its
-length, byte classes and every other byte, and for a longer one the same from the sixth byte on. It
-does not confirm the value.
+occurrence number, the rest of a character that this cuts becoming `x`; an integer becomes 61000
+plus its number). A literal that matches a stand-in but is the same in both passes is refused. A
+stand-in with no `zq` head matches only an equal literal; one with a head matches any literal that
+holds it, so a single hit does not give the length, and the author narrows it with shorter and
+longer literals. What is learned is what the stand-in keeps, not the value. An integer is the
+exception: the refusal of its own stand-in gives the number, to an author who knows the occurrence
+number.
 
 ## 3. Pinned inputs
 
@@ -63,9 +66,9 @@ compiler does today, so a change to any of these signals fails it. Each case pas
 | `stand-in refusal confirms a short shape` | secret `q7-K`, literals `x0-x`, `x0-Xx`, then `x0-X` | the first two compile; the third is `fidelity` |
 | `stand-in refusal confirms a long tail shape` | secret `synth-7`, one literal holding `zq000-0` to `zq999-0` | `fidelity`; the same with `-x` or `-` compiles |
 | `value equal to its stand-in is refused` | secret `x0-`, no literal | `trace-indistinct` |
-| `integer equal to its stand-in is refused` | each integer from 61000 to 61099 as the secret | one is refused, `trace-indistinct` |
+| `integer equal to its stand-in is refused` | each integer from 61000 to 61099 as the secret | only 61009, the reference's occurrence, is refused, `trace-indistinct` |
 
-`TestCompileShortStandIns` shows that two values with one stand-in are refused `trace-indistinct`,
+`TestCompileShortStandIns` shows that two values where either stand-in holds the other are refused `trace-indistinct`,
 which compares the shape of one with that of the other.
 
 ## 5. Who can do it, and to which secrets
@@ -79,11 +82,11 @@ Read from the specification and code, not run:
   version (`resolveReferences` in `internal/api/fragments.go`), and the import base's references
   are in every compile. A secret of another cluster is refused
   ([compilation §5.1](../../spec/compilation.md#51-syntax), "Scope, naming and versions").
-- A refused publication leaves a failed operation whose error carries the rule and the paths
-  (`compileRefusal` in `internal/api/pipeline_build.go`). The operation and the release review are
-  read by any role that may read the cluster; the review over a hidden import base needs `warden`
-  (`getReview` in `internal/api/releases.go`). A successful publication with an encoded guess
-  leaves no refusal.
+- A refused publication leaves a failed operation whose error carries the rule, and the paths
+  where the refusal has them (`compileRefusal` in `internal/api/pipeline_build.go`). The operation
+  and the release review are read by any role that may read the cluster; the review over a hidden
+  import base needs `warden` (`getReview` in `internal/api/releases.go`). An encoded guess of a
+  plain string value compiles with no refusal.
 
 **Short secrets that can occur.** Ingestion extracted a marked one-byte value. No minimum length
 applies to a marked value. The Talos secrets of a generated base are long. A short secret is one a
@@ -104,8 +107,8 @@ Recommended: A. C and D do not remove a signal without adding a cost of their ow
 
 - The proof is at the compiler (`Compile` and `Redacted`). No case was run through the API or a
   publish operation.
-- A composition-stage message quoting a literal was not reproduced. It runs before the copy check,
-  and its mark, or the notice that withholds it, would answer without an `exact-copy` verdict.
+- A composition-stage message quoting a literal was not reproduced. It comes before the copy check,
+  so a mark in it would answer without an `exact-copy` verdict.
 - The token that names a reference is also checked against the value forms; a reference's name is
   minted by ingestion and holds no part of the value, so an author does not choose it.
 - Integer and boolean values are not matched by value. Only the stand-in of an integer is above.
