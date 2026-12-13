@@ -90,8 +90,8 @@ server image was built from, and a commit or an edited tracked file fails them.
 
 To connect a cluster of your own instead of the example one, run `session start`,
 `session passwords`, then `fixtures/participants/session empty`. It gives T1's state and fails if
-any cluster is recorded. The setups from T3 on record the example cluster, so run none of them in a
-session that you use this way.
+any cluster is recorded. The task setups from T3 on expect the example cluster, which those of T3
+and T4 record, so run none of them in a session that you use this way.
 
 ## The example configuration
 

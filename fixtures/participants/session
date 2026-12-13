@@ -358,10 +358,12 @@ t1() {
     case $out in *"not signed in: nothing is stored in the token file $1;"*) ;; *) exit 1 ;; esac' sh "$part/home/lab-token"
 }
 
-# empty: T1's state on a server that no setup has recorded a cluster on, to connect one's own.
+# empty: T1's state on a server that no setup has recorded a cluster on, to connect one's own. The
+# cluster read comes first, so that a refusal leaves the participant's sign-in as it is.
 empty() {
-  t1
+  "$bin/bw" migrate >/dev/null
   read_ok "no cluster is recorded" test "$(sql 'SELECT count(*) FROM cluster')" = 0
+  t1
 }
 
 # The task setups T2-T11, in the session order of README.md: T1, T3 to T9, T2, T10, T11. Each runs
