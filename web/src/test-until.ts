@@ -9,11 +9,12 @@ import { expect, vi } from "vitest";
 vi.setConfig({ testTimeout: 30_000 });
 
 const BOUND_MS = 4000;
-// Taken at import, before a test fakes the timers: the wait's own turns run on real time.
+// Taken at import, before a test fakes the timers: the wait's turns and its bound run on real time.
 const realTimeout = globalThis.setTimeout;
+const realNow = performance.now.bind(performance);
 
 export async function until(done: () => boolean, page: Element): Promise<void> {
-  const end = performance.now() + BOUND_MS;
-  while (!done() && performance.now() < end) await act(async () => void (await new Promise((r) => realTimeout(r, 20))));
+  const end = realNow() + BOUND_MS;
+  while (!done() && realNow() < end) await act(async () => void (await new Promise((r) => realTimeout(r, 20))));
   expect(done(), `still false after ${BOUND_MS / 1000} s; the page: ${page.textContent}`).toBe(true);
 }
