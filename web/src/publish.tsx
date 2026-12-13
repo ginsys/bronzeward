@@ -174,9 +174,8 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
       signal: abort.signal,
     }).then((r) => {
       if (r.kind === "stopped" || abort.signal.aborted) return;
-      // An end that was not read, or was read under another epoch, ends nothing: the hold on Adopt stays.
-      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) });
-      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() });
+      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) }), onEnd(op);
+      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() }), onEnd(op);
       const e = publishEnd(r.operation);
       // A published draft takes no write: its ETag is forgotten once the operation is known to have succeeded,
       // whether or not its result names the release (the CLI does the same).

@@ -12,7 +12,7 @@ import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
-import { ADOPT_WAITS_FOR_PUBLISH, LINES, PUBLICATION_UNSETTLED, PUBLISH_WAITS_FOR_ADOPT, writeGuard } from "./handover.ts";
+import { ADOPT_WAITS_FOR_PUBLISH, PUBLISH_WAITS_FOR_ADOPT, writeGuard } from "./handover.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -514,68 +514,6 @@ describe("Adopt and Publish on an open draft hold each other", () => {
     await pause();
     expect(adopt().disabled).toBe(true);
     expect(text("handover-waiting")).toBe(` ${ADOPT_WAITS_FOR_PUBLISH}`);
-  });
-});
-
-// The hold lasts as long as the publication's outcome is not known, over a new page and over a failed progress read.
-describe("Adopt and Publish stay off while a publication's outcome is not known", () => {
-  const pause = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
-  const publish = () => button("Publish")!;
-  const adopt = () => button("Adopt these machines")!;
-  const mount = async (writes: Writes) => {
-    served[`/drafts/${DRF}`] = draft("open");
-    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
-    await pause();
-  };
-  const answer = (status: number, data: unknown) => ({ status, headers: new Headers({ "Bronzeward-Epoch": "e1", ETag: '"t2"' }), data });
-  // A write layer whose writes are answered by `attempt`, and whose read of the publish operation is refused.
-  const writing = (attempt: (method: string, path: string) => Promise<unknown>) => {
-    const writes = new Writes(() => "p", async () => {});
-    writes.client = {
-      currentEpoch: "e1",
-      writesEnded: false,
-      moves: 0,
-      attempt,
-      read: async () => ({ kind: "refused", status: 404, problem: null }),
-      readWithEpoch: async () => ({ result: { kind: "refused", status: 404, problem: null }, epoch: "e1" }),
-      open: async () => ({ kind: "refused", status: 404, problem: null }),
-    } as never;
-    keepETag(DRF, '"t1"', "e1");
-    return writes;
-  };
-
-  test("a page opened again while the publication has no outcome holds both, and says why", async () => {
-    const writes = writing(() => new Promise(() => {}));
-    await mount(writes);
-    await act(async () => void publish().click());
-    await pause();
-    await act(async () => root.unmount());
-    root = createRoot(box);
-    await mount(writes);
-    expect(publish().disabled).toBe(true);
-    expect(adopt().disabled).toBe(true);
-    expect(text("publish-waiting")).toBe(` ${PUBLICATION_UNSETTLED}`);
-    expect(text("handover-waiting")).toBe(` ${PUBLICATION_UNSETTLED}`);
-  });
-  test("a publication whose progress could not be read keeps Adopt off", async () => {
-    const writes = writing(async () => answer(202, { id: "op_1" }));
-    await mount(writes);
-    await act(async () => void publish().click());
-    await pause(200);
-    expect(box.querySelector('section[aria-label="Progress"]')!.textContent).toContain("FAILED");
-    expect(adopt().disabled).toBe(true);
-    expect(text("handover-waiting")).toBe(` ${ADOPT_WAITS_FOR_PUBLISH}`);
-  });
-  test("an adoption whose publication could not be read keeps Publish off, and Adopt may be pressed again", async () => {
-    served["/assignments"] = { items: [], next: undefined };
-    const writes = writing(async (method) => answer(method === "PUT" ? 200 : 202, method === "PUT" ? {} : { id: "op_1" }));
-    await mount(writes);
-    await act(async () => void adopt().click());
-    await pause(300);
-    expect(box.textContent).toContain(LINES.publishUnread);
-    expect(publish().disabled).toBe(true);
-    expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
-    expect(adopt().disabled).toBe(false);
   });
 });
 

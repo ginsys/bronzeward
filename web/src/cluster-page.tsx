@@ -92,6 +92,8 @@ export function usePositions(ids: readonly string[] | undefined, generation = ""
           by[id] = r;
           if (all.every((x) => by[x] !== undefined)) setRead({ of: key, by: { ...by } });
         };
+        // The shell hands a discarded answer to nobody: the round counts it as not read, or it would never complete.
+        if (res.kind === "discarded") return void (live && put(res as unknown as Load<Position>));
         settle(res, put, () => live && ok(), () => false);
       });
     }

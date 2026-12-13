@@ -20,10 +20,8 @@ export const HANDOVER_TITLE = "Adopt these machines";
 export const HANDOVER_SENTENCE =
   "Adopting records what each machine runs as its starting point. This adds an assignment that selects nothing for each machine that has none, publishes the draft, then creates an adopt plan for each machine and approves each plan as you, recorded as your own approval. It sends nothing to any machine. A change you apply later keeps its own plan and approval.";
 // Adopt and Publish write under one ETag of one draft, so the one that is running holds the other (the draft page's panels).
-export const PUBLISH_WAITS_FOR_ADOPT = "Publish waits until the adoption has finished and the entries are shown again. If its publication's progress was not read, press Adopt these machines again.";
-export const ADOPT_WAITS_FOR_PUBLISH = "Adopt waits until the publication has finished. If its outcome was not read, open this page again.";
-// A publication this page's panels did not start, still open in the write layer: an earlier page of the draft sent it.
-export const PUBLICATION_UNSETTLED = "A publication of this draft sent earlier has no known outcome yet. Repeat it from its notice or dismiss the notice.";
+export const PUBLISH_WAITS_FOR_ADOPT = "Publish waits until the adoption has finished and the entries are shown again.";
+export const ADOPT_WAITS_FOR_PUBLISH = "Adopt waits until the publication has finished.";
 
 // The ref both panels of the draft page take at press time, before any await. It is set again each time a flow reports itself
 // running: an effect's cleanup reports a stop just before the next run reports the start.
@@ -41,6 +39,7 @@ export function writeGuard(setAdopt: (on: boolean) => void, setPublish: (on: boo
   };
   return { takeAdopt: take("adopt"), takePublish: take("publish"), runAdopt: run("adopt", setAdopt), runPublish: run("publish", setPublish) };
 }
+
 export const UNSAVED ="The draft editor holds text you have not saved, and a press publishes only what is saved. Save it or discard it, then press again. Nothing was sent.";
 // A write of an earlier press that stays open (in flight, of unknown outcome, or set aside) may still commit or be
 // repeated, so a new press would send the same act under a new key: it waits for the notice's resolution.

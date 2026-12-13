@@ -44,7 +44,8 @@ const reads: Reads = {
       return Promise.resolve((data === undefined ? { kind: "refused", status: 404, problem: null } : { kind: "ok", data }) as never) as Promise<T> as never;
     },
   },
-  settle: (res, set, live) => (live() && set(res), false), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => "failed",
+  // As the shell settles (shell.tsx): a discarded answer is never handed on.
+  settle: (res, set, live) => ((res as { kind: string }).kind !== "discarded" && live() && set(res), false), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => "failed",
 };
 
 let box: HTMLElement;
@@ -142,6 +143,10 @@ describe("a position read again", () => {
   });
   test("a read that fails counts as answered, so it does not hold the page on the old round", async () => {
     const { states } = await again(() => Promise.resolve({ kind: "refused", status: 500, problem: null }));
+    expect(states()).toEqual(["State not read", "Frozen"]);
+  });
+  test("a discarded answer counts as answered too, though the shell never hands it on", async () => {
+    const { states } = await again(() => Promise.resolve({ kind: "discarded" }));
     expect(states()).toEqual(["State not read", "Frozen"]);
   });
 });
