@@ -115,6 +115,51 @@ describe("the apply page's refused approval", () => {
     expect(summary()?.textContent).toBe("1 applied (ash), 1 waiting (birch).");
     expect([...summary()!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([`/machines/${A}`, `/machines/${B}`]);
   });
+  test("the summary counts every chosen machine, and says nothing until each was read after the press", async () => {
+    const applied = (id: string) => ({ ...position(id, "pln_a"), step: "no-step", plan: null, machine: { ...machine(id), applied: { release: REL }, pendingConvergence: false } });
+    const served: Record<string, unknown> = {
+      [`/machines/${A}`]: { ...machine(A), name: "ash" }, [`/machines/${B}`]: { ...machine(B), name: "birch" },
+      [`/machines/${A}/position`]: applied(A), [`/machines/${B}/position`]: position(B, "pln_b"), "/plans/pln_b": plan("pln_b", B),
+    };
+    let held: (() => void) | undefined;
+    let holding = false;
+    const reads = {
+      client: {
+        read: vi.fn(async (path: string) => {
+          if (holding && path === `/machines/${B}/position`) await new Promise<void>((r) => (held = r));
+          // A new object for each read, as the client parses each answer.
+          return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
+        }),
+      },
+      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
+      undropped: () => () => true,
+      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+    } as unknown as Reads;
+    const writes = new Writes(() => "p");
+    vi.spyOn(writes, "submit").mockImplementation(async (w) => {
+      served[`/machines/${B}/position`] = waiting(B, "pln_b");
+      holding = true;
+      w.outcome = { kind: "done", status: 201, data: { id: "apr_1" }, replayed: false };
+      return w.outcome;
+    });
+    const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    await act(async () =>
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
+    );
+    await settled();
+    const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
+    for (const m of [A, B]) await act(async () => void row(m).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    await settled();
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Apply")!.click());
+    await settled();
+    const summary = () => box.querySelector('[data-testid="apply-summary"]')?.textContent;
+    // The approval is in, the position read after it is not: no count rests on the reading from before.
+    expect(summary()).toBeUndefined();
+    holding = false;
+    await act(async () => held!());
+    await settled();
+    expect(summary()).toBe("1 applied (ash), 1 waiting (birch).");
+  });
 
   // The person leaves the page while a plan is being made: the request is answered after the page is gone, and the
   // plan, which this page made and nobody saw, is cancelled by that answer. The plan a publisher prepared for B is not.

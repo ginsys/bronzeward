@@ -227,7 +227,7 @@ export function Drafts() {
         <div className="chips" role="group" aria-label="Drafts by state">
           {DRAFT_CHIPS.map(([key, word]) => {
             const count = mine.filter((d) => stateOf(d) === key).length;
-            return key === "other" && count === 0 ? null : <button key={key} type="button" className="outline chip" aria-pressed={state === key} onClick={() => setState(key)}>{word} ({count})</button>;
+            return key === "other" && count === 0 && state !== key ? null : <button key={key} type="button" className="outline chip" aria-pressed={state === key} onClick={() => setState(key)}>{word} ({count})</button>;
           })}
         </div>
         <label>Cluster:{" "}

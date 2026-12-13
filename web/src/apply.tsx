@@ -238,7 +238,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     const next = new Set(on ? [...chosen, m] : [...chosen].filter((x) => x !== m));
     discard(next);
     setLines({});
-    setAfter([]);
+    setAfter(new Map());
     setChosen(next);
   };
   const show = async () => {
@@ -249,11 +249,12 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     batch.current = false;
     if (live.current) (setBusy(false), setN((x) => x + 1));
   };
-  // The machines the last press of Apply approved a plan for: the summary under the list says where they stand.
-  const [after, setAfter] = useState<readonly string[]>([]);
+  // The machines chosen at the last press of Apply, each with the reading held then: the summary under the list says where
+  // they stand once every one was read again, so no count rests on a reading from before the press.
+  const [after, setAfter] = useState<ReadonlyMap<string, Position | undefined>>(new Map());
   const apply = async () => {
     setBusy(true);
-    setAfter([...plans.keys()]);
+    setAfter(new Map(picked.map((m) => [m, seen[m]?.position])));
     for (const id of plans.values()) pressed.current.add(id);
     (batch.current = true), (until.current = Date.now() + POLL_FOR_MS);
     await applyPlans(plans, io());
@@ -278,7 +279,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
           {picked.length === 0 && <span data-testid="apply-none"> Choose at least one machine.</span>}
         </p>
         {held && <p data-testid="apply-held">{LINES.held}</p>}
-        {!busy && after.length > 0 && <AfterApply release={release} machines={after} seen={seen} />}
+        {!busy && after.size > 0 && [...after].every(([m, was]) => seen[m] !== undefined && seen[m]?.position !== was) && <AfterApply release={release} machines={[...after.keys()]} seen={seen} />}
         {picked.length > 0 && plans.size < picked.length && <p data-testid="apply-needs-publisher">{APPLY_NEEDS_PUBLISHER}</p>}
       </Panel>
       {plans.size > 0 && (

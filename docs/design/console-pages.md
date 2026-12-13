@@ -508,10 +508,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   **[model]**
 - **Built (part B of row 2), and where it differs from the text above.** The panels are Machines, Built from and Details,
   with the note under them. Machines lists by name those with something left to do, or not read, and groups the applied,
-  nothing-to-apply and replaced ones in a closed disclosure with their hostname. "Read it" is named "Rendered
-  configuration of" the machine for a screen reader. The Publication observation and Mode columns and the Publication row
+  nothing-to-apply and replaced ones in a closed disclosure with their hostname. "Read it" is named "Read it: rendered
+  configuration of" the machine. The Publication observation and Mode columns and the Publication row
   are gone. The header keeps an outlined **Apply to machines** where the next-step bar does not carry it, so a page has
-  one filled button.
+  at most one filled button. A machine that selects another release reads so, without saying which release is later.
+  **Review and adopt** links the release's draft only where that draft imported every unadopted machine; else the bar
+  links the first one's page.
 
 ![A release](console-pages/new-release-1280.webp)
 

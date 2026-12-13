@@ -348,7 +348,7 @@ describe("the release page's note", () => {
     const links = [...box.querySelectorAll("a")].filter((a) => a.textContent === "Read it");
     expect(links).toHaveLength(1);
     expect(links[0]!.getAttribute("href")).toBe(`/releases/${REL}/machines/${MCH}`);
-    expect(links[0]!.getAttribute("aria-label")).toMatch(/^Rendered configuration of /);
+    expect(links[0]!.getAttribute("aria-label")).toMatch(/^Read it: rendered configuration of /);
     underThePanels(note());
   });
 });
