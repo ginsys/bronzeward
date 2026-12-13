@@ -18,10 +18,10 @@ Yes, and in more ways than the issue named.
 | --- | --- | --- |
 | Review mark | `<redacted:value>` instead of the scalar or key | a guess equal to the value; the base64 encoding of a string value declared without an encoding, of any length |
 | Path mark | `<redacted>` in place of a key in a refusal's path | that key equals the value, or holds one of six bytes or more (a path redacted whole has other causes and says less) |
-| Copy refusal | `exact-copy`, naming each path that hit | text that contains a value of six bytes or more |
-| No review | the rendered review would hold a value, so there is none | a value spelled by a key and its value together |
-| Stand-in refusal | `fidelity` | the literal matches the value's stand-in |
-| Own stand-in | `trace-indistinct` | the value equals its stand-in, with no literal at all |
+| Copy refusal | `exact-copy`, naming each path that hit | an output value or key holds a value of six bytes or more (a mapping reference's key as a whole word) |
+| No review | the rendered review would hold a value, so there is none | one of its causes: a key and its value together spell a value (a reference name equal to a value is another) |
+| Stand-in refusal | `fidelity` | an output value that no reference placed matches the value's stand-in |
+| Own stand-in | `trace-indistinct` | the value equals its stand-in, with no literal at all, where the other causes are excluded (two stand-ins that match, an occurrence number above 999) |
 
 One publication tests many guesses: each sits in its own leaf, and the review mark and the
 `exact-copy` refusal both say which.
@@ -30,8 +30,8 @@ The stand-in signals come from [compilation §8.1](../../spec/compilation.md#81-
 the trace pass puts a shape stand-in in the value's place (each ASCII letter `x` or `X`, each ASCII
 digit `0`, every other byte kept, so a non-ASCII letter stays as it is, and in a line of five bytes
 or more the first five replaced by `zq` and an occurrence number, the rest of a character that this
-cuts becoming `x`; an integer becomes 61000 plus its number). A literal that matches a stand-in but
-is the same in both passes is refused. The match is also tried across base64 (`Tracer.Carried` in
+cuts becoming `x`; an integer becomes 61000 plus its number). A literal value, not a mapping key,
+that matches a stand-in but is the same in both passes is refused. The match is also tried across base64 (`Tracer.Carried` in
 `internal/ingest/trace.go`). A stand-in with no `zq` head is compared for equality and one with a
 head for containment, so a single hit does not say the literal is the stand-in byte for byte or give
 its length; the author narrows it with other literals. What is learned is what the stand-in keeps,
@@ -87,8 +87,9 @@ Read from the specification and code, not run:
 - A refused publication leaves a failed operation whose error carries the rule, and the paths
   where the refusal has them (`compileRefusal` in `internal/api/pipeline_build.go`). The operation
   and the release review are read by any role that may read the cluster; the review over a hidden
-  import base needs `warden` (`getReview` in `internal/api/releases.go`). An encoded guess of a
-  plain string value passes the copy check, so it draws no refusal of its own.
+  import base needs `warden` (`getReview` in `internal/api/releases.go`). The copy check does
+  not look for the base64 encoding of a plain string value, so such a guess is refused by it only
+  where the encoding also holds a form it looks for.
 
 **Short secrets that can occur.** Ingestion extracted a marked one-byte value. No minimum length
 applies to a marked value. The Talos secrets of a generated base are long. A short secret is one a
