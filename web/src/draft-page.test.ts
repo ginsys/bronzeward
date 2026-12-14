@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { DraftItem, keepETag, settledFragment } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { PinNote, ReleaseName } from "./publish.tsx";
+import { NOT_SHOWN_YET, PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
@@ -634,25 +634,31 @@ describe("a publication the server still holds, on a page opened again", () => {
     expect(publish().disabled).toBe(false);
     expect(adopt().disabled).toBe(false);
   });
-  // The draft reads published (the publication committed) before the first read of this page answered: the panel is still shown.
-  test("a publication recorded while the draft reads published keeps the Publish panel", async () => {
+  // The publication may have committed: the draft is read again, and Publish waits until its entries are shown.
+  test("when the server stops listing the publication, the draft is read again and Publish waits for it", async () => {
     served[RUNNING] = { items: [op("running")], next: undefined };
-    await mount("published");
-    expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
-    expect(box.textContent).toContain("Progress of the publication");
-  });
-  // The publication an Adopt press sent is followed by Adopt; the list showing it must not start a second follow on Publish.
-  test("while Adopt runs, the publication the list shows is Adopt's own: Publish follows none", async () => {
     await mount();
+    const drafts = () => readPaths.filter((p) => p === `/drafts/${DRF}`).length;
+    const before = drafts();
+    served[RUNNING] = none;
     hold.add(`/drafts/${DRF}`);
-    await act(async () => void adopt().click());
+    await pause(WAIT_MS + 400);
+    expect(drafts()).toBe(before + 1);
+    expect(publish().disabled).toBe(true);
+    expect(text("publish-unshown")).toBe(` ${NOT_SHOWN_YET}`);
+    await act(async () => release_(`/drafts/${DRF}`));
     await pause();
+    expect(publish().disabled).toBe(false);
+  });
+  // A scan that is slower than the poll must not be replaced by the next: a replaced scan never answers, so the hold would never end.
+  test("the next scan starts after the last one has settled, never beside it", async () => {
     served[RUNNING] = { items: [op("running")], next: undefined };
-    againN++;
-    await render();
-    await pause();
-    expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
-    expect(box.textContent).not.toContain("Progress of the publication");
+    await mount();
+    const queued = () => readPaths.filter((p) => p === QUEUED).length;
+    const before = queued();
+    hold.add(QUEUED);
+    await pause(WAIT_MS * 2 + 300);
+    expect(queued() - before).toBe(1);
   });
 
   // Two presses before the page renders again: the panel's own `running` has not changed yet, so the guard decides.

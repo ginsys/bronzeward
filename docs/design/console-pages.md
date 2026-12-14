@@ -475,12 +475,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     page renders again is held by the panel itself, so two presses start one flow. The server holds the draft for as long as
     a publication of it is queued or running, so the page also reads the queued and then the running publish operations (the
     operations list, which has no filter by draft) and keeps those of this draft: on a page opened again, both buttons stay
-    off, with one sentence saying a publication has not finished, and the panel follows that publication as it follows its own.
-    While one is recorded the page reads the list again every two seconds, so the server's record ends the hold of a
-    publication this page did not send, also when its follow of the progress failed; for the publication this page sent, a
-    failed read of its progress still ends the hold. Neither button is offered until the list has answered once; where it cannot be
-    read the page cannot tell and offers both buttons, and the server's refusal says why a write is not taken. While Adopt runs,
-    the publication it sent is its own to follow. A write of an adoption without a known outcome still keeps Publish off
+    off, with one sentence saying a publication has not finished. While one is listed the page reads the list again two
+    seconds after each read has settled, so the server's record ends the hold, whoever followed the publication and whether or not
+    a read of its progress failed, and the page then reads the draft again, which may now be published. Neither button is
+    offered until the list has answered once; where it cannot be read the page cannot tell and offers both buttons, and the
+    server's refusal says why a write is not taken. The page does not follow the progress of a publication it did not send.
+    A write of an adoption without a known outcome still keeps Publish off
     ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402)). The server's own refusals are what
     protect the draft.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
