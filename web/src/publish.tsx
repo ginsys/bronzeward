@@ -269,11 +269,11 @@ export function PublishPanel({ draft, primary, shown, waiting, recorded, take, r
   // an ETag whose entries the person has not seen.
   // `waiting` is the page's reason to hold Publish while Adopt writes under the same ETag.
   const open = writes !== undefined && w !== undefined && !startsNew(writes, w);
-  // The page holds Adopt from the press until the publication has ended (one ETag, one writer): that of the press, or the one
-  // the server records for the draft.
+  // The page holds Adopt from the press until the publication has ended (one ETag, one writer): the press's own, which this
+  // panel follows to its end, and one the server records for the draft that this press did not send, which the server's record
+  // ends (the page reads it again while it holds).
   const [ended, setEnded] = useState<string>();
-  const followed = op ?? recorded;
-  const unfinished = followed !== undefined && ended !== followed;
+  const foreign = recorded !== undefined && recorded !== op;
   // The server's record ends with the publication, and the draft's re-read follows it at once: the progress of a publication this
   // panel did not send stays on view, with its end, after the record is gone.
   const [kept, setKept] = useState<string>();
@@ -283,10 +283,10 @@ export function PublishPanel({ draft, primary, shown, waiting, recorded, take, r
     // As after a press, so the page keeps this panel and its progress when the draft is read again as published.
     started();
   }, [recorded, started]);
-  const shownOp = followed ?? kept;
-  const hold = waiting ?? (unfinished && op === undefined ? PUBLICATION_UNFINISHED : undefined);
+  const shownOp = recorded ?? op ?? kept;
+  const hold = waiting ?? (foreign ? PUBLICATION_UNFINISHED : undefined);
   const busy = empty || closed || !shown || hold !== undefined || publishLocked(open, o, failed);
-  const on = open || unfinished;
+  const on = open || (op !== undefined && ended !== op) || foreign;
   useEffect(() => {
     running?.(on);
     return () => running?.(false);

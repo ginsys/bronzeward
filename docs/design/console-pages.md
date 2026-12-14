@@ -472,13 +472,15 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     under one ETag of the draft, so one guard of the page lets one of them start, and each is off, with a sentence saying why,
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
     the ETag, also a repeat, has the page read the entries again before Publish may send. A second press of Adopt before the
-    page renders again is held by the panel itself, so two presses start one flow. A
-    failed read of a publication's progress ends the hold of that page. The server holds the draft for as long as a
-    publication of it is queued or running, so the page also reads the queued and running publish operations (the
+    page renders again is held by the panel itself, so two presses start one flow. The server holds the draft for as long as
+    a publication of it is queued or running, so the page also reads the queued and then the running publish operations (the
     operations list, which has no filter by draft) and keeps those of this draft: on a page opened again, both buttons stay
     off, with one sentence saying a publication has not finished, and the panel follows that publication as it follows its own.
-    Where that list cannot be read the page cannot tell and offers both buttons, and the server's refusal says why a write is
-    not taken; a write of an adoption without a known outcome still keeps Publish off
+    While one is recorded the page reads the list again every two seconds, so the server's record ends the hold of a
+    publication this page did not send, also when its follow of the progress failed; for the publication this page sent, a
+    failed read of its progress still ends the hold. Neither button is offered until the list has answered once; where it cannot be
+    read the page cannot tell and offers both buttons, and the server's refusal says why a write is not taken. While Adopt runs,
+    the publication it sent is its own to follow. A write of an adoption without a known outcome still keeps Publish off
     ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402)). The server's own refusals are what
     protect the draft.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
