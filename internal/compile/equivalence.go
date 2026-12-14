@@ -435,11 +435,26 @@ func hasIntegralFloat(r ingest.Resolved) (bool, error) {
 }
 
 func floatNode(n *yaml.Node) bool {
+	// The pinned machinery's loader reads a plain -0 as negative floating-point zero, which this
+	// package's decoder tags as an integer.
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!int" && negativeZero(n.Value) {
+		return true
+	}
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!float" {
 		f, err := strconv.ParseFloat(strings.ReplaceAll(n.Value, "_", ""), 64)
 		return err != nil || f == math.Trunc(f) || math.IsInf(f, 0)
 	}
 	return slices.ContainsFunc(n.Content, floatNode) // an alias points at a node the walk reaches
+}
+
+// negativeZero reports whether an integer's text is zero with a minus sign: -0, -0x0, -0b0, -0o0.
+func negativeZero(s string) bool {
+	rest, ok := strings.CutPrefix(strings.ReplaceAll(s, "_", ""), "-")
+	if !ok {
+		return false
+	}
+	n, err := strconv.ParseUint(rest, 0, 64)
+	return err == nil && n == 0
 }
 
 // identifies reports whether a stand-in stands at a document's apiVersion, kind or name, by which

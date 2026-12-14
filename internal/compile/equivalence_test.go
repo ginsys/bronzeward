@@ -211,8 +211,11 @@ func TestEquivalentSourceForms(t *testing.T) {
 	boolKey := side(t, eqBase, "version: v1alpha1\nmachine:\n  env:\n    true: x\n")
 	st := &standIns{by: map[standInIdentity]string{}}
 	p, reason := st.prepare(boolKey)
-	if reason == ReasonNotComposed {
+	if reason != "" && reason != ReasonUnsupportedReference {
 		t.Fatal(reason)
+	}
+	if len(p.fragments) == 0 {
+		t.Fatalf("no prepared fragment, reason %q", reason)
 	}
 	if got, err := reaches(p.fragments[0], []keyField{{"", []string{"machine", "env", "true"}}}); err != nil || !got {
 		t.Fatalf("reaches %v %v", got, err)
@@ -314,8 +317,19 @@ func TestEquivalentKeyTypes(t *testing.T) {
 	strKey := plain(t, head+"        \"true\": 100Mi\n")
 	got := Equivalent(boolKey, strKey)
 	want(t, got, VerdictNotSame, "")
-	// The control: compared by key text alone the two are the same.
-	if !reflect.DeepEqual(keyTags(boolKey.docNode(t)), keyTags(boolKey.docNode(t))) || reflect.DeepEqual(keyTags(boolKey.docNode(t)), keyTags(strKey.docNode(t))) {
+	// The control: compared by key text alone the two are the same; only the tag tells them apart. It
+	// fails if the texts differ (the two would then be told apart without the tag) or the tags agree.
+	texts := func(s EquivalenceSide) []string {
+		var out []string
+		for k := range members(s.docNode(t)) {
+			out = append(out, k)
+		}
+		return out
+	}
+	if !reflect.DeepEqual(texts(boolKey), texts(strKey)) {
+		t.Fatalf("control: the key texts differ: %v and %v", texts(boolKey), texts(strKey))
+	}
+	if reflect.DeepEqual(keyTags(boolKey.docNode(t)), keyTags(strKey.docNode(t))) {
 		t.Fatal("control: the two keys carry one tag")
 	}
 	want(t, Equivalent(boolKey, plain(t, head+"        true: 100Mi\n")), VerdictSame, "")
@@ -326,6 +340,19 @@ func TestEquivalentKeyTypes(t *testing.T) {
 
 // The encoder writes a float that equals an integer as that integer, so 1 and 1.0 could not be told
 // apart in the composed text: a source holding one is not composed.
+func TestEquivalentNegativeZero(t *testing.T) {
+	// The loader of the pinned machinery reads a plain -0 as negative floating-point zero, which the
+	// encoder writes as 0 again: two sources holding it, or one holding 0, could not be told apart.
+	const head = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionSoftGracePeriod: "
+	want(t, Equivalent(plain(t, head+"-0\n"), plain(t, head+"-0\n")), VerdictCannotDecide, ReasonNotComposed)
+	if got := Equivalent(plain(t, head+"0\n"), plain(t, head+"-0\n")); got.Verdict == VerdictSame {
+		t.Errorf("0 and -0 are the same: %+v", got)
+	}
+	// The control: an ordinary negative integer still compares.
+	want(t, Equivalent(plain(t, head+"-5\n"), plain(t, head+"-5\n")), VerdictSame, "")
+	want(t, Equivalent(plain(t, head+"-5\n"), plain(t, head+"-6\n")), VerdictNotSame, "")
+}
+
 func TestEquivalentIntegralFloat(t *testing.T) {
 	const head = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionSoftGracePeriod: "
 	for _, v := range []string{"1.0", "2e3", "1_0.0"} {
