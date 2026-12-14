@@ -132,7 +132,8 @@ func writeGrant(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, er
 	if revoked[in.principal] {
 		return result{}, subjectRevoked()
 	}
-	// The named clusters are read without a lock: none is deleted (§3).
+	// The named clusters are read without a row lock: a deletion (§3.6) takes the installation state
+	// FOR UPDATE, so none goes while this request holds it.
 	var clusters any // NULL for an installation-wide grant
 	if in.Clusters != nil {
 		clusters = in.Clusters

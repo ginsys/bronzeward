@@ -17,7 +17,7 @@ import (
 // floor on that cluster and never an authentication refusal.
 
 // scopedOp is one operation above viewer whose cluster is read from the resource its path names. The
-// table is transcribed from §10.6's table of where each of the 97 operations finds its cluster and
+// table is transcribed from §10.6's table of where each of the 99 operations finds its cluster and
 // is never derived from routes(), so a route with a wrong source is a difference.
 type scopedOp struct{ op, kind string }
 
@@ -50,7 +50,8 @@ var (
 		"POST /recovery/entries", "POST /recovery/exits", "POST /recovery/scopes/{machine}/marks",
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
 		"POST /operations/{id}/attempts/{attempt}/accountings", "POST /operations/{id}/takeovers",
-		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations"}
+		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations",
+		"GET /clusters/{id}/deletion", "POST /clusters/{id}/deletions"}
 )
 
 // scopedEnv is a plan environment (cluster A with a machine, drafts, releases, an import base, a plan

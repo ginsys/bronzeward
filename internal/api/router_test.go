@@ -51,6 +51,7 @@ var specRoutes = []string{
 	"POST /clusters/{id}/first-keys" + fromWarden + " permission:first-key,key-replacement",
 	"POST /discoveries" + fromWarden + " permission:inventory",
 	"POST /drafts" + fromAuthor,
+	"GET /clusters/{id}/deletion admin human", "POST /clusters/{id}/deletions admin human",
 	"PUT /drafts/{id}/fragments/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/fragments/{name}" + fromAuthor + " if-match",
 	"PUT /drafts/{id}/profiles/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/profiles/{name}" + fromAuthor + " if-match",
 	"PUT /drafts/{id}/assignments/{machine}" + fromAuthor + " if-match", "DELETE /drafts/{id}/assignments/{machine}" + fromAuthor + " if-match",

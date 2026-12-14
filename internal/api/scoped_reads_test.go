@@ -312,6 +312,7 @@ func TestScopedReadsCoverEveryRoute(t *testing.T) {
 		add("installation-wide", op)
 	}
 	add("no role", "GET /identity")
+	add("admin installation-wide (scoped_roles_test.go)", "GET /clusters/{id}/deletion")
 	var routed []string
 	for _, rt := range routes() {
 		if op := rt.method + " " + rt.pattern; rt.method == http.MethodGet {
