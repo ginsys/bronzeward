@@ -251,13 +251,16 @@ const keyAddress = (f: Discovery, chosen: Record<string, string>) => {
   return m === undefined ? undefined : addressOf(chosen, m);
 };
 // An endpoint as host:port with the default port 50000 when it has none, an IPv6 host in brackets: the form the server
-// stores (persistence and API §3.3), so a recorded "10.0.0.1:50000" and a read "10.0.0.1" are one endpoint.
-const endpointKey = (e: string): string => {
+// stores (persistence and API §3.3), so a recorded "10.0.0.1:50000" and a read "10.0.0.1" are one endpoint. An
+// IPv4-mapped IPv6 host in its dotted form, the one the server prints, is its IPv4 address: "[::ffff:10.0.0.1]:50000"
+// is the same endpoint (the hex form "::ffff:a00:1" is not unmapped).
+const hostPortKey = (e: string): string => {
   const bracketed = /^\[(.+)\](?::(\d+))?$/.exec(e);
   if (bracketed !== null) return `[${bracketed[1]}]:${bracketed[2] ?? "50000"}`;
   const colons = e.split(":").length - 1;
   return colons === 1 ? e : colons === 0 ? `${e}:50000` : `[${e}]:50000`;
 };
+const endpointKey = (e: string): string => hostPortKey(e).replace(/^\[::ffff:(\d+\.\d+\.\d+\.\d+)\]/i, "$1");
 // The line for a machine recorded earlier at an address other than the one this run reads for it, none when they agree.
 // It changes nothing: the endpoint is changed on the machine's own page, by a person who has read both.
 const differingEndpoint = (recorded: string | undefined, address: string) =>

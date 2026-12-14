@@ -102,11 +102,15 @@ func chooseAddresses(res *discover.Result, choices []machineChoice) (map[string]
 
 // endpointKey is a Talos endpoint as host:port with the default port 50000 when it has none, an IPv6 host in
 // brackets: the form the server stores (persistence-api.md §3.3), so a recorded "10.0.0.1:50000" and a read
-// "10.0.0.1" are one endpoint.
+// "10.0.0.1" are one endpoint. An IPv4-mapped IPv6 host is its IPv4 address: "[::ffff:10.0.0.1]:50000" is the
+// same endpoint too.
 func endpointKey(e string) string {
 	host, port, err := net.SplitHostPort(e)
 	if err != nil {
 		host, port = strings.Trim(e, "[]"), "50000"
+	}
+	if a, err := netip.ParseAddr(host); err == nil && a.Is4In6() {
+		host = a.Unmap().String()
 	}
 	return net.JoinHostPort(host, port)
 }
