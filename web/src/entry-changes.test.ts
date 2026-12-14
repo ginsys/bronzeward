@@ -86,7 +86,17 @@ let root: Root;
 let answers: Record<string, unknown>;
 // Set: a read of the draft is not answered.
 let hanging = false;
-const read = async (path: string) => (hanging && path === `/drafts/${DRF}` ? new Promise<never>(() => {}) : Object.hasOwn(answers, path) ?{ kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null });
+// Set: the first read of the draft answers only once this is released, and every later one is not answered.
+let firstGate: Promise<void> | undefined;
+let draftReads = 0;
+const read = async (path: string) => {
+  if (path === `/drafts/${DRF}`) {
+    if (hanging) return new Promise<never>(() => {});
+    if (firstGate !== undefined && ++draftReads > 1) return new Promise<never>(() => {});
+    if (firstGate !== undefined) await firstGate;
+  }
+  return Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path], ...(path === `/drafts/${DRF}` && { etag: '"5-t"' }) } : { kind: "refused", status: 404, problem: null };
+};
 const settle = (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true);
 const reads = { client: { read }, settle, undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
 const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))));
@@ -105,6 +115,8 @@ describe("an open draft's page", () => {
     root = createRoot(box);
     forgetETag(DRF);
     hanging = false;
+    firstGate = undefined;
+    draftReads = 0;
     answers = {
       "/fragments/frg_c": { headRevision: 2, revision: "frv_p" },
       "/fragment-revisions/frv_p": revision("frv_p", "ntp: published\n"),
@@ -204,6 +216,25 @@ describe("an open draft's page", () => {
     await at("");
     await settled();
     expect(changes()).toEqual([]);
+  });
+
+  test("shows none for a response that lands in the same render as a refresh", async () => {
+    answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
+    answers[`/drafts/${DRF}`] = { id: DRF, title: "workers", cluster: "cl_a", state: "open", revision: 3, entries: [entry()] };
+    let release!: () => void;
+    firstGate = new Promise<void>((r) => (release = r));
+    const at = (view: string) => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, view } as unknown as Reads }, h(DraftItem, { id: DRF })))));
+    await act(async () => at("a"));
+    await settled();
+    expect(changes()).toEqual([]);
+    // The refresh and the first response arrive together.
+    await act(async () => {
+      at("b");
+      release();
+    });
+    await settled();
+    expect(changes()).toEqual([]);
+    expect(rows()[0] ?? "").not.toContain("another publication");
   });
 
   test("keeps the sanitized text's notice with the difference", async () => {

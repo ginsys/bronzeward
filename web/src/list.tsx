@@ -166,8 +166,10 @@ export function useList<T>(path: string, query: string, all: boolean, keep?: Kee
 // An item read each time its path changes, showing loading, and each time the view changes or the
 // page reads again, keeping what it shows until the read answers. A change of `n` reads it again.
 // `onSettled` is told each time a read settles while it is live, whatever it found, a read the shell
-// kept the old data for included; a read a newer one superseded does not tell it (ginsys/bronzeward#820).
-export function useItem<T>(path: string, keep?: Keep, n = 0, onSettled?: () => void): Load<T> {
+// kept the old data for included; a read a newer one superseded does not tell it (ginsys/bronzeward#820). It is the one the
+// page had when the read began, not the latest one, and is told whether the read answered, so a caller can tie what it
+// derives to the read that gave the data.
+export function useItem<T>(path: string, keep?: Keep, n = 0, onSettled?: (answered: boolean) => void): Load<T> {
   const { client, settle, undropped, again, view } = useReads();
   const [item, put, own] = useHeld<T>();
   const [held, lost] = useKeep(keep, own);
@@ -177,6 +179,7 @@ export function useItem<T>(path: string, keep?: Keep, n = 0, onSettled?: () => v
   useEffect(() => {
     const ok = undropped();
     let live = true;
+    const mine = told.current;
     if (key.current !== path) {
       key.current = path;
       put({ kind: "loading" });
@@ -185,7 +188,7 @@ export function useItem<T>(path: string, keep?: Keep, n = 0, onSettled?: () => v
       // The body the page reads is the one a title built on this object uses, and is read no more.
       if (res.kind === "ok" && live && ok()) bodiesOf(client).offer(genOf(view, again), path, res.data);
       settleKept(settle, lost, res, put, () => live && ok(), held);
-      if (live && ok()) told.current?.();
+      if (live && ok()) mine?.(res.kind === "ok");
     });
     return () => void (live = false);
   }, [client, settle, undropped, put, held, lost, view, path, again, n]);

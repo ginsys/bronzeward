@@ -202,7 +202,8 @@ func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 func TestDraftShowReadsNothingMoreAfterAChangeOfEpoch(t *testing.T) {
 	draft := `{"id":"drf_1","cluster":"cl_1","title":"t","state":"open","revision":2,"entries":[` +
 		`{"kind":"adoption","of":"fragment","name":"a","head":"frg_a","base":1,"revision":"` + frv1 + `"},` +
-		`{"kind":"adoption","of":"fragment","name":"b","head":"frg_b","base":1,"revision":"` + frv1 + `"}]}`
+		`{"kind":"adoption","of":"fragment","name":"b","head":"frg_b","base":1,"revision":"` + frv1 + `"},` +
+		`{"kind":"import-base","machine":"mch_x","revision":"ibr_x"}]}`
 	var mu sync.Mutex
 	epoch, second := "ep_1", 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -236,6 +237,12 @@ func TestDraftShowReadsNothingMoreAfterAChangeOfEpoch(t *testing.T) {
 	out := ctl(t, "draft", "show", "drf_1")
 	if strings.Count(out, "whether another publication changed it was not read") != 2 {
 		t.Errorf("both entries should say they were not read:\n%s", out)
+	}
+	// An imported configuration is never compared, so no note of publication reaches its line.
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "import-base") && strings.Contains(l, "another publication") {
+			t.Errorf("an import line carries a note of publication: %q", l)
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()

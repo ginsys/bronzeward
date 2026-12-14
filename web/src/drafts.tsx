@@ -297,7 +297,11 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   const writes = useWrites();
   const epoch = writes?.client?.currentEpoch;
   const [n, reread] = useState(0);
-  const item = useItem<Draft>(`/drafts/${enc(id)}`, undefined, n);
+  // The read number (below) is the one the read began under: useItem tells this callback as of that render, so it is carried
+  // with the answer and is never taken from whichever render happens to see the answer.
+  const item = useItem<Draft>(`/drafts/${enc(id)}`, undefined, n, (ok) => {
+    if (ok) setAnsweredAt(readKey);
+  });
   // Whether the next read's ETag is kept: the first, and one the operator asked for to see a change.
   const keep = useRef(true);
   useEffect(() => {
@@ -334,12 +338,9 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   const begun = useRef({ tuple, count: 0 });
   if (begun.current.tuple !== tuple) begun.current = { tuple, count: begun.current.count + 1 };
   const readKey = begun.current.count;
-  const [answeredAt, answered] = useState<number>();
+  const [answeredAt, setAnsweredAt] = useState<number>();
   useEffect(() => {
-    if (item.kind === "ok") {
-      setUnshown(false);
-      answered(readKey);
-    }
+    if (item.kind === "ok") setUnshown(false);
   }, [item]);
   useEffect(() => watchWrites(id, written), [id, written]);
   const sources = d?.entries.filter(isSource) ?? [];
