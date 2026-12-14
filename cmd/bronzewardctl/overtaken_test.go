@@ -150,6 +150,9 @@ func TestDraftShowReadsNoFurtherAndTrustsNoOtherEpoch(t *testing.T) {
 func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 	draft := `{"id":"drf_1","cluster":"cl_1","title":"t","state":"open","revision":2,"entries":[` +
 		`{"kind":"adoption","of":"fragment","name":"ntp","head":"frg_s","base":1,"revision":"` + frv1 + `"}]}`
+	// The server ends the endless list itself after a count, so the old code fails with a message and does not hang.
+	var mu sync.Mutex
+	asked := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 		w.Header().Set("Bronzeward-Epoch", "ep_1")
@@ -163,6 +166,14 @@ func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 		case path == "/drafts/drf_1":
 			fmt.Fprint(w, draft)
 		case path == "/fragments/frg_s/adoptions" && r.URL.Query().Get("cursor") == "":
+			mu.Lock()
+			asked++
+			end := asked > 200
+			mu.Unlock()
+			if end {
+				fmt.Fprint(w, `{"items":[]}`)
+				return
+			}
 			fmt.Fprint(w, `{"items":[],"next":"c2"}`)
 		case path == "/fragments/frg_s/adoptions":
 			w.Header().Set("Content-Type", "application/problem+json")
@@ -174,5 +185,58 @@ func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 	}))
 	defer srv.Close()
 	automationContext(t, srv.URL)
-	wantIn(t, ctl(t, "draft", "show", "drf_1"), "(based on adoption 1); whether another publication changed it was not read")
+	out := ctl(t, "draft", "show", "drf_1")
+	wantIn(t, out, "(based on adoption 1); whether another publication changed it was not read")
+	mu.Lock()
+	defer mu.Unlock()
+	if asked > 60 {
+		t.Errorf("the list was started again %d times", asked)
+	}
+}
+
+// After a change of epoch the entries still to be worked out are not read at all: the first entry's adoption read shows
+// the new epoch, and the second entry's adoptions are never asked for.
+func TestDraftShowReadsNothingMoreAfterAChangeOfEpoch(t *testing.T) {
+	draft := `{"id":"drf_1","cluster":"cl_1","title":"t","state":"open","revision":2,"entries":[` +
+		`{"kind":"adoption","of":"fragment","name":"a","head":"frg_a","base":1,"revision":"` + frv1 + `"},` +
+		`{"kind":"adoption","of":"fragment","name":"b","head":"frg_b","base":1,"revision":"` + frv1 + `"}]}`
+	var mu sync.Mutex
+	epoch, second := "ep_1", 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		if path == "/fragments/frg_a/adoptions" {
+			epoch = "ep_2"
+		}
+		if path == "/fragments/frg_b/adoptions" {
+			second++
+		}
+		w.Header().Set("Bronzeward-Epoch", epoch)
+		w.Header().Set("ETag", `"2-x"`)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case path == "/server":
+			fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+		case path == "/identity":
+			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
+		case path == "/drafts/drf_1":
+			fmt.Fprint(w, draft)
+		case strings.HasSuffix(path, "/adoptions"):
+			fmt.Fprint(w, `{"items":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	automationContext(t, srv.URL)
+	out := ctl(t, "draft", "show", "drf_1")
+	if strings.Count(out, "whether another publication changed it was not read") != 2 {
+		t.Errorf("both entries should say they were not read:\n%s", out)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if second != 0 {
+		t.Errorf("the second entry's adoptions were read %d times after the epoch changed", second)
+	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"slices"
 
@@ -25,6 +26,11 @@ const (
 func overtakenEntries(c *client.Client, d *apitypes.DraftBody, moves int) map[int]string {
 	notes := map[int]string{}
 	for i, item := range d.Entries {
+		// After a change of epoch nothing read says anything of this draft: the rest is not read at all.
+		if c.EpochMoves() != moves {
+			notes[i] = sinceNotRead
+			continue
+		}
 		x, err := item.AsSourceEntry()
 		if err != nil || x.Kind == "import-base" {
 			continue
@@ -63,14 +69,25 @@ func overtaken(c *client.Client, moves int, cluster, prefix string, head *string
 	if !checkAdoption {
 		return note
 	}
-	// Page by page, and no further than the cluster's row. A refused cursor makes the client start the list again, so the
-	// pages are counted, and a change of epoch ends the reading: what is read after it says nothing of the draft.
+	// Page by page, no further than the cluster's row, each request counted. A refused cursor is not read again from the
+	// first page, as a list read would: nothing read after it, or after a change of epoch, says anything of the draft.
 	for cursor, pages := "", 0; ; pages++ {
 		if pages == maxAdoptionPages {
 			return sinceNotRead
 		}
-		page, err := c.Page(path+"/adoptions", cursor)
+		q := path + "/adoptions"
+		if cursor != "" {
+			q += "?cursor=" + url.QueryEscape(cursor)
+		}
+		r, err := c.Get(q)
 		if err != nil || c.EpochMoves() != moves {
+			return sinceNotRead
+		}
+		var page struct {
+			Items []json.RawMessage `json:"items"`
+			Next  string            `json:"next"`
+		}
+		if json.Unmarshal(r.Body, &page) != nil {
 			return sinceNotRead
 		}
 		rows, err := decode[apitypes.ClusterAdoptionBody](c, page.Items...)

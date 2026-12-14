@@ -192,6 +192,20 @@ describe("an open draft's page", () => {
     expect(rows()[0]).not.toContain("another publication");
   });
 
+  test("shows none when the address goes back to the one the old data was read at, while the new read has not answered", async () => {
+    answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
+    const at = (view: string) => act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: { ...reads, view } as unknown as Reads }, h(DraftItem, { id: DRF }))))));
+    await page([entry()]);
+    expect(changes()[0]).toContain(CLUSTER_MOVED);
+    hanging = true;
+    await at("elsewhere");
+    await settled();
+    expect(changes()).toEqual([]);
+    await at("");
+    await settled();
+    expect(changes()).toEqual([]);
+  });
+
   test("keeps the sanitized text's notice with the difference", async () => {
     await page([entry()]);
     const notice = box.querySelector('[data-testid="sanitized-notice"]')!;
