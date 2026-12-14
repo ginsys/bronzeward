@@ -80,7 +80,8 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"POST /recovery/entries", "POST /recovery/exits", "POST /recovery/scopes/{machine}/marks",
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
 		"POST /operations/{id}/attempts/{attempt}/accountings", "POST /operations/{id}/takeovers",
-		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations")
+		"POST /operations/{id}/resolutions", "POST /identity-revocations", "POST /grants", "POST /grants/{id}/revocations",
+		"GET /clusters/{id}/deletion", "POST /clusters/{id}/deletions")
 	return m
 }
 
@@ -142,14 +143,14 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 	return true, nil
 }
 
-// Test 1: all 98 operations, each human role and each service role with and without each
+// Test 1: all 100 operations, each human role and each service role with and without each
 // permission. A mutating request carries no Idempotency-Key, so an admitted one is refused after
 // the role check and writes nothing.
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 98 {
-		t.Fatalf("%d operations listed; §10.3.4 has 98", len(floors))
+	if len(floors) != 100 {
+		t.Fatalf("%d operations listed; §10.3.4 has 100", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {

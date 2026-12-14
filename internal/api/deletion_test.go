@@ -265,9 +265,8 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 // a row of the deleted cluster before it, so a new table fails here until it is deleted or listed.
 func TestClusterDeletion(t *testing.T) {
 	t.Parallel()
-	db := migrated(t)
-	useDatabase(t, db)
 	e := newEnv(t, options{})
+	db := e.db
 	kept := newPlanEnvOn(newDraftEnvOn(e, "2"), "2", "machine:\n  type: worker\n", "machine:\n  type: controlplane\n")
 	frv, frg := kept.sharedRows("shared-base", true, 1)
 	e.signer() // seeds the second cluster's first-key act now, not when the first is observed
@@ -603,7 +602,7 @@ func publicationCall(p *planEnv) call {
 
 // PA §3.6 test 6: a deletion raced against a publication, a commitment, an attempt and an ingestion
 // start: one of the two is refused and nothing is left half done. The control is the publication
-// against a deletion that holds the installation state FOR SHARE only.
+// against a deletion that holds the installation state FOR SHARE only, where neither is refused.
 func TestClusterDeletionRaces(t *testing.T) {
 	t.Parallel()
 	const k = "k-delete-race-0123456789"
@@ -633,12 +632,13 @@ func TestClusterDeletionRaces(t *testing.T) {
 		t.Parallel()
 		p := newPlanEnv(t)
 		c := publicationCall(p)
-		deletedFirst(t, p.env, p.cluster, func() { wantProblem(t, p.do(p.api, c), http.StatusNotFound, "not-found") })
+		publisher := p.publisherAs("run-1/1/race", options{})
+		deletedFirst(t, p.env, p.cluster, func() { wantProblem(t, p.do(publisher, c), http.StatusNotFound, "not-found") })
 
 		w := newPlanEnv(t)
 		c = publicationCall(w)
 		g := newGate()
-		held := w.build(options{commit: g.commit})
+		held := w.publisherAs("run-1/1/race", options{commit: g.commit})
 		writtenFirst(t, w.env, w.cluster, "publication", g, func() {
 			if rec := w.do(held, c); rec.Code != http.StatusAccepted {
 				t.Errorf("publication: %d %s", rec.Code, rec.Body)
@@ -673,12 +673,21 @@ func TestClusterDeletionRaces(t *testing.T) {
 			}
 		})
 
+		// The controller that commits is the one that recorded the evidence, so it is held from the
+		// start and its gate is armed only once the plan is ready.
 		w := newCommitEnv(t, "")
-		w.ready(t)
 		g := newGate()
-		held := observer(t, w.env, &fakeExecutor{}, options{commit: g.commit})
+		var armed atomic.Bool
+		w.a = observer(t, w.env, &fakeExecutor{}, options{commit: func(tx *sql.Tx) error {
+			if armed.Load() {
+				g.hold()
+			}
+			return tx.Commit()
+		}})
+		w.ready(t)
+		armed.Store(true)
 		writtenFirst(t, w.env, w.cluster, "operation", g, func() {
-			if _, err := held.commitPlan(context.Background(), w.pid); err != nil {
+			if _, err := w.a.commitPlan(context.Background(), w.pid); err != nil {
 				t.Errorf("commitment: %v", err)
 			}
 		})
@@ -686,11 +695,8 @@ func TestClusterDeletionRaces(t *testing.T) {
 	t.Run("attempt", func(t *testing.T) {
 		t.Parallel()
 		g := newGate()
-		var armed atomic.Bool
-		ae, _ := hookedAttemptEnv(t, func(_ *attemptEnv, tx *sql.Tx) error {
-			if armed.Load() {
-				g.hold()
-			}
+		ae, armed := hookedAttemptEnv(t, func(_ *attemptEnv, tx *sql.Tx) error {
+			g.hold()
 			return tx.Commit()
 		})
 		armed.Store(true)
@@ -706,19 +712,19 @@ func TestClusterDeletionRaces(t *testing.T) {
 		c := publicationCall(p)
 		g := newGate()
 		shared := p.build(options{deletionRead: g.hold, shareDelete: true})
+		publisher := p.publisherAs("run-1/1/race", options{})
 		admin := p.human("h-recovery")
 		var deleted, published *httptest.ResponseRecorder
 		ended := heldFirst(t, g, func() {
 			deleted = p.do(shared, call{method: "POST", path: prefix + "/clusters/" + p.cluster + "/deletions", token: admin, key: k})
 		})
-		await(t, "publication beside a sharing deletion", raceRun(func() { published = p.do(p.api, c) }))
-		if published.Code != http.StatusAccepted {
-			t.Errorf("publication beside a sharing deletion: %d %s", published.Code, published.Body)
-		}
+		await(t, "publication beside a sharing deletion", raceRun(func() { published = p.do(publisher, c) }))
 		g.open()
 		await(t, "end of the sharing deletion", ended)
-		if deleted.Code == http.StatusCreated {
-			t.Error("a deletion that holds the installation state FOR SHARE deleted past a queued publication")
+		// Neither is refused: the publication is accepted after the refusals were read, and the
+		// deletion then removes the queued operation it never saw.
+		if published.Code != http.StatusAccepted || deleted.Code != http.StatusCreated {
+			t.Errorf("sharing deletion: publication %d, deletion %d %s; want both admitted", published.Code, deleted.Code, deleted.Body)
 		}
 	})
 }

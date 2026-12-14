@@ -186,8 +186,9 @@ func follow(ctx context.Context, db querier, q *request, was string) error {
 
 // writeRule records a rule: the author's principal FOR SHARE, so that the lost role, which locks
 // it FOR NO KEY UPDATE, either waits for this rule and ends it or precedes it (§10.3.3 "Locks and
-// checks"). The cluster, its revisions and its machines are read without a lock: none is deleted,
-// a revision is immutable and a machine's cluster is fixed.
+// checks"). The cluster, its revisions and its machines are read without a row lock: a revision is
+// immutable, a machine's cluster is fixed, and a deletion (§3.6) takes the installation state FOR
+// UPDATE, so none goes while this request holds it.
 func writeRule(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, error) {
 	in := q.input.(*ruleInput)
 	if err := clusterExists(ctx, tx, in.Cluster); err != nil {
