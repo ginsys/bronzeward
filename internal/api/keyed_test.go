@@ -42,6 +42,7 @@ type fakeIngester struct {
 	staged     map[provider.Ciphertext][]byte
 	decryptErr error
 	decrypts   int
+	encrypts   int // each baseline or staging encryption, a provider request too
 	onDecrypt  func(ctx context.Context)
 	onEncrypt  func(ctx context.Context) error
 }
@@ -101,12 +102,16 @@ func fakeCiphertext(key string, plaintext []byte) provider.Ciphertext {
 }
 
 func (f *fakeIngester) EncryptBaseline(_ context.Context, plaintext []byte) (provider.Ciphertext, error) {
+	f.mu.Lock()
+	f.encrypts++
+	f.mu.Unlock()
 	return fakeCiphertext("baseline", plaintext), nil
 }
 
 // EncryptStaging records the last envelope it encrypted, and keeps each one for DecryptStaging.
 func (f *fakeIngester) EncryptStaging(ctx context.Context, envelope []byte) (provider.Ciphertext, error) {
 	f.mu.Lock()
+	f.encrypts++
 	hook := f.onEncrypt
 	f.mu.Unlock()
 	if hook != nil {

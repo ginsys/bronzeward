@@ -248,6 +248,10 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 	exec(`INSERT INTO idempotency_record (principal, key, fingerprint, request_id, epoch, status, body, operation_id, created_at)
 		VALUES ($1, 'k-ingest-0123456789ab', $2, $3, $4, 202, '{}', $5, now())`, seed, make([]byte, 32), id.New(id.Request), epoch, ingest)
 
+	// A grant that names the cluster: it stays, and gives no role there once the cluster is gone (§3.6).
+	exec(`INSERT INTO role_grant (id, subject, role, installation, clusters, reason, granted_by, granted_role, epoch, at, act)
+		VALUES ($1, $2, 'viewer', false, ARRAY[$3], 'test', $2, 'admin', $4, now(), $5)`, id.New(id.Grant), seed, cluster, epoch, act())
+
 	// An alert of the cluster's own dependency status.
 	exec(`INSERT INTO dependency_alert (id, kind, dependency, provider, object, version, created, class, reason, releases,
 			observed_from, epoch, recorded_at)
@@ -291,6 +295,44 @@ func TestClusterDeletion(t *testing.T) {
 		if !after[row] {
 			t.Errorf("a row of the second cluster or of the library changed: %s", row)
 		}
+	}
+	// What the deletion counts is what the dump lost, table by table: a kind missing from the list, or
+	// counted wrong, fails here, and so does a row of the acts, grants or principals going.
+	lost := map[string]int{}
+	for row := range full {
+		if !after[row] {
+			table, _, _ := strings.Cut(row, " ")
+			lost[table]++
+		}
+	}
+	listed := map[string]bool{}
+	for _, r := range deletedRecords {
+		listed[r.table] = true
+		if r.kind == "" {
+			continue
+		}
+		have := 0
+		for _, c := range got.Records {
+			if c.Kind == r.kind {
+				have = int(c.Count)
+			}
+		}
+		if have != lost[r.table] {
+			t.Errorf("the deletion counts %d %s and the dump lost %d %s rows", have, r.kind, lost[r.table], r.table)
+		}
+	}
+	for table, n := range lost {
+		if !listed[table] {
+			t.Errorf("%d %s rows are gone and the deletion does not list the table", n, table)
+		}
+	}
+	for _, table := range []string{"act", "role_grant", "role_grant_end", "principal"} {
+		if lost[table] != 0 {
+			t.Errorf("%d %s rows are gone; a deletion keeps them", lost[table], table)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM role_grant WHERE $1 = ANY (clusters)`, p.cluster); n != 1 {
+		t.Errorf("%d grants name the deleted cluster; want the one that was made", n)
 	}
 	for row := range after {
 		table, _, _ := strings.Cut(row, " ")
@@ -366,22 +408,24 @@ func TestClusterDeletionRefuses(t *testing.T) {
 			return p.env, p.cluster
 		}
 	}
-	for name, c := range map[string]struct {
-		setup func(t *testing.T) (*env, string)
-		kind  string
-	}{
-		"a publication queued":  {published("queued"), "publication"},
-		"a publication running": {published("running"), "publication"},
-		"an ingestion running":  {ingesting, "ingestion"},
+	type refused struct {
+		setup  func(t *testing.T) (*env, string)
+		kind   string
+		prefix id.Prefix // the kind of identifier the problem names
+	}
+	for name, c := range map[string]refused{
+		"a publication queued":  {published("queued"), "publication", id.Operation},
+		"a publication running": {published("running"), "publication", id.Operation},
+		"an ingestion running":  {ingesting, "ingestion", id.Ingestion},
 		"an ingestion paused": {func(t *testing.T) (*env, string) {
 			e, cluster := ingesting(t)
 			mustExec(t, e.db, `UPDATE staging_claim SET mode = 'encrypted', state = 'paused', review = 'pending', payload = '\x01',
 				payload_digest = $1`, make([]byte, 32))
 			return e, cluster
-		}, "ingestion"},
-		"an operation committed": {applying(), "operation"},
-		"an operation sending":   {applying("sending"), "operation"},
-		"an operation verifying": {applying("sending", "verifying"), "operation"},
+		}, "ingestion", id.Ingestion},
+		"an operation committed": {applying(), "operation", id.Operation},
+		"an operation sending":   {applying("sending"), "operation", id.Operation},
+		"an operation verifying": {applying("sending", "verifying"), "operation", id.Operation},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -393,13 +437,16 @@ func TestClusterDeletionRefuses(t *testing.T) {
 			}
 			before := dumped(t, e.db)
 			doc := wantProblem(t, e.deletion(admin, "k-delete-0123456789ab", cluster), http.StatusConflict, "conflict")
-			if doc[c.kind] != preview.Refusals[0].ID {
-				t.Errorf("problem %v does not name the %s %s", doc, c.kind, preview.Refusals[0].ID)
+			named, _ := doc[c.kind].(string)
+			if named != preview.Refusals[0].ID || id.MustHave(named, c.prefix) != nil {
+				t.Errorf("problem %v does not name the %s %s, of kind %s", doc, c.kind, preview.Refusals[0].ID, c.prefix)
 			}
+			// The refused request changes nothing, an act and an idempotency record included; its
+			// principal's first sign-in is its own short transaction.
 			after := dumped(t, e.db)
-			for row := range before {
-				if !after[row] {
-					t.Errorf("the refused deletion changed %s", row)
+			for _, table := range append(added(before, after), added(after, before)...) {
+				if table != "principal" {
+					t.Errorf("the refused deletion changed rows of %s", table)
 				}
 			}
 		})
@@ -735,16 +782,62 @@ func TestClusterDeletionLoopsDropTheRow(t *testing.T) {
 	t.Parallel()
 	ae := newAttemptEnv(t, "")
 	mustExec(t, ae.db, `UPDATE operation SET state = 'unresolved' WHERE id = $1`, ae.op)
-	for table, row := range map[string]string{"machine": ae.machine, "operation": ae.op} {
-		if ae.a.rowDeleted(t.Context(), table, row) {
-			t.Errorf("%s %s reads deleted before the deletion", table, row)
-		}
+	ctx := t.Context()
+	// The failure a loop meets is the real one: an observation of a machine that is there or is gone.
+	_, before := ae.a.observe(ctx, ae.machine, observeFor{purpose: "drift"})
+	injected := errors.New("injected")
+	if ae.a.gone(ctx, injected, "machine", ae.machine) || ae.a.gone(ctx, injected, "operation", ae.op) || ae.a.gone(ctx, before, "machine", ae.machine) {
+		t.Error("work on a row that is there reads as dropped")
 	}
 	decode[clusterDeletionBody](t, ae.deletion(ae.human("h-recovery"), "k-delete-0123456789ab", ae.cluster), http.StatusCreated)
-	for table, row := range map[string]string{"machine": ae.machine, "operation": ae.op} {
-		if !ae.a.rowDeleted(t.Context(), table, row) {
-			t.Errorf("%s %s does not read deleted", table, row)
-		}
+	_, after := ae.a.observe(ctx, ae.machine, observeFor{purpose: "drift"})
+	if after == nil || !ae.a.gone(ctx, after, "machine", ae.machine) || !ae.a.gone(ctx, injected, "operation", ae.op) {
+		t.Errorf("work on a deleted row is not dropped: %v", after)
+	}
+	if ae.a.gone(ctx, errNotController, "machine", ae.machine) || ae.a.gone(ctx, nil, "machine", ae.machine) {
+		t.Error("a superseded controller, or no error, reads as dropped")
+	}
+}
+
+// PA §3.6, §3.2.1: the replay of a plan of a deleted machine does not show the diff a hidden stored
+// copy withheld before the deletion took the hide.
+func TestClusterDeletionKeepsAHiddenDiffWithheld(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	publisher := p.human("h-publisher")
+	body := applyBody(p.target.rel, p.machine, "")
+	made := decode[planBody](t, p.plan(publisher, "k-plan-before-012345", body), http.StatusCreated)
+	if made.Evidence.Diff.Unified == "" {
+		t.Fatal("control: the plan has no diff to withhold")
+	}
+	p.hide(p.applied.ibr)
+	decode[clusterDeletionBody](t, p.deletion(p.human("h-recovery"), "k-delete-0123456789ab", p.cluster), http.StatusCreated)
+	rec := p.plan(publisher, "k-plan-before-012345", body)
+	m := decode[map[string]any](t, rec, http.StatusCreated)
+	ev, _ := m["evidence"].(map[string]any)
+	diff, _ := ev["diff"].(map[string]any)
+	if rec.Header().Get("Idempotent-Replayed") != "true" || diff["withheld"] != true || diff["unified"] != "" {
+		t.Errorf("replay after the deletion: %s %v", rec.Header().Get("Idempotent-Replayed"), diff)
+	}
+}
+
+// PA §3.6: the preview names a plan as waiting where the plan reads proposed or approved, so a plan
+// whose approver was revoked, which reads revoked, is no warning. The first reading is the control.
+func TestClusterDeletionPreviewReadsPlansAsTheyRead(t *testing.T) {
+	t.Parallel()
+	ce := newCommitEnv(t, "")
+	ce.approveIt(t)
+	admin := ce.human("h-recovery")
+	waiting := func() []string {
+		return resourceKinds(decode[deletionPreviewBody](t, ce.deletionPreview(admin, ce.cluster), http.StatusOK).Warnings)
+	}
+	if got := waiting(); !slices.Equal(got, []string{"waiting-plan"}) {
+		t.Fatalf("control: warnings %v with an approved plan", got)
+	}
+	body := `{"identity":"` + ce.principalOf("h-approver") + `","reason":"left"}`
+	revocationOf(t, revoke(ce.env, admin, "k-revoke-approver-0123456789", body))
+	if got := waiting(); len(got) != 0 {
+		t.Errorf("warnings %v for a plan that reads revoked", got)
 	}
 }
 
@@ -756,7 +849,7 @@ func TestClusterDeletionAsksNoProvider(t *testing.T) {
 	asked := func() int {
 		ie.f.mu.Lock()
 		defer ie.f.mu.Unlock()
-		return len(ie.f.versions) + ie.f.calls + ie.f.decrypts
+		return len(ie.f.versions) + ie.f.calls + ie.f.decrypts + ie.f.encrypts
 	}
 	author := ie.human("h-importer")
 	if rec := ie.do(ie.api, ingestCall(author, key, ie.etag, ie.body(nil))); rec.Code != http.StatusAccepted {

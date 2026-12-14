@@ -38,10 +38,12 @@ const (
 // own clause read (0001_schema.sql, "Cluster deletion"). The foreign keys are deferred, so they set
 // no order.
 var deletedRecords = []deletedRecord{
+	// The alerts of a status go first: their trigger admits one while a dependency record of this
+	// cluster still names its version and no other cluster's does (0001_schema.sql).
+	{kind: "dependency-alert", table: "dependency_alert", where: `dependency = ANY(string_to_array($1, ','))`, statuses: true},
 	{kind: "operation-event", table: "operation_event", where: `operation IN (` + operationsOf + `)`},
 	{kind: "idempotency-record", table: "idempotency_record", where: `operation_id IN (` + operationsOf + `)`},
 	{kind: "dependency", table: "dependency", where: releasesOf},
-	{kind: "dependency-alert", table: "dependency_alert", where: `dependency = ANY(string_to_array($1, ','))`, statuses: true},
 	{kind: "dependency-status", table: "dependency_status", where: `id = ANY(string_to_array($1, ','))`, statuses: true},
 	{table: "plan_state", where: ofPlans},
 	{kind: "approval-rule-end", table: "approval_rule_end", where: `rule IN (SELECT id FROM approval_rule WHERE cluster = $1)`},
@@ -209,19 +211,21 @@ func runningWork(ctx context.Context, tx *sql.Tx, cluster string) ([]deletionRes
 }
 
 // deletionWarnings is what a deletion names and does not refuse (§3.6).
-func deletionWarnings(ctx context.Context, tx *sql.Tx, cluster string) ([]deletionResource, error) {
+func deletionWarnings(ctx context.Context, tx *sql.Tx, cluster, denied string) ([]deletionResource, error) {
+	// A plan waits where it reads proposed or approved, as the plan reads show it: one whose approval
+	// ended reads revoked and does not wait.
 	return deletionResources(ctx, tx, `SELECT 'frozen-machine', '', id FROM machine WHERE cluster = $1 AND frozen
 		UNION ALL SELECT 'unresolved-operation', id, machine FROM operation WHERE cluster = $1 AND state = 'unresolved'
-		UNION ALL SELECT 'waiting-plan', p.id, p.machine FROM plan p JOIN plan_state s ON s.plan = p.id
-			WHERE p.cluster = $1 AND s.state IN ('proposed', 'approved') AND p.expires_at > now()
+		UNION ALL SELECT 'waiting-plan', w.id, w.machine FROM (SELECT p.id, p.machine, `+planStateAt("c.t", "$2")+` AS state
+			`+planFrom+` CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE p.cluster = $1) w WHERE w.state IN ('proposed', 'approved')
 		UNION ALL SELECT 'open-drift', '', r.machine FROM drift_record r JOIN machine m ON m.id = r.machine
 			WHERE m.cluster = $1 AND r.closed IS NULL
-		ORDER BY 1, 3, 2`, cluster)
+		ORDER BY 1, 3, 2`, cluster, denied)
 }
 
-func deletionResources(ctx context.Context, tx *sql.Tx, query, cluster string) ([]deletionResource, error) {
+func deletionResources(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]deletionResource, error) {
 	out := []deletionResource{}
-	rows, err := tx.QueryContext(ctx, query, cluster)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -236,17 +240,24 @@ func deletionResources(ctx context.Context, tx *sql.Tx, query, cluster string) (
 	return out, rows.Err()
 }
 
-// rowDeleted reports whether table holds no row id, so a loop that failed on that machine or
-// operation drops the piece of work rather than report it (§3.6): only a cluster's deletion removes
-// either. A read that fails answers false, and the loop reports its own error.
+// rowDeleted reports whether table holds no row id: only a cluster's deletion removes a machine or
+// an operation. A read that fails answers false.
 func (a *API) rowDeleted(ctx context.Context, table, id string) bool {
 	var found bool
 	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM `+table+` WHERE id = $1)`, id).Scan(&found)
 	return err == nil && !found
 }
 
+// gone reports that a loop's work on table row id failed only because a cluster's deletion removed
+// the row (§3.6), so the loop drops that piece of work rather than report it. An error that says the
+// process is no longer the controller is never dropped.
+func (a *API) gone(ctx context.Context, err error, table, id string) bool {
+	return err != nil && !errors.Is(err, errNotController) && a.rowDeleted(ctx, table, id)
+}
+
 func getClusterDeletion(a *API, w http.ResponseWriter, q *request) {
-	item(id.Cluster, func(ctx context.Context, tx *sql.Tx, cluster string) (string, any, error) {
+	// One snapshot, so the counts, the machines and the refusals are those of one state.
+	itemOn(readSnapshot, id.Cluster, func(ctx context.Context, tx *sql.Tx, cluster string) (string, any, error) {
 		c, only, err := deletedClusterRows(ctx, tx, cluster, false)
 		if err != nil {
 			return "", nil, err
@@ -271,7 +282,11 @@ func getClusterDeletion(a *API, w http.ResponseWriter, q *request) {
 		if b.Refusals, err = runningWork(ctx, tx, cluster); err != nil {
 			return "", nil, err
 		}
-		if b.Warnings, err = deletionWarnings(ctx, tx, cluster); err != nil {
+		denied, err := a.deniedHumans()
+		if err != nil {
+			return "", nil, err
+		}
+		if b.Warnings, err = deletionWarnings(ctx, tx, cluster, denied); err != nil {
 			return "", nil, err
 		}
 		if q.recovery {

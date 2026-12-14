@@ -2155,7 +2155,11 @@ still sign an administrator's certificate for that cluster; removing it removes
 Bronzeward's copy and does not make the cluster stop trusting that authority
 (§3.4). The names follow from the
 cluster's identifier: naming them lists nothing in the provider, unlike the
-orphan report, which no route serves (§6.4). The Transit keys are the
+orphan report, which no route serves (§6.4). A provider write a request began
+before the deletion committed, a first-key supply or an ingestion's generation,
+can land under those names after it: that request fails on its own transaction
+and is not acknowledged, and the operator checks both places again after the
+deletion, as for any orphan (§6.4). The Transit keys are the
 installation's, shared by every cluster, and a deletion does not concern them.
 Not chosen: Bronzeward deletes the signing key only, or both places, each of
 which gives it a delete right it does not hold today and a half-done deletion to
@@ -2210,7 +2214,10 @@ foreign keys among the cluster's records, which refer to each other in cycles,
 to its commit. A writer that reaches the cluster or a machine of it after the commit
 is answered as for a resource that does not exist. A running loop (drift,
 adoption, dependency monitor) that finds its row gone drops that piece of work.
-The immutability triggers (§3) admit a `DELETE` only inside this transaction and
+A stored plan answer that a hidden stored copy withheld (§3.2.1) stays
+withheld after the deletion took the hide: a plan of a deleted machine reads as
+hidden to a reader who is not permitted. The immutability triggers (§3) admit a
+`DELETE` only inside this transaction and
 only of the records listed above; `UPDATE` and `TRUNCATE` stay refused. Not
 chosen: marking records deleted and keeping them, which is hiding.
 

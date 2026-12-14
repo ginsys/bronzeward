@@ -78,7 +78,9 @@ func permittedReader(q *request, cluster string) bool {
 
 // withholdHiddenDiffs withholds, for a caller who is not a permitted reader, the diff of every plan
 // whose machine has a hidden base in the diff's from release or its to release. It asks the records
-// as they are when the answer is made; the stored evidence is unchanged. It is one statement for a
+// as they are when the answer is made; the stored evidence is unchanged. A plan of a machine a cluster's
+// deletion removed (§3.6) is withheld too: the deletion took the hide records, and a replay of the
+// stored plan must not show what the hide withheld. It is one statement for a
 // whole page, since a list reads it while its transaction holds the installation state.
 func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*planBody) error {
 	var diffs []*planDiff
@@ -99,7 +101,8 @@ func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*p
 	if err := db.QueryRowContext(ctx, `SELECT coalesce(string_agg(d.n::text, ','), '')
 		FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS d(machine, from_release, to_release, n)
 		WHERE EXISTS (SELECT FROM release_machine m JOIN import_copy_hide h ON h.revision = m.import_base_revision
-			WHERE m.machine = d.machine AND m.release IN (d.from_release, d.to_release))`,
+			WHERE m.machine = d.machine AND m.release IN (d.from_release, d.to_release))
+			OR NOT EXISTS (SELECT FROM machine WHERE id = d.machine)`,
 		machines, from, to).Scan(&covered); err != nil {
 		return err
 	}

@@ -136,7 +136,7 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 		if errors.As(err, &refused) { // another process took it over first, or it ended
 			continue
 		}
-		if err != nil && a.rowDeleted(ctx, "operation", op.id) { // deleted with its cluster (persistence-api.md §3.6)
+		if err != nil && a.gone(ctx, err, "operation", op.id) { // deleted with its cluster (persistence-api.md §3.6)
 			continue
 		}
 		if err != nil {
