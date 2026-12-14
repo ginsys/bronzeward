@@ -15,7 +15,7 @@ export type Failed = Exclude<ReadResult<unknown>, { kind: "ok" | "discarded" }>;
 export type Dropped = { kind: "dropped"; failed: Failed };
 
 export interface Reads {
-  client: Pick<Client, "read">;
+  client: Pick<Client, "read"> & Partial<Pick<Client, "post">>;
   // Renders a read's answer while `live`, or hands it to the shell (sign-in, revocation, offline,
   // the process's refusal); without an answer, what `held` says is shown stays under the banner,
   // and the result is true.
@@ -202,6 +202,14 @@ export function useItem<T>(path: string, keep?: Keep, n = 0, onSettled?: (answer
 export async function settledRead<T>(reads: Pick<Reads, "client" | "settle" | "undropped">, path: string, live: () => boolean = () => true, held: () => boolean = () => true): Promise<Load<T> | undefined> {
   const ok = reads.undropped();
   const res = await reads.client.read<T>(path);
+  let out: Load<T> | undefined;
+  reads.settle(res, (r) => void (out = r), () => live() && ok(), held);
+  return out;
+}
+// settledRead for a POST that only reads (the equivalence check): the same settling through the shell.
+export async function settledPost<T>(reads: Pick<Reads, "client" | "settle" | "undropped">, path: string, live: () => boolean = () => true, held: () => boolean = () => true): Promise<Load<T> | undefined> {
+  const ok = reads.undropped();
+  const res = await reads.client.post!<T>(path);
   let out: Load<T> | undefined;
   reads.settle(res, (r) => void (out = r), () => live() && ok(), held);
   return out;

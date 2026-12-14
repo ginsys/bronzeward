@@ -27,11 +27,11 @@ func TestReleaseCompareVerdicts(t *testing.T) {
 			`{"kind":"KmsgLogConfig","name":"remote","path":""},` +
 			`{"kind":"","name":"","path":"/machine/env/A~1B"}]}`,
 			[]string{"Not the same as the applied configuration.", "DOCUMENT", "the machine configuration document", "machine > network > hostname",
-				"KmsgLogConfig remote", "the whole document", sameIsAboutTexts}, []string{"rel_APPLIED"}},
+				"KmsgLogConfig remote", "the whole document", "machine > env > A/B", sameIsAboutTexts}, []string{"rel_APPLIED"}},
 		{"cannot decide, nothing applied", `{"release":"rel_BWSYNTH","machine":"mch_a","applied":null,"verdict":"cannot-decide","reason":"no-applied"}`,
 			[]string{"Cannot tell whether it is the same as the applied configuration: nothing has been applied to this machine yet.", sameIsAboutTexts}, []string{"no-applied", "rel_APPLIED"}},
 		{"cannot decide, keys differ", compareHead + `"verdict":"cannot-decide","reason":"key-differs","differences":[{"kind":"","name":"","path":"/machine/token"}]}`,
-			[]string{"different secrets, whose values the check never reads", "They also differ at, between plain texts:", "machine > token"}, []string{"key-differs"}},
+			[]string{"differ where a secret stands, and the check never reads its value", "Places that differ (some hold a secret, whose value the check never reads):", "machine > token"}, []string{"key-differs"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := compareFake(t, 34, c.answer)

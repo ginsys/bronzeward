@@ -2580,6 +2580,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |
 | `release review` / `provenance` | `GET /releases/{id}/machines/{m}/review` | any | no | no |
+| `release compare` (web: the review page's **Compare with the applied configuration**; API revision 34) | `POST /releases/{id}/machines/{m}/equivalence-checks`, a `POST` that only reads | any | no | no |
 | `plan create`, `drift revert` | `POST /plans` | publisher | no | no |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), else warden | no | no |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | no |

@@ -327,7 +327,7 @@ func (c *Client) retryIn(ctx context.Context, path string, stop func() bool, tri
 // comes; the person asks again.
 func (c *Client) PostRead(path string) (*Response, error) {
 	ctx, disarm := c.arm()
-	r, _, err := c.onceAs(ctx, http.MethodPost, path)
+	r, _, err := c.onceAs(ctx, http.MethodPost, path, c.slow())
 	if disarm() {
 		c.banner()
 		return nil, c.cut(&Interrupted{Route: "POST /api/v1" + path})
@@ -342,11 +342,29 @@ func (c *Client) PostRead(path string) (*Response, error) {
 }
 
 func (c *Client) once(ctx context.Context, path string) (*Response, bool, error) {
-	return c.onceAs(ctx, http.MethodGet, path)
+	return c.onceAs(ctx, http.MethodGet, path, c.hc)
 }
 
-// onceAs sends one request of method with no body and reads the answer as once always did.
-func (c *Client) onceAs(ctx context.Context, method, path string) (*Response, bool, error) {
+// checkWait is how long a read-only POST that runs a check waits for the server's answer: the route's own
+// deadline is 60 s from the start of its handler and it sends headers only with its answer, so the answer of a
+// slow check, its own "not composed" included, reaches the client (persistence-api.md §3.2.3).
+const checkWait = 75 * time.Second
+
+// slow is c's HTTP client with the response wait of a check. A transport this package did not make (a test's) is kept.
+func (c *Client) slow() *http.Client {
+	t, ok := c.hc.Transport.(*http.Transport)
+	if !ok {
+		return c.hc
+	}
+	long := *c.hc
+	tr := t.Clone()
+	tr.ResponseHeaderTimeout = checkWait
+	long.Transport, long.Timeout = tr, checkWait+5*time.Second
+	return &long
+}
+
+// onceAs sends one request of method with no body through hc and reads the answer as once always did.
+func (c *Client) onceAs(ctx context.Context, method, path string, hc *http.Client) (*Response, bool, error) {
 	route := method + " /api/v1" + path
 	q, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.Context.Server, "/")+"/api/v1"+path, nil)
 	if err != nil {
@@ -354,7 +372,7 @@ func (c *Client) onceAs(ctx context.Context, method, path string) (*Response, bo
 	}
 	q.Header.Set("Authorization", "Bearer "+c.token)
 	q.Header.Set("Accept", "application/json")
-	r, err := c.hc.Do(q)
+	r, err := hc.Do(q)
 	if err != nil {
 		err = transportError(c.Context, c.Context.Host(), err)
 		c.noteRefusal(err)
