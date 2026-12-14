@@ -110,6 +110,13 @@ describe("the list's columns and what each cluster says", () => {
     await open();
     expect(row("lab").cells).toEqual(["– No machine recorded", "0", "Connect with a talosconfig, or add one.", "https://lab.example.test:6443"]);
   });
+  test("an unread machine beside one that waits: the badge is the waiting one's and the step says a machine was not read, as on the cluster page", async () => {
+    const { birch } = world();
+    delete served[`/machines/${birch.id}/position`];
+    await open();
+    expect(row("orchard").cells[0]).toBe("● 1 waits for approval");
+    expect(row("orchard").cells[2]).toBe("The state of 1 machine was not read, so no step is named for the cluster.");
+  });
   test("a machine whose position was not read leaves that cluster's state unread and every other row as it was", async () => {
     const { ash } = world();
     delete served[`/machines/${ash.id}/position`];
@@ -121,9 +128,10 @@ describe("the list's columns and what each cluster says", () => {
 
 describe("the reads", () => {
   test("one request for each list and one position for each machine of every cluster", async () => {
-    world();
+    const { ash, birch, cedar } = world();
     await open();
-    expect(asked.filter((p) => p.endsWith("/position"))).toHaveLength(3);
+    // Each machine's own path once: a machine read twice and another not at all would still make three.
+    expect(asked.filter((p) => p.endsWith("/position")).sort()).toEqual([ash, birch, cedar].map((m) => `/machines/${m.id}/position`).sort());
     for (const list of ["/clusters", "/machines", "/drafts", "/releases"]) expect(asked.filter((p) => p === list), list).toHaveLength(1);
     expect(asked).toHaveLength(7);
   });

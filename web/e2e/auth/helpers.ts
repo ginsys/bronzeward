@@ -72,11 +72,11 @@ export async function newEpoch() {
   await browser.execute(() => void dispatchEvent(new Event("online")));
 }
 
-// Waits until the page is back on `page`/ with its reads settled: the footer's server versions once
-// the shell shows a page, which may hold a state of its own (an empty list), else the state text.
-// Checked and read in one step in the page: an element a re-render replaced between two WebDriver
-// calls would be stale for the second.
-export async function settled(page: string): Promise<string> {
+// Waits until the page is back on `page` + `at` (the root unless a case opened another address) with its reads settled:
+// the footer's server versions once the shell shows a page, which may hold a state of its own (an empty list), else the
+// state text. Checked and read in one step in the page: an element a re-render replaced between two WebDriver calls would
+// be stale for the second.
+export async function settled(page: string, at = "/"): Promise<string> {
   let text: string | null = null;
   await browser.waitUntil(async () => {
     text = await browser.execute((want: string) => {
@@ -85,9 +85,9 @@ export async function settled(page: string): Promise<string> {
       if ((s?.textContent ?? "").startsWith("Loading")) return null;
       if (document.querySelector("main h2") !== null) return document.querySelector<HTMLElement>('[data-testid="server"]')?.innerText.trim() ?? null;
       return s !== null ? s.innerText.trim() : null;
-    }, `${page}/`);
+    }, `${page}${at}`);
     return text !== null;
-  }, { timeout: 20_000, timeoutMsg: `the page did not settle on ${page}/` });
+  }, { timeout: 20_000, timeoutMsg: `the page did not settle on ${page}${at}` });
   return text as unknown as string;
 }
 
@@ -115,7 +115,7 @@ export async function fixtureSignIn(human: string, flags: Record<string, string>
   await faults(f);
   await leaveUnasked();
   await browser.url(`${FIXTURE_PAGE}${path}`);
-  return settled(FIXTURE_PAGE);
+  return settled(FIXTURE_PAGE, path);
 }
 
 export const hex = () => randomBytes(4).toString("hex");
