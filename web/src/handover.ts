@@ -22,6 +22,8 @@ export const HANDOVER_SENTENCE =
 // Adopt and Publish write under one ETag of one draft, so the one that is running holds the other (the draft page's panels).
 export const PUBLISH_WAITS_FOR_ADOPT = "Publish waits until the adoption has finished and the entries are shown again.";
 export const ADOPT_WAITS_FOR_PUBLISH = "Adopt waits until the publication has finished.";
+// The server holds the draft while a publication of it is queued or running, also for a page opened after the press (ginsys/bronzeward#1402).
+export const PUBLICATION_UNFINISHED = "A publication of this draft has not finished. Publish and Adopt wait until it has.";
 
 // The guard both panels of the draft page take at press time, before any await. It is set again each time a flow reports itself
 // running: an effect's cleanup reports a stop just before the next run reports the start.

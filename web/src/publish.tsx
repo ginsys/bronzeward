@@ -8,6 +8,7 @@ import { Fragment, type ReactNode, useEffect, useReducer, useRef, useState } fro
 import type { components } from "./api/v1";
 import { DraftItem, EntryName, forgetETag, isAdoption, isChange, keptETag, keyOf, NO_ETAG, publishScope, showTheirChange, WriteResult } from "./drafts.tsx";
 import { startsNew, unsaved, useSend, useWrites } from "./forms.tsx";
+import { PUBLICATION_UNFINISHED } from "./handover.ts";
 import { settledReads, watchView } from "./imports.tsx";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Panel } from "./layout.tsx";
@@ -208,7 +209,9 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
 // end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
 // `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
 // when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
-export function PublishPanel({ draft, primary, shown, waiting, take, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
+// `recorded` is a publication of the draft the server holds that this panel did not send (a page opened again, ginsys/bronzeward#1402):
+// it is followed like the panel's own, and Publish waits for its end.
+export function PublishPanel({ draft, primary, shown, waiting, recorded, take, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; recorded?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
   const scope = publishScope(draft);
   const writes = useWrites();
@@ -266,10 +269,24 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
   // an ETag whose entries the person has not seen.
   // `waiting` is the page's reason to hold Publish while Adopt writes under the same ETag.
   const open = writes !== undefined && w !== undefined && !startsNew(writes, w);
-  const busy = empty || closed || !shown || waiting !== undefined || publishLocked(open, o, failed);
-  // The page holds Adopt from the press until the publication has ended (one ETag, one writer).
+  // The page holds Adopt from the press until the publication has ended (one ETag, one writer): that of the press, or the one
+  // the server records for the draft.
   const [ended, setEnded] = useState<string>();
-  const on = open || (op !== undefined && ended !== op);
+  const followed = op ?? recorded;
+  const unfinished = followed !== undefined && ended !== followed;
+  // The server's record ends with the publication, and the draft's re-read follows it at once: the progress of a publication this
+  // panel did not send stays on view, with its end, after the record is gone.
+  const [kept, setKept] = useState<string>();
+  useEffect(() => {
+    if (recorded === undefined) return;
+    setKept(recorded);
+    // As after a press, so the page keeps this panel and its progress when the draft is read again as published.
+    started();
+  }, [recorded, started]);
+  const shownOp = followed ?? kept;
+  const hold = waiting ?? (unfinished && op === undefined ? PUBLICATION_UNFINISHED : undefined);
+  const busy = empty || closed || !shown || hold !== undefined || publishLocked(open, o, failed);
+  const on = open || unfinished;
   useEffect(() => {
     running?.(on);
     return () => running?.(false);
@@ -277,7 +294,7 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
   return (
     <Panel title={PUBLISH_THIS_DRAFT}>
       <p data-testid="publish-sentence">{PUBLISH_NOTE} {SENT_NOTHING}</p>
-      <p><Action label="Publish" needs={["publisher"]} scope={scope} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : waiting !== undefined ? <span data-testid="publish-waiting"> {waiting}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
+      <p><Action label="Publish" needs={["publisher"]} scope={scope} variant={primary ? "primary" : "secondary"} onClick={publish} busy={busy} />{closed ? <span data-testid="publish-closed"> {CLOSED_DRAFT}</span> : empty ? <span data-testid="publish-empty"> {EMPTY_STEP}</span> : hold !== undefined ? <span data-testid="publish-waiting"> {hold}</span> : !shown && <span data-testid="publish-unshown"> {NOT_SHOWN_YET}</span>}</p>
       {note !== undefined && <Status testid="no-etag">{note} <button type="button" onClick={again}>Read the draft again</button></Status>}
       <div ref={answer} tabIndex={-1} data-testid="publish-answer">
         <WriteResult
@@ -286,7 +303,7 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
           conflict={<Status testid="write-result" role="alert">Not published: someone changed this draft since this page read it.{now !== undefined && ` The draft is now: ${now}.`} <button type="button" onClick={again}>Read the draft again</button></Status>}
         />
         {o?.kind === "done" && typeof o.data === "object" && op === undefined && <Status testid="no-operation">The publication was accepted without naming its operation. Find it in the operations list, kind publish.</Status>}
-        {op !== undefined && <Progress key={op} op={op} draft={id} held={draft} onFailed={setFailed} onPublished={published} onEnd={setEnded} />}
+        {shownOp !== undefined && <Progress key={shownOp} op={shownOp} draft={id} held={draft} onFailed={setFailed} onPublished={published} onEnd={setEnded} />}
       </div>
     </Panel>
   );

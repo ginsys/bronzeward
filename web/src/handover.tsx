@@ -73,8 +73,11 @@ export function Handover({ draft, cluster, publishScope = { cluster }, machines,
     onRunning?.(on);
     return () => onRunning?.(false);
   }, [on, onRunning]);
+  // `running` shows only once the page renders again, so a second press before that would start a second flow: this is set at
+  // press time, and let go when the flow ends (ginsys/bronzeward#1402).
+  const pressing = useRef(false);
   const press = () => {
-    if (running || reason !== undefined || waiting !== undefined) return;
+    if (running || pressing.current || reason !== undefined || waiting !== undefined) return;
     // The press publishes what is stored, so text the editor holds unsaved would be left out of the release.
     if (unsaved.size > 0) return setHeld(true);
     setHeld(false);
@@ -85,6 +88,7 @@ export function Handover({ draft, cluster, publishScope = { cluster }, machines,
     if (pending.length > 0) return setNote(UNRESOLVED);
     setNote(undefined);
     if (take?.() === false) return;
+    pressing.current = true;
     setRunning(true);
     started?.();
     setLines({});
@@ -131,6 +135,7 @@ export function Handover({ draft, cluster, publishScope = { cluster }, machines,
       live: current,
     };
     void handOver(draft, machines, io, etag()).finally(() => {
+      pressing.current = false;
       if (!live.current) return;
       setRunning(false);
       written();
