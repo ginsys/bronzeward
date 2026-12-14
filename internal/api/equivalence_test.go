@@ -1,18 +1,25 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/talos"
 )
 
 // readableBase records that ibr was read from the machine itself, so that an author reads its
@@ -68,7 +75,11 @@ func (b *buildEnv) equivalence(token, release string) (int, equivalenceBody, str
 			}
 		}()
 	}
-	rec := b.do(b.api, call{method: "POST", token: token,
+	var h http.Handler = b.a // the instance whose provider seams the counter watches
+	if b.serves != nil {
+		h = b.serves
+	}
+	rec := b.do(h, call{method: "POST", token: token,
 		path: prefix + "/releases/" + release + "/machines/" + b.machine + "/equivalence-checks"})
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		b.t.Fatalf("Cache-Control %q on %d", got, rec.Code)
@@ -136,6 +147,70 @@ func TestEquivalenceReleaseFragments(t *testing.T) {
 	}
 }
 
+// PA §3.2.3: 60 s from the start of the handler. A read that outlasts it after the caller passed both
+// document reads is answered not-composed; before, or after an attempt that failed for another
+// cause, it is an error and never the earlier attempt's answer.
+func TestEquivalenceDeadline(t *testing.T) {
+	b := newBuildEnv(t)
+	rel, base := b.published()
+	b.readableBase(b.ibr)
+	b.adopted(rel, base)
+	token := b.human("h-author")
+	late := func() error { time.Sleep(1300 * time.Millisecond); return errors.New("past the deadline") }
+	for _, c := range []struct {
+		name  string
+		o     options
+		ok    bool
+		check string
+	}{
+		{"after the document reads", options{inEquivalence: func(int) error { return late() }}, true, "not-composed"},
+		{"before them", options{inSnapshot: func(n int) error {
+			if n == 1 {
+				return late()
+			}
+			return nil
+		}}, false, ""},
+		{"a retry that never starts, after an attempt that failed", options{
+			inEquivalence: func(n int) error {
+				if n == 1 {
+					return &pgconn.PgError{Code: "40001"}
+				}
+				return nil
+			},
+			inSnapshot: func(n int) error {
+				if n == 2 {
+					return late()
+				}
+				return nil
+			}}, false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.o.equivalenceFor = time.Second
+			b.serves = b.env.build(c.o)
+			code, got, raw := b.equivalence(token, rel)
+			if c.ok != (code == http.StatusOK) || (c.ok && (got.Verdict != "cannot-decide" || got.Reason != c.check)) {
+				t.Fatalf("%d %s", code, raw)
+			}
+		})
+	}
+	// An answer that comes after the deadline is not given: compare takes the context's word.
+	text := func() compile.EquivalenceSide {
+		s, err := ingest.Stored("version: v1alpha1\nmachine:\n  type: worker\n", ingest.Declarations{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return compile.EquivalenceSide{Base: s}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if e := compare(ctx, text(), text()); e.Reason != "not-composed" {
+		t.Fatalf("an answer past the deadline: %+v", e)
+	}
+	if e := compare(t.Context(), text(), text()); e.Verdict != "same" {
+		t.Fatalf("control: an answer in time: %+v", e)
+	}
+}
+
 // A grant ended after the request was routed admits nothing: the reads are judged in the snapshot.
 func TestEquivalenceEndedGrant(t *testing.T) {
 	b := newBuildEnv(t)
@@ -148,7 +223,7 @@ func TestEquivalenceEndedGrant(t *testing.T) {
 		t.Fatalf("with the grant: %d %s", code, raw)
 	}
 	var armed bool
-	b.api = b.env.build(options{beforeRead: func() {
+	b.serves = b.env.build(options{beforeRead: func() {
 		if armed {
 			armed = false
 			b.endGrant(grant)
@@ -168,6 +243,11 @@ func TestEquivalenceCheck(t *testing.T) {
 	kv, _ := b.publicationReader()
 	var requests atomic.Int64
 	kv.before = func(string, string) { requests.Add(1) }
+	dial := b.a.o.dial // the node reads of an observation are provider-side requests too
+	b.a.o.dial = func(ctx context.Context, key []byte, endpoint string) (talos.Reader, error) {
+		requests.Add(1)
+		return dial(ctx, key, endpoint)
+	}
 	plainNetwork := func(value string) func() {
 		return func() { b.fragment("network", "site", "machine:\n  env:\n    BW_PLAIN: "+value+"\n") }
 	}

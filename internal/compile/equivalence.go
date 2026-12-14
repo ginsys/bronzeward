@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,11 +158,17 @@ func (s *standIns) prepare(side EquivalenceSide) (p prepared, reason string) {
 		return p, ReasonUnsupportedReference
 	}
 	p.base = base
+	if integral, err := hasIntegralFloat(base); err != nil || integral {
+		return p, ReasonNotComposed
+	}
 	// sources is the fragments and, last, the hostname patch. A fragment with a reference gets
 	// stand-ins too: only a control reaches one.
 	for _, f := range sources {
 		r, err := ingest.StandIns(f, draw)
 		if err != nil {
+			return p, ReasonNotComposed
+		}
+		if integral, err := hasIntegralFloat(r); err != nil || integral {
 			return p, ReasonNotComposed
 		}
 		p.fragments = append(p.fragments, r)
@@ -401,6 +408,38 @@ func expandedDocuments(r ingest.Resolved) ([]any, error) {
 			out = append(out, doc)
 		}
 	}
+}
+
+// hasIntegralFloat reports whether a source holds a float scalar, as a value or a key, that is a
+// whole number or cannot be read as a number: the composed text writes 1.0 as 1, so a typed float and
+// a typed integer could not be told apart there.
+func hasIntegralFloat(r ingest.Resolved) (bool, error) {
+	b, err := r.Input().Bytes()
+	if err != nil {
+		return false, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	for {
+		var n yaml.Node
+		err := dec.Decode(&n)
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, errors.New("compile: a source does not parse")
+		}
+		if floatNode(&n) {
+			return true, nil
+		}
+	}
+}
+
+func floatNode(n *yaml.Node) bool {
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!float" {
+		f, err := strconv.ParseFloat(strings.ReplaceAll(n.Value, "_", ""), 64)
+		return err != nil || f == math.Trunc(f) || math.IsInf(f, 0)
+	}
+	return slices.ContainsFunc(n.Content, floatNode) // an alias points at a node the walk reaches
 }
 
 // identifies reports whether a stand-in stands at a document's apiVersion, kind or name, by which

@@ -123,6 +123,8 @@ type buildEnv struct {
 	network string // the overriding fragment revision
 	// requests, when set, counts the provider requests; equivalence fails a call that adds one.
 	requests *atomic.Int64
+	// serves, when set, answers an equivalence check in place of b.a.
+	serves http.Handler
 }
 
 // sanitizedSource is a document ingested as bronzeward ingests it: its stored text, embedded
