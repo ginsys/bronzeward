@@ -650,6 +650,24 @@ describe("a publication the server still holds, on a page opened again", () => {
     await pause();
     expect(publish().disabled).toBe(false);
   });
+  // A read that fails says nothing of the publication: both are offered, the page asks again, and a later read that shows it gone
+  // has the draft read again (it may be published by then).
+  test("a poll that fails offers both, and the draft is read again once a later read shows the publication gone", async () => {
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    await mount();
+    expect(publish().disabled).toBe(true);
+    const drafts = () => readPaths.filter((p) => p === `/drafts/${DRF}`).length;
+    const before = drafts();
+    fails = (p) => p.startsWith("/operations");
+    await pause(WAIT_MS + 400);
+    expect(publish().disabled).toBe(false);
+    expect(adopt().disabled).toBe(false);
+    expect(drafts()).toBe(before);
+    fails = () => false;
+    served[RUNNING] = none;
+    await pause(WAIT_MS + 400);
+    expect(drafts()).toBe(before + 1);
+  });
   // A scan that is slower than the poll must not be replaced by the next: a replaced scan never answers, so the hold would never end.
   test("the next scan starts after the last one has settled, never beside it", async () => {
     served[RUNNING] = { items: [op("running")], next: undefined };
