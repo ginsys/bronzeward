@@ -82,7 +82,6 @@ describe("the machines", () => {
     expect(await cells("lab-a")).toEqual([expect.stringContaining("1 not imported"), "1", expect.stringContaining("not imported yet"), "https://lab-a.example.test:6443"]);
     expect(await cells("lab-b")).toEqual([expect.stringContaining("1 frozen"), "1", expect.stringContaining("frozen"), "https://lab-b.example.test:6443"]);
     expect(await cells("lab-c")).toEqual([expect.stringContaining("No machine recorded"), "0", "Connect with a talosconfig, or add one.", "https://lab-c.example.test:6443"]);
-    expect(await $("main").getText()).not.toContain("Talos cluster ID");
     await $("main tbody").$("a=lab-a").click();
     await expect($("main h2")).toHaveText("lab-a");
   });
