@@ -52,7 +52,7 @@ describe("the recovery entry (#364)", () => {
     await expect(entered()).toHaveText(expect.stringContaining(NORMAL_START), { wait: 20_000 });
     // With the refusal's own problem (§8.2), kept after the form went: its request number is in the reference.
     await browser.waitUntil(async () => (await references()).length > 0, { timeout: 20_000, timeoutMsg: "the refusal's reference was not kept" });
-    await expect($("main h2")).toHaveText("Machines", { wait: 20_000 });
+    await expect($("main h2")).toHaveText("Clusters", { wait: 20_000 });
     await absent(async () => (await $("body").getText()).includes(PRE_ENTRY), "the pre-entry text after the shell read again");
     const sent = await entries();
     expect(sent).toHaveLength(1);

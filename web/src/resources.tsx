@@ -32,7 +32,8 @@ import { principalId } from "./principals.ts";
 import { RecordFields } from "./record-fields.tsx";
 import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
-import { Clusters, Filter, Machines } from "./machines.tsx";
+import { Clusters } from "./cluster-list.tsx";
+import { Filter, Machines } from "./machines.tsx";
 import { OperationTimeline } from "./operation.tsx";
 import { RecoveryConsole } from "./recovery.tsx";
 import { ReviewItem, reviewIds, reviewPath } from "./review.tsx";
@@ -769,7 +770,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (writing !== undefined) return <RuleNew key={path} id={writing} />;
   const rules = ruleListId(path);
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
-  const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/machines" : path) ?? [];
+  const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/clusters" : path) ?? [];
   const source = /^(fragment|profile|assignment)s$/.exec(kind ?? "")?.[1] as Kind | undefined;
   const revision = /^(fragment|profile|assignment)-revisions$/.exec(kind ?? "")?.[1] as Kind | undefined;
   // No identifier is "new": every one starts with its type's prefix.

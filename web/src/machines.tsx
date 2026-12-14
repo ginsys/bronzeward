@@ -1,4 +1,4 @@
-// The machine list (wireframe W2) and the clusters' list and items. The server filters machines
+// The machine list (wireframe W2). The server filters machines
 // by cluster; the browser filters them by state over all pages (G9). A machine is shown by its name
 // where the body carries one and it passes the grammar, else by its address, else as an unnamed machine;
 // its identifier is the link's title (G8, client contracts A9).
@@ -12,7 +12,7 @@ import { SAFE, safeWord } from "./safe.ts";
 import { Status } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { Named } from "./titles.tsx";
-import { CHANGED_ON_THE_MACHINE, DIFFERS_IN_FORM_ONLY, CLUSTERS_NOTE, LAST_READ_MATCHED, MACHINES_NOTE, NAME_NOT_READ, NOT_MANAGED_YET, RELEASE_NOT_APPLIED_YET, UNNAMED_MACHINE, UNNAMED_MACHINE_HEADING } from "./words.ts";
+import { CHANGED_ON_THE_MACHINE, DIFFERS_IN_FORM_ONLY, LAST_READ_MATCHED, MACHINES_NOTE, NAME_NOT_READ, NOT_MANAGED_YET, RELEASE_NOT_APPLIED_YET, UNNAMED_MACHINE, UNNAMED_MACHINE_HEADING } from "./words.ts";
 
 export type Machine = components["schemas"]["MachineBody"];
 export type Cluster = components["schemas"]["ClusterBody"];
@@ -244,38 +244,6 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
         {body}
         <p>Health is not checked.</p>
       </Panel>
-    </>
-  );
-}
-
-export function Clusters() {
-  const [list, more, busy] = useList<Cluster>("/clusters", "", false);
-  let body = usePending(list, "clusters");
-  if (list.kind === "ok") {
-    body = list.data.items.length === 0 ? <EmptyList list={list.data} text="No clusters recorded yet." /> : (
-      <>
-        <Scroll label="Clusters">
-          <Head cols={["Cluster", "Kubernetes endpoint", "Contract", "Talos cluster ID"]} />
-          <tbody>
-            {list.data.items.map((c) => (
-              <tr key={c.id}>
-                <th scope="row"><Ref to={`/clusters/${c.id}`}>{c.name}</Ref></th>
-                <td>{c.endpoint}</td>
-                <td>{c.contract}</td>
-                <td>{c.talosClusterId}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Scroll>
-        <More list={list.data} shown={list.data.items.length} more={more} busy={busy} secondary />
-      </>
-    );
-  }
-  return (
-    <>
-      <PageHead heading="Clusters" actions={<><AddClusterAction variant="secondary" /><OnboardClusterAction /></>} />
-      <Note line={firstSentence(CLUSTERS_NOTE)} parts={[CLUSTERS_NOTE]} />
-      <Panel title="Clusters" label="The cluster list">{body}</Panel>
     </>
   );
 }

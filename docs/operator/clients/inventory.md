@@ -47,16 +47,16 @@ the State column when no state applies. The web page uses its own badges, listed
 
 <!-- bw-web-steps: inventory-1 -->
 
-1. Open **Machines** in the left navigation (the first page after you sign in). The page lists
+1. Open **Machines** in the left navigation (the first page after you sign in is **Clusters**). The page lists
    one row for each machine: machine, endpoint, node, desired, applied (source), observed and state.
 2. Narrow the list with the **Cluster:** and **State:** menus. The state menu offers "Changed on the
    machine", "Frozen", "Release not applied yet", "Last read matched what was applied" and "Not
    adopted yet".
 3. Press a machine's name to open it, and **Clusters** in the navigation to see the clusters: name,
-   Kubernetes endpoint, contract and Talos cluster ID. A cluster's page shows those facts under
-   **Details**, then its machines (with **Machines in this cluster**, a link to the Machines page
-   filtered to it) and its open drafts. A person with the `warden` role also sees the cluster's
-   **Talos access** line under **Details**.
+   state (the worst state of its machines), machine count, next step and Kubernetes endpoint. A
+   cluster's page shows its machines and its open drafts, then **About this cluster** with its
+   endpoint and contract. A person with the `warden` role also sees the cluster's **Talos access**
+   line there.
 4. The page ends with "Health is not checked."
 
 ## Read the columns, and what they do not establish

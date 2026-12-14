@@ -7,7 +7,8 @@ import { CreateDraft, DraftItem } from "./drafts.tsx";
 import { EmptyList, Id, type Listed, readPages, type Reads, ReadsProvider, RESTARTED, viewOf } from "./list.tsx";
 import { MachineItem } from "./machine.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
-import { Clusters, Machines } from "./machines.tsx";
+import { Clusters } from "./cluster-list.tsx";
+import { Machines } from "./machines.tsx";
 import { PublishDraft } from "./publish.tsx";
 import { RecoveryConsole } from "./recovery.tsx";
 import { Change } from "./change.tsx";
@@ -24,7 +25,7 @@ const at = (path: string, query = "") => view(path, query, go) as ReactElement<R
 describe("paths (B3)", () => {
   test("each navigation page and each resource's item at its path", () => {
     const pages: [string, unknown][] = [
-      ["/", Machines], ["/machines", Machines], ["/clusters", Clusters], ["/changes", Changes], ["/plans", Plans],
+      ["/", Clusters], ["/machines", Machines], ["/clusters", Clusters], ["/changes", Changes], ["/plans", Plans],
       ["/operations", Operations], ["/sources", Sources], ["/audit", Audit], ["/recovery", RecoveryConsole],
     ];
     for (const [path, type] of pages) expect(at(path)?.type, path).toBe(type);

@@ -548,8 +548,8 @@ describe("focus after an action", () => {
 });
 
 describe("the navigation's current page", () => {
-  test("the root is the machine list, /drafts and /releases are the page that lists both, and the bare source addresses are Sources", () => {
-    expect(current("/")).toBe("/machines");
+  test("the root is the cluster list, /drafts and /releases are the page that lists both, and the bare source addresses are Sources", () => {
+    expect(current("/")).toBe("/clusters");
     expect(current("/drafts")).toBe("/changes");
     expect(current("/releases")).toBe("/changes");
     expect(current("/changes")).toBe("/changes");

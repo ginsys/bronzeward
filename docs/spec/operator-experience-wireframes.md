@@ -116,7 +116,7 @@ All four rows are at one moment: just after `mch_b3c…aa2q` was recorded
 ([journeys §10](operator-experience.md#10-action-route-and-role-matrix)). (2026-11-01, lead
 ruling: #338 found no wireframe placing Enter a cluster by hand; Machines is the hub and already reads
 `GET /clusters`.) The Clusters entry of the navigation lists the clusters (name, Kubernetes
-endpoint, contract and Talos cluster ID, with [Enter a cluster by hand]). A cluster's page shows those facts,
+endpoint, contract and Talos cluster ID, with [Enter a cluster by hand]; since ginsys/bronzeward#1408 the list shows name, state, machine count, next step and Kubernetes endpoint). A cluster's page shows its endpoint and contract,
 then **Machines**: the count of machines and, per state badge above, how many carry it (a machine
 can carry several), with one row per machine (machine, endpoint, node, state), or "No machines
 recorded in this cluster."; then **Open drafts**: one row per open draft of the cluster (draft,

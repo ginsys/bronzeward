@@ -1,0 +1,81 @@
+// The clusters' list (docs/design/console-pages.md §5.1, ginsys/bronzeward#1408): name, the state of the
+// cluster (the worst of its machines), the machine count, the next step and the Kubernetes endpoint. What the
+// state and the step say is cluster-state.ts's, drawn here from the same facts the cluster page reads, so the
+// list and the page never disagree. That costs one position read per machine (§4 "Reads"): each row reads its
+// own machines' positions, so a row fills as its machines answer and a read that fails holds no other row.
+
+import type { components } from "./api/v1";
+import { StateBadge, usePositions } from "./cluster-page.tsx";
+import { clusterBar, type Facts, titleBadge } from "./cluster-state.ts";
+import { EmptyList, Head, More, Ref, Scroll, useList, usePending } from "./list.tsx";
+import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { AddClusterAction } from "./forms.tsx";
+import { OnboardClusterAction } from "./onboard.tsx";
+import { type Cluster, type Machine } from "./machines.tsx";
+import { CLUSTER_NO_MACHINE, CLUSTER_NO_MACHINE_STEP, CLUSTERS_EMPTY, CLUSTERS_NOTE, LOADING_MACHINE_STATES, NOTHING_TO_DO } from "./words.ts";
+
+type Draft = components["schemas"]["DraftBody"];
+type Release = components["schemas"]["ReleaseBody"];
+
+interface Rest { drafts: readonly Draft[]; releases: readonly Release[] }
+
+function ClusterRow({ cluster, machines, drafts, releases }: { cluster: Cluster; machines: readonly Machine[] } & Rest) {
+  const positions = usePositions(machines.map((m) => m.id));
+  const facts: Facts | undefined = positions === undefined ? undefined : { cluster: cluster.id, machines, positions, drafts, releases };
+  const bar = facts && clusterBar(facts);
+  const state = facts && titleBadge(facts);
+  // A cluster with no machine has no state to name, and its own step is the page's.
+  const empty = machines.length === 0;
+  return (
+    <tr>
+      <th scope="row"><Ref to={`/clusters/${cluster.id}`}>{cluster.name}</Ref></th>
+      <td data-testid="cluster-state">
+        {facts === undefined ? LOADING_MACHINE_STATES : empty ? <StateBadge of={{ word: CLUSTER_NO_MACHINE, tone: "grey" }} /> : state && <StateBadge of={state} />}
+      </td>
+      <td>{machines.length}</td>
+      <td>{facts === undefined ? "" : empty ? CLUSTER_NO_MACHINE_STEP : bar === undefined ? "" : bar.label === "Next step" ? firstSentence(bar.text) : NOTHING_TO_DO}</td>
+      <td>{cluster.endpoint}</td>
+    </tr>
+  );
+}
+
+export function Clusters() {
+  const [list, more, busy] = useList<Cluster>("/clusters", "", false);
+  // A machine's cluster is in its body, and the server lists every machine, so one read gives every count. Drafts and releases have
+  // no cluster filter either, so the next step reads every page of both, as the cluster page does.
+  const [machines] = useList<Machine>("/machines", "", true);
+  const [drafts] = useList<Draft>("/drafts", "", true);
+  const [releases] = useList<Release>("/releases", "", true);
+  const listPending = usePending(list, "clusters");
+  const machinesPending = usePending(machines, "machines");
+  const draftsPending = usePending(drafts, "drafts");
+  const releasesPending = usePending(releases, "releases");
+  let body = listPending;
+  if (list.kind === "ok") {
+    const wait = machinesPending ?? draftsPending ?? releasesPending;
+    if (list.data.items.length === 0) body = <EmptyList list={list.data} text={CLUSTERS_EMPTY} />;
+    else if (wait !== undefined) body = wait;
+    else if (machines.kind === "ok" && drafts.kind === "ok" && releases.kind === "ok") {
+      body = (
+        <>
+          <Scroll label="Clusters">
+            <Head cols={["Cluster", "State", "Machines", "Next step", "Kubernetes endpoint"]} />
+            <tbody>
+              {list.data.items.map((c) => (
+                <ClusterRow key={c.id} cluster={c} machines={machines.data.items.filter((m) => m.cluster === c.id)} drafts={drafts.data.items} releases={releases.data.items} />
+              ))}
+            </tbody>
+          </Scroll>
+          <More list={list.data} shown={list.data.items.length} more={more} busy={busy} secondary />
+        </>
+      );
+    }
+  }
+  return (
+    <>
+      <PageHead heading="Clusters" actions={<><AddClusterAction variant="secondary" /><OnboardClusterAction /></>} />
+      <Note line={firstSentence(CLUSTERS_NOTE)} parts={[CLUSTERS_NOTE]} />
+      <Panel title="Clusters" label="The cluster list">{body}</Panel>
+    </>
+  );
+}

@@ -626,10 +626,10 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
   );
 }
 
-// The root is the machine list, the hub of the journeys (§6); /drafts and /releases open the page that lists both, and
-// /fragments, /profiles and /assignments the page that lists the sources.
+// The root is the cluster list, where a person sees which cluster waits for them (console pages §2.1); /drafts and /releases open
+// the page that lists both, and /fragments, /profiles and /assignments the page that lists the sources.
 export const current = (path: string) =>
-  path === "/" ? "/machines" : path === "/drafts" || path === "/releases" ? "/changes" : ["/fragments", "/profiles", "/assignments"].includes(path) ? "/sources" : path;
+  path === "/" ? "/clusters" : path === "/drafts" || path === "/releases" ? "/changes" : ["/fragments", "/profiles", "/assignments"].includes(path) ? "/sources" : path;
 
 export function Page({ path, query, go }: { path: string; query: string; go: (to: string) => void }) {
   return view(path, query, go) ?? <><h2>Not found</h2><Status>No page at {path}.</Status><PageNote parts={[NOT_FOUND_NOTE]} /></>;

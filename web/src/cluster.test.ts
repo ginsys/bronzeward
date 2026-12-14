@@ -19,9 +19,9 @@ const html = (e: ReactNode) => renderToStaticMarkup(h(ReadsProvider, { value: re
 const draft = (over: Partial<Draft>): Draft => ({ id: "drf_x", cluster: "cl_a", title: "t", state: "open", revision: 1, entries: [], ...over });
 
 describe("the Clusters entry in the main navigation", () => {
-  test("it follows Machines and goes to the cluster list", () => {
-    expect(PAGES.slice(0, 2)).toEqual([["/machines", "Machines"], ["/clusters", "Clusters"]]);
-    expect(PAGES.map(([, title]) => title)).toEqual(["Machines", "Clusters", "Drafts and releases", "Plans", "Operations", "Fragments and profiles", "Dependencies", "Audit", "Grants", "Recovery"]);
+  test("it comes first and goes to the cluster list (console pages §2.1)", () => {
+    expect(PAGES.slice(0, 2)).toEqual([["/clusters", "Clusters"], ["/machines", "Machines"]]);
+    expect(PAGES.map(([, title]) => title)).toEqual(["Clusters", "Machines", "Drafts and releases", "Plans", "Operations", "Fragments and profiles", "Dependencies", "Audit", "Grants", "Recovery"]);
   });
 });
 

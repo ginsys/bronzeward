@@ -8,7 +8,11 @@ import { deprecated, incompatible } from "../../src/shell.tsx";
 import { EPOCH_CHANGED, TRANSPORT_FAILURE } from "../../src/request.ts";
 import { CONTROL, FIXTURE_API, FIXTURE_PAGE } from "../auth.conf.ts";
 import type { Faults } from "../injector.ts";
-import { absent, answered, eventually, faults, fixtureSignIn, mint, mirrored, newEpoch, references, release, seen, settled, storageEmpty, where } from "./helpers.ts";
+import { absent, answered, eventually, faults, fixtureSignIn as signInAt, mint, mirrored, newEpoch, references, release, seen, settled, storageEmpty, where } from "./helpers.ts";
+
+// These cases are about the shell's reads and its states, counted on the machine list's two reads; the root shows the cluster
+// list, which reads more, so they open at the machine list (console pages §2.1, ginsys/bronzeward#1408).
+const fixtureSignIn = (human: string, flags: Record<string, string> = {}, f: Faults = {}) => signInAt(human, flags, f, "/machines");
 
 const SERVER = /^Server .+, API revision \d+$/;
 const testid = (id: string) => $(`[data-testid="${id}"]`);
@@ -67,7 +71,7 @@ describe("the shell", () => {
     expect(await nav("Plans").getAttribute("aria-current")).toBe("page");
     await browser.execute(() => history.back());
     await expect($("main h2")).toHaveText("Machines");
-    expect(await where()).toBe(`${FIXTURE_PAGE}/`);
+    expect(await where()).toBe(`${FIXTURE_PAGE}/machines`);
     // The server's version first (§7 item 3), the header's identity on each page, the machine list
     // and its cluster filter once the identity is shown, and each page's own list. Reads sent
     // together arrive in any order.
@@ -100,9 +104,9 @@ describe("the shell", () => {
     });
     await browser.setWindowSize(size.width, size.height);
     expect(shell.position).toEqual(["static", "static", "static", "static"]);
-    expect(shell.groups).toEqual(["Inventory", "Delivery", "Governance"].slice(0, shell.groups.length));
+    expect(shell.groups).toEqual(["Work", "Configuration", "Records"].slice(0, shell.groups.length));
     expect(shell.groups.length).toBeGreaterThanOrEqual(2);
-    expect(shell.links).toContain("Machines");
+    expect(shell.links.slice(0, 2)).toEqual(["Clusters", "Machines"]);
     expect(shell.icons).toBeGreaterThan(shell.links.length);
     expect(shell.undecorated).toBe(0);
     // The test's window is wider than the 68 rem where the navigation sits beside the page.
@@ -112,7 +116,7 @@ describe("the shell", () => {
   it("a query-only move reads the identity again under the new view", async () => {
     await fixtureSignIn("h-viewer");
     await browser.execute(() => {
-      history.pushState(null, "", "/?cluster=c1");
+      history.pushState(null, "", "/machines?cluster=c1");
       dispatchEvent(new PopStateEvent("popstate"));
     });
     // Each move reads the identity, the machine list filtered by the query, and the cluster filter's
