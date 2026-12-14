@@ -1,7 +1,8 @@
 // The rendered review of one machine of a release (ginsys/bronzeward#342; journeys §5.5, W6, T6, T7).
 // It reads GET /releases/{id}/machines/{m}/review and shows the redacted configuration with every
 // redaction token as a badge whose kind is spelled out, a withheld review as its own state, the
-// provenance records exactly as served, and what the machine needs next (B18). It sends no write.
+// provenance records exactly as served, and what the machine needs next (B18). It sends no write; its one POST, the
+// comparison with the applied configuration (compare.tsx), only reads.
 
 import { type ReactNode, useState } from "react";
 import type { components } from "./api/v1";
@@ -17,6 +18,7 @@ import { type Applied, HostnameLines } from "./hostname.tsx";
 import { safeWord } from "./safe.ts";
 import { ConfigSections } from "./config-sections.tsx";
 import { Marked, type Part, parts, tokenLabel } from "./redaction.tsx";
+import { ComparePanel } from "./compare.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, NAME_NOT_READ, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
 
@@ -195,6 +197,7 @@ export function ReviewItem({ release, machine }: { release: string; machine: str
       <PageHead heading={<>Rendered configuration of {held === undefined ? THE_MACHINE : machineText(held)} in {releaseTitle === undefined ? "this release" : `release ${releaseTitle}`}</>}
         actions={<Ref to={`/releases/${enc(release)}`} button="outline">Back to the release</Ref>} />
       {review.kind === "ok" ? <ReviewBody r={review.data} {...(held !== undefined && { machine: held })} {...(applied !== undefined && { applied })} /> : pending}
+      <ComparePanel release={release} machine={machine} cluster={held?.cluster ?? ""} />
       <Panel title="Next step">
         <NextStepSection release={release} machine={machine} pos={pos} readAgain={() => readAgain((x) => x + 1)} />
       </Panel>
