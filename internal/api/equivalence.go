@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -20,7 +21,7 @@ import (
 // release and the machine's Applied release record, with a stand-in wherever a key stands. It
 // writes nothing, makes no provider request and selects no ciphertext.
 
-const equivalenceDeadline = 60 * time.Second
+const equivalenceDeadline = 60 * time.Second // PA §3.2.3
 
 // The reasons the stored records decide, before anything is composed.
 const (
@@ -52,16 +53,25 @@ type releaseRecord struct {
 func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 	// The deadline bounds the reads too: one that outlasts it fails the request, so a refusal that
 	// was not established is never answered past.
-	deadline, cancel := context.WithTimeout(q.r.Context(), equivalenceDeadline)
+	limit := cmp.Or(a.o.equivalenceFor, equivalenceDeadline)
+	deadline, cancel := context.WithTimeout(q.r.Context(), limit)
 	defer cancel()
 	q.r = q.r.WithContext(deadline)
 	w.Header().Set("Cache-Control", "no-store")
 	rel, m := q.r.PathValue("id"), q.r.PathValue("m")
 	body := equivalenceBody{Release: rel, Machine: m, Verdict: compile.VerdictCannotDecide}
 	var sides []compile.EquivalenceSide
-	authorized := false
-	err := readSnapshot(a, q, func(ctx context.Context, tx *sql.Tx) error {
+	authorized, attempt := false, 0
+	err := readSnapshot(a, q, func(ctx context.Context, tx *sql.Tx) (err error) {
+		attempt++
 		body.Applied, body.Reason, sides, authorized = nil, "", nil, false // a retried attempt starts again
+		// An attempt that fails for any cause but the deadline leaves nothing of its own behind, so a
+		// later attempt that never starts cannot be answered from it.
+		defer func() {
+			if err != nil && ctx.Err() == nil {
+				body.Applied, authorized = nil, false
+			}
+		}()
 		// The grants are the snapshot's: one ended since the request was routed admits nothing.
 		if err := reread(ctx, tx, q); err != nil {
 			return err
@@ -114,6 +124,11 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 			}
 		}
 		authorized = true
+		if a.o.inEquivalence != nil {
+			if err := a.o.inEquivalence(attempt); err != nil {
+				return err
+			}
+		}
 		// A thinned revision, whose parent is the Applied release's, is not built (§3.2.2): until it
 		// is, only the same revision passes.
 		if was.importBase != checked.importBase {

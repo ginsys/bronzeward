@@ -324,6 +324,49 @@ func TestEquivalentKeyTypes(t *testing.T) {
 	want(t, Equivalent(both, both), VerdictCannotDecide, ReasonNotComposed)
 }
 
+// The encoder writes a float that equals an integer as that integer, so 1 and 1.0 could not be told
+// apart in the composed text: a source holding one is not composed.
+func TestEquivalentIntegralFloat(t *testing.T) {
+	const head = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionSoftGracePeriod: "
+	for _, v := range []string{"1.0", "2e3", "1_0.0"} {
+		got := Equivalent(plain(t, head+"1\n"), plain(t, head+v+"\n"))
+		if got.Verdict == VerdictSame {
+			t.Errorf("1 and %s are the same", v)
+		}
+		want(t, Equivalent(plain(t, head+v+"\n"), plain(t, head+v+"\n")), VerdictCannotDecide, ReasonNotComposed)
+	}
+	// The control: a float with a fraction is written as it is and compares.
+	want(t, Equivalent(plain(t, head+"0.5\n"), plain(t, head+"0.5\n")), VerdictSame, "")
+	want(t, Equivalent(plain(t, head+"0.5\n"), plain(t, head+"0.25\n")), VerdictNotSame, "")
+}
+
+// Two keys of one text in a composed mapping, a boolean and a string, cannot be named apart in a
+// path; uniqueKeys is what refuses them (the machinery cannot copy such a mapping once a fragment
+// is applied, so the check is reached with the base alone).
+func TestComposedDocumentsRefuseKeysOfOneText(t *testing.T) {
+	const mixed = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionHard:\n        TRUE: 100Mi\n        \"true\": 200Mi\n"
+	p, reason := (&standIns{by: map[standInIdentity]string{}}).prepare(plain(t, mixed))
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	m, err := Compose(p.base, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := composedDocuments(m); err == nil || !strings.Contains(err.Error(), "two keys of one text") {
+		t.Fatalf("composedDocuments: %v", err)
+	}
+	// The control: one key of each text is accepted.
+	p, _ = (&standIns{by: map[standInIdentity]string{}}).prepare(plain(t, strings.Replace(mixed, "TRUE", "other", 1)))
+	m, err = Compose(p.base, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := composedDocuments(m); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEquivalentNotComposed(t *testing.T) {
 	ok := side(t, eqBase)
 	want(t, Equivalent(ok, side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: !bwref token\n  nosuch: 1\n")),

@@ -152,6 +152,8 @@ type options struct {
 	beforeCommit   func(attempt int) error                                                              // fails an attempt before COMMIT
 	beforeLostRole func() error                                                                         // runs in a lost role's transaction, before its locks (rules.go); an error fails it
 	inSnapshot     func(attempt int) error                                                              // fails a snapshot read's attempt after its first statement
+	inEquivalence  func(attempt int) error                                                              // runs in an equivalence check's attempt once the caller passed both document reads; an error fails it
+	equivalenceFor time.Duration                                                                        // the equivalence check's deadline, 60 s when zero
 	commit         func(*sql.Tx) error                                                                  // replaces (*sql.Tx).Commit
 	onRunner       func(job)                                                                            // takes each job instead of the runner
 	onPublish      func()                                                                               // runs instead of waking the publish worker

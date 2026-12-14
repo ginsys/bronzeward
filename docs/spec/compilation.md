@@ -1628,7 +1628,12 @@ pinned machinery's `configloader`, and the documents are matched by kind and
 name. Comments, key order, document order and formatting are ignored, as is
 whatever else the typed form normalises. **List order counts.** Typed defaults
 are not applied. An identified or unidentified embedded document is one string
-value.
+value. The composed text is what is compared, and it writes a float that is a
+whole number (`1.0`, `2e3`) as an integer, so two such values could not be told
+apart in it: a source that holds one, or a float that is no number, is a side
+that does not compose (reason `not-composed`). A mapping key keeps its type: a
+boolean `true` and the string `"true"` are two keys, and a composed mapping that
+holds two keys of one text is not compared.
 
 **Result.** *Same* when both hold the same kinds and names and each pair of
 typed documents is equal. Otherwise there is one difference per document only one
