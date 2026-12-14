@@ -2425,10 +2425,16 @@ CALL admit_deletion('(SELECT coalesce(o.cluster, d.cluster) FROM operation o LEF
     WHERE o.id = ($1).operation)', 'operation_event');
 CALL admit_deletion('(SELECT coalesce(o.cluster, d.cluster) FROM operation o LEFT JOIN draft d ON d.id = o.draft
     WHERE o.id = ($1).operation_id)', 'idempotency_record');
--- A shared Transit key's alerts go only when no cluster's dependency record names its version.
-CALL admit_deletion('CASE WHEN ($1).dependency IS NOT NULL AND NOT EXISTS (SELECT FROM dependency d
-    WHERE d.provider = ($1).provider AND d.object = ($1).object AND d.version = ($1).version
-      AND d.created = ($1).created) THEN current_setting(''bronzeward.deleting_cluster'') END', 'dependency_alert');
+-- An alert of a status shared by several clusters goes only with the last of them: while a
+-- dependency record of the deleting cluster names the alert's version and no other cluster's does.
+-- An alert no dependency record names belongs to no cluster and is never admitted.
+CALL admit_deletion('CASE WHEN EXISTS (SELECT FROM dependency d JOIN release r ON r.id = d.release
+      WHERE d.provider = ($1).provider AND d.object = ($1).object AND d.version = ($1).version
+        AND d.created = ($1).created AND r.cluster = current_setting(''bronzeward.deleting_cluster''))
+    AND NOT EXISTS (SELECT FROM dependency d JOIN release r ON r.id = d.release
+      WHERE d.provider = ($1).provider AND d.object = ($1).object AND d.version = ($1).version
+        AND d.created = ($1).created AND r.cluster <> current_setting(''bronzeward.deleting_cluster''))
+  THEN current_setting(''bronzeward.deleting_cluster'') END', 'dependency_alert');
 CREATE OR REPLACE TRIGGER no_delete BEFORE DELETE ON plan_state
   FOR EACH ROW EXECUTE FUNCTION refuse_mutation('(SELECT cluster FROM plan WHERE id = ($1).plan)');
 

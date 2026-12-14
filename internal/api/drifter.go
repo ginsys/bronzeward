@@ -63,7 +63,7 @@ func (a *API) driftPass(ctx context.Context) bool {
 		case errors.Is(err, errNotController):
 			a.o.logf("drift: the epoch is superseded; it observes nothing until restarted")
 			return false
-		case err != nil && a.rowDeleted(ctx, "machine", m):
+		case err != nil && a.gone(ctx, err, "machine", m):
 		case err != nil:
 			a.o.logf("drift observation of machine %s: %v", m, err)
 		case o.Digest == nil:

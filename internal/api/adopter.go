@@ -84,7 +84,7 @@ func (a *API) adoptPass(ctx context.Context, retry map[string]time.Time) bool {
 		case errors.Is(err, errNotController):
 			a.o.logf("adoption: the epoch is superseded; it adopts nothing until restarted")
 			return false
-		case err != nil && a.rowDeleted(ctx, "machine", c.machine):
+		case err != nil && a.gone(ctx, err, "machine", c.machine):
 		case errors.As(err, &refused):
 			a.o.logf("adoption of plan %s: %v", c.plan, err)
 		case errors.Is(err, errAlreadyAdopted), errors.Is(err, errAlreadyRefused):
