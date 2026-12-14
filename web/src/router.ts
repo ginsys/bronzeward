@@ -7,8 +7,8 @@ import { DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES } from "./words.ts";
 // The navigation of the header wireframe. Recovery is the recovery console's (#261, #364): the shell
 // shows it to an admin, and to every role while recovery mode is on.
 export const PAGES = [
-  ["/machines", "Machines"],
   ["/clusters", "Clusters"],
+  ["/machines", "Machines"],
   ["/changes", DRAFTS_AND_RELEASES],
   ["/plans", "Plans"],
   ["/operations", "Operations"],
@@ -19,12 +19,12 @@ export const PAGES = [
   ["/recovery", "Recovery"],
 ] as const;
 
-// The sidebar's groups (client contracts §10.4): every PAGES path once, so the groups only arrange the
-// navigation and never add or drop a page.
+// The sidebar's groups (console pages §2.1): every PAGES path once, so the groups only arrange the
+// navigation and never add or drop a page. A group lists its pages in the order of PAGES.
 export const GROUPS = [
-  ["Inventory", ["/machines", "/clusters", "/sources", "/dependencies"]],
-  ["Delivery", ["/changes", "/plans", "/operations"]],
-  ["Governance", ["/audit", "/grants", "/recovery"]],
+  ["Work", ["/clusters", "/machines", "/changes", "/plans"]],
+  ["Configuration", ["/sources"]],
+  ["Records", ["/operations", "/dependencies", "/audit", "/grants", "/recovery"]],
 ] as const;
 
 // The page where a machine is imported (again): its machine and the draft its result goes to, where known.

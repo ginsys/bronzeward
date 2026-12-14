@@ -95,7 +95,7 @@ describe("the operation page's stream (#359)", () => {
     await reach(s.ids.length);
     await expect($("main")).toHaveText(expect.stringContaining(CLOSING));
     await browser.url(`${FIXTURE_PAGE}/`);
-    await expect($("main h2")).toHaveText("Machines", { wait: 30_000 });
+    await expect($("main h2")).toHaveText("Clusters", { wait: 30_000 });
     const read = await api(s.at, "h-viewer", "GET", `/operations/${s.op}`);
     expect([read.status, read.body!["state"]]).toEqual([200, "unresolved"]);
     await browser.url(`${FIXTURE_PAGE}/operations/${s.op}`);

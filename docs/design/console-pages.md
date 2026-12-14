@@ -44,8 +44,9 @@ No state, role, approval rule or refusal changes. No page needs a new web depend
 
 ### 2.1 Navigation
 
-Today the groups are Inventory, Delivery and Governance, after what is stored; Fragments and profiles sits in
-Inventory beside the machines. Proposed groups follow what a person came to do:
+The groups were Inventory, Delivery and Governance, after what is stored; Fragments and profiles sat in
+Inventory beside the machines. The groups below follow what a person came to do (built in
+[ginsys/bronzeward#1408](https://github.com/ginsys/bronzeward/issues/1408)):
 
 | Group | Pages | A person looks here to |
 | --- | --- | --- |
@@ -54,7 +55,8 @@ Inventory beside the machines. Proposed groups follow what a person came to do:
 | Records | Operations, Dependencies, Audit, Grants (admin), Recovery (admin or in recovery) | check what happened and who may do what |
 
 Clusters comes first and is where the root address leads: a cluster is what a person connected, and its page carries
-the next step. `/` keeps working and shows the cluster list (today it shows the machine list).
+the next step. `/` keeps working and shows the cluster list (it showed the machine list until
+[ginsys/bronzeward#1408](https://github.com/ginsys/bronzeward/issues/1408), which also built these groups, in this order).
 
 ### 2.2 The page, from top to bottom
 
@@ -316,6 +318,20 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Empty / one / ten:** "No cluster yet. Connect a cluster with its talosconfig." / one row; the root address may go
   straight to it later, not decided here / ten rows.
 - **Wrong today:** a Talos cluster ID column, no state, nothing says which cluster waits.
+- **Built ([ginsys/bronzeward#1408](https://github.com/ginsys/bronzeward/issues/1408)):** the list reads Cluster, State,
+  Machines, Next step and Kubernetes endpoint, with no contract and no Talos cluster ID (the contract stays on the cluster's
+  page). State and Next step are the cluster page's own words, from `cluster-state.ts`: the state is the cluster's worst
+  badge with its count, and the step is the first sentence of the cluster page's bar, or "Nothing to do" where the bar says
+  the cluster is up to date. A cluster with no machine reads "No machine recorded" and "Connect with a talosconfig, or add
+  one." A row fills as its own machines answer, and a machine whose position was not read leaves only that cluster's state
+  unread. `/` shows this list, Clusters is the current page there, and not found says "Start from Clusters." (§5.25).
+- **Known limit, and its cost:** the state and the step need each machine's position, which only
+  `GET /machines/{id}/position` gives, so the list reads one position for each machine of every cluster, beside one request
+  each for the clusters, the machines, the drafts and the releases (50 to a page; a further page is a further request).
+  Three clusters of ten machines cost 34 requests (with one page of each list); a hundred machines in one cluster cost at
+  least 105, 100 of them positions. It was chosen over a badge drawn from the machine list's own fields, which would
+  disagree with the cluster page where a plan, an import or an operation is under way. The time to a filled list is
+  measured in the fixture run and recorded on the pull request. A cluster-wide position or summary read would be a later API change and is not asked for here.
 
 ### 5.2 One cluster: `/clusters/{id}`
 
@@ -694,7 +710,7 @@ unchanged).
 - **Empty:** "Nothing outside Bronzeward is needed yet." **Wrong today:** inside Fragments and profiles, with no
   sentence a person understands.
 
-**Built (row 5, part 2):** the page is in the navigation, in the Inventory group after Fragments and profiles, with its own
+**Built (row 5, part 2):** the page is in the navigation, in the Records group after Operations, with its own
 icon, and Fragments and profiles no longer holds it. Rows read What it is (the object; the version has its own column),
 Kept in (the provider), Version, State (the class, with "stale: not observed recently" where it is) and Needed by (the
 releases of its first page, by title, three named and the rest counted, "at least n more" where a next page exists; "no
@@ -736,7 +752,7 @@ is headed "Dependency".
 ### 5.26 Grants: `/grants`, `/grants/new`, `/grants/{id}`
 
 The stored grants of [persistence and API §10.6](../spec/persistence-api.md#106-stored-grants). The navigation shows
-Grants, under Governance, to an `admin` only; anyone else with a role who opens an address reads "Grants need the
+Grants, under Records, to an `admin` only; anyone else with a role who opens an address reads "Grants need the
 admin role.", and no grant is read. A person with no role meets the console's ordinary refusal, as on every page. The
 route itself admits a `viewer` of the whole installation, so the page's own refusal is not a boundary.
 

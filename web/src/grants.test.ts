@@ -134,9 +134,9 @@ afterEach(async () => {
 });
 
 describe("who sees the Grants pages", () => {
-  test("the page is in Governance, between Audit and Recovery, and only an admin's navigation shows it", () => {
+  test("the page is in Records, between Audit and Recovery, and only an admin's navigation shows it", () => {
     expect(PAGES.map(([to]) => to as string)).toContain("/grants");
-    expect(GROUPS.find(([label]) => label === "Governance")![1]).toEqual(["/audit", "/grants", "/recovery"]);
+    expect(GROUPS.find(([label]) => label === "Records")![1]).toEqual(["/operations", "/dependencies", "/audit", "/grants", "/recovery"]);
     expect(shownPage("/grants", ADMIN, false)).toBe(true);
     for (const roles of [[], ["viewer"], ["viewer", "author", "publisher", "warden"]] as Role[][]) expect(shownPage("/grants", roles, true), roles.join()).toBe(false);
     expect(shownPage("/audit", ["viewer"], false)).toBe(true);

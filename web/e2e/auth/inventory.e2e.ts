@@ -13,9 +13,14 @@ import { EPOCH_CHANGED, TRANSPORT_FAILURE } from "../../src/request.ts";
 import { EMPTY_NOTE, NO_PROVENANCE, PROVENANCE_LIMIT } from "../../src/review.tsx";
 import { WITHHELD } from "../../src/states.tsx";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, answers, eventually, faults, fixtureSignIn, focusSettles, fromTitle, holding, itNarrow, measure, mint, mirrored, narrow, newTab, onMain, overflows, param, release, seen, storageEmpty, tab, tabTo, where } from "./helpers.ts";
+import type { Faults } from "../injector.ts";
+import { absent, answers, eventually, faults, fixtureSignIn as signInAt, focusSettles, fromTitle, holding, itNarrow, measure, mint, mirrored, narrow, newTab, onMain, overflows, param, release, seen, storageEmpty, tab, tabTo, where } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
+
+// The root shows the cluster list (console pages §2.1, ginsys/bronzeward#1408), so the cases about the machine list open at `/machines`.
+// The case that reads the root says so with `signInAt`.
+const fixtureSignIn = (human: string, flags: Record<string, string> = {}, f: Faults = {}) => signInAt(human, flags, f, "/machines");
 
 async function disposable(q = "start=normal"): Promise<string> {
   const res = await fetch(`${CONTROL}/disposable?${q}`, { method: "POST" });
@@ -58,6 +63,30 @@ const statusIs = (text: string) =>
   browser.waitUntil(async () => (await browser.execute(() => document.querySelector('[data-testid="status"]')?.textContent ?? "")) === text, { timeout: 20_000, timeoutMsg: `the status did not show ${text}` });
 
 describe("the machines", () => {
+  it("the first page is the cluster list: each cluster with its state, count and next step, and the root marks Clusters current [step quick-start-web.4]", async () => {
+    const at = await disposable();
+    // Three states: a machine recorded and never imported, a frozen machine, and no machine at all.
+    const [a, b] = [await cluster(at, "lab-a"), await cluster(at, "lab-b")];
+    await cluster(at, "lab-c");
+    await machines(at, a.id, 1);
+    const [frozen] = await machines(at, b.id, 1, 1);
+    await write(at, `/machines/${frozen}/freezes`, { reason: "synthetic incident" });
+    expect(await signInAt("h-viewer", {}, { upstream: at })).toMatch(SERVER);
+    await expect($("main h2")).toHaveText("Clusters", { wait: 20_000 });
+    expect(await where()).toBe(`${FIXTURE_PAGE}/`);
+    expect(await $('nav[aria-label="Main"]').$("a=Clusters").getAttribute("aria-current")).toBe("page");
+    expect(await $$("main thead th").map((th) => th.getText())).toEqual(["Cluster", "State", "Machines", "Next step", "Kubernetes endpoint"]);
+    // Each row's state and step come from its machines' positions, read for the row.
+    const cells = async (name: string) => $("main tbody").$(`a=${name}`).parentElement().parentElement().$$("td").map((td) => td.getText());
+    await browser.waitUntil(async () => !(await $("main").getText()).includes("Loading each machine's state"), { timeout: 20_000, timeoutMsg: "a row was still reading its machines" });
+    expect(await cells("lab-a")).toEqual([expect.stringContaining("1 not imported"), "1", expect.stringContaining("not imported yet"), "https://lab-a.example.test:6443"]);
+    expect(await cells("lab-b")).toEqual([expect.stringContaining("1 frozen"), "1", expect.stringContaining("frozen"), "https://lab-b.example.test:6443"]);
+    expect(await cells("lab-c")).toEqual([expect.stringContaining("No machine recorded"), "0", "Connect with a talosconfig, or add one.", "https://lab-c.example.test:6443"]);
+    expect(await $("main").getText()).not.toContain("Talos cluster ID");
+    await $("main tbody").$("a=lab-a").click();
+    await expect($("main h2")).toHaveText("lab-a");
+  });
+
   it("empty: a deployment with no machine says so, as a status message [step quick-start-web.4]", async () => {
     const at = await disposable();
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);

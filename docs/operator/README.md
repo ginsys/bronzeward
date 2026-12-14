@@ -237,7 +237,7 @@ bronzewardctl grant revoke <grant> --reason "off call"
 `create` and `revoke` show what they will record and ask y or N. `list` and `show` need `viewer` on
 the whole installation. The routes are `POST /api/v1/grants`,
 `POST /api/v1/grants/{id}/revocations`, `GET /api/v1/grants` and `GET /api/v1/grants/{id}`. In the
-web console an `admin` does the same on the Grants page, under Governance. A person who holds a role
+web console an `admin` does the same on the Grants page, under Records. A person who holds a role
 on some clusters only finds the controls enabled everywhere; the server refuses, in words, an act on
 a cluster where they do not hold it.
 `GET /api/v1/identity` shows a person their own roles, and for each cluster where a grant or the

@@ -167,7 +167,13 @@ export const TAKE_OVER_TEXT = "Move the operation to this server instance, from 
 export const RESOLVE_TEXT = "Cancel an operation that has no attempt. This action sends nothing to the node and records no remote outcome. No recorded attempt does not prove that nothing was ever sent: after a restore the journal can lack an attempt, and nothing shows whether anything landed.";
 export const RESOLVE_NO_OUTCOME = "This records no remote outcome.";
 export const ACCOUNT_TEXT = "Account for an attempt whose response was lost, once its executor is stopped or the operation is taken over. It sends nothing to the node and changes no state: it records that the attempt is accounted for, so the controller or an operator can go on. Choose the two observations the settle runs between.";
-export const NOT_FOUND_NOTE = "Start from Machines or Clusters.";
+export const NOT_FOUND_NOTE = "Start from Clusters.";
+/** The Clusters list (docs/design/console-pages.md §5.1, ginsys/bronzeward#1408). */
+export const CLUSTERS_EMPTY = "No cluster yet. Connect a cluster with its talosconfig.";
+export const CLUSTER_NO_MACHINE = "No machine recorded";
+export const CLUSTER_NO_MACHINE_STEP = "Connect with a talosconfig, or add one.";
+export const LOADING_MACHINE_STATES = "Loading each machine's state";
+export const NOTHING_TO_DO = "Nothing to do";
 export const CONNECT_NOTE = "Connecting records the cluster and each machine that answers with a platform, and starts an import of each of those machines into one draft. A machine that does not answer, or reports no platform, is skipped. First you choose the talosconfig and name the cluster, then you confirm what the page found.";
 /** The column of a release that counts what it is built from. */
 export const BUILT_FROM = "Built from";

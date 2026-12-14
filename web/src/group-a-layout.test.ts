@@ -10,10 +10,11 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { firstSentence } from "./layout.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ClusterItem } from "./cluster-page.tsx";
-import { Clusters, Machines } from "./machines.tsx";
+import { Clusters } from "./cluster-list.tsx";
+import { Machines } from "./machines.tsx";
 import { OperationItem } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
-import { ABOUT_PAGE, CLUSTER_NOTE, CLUSTERS_NOTE, MACHINES_NOTE, OPERATION_NOTE } from "./words.ts";
+import { ABOUT_PAGE, CLUSTER_NOTE, CLUSTERS_EMPTY, CLUSTERS_NOTE, MACHINES_NOTE, OPERATION_NOTE } from "./words.ts";
 import { WritesProvider } from "./forms.tsx";
 import { Writes } from "./write.ts";
 
@@ -71,7 +72,7 @@ beforeEach(() => {
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
-  served = { [`/clusters/${CL}`]: cluster, "/clusters": { items: [cluster], next: undefined }, "/machines": { items: [machine], next: undefined }, "/drafts": { items: [draft], next: undefined } };
+  served = { [`/clusters/${CL}`]: cluster, "/clusters": { items: [cluster], next: undefined }, "/machines": { items: [machine], next: undefined }, "/drafts": { items: [draft], next: undefined }, "/releases": { items: [], next: undefined } };
   held = false;
 });
 afterEach(async () => {
@@ -214,7 +215,7 @@ describe("the Clusters list", () => {
   test("an empty list says so inside the panel", async () => {
     served["/clusters"] = { items: [], next: undefined };
     await shown(h(Clusters, {}));
-    expect(text(panel("The cluster list").querySelector('[data-testid="status"]'))).toBe("No clusters recorded yet.");
+    expect(text(panel("The cluster list").querySelector('[data-testid="status"]'))).toBe(CLUSTERS_EMPTY);
   });
 });
 

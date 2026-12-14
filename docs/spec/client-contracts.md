@@ -2526,8 +2526,7 @@ the client's rule wins wherever the two meet.
 6. **The desktop shell** (ginsys/bronzeward#973, on the owner's feedback of 2026-11-20; designed and reviewed at 1280 and 1600 CSS pixels, with no design
    effort below that). A top bar holds the product name, the principal line, the banners and Sign
    out, in the order they already have, so Tab order after the skip link does not change. A left
-   navigation, one `nav` landmark and no `aside`, groups the pages as Inventory (Machines, Clusters,
-   Fragments and profiles, Dependencies), Delivery (Drafts and releases, Plans, Operations) and Governance (Audit, Grants, Recovery; Grants for an `admin`) and marks the
+   navigation, one `nav` landmark and no `aside`, groups the pages as Work (Clusters, Machines, Drafts and releases, Plans), Configuration (Fragments and profiles) and Records (Operations, Dependencies, Audit, Grants, Recovery; Grants for an `admin`; [console pages §2.1](../design/console-pages.md#21-navigation), ginsys/bronzeward#1408) and marks the
    current page by `aria-current`, a bar and a bold label, never by colour alone. The page sits in a
    column of at most 90 rem. Below 68 rem the navigation stacks above the page, which keeps the
    reflow of 1.4.10 at 320 CSS pixels. One spacing scale (`--s1` to `--s6`, 0.25 to 2 rem) is the only

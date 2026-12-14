@@ -108,12 +108,13 @@ async function leaveUnasked(): Promise<void> {
 
 // Signs the fixture page in: the synthetic provider hands out the token the issuer mints with flags,
 // and the injector applies the faults.
-export async function fixtureSignIn(human: string, flags: Record<string, string> = {}, f: Faults = {}): Promise<string> {
+// `path` is the address the page opens at. The root shows the cluster list, so a case about the machine list opens at `/machines`.
+export async function fixtureSignIn(human: string, flags: Record<string, string> = {}, f: Faults = {}, path = "/"): Promise<string> {
   const q = new URLSearchParams({ human, ...flags });
   expect((await fetch(`${CONTROL}/next?${q}`)).ok).toBe(true);
   await faults(f);
   await leaveUnasked();
-  await browser.url(`${FIXTURE_PAGE}/`);
+  await browser.url(`${FIXTURE_PAGE}${path}`);
   return settled(FIXTURE_PAGE);
 }
 
