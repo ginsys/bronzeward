@@ -26,13 +26,14 @@ const (
 func overtakenEntries(c *client.Client, d *apitypes.DraftBody, moves int) map[int]string {
 	notes := map[int]string{}
 	for i, item := range d.Entries {
+		x, err := item.AsSourceEntry()
+		// An imported configuration is never compared, so it never says anything of publication either.
+		if err != nil || x.Kind == "import-base" {
+			continue
+		}
 		// After a change of epoch nothing read says anything of this draft: the rest is not read at all.
 		if c.EpochMoves() != moves {
 			notes[i] = sinceNotRead
-			continue
-		}
-		x, err := item.AsSourceEntry()
-		if err != nil || x.Kind == "import-base" {
 			continue
 		}
 		if x.Kind == adoptionEntryKind {
