@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -124,6 +125,32 @@ func TestEquivalenceReleaseFragments(t *testing.T) {
 	got, err := releaseFragments(t.Context(), tx, releaseRecord{release: rel, assignment: m.assignment}, p.machine)
 	if err != nil || !slices.Contains(got, f.older) || slices.Contains(got, f.newer) {
 		t.Fatalf("fragments %v %v; want %s and never %s", got, err, f.older, f.newer)
+	}
+}
+
+// PA §16: no provider request is made by any verdict or reason. The counter sees every request to
+// the provider's key store; its control is a publication, which signs and so reads it.
+func TestEquivalenceNoProviderRequest(t *testing.T) {
+	b := newBuildEnv(t)
+	kv, _ := b.publicationReader()
+	var requests atomic.Int64
+	kv.before = func(string, string) { requests.Add(1) }
+	rel, base := b.published()
+	if requests.Load() == 0 {
+		t.Fatal("control: a publication made no provider request, so the counter sees none")
+	}
+	requests.Store(0)
+	b.readableBase(b.ibr)
+	author := b.human("h-author")
+	if code, got, raw := b.equivalence(author, rel); code != http.StatusOK || got.Reason != "no-applied" {
+		t.Fatalf("with no Applied: %d %s", code, raw)
+	}
+	b.adopted(rel, base)
+	if code, got, raw := b.equivalence(author, rel); code != http.StatusOK || got.Reason != "unsupported-reference" {
+		t.Fatalf("a reference in a fragment: %d %s", code, raw)
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("%d provider requests", n)
 	}
 }
 
