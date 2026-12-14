@@ -40,7 +40,7 @@ const firstKeyRoles = "warden (an automation token needs author or publisher and
 const hiddenReviewNote = "where a warden hid the stored copy behind it, only a warden or an admin gets the configuration and its provenance."
 
 const compareNote = "needs API revision 34. It reads the stored texts only and opens no secret, so same is about the texts and never what the machine receives or runs;\n" +
-	"it asks a person who may read the imported configuration, and where a warden hid the stored copy only a warden or an admin gets an answer."
+	"where the machine has an applied release it asks a person who may read the imported configuration, and where a warden hid\nthe stored copy only a warden or an admin gets an answer; with nothing applied the answer is that, to any role."
 
 const hiddenDiffNote = "where a warden hid a stored copy behind the change, only a warden or an admin sees the diff."
 
