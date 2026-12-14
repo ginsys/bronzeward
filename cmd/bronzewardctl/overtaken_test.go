@@ -144,3 +144,35 @@ func TestDraftShowReadsNoFurtherAndTrustsNoOtherEpoch(t *testing.T) {
 		})
 	}
 }
+
+// A server that refuses the cursor of the second page every time makes the client start the list again from its first
+// page, which names that cursor again: the reading ends at a bound, and says it could not tell.
+func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
+	draft := `{"id":"drf_1","cluster":"cl_1","title":"t","state":"open","revision":2,"entries":[` +
+		`{"kind":"adoption","of":"fragment","name":"ntp","head":"frg_s","base":1,"revision":"` + frv1 + `"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		w.Header().Set("Bronzeward-Epoch", "ep_1")
+		w.Header().Set("ETag", `"2-x"`)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case path == "/server":
+			fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+		case path == "/identity":
+			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
+		case path == "/drafts/drf_1":
+			fmt.Fprint(w, draft)
+		case path == "/fragments/frg_s/adoptions" && r.URL.Query().Get("cursor") == "":
+			fmt.Fprint(w, `{"items":[],"next":"c2"}`)
+		case path == "/fragments/frg_s/adoptions":
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:cursor-invalid","title":"The cursor is not valid here","status":400}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	automationContext(t, srv.URL)
+	wantIn(t, ctl(t, "draft", "show", "drf_1"), "(based on adoption 1); whether another publication changed it was not read")
+}
