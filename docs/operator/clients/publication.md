@@ -53,6 +53,13 @@ one.
 Read the result with `release list`, `release show`, `release review` and `release provenance`.
 Each needs any one role.
 
+Before approving an apply, `release compare <release> <machine>` says whether the release composes the same
+configuration as the one applied to the machine. It answers *same*, *not the same* with the documents and places
+that differ, or *cannot tell* with the reason in words. **Same is about the texts and never about what the machine
+receives or runs**: the check opens no secret and looks at nothing the node holds. It needs API revision 34 and the right to
+read the imported configuration; the review page of the web console has the same button. The check blocks nothing
+and stores nothing.
+
 ```bash {.bw-run .bw-db}
 bronzewardctl release list
 bronzewardctl release show <release>

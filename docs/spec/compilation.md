@@ -1537,8 +1537,7 @@ ginsys/bronzeward#1042 and ginsys/bronzeward#1043.
 
 ### 6.2 Equivalence of two configurations
 
-**Built in the server (`internal/compile/equivalence.go`); the clients are
-not.** The level is the research note's E3
+**Built (`internal/compile/equivalence.go`, and asked by both clients).** The level is the research note's E3
 ([import analysis and equivalence §3](../design/research/20261118-import-analysis-and-equivalence.md#3-equivalence-written-down)),
 applied to two compositions that hold a stand-in wherever a key stands. Who may
 ask and which two releases are compared are
