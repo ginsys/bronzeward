@@ -317,17 +317,22 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** Connect a cluster (warden, filled), Enter a cluster by hand (warden).
 - **Empty / one / ten:** "No cluster yet. Connect a cluster with its talosconfig." / one row; the root address may go
   straight to it later, not decided here / ten rows.
-- **Wrong today:** a Talos cluster ID column, no state, nothing says which cluster waits.
+- **Wrong before [ginsys/bronzeward#1408](https://github.com/ginsys/bronzeward/issues/1408):** a Talos cluster ID column, no
+  state, nothing says which cluster waits.
 - **Built ([ginsys/bronzeward#1408](https://github.com/ginsys/bronzeward/issues/1408)):** the list reads Cluster, State,
   Machines, Next step and Kubernetes endpoint, with no contract and no Talos cluster ID (the contract stays on the cluster's
   page). State and Next step are the cluster page's own words, from `cluster-state.ts`: the state is the cluster's worst
   badge with its count, and the step is the first sentence of the cluster page's bar, or "Nothing to do" where the bar says
   the cluster is up to date. A cluster with no machine reads "No machine recorded" and "Connect with a talosconfig, or add
-  one." A row fills as its own machines answer, and a machine whose position was not read leaves only that cluster's state
-  unread. `/` shows this list, Clusters is the current page there, and not found says "Start from Clusters." (§5.25).
+  one." A row fills as its own machines answer. A machine whose position was not read counts as not read in its own
+  cluster's row only, as on the cluster page: the badge ranks it as grey, below a state that failed, waits or runs and above
+  up to date, and the step says that a machine was not read. `/` shows this list, Clusters is the current page there, and not found says "Start from Clusters." (§5.25).
 - **Known limit, and its cost:** the state and the step need each machine's position, which only
-  `GET /machines/{id}/position` gives, so the list reads one position for each machine of every cluster, beside one request
-  each for the clusters, the machines, the drafts and the releases (50 to a page; a further page is a further request).
+  `GET /machines/{id}/position` gives, so the list reads one position for each machine of every cluster it shows, beside one
+  request each for the clusters, the machines, the drafts and the releases (50 to a page; a further page is a further
+  request). It shows 50 clusters at a time, and the machines of a later page are read when Show more brings their rows. A
+  failed read of the drafts or the releases replaces the table with that failure, as on the cluster page, because the step
+  of every row needs both.
   Three clusters of ten machines cost 34 requests (with one page of each list); a hundred machines in one cluster cost at
   least 105, 100 of them positions. It was chosen over a badge drawn from the machine list's own fields, which would
   disagree with the cluster page where a plan, an import or an operation is under way. The time to a filled list is

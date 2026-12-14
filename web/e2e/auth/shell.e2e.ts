@@ -104,8 +104,8 @@ describe("the shell", () => {
     });
     await browser.setWindowSize(size.width, size.height);
     expect(shell.position).toEqual(["static", "static", "static", "static"]);
-    expect(shell.groups).toEqual(["Work", "Configuration", "Records"].slice(0, shell.groups.length));
-    expect(shell.groups.length).toBeGreaterThanOrEqual(2);
+    // A viewer's navigation holds every group: Records keeps Operations, Dependencies and Audit, which only Grants and Recovery leave out.
+    expect(shell.groups).toEqual(["Work", "Configuration", "Records"]);
     expect(shell.links.slice(0, 2)).toEqual(["Clusters", "Machines"]);
     expect(shell.icons).toBeGreaterThan(shell.links.length);
     expect(shell.undecorated).toBe(0);
