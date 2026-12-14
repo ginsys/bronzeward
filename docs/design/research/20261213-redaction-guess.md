@@ -54,7 +54,7 @@ A stand-in is the shape the trace pass puts in a value's place
 | --- | --- | --- |
 | A | Accept the limit and state it in §8.4 | someone who can publish can confirm guesses; a guessable secret is not protected from them |
 | B | A, and refuse to import a secret under a minimum length | separate code work; a configuration with a shorter secret cannot be imported until it is changed |
-| C | Stop marking short equal values | a short copied secret is shown to every role; the refusals stay |
+| C | Stop marking short equal values | a short copied secret is shown in the release review to every role, except that a hidden import base withholds the review from anyone without `warden` on the cluster; the refusals stay (corrected 14 December 2026: this said "to every role") |
 | D | Refuse a publication that holds a short equal value | legitimate text equal to a short secret no longer publishes |
 
 Recommended: A.

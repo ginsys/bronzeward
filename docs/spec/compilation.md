@@ -1890,11 +1890,12 @@ fragment order (the draft preview resolves none and has its own placeholders,
 - a **trace pass**, in which every resolved value is replaced by a
   shape-preserving stand-in, so that every output leaf holding a stand-in is
   attributed to its reference occurrence. The stand-in format is SP's: each
-  letter becomes `x`, each digit `0`, every other byte stays, each line of five
-  bytes or more starts with `zq` and a three-digit occurrence id, and an integer
-  becomes 61000 plus its id (SP §2). SP calls that format the experiment's, not
-  a design (SP §8); it is adopted because SP's results were measured with it
-  **(choice §16.22)**;
+  ASCII lower-case letter becomes `x`, each ASCII upper-case letter `X`, each
+  ASCII digit `0`, every other byte stays (a non-ASCII letter included), each
+  line of five bytes or more starts with `zq` and a three-digit occurrence id,
+  and an integer becomes 61000 plus its id (SP §2). SP calls that format the
+  experiment's, not a design (SP §8); it is adopted because SP's results were
+  measured with it **(choice §16.22)**;
 - a **flip pass** per boolean reference, whose flipped leaf is that boolean's;
 - a composition of each proper **fragment prefix**, to name the fragment after
   which an overridden reference's stand-in disappears.
@@ -1922,7 +1923,8 @@ The implementation settles eight points SP left open:
   only fails closed, and so does a text that matches documents of two formats
   (a boolean has no stand-in, so a JSON and a YAML document can trace alike).
 - **Short stand-ins.** A stand-in with no line long enough for the `zq` head
-  holds only `x`, `X`, `0` and punctuation, so every longer stand-in of the
+  holds only `x`, `X`, `0` and the bytes the format leaves alone (punctuation,
+  and any non-ASCII character), so every longer stand-in of the
   same shape holds it. Such a stand-in is found only where a leaf, or a leaf's
   base64 decoding, equals it. Two stand-ins of one composition of which either
   holds the other, placed or before encoding, cannot be told apart, and the
