@@ -679,6 +679,44 @@ describe("a publication the server still holds, on a page opened again", () => {
     expect(queued() - before).toBe(1);
   });
 
+  // A publication that ends between the page's draft read and its first list read leaves both reads saying open and none: the draft is
+  // read once more after the list has answered, so the second read is the later one (ginsys/bronzeward#1402).
+  test("the draft is read again after the list's first answer, so a draft that was published meanwhile is shown so", async () => {
+    hold.add(QUEUED);
+    await mount();
+    const drafts = () => readPaths.filter((p) => p === `/drafts/${DRF}`).length;
+    const before = drafts();
+    expect(publish()).toBeUndefined();
+    served[`/drafts/${DRF}`] = draft("published");
+    await act(async () => release_(QUEUED));
+    await pause();
+    expect(drafts()).toBe(before + 1);
+    expect(text("draft-state")).toMatch(/Published/);
+    expect(button("Publish")).toBeUndefined();
+  });
+  test("the draft is read once more after the first answer, and no more for the answers that follow", async () => {
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    await mount();
+    const drafts = () => readPaths.filter((p) => p === `/drafts/${DRF}`).length;
+    const after = drafts();
+    await pause(WAIT_MS + 400);
+    expect(drafts()).toBe(after);
+  });
+
+  // The end of a flow of this page needs no scan of its own: the write that flow sent settles, the page reads the draft again and
+  // the list with it (the answer to the second finding of the last review, which a case could not make red).
+  test("when Adopt's flow ends while the list lists a publication, Adopt is held", async () => {
+    await mount();
+    hold.add(`/drafts/${DRF}`);
+    await act(async () => void adopt().click());
+    await pause();
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    await act(async () => release_(`/drafts/${DRF}`));
+    await pause(200);
+    expect(adopt().disabled).toBe(true);
+    expect(text("handover-waiting")).toBe(` ${PUBLICATION_UNFINISHED}`);
+  });
+
   // Two presses before the page renders again: the panel's own `running` has not changed yet, so the guard decides.
   test("two presses of Adopt in one frame start one flow", async () => {
     await mount();
