@@ -165,17 +165,20 @@ func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
 		case path == "/drafts/drf_1":
 			fmt.Fprint(w, draft)
-		case path == "/fragments/frg_s/adoptions" && r.URL.Query().Get("cursor") == "":
+		case path == "/fragments/frg_s/adoptions":
+			// Every request for the list counts, the refused cursors too.
 			mu.Lock()
 			asked++
 			end := asked > 200
 			mu.Unlock()
-			if end {
-				fmt.Fprint(w, `{"items":[]}`)
+			if r.URL.Query().Get("cursor") == "" {
+				if end {
+					fmt.Fprint(w, `{"items":[]}`)
+					return
+				}
+				fmt.Fprint(w, `{"items":[],"next":"c2"}`)
 				return
 			}
-			fmt.Fprint(w, `{"items":[],"next":"c2"}`)
-		case path == "/fragments/frg_s/adoptions":
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:cursor-invalid","title":"The cursor is not valid here","status":400}`)
@@ -190,7 +193,7 @@ func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if asked > 60 {
-		t.Errorf("the list was started again %d times", asked)
+		t.Errorf("%d requests were made for one entry's adoptions", asked)
 	}
 }
 
