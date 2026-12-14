@@ -12,7 +12,7 @@ import { PinNote, ReleaseName } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
-import { ADOPT_WAITS_FOR_PUBLISH, PUBLICATION_UNFINISHED, PUBLISH_WAITS_FOR_ADOPT, writeGuard } from "./handover.ts";
+import { ADOPT_WAITS_FOR_PUBLISH, PUBLICATION_UNFINISHED, PUBLISH_WAITS_FOR_ADOPT, WAIT_MS, writeGuard } from "./handover.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -538,11 +538,14 @@ describe("a publication the server still holds, on a page opened again", () => {
   const QUEUED = "/operations?kind=publish&state=queued";
   const op = (state: string, draftId: string = DRF) => ({ id: `opr_${state}`, kind: "publish", state, epoch: "e1", lastEvent: 1, subject: { draft: draftId, draftRevision: 3 }, createdBy: null, createdAt: "2026-12-14T08:00:00Z", result: null, error: null });
   const none = { items: [], next: undefined };
-  const mount = async (writes = new Writes(() => "p")) => {
-    served[`/drafts/${DRF}`] = draft("open");
+  let writes = new Writes(() => "p");
+  beforeEach(() => void (writes = new Writes(() => "p")));
+  const render = () => act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+  const mount = async (state = "open") => {
+    served[`/drafts/${DRF}`] = draft(state);
     served[RUNNING] ??= none;
     served[QUEUED] ??= none;
-    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+    await render();
     await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
   };
   const publish = () => button("Publish")!;
@@ -588,9 +591,9 @@ describe("a publication the server still holds, on a page opened again", () => {
   });
   // The read is an extra of the page: where it cannot be read the page offers both, and the server's 409 says why a write is refused.
   test("a list that cannot be read holds neither", async () => {
-    delete served[RUNNING];
-    delete served[QUEUED];
+    fails = (p) => p.startsWith("/operations");
     await mount();
+    expect(readPaths.filter((p) => p.startsWith("/operations")).length).toBeGreaterThan(0);
     expect(publish().disabled).toBe(false);
     expect(adopt().disabled).toBe(false);
   });
@@ -600,10 +603,56 @@ describe("a publication the server still holds, on a page opened again", () => {
     expect(publish().disabled).toBe(true);
     served[RUNNING] = none;
     againN++;
-    await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
+    await render();
     await pause();
     expect(publish().disabled).toBe(false);
     expect(adopt().disabled).toBe(false);
+  });
+  // A publication that moves from queued to running between the two reads is missed by one that reads running first.
+  test("the queued list is read before the running one", async () => {
+    await mount();
+    expect(readPaths.indexOf(QUEUED)).toBeGreaterThanOrEqual(0);
+    expect(readPaths.indexOf(QUEUED)).toBeLessThan(readPaths.indexOf(RUNNING));
+  });
+  test("neither button is offered before the list has answered once", async () => {
+    hold.add(QUEUED);
+    await mount();
+    expect(button("Publish")).toBeUndefined();
+    expect(button("Adopt these machines")).toBeUndefined();
+    await act(async () => release_(QUEUED));
+    await pause();
+    expect(publish().disabled).toBe(false);
+    expect(adopt().disabled).toBe(false);
+  });
+  // The page's own follow of a publication may fail or end early: the server's record is what ends the hold.
+  test("the list is read again while a publication is recorded, and both go when the server says it ended", async () => {
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    await mount();
+    expect(publish().disabled).toBe(true);
+    served[RUNNING] = none;
+    await pause(WAIT_MS + 400);
+    expect(publish().disabled).toBe(false);
+    expect(adopt().disabled).toBe(false);
+  });
+  // The draft reads published (the publication committed) before the first read of this page answered: the panel is still shown.
+  test("a publication recorded while the draft reads published keeps the Publish panel", async () => {
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    await mount("published");
+    expect(box.querySelector('section[aria-label="Publish this draft"]')).not.toBeNull();
+    expect(box.textContent).toContain("Progress of the publication");
+  });
+  // The publication an Adopt press sent is followed by Adopt; the list showing it must not start a second follow on Publish.
+  test("while Adopt runs, the publication the list shows is Adopt's own: Publish follows none", async () => {
+    await mount();
+    hold.add(`/drafts/${DRF}`);
+    await act(async () => void adopt().click());
+    await pause();
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    againN++;
+    await render();
+    await pause();
+    expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
+    expect(box.textContent).not.toContain("Progress of the publication");
   });
 
   // Two presses before the page renders again: the panel's own `running` has not changed yet, so the guard decides.
