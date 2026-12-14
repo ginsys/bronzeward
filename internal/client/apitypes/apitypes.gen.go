@@ -2130,7 +2130,7 @@ type Declarations struct {
 type DeletedCount struct {
 	Count int `json:"count"`
 
-	// Kind A kind of record
+	// Kind A kind of record: machine, draft, release and so on.
 	Kind string `json:"kind"`
 }
 
