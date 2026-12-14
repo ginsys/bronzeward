@@ -38,12 +38,16 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
     let timer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
       let found = false;
+      let unread = false;
       scan: for (const state of STATES) {
         for (let cursor: string | undefined; ; ) {
           const path = `/operations?kind=publish&state=${state}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
           const r = await read<Page>(path, () => live);
           if (!live) return;
-          if (r?.kind !== "ok" || !Array.isArray(r.data.items)) break scan;
+          if (r?.kind !== "ok" || !Array.isArray(r.data.items)) {
+            unread = true;
+            break scan;
+          }
           if (r.data.items.some((o) => o?.subject?.draft === draft)) {
             found = true;
             break scan;
@@ -52,12 +56,15 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
           cursor = r.data.next;
         }
       }
+      // A read that failed says nothing of the publication: the page offers its buttons, as ruled, and remembers what it knew, so
+      // that it asks again, and reads the draft again once a read shows the publication gone.
       const before = was.current.draft === draft && was.current.held;
-      was.current = { draft, held: found };
+      const known = unread ? before : found;
+      was.current = { draft, held: known };
       setHeld(found);
       setAnsweredFor(draft);
-      if (before && !found) tell.current();
-      if (found) timer = setTimeout(() => setTick((x) => x + 1), WAIT_MS);
+      if (before && !found && !unread) tell.current();
+      if (known) timer = setTimeout(() => setTick((x) => x + 1), WAIT_MS);
     })();
     return () => {
       live = false;
