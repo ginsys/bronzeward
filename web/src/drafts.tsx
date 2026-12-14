@@ -327,8 +327,13 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   // The read that gave the data now held: a read begun since (a write's, "Show their change", the shell's refresh) has not
   // answered while the key differs, and one that failed leaves it so. What is derived from the data waits for it.
   const { again, view } = useReads();
-  const readKey = `${n}|${again}|${view}`;
-  const [answeredAt, answered] = useState<string>();
+  // A read is begun whenever that tuple changes, and a tuple met again is a read of its own: the number counts them, so a
+  // way back to an earlier address cannot make older data look current.
+  const tuple = `${n}|${again}|${view}`;
+  const begun = useRef({ tuple, count: 0 });
+  if (begun.current.tuple !== tuple) begun.current = { tuple, count: begun.current.count + 1 };
+  const readKey = begun.current.count;
+  const [answeredAt, answered] = useState<number>();
   useEffect(() => {
     if (item.kind === "ok") {
       setUnshown(false);
