@@ -66,9 +66,10 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 		attempt++
 		body.Applied, body.Reason, sides, authorized = nil, "", nil, false // a retried attempt starts again
 		// An attempt that fails for any cause but the deadline leaves nothing of its own behind, so a
-		// later attempt that never starts cannot be answered from it.
+		// later attempt that never starts cannot be answered from it. A serialization failure that
+		// arrives after the deadline expired is one of those causes.
 		defer func() {
-			if err != nil && ctx.Err() == nil {
+			if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 				body.Applied, authorized = nil, false
 			}
 		}()

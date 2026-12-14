@@ -170,6 +170,14 @@ func TestEquivalenceDeadline(t *testing.T) {
 			}
 			return nil
 		}}, false, ""},
+		{"a retry that never starts, after an attempt that failed past the deadline", options{
+			inEquivalence: func(n int) error {
+				if n == 1 {
+					time.Sleep(1300 * time.Millisecond) // the deadline expires inside the failed attempt
+					return &pgconn.PgError{Code: "40001"}
+				}
+				return nil
+			}}, false, ""},
 		{"a retry that never starts, after an attempt that failed", options{
 			inEquivalence: func(n int) error {
 				if n == 1 {
