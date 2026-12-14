@@ -67,9 +67,11 @@ describe("the difference", () => {
     expect(await revisionText("assignment", { profiles: [], fragments: {} }, async () => "")).toBe("no profiles or fragments selected");
   });
 
-  test("an assignment's pins are lines by name, in the layers' order", async () => {
-    const text = await revisionText("assignment", { profiles: ["prv_a"], fragments: { site: ["frv_b"], cluster: ["frv_c"] } }, async (id) => `name-of-${id} revision 1`);
-    expect(text).toBe("profile name-of-prv_a revision 1\nsite fragment name-of-frv_b revision 1\ncluster fragment name-of-frv_c revision 1");
+  test("an assignment's selections, as the API answers them (names), are lines in the layers' order", async () => {
+    const asked: string[] = [];
+    const text = await revisionText("assignment", { profiles: ["workers"], fragments: { cluster: ["registries"], site: ["ntp"] } }, async (id) => (asked.push(id), id));
+    expect(text).toBe("profile workers\nsite fragment ntp\ncluster fragment registries");
+    expect(asked).toEqual([]);
   });
 });
 
@@ -173,6 +175,18 @@ describe("an open draft's page", () => {
     // A write of the draft settles, and the read that follows it has not answered.
     hanging = true;
     await act(async () => settledFragment(DRF, () => "p")({ kind: "done", status: 200, data: {}, replayed: false, etag: '"6-t"' } as never, { epoch: "p" } as never));
+    await settled();
+    expect(changes()).toEqual([]);
+    expect(rows()[0]).not.toContain("another publication");
+  });
+
+  test("shows none either while the shell reads the draft again, or after that read failed", async () => {
+    answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
+    await page([entry()]);
+    expect(changes()[0]).toContain(CLUSTER_MOVED);
+    hanging = true;
+    const again = { ...reads, again: 1 } as unknown as Reads;
+    await act(async () => root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: again }, h(DraftItem, { id: DRF }))))));
     await settled();
     expect(changes()).toEqual([]);
     expect(rows()[0]).not.toContain("another publication");

@@ -10,6 +10,9 @@ import (
 
 // What `draft show` adds to the line of an open draft's entry that another publication overtook
 // (ginsys/bronzeward#1355), in the web console's words.
+// maxAdoptionPages bounds the pages read for one entry's adoption.
+const maxAdoptionPages = 50
+
 const (
 	changedByAnother = "; changed by another publication"
 	sinceNotRead     = "; whether another publication changed it was not read"
@@ -28,12 +31,12 @@ func overtakenEntries(c *client.Client, d *apitypes.DraftBody, moves int) map[in
 		}
 		if x.Kind == adoptionEntryKind {
 			if a, err := item.AsAdoptionEntry(); err == nil {
-				notes[i] = overtaken(c, d.Cluster, "/"+string(a.Of)+"s/", a.Head, false, nil, true, a.Base)
+				notes[i] = overtaken(c, moves, d.Cluster, "/"+string(a.Of)+"s/", a.Head, false, nil, true, a.Base)
 			}
 			continue
 		}
 		// A shared edit also moves the cluster's adoption, from the counter it was written from.
-		notes[i] = overtaken(c, d.Cluster, "/"+string(x.Kind)+"s/", x.Head, true, x.Base, x.Scope != nil && x.Revision != nil, x.AdoptionBase)
+		notes[i] = overtaken(c, moves, d.Cluster, "/"+string(x.Kind)+"s/", x.Head, true, x.Base, x.Scope != nil && x.Revision != nil, x.AdoptionBase)
 	}
 	if c.EpochMoves() != moves {
 		for i := range notes {
@@ -45,7 +48,7 @@ func overtakenEntries(c *client.Client, d *apitypes.DraftBody, moves int) map[in
 
 // overtaken compares one entry's bases with its head, where checkHead says it has one over it, and with the cluster's
 // adoption of the name, where checkAdoption says it moves that. A name with no head has nothing to have moved.
-func overtaken(c *client.Client, cluster, prefix string, head *string, checkHead bool, base *int, checkAdoption bool, adoptionBase *int) string {
+func overtaken(c *client.Client, moves int, cluster, prefix string, head *string, checkHead bool, base *int, checkAdoption bool, adoptionBase *int) string {
 	if head == nil {
 		return ""
 	}
@@ -60,10 +63,14 @@ func overtaken(c *client.Client, cluster, prefix string, head *string, checkHead
 	if !checkAdoption {
 		return note
 	}
-	// Page by page, and no further than the cluster's row.
-	for cursor := ""; ; {
+	// Page by page, and no further than the cluster's row. A refused cursor makes the client start the list again, so the
+	// pages are counted, and a change of epoch ends the reading: what is read after it says nothing of the draft.
+	for cursor, pages := "", 0; ; pages++ {
+		if pages == maxAdoptionPages {
+			return sinceNotRead
+		}
 		page, err := c.Page(path+"/adoptions", cursor)
-		if err != nil {
+		if err != nil || c.EpochMoves() != moves {
 			return sinceNotRead
 		}
 		rows, err := decode[apitypes.ClusterAdoptionBody](c, page.Items...)

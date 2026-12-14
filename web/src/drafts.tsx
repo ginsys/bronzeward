@@ -19,7 +19,7 @@ import { ADOPT_WAITS_FOR_PUBLISH, NO_ETAG, PUBLISH_WAITS_FOR_ADOPT, writeGuard }
 import { Handover } from "./handover.tsx";
 import { LAYERS } from "./layers.ts";
 import { firstSentence, lastSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { type Dropped, type Listed, type Load, NoIdentifiers,Ref, Scroll, useItem, useList, usePending, useSettled } from "./list.tsx";
+import { type Dropped, type Listed, type Load, NoIdentifiers,Ref, Scroll, useItem, useList, usePending, useReads, useSettled } from "./list.tsx";
 import type { Cluster } from "./machines.tsx";
 import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfLine, spotOfPath, spotOfReference } from "./position.ts";
 import type { Problem } from "./request.ts";
@@ -324,14 +324,22 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
     setUnshown(true);
     reread((x) => x + 1);
   }, []);
+  // The read that gave the data now held: a read begun since (a write's, "Show their change", the shell's refresh) has not
+  // answered while the key differs, and one that failed leaves it so. What is derived from the data waits for it.
+  const { again, view } = useReads();
+  const readKey = `${n}|${again}|${view}`;
+  const [answeredAt, answered] = useState<string>();
   useEffect(() => {
-    if (item.kind === "ok") setUnshown(false);
+    if (item.kind === "ok") {
+      setUnshown(false);
+      answered(readKey);
+    }
   }, [item]);
   useEffect(() => watchWrites(id, written), [id, written]);
   const sources = d?.entries.filter(isSource) ?? [];
   // What each entry changes, and whether another publication overtook it (console design §5.9).
   // Of the draft as the last read answered it: nothing of an earlier read while this one runs, or after it failed.
-  const changed = useEntryChanges(item.kind === "ok" && !unshown ? item.data : undefined);
+  const changed = useEntryChanges(item.kind === "ok" && !unshown && answeredAt === readKey ? item.data : undefined);
   // The machines this draft holds an import of: the handover button takes them under management.
   const handedOver = d?.entries.flatMap((e) => (isChange(e) ? [] : [e.machine])) ?? [];
   // An object's page sends the person here for one editor. The address opens it only on the page's first read, and only

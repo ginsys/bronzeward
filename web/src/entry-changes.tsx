@@ -64,7 +64,7 @@ export function lineDiff(published: string, draft: string): string {
 type Body = Partial<S["FragmentRevisionBody"]> & { profiles?: string[]; fragments?: unknown };
 
 /** A revision as the lines a person compares: what it declares as well as its text, since publication resolves what is
- *  declared; a profile's or assignment's pins by name and number, which `pin` reads. */
+ *  declared; a profile's pins by name and number, which `pin` reads, an assignment's selections by name. */
 export async function revisionText(kind: "fragment" | "profile" | "assignment", r: Body, pin: (id: string) => Promise<string>): Promise<string> {
   if (kind === "fragment") {
     const refs = Object.entries(r.declarations?.references ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
@@ -74,9 +74,11 @@ export async function revisionText(kind: "fragment" | "profile" | "assignment", 
   }
   // A revision that selects nothing is a line of its own, told apart from no revision at all.
   if (kind === "profile") return (await Promise.all((r.fragments as string[]).map(async (id) => `fragment ${await pin(id)}`))).join("\n") || "no fragments pinned";
-  const profiles = (r.profiles ?? []).map(async (id) => `profile ${await pin(id)}`);
-  const layers = LAYERS.flatMap((layer) => ((r.fragments as Record<string, string[]>)[layer] ?? []).map(async (id) => `${layer} fragment ${await pin(id)}`));
-  return (await Promise.all([...profiles, ...layers])).join("\n") || "no profiles or fragments selected";
+  // An assignment selects profiles and fragments by name, so there is nothing to read for them.
+  const named = (n: string) => safeText(n) ?? NAME_NOT_SHOWN;
+  const profiles = (r.profiles ?? []).map((n) => `profile ${named(n)}`);
+  const layers = LAYERS.flatMap((layer) => ((r.fragments as Record<string, string[]>)[layer] ?? []).map((n) => `${layer} fragment ${named(n)}`));
+  return [...profiles, ...layers].join("\n") || "no profiles or fragments selected";
 }
 
 /** `difference` is undefined where a side was not read, "" where the two sides are alike. */
