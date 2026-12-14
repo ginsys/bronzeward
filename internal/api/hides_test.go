@@ -354,7 +354,7 @@ func (c *countingQuerier) QueryRowContext(ctx context.Context, query string, arg
 }
 
 // PA §3.2.1: a page of plans asks the hide records once, whatever its length, and withholds exactly
-// the plans whose machine has the hidden base in either release.
+// the plans whose machine has the hidden base in either release, or is gone.
 func TestHideCopyPlanPageAsksOnce(t *testing.T) {
 	t.Parallel()
 	p := newPlanEnv(t)
@@ -363,11 +363,12 @@ func TestHideCopyPlanPageAsksOnce(t *testing.T) {
 		return &planBody{Machine: machine, Evidence: planEvidence{Diff: &planDiff{From: from, To: to, Unified: "@@"}}}
 	}
 	page := []*planBody{
-		plan("mch_other", p.applied.rel, p.target.rel),
+		plan(p.target.machine2, p.applied.rel, p.target.rel), // a machine with no hidden base
 		plan(p.machine, p.applied.rel, p.target.rel),
 		{Machine: p.machine}, // an adopt plan: no diff
 		plan(p.machine, p.applied.rel, p.applied.rel),
 		plan(p.machine, p.target.rel, p.applied.rel),
+		plan("mch_deleted", p.applied.rel, p.target.rel), // a machine a cluster deletion removed (§3.6)
 	}
 	db := &countingQuerier{db: p.db}
 	if err := withholdHiddenDiffs(context.Background(), db, &request{}, page); err != nil {
@@ -379,7 +380,7 @@ func TestHideCopyPlanPageAsksOnce(t *testing.T) {
 			hidden = append(hidden, i)
 		}
 	}
-	if db.n != 1 || !slices.Equal(hidden, []int{1, 4}) {
+	if db.n != 1 || !slices.Equal(hidden, []int{1, 4, 5}) {
 		t.Fatalf("%d statements, withheld %v", db.n, hidden)
 	}
 }

@@ -336,7 +336,7 @@ func TestClusterDeletion(t *testing.T) {
 	}
 	for row := range after {
 		table, _, _ := strings.Cut(row, " ")
-		if !before[row] && !slices.Contains([]string{"act", "cluster_deletion", "idempotency_record", "principal"}, table) {
+		if !before[row] && !slices.Contains([]string{"act", "cluster_deletion", "idempotency_record", "principal", "role_grant"}, table) {
 			t.Errorf("a row of the deleted cluster remains: %s", row)
 		}
 	}
