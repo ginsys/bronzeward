@@ -412,7 +412,7 @@ paths:
       description: >-
         What deleting the cluster would do (persistence and API §3.6): the number of records of each
         kind, the machines, what stays, what is left in the secret store, what refuses the deletion now
-        and what it only warns of. It changes nothing and records no act. API revision 34.
+        and what it only warns of. It changes nothing and records no act. API revision 35.
       x-bronzeward-roles: [admin]
       x-bronzeward-human-only: true
       parameters:
@@ -441,7 +441,7 @@ paths:
         (persistence and API §3.6). The secret store is not asked for anything. `409 conflict` while a
         publication is queued or running, an ingestion running or paused, or an operation committed,
         sending or verifying, naming it in `publication`, `ingestion` or `operation`. A repeat answers
-        the stored `201` although the cluster is gone. The request has no body. API revision 34.
+        the stored `201` although the cluster is gone. The request has no body. API revision 35.
       x-bronzeward-roles: [admin]
       x-bronzeward-human-only: true
       parameters:
