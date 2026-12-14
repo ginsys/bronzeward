@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
 )
@@ -305,6 +307,23 @@ cluster:
 	want(t, Equivalent(in, in), VerdictCannotDecide, ReasonUnsupportedReference)
 }
 
+// A boolean key and a string key of one text are two keys the machinery keeps.
+func TestEquivalentKeyTypes(t *testing.T) {
+	const head = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionHard:\n"
+	boolKey := plain(t, head+"        true: 100Mi\n")
+	strKey := plain(t, head+"        \"true\": 100Mi\n")
+	got := Equivalent(boolKey, strKey)
+	want(t, got, VerdictNotSame, "")
+	// The control: compared by key text alone the two are the same.
+	if !reflect.DeepEqual(keyTags(boolKey.docNode(t)), keyTags(boolKey.docNode(t))) || reflect.DeepEqual(keyTags(boolKey.docNode(t)), keyTags(strKey.docNode(t))) {
+		t.Fatal("control: the two keys carry one tag")
+	}
+	want(t, Equivalent(boolKey, plain(t, head+"        true: 100Mi\n")), VerdictSame, "")
+	// Two keys of one text in a mapping cannot be named apart in a path.
+	both := plain(t, head+"        true: 100Mi\n", "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionHard:\n        \"true\": 200Mi\n")
+	want(t, Equivalent(both, both), VerdictCannotDecide, ReasonNotComposed)
+}
+
 func TestEquivalentNotComposed(t *testing.T) {
 	ok := side(t, eqBase)
 	want(t, Equivalent(ok, side(t, "version: v1alpha1\nmachine:\n  type: worker\n  token: !bwref token\n  nosuch: 1\n")),
@@ -314,4 +333,28 @@ func TestEquivalentNotComposed(t *testing.T) {
 	missing := side(t, eqBase)
 	missing.Keys = nil
 	want(t, Equivalent(ok, missing), VerdictCannotDecide, ReasonNotComposed)
+}
+
+// docNode is the first document of a plain side, composed, for a test that reads its nodes.
+func (s EquivalenceSide) docNode(t *testing.T) *yaml.Node {
+	t.Helper()
+	p, reason := (&standIns{by: map[standInIdentity]string{}}).prepare(s)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	m, err := Compose(p.base, p.fragments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n yaml.Node
+	if err := yaml.Unmarshal(m.bytes(), &n); err != nil {
+		t.Fatal(err)
+	}
+	at := n.Content[0]
+	for _, k := range []string{"machine", "kubelet", "extraConfig", "evictionHard"} {
+		if at = members(at)[k]; at == nil {
+			t.Fatalf("no %s in the composed document", k)
+		}
+	}
+	return at
 }

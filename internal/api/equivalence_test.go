@@ -60,6 +60,14 @@ func (b *buildEnv) republish(k string, change func(), alter ...func(*releaseUnit
 
 func (b *buildEnv) equivalence(token, release string) (int, equivalenceBody, string) {
 	b.t.Helper()
+	if b.requests != nil {
+		was := b.requests.Load()
+		defer func() {
+			if n := b.requests.Load(); n != was {
+				b.t.Fatalf("the check made %d provider requests", n-was)
+			}
+		}()
+	}
 	rec := b.do(b.api, call{method: "POST", token: token,
 		path: prefix + "/releases/" + release + "/machines/" + b.machine + "/equivalence-checks"})
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
@@ -128,32 +136,6 @@ func TestEquivalenceReleaseFragments(t *testing.T) {
 	}
 }
 
-// PA §16: no provider request is made by any verdict or reason. The counter sees every request to
-// the provider's key store; its control is a publication, which signs and so reads it.
-func TestEquivalenceNoProviderRequest(t *testing.T) {
-	b := newBuildEnv(t)
-	kv, _ := b.publicationReader()
-	var requests atomic.Int64
-	kv.before = func(string, string) { requests.Add(1) }
-	rel, base := b.published()
-	if requests.Load() == 0 {
-		t.Fatal("control: a publication made no provider request, so the counter sees none")
-	}
-	requests.Store(0)
-	b.readableBase(b.ibr)
-	author := b.human("h-author")
-	if code, got, raw := b.equivalence(author, rel); code != http.StatusOK || got.Reason != "no-applied" {
-		t.Fatalf("with no Applied: %d %s", code, raw)
-	}
-	b.adopted(rel, base)
-	if code, got, raw := b.equivalence(author, rel); code != http.StatusOK || got.Reason != "unsupported-reference" {
-		t.Fatalf("a reference in a fragment: %d %s", code, raw)
-	}
-	if n := requests.Load(); n != 0 {
-		t.Fatalf("%d provider requests", n)
-	}
-}
-
 // A grant ended after the request was routed admits nothing: the reads are judged in the snapshot.
 func TestEquivalenceEndedGrant(t *testing.T) {
 	b := newBuildEnv(t)
@@ -181,11 +163,20 @@ func TestEquivalenceEndedGrant(t *testing.T) {
 // PA §3.2.3. The server under test has no provider configured, so no answer here opened a key.
 func TestEquivalenceCheck(t *testing.T) {
 	b := newBuildEnv(t)
+	// Every call below fails if it makes a provider request. The control is a publication, which
+	// signs and so reads the provider's store.
+	kv, _ := b.publicationReader()
+	var requests atomic.Int64
+	kv.before = func(string, string) { requests.Add(1) }
 	plainNetwork := func(value string) func() {
 		return func() { b.fragment("network", "site", "machine:\n  env:\n    BW_PLAIN: "+value+"\n") }
 	}
 	// The build environment's own fragment holds a reference: never decided.
 	shared, sharedBase := b.published()
+	if requests.Load() == 0 {
+		t.Fatal("control: a publication made no provider request, so the counter sees none")
+	}
+	b.requests = &requests
 	b.readableBase(b.ibr)
 	code, got, raw := b.equivalence(b.human("h-viewer"), shared)
 	if code != http.StatusOK || got.Verdict != "cannot-decide" || got.Reason != "no-applied" || got.Applied != nil {

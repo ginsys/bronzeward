@@ -59,8 +59,9 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 	rel, m := q.r.PathValue("id"), q.r.PathValue("m")
 	body := equivalenceBody{Release: rel, Machine: m, Verdict: compile.VerdictCannotDecide}
 	var sides []compile.EquivalenceSide
+	authorized := false
 	err := readSnapshot(a, q, func(ctx context.Context, tx *sql.Tx) error {
-		body.Applied, body.Reason, sides = nil, "", nil // a retried attempt starts again
+		body.Applied, body.Reason, sides, authorized = nil, "", nil, false // a retried attempt starts again
 		// The grants are the snapshot's: one ended since the request was routed admits nothing.
 		if err := reread(ctx, tx, q); err != nil {
 			return err
@@ -112,6 +113,7 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 				return err
 			}
 		}
+		authorized = true
 		// A thinned revision, whose parent is the Applied release's, is not built (§3.2.2): until it
 		// is, only the same revision passes.
 		if was.importBase != checked.importBase {
@@ -138,6 +140,11 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 		return nil
 	})
 	setEpoch(w, q) // the epoch the read held; a 401 drops it again
+	if err != nil && authorized && deadline.Err() != nil {
+		// The reads the caller's authority rests on were passed: a later read that outlasts the
+		// deadline is the deadline of the table, never an error.
+		err, body.Reason, body.Differences = nil, compile.ReasonNotComposed, nil
+	}
 	if err != nil {
 		a.fail(w, q, err)
 		return
@@ -167,6 +174,9 @@ func compare(ctx context.Context, a, b compile.EquivalenceSide) compile.Equivale
 	}()
 	select {
 	case e := <-done:
+		if ctx.Err() != nil {
+			return failed // an answer that came after the deadline is not given
+		}
 		return e
 	case <-ctx.Done():
 		return failed
