@@ -97,6 +97,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "approval-rule.write": "Wrote a standing approval rule",
   "attempt.account": "Accounted for an attempt",
   "cluster.create": "Added a cluster",
+  "cluster.delete": "Deleted a cluster",
   "cluster.first-key": "Recorded a cluster's first key",
   "draft.adoption.detach": "Detached a shared name in a draft",
   "draft.adoption.remove": "Removed an adoption from a draft",
