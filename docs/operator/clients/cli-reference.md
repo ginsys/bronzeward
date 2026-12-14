@@ -28,7 +28,7 @@ commands:
   import       start, status, review, mark, continue, takeover, abandon
   import-base  document, hide
   publish      publish a draft as a release
-  release      list, show, review, provenance
+  release      list, show, review, compare, provenance
   plan         list, show, create, cancel
   apply        apply a release to the machines you choose
   approve      approve a plan
@@ -1314,6 +1314,7 @@ releases: published configuration
   release list                list the releases
   release show                show a release
   release review              a machine's rendered, redacted configuration in a release
+  release compare             whether a release composes the same configuration as the one applied to a machine
   release provenance          the secret references a machine's configuration was built from
 
 Run bronzewardctl help release <command> for a command's flags, notes and roles.
@@ -1354,6 +1355,24 @@ a machine's rendered, redacted configuration in a release.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 where a warden hid the stored copy behind it, only a warden or an admin gets the configuration and its provenance.
+
+Roles: any.
+
+Flags: --cluster
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### release compare
+
+```text
+usage: bronzewardctl release compare <release> <machine> [--cluster <cluster>]
+
+whether a release composes the same configuration as the one applied to a machine.
+
+<machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
+needs API revision 34. It reads the stored texts only and opens no secret, so same is about the texts and never what the machine receives or runs;
+it asks a person who may read the imported configuration, and where a warden hid the stored copy only a warden or an admin gets an answer.
 
 Roles: any.
 

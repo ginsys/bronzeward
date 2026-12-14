@@ -1074,7 +1074,8 @@ measured (execution and recovery). Nothing here is built or tested.
 check **never opens a key** (answer "A" at 14:41 CET to whether to switch to
 such a check), **anyone who can read every text it compares may use it, and it
 may be built now** (answer "A" at 15:00 CET to who may use the key-free check).
-**The server is built (API revision 34, §9.1); the clients are not.** The
+**Built (API revision 34, §9.1): the server, `bronzewardctl release compare` and the
+review page of the web console.** The
 thinned revisions of §3.2.2 are not built either, so until they are, only the
 same import base passes the `import-base` reason. The rest of this section is the
 campaign lead's decisions and this contract's, not the owner's, which the owner
@@ -3733,7 +3734,7 @@ API revisions:
 | 31 | `number` on a fragment revision, a profile revision and an assignment revision, in the lists `GET /fragments/{id}/revisions`, `GET /profiles/{id}/revisions` and `GET /assignments/{id}/revisions` and in `GET /fragment-revisions/{id}`, `GET /profile-revisions/{id}` and `GET /assignment-revisions/{id}`: the revision's number in its series, from 1, in the order the revisions committed, never changing and never reused (§3.1). No other body carried it at that revision, and a list kept its identifier order (revision 33 changes both) |
 | 32 | A role on named clusters (§10.6): `POST /grants` accepts `clusters`, so a grant's `installation` is `false` and its `clusters` the named list; `GET /identity` answers `clusterRoles`, the roles held on each cluster beyond the installation-wide `roles`. The server's configuration takes a scope on each group of `auth.roles` (§10.1): the old list of group names is refused at start. The clients read `roles` as before and do not need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 | 33 | The number of a revision where a body names the revision by its identifier (§3.1): `revisionNumber` on a fragment, profile and assignment head, `number` on a release's source and on a draft's source entry (so also in the answer of a draft write and of a detachment's `copy`), each `null` with its `revision`; and the revisions of a head in the order of their numbers, oldest first, a cursor still the identifier of the last revision listed (a cursor that names a revision outside the head's series starts the list from its first revision, and shows nothing of that revision). An adoption row, an impact row and a profile's pins carry none: a client reads those revisions |
-| 34 | The equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks` (§3.2.3): a `POST` that only reads. No other request or response changes, and the clients do not need this revision until they ask the check |
+| 34 | The equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks` (§3.2.3): a `POST` that only reads. No other request or response changes. The clients' minimum stays below it: `bronzewardctl release compare` refuses an older server before it sends, and the web console draws the check's button only from this revision |
 
 ### 9.2 Resources and routes
 
@@ -8709,8 +8710,8 @@ design and evidence do not settle the question. Each is marked in place as
     not designed here. This contract still describes what the server does.
 
 75. **The equivalence check opens no key, and whoever may read the texts it
-    compares may use it** (§3.2.3; compilation §6.2; the server built, the
-    clients not; ginsys/bronzeward#918). Owner decisions, 1 December 2026: at 14:41 CET, "A"
+    compares may use it** (§3.2.3; compilation §6.2; built in the server and both
+    clients; ginsys/bronzeward#918). Owner decisions, 1 December 2026: at 14:41 CET, "A"
     to whether to switch to a check that never opens a key; at 15:00 CET, "A" to
     who may use that check, namely anyone who can read every compared text, with
     the check free to be built now. The owner took the second with its risk
