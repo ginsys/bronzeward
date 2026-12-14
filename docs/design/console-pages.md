@@ -471,9 +471,14 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     apply-config plan there), and a discarded draft offers no Adopt. Adopt and Publish write
     under one ETag of the draft, so one guard of the page lets one of them start, and each is off, with a sentence saying why,
     until every write the other started is settled or dismissed (a write of unknown outcome holds it). A write that moves
-    the ETag, also a repeat, has the page read the entries again before Publish may send. A failed read of a
-    publication's progress ends the hold, and opening the draft again drops it, except that a write of an adoption
-    without a known outcome still keeps Publish off
+    the ETag, also a repeat, has the page read the entries again before Publish may send. A second press of Adopt before the
+    page renders again is held by the panel itself, so two presses start one flow. A
+    failed read of a publication's progress ends the hold of that page. The server holds the draft for as long as a
+    publication of it is queued or running, so the page also reads the queued and running publish operations (the
+    operations list, which has no filter by draft) and keeps those of this draft: on a page opened again, both buttons stay
+    off, with one sentence saying a publication has not finished, and the panel follows that publication as it follows its own.
+    Where that list cannot be read the page cannot tell and offers both buttons, and the server's refusal says why a write is
+    not taken; a write of an adoption without a known outcome still keeps Publish off
     ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402)). The server's own refusals are what
     protect the draft.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
