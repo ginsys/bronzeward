@@ -157,13 +157,15 @@ func TestEquivalenceDeadline(t *testing.T) {
 	b.adopted(rel, base)
 	token := b.human("h-author")
 	late := func() error { time.Sleep(1300 * time.Millisecond); return errors.New("past the deadline") }
+	// A read that outlasts the deadline fails with the context's own error.
+	timedOut := func() error { time.Sleep(1300 * time.Millisecond); return context.DeadlineExceeded }
 	for _, c := range []struct {
 		name  string
 		o     options
 		ok    bool
 		check string
 	}{
-		{"after the document reads", options{inEquivalence: func(int) error { return late() }}, true, "not-composed"},
+		{"after the document reads", options{inEquivalence: func(int) error { return timedOut() }}, true, "not-composed"},
 		{"before them", options{inSnapshot: func(n int) error {
 			if n == 1 {
 				return late()

@@ -119,6 +119,10 @@ const backoff = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
 // without these bounds (§8.4 item 8 exempts it): its reader cuts it after an idle period instead.
 export const HEADERS_BOUND = 30_000;
 export const ATTEMPT_BOUND = 60_000;
+// The bounds of a check that only reads and runs up to 60 s in the server (persistence and API §3.2.3): its answer, a
+// "not composed" at its own deadline included, must arrive before the client gives up.
+export const CHECK_HEADERS_BOUND = 75_000;
+export const CHECK_ATTEMPT_BOUND = 80_000;
 // The way a response ends its attempt's timers, once its body is read, cancelled or dropped.
 const timers = new WeakMap<Response, () => void>();
 const endAttempt = (res: Response) => timers.get(res)?.();
@@ -194,6 +198,12 @@ export class Client {
     return this.readFrom<T>(path, { epoch: undefined, moves: 0 });
   }
 
+  // A POST that only reads and has no body (the equivalence check): sent as a read, so it carries no Idempotency-Key and
+  // no epoch header, is sent once, and is renewed once on a 401 like any read; its bounds outlast the server's 60 s deadline.
+  async post<T>(path: string): Promise<ReadResult<T>> {
+    return this.readFrom<T>(path, { epoch: undefined, moves: 0 }, 1, { renewed: false }, undefined, "POST");
+  }
+
   // `read` that also returns the Bronzeward-Epoch header of the response its result comes from,
   // taken in the same step as the result, not the client's epoch at a later time (§8.5): another
   // response can record a new epoch before the caller resumes. Undefined when the read gave no
@@ -213,14 +223,14 @@ export class Client {
     return { result, epoch: seen.epoch, moves: seen.moves };
   }
 
-  private async readFrom<T>(path: string, seen: Seen, tries = MAX_TRIES, phase: Phase = { renewed: false }, signal?: AbortSignal): Promise<ReadResult<T>> {
+  private async readFrom<T>(path: string, seen: Seen, tries = MAX_TRIES, phase: Phase = { renewed: false }, signal?: AbortSignal, method: "GET" | "POST" = "GET"): Promise<ReadResult<T>> {
     const sent = this.generation;
     const drops = this.drops;
     const principal = this.view.principal;
     for (let attempt = 0; ; attempt++) {
       if (signal?.aborted) return { kind: "discarded" };
       const records = this.epochRecords;
-      const res = await this.send(path);
+      const res = await this.send(path, method, {}, undefined, undefined, true, method === "POST" ? [CHECK_HEADERS_BOUND, CHECK_ATTEMPT_BOUND] : [HEADERS_BOUND, ATTEMPT_BOUND]);
       // The sign-in ended: the page that asked is ending too.
       if (res === NOT_SENT) return { kind: "discarded" };
       if (res === undefined) return sent === this.generation ? { kind: "transport" } : { kind: "discarded" };
@@ -372,7 +382,7 @@ export class Client {
 
   // The client's one network call, for every read, write and epoch read. NOT_SENT once the sign-in
   // ended, or when the page no longer holds its credential: no send leaves without it (§8.2, §9.6).
-  private async send(path: string, method = "GET", extra: Record<string, string> = {}, body?: string, within?: AbortSignal, bounded = true): Promise<Response | undefined | typeof NOT_SENT> {
+  private async send(path: string, method = "GET", extra: Record<string, string> = {}, body?: string, within?: AbortSignal, bounded = true, limits: readonly [header: number, whole: number] = [HEADERS_BOUND, ATTEMPT_BOUND]): Promise<Response | undefined | typeof NOT_SENT> {
     const headers: Record<string, string> = { Accept: "application/json", ...extra };
     const token = this.opts.token?.();
     if (this.ended || this.opts.paused?.() === true || (this.opts.token !== undefined && token === undefined)) return NOT_SENT;
@@ -381,8 +391,8 @@ export class Client {
     const onWithin = () => bound.abort();
     if (within?.aborted === true) bound.abort();
     else within?.addEventListener("abort", onWithin, { once: true });
-    const header = bounded ? setTimeout(() => bound.abort(), HEADERS_BOUND) : undefined;
-    const whole = bounded ? setTimeout(() => bound.abort(), ATTEMPT_BOUND) : undefined;
+    const header = bounded ? setTimeout(() => bound.abort(), limits[0]) : undefined;
+    const whole = bounded ? setTimeout(() => bound.abort(), limits[1]) : undefined;
     // A finished attempt is never aborted later, not by its own timers and not by the write it was sent within.
     const end = () => (clearTimeout(header), clearTimeout(whole), within?.removeEventListener("abort", onWithin));
     try {

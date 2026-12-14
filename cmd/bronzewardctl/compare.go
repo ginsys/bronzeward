@@ -68,7 +68,7 @@ func (e *env) printComparison(w *tabwriter.Writer, b *apitypes.EquivalenceBody) 
 	}
 	if b.Differences != nil && len(*b.Differences) > 0 {
 		if b.Verdict == apitypes.EquivalenceBodyVerdictCannotDecide {
-			fmt.Fprintln(w, "They also differ at, between plain texts:")
+			fmt.Fprintln(w, "Places that differ (some hold a secret, whose value the check never reads):")
 		}
 		fmt.Fprintln(w, "DOCUMENT\tPLACE")
 		for _, d := range *b.Differences {
@@ -94,7 +94,11 @@ func placeWords(path string) string {
 	if path == "" {
 		return "the whole document"
 	}
-	return strings.ReplaceAll(strings.TrimPrefix(path, "/"), "/", " > ")
+	tokens := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	for i, t := range tokens {
+		tokens[i] = strings.ReplaceAll(strings.ReplaceAll(t, "~1", "/"), "~0", "~") // RFC 6901: ~1 first, then ~0
+	}
+	return strings.Join(tokens, " > ")
 }
 
 // reasonWords says why the check could not decide, in words.
@@ -108,13 +112,13 @@ func reasonWords(r *apitypes.EquivalenceBodyReason) string {
 	case apitypes.EquivalenceBodyReasonImportBase:
 		return "the release was built on another imported configuration than the applied one."
 	case apitypes.EquivalenceBodyReasonRenderer:
-		return "a release was composed by another version of the Talos machinery than this server runs."
+		return "a release records a Talos machinery version or contract that this server does not compose."
 	case apitypes.EquivalenceBodyReasonUnsupportedReference:
-		return "a secret stands where a setting could change it, so the texts cannot stand in for it."
+		return "a secret stands where the check cannot stand in for it, or where a patch could reach it."
 	case apitypes.EquivalenceBodyReasonNotComposed:
-		return "a configuration does not compose from its texts alone, or the check ran out of time."
+		return "a configuration does not compose from its texts alone, the two cannot be compared, or the check ran out of time."
 	case apitypes.EquivalenceBodyReasonKeyDiffers:
-		return "the two use different secrets, whose values the check never reads."
+		return "the two configurations differ where a secret stands, and the check never reads its value."
 	}
 	return "the server gave a reason this bronzewardctl does not know: " + client.Printable(string(*r)) + "."
 }
