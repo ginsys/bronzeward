@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -120,6 +121,8 @@ type buildEnv struct {
 	*publishEnv
 	held    heldValues
 	network string // the overriding fragment revision
+	// requests, when set, counts the provider requests; equivalence fails a call that adds one.
+	requests *atomic.Int64
 }
 
 // sanitizedSource is a document ingested as bronzeward ingests it: its stored text, embedded

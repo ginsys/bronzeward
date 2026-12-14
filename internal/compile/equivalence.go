@@ -207,7 +207,14 @@ func (s *standIns) prepare(side EquivalenceSide) (p prepared, reason string) {
 	return p, ""
 }
 
-func equivalent(a, b EquivalenceSide, rules equivalenceRules) Equivalence {
+func equivalent(a, b EquivalenceSide, rules equivalenceRules) (out Equivalence) {
+	// The machinery panics on a configuration it cannot copy, such as a mapping with a key that is
+	// not a string: that is a side that does not compose.
+	defer func() {
+		if recover() != nil {
+			out = cannotDecide(ReasonNotComposed)
+		}
+	}()
 	s := &standIns{by: map[standInIdentity]string{}, rules: rules}
 	pa, ra := s.prepare(a)
 	pb, rb := s.prepare(b)
@@ -276,6 +283,9 @@ func composedDocuments(m Materialized) ([]document, error) {
 			return nil, errors.New("compile: two documents share a kind and name")
 		}
 		seen[[2]string{d.kind, d.name}] = true
+		if !uniqueKeys(top) {
+			return nil, errors.New("compile: a mapping holds two keys of one text")
+		}
 		out = append(out, d)
 	}
 }
@@ -293,6 +303,42 @@ func unalias(n *yaml.Node) *yaml.Node {
 		n = n.Alias
 	}
 	return n
+}
+
+// keyTags is the tag of each mapping key by its text: a boolean true and the string "true" are two
+// keys the machinery keeps apart, which the text alone does not.
+func keyTags(n *yaml.Node) map[string]string {
+	n = unalias(n)
+	out := map[string]string{}
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := unalias(n.Content[i])
+			out[k.Value] = k.ShortTag()
+		}
+	}
+	return out
+}
+
+// uniqueKeys reports whether no mapping under n holds two keys of one text: two such keys cannot be
+// told apart in a difference's path.
+func uniqueKeys(n *yaml.Node) bool {
+	n = unalias(n)
+	if n.Kind == yaml.MappingNode {
+		seen := map[string]bool{}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := unalias(n.Content[i]).Value
+			if seen[k] {
+				return false
+			}
+			seen[k] = true
+		}
+	}
+	for _, c := range n.Content {
+		if !uniqueKeys(c) {
+			return false
+		}
+	}
+	return true
 }
 
 func members(n *yaml.Node) map[string]*yaml.Node {
@@ -472,6 +518,8 @@ func (c *comparison) nodes(kind, name, path string, a, b *yaml.Node) {
 				c.differ(kind, name, at, y[k])
 			case y[k] == nil:
 				c.differ(kind, name, at, x[k])
+			case keyTags(a)[k] != keyTags(b)[k]:
+				c.differ(kind, name, at, x[k], y[k])
 			default:
 				c.nodes(kind, name, at, x[k], y[k])
 			}
@@ -496,8 +544,9 @@ func equalNodes(a, b *yaml.Node) bool {
 		if len(x) != len(y) {
 			return false
 		}
+		tx, ty := keyTags(a), keyTags(b)
 		for k, v := range x {
-			if y[k] == nil || !equalNodes(v, y[k]) {
+			if y[k] == nil || tx[k] != ty[k] || !equalNodes(v, y[k]) {
 				return false
 			}
 		}
