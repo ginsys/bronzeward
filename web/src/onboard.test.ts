@@ -1400,7 +1400,8 @@ describe("a member whose own address is not told apart", () => {
   // The server stores an endpoint as host:port with the default port 50000, so an unchanged machine is read back
   // as "10.0.0.1:50000" or "[fd00::1]:50000" and the address the discovery reads is the bare one (red when the forms
   // are compared as written).
-  test.each([["10.0.0.1", "10.0.0.1:50000"], ["fd00::1", "[fd00::1]:50000"]])("a machine stored as host:port is no difference from the address %s", async (address, stored) => {
+  // An IPv4-mapped IPv6 host is the same address as its IPv4 form, in either direction (ginsys/bronzeward#1382).
+  test.each([["10.0.0.1", "10.0.0.1:50000"], ["fd00::1", "[fd00::1]:50000"], ["10.0.0.1", "[::ffff:10.0.0.1]:50000"], ["::ffff:10.0.0.1", "10.0.0.1:50000"]])("a machine stored as host:port is no difference from the address %s", async (address, stored) => {
     const s = new Server();
     s.discovery = { ...DISCOVERY, members: [{ ...MEMBERS[0]!, address }, MEMBERS[1]!] };
     expect((await run(s, await planOf(s))).ok).toBe(true);
@@ -1418,5 +1419,13 @@ describe("a member whose own address is not told apart", () => {
     [...s.machines.values()].find((m) => m.key === MEMBERS[0]!.smbiosUuid)!.talosEndpoint = "10.0.0.1:50001";
     const { lines } = await run(s, await planOf(s));
     expect(lines.find((l) => l.key === "machine:n1")!.detail).toContain("recorded at 10.0.0.1:50001");
+  });
+
+  test("a mapped form of another address is a difference", async () => {
+    const s = new Server();
+    expect((await run(s, await planOf(s))).ok).toBe(true);
+    [...s.machines.values()].find((m) => m.key === MEMBERS[0]!.smbiosUuid)!.talosEndpoint = "[::ffff:10.0.0.7]:50000";
+    const { lines } = await run(s, await planOf(s));
+    expect(lines.find((l) => l.key === "machine:n1")!.detail).toContain("recorded at [::ffff:10.0.0.7]:50000");
   });
 });
