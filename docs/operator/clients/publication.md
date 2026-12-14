@@ -57,7 +57,7 @@ Before approving an apply, `release compare <release> <machine>` says whether th
 configuration as the one applied to the machine. It answers *same*, *not the same* with the documents and places
 that differ, or *cannot tell* with the reason in words. **Same is about the texts and never about what the machine
 receives or runs**: the check opens no secret and looks at nothing the node holds. It needs API revision 34 and, where the machine has an applied release, the right to
-read the imported configuration (with nothing applied, any role gets that answer); the review page of the web console has the same button. The check blocks nothing
+read the imported configuration (with nothing applied, a person of any role gets that answer; a service gets none, the check being for people only); the review page of the web console has the same button. The check blocks nothing
 and stores nothing.
 
 ```bash {.bw-run .bw-db}
