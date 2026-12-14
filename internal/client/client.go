@@ -321,9 +321,34 @@ func (c *Client) retryIn(ctx context.Context, path string, stop func() bool, tri
 	}
 }
 
+// PostRead sends a POST that only reads and has no body: the server records no act and no
+// idempotency record for it, so it carries no Idempotency-Key and no expected epoch, and the request is
+// sent once, never repeated (persistence-api.md §9.2, the equivalence check). A failure is shown as it
+// comes; the person asks again.
+func (c *Client) PostRead(path string) (*Response, error) {
+	ctx, disarm := c.arm()
+	r, _, err := c.onceAs(ctx, http.MethodPost, path)
+	if disarm() {
+		c.banner()
+		return nil, c.cut(&Interrupted{Route: "POST /api/v1" + path})
+	}
+	if c.newEpoch {
+		if _, _, serr := c.Server(); serr != nil {
+			r, err = nil, errors.Join(err, serr)
+		}
+	}
+	c.banner()
+	return r, err
+}
+
 func (c *Client) once(ctx context.Context, path string) (*Response, bool, error) {
-	route := "GET /api/v1" + path
-	q, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(c.Context.Server, "/")+"/api/v1"+path, nil)
+	return c.onceAs(ctx, http.MethodGet, path)
+}
+
+// onceAs sends one request of method with no body and reads the answer as once always did.
+func (c *Client) onceAs(ctx context.Context, method, path string) (*Response, bool, error) {
+	route := method + " /api/v1" + path
+	q, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.Context.Server, "/")+"/api/v1"+path, nil)
 	if err != nil {
 		return nil, false, c.Context.fail(err)
 	}
