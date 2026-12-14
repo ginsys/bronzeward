@@ -497,6 +497,8 @@ func (e *env) releaseCmd(args []string) error {
 		return err
 	} else if v == "review" || v == "provenance" {
 		return e.releaseReview(v, rest)
+	} else if v == "compare" {
+		return e.releaseCompare(rest)
 	}
 	var l listing
 	var cluster, draft string

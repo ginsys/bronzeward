@@ -39,6 +39,9 @@ const firstKeyRoles = "warden (an automation token needs author or publisher and
 // (persistence-api.md §3.2.1).
 const hiddenReviewNote = "where a warden hid the stored copy behind it, only a warden or an admin gets the configuration and its provenance."
 
+const compareNote = "needs API revision 34. It reads the stored texts only and opens no secret, so same is about the texts and never what the machine receives or runs;\n" +
+	"it asks a person who may read the imported configuration, and where a warden hid the stored copy only a warden or an admin gets an answer."
+
 const hiddenDiffNote = "where a warden hid a stored copy behind the change, only a warden or an admin sees the diff."
 
 // cmdTable lists the groups and leaves in the order of operator-experience.md §4, each group's leaves
@@ -246,6 +249,8 @@ var cmdTable = []cmdEntry{
 	{path: "release show", line: "show a release", synopsis: "release show <release>", roles: "any"},
 	{path: "release review", line: "a machine's rendered, redacted configuration in a release", synopsis: "release review <release> <machine> [--cluster <cluster>]", roles: "any",
 		notes: machineByNameNote + "\n" + hiddenReviewNote},
+	{path: "release compare", line: "whether a release composes the same configuration as the one applied to a machine", synopsis: "release compare <release> <machine> [--cluster <cluster>]", roles: "any",
+		notes: machineByNameNote + "\n" + compareNote},
 	{path: "release provenance", line: "the secret references a machine's configuration was built from", synopsis: "release provenance <release> <machine> [--cluster <cluster>]", roles: "any",
 		notes: machineByNameNote + "\n" + hiddenReviewNote},
 
