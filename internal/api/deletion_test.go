@@ -15,9 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/dbtest"
 	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/migrate"
 )
 
 // dumped is every row of every table of db, as "<table> <row>".
@@ -305,11 +308,21 @@ func TestClusterDeletion(t *testing.T) {
 			lost[table]++
 		}
 	}
+	// Only these tables are deleted without a count of their own, as parts of another kind's record.
+	uncounted := []string{"assignment_revision_fragment", "assignment_revision_profile", "attempt_response", "draft_entry",
+		"draft_source_entry", "fragment_reference", "import_base_reference", "library_adoption", "machine_state",
+		"observation_start", "operation_classification", "plan_state", "profile_revision_fragment", "release_machine", "release_source"}
 	listed := map[string]bool{}
 	for _, r := range deletedRecords {
 		listed[r.table] = true
 		if r.kind == "" {
+			if !slices.Contains(uncounted, r.table) {
+				t.Errorf("table %s is deleted with no kind of its own: a count the clients cannot show", r.table)
+			}
 			continue
+		}
+		if slices.Contains(uncounted, r.table) {
+			t.Errorf("table %s has a kind and is listed as uncounted", r.table)
 		}
 		have := 0
 		for _, c := range got.Records {
@@ -523,6 +536,19 @@ func TestClusterDeletionSharedKeyStatus(t *testing.T) {
 		SELECT $1, 'lost', s.id, s.provider, s.object, s.version, s.created, 'lost', 'trimmed', ARRAY[$2, $3], now(), i.epoch, now()
 		FROM dependency_status s, installation_state i`, id.New(id.DependencyAlert), releases[0], releases[1])
 	admin := e.human("h-recovery")
+	// The API leaves a shared status's alert out of its own DELETE; the trigger must refuse it as well,
+	// for a writer that does not: a deletion of the first cluster is refused the alert while the second
+	// still refers to the key.
+	tx, err := e.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, tx, `SELECT set_config($1, $2, true)`, migrate.DeletionSetting, clusters[0])
+	var refused *pgconn.PgError
+	if _, err := tx.Exec(`DELETE FROM dependency_alert`); !errors.As(err, &refused) || refused.Code != migrate.ImmutableSQLState {
+		t.Errorf("a shared key's alert deleted by the first cluster's deletion: %v; want SQLSTATE %s", err, migrate.ImmutableSQLState)
+	}
+	_ = tx.Rollback()
 	for i, want := range []int{1, 0} {
 		decode[clusterDeletionBody](t, e.deletion(admin, fmt.Sprintf("k-delete-%d-0123456789", i), clusters[i]), http.StatusCreated)
 		for _, table := range []string{"dependency_status", "dependency_alert"} {

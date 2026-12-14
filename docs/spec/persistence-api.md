@@ -2155,11 +2155,12 @@ still sign an administrator's certificate for that cluster; removing it removes
 Bronzeward's copy and does not make the cluster stop trusting that authority
 (§3.4). The names follow from the
 cluster's identifier: naming them lists nothing in the provider, unlike the
-orphan report, which no route serves (§6.4). A provider write a request began
-before the deletion committed, a first-key supply or an ingestion's generation,
-can land under those names after it: that request fails on its own transaction
-and is not acknowledged, and the operator checks both places again after the
-deletion, as for any orphan (§6.4). The Transit keys are the
+orphan report, which no route serves (§6.4). A provider write begun before the
+deletion committed can land under those names after it. A first-key supply
+then fails on its own transaction, with a problem that says its key may have
+been stored (§3.4); an ingestion's generation is that of an operation already
+abandoned, whose `202` was sent long before. The operator checks both places
+again after the deletion, as for any orphan (§6.4). The Transit keys are the
 installation's, shared by every cluster, and a deletion does not concern them.
 Not chosen: Bronzeward deletes the signing key only, or both places, each of
 which gives it a delete right it does not hold today and a half-done deletion to
