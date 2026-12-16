@@ -174,8 +174,10 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
       signal: abort.signal,
     }).then((r) => {
       if (r.kind === "stopped" || abort.signal.aborted) return;
-      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) }), onEnd(op);
-      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() }), onEnd(op);
+      // An end that could not be read or is not established leaves Publish offered again: a press then does no harm. The server
+      // answers it with the operation still queued or running, or with 409 once it ended published (the panel reads the draft again).
+      if (r.kind === "failed") return show({ type: "end", text: now.current.failure(r.res) }), onFailed(op), onEnd(op);
+      if (!established(r, client.currentEpoch)) return show({ type: "end", text: notEstablished() }), onFailed(op), onEnd(op);
       const e = publishEnd(r.operation);
       // A published draft takes no write: its ETag is forgotten once the operation is known to have succeeded,
       // whether or not its result names the release (the CLI does the same).
@@ -207,7 +209,8 @@ function Progress({ op, draft, held, onFailed, onPublished, onEnd }: { op: strin
 // The draft page's publish panel (docs/design/console-pages.md §5.10): what publishing does, one press, the progress and the
 // end on the release. The draft and its ETag are the page's own (drafts.tsx), so a 412 asks the page to read the draft again.
 // `primary` draws Publish as the page's one filled button; a draft holding imports gives that to Adopt. `published` is told
-// when the operation succeeded, so the page reads the draft again and shows it published while this panel keeps its answer.
+// when the operation succeeded, or when Publish was refused 409 (the draft is no longer open), so the page reads the draft again
+// and shows its state while this panel keeps its answer.
 export function PublishPanel({ draft, primary, shown, waiting, take, running, seeChange, started, published }: { draft: Draft; primary: boolean; shown: boolean; waiting?: string | undefined; take?: () => boolean; running?: (on: boolean) => void; seeChange: () => void; started: () => void; published: () => void }) {
   const id = draft.id;
   const scope = publishScope(draft);
@@ -242,11 +245,15 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
     setNote(ifMatch === undefined ? NO_ETAG : undefined);
     setNow(undefined);
     // A 412 says the kept ETag is stale: it is forgotten, so Publish sends nothing until the draft is read again.
+    // A 409 says the draft is no longer open: the server checks that before If-Match, so a publication that ended after the
+    // page read the draft ends here (ginsys/bronzeward#1402). The page reads the draft again and shows its state.
     // The refusal may answer after this press was overtaken or the page left: it then starts no read.
     const settled = (s: Outcome) => {
-      if (s.kind !== "refused" || s.status !== 412) return;
+      if (s.kind !== "refused" || (s.status !== 412 && s.status !== 409)) return;
       forgetETag(id);
-      if (mine === newest.current) showNow();
+      if (mine !== newest.current) return;
+      if (s.status === 412) showNow();
+      else published();
     };
     if (ifMatch === undefined || take?.() === false) return;
     // The page keeps this panel from the press on, so a re-read that reports the draft published first cannot unmount it.
@@ -269,7 +276,8 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
   const busy = empty || closed || !shown || waiting !== undefined || publishLocked(open, o, failed);
   // The page holds Adopt from the press until the publication has ended (one ETag, one writer).
   const [ended, setEnded] = useState<string>();
-  const on = open || (op !== undefined && ended !== op);
+  // An accepted publication that names no operation cannot be followed, so it is never known to have ended: it holds Adopt as it holds Publish.
+  const on = open || (o?.kind === "done" && (op === undefined || ended !== op));
   useEffect(() => {
     running?.(on);
     return () => running?.(false);
