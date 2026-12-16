@@ -182,6 +182,8 @@ func routes() []*route {
 		scopedTo(fromApproval, read(g("/approvals/{id}"), getApproval)),
 		rows(list("/approval-rules", listRules, "cluster", "state")), scopedTo(fromRule, read(g("/approval-rules/{id}"), getRule)),
 		list("/grants", listGrants, "principal", "state"), read(g("/grants/{id}"), getGrant),
+		// The record of a past deletion is installation-wide, as the deletion was (§3.6).
+		list("/cluster-deletions", listClusterDeletions), read(g("/cluster-deletions/{id}"), getClusterDeletionRecord),
 		rows(list("/operations", listOperations, "plan", "machine", "state", "kind")),
 		scopedTo(fromOperation, read(g("/operations/{id}"), getOperation)),
 		scopedTo(fromOperation, list("/operations/{id}/events", getOperationEvents)),

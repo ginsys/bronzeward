@@ -33,6 +33,7 @@ var specRoutes = []string{
 	"POST /releases/{id}/machines/{m}/equivalence-checks any human",
 	"GET /plans any", "GET /plans/{id} any", "GET /approvals/{id} any", "GET /approval-rules any", "GET /approval-rules/{id} any",
 	"GET /grants any", "GET /grants/{id} any",
+	"GET /cluster-deletions any", "GET /cluster-deletions/{id} any",
 	"GET /operations any", "GET /operations/{id} any",
 	"GET /operations/{id}/events any", "GET /acts any", "GET /recovery any",
 	"GET /dependencies any", "GET /dependencies/{id} any", "GET /dependencies/{id}/releases any",

@@ -2083,8 +2083,9 @@ revision 10 (§9.1), which adds `name` on a machine and on `POST /machines`, the
 ### 3.6 Deleting a cluster
 
 **Built** in the API, the command line and the web console
-(ginsys/bronzeward#1418; choice §17.80); the reads of past deletions follow under
-ginsys/bronzeward#1419. A person who
+(ginsys/bronzeward#1418; choice §17.80); the reads of past deletions are built in
+the API (API revision 36, ginsys/bronzeward#1419) and follow in the clients under
+the same issue. A person who
 connected a test or example cluster removes it, and the cluster and its records
 are then gone. The owner chose this on 1 December 2026, 13:24:32 CET, answering
 "Which kind of removal should be designed?" with "C", the option "Delete: it is
@@ -2192,7 +2193,7 @@ recovery §7.6). Not chosen: refusing on all of them.
 | --- | --- | --- |
 | `GET /clusters/{id}/deletion` | 200: the number of records that would be deleted of each kind, the machines, what stays, what is left in the provider, what refuses the deletion now, and the warnings above; `404 not-found` for no such cluster | `admin`, human only |
 | `POST /clusters/{id}/deletions`, no body | 201, the deletion record, with its `Location`; `404` for no such cluster; `409 conflict` as above | `admin`, human only |
-| `GET /cluster-deletions[/{id}]`, the list paged (specified, not built: ginsys/bronzeward#1419; until then the `201`'s `Location` answers `404`) | 200, deletion records | `viewer`, installation-wide |
+| `GET /cluster-deletions[/{id}]`, the list paged, in the order the deletions were recorded, as `GET /acts` lists (§9.1; API revision 36); no filter, no ETag; the `201`'s `Location` names the record | 200, deletion records, each as the `201` answered it (the record has no `act` member); `404 not-found` for no such record; `400 cursor-invalid` for a cursor that names none | `viewer`, installation-wide |
 
 The `POST` takes an idempotency key and the expected epoch (§7, §9.1). Its
 replay answers the stored `201` although the cluster is gone. The person reads
@@ -3754,6 +3755,7 @@ API revisions:
 | 33 | The number of a revision where a body names the revision by its identifier (§3.1): `revisionNumber` on a fragment, profile and assignment head, `number` on a release's source and on a draft's source entry (so also in the answer of a draft write and of a detachment's `copy`), each `null` with its `revision`; and the revisions of a head in the order of their numbers, oldest first, a cursor still the identifier of the last revision listed (a cursor that names a revision outside the head's series starts the list from its first revision, and shows nothing of that revision). An adoption row, an impact row and a profile's pins carry none: a client reads those revisions |
 | 34 | The equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks` (§3.2.3): a `POST` that only reads. No other request or response changes. The clients' minimum stays below it: `bronzewardctl release compare` refuses an older server before it sends, and the web console draws the check's button only from this revision |
 | 35 | Deleting a cluster (§3.6): `GET /clusters/{id}/deletion`, what it would delete, leave and refuse, and `POST /clusters/{id}/deletions`, both for an `admin` who is a person. A client of an earlier revision is unaffected |
+| 36 | Reading past deletions (§3.6): `GET /cluster-deletions` and `GET /cluster-deletions/{id}`, the records `POST /clusters/{id}/deletions` wrote, for a `viewer` installation-wide. A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -3797,6 +3799,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /plans[/{id}]`, `/approvals/{id}`, `/operations[/{id}]`, `/operations/{id}/events`, `/acts`, `/recovery` (a hidden base withholds a plan's diff from most callers, on `POST /plans` too, §3.2.1) | 200 | any role |
 | `GET /approval-rules[/{id}]` (the standing approval rules, §10.3.3; API revision 23; the list takes the filters `cluster` and `state`, is paged and is in identifier order): each rule's `id`, `cluster`, `operation`, `content`, `allWorkers`, `machines` (`null` for every worker), `expiresAt`, `reason`, `author`, `role`, `epoch`, `at`, `act`, `state` and `end`, `null` or the recorded end's `cause`, `at`, `revokedBy`, `role`, `reason`, `act` and `grant` (API revision 27), `revokedBy`, `role`, `reason` and `act` `null` for `author-role-lost` and for `author-grant-revoked`, and `grant` the revoked grant for the latter, `null` otherwise; no ETag. `404 not-found` for no such rule | 200 | any role |
 | `GET /grants[/{id}]` (the stored grants, §10.6; API revision 27; the list takes the filters `principal` and `state`, is paged and is in identifier order): each grant as §10.6 "The grant resource" states it; no ETag. `404 not-found` for no such grant | 200 | `viewer`, installation-wide (§10.6) |
+| `GET /cluster-deletions[/{id}]` (the records of past cluster deletions, §3.6; API revision 36; the list is paged and is in recording order; no query but `limit` and `cursor`, no ETag): each as `POST /clusters/{id}/deletions` answered it. `404 not-found` for no such record | 200 | `viewer`, installation-wide (§10.6) |
 | `GET /dependencies[/{id}[/releases\|/alerts]]`, `/dependency-alerts` ([dependency monitor §7.2](dependency-monitor.md#72-read-routes)) | 200 | any role |
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, its effective roles (§10.3.4) held installation-wide, in ladder order from `viewer`, `[]` for none; `clusterRoles`, one `{cluster, roles}` for each cluster, in identifier order, where the caller holds a role that `roles` lacks, with its effective roles there, `[]` for none and for a service (API revision 32, §10.6); `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
@@ -5687,7 +5690,8 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
-| **All** | | | **100** |
+| `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
+| **All** | | | **102** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5766,7 +5770,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 100 operations, from a table of floors written in the test and not
+1. For all 102 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -5966,6 +5970,7 @@ listing would bring them back.
 | `POST /grants`, body `subject` (`issuer` and `subject`), `role`, `installation` or `clusters`, `reason` | 201, the grant, with its `Location` | `admin`, human only |
 | `POST /grants/{id}/revocations`, body `reason` | 201, the revocation | `admin`, human only |
 | `GET /grants[/{id}]`, filters `principal` and `state`, the list paged | 200 | `viewer`, installation-wide |
+| `GET /cluster-deletions[/{id}]`, the list paged (§3.6) | 200 | `viewer`, installation-wide |
 
 Both `POST`s take an idempotency key and the expected epoch as every mutating
 request does (§7, §9.1). A grant names its subject by issuer and subject, so
@@ -6258,7 +6263,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 100 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 102 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6277,9 +6282,9 @@ floor does not change; it is checked on the cluster named here.
 | each row listed | `GET /clusters`, `GET /machines`, `GET /drafts`, `GET /assignments`, `GET /ingestions`, `GET /releases`, `GET /plans`, `GET /operations`, `GET /approval-rules` | 9 |
 | the fragment or profile; a library one has none | `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/revisions`, `GET /fragment-revisions/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/revisions`, `GET /profile-revisions/{id}`, `GET /profiles/{id}/adoptions` | 10 |
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
-| none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}` | 10 |
+| none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **100** |
+| **All** | | **102** |
 
 One operation specified and not built joins this table when it is built: the
 thinning route (§3.2.2), which reads its cluster from the draft.
