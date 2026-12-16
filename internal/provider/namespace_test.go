@@ -206,6 +206,8 @@ func TestGETNotFoundBodies(t *testing.T) {
 		{"an empty errors list", `{"errors":[]}`, ErrAbsent},
 		{"a null message", `{"errors":[null]}`, ErrAbsent},
 		{"an empty message", `{"errors":[""]}`, ErrAbsent},
+		{"a message beside a number", `{"errors":["namespace not found",42]}`, ErrStatus},
+		{"only a number", `{"errors":[42]}`, ErrAbsent},
 		{"a deleted version", deleted, ErrAbsent},
 		{"a destroyed version", destroyed, ErrAbsent},
 		{"no body", ``, ErrAbsent},
