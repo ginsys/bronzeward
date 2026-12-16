@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useState } from "react";
 import type { components } from "./api/v1";
+import { DeleteCluster } from "./cluster-delete.tsx";
 import { badgeOf, chips, clusterBar, draftTitle, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
@@ -216,6 +217,7 @@ export function ClusterItem({ id }: { id: string }) {
         </dl>
         <TalosAccessSign cluster={d.id} />
       </Panel>
+      <DeleteCluster cluster={d.id} />
       <Note line={firstSentence(CLUSTER_NOTE)} parts={[CLUSTER_NOTE]} />
     </>
   );
