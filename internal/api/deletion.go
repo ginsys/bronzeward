@@ -77,7 +77,7 @@ var deletedRecords = []deletedRecord{
 	{table: "draft_entry", where: ofCluster},
 	{table: "draft_source_entry", where: ofCluster},
 	{kind: "draft", table: "draft", where: ofCluster},
-	{table: "library_adoption", where: ofCluster},
+	{kind: "library-adoption", table: "library_adoption", where: ofCluster},
 	{kind: "fragment", table: "fragment", where: ofCluster},
 	{kind: "profile", table: "profile", where: ofCluster},
 	{kind: "assignment", table: "assignment", where: ofCluster},

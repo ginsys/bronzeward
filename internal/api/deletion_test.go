@@ -310,7 +310,7 @@ func TestClusterDeletion(t *testing.T) {
 	}
 	// Only these tables are deleted without a count of their own, as parts of another kind's record.
 	uncounted := []string{"assignment_revision_fragment", "assignment_revision_profile", "attempt_response", "draft_entry",
-		"draft_source_entry", "fragment_reference", "import_base_reference", "library_adoption", "machine_state",
+		"draft_source_entry", "fragment_reference", "import_base_reference", "machine_state",
 		"observation_start", "operation_classification", "plan_state", "profile_revision_fragment", "release_machine", "release_source"}
 	listed := map[string]bool{}
 	for _, r := range deletedRecords {
