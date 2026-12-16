@@ -10,7 +10,7 @@ import { Panel } from "./layout.tsx";
 import { useSettled } from "./list.tsx";
 import { safeText } from "./safe.ts";
 import { StartChange } from "./start-change.tsx";
-import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NAME_NOT_SHOWN, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_LIBRARY_PIN, SHARED_MOVED, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
+import { ADOPTION_MOVED, CHANGE_IN_NEW_DRAFT, CLUSTER_MOVED, DIFFERENCE_NOT_READ, NAME_NOT_SHOWN, NO_ADOPTION_DIFFERENCE, NO_DIFFERENCE, NOT_FOLLOWED_SINCE, SANITIZED_NOTICE, SHARED_LIBRARY_PIN, SHARED_MOVED, SHARED_REMOVAL_MOVED, SINCE_NOT_READ,WHAT_IT_CHANGES } from "./words.ts";
 
 type S = components["schemas"];
 type Head = { headRevision: number; revision: string | null };
@@ -137,8 +137,12 @@ export function useEntryChanges(d: S["DraftBody"] | undefined): ReadonlyMap<stri
     const entries = d.entries.filter((e): e is Changed => e.kind !== "import-base");
     // One entry that cannot be worked out leaves the others theirs.
     const unread: EntryFact = { since: "unread", difference: undefined };
-    void Promise.all(entries.map(async (e) => [keyOf(e), await fact(e).catch(() => unread)] as const)).then((facts) => {
-      if (live) setGot({ of: d, facts: new Map(facts) });
+    void Promise.all(entries.map(async (e) => [keyOf(e), await fact(e).catch(() => unread)] as const)).then(async (facts) => {
+      // This draft's own publication, or a write to it, moves what was read above and leaves the draft as it was read
+      // out of date: only a draft still open at the revision read vouches for the counters.
+      const now = await body<S["DraftBody"]>(`/drafts/${encodeURIComponent(d.id)}`);
+      const same = now !== undefined && now.state === "open" && now.revision === d.revision;
+      if (live) setGot({ of: d, facts: new Map(same ? facts : facts.map(([key]) => [key, unread] as const)) });
     });
     return () => void (live = false);
   }, [read, d]);
@@ -164,7 +168,7 @@ function EntryChange({ e, fact, draft, cluster }: { e: Changed; fact: EntryFact;
         <div className="start"><StartChange target={{ kind: e.kind, name: e.name ?? e.machine ?? "", shared: false }} cluster={cluster} except={draft} what={`Change ${kind} ${name} again`} label={CHANGE_IN_NEW_DRAFT} variant="secondary" /></div>
       )}
       {fact.difference === undefined ? <p>{DIFFERENCE_NOT_READ}</p>
-        : fact.difference === "" ? <p>{NO_DIFFERENCE}</p>
+        : fact.difference === "" ? <p>{isAdoption(e) ? NO_ADOPTION_DIFFERENCE : NO_DIFFERENCE}</p>
         : <pre className="diff" tabIndex={0} aria-label={`Change of ${kind} ${name}`} {...(isFragment(e) && { "aria-describedby": NOTICE_ID })}>{fact.difference}</pre>}
     </div>
   );

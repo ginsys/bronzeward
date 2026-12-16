@@ -45,12 +45,25 @@ func overtakenEntries(c *client.Client, d *apitypes.DraftBody, moves int) map[in
 		// A shared edit also moves the cluster's adoption, from the counter it was written from.
 		notes[i] = overtaken(c, moves, d.Cluster, "/"+string(x.Kind)+"s/", x.Head, true, x.Base, x.Scope != nil && x.Revision != nil, x.AdoptionBase)
 	}
-	if c.EpochMoves() != moves {
+	// The read comes first: it too can show another epoch.
+	if still := stillAsRead(c, d); !still || c.EpochMoves() != moves {
 		for i := range notes {
 			notes[i] = sinceNotRead
 		}
 	}
 	return notes
+}
+
+// stillAsRead reads the draft again, after the counters: its own publication, or a write to it, moves what was read for
+// the notes and leaves d out of date, so only a draft still open at the revision read vouches for them
+// (ginsys/bronzeward#1432). A read that fails vouches for nothing.
+func stillAsRead(c *client.Client, d *apitypes.DraftBody) bool {
+	r, err := c.Get("/drafts/" + url.PathEscape(d.Id))
+	if err != nil {
+		return false
+	}
+	now, err := decode[apitypes.DraftBody](c, r.Body)
+	return err == nil && now[0].State == "open" && now[0].Revision == d.Revision
 }
 
 // overtaken compares one entry's bases with its head, where checkHead says it has one over it, and with the cluster's

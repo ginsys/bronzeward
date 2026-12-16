@@ -250,3 +250,50 @@ func TestDraftShowReadsNothingMoreAfterAChangeOfEpoch(t *testing.T) {
 		t.Errorf("the second entry's adoptions were read %d times after the epoch changed", second)
 	}
 }
+
+// A draft that publishes, or is written to, while its heads are read has moved them itself: what its entries are compared
+// with is then no longer what they were written over, so nothing is said of another publication (ginsys/bronzeward#1432).
+func TestDraftShowSaysNothingOfAnotherPublicationForADraftThatChangedWhileItsHeadsWereRead(t *testing.T) {
+	for _, c := range []struct {
+		name, state string
+		revision    int
+	}{
+		{"published by this very publication", "published", 2},
+		{"written to meanwhile", "open", 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var mu sync.Mutex
+			state, revision := "open", 2
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+				w.Header().Set("Bronzeward-Epoch", "ep_1")
+				w.Header().Set("ETag", `"2-x"`)
+				w.Header().Set("Content-Type", "application/json")
+				switch path {
+				case "/server":
+					fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+				case "/identity":
+					fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
+				case "/drafts/drf_1":
+					fmt.Fprintf(w, `{"id":"drf_1","cluster":"cl_1","title":"t","state":"%s","revision":%d,"entries":[`+
+						`{"kind":"fragment","name":"moved","head":"frg_moved","base":5,"revision":"`+frv2+`","number":2}]}`, state, revision)
+				case "/fragments/frg_moved":
+					// The publication, or the write, lands as the head is read: the counter is the one it moved.
+					state, revision = c.state, c.revision
+					fmt.Fprint(w, `{"headRevision":6}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			automationContext(t, srv.URL)
+			out := ctl(t, "draft", "show", "drf_1")
+			wantIn(t, out, "(based on head revision 5); whether another publication changed it was not read")
+			if strings.Contains(out, "changed by another publication") {
+				t.Errorf("says another publication changed it:\n%s", out)
+			}
+		})
+	}
+}
