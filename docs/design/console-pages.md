@@ -74,8 +74,8 @@ Every page has the same parts in the same places. It extends the blocks of the [
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
 Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
 carries no button. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
-so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14), except a first
-apply, which keeps its own words (§5.14). This holds even when
+so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14), except a proposed
+first apply that meets the conditions of the first-apply words (§5.14), which keeps its own. This holds even when
 the entries fit in view, so that there is one rule and not two. Adopt has no
 per-machine difference to read, and the sentence above its button is its confirmation
 ([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
@@ -290,9 +290,10 @@ Two things the apply step must say before the first press:
   the node, and that later differences may be shown once the first apply has converged; the plan page's next step says
   the same for a proposed plan. Convergence does not promise it: a first apply of a release with no redacted form
   leaves later differences withheld too. A difference the server shows (in form only, say) is drawn as it is. One hidden
-  from this reader, or one of a plan that reverts an open change, keeps the page's words for those causes. On the plan
-  page every other withheld difference, whatever the cause, makes the next step say that nothing is left to read below
-  and that a warden decides whether to approve the plan without the change, or cancels it; an approved plan that waits
+  from this reader, or one of a plan that reverts an open change, keeps the page's words for those causes in the change
+  panel. On the plan page every withheld difference that is not that first apply, whatever the cause, makes the next step
+  say that nothing is left to read below and that a warden decides whether to approve the plan without the change, or
+  cancels it; an approved plan that waits
   for approval again says the same in its own words and never the first-apply sentence, which is for a proposed plan.
   Show apply does not tell the two states apart: it gives such a plan the first-apply words too. The page states the
   machine's state, because the plan does not say why it withholds.
@@ -638,7 +639,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Who:** a warden to approve; the person who prepared it; anyone asking "was it done?"
 - **Shows:** "Apply “Add time servers” to oak"; state; next step ("Read the change below, then approve it", or, where the
   change cannot be shown, that nothing is left to read and that a warden decides whether to approve it without the change,
-  or cancels the plan, except a first apply, which keeps its own words);
+  or cancels the plan, except a proposed first apply that meets the conditions of the first-apply words below, which
+  keeps its own);
   **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
   history; limits, route and epoch under "Details"; Cancel or Revoke last.
 - **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to
