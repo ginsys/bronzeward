@@ -8,7 +8,8 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
-import { BAD_REFERENCE_PROBLEM } from "./config-fields.tsx";
+import { BAD_REFERENCE_PROBLEM, BAD_VERSION_PROBLEM } from "./config-fields.tsx";
+import { SEPARATOR } from "./config-live-fields.tsx";
 import { cannotWrite, emptyRequired, NEW_DOCUMENT_CONTRACT, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
@@ -164,6 +165,26 @@ describe("a new fragment as a form", () => {
     expect(JSON.stringify(sentDocument().declarations)).toContain("reg/wg-key");
   });
 
+  test("the legacy document's first setting can be a map value several levels down, without a render loop", async () => {
+    await mount();
+    await choose("v1alpha1 configuration");
+    const pickLast = async (value: string) => {
+      const selects = [...box.querySelectorAll("select")].filter((s) => s.options[0]?.textContent === "Choose a setting");
+      await type(selects[selects.length - 1]!, value);
+    };
+    await pickLast("machine");
+    await pickLast("logging");
+    await pickLast("destinations");
+    await pickLast("extraTags");
+    await type(box.querySelector('[data-testid="required-start"] input[id$="-k"]')!, "environment");
+    const value = () => [...box.querySelectorAll<HTMLInputElement>('[data-testid="required-start"] input[type="text"]')].at(-1)!;
+    await type(value(), "production");
+    await press("Add this document");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toBe("machine:\n  logging:\n    destinations:\n      - extraTags:\n          environment: production\n");
+  });
+
   test("the legacy document starts from one setting, never an empty one", async () => {
     await mount();
     await choose("v1alpha1 configuration");
@@ -246,6 +267,17 @@ describe("a new fragment as a form", () => {
     await press("Add this document");
     expect(status()).toBe(cannotWrite("privateKey", BAD_REFERENCE_PROBLEM));
     expect([...box.querySelectorAll("h4")].map((x) => x.textContent)).not.toContain("Document 1: WireguardConfig");
+    // A declared version the server refuses (below 1) is named too, and an unwritable separator in a plain value names its field.
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "reg/k");
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[id$="-version"]')!, "0");
+    await press("Add this document");
+    expect(status()).toBe(cannotWrite("privateKey", BAD_VERSION_PROBLEM));
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[id$="-version"]')!, "1");
+    await type(control("name"), `wg${String.fromCharCode(0x2028)}0`);
+    await press("Add this document");
+    expect(status()).toBe(cannotWrite("name", SEPARATOR));
+    await type(control("name"), "wg0");
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "Not A Name");
     // Emptied, it is empty again.
     await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "");
     await press("Add this document");

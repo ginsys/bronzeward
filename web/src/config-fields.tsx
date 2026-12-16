@@ -107,7 +107,8 @@ function MarkButton({ path, describedBy }: { path: string; describedBy?: string 
 // With `live`, a new document's field (ginsys/bronzeward#1359) has no button: the control reports what it holds at each change, `undefined`
 // while the name is empty and a problem while it is not a name, and the page reads it at its one press.
 export type LiveReference = undefined | { readonly problem: string } | { readonly reference: string; readonly declaration: Declaration };
-export const BAD_REFERENCE_PROBLEM = "a reference name is lowercase letters, digits and hyphens, in parts joined by /, and each part begins and ends with a letter or a digit.";
+export const BAD_VERSION_PROBLEM = "needs a declared version of at least 1.";
+export const BAD_REFERENCE_PROBLEM ="a reference name is lowercase letters, digits and hyphens, in parts joined by /, and each part begins and ends with a letter or a digit.";
 export function ReferenceControl({ name, type, current, reset = "", button = "", declared, disabled, onUse, live }: {
   name: string; type: SecretNode["type"]; current?: string | undefined; reset?: string; button?: string;
   declared: Secrets["declared"]; disabled: boolean; onUse: (reference: string, declaration: Declaration) => void; live?: (r: LiveReference) => void;
@@ -141,10 +142,12 @@ export function ReferenceControl({ name, type, current, reset = "", button = "",
   const parts = { value: declaration, set: declare, disabled };
   const latest = useRef(live);
   latest.current = live;
-  const reported = typed === "" ? undefined : validReference(typed) ? JSON.stringify({ reference: typed, declaration }) : "bad";
+  // A declaration the server refuses is not written: a version below 1 (a Talos CA key takes none) is named with the name that is no name.
+  const problem = typed === "" ? undefined : !validReference(typed) ? BAD_REFERENCE_PROBLEM : declaration.kind !== "talos-ca-key" && !((declaration.version ?? 0) >= 1) ? BAD_VERSION_PROBLEM : undefined;
+  const reported = typed === "" ? undefined : JSON.stringify(problem !== undefined ? { problem } : { reference: typed, declaration });
   useEffect(() => {
     if (latest.current === undefined) return;
-    latest.current(reported === undefined ? undefined : reported === "bad" ? { problem: BAD_REFERENCE_PROBLEM } : (JSON.parse(reported) as { reference: string; declaration: Declaration }));
+    latest.current(reported === undefined ? undefined : (JSON.parse(reported) as LiveReference));
   }, [reported]);
   return (
     <fieldset className="reference">

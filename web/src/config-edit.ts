@@ -486,7 +486,8 @@ export function applyNewDocument(text: string, doc: DocumentToAdd): string | und
     }
     // A lone CR is a line break to some parsers and not to others, so a text that holds one is left to the text editor.
     if (/\r(?!\n)/.test(text)) return undefined;
-    const eol = text.includes("\r\n") ? "\r\n" : "\n";
+    // The line break the text ends its last line with, as an add beside a row takes it: an earlier line's different break does not decide.
+    const eol = text.lastIndexOf("\n") > 0 && text.charAt(text.lastIndexOf("\n") - 1) === "\r" ? "\r\n" : "\n";
     const body = lines.join(eol) + eol;
     const held = before.filter((d) => d.contents !== null);
     const ends = text === "" || /\n$/.test(text);

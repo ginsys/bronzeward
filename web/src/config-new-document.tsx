@@ -6,7 +6,7 @@
 
 import { useId, useRef, useState } from "react";
 import { type DocumentToAdd, type Entry, type NewValue } from "./config-edit.ts";
-import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE } from "./config-live-fields.tsx";
+import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE, SEPARATOR, UNWRITABLE } from "./config-live-fields.tsx";
 import type { Adding, Secrets } from "./config-fields.tsx";
 import type { KindChoice, KindRoute, Setting } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
@@ -95,6 +95,7 @@ function typedLive(s: Setting, text: string): Live {
   }
   if (s.offer.type === "boolean") return { value: { scalar: text === "true" } };
   if (s.offer.type === "integer") return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? { value: { scalar: Number(text) } } : { problem: NOT_WHOLE };
+  if (UNWRITABLE.test(text)) return { problem: SEPARATOR };
   return { value: { scalar: text } };
 }
 

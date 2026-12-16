@@ -18,6 +18,9 @@ type Report = (state: Live) => void;
 type Props<O extends Offer["kind"]> = { readonly offer: Extract<Offer, { kind: O }>; readonly name: string; readonly adding: Adding; readonly report: Report };
 
 export const NOT_WHOLE = "takes a whole number.";
+/** A line or paragraph separator and NEL read as line breaks to the server's parser, so no add writes them (config-edit.ts `spellValue`). */
+export const UNWRITABLE = /[\p{Zl}\p{Zp}\u0085]/u;
+export const SEPARATOR = "holds a line or paragraph separator, which the server reads as a line break.";
 export const NOT_A_CHOICE = "is not one of the values it takes.";
 
 // Reports the state when it changes, through the latest callback, so a parent that makes a new function at each render does not loop.
@@ -31,6 +34,8 @@ function ValueLive({ offer, adding, report }: Props<"value">) {
   const id = useId();
   const [typed, setTyped] = useState("");
   const choices = offer.choices ?? (offer.type === "boolean" ? [true, false] : undefined);
+  // What the state depends on, by value: an offer made again with the same type and choices must not make a new state.
+  const shape = `${offer.type} ${choices?.join("\0") ?? ""}`;
   const state = useMemo((): Live => {
     if (typed === "") return undefined;
     if (choices !== undefined) {
@@ -38,8 +43,9 @@ function ValueLive({ offer, adding, report }: Props<"value">) {
       return chosen === undefined ? { problem: NOT_A_CHOICE } : { value: { scalar: chosen } };
     }
     if (offer.type === "integer") return /^-?\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: { scalar: Number(typed) } } : { problem: NOT_WHOLE };
+    if (UNWRITABLE.test(typed)) return { problem: SEPARATOR };
     return { value: { scalar: typed } };
-  }, [typed, offer]);
+  }, [typed, shape]);
   useReport(state, report);
   const common = { id: `${id}-v`, disabled: adding.disabled, value: typed, onChange: (e: { target: { value: string } }) => setTyped(e.target.value), "aria-invalid": (state !== undefined && "problem" in state) || undefined };
   return (
@@ -98,7 +104,9 @@ function MapLive({ offer, adding, report }: Props<"map">) {
   const [key, setKey] = useState("");
   const [child, setChild] = useState<Live>();
   const refused = keyRefusal(key, []);
-  const value = refused === undefined ? offer.entry(key) : undefined;
+  // `entry` makes a new offer at each call: asked once per key, or the value below reports a new state at every render, and that renders
+  // this part again without end.
+  const value = useMemo(() => (refused === undefined ? offer.entry(key) : undefined), [offer, key, refused]);
   const state = useMemo((): Live => {
     if (key === "") return undefined;
     if (refused !== undefined) return { problem: KEY_REFUSALS[refused] };
