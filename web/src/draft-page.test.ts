@@ -4,7 +4,7 @@
 
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DraftItem, keepETag, settledFragment } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
@@ -16,6 +16,9 @@ import { ADOPT_WAITS_FOR_PUBLISH, PUBLICATION_UNFINISHED, PUBLISH_WAITS_FOR_ADOP
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Taken at import, before a case fakes the timers: the settles that let a read answer run on real time.
+const realTimeout = globalThis.setTimeout;
 
 const DRF = "drf_k2pq3rstuvwxyz234567abcdef";
 const REL = "rel_a";
@@ -539,18 +542,28 @@ describe("a publication the server still holds, on a page opened again", () => {
   const op = (state: string, draftId: string = DRF) => ({ id: `opr_${state}`, kind: "publish", state, epoch: "e1", lastEvent: 1, subject: { draft: draftId, draftRevision: 3 }, createdBy: null, createdAt: "2026-12-14T08:00:00Z", result: null, error: null });
   const none = { items: [], next: undefined };
   let writes = new Writes(() => "p");
-  beforeEach(() => void (writes = new Writes(() => "p")));
+  // The poll's timer is faked, so a wait of WAIT_MS costs no real time; the settles that let a read answer stay on real time.
+  beforeEach(() => {
+    writes = new Writes(() => "p");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => void vi.useRealTimers());
   const render = () => act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads() }, h(DraftItem, { id: DRF }))))));
   const mount = async (state = "open") => {
     served[`/drafts/${DRF}`] = draft(state);
     served[RUNNING] ??= none;
     served[QUEUED] ??= none;
     await render();
-    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    await act(async () => void (await new Promise((r) => realTimeout(r, 60))));
   };
   const publish = () => button("Publish")!;
   const adopt = () => button("Adopt these machines")!;
-  const pause = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  const pause = (ms = 60) => act(async () => void (await new Promise((r) => realTimeout(r, ms))));
+  // Time passes for the poll (faked), then the reads it started settle on real time.
+  const later = async (ms: number) => {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await pause();
+  };
 
   test("with none held, both buttons are on and no sentence is shown", async () => {
     await mount();
@@ -630,7 +643,7 @@ describe("a publication the server still holds, on a page opened again", () => {
     await mount();
     expect(publish().disabled).toBe(true);
     served[RUNNING] = none;
-    await pause(WAIT_MS + 400);
+    await later(WAIT_MS + 400);
     expect(publish().disabled).toBe(false);
     expect(adopt().disabled).toBe(false);
   });
@@ -642,7 +655,7 @@ describe("a publication the server still holds, on a page opened again", () => {
     const before = drafts();
     served[RUNNING] = none;
     hold.add(`/drafts/${DRF}`);
-    await pause(WAIT_MS + 400);
+    await later(WAIT_MS + 400);
     expect(drafts()).toBe(before + 1);
     expect(publish().disabled).toBe(true);
     expect(text("publish-unshown")).toBe(` ${NOT_SHOWN_YET}`);
@@ -659,13 +672,13 @@ describe("a publication the server still holds, on a page opened again", () => {
     const drafts = () => readPaths.filter((p) => p === `/drafts/${DRF}`).length;
     const before = drafts();
     fails = (p) => p.startsWith("/operations");
-    await pause(WAIT_MS + 400);
+    await later(WAIT_MS + 400);
     expect(publish().disabled).toBe(false);
     expect(adopt().disabled).toBe(false);
     expect(drafts()).toBe(before);
     fails = () => false;
     served[RUNNING] = none;
-    await pause(WAIT_MS + 400);
+    await later(WAIT_MS + 400);
     // The page's read, and the one the comparison makes of that draft to see it is still the draft it compared.
     expect(drafts()).toBe(before + 2);
   });
@@ -676,7 +689,7 @@ describe("a publication the server still holds, on a page opened again", () => {
     const queued = () => readPaths.filter((p) => p === QUEUED).length;
     const before = queued();
     hold.add(QUEUED);
-    await pause(WAIT_MS * 2 + 300);
+    await later(WAIT_MS * 2 + 300);
     expect(queued() - before).toBe(1);
   });
 
