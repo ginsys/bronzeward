@@ -26,6 +26,11 @@ describe("a new document of a fragment", () => {
     expect(applyNewDocument("x: true\n", { head, entries: [pair("name", "yes")] })).toBe("x: true\n---\napiVersion: v1alpha1\nkind: DummyLinkConfig\nname: yes\n");
   });
 
+  test("the new lines follow the line break the text ends with, not an earlier line's", () => {
+    const next = applyNewDocument("# intro\r\nname: original\n", { head, entries: [pair("name", "dummy0")] });
+    expect(next).toBe("# intro\r\nname: original\n---\napiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n");
+  });
+
   test("a text that holds a lone CR is left to the text editor, never given line breaks of another kind", () => {
     expect(applyNewDocument("# first\r# last\r", { head, entries: [pair("name", "dummy0")] })).toBeUndefined();
     expect(applyNewDocument("# first\r# last", { head, entries: [pair("name", "dummy0")] })).toBeUndefined();
