@@ -80,8 +80,8 @@ change names the machine, applying a release or reading its rendered configurati
 configuration names its machine. The rules list reads `Clusters / <cluster>`, and a rule or a new rule adds
 "Standing approval rules". The line never repeats the page's own title. **The top-level lists draw no line**: Clusters,
 Machines, Drafts and releases, Plans, Operations, Fragments and profiles, Dependencies, Audit, Grants and Recovery are
-placed by the sidebar; the Imports list is reached from the draft, the machine and the cluster's next step (§5.16), stays
-out of the sidebar and draws no line either. Entering recovery, which the shell shows at every address before recovery
+placed by the sidebar; the Imports list is reached from the Drafts and releases page (§5.16), stays out of the sidebar and
+draws no line either. Entering recovery, which the shell shows at every address before recovery
 is entered, is the Recovery page itself and draws none. A fragment, profile or assignment page and its revision name "Fragments and
 profiles" only, because a revision does not carry the identifier of the object it belongs to. A page that opens
 outside the shell, and the Not found page, have no line.
@@ -729,7 +729,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   staging cannot be taken over"), "It ended.
   Import it again", and for a released import "Nothing to do" in the list and "It is released into its draft" under the
   heading **Nothing to do** on the page. The sentence is built from the rule that draws the Claim panel's buttons, so it
-  names exactly the verbs that panel offers. The bar replaces the page's old state sentence, so the page says it once, and
+  tells the operator to do exactly what that panel offers now (continue, take over, abandon); a held import also says,
+  as guidance and not as an instruction, that a takeover becomes possible once its lease lapses, and only where the
+  lease ends before the import's own expiry. The bar replaces the page's old state sentence, so the page says it once, and
   the bar is announced as that sentence was. It has no button for a claim's action, which stays in the Claim panel; an
   import that ended has **Import again** in the bar. The state (in the heading and Details) and the draft by title stay open.
 

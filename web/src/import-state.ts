@@ -23,7 +23,10 @@ export function nextOf(b: Facts, now: number): Next {
     if (o.verbs.includes("takeover")) return step("Take it over, or abandon it.");
     // A transient run cannot be taken over, so once its lease lapses it is abandoned and imported again.
     if (b.mode === "transient" && now > Date.parse(b.leaseUntil)) return step("Abandon it and import again.");
-    return step(b.mode === "transient" ? "Its run holds the claim. It can be abandoned now; transient staging cannot be taken over." : "Its run holds the claim. It can be abandoned now, and taken over once its lease lapses.");
+    if (b.mode === "transient") return step("Its run holds the claim. It can be abandoned now; transient staging cannot be taken over.");
+    // A takeover needs the lease to lapse before the claim expires, and a heartbeat never takes the lease past the expiry.
+    const window = Date.parse(b.leaseUntil) < Date.parse(b.expiresAt);
+    return step(window ? "Its run holds the claim. It can be abandoned now, and taken over once its lease lapses." : "Its run holds the claim. It can be abandoned now.");
   }
   return step("It ended. Import it again.", true);
 }

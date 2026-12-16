@@ -21,6 +21,7 @@ import { Writes } from "./write.ts";
 const NOW = Date.parse("2026-12-10T14:00:00Z");
 const PAST = "2026-12-10T13:00:00Z";
 const FUTURE = "2026-12-10T15:00:00Z";
+const LATER = "2026-12-10T16:00:00Z";
 const AGAIN = "/ingestions/new?machine=mch_oak&draft=drf_a";
 const STATES = ["held", "paused", "resumed", "released", "abandoned", "something-new"];
 
@@ -55,7 +56,9 @@ describe("the sentence names what the buttons offer", () => {
     const text = (state: string, mode: string, leaseUntil: string, expiresAt: string) => nextOf({ state, mode, leaseUntil, expiresAt }, NOW).text;
     expect(text("paused", "encrypted", PAST, FUTURE)).toBe("Review it, then continue or abandon it.");
     expect(text("paused", "encrypted", PAST, PAST)).toBe("Its review time has passed. Continue it, or abandon it.");
-    expect(text("held", "encrypted", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now, and taken over once its lease lapses.");
+    expect(text("held", "encrypted", FUTURE, LATER)).toBe("Its run holds the claim. It can be abandoned now, and taken over once its lease lapses.");
+    // The lease ends with the claim: no takeover window is left to promise.
+    expect(text("held", "encrypted", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now.");
     expect(text("resumed", "encrypted", PAST, FUTURE)).toBe("Take it over, or abandon it.");
     expect(text("held", "transient", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now; transient staging cannot be taken over.");
     expect(text("held", "transient", PAST, FUTURE)).toBe("Abandon it and import again.");

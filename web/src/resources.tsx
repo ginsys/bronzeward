@@ -543,7 +543,7 @@ export const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
 ];
 function ApplyItem({ id }: { id: string }) {
   return (
-    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head where={(r) => inCluster(r.cluster, "/changes", objectLink(id))} unread={inSection("/changes", objectLink(id))} title={() => <>Apply release <Named id={id} /></>}
+    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head where={(r) => inCluster(r.cluster, "/changes", objectLink(id))} unread={inSection("/changes")} title={() => <>Apply release <Named id={id} /></>}
       actions={(r) => <Ref to={`/releases/${encodeURIComponent(r.id)}`}>Back to the release</Ref>}>
       {(r) => <ApplyForm release={id} r={r} />}
     </ItemOf>
