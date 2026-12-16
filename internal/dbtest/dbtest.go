@@ -104,7 +104,8 @@ func (tp *Template) New(t testing.TB) (*sql.DB, string) {
 	return create(t, tp.admin, tp.name)
 }
 
-// Drop removes the template, once no test copies it. A failure leaves it for the server's end.
+// Drop removes the template, once no test copies it. A second call is a no-op, and a failure
+// leaves the template for the server's end.
 func (tp *Template) Drop() {
 	ctx := context.Background()
 	adb, err := database.Open(ctx, tp.admin)
@@ -113,7 +114,7 @@ func (tp *Template) Drop() {
 	}
 	defer adb.Close()
 	_ = drop(func() error {
-		_, err := adb.ExecContext(ctx, "DROP DATABASE "+tp.name+" WITH (FORCE)")
+		_, err := adb.ExecContext(ctx, "DROP DATABASE IF EXISTS "+tp.name+" WITH (FORCE)")
 		return err
 	}, time.Minute)
 }
