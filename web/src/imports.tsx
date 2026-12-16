@@ -17,7 +17,7 @@ import type { Client, Phase, ReadResult } from "./request.ts";
 import { importPath } from "./router.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { machineOptions, sharedAddresses } from "./machines.tsx";
-import { Action } from "./shell.tsx";
+import { Action, useSignInHeld } from "./shell.tsx";
 import { NextBar } from "./cluster-page.tsx";
 import { importBar } from "./import-state.ts";
 import { inSection } from "./where.tsx";
@@ -157,6 +157,10 @@ export function IngestionItem({ id }: { id: string }) {
   const b = item.kind === "ok" ? item.data : undefined;
   const machine = useMachineText(b?.machine);
   const now = Date.now();
+  // Held for the sign-in, the Claim panel keeps the offer as it stood before the hold, so the bar says the same (§9.3 item 1).
+  const held = useSignInHeld();
+  const barAt = useRef(now);
+  if (!held) barAt.current = now;
   const stamp = useRef<ReadStamp>({ keys: [], began: now, read: undefined });
   stamp.current = stampRead(stamp.current, b, [n, shellAgain, view], now);
   return (
@@ -165,7 +169,7 @@ export function IngestionItem({ id }: { id: string }) {
       {b === undefined ? pending : (
         <>
           <Note line={firstSentence(IMPORT_NOTE)} parts={[IMPORT_NOTE]} />
-          <NextBar bar={importBar(b, now, againPath(b))} cluster="" testid="import-next-step" announce />
+          <NextBar bar={importBar(b, barAt.current, againPath(b))} cluster="" testid="import-next-step" announce />
           {/* The state alerts stay loose above the first panel, as on the plan page. */}
           {refreshFailed && <Status testid="refresh-failed">{REFRESH_FAILED}</Status>}
           <Panel title="Details">

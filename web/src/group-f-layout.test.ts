@@ -209,9 +209,9 @@ describe("the state before a recovery start's entry", () => {
     expect(form.querySelectorAll("ul li").length).toBeGreaterThan(0);
     before(form.querySelector("ul")!, press);
     before(form.querySelector("a[href]")!, press);
-    // The line above the title comes first in the Tab order, then the disclosure, then the alert's action.
-    expect(controls(box)[0]!.closest("nav")?.getAttribute("data-testid")).toBe("where");
-    expect(controls(box).find((c) => !c.closest("nav"))!.tagName).toBe("SUMMARY");
+    // The page is the Recovery page itself before recovery is entered, so it draws no line: the disclosure comes first in the Tab order.
+    expect(box.querySelector('[data-testid="where"]')).toBeNull();
+    expect(controls(box)[0]!.tagName).toBe("SUMMARY");
   });
   test("the form alone, with no alerts, draws the same header, note and panel", async () => {
     await shown(h(EnterRecovery, {}));

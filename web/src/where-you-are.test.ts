@@ -179,13 +179,21 @@ describe("a page with no cluster in hand names its section", () => {
     await open("/dependencies/dep_a");
     expect(line()).toEqual([["Dependencies", "/dependencies"]]);
   });
+  test("an item that cannot be read still names its section, and a plan or release its section without a cluster", async () => {
+    await open("/dependencies/dep_missing");
+    expect(line()).toEqual([["Dependencies", "/dependencies"]]);
+    await open("/plans/pln_missing");
+    expect(line()).toEqual([PLANS_OF]);
+    await open("/fragments/frg_missing");
+    expect(line()).toEqual([["Fragments and profiles", "/sources"]]);
+  });
   test("a grant and a new grant: Grants", async () => {
     await open(`/grants/${GRT}`);
     expect(line()).toEqual([["Grants", "/grants"]]);
     await open("/grants/new");
     expect(line()).toEqual([["Grants", "/grants"]]);
   });
-  test("entering recovery and one operation's recovery: Recovery", async () => {
+  test("one operation's recovery: Recovery", async () => {
     await open(`/recovery/operations/${OP}`);
     expect(line()).toEqual([["Recovery", "/recovery"]]);
   });

@@ -79,8 +79,10 @@ filtered to it. A page that holds no cluster names its section, and an object be
 change names the machine, applying a release or reading its rendered configuration names the release, an imported
 configuration names its machine. The rules list reads `Clusters / <cluster>`, and a rule or a new rule adds
 "Standing approval rules". The line never repeats the page's own title. **The top-level lists draw no line**: Clusters,
-Machines, Drafts and releases, Plans, Operations, Imports, Fragments and profiles, Dependencies, Audit, Grants and
-Recovery are placed by the sidebar. A fragment, profile or assignment page and its revision name "Fragments and
+Machines, Drafts and releases, Plans, Operations, Fragments and profiles, Dependencies, Audit, Grants and Recovery are
+placed by the sidebar; the Imports list is reached from the draft, the machine and the cluster's next step (§5.16), stays
+out of the sidebar and draws no line either. Entering recovery, which the shell shows at every address before recovery
+is entered, is the Recovery page itself and draws none. A fragment, profile or assignment page and its revision name "Fragments and
 profiles" only, because a revision does not carry the identifier of the object it belongs to. A page that opens
 outside the shell, and the Not found page, have no line.
 
@@ -723,7 +725,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Built (next step, [ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)):** the list ends in a
   **Next step** column and the import page has a next-step bar under its note, with the same sentence: "Review it, then
   continue or abandon it", "Its review time has passed. Continue it, or abandon it", "Take it over, or abandon it",
-  "Abandon it and import again" (a lapsed transient import), "Its run holds the claim. It can be abandoned now", "It ended.
+  "Abandon it and import again" (a lapsed transient import), "Its run holds the claim. It can be abandoned now, and taken over once its lease lapses" (a transient one: "...; transient
+  staging cannot be taken over"), "It ended.
   Import it again", and for a released import "Nothing to do" in the list and "It is released into its draft" under the
   heading **Nothing to do** on the page. The sentence is built from the rule that draws the Claim panel's buttons, so it
   names exactly the verbs that panel offers. The bar replaces the page's old state sentence, so the page says it once, and
