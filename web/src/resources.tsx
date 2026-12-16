@@ -18,7 +18,7 @@ import { StartChange, targetOf } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
 import { CancelPlan, FrozenLine, PlanNew, PlanState, PROPOSED, takeFresh } from "./plan.tsx";
-import { ApprovedBy, Baseline, Closing, PlanBadge, PlanBar, PlanTable, WhatHappened } from "./plan-page.tsx";
+import { ApprovedBy, Baseline, Closing, FollowOperation, OperationScope, PlanBadge, PlanBar, PlanTable, WhatHappened } from "./plan-page.tsx";
 import { RequestRef, storedProblem } from "./problems.tsx";
 import { PublishDraft } from "./publish.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
@@ -578,12 +578,14 @@ export function PlanItem({ id }: { id: string }) {
   const onMachine = useCallback((m: S["MachineBody"] | null) => setMachine((was) => m ?? was ?? null), []);
   const held = (p: S["PlanBody"]): Held | undefined => (p.state === "approved" ? { body: machine === null ? null : machine?.id === p.machine ? machine : undefined } : undefined);
   return (
+    <OperationScope>
     <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head title={(p) => (p === undefined ? "Plan" : <PlanHeading p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}
       lines={(p) => <PlanBadge p={p} />}>
       {(p) => {
         const { validation: v, dryRun, baseline } = p.evidence;
         return (
           <>
+            <FollowOperation p={p} />
             <PlanBar p={p} />
             {proposed && p.state === "proposed" && <Status testid="plan-proposed">{PROPOSED}</Status>}
             <PlanState p={p} reread={reread} answers={answers} onMachine={onMachine} />
@@ -623,6 +625,7 @@ export function PlanItem({ id }: { id: string }) {
         );
       }}
     </ItemOf>
+    </OperationScope>
   );
 }
 

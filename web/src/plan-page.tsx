@@ -2,14 +2,16 @@
 // §5.13 and §5.14, ginsys/bronzeward#1352), in look C: groups with counts as filters, a state badge, one next step. What each
 // says is plan-state.ts's; this file reads and draws. A committed plan's group needs its operation and an approved plan's
 // needs its approval and the identity's epoch: one read each, through the titles' store (four at a time, each path once for a
-// view). The text shows no identifier.
+// view). The plan page itself follows a committed plan's operation until it ends (`OperationScope`,
+// `FollowOperation`). The text shows no identifier.
 
-import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
-import { EmptyList, Head, More, Ref, Scroll, useList, usePending, useReads } from "./list.tsx";
+import { EmptyList, Head, More, Ref, Scroll, useList, usePending, useReads, useSettled } from "./list.tsx";
 import { Panel } from "./layout.tsx";
+import { poll } from "./plan.tsx";
 import { barOf, ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
@@ -57,9 +59,55 @@ function useBodies(paths: readonly string[]): ReadonlyMap<string, unknown> {
   return new Map(paths.map((p) => [p, bodies.get(gen, p)]));
 }
 
+// The plan page's one read of a committed plan's operation, shared by the badge, the next step, the result panel and the
+// controls (ginsys/bronzeward#1352). The list reads each operation once through the titles' store; a page that holds
+// this scope reads the operation itself and again until it has ended, so no part of the page keeps saying "Running".
+type Held = { path: string; operation: Read<S["OperationBody"]> };
+const Followed = createContext<{ held: Held | undefined; put: (path: string, operation: Read<S["OperationBody"]>) => void } | undefined>(undefined);
+
+export function OperationScope({ children }: { children: ReactNode }) {
+  const [held, setHeld] = useState<Held>();
+  // An answer that gave no body keeps the body the page already shows; a read the shell dropped changes nothing.
+  const put = useCallback((path: string, operation: Read<S["OperationBody"]>) => {
+    if (operation === undefined) return;
+    setHeld((was) => (operation === null && was?.path === path && was.operation != null ? was : { path, operation }));
+  }, []);
+  const value = useMemo(() => ({ held, put }), [held, put]);
+  return <Followed.Provider value={value}>{children}</Followed.Provider>;
+}
+
+// Reads the operation of a committed plan, and reads it again 5 s after each answer until it has ended (`poll`, plan.tsx:
+// the timer starts only when the last read settled). Draws nothing.
+export function FollowOperation({ p }: { p: Plan }) {
+  const scope = useContext(Followed);
+  const settled = useSettled();
+  const [round, setRound] = useState(0);
+  const timer = useMemo(() => poll(() => setRound((n) => n + 1)), []);
+  useEffect(() => timer.stop, [timer]);
+  const path = needsOperation(p) ? `/operations/${enc(p.committedOperation!)}` : undefined;
+  const put = scope?.put;
+  useEffect(() => {
+    if (path === undefined || put === undefined) return;
+    let live = true;
+    timer.stop();
+    void (async () => {
+      const res = await settled<S["OperationBody"]>(path, () => live);
+      if (!live) return;
+      const operation = res === undefined ? undefined : res.kind === "ok" ? res.data : null;
+      put(path, operation);
+      if (!ended(operation)) timer.settled();
+    })();
+    return () => void (live = false);
+  }, [path, round, settled, timer, put]);
+  return null;
+}
+
 export function usePlanFacts(p: Plan): Facts {
-  const got = useBodies(pathsOf(p));
-  return factsOf(p, (path) => got.get(path));
+  const scope = useContext(Followed);
+  const followed = scope !== undefined && needsOperation(p);
+  const got = useBodies(pathsOf(p).filter((path) => !(followed && path.startsWith("/operations/"))));
+  const own = followed ? `/operations/${enc(p.committedOperation!)}` : undefined;
+  return factsOf(p, (path) => (path === own ? (scope!.held?.path === own ? scope!.held.operation : undefined) : got.get(path)));
 }
 
 // /plans: the groups, the counts that filter, and for each plan its name, state, what happens next and when. The first

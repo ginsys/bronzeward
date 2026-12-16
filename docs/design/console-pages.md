@@ -360,9 +360,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
 - **Who:** a warden bringing a cluster in.
-- **Shows:** the two steps of Connect a cluster as today; at the end of the run: "Connected. n machines imported into
-  draft X. Next: adopt these machines" with the button to the cluster page.
-- **Actions:** unchanged. **Wrong today:** the run ends without a next step on the cluster.
+- **Shows:** the two steps of Connect a cluster as today; at the end of the run: "Onboarded. The cluster's page names the
+  next step: open the cluster. Review what was imported in the draft X, or see the machines." The sentence claims nothing of
+  what the step is, because the cluster page's next-step bar says it (section 5.2); a run that recorded no cluster leaves the
+  first link out.
+- **Actions:** unchanged.
 
 ### 5.4 Machines: `/machines`, `/assignments`, `/machines/new`
 
@@ -628,6 +630,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   link to the operation. No observation or adoption record is named.
 - Cancel plan and Revoke approval are not drawn once the operation has ended. The API and the command line still accept both, so
   no text says they cannot be done. Running and unresolved operations keep both.
+- The page follows a committed plan's operation: it reads it when the page opens and again 5 seconds after each answer, until the
+  operation has ended. The state badge, the next step, **What happened** and the two controls read that one answer, so they
+  change together. A read that gives no body keeps what the page shows and the reading goes on; leaving the page stops it.
 - The page draws no history panel and no epoch value (it had no history panel before; the machine's timeline holds the history).
 - "Bound to" is gone, and Details has an **Assignment** row, "revision n of this machine's assignment"
   ([ginsys/bronzeward#1353](https://github.com/ginsys/bronzeward/issues/1353)); the baseline reads "Based on: imported
