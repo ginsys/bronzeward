@@ -379,8 +379,8 @@ describe("ginsys/bronzeward#987: a machine", () => {
     await mount(h(MachineById, { id: MCH, held: { body: null } }), { ...reads, view: "x" });
     await settled();
     expect(text()).toBe("name unavailable");
-    // Only the answer that gave no body asks anything: whether a deletion explains it (ginsys/bronzeward#1419).
-    expect(asked).toEqual(["/cluster-deletions?limit=500"]);
+    // Only the answer that gave no body asks anything: the machine's own read, to learn whether it is missing at all (ginsys/bronzeward#1419).
+    expect(asked).toEqual([`/machines/${MCH}`]);
   });
 
   test("shows none for no identifier", async () => {

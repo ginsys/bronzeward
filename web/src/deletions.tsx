@@ -24,7 +24,11 @@ export const deletionPath = (id: string) => `/deletions/${enc(id)}`;
 // A 201's body is a deletion where it carries its identifier and its name, else it is not read.
 export const readDeletion = (data: unknown): Deletion | undefined => {
   const d = data as Partial<Deletion> | null;
-  return typeof d === "object" && d !== null && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.records) ? (d as Deletion) : undefined;
+  const entries = (xs: unknown, ok: (x: Record<string, unknown>) => boolean) => Array.isArray(xs) && xs.every((x) => typeof x === "object" && x !== null && ok(x as Record<string, unknown>));
+  return typeof d === "object" && d !== null && typeof d.id === "string" && typeof d.name === "string"
+    && entries(d.records, (r) => typeof r["kind"] === "string" && typeof r["count"] === "number")
+    && entries(d.machines, (m) => typeof m["id"] === "string" && (m["name"] === null || typeof m["name"] === "string"))
+    && Array.isArray(d.left) && d.left.every((l) => typeof l === "string") ? (d as Deletion) : undefined;
 };
 
 const recordsOf = (d: Deletion) => d.records.reduce((n, r) => n + r.count, 0);

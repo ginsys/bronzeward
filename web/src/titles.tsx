@@ -49,11 +49,16 @@ const at = (kind: string, id: string | null | undefined) => (id == null ? undefi
 // What a page says of an object whose read gave no body, once a cluster deletion may explain it (persistence and API §3.6,
 // ginsys/bronzeward#1419). A record leaves only with its cluster, so an identifier that no longer resolves names a deleted record. The
 // deletion keeps the name of its cluster and of each machine it had: that reads "orchard (deleted)" and opens the deletion; any other
-// record is "a deleted record", with no link. The deletions are read only when `missing`, once for the page, and say nothing while none
-// was recorded (a read that failed for another reason keeps its own words). One page at the largest limit: a list of deleted
+// record is "a deleted record", with no link. The deletions are read only when the object's own read at `path` answered 404, once for the
+// page, and say nothing while none was recorded: a read that failed for another reason (a timeout, a 5xx) keeps its own words. One page at the largest limit: a list of deleted
 // clusters is small.
 export const DELETIONS_PATH = "/cluster-deletions?limit=500";
-export function useGone(id: string | null | undefined, missing: boolean): { text: string; to?: string } | undefined {
+export function useGone(id: string | null | undefined, path: string | undefined): { text: string; to?: string } | undefined {
+  useBody(path);
+  const { client, view, again } = useReads();
+  const bodies = bodiesOf(client);
+  const gen = genOf(view, again);
+  const missing = useSyncExternalStore(bodies.subscribe, () => path !== undefined && bodies.absent(gen, path), () => false);
   const items = useBody<{ items: S["ClusterDeletionBody"][] }>(missing && id != null ? DELETIONS_PATH : undefined)?.items;
   if (!missing || id == null || items === undefined || items.length === 0) return undefined;
   const d = items.find((x) => x.cluster === id || x.machines.some((m) => m.id === id));
@@ -85,7 +90,7 @@ export function ClusterRef({ id }: { id: string }) {
 // The same link without the word "Cluster", for a row or sentence that already has one.
 export function ClusterLink({ id }: { id: string }) {
   const text = useClusterText(id);
-  const gone = useGone(id, useBody<S["ClusterBody"]>(at("clusters", id)) === null);
+  const gone = useGone(id, at("clusters", id));
   return text === undefined && gone !== undefined ? <Gone g={gone} /> : <Ref to={`/clusters/${encodeURIComponent(id)}`}>{text ?? THIS_CLUSTER}</Ref>;
 }
 
@@ -114,7 +119,7 @@ export function MachineById({ id, none = "none", held }: { id: string | null | u
   const asked = id != null && viewOf(id) === "machines";
   const m = useBody<S["MachineBody"]>(asked && held === undefined ? at("machines", id) : undefined);
   const body = held === undefined ? m : held.body;
-  const gone = useGone(id, asked && body === null);
+  const gone = useGone(id, asked && body === null ? at("machines", id) : undefined);
   if (id == null) return none;
   if (!asked) return <>{NAME_UNAVAILABLE}</>;
   if (gone !== undefined) return <Gone g={gone} />;
@@ -167,16 +172,16 @@ const Titled = ({ text, what, fallback, tail = "" }: { text: string | undefined;
   <>{text === undefined ? fallback : `${what}: ${text}${tail}`}</>;
 
 // A link to an object the view names by its identifier: the title as the text where there is one, else "name unavailable".
-// `missing` is that its read gave no body: it may then be a deleted record (`useGone`), and the words say so in place of the link.
-const NamedLink = ({ id, text, missing = false }: { id: string; text: string | undefined; missing?: boolean }) => {
-  const gone = useGone(id, missing && text === undefined);
+// `path` is its read: where that answered 404 it may be a deleted record (`useGone`), and the words say so in place of the link.
+const NamedLink = ({ id, text, path }: { id: string; text: string | undefined; path?: string | undefined }) => {
+  const gone = useGone(id, text === undefined ? path : undefined);
   return gone === undefined ? <Ref to={`/${viewOf(id)}/${encodeURIComponent(id)}`}>{text}</Ref> : <Gone g={gone} />;
 };
 
 // An untitled draft is "Untitled draft" with its cluster beside it, which tells two of them apart.
 function NamedDraft({ id }: { id: string }) {
   const body = useBody<S["DraftBody"]>(at("drafts", id));
-  return <><NamedLink id={id} text={draftName(body)} missing={body === null} />{body != null && draftText(body) === undefined && <> (<ClusterRef id={body.cluster} />)</>}</>;
+  return <><NamedLink id={id} text={draftName(body)} path={at("drafts", id)} />{body != null && draftText(body) === undefined && <> (<ClusterRef id={body.cluster} />)</>}</>;
 }
 // A cluster filter's option: the cluster's name where the read gives a safe one, else the kind of thing with its place in the
 // list, so that two clusters whose names are not read are told apart.
@@ -188,29 +193,34 @@ export function ClusterOption({ id, n }: { id: string; n: number }) {
 function NamedRelease({ id }: { id: string }) {
   const read = useBody<S["ReleaseBody"]>(at("releases", id));
   const r = read ?? undefined;
-  return <NamedLink id={id} text={useReleaseTitle(id, r) ?? (r === undefined ? undefined : releaseFallback(r))} missing={read === null} />;
+  return <NamedLink id={id} text={useReleaseTitle(id, r) ?? (r === undefined ? undefined : releaseFallback(r))} path={at("releases", id)} />;
 }
 function NamedPlan({ id }: { id: string }) {
   const read = useBody<S["PlanBody"]>(at("plans", id));
   const p = read ?? undefined;
-  return <NamedLink id={id} text={usePlanTitle(id, p) ?? (p === undefined ? undefined : planFallback(p))} missing={read === null} />;
+  return <NamedLink id={id} text={usePlanTitle(id, p) ?? (p === undefined ? undefined : planFallback(p))} path={at("plans", id)} />;
 }
 // An operation named by its identifier has no body in hand: it is read, then its subject's.
 function NamedOperation({ id }: { id: string }) {
   const read = useBody<S["OperationBody"]>(at("operations", id));
   const o = read ?? undefined;
-  return <NamedLink id={id} text={useOperationTitle(o) ?? (o === undefined ? undefined : operationFallback(o))} missing={read === null} />;
+  return <NamedLink id={id} text={useOperationTitle(o) ?? (o === undefined ? undefined : operationFallback(o))} path={at("operations", id)} />;
 }
 // A cluster's deletion, as an act's subject: "Deletion of orchard", a link to the record.
 function NamedDeletion({ id }: { id: string }) {
   const d = useBody<S["ClusterDeletionBody"]>(at("cluster-deletions", id));
   return <NamedLink id={id} text={d == null || !SAFE.test(d.name) ? undefined : deletionOf(d.name)} />;
 }
+// An approval an act names has no page: "name unavailable", or the words of a deleted record where its read answered 404.
+function NamedApproval({ id }: { id: string }) {
+  const gone = useGone(id, at("approvals", id));
+  return gone === undefined ? <>{NAME_UNAVAILABLE}</> : <Gone g={gone} />;
+}
 // An import is titled as its operation is: "Import of <machine>", or "Import" where it names no machine.
 function NamedImport({ id }: { id: string }) {
   const i = useBody<S["IngestionBody"]>(at("ingestions", id));
   const machine = useMachineText(i?.machine);
-  return <NamedLink id={id} text={i == null || (i.machine != null && machine === undefined) ? undefined : operationTitle("ingest", { machine })} missing={i === null} />;
+  return <NamedLink id={id} text={i == null || (i.machine != null && machine === undefined) ? undefined : operationTitle("ingest", { machine })} path={at("ingestions", id)} />;
 }
 
 // An object a view names by its identifier, by the view its prefix names: a machine, release, plan,
@@ -227,7 +237,7 @@ export function Named({ id, none = "none" }: { id: string | null | undefined; no
     case "drafts": return <NamedDraft id={id} />;
     case "ingestions": return <NamedImport id={id} />;
     case "deletions": return <NamedDeletion id={id} />;
-    default: return <Id id={id} />;
+    default: return id.startsWith("apr_") ? <NamedApproval id={id} /> : <Id id={id} />;
   }
 }
 

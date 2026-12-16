@@ -831,8 +831,9 @@ ginsys/bronzeward#1419). The navigation shows it under Records, after Audit, to 
   says nothing while none was recorded. It replaces the one-shot notice that only the press itself could show.
 - **A record that no longer resolves:** an act keeps the identifiers it named, so a page that names one reads the name the deletion kept
   ("orchard (deleted)", "ash (deleted)", a link to the deletion) for a cluster or machine, and "a deleted record" for any other record that did
-  not resolve while a deletion exists. Where none exists the page keeps its own words ("name unavailable"). The deletions are read once for the
-  page, and only when a read gave no body.
+  not resolve while a deletion exists, an approval an act names included. Only a read that answered 404 counts: a read that failed for any other
+  reason, and any page where no deletion exists, keeps its own words ("name unavailable"). The deletions are read once for the page, and only
+  then; the console reads the first 500 and the command line follows every page.
 - **Actions:** none. **Empty:** "No cluster has been deleted."
 
 ## 6. No machine-made identifier is shown

@@ -113,7 +113,13 @@ func TestActListNamesDeletedSubjects(t *testing.T) {
 	setServerFacts(t, 36, nil)
 	answers := pastAnswers()
 	answers["GET /api/v1/acts"] = `{"items":[{"id":"act_BWSYNTH","principal":"idn_k2pq3rstuvwxyz234567abcdea","principalKind":"human","via":"api","role":"admin","action":"cluster.delete",` +
-		`"subjects":["cl_BWSYNTH","mch_BWSYNTH","mch_BWSYNTH2","drf_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
+		`"subjects":["cl_BWSYNTH","mch_BWSYNTH","mch_BWSYNTH2","drf_BWSYNTH","apr_BWSYNTH","rel_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
+	// The server answers 404 for the records that left with the cluster, and a failure for the release it could not read.
+	notFound := "404 " + problemHead + `not-found","title":"Not found","status":404` + problemTail
+	for _, route := range []string{"drafts/drf_BWSYNTH", "machines/mch_BWSYNTH2", "approvals/apr_BWSYNTH"} {
+		answers["GET /api/v1/"+route] = notFound
+	}
+	answers["GET /api/v1/releases/rel_BWSYNTH"] = "500 " + problemHead + `internal-error","title":"Internal error","status":500` + problemTail
 	recoveryServer(t, answers, "")
 	code, out, errOut := runCtl(t, "act", "list")
 	if code != 0 {
@@ -124,10 +130,14 @@ func TestActListNamesDeletedSubjects(t *testing.T) {
 			t.Errorf("the table does not show %q:\n%s", want, out)
 		}
 	}
-	for _, not := range []string{"cl_BWSYNTH", "mch_BWSYNTH", "drf_BWSYNTH"} {
+	for _, not := range []string{"cl_BWSYNTH", "mch_BWSYNTH", "drf_BWSYNTH", "apr_BWSYNTH"} {
 		if strings.Contains(out, not) {
 			t.Errorf("the table shows %q:\n%s", not, out)
 		}
+	}
+	// A read that failed for another reason is not a deleted record: the identifier stays as it was before.
+	if !strings.Contains(out, "rel_BWSYNTH") {
+		t.Errorf("a release whose read failed is not a deleted record:\n%s", out)
 	}
 	// -o json prints what the server answered, the identifiers included.
 	if _, js, _ := runCtl(t, "act", "list", "-o", "json"); !strings.Contains(js, "cl_BWSYNTH") || strings.Contains(js, "(deleted)") {
@@ -154,5 +164,20 @@ func TestActListKeepsItsWordsWhileNoDeletionWasRecorded(t *testing.T) {
 				t.Errorf("exit %d\n%s%s", code, out, errOut)
 			}
 		})
+	}
+}
+
+// A deletion on a later page names its cluster as well as one on the first.
+func TestActListFollowsTheDeletionPages(t *testing.T) {
+	setServerFacts(t, 36, nil)
+	answers := pastAnswers()
+	answers["GET /api/v1/cluster-deletions"] = `{"items":[` + pastRecord2 + `],"next":"page2"}`
+	answers["GET /api/v1/cluster-deletions?cursor=page2"] = `{"items":[` + pastRecord + `]}`
+	answers["GET /api/v1/acts"] = `{"items":[{"id":"act_BWSYNTH","principal":"idn_k2pq3rstuvwxyz234567abcdea","principalKind":"human","via":"api","role":"admin","action":"cluster.delete",` +
+		`"subjects":["cl_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
+	recoveryServer(t, answers, "")
+	code, out, errOut := runCtl(t, "act", "list")
+	if code != 0 || !strings.Contains(out, "orchard (deleted)") || strings.Contains(out, "cl_BWSYNTH") {
+		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 }
