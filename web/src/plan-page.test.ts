@@ -257,9 +257,12 @@ describe("a proposed plan's next step before an adopted machine's first apply", 
     expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(1);
   });
   // The same withheld change as above, so only the source of the applied configuration tells the two apart.
-  test("keeps the ordinary words for a machine whose applied configuration came from an operation", async () => {
+  test("says there is nothing to read for a machine whose applied configuration came from an operation, and keeps the ordinary words for a change that is shown", async () => {
     served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "operation", importBase: null }, pendingConvergence: true };
     await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
+    expect(bar()).toContain("Waits for a warden. This change cannot be shown, so there is nothing to read below. A warden decides whether to approve it without the change, or cancels the plan. Nothing has been sent to oak.");
+    const shown = { evidence: { diff: { withheld: false, from: "rel_x", to: "rel_one", unified: "-a\n+b\n", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    await mount(h(PlanBar, { p: plan(1, "proposed", shown) as never }));
     expect(bar()).toContain("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
   });
 });
