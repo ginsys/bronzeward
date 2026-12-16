@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Clusters } from "./cluster-list.tsx";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { handOverDeleted, takeDeleted } from "./cluster-deleted.ts";
+import { handOverDeleted, noticeOf, takeDeleted } from "./cluster-deleted.ts";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
@@ -162,8 +162,19 @@ describe("the cluster page's Delete cluster", () => {
     expect(sent).toEqual([]);
   });
 
+  test("a 201 whose record cannot be read is still the end: no second deletion is offered, and the list is told from the preview", async () => {
+    answers.push(new Response("<<not json", { status: 201, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } }));
+    await mount(h(DeleteCluster, { cluster: CL }));
+    await press(button("Delete cluster")!);
+    await press(button("Delete this cluster")!);
+    expect(sent.length).toBe(1);
+    expect(went).toEqual(["/clusters"]);
+    expect(button("Delete this cluster")!.disabled).toBe(true);
+    expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
+  });
+
   test("the list says nothing when no cluster was deleted, and takes a hand-over only once", async () => {
-    handOverDeleted(record());
+    handOverDeleted(noticeOf(record()));
     expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
     expect(takeDeleted()).toBeUndefined();
   });

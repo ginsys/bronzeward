@@ -170,7 +170,7 @@ func (e *env) clusterDelete(args []string) (err error) {
 		err := getJSON(c, path+"/deletion", &pv)
 		var p *client.Problem
 		if rp != nil && errors.As(err, &p) && p.Code() == "not-found" {
-			return nil // the cluster is gone: the repeat is answered with the record the server stored
+			return nil // the cluster is gone: the repeat is answered with the record the server stored, can delete nothing and so asks nothing
 		}
 		if err != nil {
 			return err
