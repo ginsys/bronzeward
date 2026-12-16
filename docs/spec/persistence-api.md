@@ -3877,8 +3877,8 @@ which holds the machine row's lock to the writer's commit (`nextEntry` in
 `internal/api/observe.go`, and the writers that raise the counter
 themselves), so a machine's entries commit in revision order.
 
-Every `POST`, `PUT` and `DELETE` needs an `Idempotency-Key` (§7), except `POST
-/discoveries`, which only reads. There is no
+Every `POST`, `PUT` and `DELETE` needs an `Idempotency-Key` (§7), except the two
+`POST`s that only read, `POST /discoveries` and the equivalence check (§3.2.3). There is no
 route that dispatches, none that issues, rotates or lists automation tokens,
 none that revokes a token except by revoking its service identity (T5c,
 §10.4): those requests reach no handler and answer `404` (design §13.7 items 1
