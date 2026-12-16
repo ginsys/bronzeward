@@ -253,7 +253,7 @@ describe("a proposed plan's next step before an adopted machine's first apply", 
   test("says this change cannot be shown and later ones can once the first apply has converged, and reads the machine once", async () => {
     served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
     await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
-    expect(bar()).toContain("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes can be shown once this first apply has converged. Nothing has been sent to oak.");
+    expect(bar()).toContain("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes may be shown once this first apply has converged. Nothing has been sent to oak.");
     expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(1);
   });
   // The same withheld change as above, so only the source of the applied configuration tells the two apart.

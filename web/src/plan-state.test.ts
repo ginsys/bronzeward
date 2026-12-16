@@ -98,11 +98,11 @@ describe("the plan page's next step", () => {
     expect(b).toMatchObject({ label: "Next step", action: undefined });
     expect(b.text).toBe("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
   });
-  test("a proposed apply plan whose change is withheld for an adopted machine before its first apply has converged says later changes can be shown once it has (ginsys/bronzeward#1352)", () => {
+  test("a proposed apply plan whose change is withheld for an adopted machine before its first apply has converged says later changes may be shown once it has (ginsys/bronzeward#1352)", () => {
     const diff = (over: object) => ({ evidence: { diff: { from: "rel_0", to: "rel_1", unified: "", fromFormOnly: false, withheld: true, ...over }, validation: null, dryRun: null, baseline: null } }) as unknown as Partial<S["PlanBody"]>;
     const b = barOf(facts(plan("proposed", diff({}))), "oak", true)!;
     expect(b).toMatchObject({ label: "Next step", action: undefined });
-    expect(b.text).toBe("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes can be shown once this first apply has converged. Nothing has been sent to oak.");
+    expect(b.text).toBe("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes may be shown once this first apply has converged. Nothing has been sent to oak.");
     // Every other plan keeps its words: another machine, a plan of another kind, a change the server shows (in form only, say)
     // and a change a warden hid, which the first apply does not make visible.
     const ordinary = "Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.";
@@ -110,13 +110,16 @@ describe("the plan page's next step", () => {
     expect(barOf(facts(plan("proposed", { ...diff({}), operation: "adopt" })), "oak", true)!.text).toBe(ordinary);
     expect(barOf(facts(plan("proposed", diff({ withheld: false, unified: "-a\n+b\n", fromFormOnly: true }))), "oak", true)!.text).toBe(ordinary);
     expect(barOf(facts(plan("proposed", diff({ hidden: true }))), "oak", true)!.text).toBe(ordinary);
+    // A revert of an open change on the machine: the node no longer runs what was read from it.
+    expect(barOf(facts(plan("proposed", { ...diff({}), driftRecord: 7 })), "oak", true)!.text).toBe(ordinary);
   });
-  test("an adopted machine awaits its first apply only while its applied configuration came from the adoption and has not converged", () => {
-    const m = (source: string, pendingConvergence: boolean) => ({ applied: { release: "rel_1", source, importBase: null }, pendingConvergence }) as Pick<S["MachineBody"], "applied" | "pendingConvergence">;
+  test("an adopted machine awaits its first apply only while its applied configuration came from the adoption, has not converged and has no open change", () => {
+    const m = (source: string, pendingConvergence: boolean, openDrift: unknown = null) => ({ applied: { release: "rel_1", source, importBase: null }, pendingConvergence, openDrift }) as Pick<S["MachineBody"], "applied" | "pendingConvergence" | "openDrift">;
     expect(awaitsFirstApply(m("adoption", true))).toBe(true);
     expect(awaitsFirstApply(m("adoption", false))).toBe(false);
     expect(awaitsFirstApply(m("operation", true))).toBe(false);
-    expect(awaitsFirstApply({ applied: null, pendingConvergence: true })).toBe(false);
+    expect(awaitsFirstApply(m("adoption", true, { revision: 1 }))).toBe(false);
+    expect(awaitsFirstApply({ applied: null, pendingConvergence: true, openDrift: null })).toBe(false);
     expect(awaitsFirstApply(null)).toBe(false);
     expect(awaitsFirstApply(undefined)).toBe(false);
   });

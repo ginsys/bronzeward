@@ -432,10 +432,24 @@ describe("the apply page's plans and approvals", () => {
     await p.choose(A);
     expect(p.off("Apply")).toBe(true);
     const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
-    expect(note.textContent).toContain("the change of its plan cannot be shown: this machine still runs the configuration read from the node, and later changes can be shown once its first apply has converged.");
+    expect(note.textContent).toContain("the change of its plan cannot be shown: this machine still runs the configuration read from the node, and later changes may be shown once its first apply has converged.");
     expect(note.textContent).not.toContain("could not be redacted");
     expect(note.textContent).toContain("Open the plan to read what it records and approve it there, or untick this machine.");
     expect([...note.querySelectorAll("a")].find((a) => a.textContent === "Open the plan")?.getAttribute("href")).toContain("/plans/pln_a");
+    await p.stop();
+  });
+
+  // The same adopted machine and withheld change, but the plan reverts an open change on it: the node no longer runs what was read
+  // from it, so the page keeps the two causes.
+  test("a withheld change of a plan bound to a drift record keeps the two causes, also on an adopted machine", async () => {
+    const adopted = { ...machine(A), applied: { release: "rel_x", source: "adoption", importBase: null } };
+    const withheld = { ...plan("pln_a", A), driftRecord: 7, evidence: { diff: { withheld: true, from: "rel_x", to: REL, unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    const p = mount(served2({ [`/machines/${A}`]: adopted, [`/machines/${A}/position`]: { ...position(A, "pln_a"), machine: adopted }, "/plans/pln_a": withheld }), () => done({ id: "apr_1" }));
+    await p.start();
+    await p.choose(A);
+    const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
+    expect(note.textContent).toContain("cannot be shown: either the configuration could not be redacted");
+    expect(note.textContent).not.toContain("first apply");
     await p.stop();
   });
 
