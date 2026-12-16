@@ -175,16 +175,24 @@ func (c *client) do(ctx context.Context, method, path string, body []byte, creat
 	}
 }
 
-// errorsListed reports whether a body's errors list holds a message. OpenBao answers a 404 that way
+// errorsListed reports whether a body's errors list holds a non-empty message. OpenBao answers a 404 that way
 // for a namespace or a mount that is not there ("namespace not found", "no handler for route"), which
 // is a misconfiguration, never "no secret at the path". The 404 that does mean that is KV's
 // {"errors":[]}, or a deleted or destroyed version's metadata with no errors list at all. The text
 // is read to classify, never relayed.
 func errorsListed(payload []byte) bool {
 	var parsed struct {
-		Errors []json.RawMessage `json:"errors"`
+		Errors []string `json:"errors"`
 	}
-	return json.Unmarshal(payload, &parsed) == nil && len(parsed.Errors) > 0
+	if json.Unmarshal(payload, &parsed) != nil {
+		return false
+	}
+	for _, e := range parsed.Errors {
+		if e != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // casRefused reports whether a 400's errors name KV v2's check-and-set refusal. The text is read

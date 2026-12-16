@@ -80,7 +80,7 @@ execution:
 # tokens; Bronzeward makes none of them.
 # provider:
 #   address: http://127.0.0.1:11200
-#   namespace: bronzeward
+#   namespace: ""   # dev-bao has no namespaces; drop this line for the default, bronzeward
 #   keys: {baseline: bw-baseline, staging: bw-staging, digest: bw-digest, artifact: bw-artifact}
 #   ingestionTokenFile: /etc/bronzeward/openbao-ingestion.token
 #   compilerTokenFile: /etc/bronzeward/openbao-compiler.token
