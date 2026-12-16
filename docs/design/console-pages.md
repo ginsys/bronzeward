@@ -360,10 +360,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
 - **Who:** a warden bringing a cluster in.
-- **Shows:** the two steps of Connect a cluster as today; at the end of the run: "Onboarded. The cluster's page names the
-  next step: open the cluster. Review what was imported in the draft X, or see the machines." The sentence claims nothing of
-  what the step is, because the cluster page's next-step bar says it (section 5.2); a run that recorded no cluster leaves the
-  first link out.
+- **Shows:** the two steps of Connect a cluster as today; at the end of the run: "Onboarded. Open the cluster to see where
+  its machines stand. Review what was imported in the draft X, or see the machines." The sentence claims nothing of what comes
+  next: the cluster page reads current state and says there (section 5.2) what the next step is, or that it names none; a run
+  that recorded no cluster leaves the first link out.
 - **Actions:** unchanged.
 
 ### 5.4 Machines: `/machines`, `/assignments`, `/machines/new`

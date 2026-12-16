@@ -21,13 +21,12 @@ const plan = {
   chosen: {}, endpoint: "10.0.0.1:50000", name: "office", kube: "https://10.0.0.1:6443",
 } as unknown as Plan;
 
-// The end of a run that went through (ginsys/bronzeward#1352, console pages §5.3): it points at the cluster's page, whose bar names
-// the next step, and says nothing of what that step is; a run that recorded no cluster has no page to point at.
+// The end of a run that went through (ginsys/bronzeward#1352, console pages §5.3): it points at the cluster's page, which shows where
+// each machine stands, and says nothing of what comes next (that page may name no step); a run that recorded no cluster has none to point at.
 describe("the sentence that ends a finished run", () => {
   test("links the cluster's page, then the draft and the machines", () => {
     const out = page(h(Onboarded, { draft: "drf_abc", cluster: "cl_abc" }));
-    expect(out).toContain("Onboarded. The cluster&#x27;s page names the next step: ");
-    expect(out).toMatch(/<a [^>]*href="\/clusters\/cl_abc"[^>]*>open the cluster<\/a>\./);
+    expect(out).toMatch(/^Onboarded\. <a [^>]*href="\/clusters\/cl_abc"[^>]*>Open the cluster<\/a> to see where its machines stand\. /);
     expect(out).toMatch(/<a [^>]*href="\/machines"[^>]*>see the machines<\/a>\.$/);
     expect(out).not.toMatch(/adopt/i);
   });
