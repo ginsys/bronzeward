@@ -9,6 +9,7 @@ import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { Id, Ref, useItem, useList, usePending, viewOf } from "./list.tsx";
 import { recoveryOperationPath } from "./operation-words.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { inSection } from "./where.tsx";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
@@ -175,7 +176,7 @@ export function RecoveryOperation({ id }: { id: string }) {
   );
   return (
     <>
-      <PageHead heading={<>Recovery of the operation: <OperationHeading o={op} /></>}>
+      <PageHead heading={<>Recovery of the operation: <OperationHeading o={op} /></>} where={inSection("/recovery")}>
         <p className="state" data-testid="recovery-operation-state">
           {stateLine(op.state)}{" "}
           {machine !== undefined && <>Machine <MachineById id={machine} />. </>}

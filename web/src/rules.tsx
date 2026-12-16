@@ -7,6 +7,7 @@ import { type FormEvent, Fragment as Group, type ReactNode, useCallback, useEffe
 import type { components } from "./api/v1";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PageHead, Panel } from "./layout.tsx";
+import { inRules } from "./where.tsx";
 import { PageNote } from "./page-note.tsx";
 import { EmptyList, Head, Id, NAME_UNAVAILABLE, Ref, Scroll, useItem, useList, usePending, viewOf } from "./list.tsx";
 import { Filter, Restarted } from "./machines.tsx";
@@ -140,7 +141,7 @@ export function RuleList({ id, query, go }: { id: string; query: string; go: (to
   }
   return (
     <>
-      <PageHead heading={<>Standing approval rules · cluster <ClusterName id={id} /></>} actions={<WriteRule cluster={id} />} />
+      <PageHead heading={<>Standing approval rules · cluster <ClusterName id={id} /></>} where={inRules(id, false)} actions={<WriteRule cluster={id} />} />
       {/* Shown whole: both of its sentences are what the page must say (§5.10), so neither goes behind a disclosure. */}
       <PageNote parts={[RULES_NOTE]} />
       <p><Ref to={`/clusters/${enc(id)}`}>Back to the cluster</Ref></p>
@@ -246,7 +247,7 @@ export function RuleItem({ id }: { id: string }) {
   const r = item.kind === "ok" ? item.data : undefined;
   return (
     <>
-      <PageHead heading={r === undefined ? "Standing approval rule" : <>Standing approval rule · cluster <ClusterName id={r.cluster} /></>}>
+      <PageHead heading={r === undefined ? "Standing approval rule" : <>Standing approval rule · cluster <ClusterName id={r.cluster} /></>} where={r === undefined ? undefined : inRules(r.cluster)}>
         {r !== undefined && (
           <p><StateBadge state={r.state} />{r.state === "active" && <> approves fitting plans until {when(r.expiresAt)}</>}</p>
         )}

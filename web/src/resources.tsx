@@ -49,6 +49,8 @@ import { safeText, safeWord } from "./safe.ts";
 import { actWords, alertSentence, assignmentName, dependencyName, importedConfiguration, importedConfigurationTitle, operationTitle, savedTitle } from "./titles.ts";
 import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useOperationTitle, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
+import { nextCell } from "./import-state.ts";
+import { inCluster, inSection, MachineWhere, objectLink } from "./where.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, FRAGMENTS_AND_PROFILES, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
   NAME_NOT_SHOWN, NO_ACTS, NO_DEPENDENCIES, NO_OPERATIONS, noSourcesEnd, noSourcesStart, PLANS_NOTE, PLANS_NOTE_END, RELEASE_NOTE, revisionNote, revisionWords, SOURCES_NOTE, sourceNote, THE_MACHINE, VIA_WORDS,
@@ -103,11 +105,13 @@ function ListOf<T>({ label, path, query = "", cols, empty, keyOf = byId, head, s
 // `n` is bumped to read the item again.
 // `head` draws the title as the console layout's page header (layout.tsx); a page that is not built to the blocks yet keeps its h2.
 // `actions` are the page's header actions, and `lines` the lines under its title, drawn once the item is read.
-function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode }) {
+// `where` is the page's line of links above the title (where.tsx); it is drawn once the item is read, so a title still loading has none.
+function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines, where }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode; where?: (t: T) => ReactNode }) {
   const item = useItem<T>(path, undefined, n, onSettled);
   const pending = usePending(item, what);
   const t = item.kind === "ok" ? item.data : undefined;
-  return <>{head ? <PageHead heading={title(t)} actions={t === undefined ? undefined : actions?.(t)}>{t === undefined ? undefined : lines?.(t)}</PageHead> : <h2>{title(t)}</h2>}{t === undefined ? pending : children(t)}</>;
+  const line = t === undefined ? undefined : where?.(t);
+  return <>{head ? <PageHead heading={title(t)} where={line} actions={t === undefined ? undefined : actions?.(t)}>{t === undefined ? undefined : lines?.(t)}</PageHead> : <>{line}<h2>{title(t)}</h2></>}{t === undefined ? pending : children(t)}</>;
 }
 
 type Row = readonly [string, ReactNode];
@@ -313,7 +317,7 @@ type Kind = "fragment" | "profile" | "assignment";
 export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: string; opened?: boolean | undefined }) {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
   return (
-    <ItemOf<Source> path={path} what={`the ${kind}`} head title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
+    <ItemOf<Source> path={path} what={`the ${kind}`} head where={() => inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
@@ -407,7 +411,7 @@ function RevisionHeading({ kind, id, r }: { kind: Kind; id: string; r: AnyRevisi
 export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
   return (
     <ItemOf<AnyRevision> path={`/${kind}-revisions/${encodeURIComponent(id)}`} what={`the ${kind} revision`}
-      head title={(r) => <RevisionHeading kind={kind} id={id} r={r} />}>
+      head where={() => inSection("/sources")} title={(r) => <RevisionHeading kind={kind} id={id} r={r} />}>
       {(r) => (
         <>
           <Note line={firstSentence(revisionNote(kind))} parts={[revisionNote(kind)]} />
@@ -467,7 +471,7 @@ function ImportBaseHeading({ id, r }: { id: string; r: S["ImportBaseSummary"] | 
 
 export const ImportBaseItem = ({ id }: { id: string }) => (
   <ItemOf<S["ImportBaseSummary"]> path={`/import-base-revisions/${encodeURIComponent(id)}`} what="the imported configuration"
-    head title={(r) => <ImportBaseHeading id={id} r={r} />}>
+    head where={(r) => <MachineWhere machine={r.machine} below />} title={(r) => <ImportBaseHeading id={id} r={r} />}>
     {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} machine={r.machine} hidden={r.hidden} /></>}
   </ItemOf>
 );
@@ -477,7 +481,7 @@ export const ImportBaseItem = ({ id }: { id: string }) => (
 const INGESTIONS: readonly Col<S["IngestionBody"]>[] = [
   ["Import", (b) => <ImportName b={b} />], ["State", (b) => safeWord(b.state)], ["Machine", (b) => <MachineById id={b.machine} />], ["Draft", (b) => <Named id={b.draft} />],
   ["Staging", (b) => safeWord(b.mode)], ["Lease until", (b) => (b.state === "held" || b.state === "resumed" ? when(b.leaseUntil) : "none")],
-  ["Expires", (b) => when(b.expiresAt)], CREATED,
+  ["Expires", (b) => when(b.expiresAt)], CREATED, ["Next step", (b) => nextCell(b, Date.now())],
 ];
 
 export function Imports({ query, go }: { query: string; go: (to: string) => void }) {
@@ -538,7 +542,7 @@ export const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
 ];
 function ApplyItem({ id }: { id: string }) {
   return (
-    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head title={() => <>Apply release <Named id={id} /></>}
+    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head where={(r) => inCluster(r.cluster, "/changes", objectLink(id))} title={() => <>Apply release <Named id={id} /></>}
       actions={(r) => <Ref to={`/releases/${encodeURIComponent(r.id)}`}>Back to the release</Ref>}>
       {(r) => <ApplyForm release={id} r={r} />}
     </ItemOf>
@@ -580,7 +584,7 @@ export function PlanItem({ id }: { id: string }) {
   const held = (p: S["PlanBody"]): Held | undefined => (p.state === "approved" ? { body: machine === null ? null : machine?.id === p.machine ? machine : undefined } : undefined);
   return (
     <OperationScope>
-    <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head title={(p) => (p === undefined ? "Plan" : <PlanHeading p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}
+    <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head where={(p) => inCluster(p.cluster, "/plans")} title={(p) => (p === undefined ? "Plan" : <PlanHeading p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}
       lines={(p) => <PlanBadge p={p} />}>
       {(p) => {
         const { validation: v, dryRun, baseline } = p.evidence;
@@ -683,7 +687,7 @@ export function OperationItem({ id }: { id: string }) {
   const reread = useCallback(() => setN((x) => x + 1), []);
   return (
     <NoIdentifiers value>
-    <ItemOf<S["OperationBody"]> path={`/operations/${encodeURIComponent(id)}`} what="the operation" n={n} head
+    <ItemOf<S["OperationBody"]> path={`/operations/${encodeURIComponent(id)}`} what="the operation" n={n} head where={() => inSection("/operations")}
       title={(o) => (o === undefined ? "Operation" : <OperationHeading o={o} />)}>
       {(o) => (
         <>
@@ -733,7 +737,7 @@ export function DependencyItem({ id }: { id: string }) {
   const path = `/dependencies/${encodeURIComponent(id)}`;
   return (
     <NoIdentifiers value>
-    <ItemOf<S["DependencyBody"]> path={path} what="the dependency" head title={(d) => (d === undefined ? "Dependency" : dependencyName(d))}>
+    <ItemOf<S["DependencyBody"]> path={path} what="the dependency" head where={() => inSection("/dependencies")} title={(d) => (d === undefined ? "Dependency" : dependencyName(d))}>
       {(d) => (
         <>
           <Note line={firstSentence(DEPENDENCY_NOTE)} parts={[DEPENDENCY_NOTE]} />

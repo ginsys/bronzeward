@@ -7,7 +7,7 @@
 
 import type { ReactNode, Ref } from "react";
 import { PageNote } from "./page-note.tsx";
-import { ABOUT_PAGE } from "./words.ts";
+import { ABOUT_PAGE, WHERE_YOU_ARE } from "./words.ts";
 
 // A panel holds one thing. Its band has the title on the left and the panel's actions on the right, so an action sits under the
 // heading it belongs to. `label` names the section for a screen reader and a test where it differs from the title; `testid` keeps a
@@ -26,12 +26,25 @@ export function Panel({ title, actions, label = title as string, testid, focus, 
   );
 }
 
+// The line of links above a page's title (docs/design/console-pages.md §2.2 item 1): the page's parents from the outermost, each a link,
+// never the page itself. Built once, here; each page passes its own parents (where.tsx).
+export function Where({ trail }: { trail: readonly ReactNode[] }) {
+  return (
+    <nav className="crumbs" aria-label={WHERE_YOU_ARE} data-testid="where">
+      <ol>{trail.map((part, i) => <li key={i}>{part}</li>)}</ol>
+    </nav>
+  );
+}
+
 // The top of a page: the title and its lines on the left, the page's one primary action, if it has one, on the right. The markup
-// order is the Tab order, so the action follows the title's lines and comes before the note.
-export function PageHead({ heading, actions, children }: { heading: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+// order is the Tab order, so the action follows the title's lines and comes before the note. `where` is the page's line of links
+// (a `Where`, built in where.tsx), drawn above the title; a page with none (a top-level list, which the sidebar already places)
+// draws no line.
+export function PageHead({ heading, actions, where, children }: { heading: ReactNode; actions?: ReactNode; where?: ReactNode; children?: ReactNode }) {
   return (
     <div className="page-head">
       <div className="titles">
+        {where}
         <h2>{heading}</h2>
         {children}
       </div>

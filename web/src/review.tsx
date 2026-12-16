@@ -20,6 +20,7 @@ import { ConfigSections } from "./config-sections.tsx";
 import { Marked, type Part, parts, tokenLabel } from "./redaction.tsx";
 import { ComparePanel } from "./compare.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { inCluster, inSection, objectLink } from "./where.tsx";
 import { DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, NAME_NOT_READ, REVIEW_NOTE, THE_MACHINE } from "./words.ts";
 
 type S = components["schemas"];
@@ -195,6 +196,7 @@ export function ReviewItem({ release, machine }: { release: string; machine: str
   return (
     <>
       <PageHead heading={<>Rendered configuration of {held === undefined ? THE_MACHINE : machineText(held)} in {releaseTitle === undefined ? "this release" : `release ${releaseTitle}`}</>}
+        where={held === undefined ? inSection("/changes", objectLink(release)) : inCluster(held.cluster, "/changes", objectLink(release))}
         actions={<Ref to={`/releases/${enc(release)}`} button="outline">Back to the release</Ref>} />
       {review.kind === "ok" ? <ReviewBody r={review.data} {...(held !== undefined && { machine: held })} {...(applied !== undefined && { applied })} /> : pending}
       <ComparePanel release={release} machine={machine} cluster={held?.cluster ?? ""} />

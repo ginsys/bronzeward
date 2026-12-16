@@ -349,7 +349,7 @@ describe("one rule's page", () => {
     expect(rows()[1]!.slice(0, 3)).toEqual(["fragment", "ntp revision 2", "cluster's own"]);
     expect(box.querySelector("details.identifiers")).toBeNull();
     for (const i of [RUL, CL, M1, M2, PRF, FRG, id("act", "t")]) expect(box.textContent, i).not.toContain(i);
-    expect(box.querySelector(`a[href="/clusters/${CL}/rules"]`)!.textContent).toBe("Rules of this cluster");
+    expect([...box.querySelectorAll(`a[href="/clusters/${CL}/rules"]`)].filter((a) => a.closest("nav") === null).map((a) => a.textContent)).toEqual(["Rules of this cluster"]);
     expect(box.querySelector("pre")).toBeNull();
     expect(box.textContent).not.toContain("synthetic: true");
   });

@@ -14,6 +14,7 @@ import type { Problem } from "./request.ts";
 import { Action, type Role, useRolesFor, usePrincipal } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { MachineById, Named, useBody, useReleaseNames } from "./titles.tsx";
+import { inCluster, inSection } from "./where.tsx";
 import { CREATE_PLAN_NOTE, NAME_NOT_READ, UNFREEZE_THE_MACHINE } from "./words.ts";
 
 type PlanInput = components["schemas"]["PlanInput"];
@@ -158,11 +159,13 @@ function Create({ release, machine, first }: { release: string; machine: string;
 export function PlanNew({ query }: { query: string }) {
   const q = new URLSearchParams(query);
   const release = q.get("release") ?? "", machine = q.get("machine") ?? "";
+  // The machine's cluster, for the line above the title; the form below reads the same machine, so nothing is asked twice.
+  const cluster = useBody<Machine>(machine === "" ? undefined : `/machines/${enc(machine)}`)?.cluster;
   if (release === "" || machine === "") return <Status testid="no-target">{NO_TARGET}</Status>;
   const first: Operation = q.get("operation") === "adopt" ? "adopt" : "apply-config";
   return (
     <>
-      <PageHead heading="Create a plan" />
+      <PageHead heading="Create a plan" where={cluster === undefined ? inSection("/plans") : inCluster(cluster, "/plans")} />
       <Note line={firstSentence(CREATE_PLAN_NOTE)} parts={[CREATE_PLAN_NOTE]} />
       <Panel title="Create plan">
         <Create key={`${release}/${machine}/${first}`} release={release} machine={machine} first={first} />

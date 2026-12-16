@@ -8,6 +8,7 @@ import { type Dropped, type Listed, type Load, Ref, useList, usePending, useRead
 import type { Cluster, Machine } from "./machines.tsx";
 import { RequestRef } from "./problems.tsx";
 import { Action, type Scope, useOffline, type Variant } from "./shell.tsx";
+import { inSection } from "./where.tsx";
 import type { Problem } from "./request.ts";
 import { CHECK_STATE, CUT_OFF, problemSentences, Refused, Repeated, REPLAYED, SetAside, Status, unknown, Unknown } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -315,7 +316,7 @@ export function AddCluster() {
   };
   return (
     <>
-      <PageHead heading={ENTER_A_CLUSTER_BY_HAND} />
+      <PageHead heading={ENTER_A_CLUSTER_BY_HAND} where={inSection("/clusters")} />
       <Note line={firstSentence(BY_HAND_NOTE)} parts={[BY_HAND_NOTE]} />
       <Panel title={ENTER_A_CLUSTER_BY_HAND}>
         <Form label={ENTER_A_CLUSTER_BY_HAND} needs={["warden"]} scope="installation" onSubmit={submit} w={w} done={done}>
@@ -372,7 +373,7 @@ export function RecordMachine({ query }: { query: string }) {
   };
   return (
     <>
-      <PageHead heading={ADD_MACHINE} />
+      <PageHead heading={ADD_MACHINE} where={inSection("/machines")} />
       <Note line={firstSentence(ADD_MACHINE_NOTE)} parts={[ADD_MACHINE_NOTE]} />
       <Panel title={ADD_MACHINE}>
         <Form label={ADD_MACHINE} needs={["warden"]} scope={{ cluster: chosen }} onSubmit={submit} w={w} done={done}>

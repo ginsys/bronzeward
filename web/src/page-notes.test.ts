@@ -688,7 +688,7 @@ describe("the notes of the other pages", () => {
   // source is read for that order: a note drawn inside a phase, or below one, fails.
   test("the Connect page draws its note once, directly under the heading and before every phase", () => {
     const src = readFileSync(`${import.meta.dirname}/onboard.tsx`, "utf8");
-    const head = "<PageHead heading={CONNECT_A_CLUSTER} />";
+    const head = '<PageHead heading={CONNECT_A_CLUSTER} where={inSection("/clusters")} />';
     const note = "<Note line={firstSentence(CONNECT_NOTE)} parts={[CONNECT_NOTE]} />";
     const heading = src.indexOf(head);
     const noteAt = src.indexOf(note);

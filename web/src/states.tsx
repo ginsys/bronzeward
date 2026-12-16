@@ -61,6 +61,16 @@ export function StatusPage({ children }: { children: ReactNode }) {
   );
 }
 
+// A line that is not a Status but must still be announced (4.1.3): the page's status region mirrors it while it is shown.
+export function useAnnounced(text: string | undefined) {
+  const mirror = useContext(Mirror);
+  const id = useId();
+  useEffect(() => {
+    mirror?.(id, text);
+    return () => mirror?.(id, undefined);
+  }, [mirror, id, text]);
+}
+
 // `role` is "alert" for a server refusal, which a screen reader then announces at once. Any other
 // message carries no role: the page's one status region mirrors it.
 // `reference` sits beside the message and not inside it: a details element is not allowed in a paragraph, and the

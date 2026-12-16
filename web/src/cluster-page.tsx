@@ -15,8 +15,9 @@ import type { Position } from "./nextstep.tsx";
 import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
 import { Action, useGate } from "./shell.tsx";
-import { Status } from "./states.tsx";
+import { Status, useAnnounced } from "./states.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
+import { inSection } from "./where.tsx";
 import { CLUSTER_NOTE, roleWords, RULES_LINK } from "./words.ts";
 
 type Draft = components["schemas"]["DraftBody"];
@@ -46,7 +47,9 @@ const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} button={
 
 // The one next step: a sentence and at most one button (§2.2 item 3). `cluster` is the cluster of the object the page shows,
 // where the button's role is judged.
-export function NextBar({ bar, cluster, testid }: { bar: Bar; cluster: string; testid?: string }) {
+// `announce` mirrors the sentence into the page's status region, for a page whose state was announced before the bar said it.
+export function NextBar({ bar, cluster, testid, announce = false }: { bar: Bar; cluster: string; testid?: string; announce?: boolean }) {
+  useAnnounced(announce ? bar.text : undefined);
   return (
     <section className="next" aria-label="Next step" data-testid={testid ?? "next-step-bar"} data-done={bar.label !== "Next step"}>
       <div>
@@ -199,8 +202,7 @@ export function ClusterItem({ id }: { id: string }) {
   const bar = facts && (lack === undefined ? clusterBar(facts) : listsNotRead(lack));
   return (
     <>
-      <p className="crumbs"><Ref to="/clusters">Clusters</Ref></p>
-      <PageHead heading={d.name} actions={<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}

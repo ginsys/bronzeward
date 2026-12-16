@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
 import { CreatedDraft, DraftItem, Drafts } from "./drafts.tsx";
 import { OpenDraftsView } from "./cluster-page.tsx";
-import { allowed, IngestionItem, StartImport } from "./imports.tsx";
+import { IngestionItem, StartImport } from "./imports.tsx";
 import { MachineShown, sentences, TimelineRows } from "./machine.tsx";
 import { nameOf } from "./onboard.ts";
 import { RecoveryConsole } from "./recovery.tsx";
@@ -1215,9 +1215,11 @@ describe("ginsys/bronzeward#1055: a server word on a plan, operation, import, re
     expect(text()).not.toContain("bad");
   });
 
-  test("what an import's state allows reads Ended with the state as safe text", async () => {
-    await mount(h("div", {}, allowed(ingestion(BAD) as never, Date.now())));
-    expect(text()).toContain(`Ended: ${NOT_SHOWN}.`);
+  test("an import in a state this client does not know is shown as ended, with the state as safe text", async () => {
+    answers[`/ingestions/${ING}`] = ok(ingestion(BAD));
+    await mount(providers(h(IngestionItem, { id: ING })));
+    await settled();
+    expect(box.querySelector('[data-testid="import-next-step"] p')?.textContent).toBe("It ended. Import it again.");
     expect(text()).not.toContain("bad");
   });
 

@@ -7,6 +7,7 @@ import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { useStandings } from "./draft-page.tsx";
 import { READING_WORDS, releaseBar, releaseState, type Standing } from "./draft-state.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { inCluster, inSection } from "./where.tsx";
 import { EmptyList, More, Ref, Scroll, useItem, useList, usePending, useReads } from "./list.tsx";
 import { BUILT, by, Rows } from "./resources.tsx";
 import { reviewPath } from "./review.tsx";
@@ -91,7 +92,7 @@ export function ReleaseItem({ id }: { id: string }) {
   const apply = r !== undefined && bar?.action?.to !== applyPath(r.id) ? <Ref to={applyPath(r.id)} button="outline">Apply to machines</Ref> : undefined;
   return (
     <>
-      <PageHead heading={r === undefined ? "Release" : <ReleaseHeading r={r} />} actions={apply}>
+      <PageHead heading={r === undefined ? "Release" : <ReleaseHeading r={r} />} where={r === undefined ? inSection("/changes") : inCluster(r.cluster, "/changes")} actions={apply}>
         {standings !== undefined && <p data-testid="release-state"><StateBadge of={releaseState(standings)} /></p>}
       </PageHead>
       {bar !== undefined && <NextBar bar={bar} cluster={r?.cluster ?? ""} />}

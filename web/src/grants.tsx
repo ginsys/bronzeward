@@ -6,6 +6,7 @@ import { type FormEvent, Fragment as Group, type ReactNode, useCallback, useEffe
 import type { components } from "./api/v1";
 import { NO_ASSIST, Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PageHead, Panel } from "./layout.tsx";
+import { inSection } from "./where.tsx";
 import { EmptyList, Head, Ref, Scroll, useItem, useList, usePending } from "./list.tsx";
 import { Filter, Restarted } from "./machines.tsx";
 import { PageNote } from "./page-note.tsx";
@@ -184,7 +185,7 @@ function Item({ id }: { id: string }) {
   const g = now ?? (n > 0 ? last.current : undefined);
   return (
     <>
-      <PageHead heading={g === undefined ? "Grant" : <>Grant of {safeWord(g.role)} to <Who id={g.principal} /></>}>
+      <PageHead heading={g === undefined ? "Grant" : <>Grant of {safeWord(g.role)} to <Who id={g.principal} /></>} where={inSection("/grants")}>
         {now !== undefined && <p><StateBadge state={now.state} /></p>}
       </PageHead>
       <p><Ref to="/grants">All grants</Ref></p>
@@ -252,7 +253,7 @@ function New() {
   const complete = problem() === undefined;
   return (
     <>
-      <PageHead heading="Grant a role" />
+      <PageHead heading="Grant a role" where={inSection("/grants")} />
       <p><Ref to="/grants">All grants</Ref></p>
       <Panel title="The grant">
         <form onSubmit={submit} aria-label="Grant a role">

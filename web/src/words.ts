@@ -32,6 +32,8 @@ export const DRAFT_NOTE_START = "To adopt the machines imported into this draft,
 export const DISCARD_SENTENCE = "Discard draft records that this draft is discarded. A discarded draft can no longer be published.";
 /** The titles of the draft page's panels, the columns of its entries table and the words of the layout blocks (docs/design/console-layout.md §2 and §3.1). */
 export const ABOUT_PAGE = "What is this page?";
+// The label of the line of links above a page's title (docs/design/console-pages.md §2.2 item 1).
+export const WHERE_YOU_ARE = "Where you are";
 export const ENTRIES_TITLE = "Entries";
 export const ENTRY_COLUMNS = ["Name", "Kind", "Where", "What changes"] as const;
 export const ENTRY_ACTION = "Action";

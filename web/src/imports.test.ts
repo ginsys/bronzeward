@@ -5,7 +5,7 @@ import type { components } from "./api/v1";
 import { forgetETag, keepETag, keptETag } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { importPath } from "./router.ts";
-import { ABANDONED_SETTLE, abandonedSince, againPath, allowed, catchUpLoss, caughtUp, documentRefusal, ended, fileReader, followRun, forgetRefused, importHeading, type Ingestion, keepTyped, lapsedRead, MAX_DOCUMENT, onEvent, REFRESH_FAILED, type ReadStamp, refreshDelay, refreshRetry, refreshWait, REVIEW_FIRST, reviewFirst, sendStart, StartImport, type StartInput, startBody, startETag, startParams, settledReads, stampRead, startRun, started, stopsWatch, typedDocument, unsent, watchDeps, watchView } from "./imports.tsx";
+import { ABANDONED_SETTLE, abandonedSince, againPath, catchUpLoss, caughtUp, documentRefusal, ended, fileReader, followRun, forgetRefused, importHeading, type Ingestion, keepTyped, lapsedRead, MAX_DOCUMENT, onEvent, REFRESH_FAILED, type ReadStamp, refreshDelay, refreshRetry, refreshWait, REVIEW_FIRST, reviewFirst, sendStart, StartImport, type StartInput, startBody, startETag, startParams, settledReads, stampRead, startRun, started, stopsWatch, typedDocument, unsent, watchDeps, watchView } from "./imports.tsx";
 import { type Load, type Reads, ReadsProvider } from "./list.tsx";
 import { eventLine, watch } from "./progress.ts";
 import { Client, type ReadResult } from "./request.ts";
@@ -47,26 +47,9 @@ afterEach(() => {
   forgetETag("drf_2rmp457a");
 });
 
+// What an import's state allows is said by the next-step sentence (import-state.ts, tested in import-state.test.ts), once.
 describe("what an import's state allows (B15, as the CLI's import status)", () => {
-  test("a paused claim can be continued or abandoned", () => {
-    expect(text(allowed(ing({ state: "paused" }), NOW))).toBe("Paused for review. Continue it, or abandon it.");
-  });
-  test("a held claim within its lease can be abandoned, and taken over once its lease lapsed", () => {
-    expect(text(allowed(ing(), NOW))).toBe("Its run holds the claim. Once the lease lapses it can be taken over. It can be abandoned now.");
-    expect(text(allowed(ing({ state: "resumed" }), Date.parse("2026-11-01T07:06:00Z")))).toBe("Its run stopped renewing the lease. Take it over to resume, or abandon it.");
-  });
-  test("transient staging is never offered a takeover, held or lapsed (the CLI's import status)", () => {
-    const transient = (o: Partial<Ingestion> = {}) => ing({ mode: "transient", ...o });
-    const lateNow = Date.parse("2026-11-01T07:06:00Z");
-    for (const shown of [text(allowed(transient(), NOW)), text(allowed(transient({ state: "resumed" }), lateNow))]) {
-      expect(shown).toContain("Transient staging cannot be taken over");
-      expect(shown).toContain("abandon");
-      expect(shown).not.toMatch(/Take it over|can be taken over/);
-    }
-  });
-  test("a released claim has nothing left; an abandoned one offers Import again against its machine and draft", () => {
-    expect(text(allowed(ing({ state: "released" }), NOW))).toBe("Released into draft name unavailable. Nothing is left to do.");
-    expect(text(allowed(ing({ state: "abandoned" }), NOW))).toBe("Ended: abandoned. Import again");
+  test("an ended import offers Import again against its machine and draft", () => {
     expect(againPath(ing())).toBe("/ingestions/new?machine=mch_b3caa2q&draft=drf_2rmp457a");
     // One builder serves this page and the read page of an import: a machine alone, a draft alone, neither.
     expect(importPath({ machine: "mch_a" })).toBe("/ingestions/new?machine=mch_a");

@@ -7,6 +7,7 @@ import type { components } from "./api/v1";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { PageHead, Panel } from "./layout.tsx";
+import { inRules } from "./where.tsx";
 import { Head, Ref, Scroll, useList, usePending, useReads } from "./list.tsx";
 import { type Machine, machineText, sharedAddresses } from "./machines.tsx";
 import { PageNote } from "./page-note.tsx";
@@ -267,7 +268,7 @@ export function RuleNew({ id }: { id: string }) {
   const noReleases = usePending(releases, "the releases");
   return (
     <>
-      <PageHead heading={`Write a standing approval rule · cluster ${clusterName}`} />
+      <PageHead heading={`Write a standing approval rule · cluster ${clusterName}`} where={inRules(id)} />
       <PageNote parts={[WRITE_RULE_NOTE]} />
       <p><Ref to={ruleListPath(id)}>Rules of this cluster</Ref></p>
       {machines.kind === "ok" && releases.kind === "ok"

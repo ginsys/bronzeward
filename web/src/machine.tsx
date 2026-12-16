@@ -14,6 +14,7 @@ import { ClusterRef, ImportBaseRef, Named, useReleaseNames } from "./titles.tsx"
 import { withKinds } from "./problems.tsx";
 import { safeWord } from "./safe.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { inCluster } from "./where.tsx";
 import { CHANGED_ON_THE_MACHINE, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
@@ -502,7 +503,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
   const bar = machineBar(seen, machineText(d));
   return (
     <>
-      <PageHead heading={machineHeading(d)} actions={(
+      <PageHead heading={machineHeading(d)} where={inCluster(d.cluster, "/machines")} actions={(
         <>
           <Ref to={`/plans?machine=${d.id}`} button="outline">Plans for this machine</Ref>
           <Ref to={`/operations?machine=${d.id}`} button="outline">Operations on this machine</Ref>

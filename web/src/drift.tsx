@@ -15,6 +15,7 @@ import { driftPath, REASON_MAX, planPath, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { Action, useFocusOn, useGate } from "./shell.tsx";
+import { inCluster, machineLink } from "./where.tsx";
 import { Status } from "./states.tsx";
 import { CHANGED_ON_THE_MACHINE, DRIFT_ADOPT, DRIFT_FREEZE, DRIFT_NONE, DRIFT_NOT_SHOWN, DRIFT_NOTE, DRIFT_NOTE_OPEN, DRIFT_REVERT } from "./words.ts";
 
@@ -136,7 +137,7 @@ export function DriftItem({ id }: { id: string }) {
   );
   return (
     <>
-      <PageHead heading={<>Change on the machine: {machineHeading(d)}</>} />
+      <PageHead heading={<>Change on the machine: {machineHeading(d)}</>} where={inCluster(d.cluster, "/machines", machineLink(d.id))} />
       <Note line={firstSentence(DRIFT_NOTE)} parts={[DRIFT_NOTE, open && DRIFT_NOTE_OPEN]}> <Ref to={path}>Back to {machineHeading(d)}</Ref>.</Note>
       {obs.kind !== "ok" && po}
       <Panel title="The change"><Record m={d} obs={read} /></Panel>
