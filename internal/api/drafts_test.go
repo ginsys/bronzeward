@@ -19,15 +19,18 @@ type draftEnv struct {
 	cluster, machine, draft, etag, seed string
 	publishedBy                         string // d.release's publisher, when set; d.seed otherwise
 	importedBy                          string // d.release's import bases' author, when set; d.seed otherwise
-	keys                                int
-	removedOnly                         bool                 // d.release names only a removed fragment, no fragment revision
-	reproductions                       bool                 // d.release also records two occurrences of reproducedPass in d.machine's import base
-	assigned                            bool                 // d.release binds each machine's assignment head, d.assignment creating it
-	redacted                            string               // d.release's redacted configuration of d.machine, when set; noRedacted for none
-	artifact                            []byte               // d.release's artifact configuration digest, when set
-	heads                               map[string][2]string // a machine's assignment and its head revision, by d.assignment
-	hostnames                           [2]hostRecord        // d.release's hostname record of d.machine and of the second machine; none for the zero value
-	nodeNames                           [2]nodeRecord        // d.release's node name record of the same two machines; not recorded for the zero value
+	// base, when set, is the document, the embedded declarations (JSON) and the reference names of d.machine's import base in
+	// each d.release, in place of 'machine: {}' with none.
+	base          *seededBase
+	keys          int
+	removedOnly   bool                 // d.release names only a removed fragment, no fragment revision
+	reproductions bool                 // d.release also records two occurrences of reproducedPass in d.machine's import base
+	assigned      bool                 // d.release binds each machine's assignment head, d.assignment creating it
+	redacted      string               // d.release's redacted configuration of d.machine, when set; noRedacted for none
+	artifact      []byte               // d.release's artifact configuration digest, when set
+	heads         map[string][2]string // a machine's assignment and its head revision, by d.assignment
+	hostnames     [2]hostRecord        // d.release's hostname record of d.machine and of the second machine; none for the zero value
+	nodeNames     [2]nodeRecord        // d.release's node name record of the same two machines; not recorded for the zero value
 	// releaseRows, when set, writes further rows of d.release's release in its transaction.
 	releaseRows func(tx *sql.Tx, rel string)
 }

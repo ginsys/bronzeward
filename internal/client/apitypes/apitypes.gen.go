@@ -1301,6 +1301,21 @@ func (e TalosAccessBodyReason) Valid() bool {
 	}
 }
 
+// Defines values for ThinUpdateEntryKind.
+const (
+	ThinUpdateEntryKindImportBase ThinUpdateEntryKind = "import-base"
+)
+
+// Valid indicates whether the value is a known member of the ThinUpdateEntryKind enum.
+func (e ThinUpdateEntryKind) Valid() bool {
+	switch e {
+	case ThinUpdateEntryKindImportBase:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenRenewalBodyPermissions.
 const (
 	TokenRenewalBodyPermissionsFirstKey       TokenRenewalBodyPermissions = "first-key"
@@ -2753,6 +2768,9 @@ type ImportBaseSummary struct {
 	Id      string      `json:"id"`
 	Machine string      `json:"machine"`
 
+	// Parent The revision a thinned one was derived from, null for one an ingestion wrote (persistence and API §3.2.2, API revision 37). Absent for a caller who may not read the parent's document.
+	Parent *string `json:"parent,omitempty"`
+
 	// References The number of reference declarations the revision holds.
 	References int `json:"references"`
 }
@@ -3704,6 +3722,24 @@ type TalosAccessBody struct {
 // TalosAccessBodyReason `latest-version-deleted`: a version was stored and its latest was deleted. `never-written-or-removed`: no key is stored, or every version was removed.
 type TalosAccessBodyReason string
 
+// ThinInput The paths a warden removes from the import base of the machine's Applied release (persistence and API §3.2.2). Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference.
+type ThinInput struct {
+	Remove []string `json:"remove"`
+}
+
+// ThinUpdate A draft's import base entry written by a thinning; the entry names the new revision.
+type ThinUpdate struct {
+	Draft string `json:"draft"`
+	Entry struct {
+		Kind     ThinUpdateEntryKind `json:"kind"`
+		Machine  string              `json:"machine"`
+		Revision string              `json:"revision"`
+	} `json:"entry"`
+}
+
+// ThinUpdateEntryKind defines model for ThinUpdate.Entry.Kind.
+type ThinUpdateEntryKind string
+
 // TimelineEntry defines model for TimelineEntry.
 type TimelineEntry struct {
 	At time.Time `json:"at"`
@@ -4044,6 +4080,18 @@ type DeleteDraftsIdFragmentsNameParamsScope string
 
 // PutDraftsIdFragmentsNameParams defines parameters for PutDraftsIdFragmentsName.
 type PutDraftsIdFragmentsNameParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+
+	// IfMatch The ETag last read (persistence and API §4.1).
+	IfMatch IfMatch `json:"If-Match"`
+}
+
+// PutDraftsIdImportBasesMachineParams defines parameters for PutDraftsIdImportBasesMachine.
+type PutDraftsIdImportBasesMachineParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -4552,6 +4600,9 @@ type PostDraftsIdDiscardJSONRequestBody = DiscardInput
 
 // PutDraftsIdFragmentsNameJSONRequestBody defines body for PutDraftsIdFragmentsName for application/json ContentType.
 type PutDraftsIdFragmentsNameJSONRequestBody = FragmentInput
+
+// PutDraftsIdImportBasesMachineJSONRequestBody defines body for PutDraftsIdImportBasesMachine for application/json ContentType.
+type PutDraftsIdImportBasesMachineJSONRequestBody = ThinInput
 
 // PutDraftsIdProfilesNameJSONRequestBody defines body for PutDraftsIdProfilesName for application/json ContentType.
 type PutDraftsIdProfilesNameJSONRequestBody = ProfileInput

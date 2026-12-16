@@ -340,6 +340,36 @@ func TestEquivalenceCheck(t *testing.T) {
 		t.Fatalf("another import base: %d %s", code, raw)
 	}
 
+	// A thinned revision of the Applied release's import base passes the reason (§3.2.2); the control is
+	// the other import base just above, which does not. A thinned one of another base cannot be published.
+	thinnedOf := func(parent string) string {
+		thin := id.New(id.ImportBase)
+		tx, err := b.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
+			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, thin, parent)
+		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
+			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, thin, parent)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1 AND machine = $2`, b.draft, b.machine)
+		mustExec(t, b.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+			VALUES ($1, $2, 'import-base', $3, $4)`, b.draft, b.cluster, b.machine, thin)
+		return thin
+	}
+	var applied string
+	if err := b.db.QueryRow(`SELECT rm.import_base_revision FROM machine_state s
+		JOIN release_machine rm ON rm.release = s.applied_release AND rm.machine = s.machine WHERE s.machine = $1`, b.machine).Scan(&applied); err != nil {
+		t.Fatal(err)
+	}
+	thinned := b.republish("k-equivalence-thinned-01", func() { thinnedOf(applied) })
+	if code, got, raw = b.equivalence(author, thinned); code != http.StatusOK || got.Reason == "import-base" || got.Verdict != "same" {
+		t.Fatalf("a thinned import base of the Applied one: %d %s", code, raw)
+	}
+
 	mustExec(t, b.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, b.machine)
 	if code, _, raw := b.equivalence(author, rel); code != http.StatusConflict || !strings.Contains(raw, "recovery-mode-active") {
 		t.Fatalf("pre-restore unaccounted: %d %s", code, raw)

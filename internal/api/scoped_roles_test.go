@@ -17,7 +17,7 @@ import (
 // floor on that cluster and never an authentication refusal.
 
 // scopedOp is one operation above viewer whose cluster is read from the resource its path names. The
-// table is transcribed from §10.6's table of where each of the 102 operations finds its cluster and
+// table is transcribed from §10.6's table of where each of the 103 operations finds its cluster and
 // is never derived from routes(), so a route with a wrong source is a difference.
 type scopedOp struct{ op, kind string }
 
@@ -32,7 +32,7 @@ var scopedPathOps = []scopedOp{
 	{"PUT /drafts/{id}/profiles/{name}", "draft"}, {"DELETE /drafts/{id}/profiles/{name}", "draft"},
 	{"PUT /drafts/{id}/assignments/{machine}", "draft"}, {"DELETE /drafts/{id}/assignments/{machine}", "draft"},
 	{"PUT /drafts/{id}/adoptions/{kind}/{name}", "draft"}, {"DELETE /drafts/{id}/adoptions/{kind}/{name}", "draft"},
-	{"POST /drafts/{id}/adoptions/{kind}/{name}/detachments", "draft"},
+	{"POST /drafts/{id}/adoptions/{kind}/{name}/detachments", "draft"}, {"PUT /drafts/{id}/import-bases/{machine}", "draft"},
 	{"GET /ingestions/{id}/review", "ingestion"}, {"POST /ingestions/{id}/marks", "ingestion"},
 	{"POST /ingestions/{id}/continuations", "ingestion"}, {"POST /ingestions/{id}/takeovers", "ingestion"},
 	{"POST /ingestions/{id}/abandonments", "ingestion"},

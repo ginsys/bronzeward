@@ -967,6 +967,47 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DetachmentUpdate'}
         default: {$ref: '#/components/responses/Problem'}
+  /drafts/{id}/import-bases/{machine}:
+    put:
+      operationId: putDraftsIdImportBasesMachine
+      tags: [drafts]
+      description: A warden replaces the draft's import base for a machine with a thinner one derived from the import base of the
+        machine's Applied release, by removing whole documents or keys of mappings that hold no reference (persistence and API §3.2.2,
+        API revision 37). The paths are neither stored nor logged. The caller must be able to read that import base's document.
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      x-bronzeward-if-match: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: machine
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ThinInput'}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            ETag: {$ref: '#/components/headers/ETag'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ThinUpdate'}
+        default: {$ref: '#/components/responses/Problem'}
   /drafts/{id}/assignments/{machine}:
     put:
       operationId: putDraftsIdAssignmentsMachine
@@ -3619,6 +3660,33 @@ components:
         headRevision: {type: integer}
         createdAt: {type: string, format: date-time}
       additionalProperties: false
+    ThinInput:
+      description: The paths a warden removes from the import base of the machine's Applied release (persistence and API §3.2.2).
+        Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference.
+      type: object
+      required: [remove]
+      properties:
+        remove:
+          type: array
+          minItems: 1
+          maxItems: 256
+          items: {type: string}
+      additionalProperties: false
+    ThinUpdate:
+      description: A draft's import base entry written by a thinning; the entry names the new revision.
+      type: object
+      required: [draft, entry]
+      properties:
+        draft: {type: string}
+        entry:
+          type: object
+          required: [kind, machine, revision]
+          properties:
+            kind: {type: string, enum: [import-base]}
+            machine: {type: string}
+            revision: {type: string}
+          additionalProperties: false
+      additionalProperties: false
     AssignmentInput:
       description: Profiles, then fragments per layer by name; 0 to 256 selected in all, each profile once and each
         fragment once across all layers. A body that selects nothing is accepted - the machine's configuration is then
@@ -4577,6 +4645,10 @@ components:
         documentBytes: {type: integer, description: The size in bytes of the stored sanitized document; its text is never served.}
         references: {type: integer, description: The number of reference declarations the revision holds.}
         embedded: {type: integer, description: The number of embedded documents the import identified.}
+        parent:
+          description: The revision a thinned one was derived from, null for one an ingestion wrote (persistence and API §3.2.2, API
+            revision 37). Absent for a caller who may not read the parent's document.
+          type: [string, 'null']
       additionalProperties: false
     ImportBaseDocument:
       type: object

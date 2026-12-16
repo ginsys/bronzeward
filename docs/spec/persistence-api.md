@@ -786,7 +786,7 @@ base at once: this is execution and recovery's "the sanitized document becomes
 the machine's new import base, and a release compiled from it is published"
 (adopt, step 2). A machine with no `Applied` has no import base; the only draft
 that can cover it is one carrying an import base revision. A third way to a new
-import base, thinning the `Applied` one, is specified and not built (§3.2.2).
+import base, thinning the `Applied` one, is built (§3.2.2, API revision 37).
 
 **A filled hostname is released at import and adoption (choice §17.45).** Where
 ingestion removed a `HostnameConfig` whose hostname equals the machine's name,
@@ -960,9 +960,11 @@ cannot be compared, as the cause, it says the hide. A hidden diff stays
 The route, the `hidden` members and the `copy-hidden` rule are API revision 26
 (§9.1). §16 lists the tests.
 
-### 3.2.2 Thinning an import base (specified, not built)
+### 3.2.2 Thinning an import base
 
-**Specified, not built.** A person who moves shared settings out of a machine's
+**Built: the server (API revision 37, §9.1); the command and the page are not
+yet** ([ginsys/bronzeward#1374](https://github.com/ginsys/bronzeward/issues/1374)).
+A person who moves shared settings out of a machine's
 import base into fragments needs a thinner base beside them. The owner ordered
 the equivalence check (§3.2.3) first and an assisted proposal after it (§3.2.4), with no
 automatic split ([ginsys/bronzeward#861](https://github.com/ginsys/bronzeward/issues/861)),
@@ -1065,7 +1067,8 @@ read for this one.
 
 **Limits.** A secret cannot move into a shared fragment, because every reference
 stays. What Talos does on an apply of the configuration it already runs was not
-measured (execution and recovery). Nothing here is built or tested.
+measured (execution and recovery). The tests of §13.7 cover the server; no
+client and no execution of a thinned base has been run.
 
 ### 3.2.3 The equivalence check
 
@@ -1075,9 +1078,9 @@ check **never opens a key** (answer "A" at 14:41 CET to whether to switch to
 such a check), **anyone who can read every text it compares may use it, and it
 may be built now** (answer "A" at 15:00 CET to who may use the key-free check).
 **Built (API revision 34, §9.1): the server, `bronzewardctl release compare` and the
-review page of the web console.** The
-thinned revisions of §3.2.2 are not built either, so until they are, only the
-same import base passes the `import-base` reason. The rest of this section is the
+review page of the web console.** Since API revision 37 a thinned revision of
+§3.2.2 whose parent is the `Applied` release's import base passes the
+`import-base` reason too. The rest of this section is the
 campaign lead's decisions and this contract's, not the owner's, which the owner
 may reverse **(choice §17.75)**.
 
@@ -2349,8 +2352,8 @@ actual revision (the fourth, a name, with the names):
   compiled result. Names are compared as stored, and a machine with no name at
   the snapshot and none at commit passes.
 
-Specified, not built (§3.2.2): where the draft carries a thinned import base for
-a covered machine, its parent is still that machine's `Applied` import base.
+Where the draft carries a thinned import base for a covered machine (§3.2.2),
+its parent is still that machine's `Applied` import base.
 
 The second, third and fourth checks cover inputs the draft did not touch
 **(choice §17.4)**: DB row 011 is exactly that case, a release committed on a
@@ -3756,6 +3759,7 @@ API revisions:
 | 34 | The equivalence check, `POST /releases/{id}/machines/{m}/equivalence-checks` (§3.2.3): a `POST` that only reads. No other request or response changes. The clients' minimum stays below it: `bronzewardctl release compare` refuses an older server before it sends, and the web console draws the check's button only from this revision |
 | 35 | Deleting a cluster (§3.6): `GET /clusters/{id}/deletion`, what it would delete, leave and refuse, and `POST /clusters/{id}/deletions`, both for an `admin` who is a person. A client of an earlier revision is unaffected |
 | 36 | Reading past deletions (§3.6): `GET /cluster-deletions` and `GET /cluster-deletions/{id}`, the records `POST /clusters/{id}/deletions` wrote, for a `viewer` installation-wide. A client of an earlier revision is unaffected |
+| 37 | Thinning an import base (§3.2.2): `PUT /drafts/{id}/import-bases/{machine}`, for a `warden` who is a person; `parent` on `GET /import-base-revisions/{id}`; `pendingConvergence` also true for a thinned `Desired` import base; `POST /plans` refuses `adopt` for a thinned one. A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -3808,7 +3812,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
-| `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
+| `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds; `parent` (API revision 37, §3.2.2), `null` for a revision an ingestion wrote, the identifier of the revision it was thinned from, and left out for a caller who may not read that revision's document. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
 | `GET /import-base-revisions/{id}/document` (the sanitized document of an import base revision, §3.2; no query, no ETag; API revision 7): `id`; `machine`; `document`, the stored text. Nothing else: no declarations, digest, baseline or generation path. Where the claim recorded the source `machine` (an import read from a node, a drift adoption included), any `author` reads it, with or without a review and whoever started or continued it: the author role may read a node's configuration. Where the source is `document` (a file a person provided), the caller must be the revision's `author` and must have continued the import after an operator review, so a second `author`, an import made without review and one continued by another author read nothing; a claim with no recorded source reads nothing for anyone (the check fails closed). The document can still hold a value no one has marked. The read records no act and the server stores and logs nothing of the answer **(choice §17.41)**. Once the revision is hidden, a caller who passes these checks must also be a permitted reader, else `403 forbidden` with `rule: copy-hidden`, and the text is not selected (§3.2.1; API revision 26) | 200, `Cache-Control: no-store`, also on every refusal; `403 forbidden` with `rule: not-the-importer` for another author of a file import or of a claim with no recorded source, whatever the review state; `409 conflict` with `rule: import-not-reviewed` for the importer when the record does not show a file import they continued themselves; `404 not-found` | `author`, human only (§10.3) |
 | `POST /import-base-revisions/{id}/hides` (§3.2.1; body `reason`, 1 to 1,024 bytes, not blank; no `If-Match`; API revision 26): `revision`, `reason`, `principal`, `principalKind`, `role`, `act`, `epoch`, `at`. It reads no document. Accepted in recovery mode after entry | 201; `400 invalid-request`; `403 forbidden`; `404 not-found`; `409 conflict` with `rule: already-hidden` | `warden`, human only |
 | `POST /ingestions/{id}/marks`, `/continuations`, `/takeovers` (a further mark on a paused ingestion and its continuation into the draft transaction, compilation §3.6; compilation's explicit operator recovery request, §3.4 there) | 202, the ingestion's `ingest` operation; a mark's also the owner generation it took (§9.3) | `warden`, human only (§10.3) |
@@ -3821,6 +3825,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name. A `PUT` body's `baseRevision`, and the `baseRevision` query of a `DELETE` of any of the three, name the revision the author read (§3.1; API revision 28): an identifier of the entry's revision kind, once, else `400 invalid-request`, a `null` or empty one included; where the write takes a base from the head and it is not the head's current revision, or is absent where the head holds one, `409 conflict` with `rule: stale-base`, naming `draft`, `name` or `machine`, and `head`. The `PUT` body of a library entry (`scope: library`) also takes `adoptedRevision` (§3.1.1; API revision 30): an identifier of the entry's revision kind, once, else `400 invalid-request`, as `baseRevision`, and on a library entry alone (`400` with any other scope, and on a `DELETE`); where it is not the revision the cluster's adoption of the name holds, or is absent where it holds one, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head` | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and `adoptedRevision`, the library revision the cluster's adoption held when its author read it (absent: none; API revision 30; the entry's `base` is recorded by the server from that read, §3.1.1); a `DELETE` takes `adoptedRevision` as its one query parameter, with the same meaning; `adoptedRevision` is once, an identifier of the kind's revision, else `400 invalid-request`, a `null` or empty one included, and where it is not the revision the adoption holds, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head`, before any other refusal of the entry; `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body, and the query `adoptedRevision`, the library revision the cluster's adoption held when its author read it, as for an adoption removal, API revision 30): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
+| `PUT /drafts/{id}/import-bases/{machine}` (thin the machine's `Applied` import base, §3.2.2; API revision 37; body `remove`, 1 to 256 paths): `draft` and `entry` (`kind` `import-base`, `machine`, `revision`). `422 validation-failed` with `rule: import-base` and the `path`; `409 conflict` with `rule: no-applied`; the document read's refusal first (§3.2.2); a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds no path | 200, ETag | `warden`, human only; `If-Match` |
 | `POST /drafts/{id}/discard` | 200 | `author`; `If-Match` |
 | `POST /drafts/{id}/publications` | 202, `publish`, created `queued` (§5.1), or the one already queued or running for the draft revision (§7.3); the body is the operation resource, with its `Location`. `503 dependency-unavailable` from a process without a provider | `publisher`; `If-Match` |
 | `POST /plans` with `operation: apply-config` (a plan that fits a standing approval rule is answered `approved`, unless the body's `skipStandingRules` is `true`; API revision 24, §10.3.3) | 201 | `publisher` (EaR) |
@@ -4425,7 +4430,7 @@ digest, or a `Desired` release and no `Applied`; with no `Desired` it is
 `Applied` digest is the import base's (execution-recovery.md §6.3), so an
 adopted machine whose release compiled other bytes is pending although
 `desired` and `applied.release` name the same release. Neither digest is
-served (choice §17.38). Specified, not built (§3.2.2): it is also `true` when
+served (choice §17.38). It is also `true` (§3.2.2, API revision 37) when
 the `Desired` release's import base for the machine is a thinned revision other
 than the `Applied` release's import base, whatever the digests.
 
@@ -5686,12 +5691,13 @@ ladder, required; a route added since says that it did not exist.
 | `warden` | `approver` or `recovery-admin` | `POST /approvals/{id}/revocations` | 1 |
 | `warden` | `approver`; the first three human only | `POST /plans/{id}/approvals`, `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `POST /machines/{id}/unfreezes` | 4 |
 | `warden`, human only | the route did not exist (API revision 26, §3.2.1) | `POST /import-base-revisions/{id}/hides` | 1 |
+| `warden`, human only | the route did not exist (API revision 37, §3.2.2) | `PUT /drafts/{id}/import-bases/{machine}` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
-| **All** | | | **102** |
+| **All** | | | **103** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5770,7 +5776,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 102 operations, from a table of floors written in the test and not
+1. For all 103 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6263,14 +6269,14 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 102 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 103 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
 | the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 3 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
-| the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications` | 13 |
+| the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}` | 14 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
 | the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `POST /releases/{id}/machines/{m}/equivalence-checks` | 3 |
 | the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 5 |
@@ -6284,10 +6290,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **102** |
-
-One operation specified and not built joins this table when it is built: the
-thinning route (§3.2.2), which reads its cluster from the draft.
+| **All** | | **103** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -7423,7 +7426,9 @@ Hiding a stored copy (§3.2.1; `internal/api/hides_test.go`, `TestHideCopy*`):
 - **Unchanged work**: publication, planning, approval by a person and by a
   rule, and adoption go through on a hidden base.
 
-Owed by the build of thinning (§3.2.2), which is not built:
+Of thinning (§3.2.2), built at API revision 37 (the tests are in
+`internal/ingest/thin_test.go`, `internal/migrate/thinning_test.go` and
+`internal/api/thinning_test.go`):
 
 - **The route**: only a `warden` person is admitted; a `warden` who may not read
   the root gets the document read's refusal for an existing path, a missing one
@@ -8779,7 +8784,7 @@ design and evidence do not settle the question. Each is marked in place as
     read as a statement about the machine.
 
 76. **A thinner import base is derived on the server from paths to remove, by a
-    `warden`, after the import** (§3.2.2; specified, not built;
+    `warden`, after the import** (§3.2.2; server built at API revision 37;
     ginsys/bronzeward#918; the lead's decisions of 1 December 2026, reversible
     by the owner). Not chosen: a split at ingestion, which cannot serve a
     machine already imported; the author sending the thinner document, which
@@ -8887,7 +8892,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §3 entities, immutability | §4.4, §6.2, §7.2, §7.8, §11.2 | none: choices §17.3, §17.5, §17.28, §17.31, §17.32, §17.47 |
 | §3.1.2 draft preview | §6.6, §11.1, §13.7 | none: choice §17.77; compilation §8.5 and its choice §16.43 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
-| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | thinning: none, it is not built; the check: `internal/compile/equivalence_test.go`, `internal/api/equivalence_test.go`; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
+| §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | thinning: `internal/ingest/thin_test.go`, `internal/migrate/thinning_test.go`, `internal/api/thinning_test.go`; the check: `internal/compile/equivalence_test.go`, `internal/api/equivalence_test.go`; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
 | §3.2.4 proposing shared fragments | §9.1, §13.7 | none for the behaviour, which is not built; the classes and the sizes: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; the fragment read by every role: choice §17.79 (d) and ginsys/bronzeward#974; choice §17.79 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |

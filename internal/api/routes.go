@@ -222,6 +222,7 @@ func routes() []*route {
 		profileRemoval().on(library(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/profiles/{name}", author))))),
 		assignmentUpdate().on(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/assignments/{machine}", author)))),
 		assignmentRemoval().on(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/assignments/{machine}", author)))),
+		importBaseThinning().on(ifm(scopedTo(fromDraft, human(m(put, "/drafts/{id}/import-bases/{machine}", warden))))),
 		adoptionUpdateRoute().on(ifm(scopedTo(fromDraft, m(put, "/drafts/{id}/adoptions/{kind}/{name}", author)))),
 		adoptionRemovalRoute().on(ifm(scopedTo(fromDraft, m(del, "/drafts/{id}/adoptions/{kind}/{name}", author)))),
 		detachmentRoute().on(ifm(scopedTo(fromDraft, m(post, "/drafts/{id}/adoptions/{kind}/{name}/detachments", author)))),

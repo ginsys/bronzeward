@@ -100,8 +100,9 @@ func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*p
 	var covered string
 	if err := db.QueryRowContext(ctx, `SELECT coalesce(string_agg(d.n::text, ','), '')
 		FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS d(machine, from_release, to_release, n)
-		WHERE EXISTS (SELECT FROM release_machine m JOIN import_copy_hide h ON h.revision = m.import_base_revision
-			WHERE m.machine = d.machine AND m.release IN (d.from_release, d.to_release))
+		WHERE EXISTS (SELECT FROM release_machine m
+			WHERE m.machine = d.machine AND m.release IN (d.from_release, d.to_release)
+				AND import_base_hidden(m.import_base_revision))
 			OR NOT EXISTS (SELECT FROM machine WHERE id = d.machine)`,
 		machines, from, to).Scan(&covered); err != nil {
 		return err
