@@ -45,7 +45,7 @@ func serve(t *testing.T, handler http.HandlerFunc) (string, *recorder) {
 func compilerStandIn(t *testing.T, handler http.HandlerFunc) (*Compiler, *recorder) {
 	t.Helper()
 	addr, rec := serve(t, handler)
-	c, err := NewCompiler(addr, tokenOf(testToken), testArtifactKey)
+	c, err := NewCompiler(addr, "", tokenOf(testToken), testArtifactKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,11 +230,11 @@ func TestEncryptArtifact(t *testing.T) {
 
 func TestNewCompilerRefuses(t *testing.T) {
 	for _, key := range []string{"", "..", "a/b", "a%2f"} {
-		if _, err := NewCompiler("http://127.0.0.1:1", tokenOf(testToken), key); err == nil {
+		if _, err := NewCompiler("http://127.0.0.1:1", "", tokenOf(testToken), key); err == nil {
 			t.Errorf("key %q accepted", key)
 		}
 	}
-	if _, err := NewCompiler("http://127.0.0.1:1", Token{}, testArtifactKey); err == nil {
+	if _, err := NewCompiler("http://127.0.0.1:1", "", Token{}, testArtifactKey); err == nil {
 		t.Error("no token accepted")
 	}
 }

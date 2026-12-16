@@ -115,7 +115,7 @@ func TestFingerprintLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	i, err := provider.NewIngestion(b.Addr, tok, provider.Keys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest"})
+	i, err := provider.NewIngestion(b.Addr, "", tok, provider.Keys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest"})
 	if err != nil {
 		t.Fatal(err)
 	}

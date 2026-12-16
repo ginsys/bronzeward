@@ -16,7 +16,7 @@ import (
 func executorStandIn(t *testing.T, handler http.HandlerFunc) (*Executor, *recorder) {
 	t.Helper()
 	i, rec := standIn(t, testKeys, handler)
-	e, err := NewExecutor(i.c.base, tokenOf(testToken), testArtifactKey)
+	e, err := NewExecutor(i.c.base, "", tokenOf(testToken), testArtifactKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestExecutorDecryptArtifactOutcomes(t *testing.T) {
 		})
 	}
 	// A provider that is not there is unavailable too.
-	e, err := NewExecutor("http://127.0.0.1:1", tokenOf(testToken), testArtifactKey)
+	e, err := NewExecutor("http://127.0.0.1:1", "", tokenOf(testToken), testArtifactKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,11 +247,11 @@ func TestExecutorDecryptArtifactOutcomes(t *testing.T) {
 
 func TestNewExecutorRefuses(t *testing.T) {
 	for _, key := range []string{"", "..", "a/b", "a%2f"} {
-		if _, err := NewExecutor("http://127.0.0.1:1", tokenOf(testToken), key); err == nil {
+		if _, err := NewExecutor("http://127.0.0.1:1", "", tokenOf(testToken), key); err == nil {
 			t.Errorf("key %q accepted", key)
 		}
 	}
-	if _, err := NewExecutor("http://127.0.0.1:1", Token{}, testArtifactKey); err == nil {
+	if _, err := NewExecutor("http://127.0.0.1:1", "", Token{}, testArtifactKey); err == nil {
 		t.Error("no token accepted")
 	}
 }

@@ -30,13 +30,15 @@ var Keys = []string{"bw-artifact", "bw-baseline", "bw-staging", "bw-digest"}
 // Policies are the fixture's policy files, by the name bin/up writes each under.
 var Policies = []string{"bw-ingestion", "bw-compiler", "bw-executor", "bw-metadata", "bw-metadata-only", "bw-orphan-report", "bw-signer", "bw-presence"}
 
-// Bao is one test's view of the server.
+// Bao is one test's view of the server: the root namespace from New, or one namespace from Namespace.
 type Bao struct {
 	t     testing.TB
 	Addr  string
 	admin string
 	// prefix names this test's policies: bwtest-<random>-.
 	prefix string
+	// ns is the namespace every request of this view is sent in, "" for the root.
+	ns string
 }
 
 // New ensures KV v2 at secret/, Transit at transit/ and the four keys, and writes the fixture's
@@ -57,21 +59,54 @@ func New(t testing.TB) *Bao {
 	var r [6]byte
 	rand.Read(r[:])
 	b := &Bao{t: t, Addr: strings.TrimSuffix(addr, "/"), admin: admin, prefix: "bwtest-" + hex.EncodeToString(r[:]) + "-"}
+	b.provision()
+	return b
+}
+
+// provision mounts KV v2 and Transit, creates the keys and writes the fixture's policies in this
+// view's namespace.
+func (b *Bao) provision() {
+	b.t.Helper()
 	b.ensureMount("secret", "kv", map[string]string{"version": "2"})
 	b.ensureMount("transit", "transit", nil)
 	for _, k := range Keys {
 		b.ensureKey(k)
 	}
-	dir := policyDir(t)
+	dir := policyDir(b.t)
 	for _, name := range Policies {
 		hcl, err := os.ReadFile(filepath.Join(dir, name+".hcl"))
 		if err != nil {
-			t.Fatal(err)
+			b.t.Fatal(err)
 		}
 		b.Policy(name, string(hcl))
 	}
-	return b
 }
+
+// Namespace makes a namespace of its own below this view's, provisions it as New does the root, and
+// returns the view of the server inside it: Do, Policy, Token and the rest then act in that
+// namespace, under the same administrator token. The namespace is deleted, with what it holds, when
+// the test ends.
+func (b *Bao) Namespace() *Bao {
+	b.t.Helper()
+	var r [6]byte
+	rand.Read(r[:])
+	name := "bwtest-" + hex.EncodeToString(r[:])
+	b.must(http.MethodPut, "/v1/sys/namespaces/"+name, map[string]any{}, nil)
+	b.t.Cleanup(func() {
+		if status, _, err := b.Do(b.admin, http.MethodDelete, "/v1/sys/namespaces/"+name, nil); err != nil || status/100 != 2 {
+			b.t.Errorf("deleting namespace %s: status %d, %v", name, status, err)
+		}
+	})
+	child := &Bao{t: b.t, Addr: b.Addr, admin: b.admin, prefix: b.prefix, ns: name}
+	if b.ns != "" {
+		child.ns = b.ns + "/" + name
+	}
+	child.provision()
+	return child
+}
+
+// Ns is the namespace this view acts in, "" for the root, as the provider clients are given it.
+func (b *Bao) Ns() string { return b.ns }
 
 // Admin is the administrator's token.
 func (b *Bao) Admin() string { return b.admin }
@@ -125,7 +160,8 @@ var client = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// Do sends one request as token and returns the status and body. in is encoded as JSON unless nil.
+// Do sends one request as token, in this view's namespace, and returns the status and body. in is
+// encoded as JSON unless nil.
 func (b *Bao) Do(token, method, path string, in any) (int, []byte, error) {
 	var body io.Reader
 	if in != nil {
@@ -140,6 +176,9 @@ func (b *Bao) Do(token, method, path string, in any) (int, []byte, error) {
 		return 0, nil, err
 	}
 	req.Header.Set("X-Vault-Token", token)
+	if b.ns != "" {
+		req.Header.Set("X-Vault-Namespace", b.ns)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0, nil, err

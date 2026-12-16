@@ -48,11 +48,11 @@ func TestLivePresenceIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	presence, err := NewPresence(b.Addr, tokenOf(b.Token("bw-presence")))
+	presence, err := NewPresence(b.Addr, "", tokenOf(b.Token("bw-presence")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := NewSigner(b.Addr, tokenOf(b.Admin()))
+	admin, err := NewSigner(b.Addr, "", tokenOf(b.Admin()))
 	if err != nil {
 		t.Fatal(err)
 	}

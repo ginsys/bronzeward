@@ -73,8 +73,14 @@ execution:
 # identity's token (persistence-api.md §3.3): one `read` on the metadata of each cluster's CA key,
 # never its data, under the same rules; without it the server starts and answers
 # GET /clusters/{id}/talos-access with 503 dependency-unavailable.
+# namespace is the OpenBao namespace every request is sent in (X-Vault-Namespace, OpenBao 2.3 or
+# later): "bronzeward" when the key is absent, nested names such as ops/bronzeward are allowed, and
+# "" is the root namespace, which `mise run dev-bao` and an OpenBao without namespaces need. The
+# operator makes the namespace, its secret/ (KV v2) and transit/ mounts, the policies and the
+# tokens; Bronzeward makes none of them.
 # provider:
 #   address: http://127.0.0.1:11200
+#   namespace: bronzeward
 #   keys: {baseline: bw-baseline, staging: bw-staging, digest: bw-digest, artifact: bw-artifact}
 #   ingestionTokenFile: /etc/bronzeward/openbao-ingestion.token
 #   compilerTokenFile: /etc/bronzeward/openbao-compiler.token

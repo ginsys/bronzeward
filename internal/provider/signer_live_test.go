@@ -53,7 +53,7 @@ func TestLiveReadCAKeyVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signer, err := NewSigner(b.Addr, tokenOf(b.Token("bw-signer")))
+	signer, err := NewSigner(b.Addr, "", tokenOf(b.Token("bw-signer")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestLiveSignerIdentity(t *testing.T) {
 	}
 	dataPath := "/v1/secret/data/" + p
 	signerAs := func(tok string) *Signer {
-		s, err := NewSigner(b.Addr, tokenOf(tok))
+		s, err := NewSigner(b.Addr, "", tokenOf(tok))
 		if err != nil {
 			t.Fatal(err)
 		}

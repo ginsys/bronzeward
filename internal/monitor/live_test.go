@@ -63,7 +63,7 @@ func newLive(t *testing.T) *live {
 		})
 		f.keyCreated = l.keyVersion(t, 1).UTC().Format(time.RFC3339)
 	})
-	meta, err := provider.NewMetadata(l.b.Addr, tokenFile(t, l.b.Token("bw-metadata")))
+	meta, err := provider.NewMetadata(l.b.Addr, "", tokenFile(t, l.b.Token("bw-metadata")))
 	if err != nil {
 		t.Fatal(err)
 	}

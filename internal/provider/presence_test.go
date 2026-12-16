@@ -14,7 +14,7 @@ import (
 func presenceStandIn(t *testing.T, handler http.HandlerFunc) (*Presence, *recorder) {
 	t.Helper()
 	addr, rec := serve(t, handler)
-	p, err := NewPresence(addr, tokenOf(testToken))
+	p, err := NewPresence(addr, "", tokenOf(testToken))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -347,7 +347,7 @@ func TestLiveReportClient(t *testing.T) {
 	b := live(t)
 	cl, claim := id.New(id.Cluster), id.New(id.Ingestion)
 	p1, p2 := seed(t, b, cl, claim), seed(t, b, cl, claim)
-	rep, err := NewReport(b.Addr, tokenOf(b.Token("bw-orphan-report")))
+	rep, err := NewReport(b.Addr, "", tokenOf(b.Token("bw-orphan-report")))
 	if err != nil {
 		t.Fatal(err)
 	}

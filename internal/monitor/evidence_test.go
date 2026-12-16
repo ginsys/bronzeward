@@ -67,7 +67,7 @@ func TestPassMetadataIdentity(t *testing.T) {
 	s := &standIn{answers: map[string]classify.Answer{kvPath: kvAnswer(t, f, nil), keyPath: transitAnswer(t, f)}}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
-	meta, err := provider.NewMetadata(srv.URL, tokenFile(t, "synthetic-metadata-token"))
+	meta, err := provider.NewMetadata(srv.URL, "", tokenFile(t, "synthetic-metadata-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestPassRequestTimeout(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(srv.Close)
-	meta, err := provider.NewMetadata(srv.URL, tokenFile(t, "synthetic-metadata-token"))
+	meta, err := provider.NewMetadata(srv.URL, "", tokenFile(t, "synthetic-metadata-token"))
 	if err != nil {
 		t.Fatal(err)
 	}

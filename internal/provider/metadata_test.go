@@ -16,7 +16,7 @@ import (
 func metadataStandIn(t *testing.T, handler http.HandlerFunc) (*Metadata, *recorder) {
 	t.Helper()
 	addr, rec := serve(t, handler)
-	m, err := NewMetadata(addr, tokenOf(testToken))
+	m, err := NewMetadata(addr, "", tokenOf(testToken))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestMetadataUnreachable(t *testing.T) {
 	}
 	addr := "http://" + l.Addr().String()
 	l.Close()
-	m, err := NewMetadata(addr, tokenOf(testToken))
+	m, err := NewMetadata(addr, "", tokenOf(testToken))
 	if err != nil {
 		t.Fatal(err)
 	}

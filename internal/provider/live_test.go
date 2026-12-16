@@ -52,7 +52,7 @@ func live(t *testing.T) *baotest.Bao {
 
 func ingestionAs(t *testing.T, b *baotest.Bao, tok string) *Ingestion {
 	t.Helper()
-	i, err := NewIngestion(b.Addr, tokenOf(tok), fixtureKeys)
+	i, err := NewIngestion(b.Addr, "", tokenOf(tok), fixtureKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func ingestionAs(t *testing.T, b *baotest.Bao, tok string) *Ingestion {
 // policy must refuse.
 func raw(t *testing.T, b *baotest.Bao, tok, method, path string, in any) (*response, error) {
 	t.Helper()
-	c, err := newClient(b.Addr, tokenOf(tok))
+	c, err := newClient(b.Addr, "", tokenOf(tok))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func TestLiveIngestionCannotDecryptArtifact(t *testing.T) {
 	t.Logf("control: the executor decrypted it")
 	// The role type, not a raw request: DecryptArtifact under the executor's token at the version
 	// the ciphertext names, and the version check refusing before a request when it differs.
-	ex, err := NewExecutor(b.Addr, tokenOf(b.Token("bw-executor")), "bw-artifact")
+	ex, err := NewExecutor(b.Addr, "", tokenOf(b.Token("bw-executor")), "bw-artifact")
 	if err != nil {
 		t.Fatal(err)
 	}

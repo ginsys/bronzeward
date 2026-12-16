@@ -51,6 +51,10 @@ type Ingestion struct {
 // DefaultMaxCertLifetime is Talos.MaxCertLifetime when the talos block is absent.
 const DefaultMaxCertLifetime = 15 * time.Minute
 
+// DefaultNamespace is Provider.Namespace when provider.namespace is absent from the file. Writing
+// `namespace: ""` selects the root namespace instead.
+const DefaultNamespace = "bronzeward"
+
 // Talos is the limit a use's certificate lifetime is held under (persistence-api.md §3.4). A block
 // that is present names the limit: an omitted or zero value is refused, never defaulted.
 type Talos struct {
@@ -111,6 +115,13 @@ func (i *Ingestion) validate() error {
 // §16.27, §16.28).
 type Provider struct {
 	Address string `yaml:"address"`
+	// NamespaceNode is the raw provider.namespace node and Namespace the OpenBao namespace every
+	// request is sent in, resolved from it by Load: DefaultNamespace when the key is absent, the
+	// string when one is written ("" is the root namespace, sent with no header). Load alone reads
+	// the node, because a plain string field cannot tell an absent key from an empty value. A
+	// Provider built by hand has no default applied: its empty Namespace is the root.
+	NamespaceNode yaml.Node `yaml:"namespace"`
+	Namespace     string    `yaml:"-"`
 	// PlainHTTPHosts are hosts reached over plain http, by exact name, as for auth.oidc: loopback
 	// needs no entry. A plain-http request goes directly to its host, never through a proxy the
 	// environment names.
@@ -314,6 +325,9 @@ func Load(r io.Reader) (Config, error) {
 			"execution.planDefaults.checkValidity and execution.maxTransportDeadline share one certificate", need)
 	}
 	if c.Provider != nil {
+		if err := c.Provider.resolveNamespace(); err != nil {
+			return Config{}, err
+		}
 		if err := c.Provider.validate(); err != nil {
 			return Config{}, err
 		}
@@ -331,9 +345,29 @@ func Load(r io.Reader) (Config, error) {
 	return c, nil
 }
 
+// resolveNamespace sets Namespace from NamespaceNode: the default when the key is absent, the value
+// when it is a string, which may be empty. A key with no value, null, a number, a boolean or a
+// collection is refused, so a bare `namespace:` is never read as "unset" by someone who meant the
+// root.
+func (p *Provider) resolveNamespace() error {
+	n := &p.NamespaceNode
+	switch {
+	case n.Kind == 0:
+		p.Namespace = DefaultNamespace
+	case n.Kind == yaml.ScalarNode && n.Tag == "!!str":
+		p.Namespace = n.Value
+	default:
+		return errors.New(`config: provider.namespace must be a string; write "" for the root namespace`)
+	}
+	return nil
+}
+
 func (p *Provider) validate() error {
 	if p.Address == "" {
 		return errors.New("config: provider.address is required")
+	}
+	if err := provider.CheckNamespace(p.Namespace); err != nil {
+		return fmt.Errorf("config: provider.namespace: %w", err)
 	}
 	u, err := provider.ParseAddress(p.Address)
 	if err != nil {

@@ -71,7 +71,7 @@ func newSignerOver(t *testing.T, kv *kvStandIn) *provider.Signer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sg, err := provider.NewSigner(srv.URL, tok)
+	sg, err := provider.NewSigner(srv.URL, "", tok)
 	if err != nil {
 		t.Fatal(err)
 	}

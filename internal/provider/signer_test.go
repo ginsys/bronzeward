@@ -36,7 +36,7 @@ func signerStandIn(t *testing.T, handler http.HandlerFunc) (*Signer, *recorder) 
 		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewSigner(srv.URL, tokenOf(testToken))
+	s, err := NewSigner(srv.URL, "", tokenOf(testToken))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,10 +165,18 @@ func TestReadCAKeyVersionGone(t *testing.T) {
 func TestReadCAKeyOutcomes(t *testing.T) {
 	for name, c := range map[string]struct {
 		status int
+		errs   []string
 		want   error
-	}{"absent": {404, ErrAbsent}, "denied": {403, ErrDenied}, "sealed": {503, ErrUnavailable}} {
+	}{
+		// KV answers a path with no secret 404 with an empty errors list; a 404 that carries a message
+		// is a missing namespace or mount (ginsys/bronzeward#1450), never an absent secret.
+		"absent":                {404, []string{}, ErrAbsent},
+		"not found with a text": {404, []string{keyText}, ErrStatus},
+		"denied":                {403, []string{keyText}, ErrDenied},
+		"sealed":                {503, []string{keyText}, ErrUnavailable},
+	} {
 		s, _ := signerStandIn(t, func(w http.ResponseWriter, _ *http.Request) {
-			respond(t, w, c.status, map[string]any{"errors": []string{keyText}})
+			respond(t, w, c.status, map[string]any{"errors": c.errs})
 		})
 		_, err := s.ReadCAKey(t.Context(), id.New(id.Cluster))
 		if !errors.Is(err, c.want) {

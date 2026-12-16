@@ -256,28 +256,28 @@ func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Exe
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	ing, err := provider.NewIngestion(p.Address, tok, provider.Keys{Baseline: k.Baseline, Staging: k.Staging, Digest: k.Digest})
+	ing, err := provider.NewIngestion(p.Address, p.Namespace, tok, provider.Keys{Baseline: k.Baseline, Staging: k.Staging, Digest: k.Digest})
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 	if tok, err = token("compilerTokenFile", p.CompilerTokenFile); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	compiler, err := provider.NewCompiler(p.Address, tok, k.Artifact)
+	compiler, err := provider.NewCompiler(p.Address, p.Namespace, tok, k.Artifact)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 	if tok, err = token("metadataTokenFile", p.MetadataTokenFile); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	meta, err := provider.NewMetadata(p.Address, tok)
+	meta, err := provider.NewMetadata(p.Address, p.Namespace, tok)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 	if tok, err = token("executorTokenFile", p.ExecutorTokenFile); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	exe, err := provider.NewExecutor(p.Address, tok, k.Artifact)
+	exe, err := provider.NewExecutor(p.Address, p.Namespace, tok, k.Artifact)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
@@ -287,7 +287,7 @@ func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Exe
 		if tok, err = token("signerTokenFile", p.SignerTokenFile); err != nil {
 			return nil, nil, nil, nil, nil, err
 		}
-		if sg, err = provider.NewSigner(p.Address, tok); err != nil {
+		if sg, err = provider.NewSigner(p.Address, p.Namespace, tok); err != nil {
 			return nil, nil, nil, nil, nil, err
 		}
 	}
@@ -296,7 +296,7 @@ func providerClients(p *config.Provider) (api.Ingester, *api.Publishers, api.Exe
 		if tok, err = token("presenceTokenFile", p.PresenceTokenFile); err != nil {
 			return nil, nil, nil, nil, nil, err
 		}
-		if pr, err = provider.NewPresence(p.Address, tok); err != nil {
+		if pr, err = provider.NewPresence(p.Address, p.Namespace, tok); err != nil {
 			return nil, nil, nil, nil, nil, err
 		}
 	}
