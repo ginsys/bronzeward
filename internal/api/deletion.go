@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -310,6 +311,62 @@ func getClusterDeletion(a *API, w http.ResponseWriter, q *request) {
 			b.Warnings = append(b.Warnings, deletionResource{Kind: "recovery-mode"})
 		}
 		return "", b, nil
+	})(a, w, q)
+}
+
+const selectDeletion = `SELECT d.id, d.cluster, d.name, d.endpoint, d.talos_cluster_id, d.machines, d.records,
+		d.principal, d.role, d.epoch, d.at FROM cluster_deletion d`
+
+// scanDeletion is a stored record as the deletion's own 201 answered it (§3.6).
+func scanDeletion(r interface{ Scan(...any) error }) (clusterDeletionBody, error) {
+	b := clusterDeletionBody{}
+	var machines, records []byte
+	if err := r.Scan(&b.ID, &b.Cluster, &b.Name, &b.Endpoint, &b.TalosClusterID, &machines, &records, &b.By, &b.Role, &b.Epoch, &b.At); err != nil {
+		return b, err
+	}
+	b.Machines, b.Records, b.Left = []deletedMachine{}, []deletedCount{}, leftInProvider(b.Cluster)
+	if err := json.Unmarshal(machines, &b.Machines); err != nil {
+		return b, fmt.Errorf("deletion %s: machines: %w", b.ID, err)
+	}
+	if err := json.Unmarshal(records, &b.Records); err != nil {
+		return b, fmt.Errorf("deletion %s: records: %w", b.ID, err)
+	}
+	b.At = b.At.UTC()
+	return b, nil
+}
+
+// listClusterDeletions is GET /cluster-deletions: every deletion in recording order, as GET /acts lists
+// the acts (§9.1), so a reader that follows the cursor never passes a deletion that commits later. The
+// cursor names the last deletion listed.
+func listClusterDeletions(a *API, w http.ResponseWriter, q *request) {
+	readIn(a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
+		limit, after, ref := page(q, id.ClusterDeletion)
+		if ref != nil {
+			return "", nil, ref
+		}
+		if after != "" {
+			var known bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM cluster_deletion WHERE id = $1)`, after).Scan(&known); err != nil {
+				return "", nil, err
+			}
+			if !known {
+				return "", nil, refuse(http.StatusBadRequest, "cursor-invalid", "")
+			}
+		}
+		out, err := pageRows(ctx, tx, q, limit, after, selectDeletion+` JOIN act a ON a.id = d.act
+			WHERE a.seq > coalesce((SELECT a2.seq FROM cluster_deletion d2 JOIN act a2 ON a2.id = d2.act WHERE d2.id = $1), 0)
+			ORDER BY a.seq LIMIT $2`, func(r *sql.Rows) (clusterDeletionBody, string, error) {
+			b, err := scanDeletion(r)
+			return b, b.ID, err
+		})
+		return "", out, err
+	})
+}
+
+func getClusterDeletionRecord(a *API, w http.ResponseWriter, q *request) {
+	item(id.ClusterDeletion, func(ctx context.Context, tx *sql.Tx, v string) (string, any, error) {
+		b, err := scanDeletion(tx.QueryRowContext(ctx, selectDeletion+` WHERE d.id = $1`, v))
+		return "", b, err
 	})(a, w, q)
 }
 

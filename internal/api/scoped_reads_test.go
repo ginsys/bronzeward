@@ -60,7 +60,8 @@ var (
 
 	// installationReads need viewer installation-wide (§10.6 "Reads and lists").
 	installationReads = []string{"GET /acts", "GET /recovery", "GET /dependencies", "GET /dependencies/{id}",
-		"GET /dependencies/{id}/releases", "GET /dependencies/{id}/alerts", "GET /dependency-alerts", "GET /grants", "GET /grants/{id}"}
+		"GET /dependencies/{id}/releases", "GET /dependencies/{id}/alerts", "GET /dependency-alerts", "GET /grants", "GET /grants/{id}",
+		"GET /cluster-deletions", "GET /cluster-deletions/{id}"}
 )
 
 // readKinds are the identifier prefixes of the kinds a missing resource is made of.
@@ -247,6 +248,8 @@ func TestScopedReadsInstallationWide(t *testing.T) {
 		switch op {
 		case "GET /grants/{id}":
 			res = id.New(id.Grant)
+		case "GET /cluster-deletions/{id}":
+			res = id.New(id.ClusterDeletion)
 		}
 		if rec := s.do(s.api, s.readRequest(op, res, token)); roleRefusal(t, rec) == nil {
 			t.Errorf("%s as a role on A only: %d %s; want the role refusal", op, rec.Code, rec.Body)

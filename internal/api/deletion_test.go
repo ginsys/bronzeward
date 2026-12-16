@@ -867,11 +867,42 @@ func TestClusterDeletionRacesADraftUpdate(t *testing.T) {
 		ie := newFragmentEnv(t, options{})
 		ie.f.onCreate = func(context.Context, int) error { return errors.New("the provider failed") }
 		rec := put(ie, "k-frag-failed-0123456789")
-		if rec.Code < http.StatusInternalServerError || strings.Contains(rec.Body.String(), "no such cluster") {
-			t.Errorf("an ordinary failure answered %d %s", rec.Code, rec.Body)
+		doc := wantProblem(t, rec, http.StatusInternalServerError, "internal-error")
+		if detail, _ := doc["detail"].(string); strings.Contains(detail, "no such cluster") || strings.Contains(detail, "may remain") {
+			t.Errorf("an ordinary failure answered %q, a deletion's detail", detail)
 		}
 		if n := count(t, ie.db, `SELECT count(*) FROM staging_claim WHERE cluster = $1 AND state = 'abandoned'`, ie.cluster); n != 1 {
 			t.Errorf("%d abandoned claims after an ordinary failure, want 1", n)
+		}
+	})
+	// The generation fails for its own reason and a deletion commits after the abandonment, before the claim
+	// is read: the request answers the deletion's 404, not the failure's 500. The claim is read after the
+	// abandonment for this case; read before it, the deletion would be missed.
+	t.Run("deleted between the failure and the abandonment", func(t *testing.T) {
+		t.Parallel()
+		ie := setupIngestEnv(t)
+		admin := ie.human("h-recovery")
+		var failed, hooked atomic.Bool
+		var deleted atomic.Pointer[httptest.ResponseRecorder]
+		// The first commit after the generation failed is the abandonment's: the deletion follows it at once,
+		// before the request reads its claim.
+		ie.api = ie.build(options{commit: func(tx *sql.Tx) error {
+			err := tx.Commit()
+			if err == nil && failed.Load() && hooked.CompareAndSwap(false, true) {
+				deleted.Store(ie.deletion(admin, "k-delete-failed-0123456789", ie.cluster))
+			}
+			return err
+		}})
+		ie.f.onCreate = func(context.Context, int) error {
+			failed.Store(true)
+			return errors.New("the provider failed")
+		}
+		doc := wantProblem(t, put(ie, "k-frag-failed-del-0123456789"), http.StatusNotFound, "not-found")
+		if d := deleted.Load(); d == nil || d.Code != http.StatusCreated {
+			t.Fatalf("the deletion: %v", d)
+		}
+		if detail, _ := doc["detail"].(string); !strings.Contains(detail, "no such cluster") || !strings.Contains(detail, "may remain") {
+			t.Errorf("the detail is %q", detail)
 		}
 	})
 	// The deletion commits while a generation is being written: the claim's heartbeat meets the fence first and

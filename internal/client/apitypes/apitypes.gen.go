@@ -3829,6 +3829,15 @@ type GetAssignmentsIdRevisionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetClusterDeletionsParams defines parameters for GetClusterDeletions.
+type GetClusterDeletionsParams struct {
+	// Limit 1 to 500; 50 when absent.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // GetClustersParams defines parameters for GetClusters.
 type GetClustersParams struct {
 	// Limit 1 to 500; 50 when absent.

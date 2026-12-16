@@ -328,6 +328,63 @@ paths:
                   next: {type: string, description: The cursor of the next page; absent on the last.}
                 additionalProperties: false
         default: {$ref: '#/components/responses/Problem'}
+  /cluster-deletions:
+    get:
+      operationId: getClusterDeletions
+      tags: [clusters]
+      description: >-
+        The records of the clusters that were deleted, in the order they were recorded (persistence and API
+        §3.6, API revision 36). Each is the record the deletion answered: the cluster's and its machines'
+        names, the number of records of each kind, the places left in the secret store, who deleted it
+        and when. The viewer floor is installation-wide. The list takes no filter.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ClusterDeletionBody'}
+                  next: {type: string, description: The cursor of the next page; absent on the last.}
+                additionalProperties: false
+        default: {$ref: '#/components/responses/Problem'}
+  /cluster-deletions/{id}:
+    get:
+      operationId: getClusterDeletionsId
+      tags: [clusters]
+      description: One deletion record, as the deletion answered it (persistence and API §3.6, API revision 36). `404
+        not-found` for no such record.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClusterDeletionBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters:
     get:
       operationId: getClusters
