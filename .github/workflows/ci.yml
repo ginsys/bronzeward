@@ -302,11 +302,12 @@ jobs:
             exit 1
           fi
       - name: Make the test PostgreSQL non-durable
-        # Each test creates, migrates and drops its own database, and every DROP DATABASE forces
-        # immediate checkpoints, so a slow runner disk (mean sync 55 ms a checkpoint against 14 ms on
-        # a fast one) doubled internal/api to 1394 s against its 25 min timeout
-        # (ginsys/bronzeward#1430). The container ends with the job and no test restarts it. A service
-        # container takes no server arguments, so the settings go in by ALTER SYSTEM and a reload.
+        # Each test that uses the database fixture creates, migrates and drops its own database, and
+        # DROP DATABASE forces immediate checkpoints (1800 to 2000 per run). Observed in the second
+        # attempts of runs 49254045653 and 49267330454 (ginsys/bronzeward#1430): internal/api took
+        # 715 s with checkpoint syncs averaging 14 ms, and 1394 s with syncs averaging 55 ms. The
+        # container ends with the job and no test restarts it. actionlint 1.7.12 rejects the
+        # `command` key of a service, so the settings go in by ALTER SYSTEM and a reload.
         run: |
           c=$(docker ps -q --filter publish=5432)
           if [ -z "$c" ] || [ "$(echo "$c" | wc -l)" -ne 1 ]; then
@@ -319,7 +320,8 @@ jobs:
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
           for _ in $(seq 10); do
-            if [ "$(docker exec "$c" psql -U bronzeward -d bronzeward -Atc 'SHOW fsync')" = off ]; then
+            fsync=$(docker exec "$c" psql -U bronzeward -d bronzeward -Atc 'SHOW fsync')
+            if [ "$fsync" = off ]; then
               echo "postgres: fsync, synchronous_commit and full_page_writes are off"
               exit 0
             fi

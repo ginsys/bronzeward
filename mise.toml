@@ -237,9 +237,10 @@ description = "Test the root module against PostgreSQL and OpenBao (default: mis
 # (scripts/dev/instance.sh); any PostgreSQL 17 role that may create databases, and any OpenBao root
 # token on a disposable server, also work.
 # -timeout 25m, not go test's 10 min per package: internal/api took 715 s on a fast hosted runner
-# and 1394 s on a slow one on 2026-12-14 (ginsys/bronzeward#1430), so a slow runner is what the limit
-# is for. CI's PostgreSQL runs non-durable (ci.yml) to cut that; the dev-db one stays durable. The CI
-# job's timeout-minutes (ci.yml) stays above the limit.
+# and 1394 s on a slow one (second attempts of CI runs 49254045653 and 49267330454,
+# ginsys/bronzeward#1430), so a slow runner is what the limit is for. CI's PostgreSQL runs
+# non-durable (ci.yml) to cut that; the dev-db one stays durable. The CI job's timeout-minutes
+# (ci.yml) stays above the limit.
 run = '''
 . scripts/dev/instance.sh || exit 1
 : "${BW_TEST_PG_DSN:=$BW_DEV_PG_DSN}"
