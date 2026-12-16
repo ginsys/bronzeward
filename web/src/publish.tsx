@@ -256,6 +256,10 @@ export function PublishPanel({ draft, primary, shown, waiting, take, running, se
       else published();
     };
     if (ifMatch === undefined || take?.() === false) return;
+    // A new press forgets what the last one ended as: the server may answer it with the same operation, still running, and
+    // the page then holds Publish and Adopt again until that operation is read to its end.
+    setFailed(undefined);
+    setEnded(undefined);
     // The page keeps this panel from the press on, so a re-read that reports the draft published first cannot unmount it.
     started();
     send({ method: "POST", path: `/drafts/${enc(id)}/publications`, body: {}, ifMatch, resource: `/drafts/${id}`, settled });
