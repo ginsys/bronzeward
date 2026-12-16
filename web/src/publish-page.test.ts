@@ -3,14 +3,14 @@
 // still shown, and keeps no ETag, so Publish sends nothing until the person reads the draft again. No revision number is shown
 // (docs/design/console-pages.md §6).
 
-import { act, createElement as h } from "react";
+import { act, type ComponentProps, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { forgetETag, keptETag, NO_ETAG } from "./drafts.tsx";
+import { forgetETag, keepETag, keptETag, NO_ETAG } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { ADOPT_WAITS_FOR_PUBLISH } from "./handover.ts";
 import { type Reads, ReadsProvider } from "./list.tsx";
-import { CLOSED_DRAFT, PublishDraft, UNSAVED_EDITOR } from "./publish.tsx";
+import { CLOSED_DRAFT, PublishDraft, PublishPanel, UNSAVED_EDITOR } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
 import { Writes } from "./write.ts";
 
@@ -38,7 +38,8 @@ describe("a publication refused 412", () => {
 
   // The page over a fake draft: `draft` is what the server holds now, `held` takes the next draft read aside until it is
   // released, and every Publish press is answered `post.status` (412 unless a test says otherwise; 202 accepts it, naming an operation).
-  const mount = async (imports = false) => {
+  // `spy` mounts the panel alone, over the draft as first read, with `spy` as the callback that tells the page the draft is no longer open.
+  const mount = async (imports = false, spy?: () => void) => {
     forgetETag(DRF);
     const draft = { revision: 3, etag: '"1"', state: "open", imports };
     const held: { release?: () => void; next: boolean } = { next: false };
@@ -80,8 +81,9 @@ describe("a publication refused 412", () => {
     const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
     const click = (label: string) => act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(PublishDraft, { query: `draft=${DRF}` }))))),
+      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, spy === undefined ? h(PublishDraft, { query: `draft=${DRF}` }) : h(PublishPanel, { draft: { id: DRF, title: "Add the office labels", state: "open", revision: 3, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }] } as unknown as ComponentProps<typeof PublishPanel>["draft"], primary: true, shown: true, seeChange: () => {}, started: () => {}, published: spy }))))),
     );
+    if (spy !== undefined) keepETag(DRF, draft.etag, "e0");
     await settle();
     return { draft, held, post, sent, settle, click, lives, reads: () => draftReads };
   };
@@ -239,17 +241,29 @@ describe("a publication refused 412", () => {
     expect(box.textContent).toContain("Discarded");
   });
 
-  test("a 409 answered after the page is gone starts no read", async () => {
-    const p = await mount();
+  // The panel alone, with a spy for the callback that makes the page read the draft again: it is called once for a 409 answered
+  // while the panel is shown, and never for one answered after the panel is gone.
+  test("a 409 tells the page the draft is no longer open, once", async () => {
+    const published = vi.fn();
+    const p = await mount(false, published);
+    p.post.status = 409;
+    await p.click("Publish");
+    await p.settle();
+    expect(published).toHaveBeenCalledTimes(1);
+  });
+
+  test("a 409 answered after the page is gone tells the page nothing", async () => {
+    const published = vi.fn();
+    const p = await mount(false, published);
     p.post.status = 409;
     p.post.next = true;
     await p.click("Publish");
     await p.settle();
-    const reads = p.reads();
     await act(async () => root.unmount());
     await act(async () => p.post.release!());
     await p.settle();
-    expect(p.reads()).toBe(reads);
+    expect(published).not.toHaveBeenCalled();
+    expect(keptETag(DRF, "e0")).toBeUndefined();
     root = createRoot(box);
   });
 
@@ -260,11 +274,29 @@ describe("a publication refused 412", () => {
   test("Publish is offered again when the progress of an accepted publication could not be read", async () => {
     const p = await mount();
     p.post.status = 202;
-    watched.result = { kind: "failed", res: { kind: "offline" } };
+    // The operation read was refused: no connectivity fault, so only the publication lock decides the button.
+    watched.result = { kind: "failed", res: { kind: "refused", status: 500, problem: null } };
     await p.click("Publish");
     await p.settle();
     expect(box.querySelector('[data-testid="ended"]')).not.toBeNull();
     expect(publishButton().disabled).toBe(false);
+  });
+
+  // The press after an unread end is answered with the same operation, still running: both buttons are held again until it is read.
+  test("a press after an unread end that meets the same operation holds Publish and Adopt again", async () => {
+    const p = await mount(true);
+    p.post.status = 202;
+    watched.result = { kind: "failed", res: { kind: "refused", status: 500, problem: null } };
+    await p.click("Publish");
+    await p.settle();
+    expect(publishButton().disabled).toBe(false);
+    watched.result = new Promise(() => {});
+    await p.click("Publish");
+    await p.settle();
+    expect(p.sent).toHaveLength(2);
+    expect(publishButton().disabled).toBe(true);
+    const adopt = [...box.querySelectorAll("button")].find((b) => b.textContent === "Adopt these machines")!;
+    expect(adopt.disabled).toBe(true);
   });
 
   test("Publish is offered again when the end was read under another epoch and is not established", async () => {
