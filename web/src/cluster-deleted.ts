@@ -9,6 +9,15 @@ export interface DeletedNotice { name: string; records: number; left: readonly s
 export const noticeOf = (x: { name: string; records: readonly { count: number }[]; left: readonly string[] }): DeletedNotice =>
   ({ name: x.name, records: x.records.reduce((n, r) => n + r.count, 0), left: x.left });
 
+// The notice of a 201's body, or undefined where the body is not a deletion record in shape: a success whose answer cannot be read
+// is still a deletion, and the caller says so from what it has.
+export function recordNotice(data: unknown): DeletedNotice | undefined {
+  const d = data as { name?: unknown; records?: unknown; left?: unknown } | null;
+  if (typeof d !== "object" || d === null || typeof d.name !== "string" || !Array.isArray(d.left) || !d.left.every((p) => typeof p === "string")) return undefined;
+  if (!Array.isArray(d.records) || !d.records.every((r) => typeof r === "object" && r !== null && Number.isFinite((r as { count?: unknown }).count))) return undefined;
+  return noticeOf({ name: d.name, records: d.records as { count: number }[], left: d.left as string[] });
+}
+
 let pending: DeletedNotice | undefined;
 
 export function handOverDeleted(d: DeletedNotice): void {

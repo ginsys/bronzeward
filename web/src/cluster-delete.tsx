@@ -5,7 +5,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { handOverDeleted, noticeOf } from "./cluster-deleted.ts";
+import { handOverDeleted, noticeOf, recordNotice } from "./cluster-deleted.ts";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
 import { useItem, usePending, useReads } from "./list.tsx";
@@ -13,7 +13,7 @@ import { safeSentence, safeWord } from "./safe.ts";
 import { Action, useFocusOn, useRoles } from "./shell.tsx";
 import {
   DELETE_CLUSTER, DELETE_CLUSTER_NOTE, DELETE_GOES, DELETE_LEFT, DELETE_MACHINES_KEEP_RUNNING, DELETE_NAMED, DELETE_NAMELESS_MACHINE, DELETE_REFUSALS,
-  DELETE_REFUSED_NOW, DELETE_SIGNING_KEY, DELETE_STAYS, DELETE_STAYS_HEAD, DELETE_THIS_CLUSTER, DELETE_WARNINGS, deleteWord, deletedNotice,
+  DELETE_REFUSED_NOW, DELETE_SIGNING_KEY, DELETE_STAYS, DELETE_STAYS_HEAD, DELETE_THIS_CLUSTER, DELETE_WARNINGS, DELETED_UNREAD, deleteWord, deletedNotice,
 } from "./words.ts";
 
 type S = components["schemas"];
@@ -57,25 +57,30 @@ function Confirm({ cluster, close }: { cluster: string; close: () => void }) {
   // The 201 is the end: the cluster is gone whether or not its record could be read. The list is told from the record, or from the
   // preview the person pressed on where the answer was unreadable, and the page leaves for it.
   const done = o?.kind === "done";
-  const record = o?.kind === "done" && typeof o.data === "object" && o.data !== null ? (o.data as S["ClusterDeletionBody"]) : undefined;
+  // What the person pressed on: a reread of the preview after the press may be refused once the cluster is gone.
+  const pressedOn = useRef<Preview>(undefined);
   useEffect(() => {
     if (!done) return;
-    const said = record ?? (read.kind === "ok" ? read.data : undefined);
-    if (said !== undefined) handOverDeleted(noticeOf(said));
+    const said = recordNotice(o?.kind === "done" ? o.data : undefined) ?? (pressedOn.current === undefined ? undefined : noticeOf(pressedOn.current));
+    if (said !== undefined) handOverDeleted(said);
     go("/clusters");
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the 201 arrives
-  const busy = (w !== undefined && !startsNew(writes, w)) || done || read.kind !== "ok";
-  const press = () => send({ method: "POST", path: `/clusters/${enc(cluster)}/deletions`, body: undefined, resource: `/clusters/${enc(cluster)}` });
+  const open = w !== undefined && !startsNew(writes, w);
+  const busy = open || done || read.kind !== "ok";
+  const press = () => {
+    if (read.kind === "ok") pressedOn.current = read.data;
+    send({ method: "POST", path: `/clusters/${enc(cluster)}/deletions`, body: undefined, resource: `/clusters/${enc(cluster)}` });
+  };
   return (
     <>
       {pending}
       {read.kind === "ok" && <Reading p={read.data} />}
       <div ref={answer} tabIndex={-1} data-testid="delete-answer">
-        <Result w={w} done={(data) => deletedNotice(safeWord((data as S["ClusterDeletionBody"]).name), (data as S["ClusterDeletionBody"]).records.reduce((n, r) => n + r.count, 0))} />
+        <Result w={w} done={(data) => { const n = recordNotice(data); return n === undefined ? DELETED_UNREAD : deletedNotice(safeWord(n.name), n.records); }} />
       </div>
       <p>
         <Action label={DELETE_THIS_CLUSTER} variant="destructive" needs={["admin"]} scope="installation" busy={busy} onClick={press} />{" "}
-        <button type="button" className="outline" onClick={close} disabled={w !== undefined && !startsNew(writes, w)}>Cancel</button>
+        <button type="button" className="outline" onClick={close} disabled={open || done}>Cancel</button>
       </p>
     </>
   );

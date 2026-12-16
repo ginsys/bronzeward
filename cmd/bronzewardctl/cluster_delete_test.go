@@ -109,28 +109,37 @@ func TestClusterDeleteShowsTheNamedResource(t *testing.T) {
 	}
 }
 
-// A repeat after an unknown outcome takes the identifier. Where the cluster is gone its preview is a 404 and
-// the repeat can only replay the stored record, so it is sent without a question, whatever stdin holds; where
-// the cluster is still there the repeat asks as a first send does and sends nothing on n.
+// A repeat after an unknown outcome takes the identifier and asks as a first send does. Where the preview is a
+// 404 (the cluster may be gone, or the server may lack the route) it says so and still asks: nothing is sent on
+// n, on empty input or on end of input, and on y exactly one request goes, which replays a stored record where
+// there is one.
 func TestClusterDeleteRepeat(t *testing.T) {
 	repeat := []string{"cluster", "delete", deleteCluster, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "svc_BWSYNTH"}
 	gone := deleteAnswers()
 	gone["GET /api/v1/clusters/cl_BWSYNTH/deletion"] = "404 " + problemHead + `not-found","title":"Not found","status":404` + problemTail
-	for _, answer := range []string{"", "n\n", "y\n"} {
+	for _, answer := range []string{"", "\n", "n\n", "no\n"} {
 		seen := recoveryServer(t, gone, deleteRecord)
 		var out, errb bytes.Buffer
 		withStdin(t, answer, func() {
-			if code := run(repeat, &out, &errb); code != 0 || sentTimes(seen(), deleteRoute) != 1 || !strings.Contains(out.String(), "cdl_BWSYNTH") {
+			if code := run(repeat, &out, &errb); code != 2 || sentTimes(seen(), deleteRoute) != 0 || out.Len() != 0 {
 				t.Errorf("stdin %q: exit %d, sent %v\n%s%s", answer, code, seen(), out.String(), errb.String())
 			}
 		})
-		if strings.Contains(errb.String(), "[y/N]") {
-			t.Errorf("stdin %q: a deleted cluster's repeat asked a question:\n%s", answer, errb.String())
+		if !strings.Contains(errb.String(), "Repeat the deletion of cluster cl_BWSYNTH? [y/N]") || !strings.Contains(errb.String(), "may be deleted already") {
+			t.Errorf("stdin %q: the repeat did not say why it asks, or did not ask:\n%s", answer, errb.String())
 		}
 	}
-	// Control: the cluster is still there, so the repeat asks, and n sends nothing.
-	seen := recoveryServer(t, deleteAnswers(), deleteRecord)
+	seen := recoveryServer(t, gone, deleteRecord)
 	var out, errb bytes.Buffer
+	withStdin(t, "y\n", func() {
+		if code := run(repeat, &out, &errb); code != 0 || sentTimes(seen(), deleteRoute) != 1 || !strings.Contains(out.String(), "cdl_BWSYNTH") {
+			t.Errorf("y: exit %d, sent %v\n%s%s", code, seen(), out.String(), errb.String())
+		}
+	})
+	// Control: the cluster is still there, so the repeat asks, and n sends nothing.
+	seen = recoveryServer(t, deleteAnswers(), deleteRecord)
+	out.Reset()
+	errb.Reset()
 	withStdin(t, "n\n", func() {
 		if code := run(repeat, &out, &errb); code != 2 || sentTimes(seen(), deleteRoute) != 0 || !strings.Contains(errb.String(), "[y/N]") {
 			t.Errorf("control: exit %d, sent %v\n%s", code, seen(), errb.String())

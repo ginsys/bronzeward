@@ -175,12 +175,14 @@ func prepareFragment(ctx context.Context, a *API, q *request) error {
 		return nil // T1 writes the update, or records its refusal
 	}
 	// A failure the server or a dependency caused records nothing; the claim is abandoned now. A claim a
-	// deletion removed is no failure of either: the heartbeat met that fence and cancelled the write.
+	// deletion removed is no failure of either: the heartbeat met that fence and cancelled the write. It is
+	// read after the abandonment, which a deletion between the two reads would otherwise hide.
+	abandoned := a.inTx(ctx, func(tx *sql.Tx) error { return staging.Abandon(ctx, tx, a.d.owner, c) })
 	if a.claimDeleted(q) {
 		return deletedMidRequest()
 	}
-	if err := a.inTx(ctx, func(tx *sql.Tx) error { return staging.Abandon(ctx, tx, a.d.owner, c) }); err != nil {
-		a.o.logf("ingestion %s: the abandonment was not recorded: %v", c.ID, err)
+	if abandoned != nil {
+		a.o.logf("ingestion %s: the abandonment was not recorded: %v", c.ID, abandoned)
 	}
 	return g.ref
 }

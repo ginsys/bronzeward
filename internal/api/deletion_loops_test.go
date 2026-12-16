@@ -198,9 +198,10 @@ func TestClusterDeletionAdvanceDropsTheRow(t *testing.T) {
 			if n := count(t, ae.db, `SELECT count(*) FROM operation WHERE id = $1`, ae.op); (n == 0) != deleteIt {
 				t.Errorf("%d operations after the pass, deleted %t", n, deleteIt)
 			}
-			// The control's work is a recovery observation of the machine, begun for the operation.
-			if n := count(t, ae.db, `SELECT count(*) FROM observation_start WHERE machine = $1 AND purpose = 'recovery'`, ae.machine); !deleteIt && n == 0 {
-				t.Error("control: the pass began no recovery observation, so it advanced nothing")
+			// The control's work is a recovery observation of the machine, begun and recorded.
+			if n := count(t, ae.db, `SELECT count(*) FROM observation o JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
+				WHERE s.machine = $1 AND s.purpose = 'recovery'`, ae.machine); !deleteIt && n == 0 {
+				t.Error("control: the pass recorded no recovery observation, so it advanced nothing")
 			}
 		})
 	}
@@ -233,9 +234,11 @@ func TestClusterDeletionDispatchDropsTheRow(t *testing.T) {
 				t.Fatal("the dispatch checked no artifact: the case proves nothing")
 			}
 			wantLogs(t, logs, deleteIt)
-			// The control's work is a committed operation of the plan, with its attempt recorded.
-			if n := count(t, xe.db, `SELECT (SELECT count(*) FROM operation WHERE plan = $1) + (SELECT count(*) FROM attempt WHERE plan = $1)`, xe.pid); (n == 0) != deleteIt {
-				t.Errorf("%d operations and attempts of the plan after the pass, deleted %t", n, deleteIt)
+			// The control's work is a committed operation of the plan, and its attempt recorded: each is counted by itself.
+			for _, table := range []string{"operation", "attempt"} {
+				if n := count(t, xe.db, `SELECT count(*) FROM `+table+` WHERE plan = $1`, xe.pid); (n == 0) != deleteIt {
+					t.Errorf("%d rows of %s for the plan after the pass, deleted %t", n, table, deleteIt)
+				}
 			}
 		})
 	}
