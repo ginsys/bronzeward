@@ -110,8 +110,10 @@ function MapLive({ offer, adding, report }: Props<"map">) {
   const state = useMemo((): Live => {
     if (key === "") return undefined;
     if (refused !== undefined) return { problem: KEY_REFUSALS[refused] };
+    // A key the form has no value control for holds nothing: the value typed under the key before is gone from the page, and is not written.
+    if (value === undefined) return undefined;
     return child === undefined ? undefined : "problem" in child ? child : { value: { key, value: child.value }, declaration: child.declaration };
-  }, [key, refused, child]);
+  }, [key, refused, child, value]);
   useReport(state, report);
   return (
     <>
