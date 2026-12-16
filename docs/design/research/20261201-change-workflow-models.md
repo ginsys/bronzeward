@@ -21,8 +21,8 @@ In a test of the web console on 1 December 2026 the owner asked, among other thi
 - "adding a fragment via a draft only makes no sense, should be able to add a fragment by itself".
 
 Method: the specification, the server handlers and the console's source were read at commit `ea0618a4`.
-**Every step count in this report is counted by reading, not run.** No fixture, browser or database run was made,
-so no count, screen or refusal text in sections 2 to 9 has been observed; [section 10](#10-the-step-counts-in-a-run-on-the-fixture-16-december-2026) is a later run that counts them again. Every size is an estimate: a rough number of changes
+**Every step count in sections 2 to 9 is counted by reading, not run.** No fixture, browser or database run was made
+for them, so no count, screen or refusal text there has been observed; [section 10](#10-the-step-counts-in-a-run-on-the-fixture-16-december-2026) is a later run that counts them again. Every size is an estimate: a rough number of changes
 of at most 600 non-test lines.
 
 Short paths in citations: PA is `docs/spec/persistence-api.md`, CC `docs/spec/compilation.md`, ER
@@ -455,11 +455,13 @@ differs from what sections 2.2 to 2.4 describe, the difference is listed in 10.4
   `bronzewardctl cluster onboard` and its machines were adopted as `s3 handover` adopts them. Cluster 3 was made before the
   cause in 10.4 item 5 was known, which is why the fixture's own machines were left out.
 - **One person** signed in with `author`, `publisher` and `warden`, the precondition of section 2.3, in a headless Chrome
-  driven through WebDriver. The window was 1280 wide.
-- **Presses** are counted as in section 2.3: a button that sends something. Links, ticks, typing and the editors' list-building
-  buttons (Add profile, Add to profile, Show shared names) are not counted. **Writes** are the non-GET requests the browser sent,
-  as method, path and status, recorded by a pass-through proxy between the console's host and the server. They are what the
-  browser sent, not a server log: no access log was found in the server by one search of `internal` and `cmd`.
+  driven by a script. The window was 1280 wide.
+- **Presses** are counted as in section 2.3: a button that sends a write. Links, ticks, typing and the buttons that only open
+  or build something on the page (Add profile, Add to profile, Show shared names, which reads the shared lists) are not counted.
+  **Writes** are the non-GET requests the browser sent, as method, path and status, recorded by a pass-through proxy between
+  the console's host and the server. They are what the browser sent, not a server log: no access log was found in the server by
+  one search of `internal` and `cmd`. The paths in 10.2 are written without the `/api/v1` prefix the browser sends
+  (`web/src/request.ts:4`).
 - **Setup, not counted, made through the API:** each walked machine was applied once to its Desired release before its case
   (10.4 item 5); in cluster 3 a profile `workers` that pins the fragment `s3-handover` and is selected by both machines (case B);
   a shared fragment `w172-shared` selected by name in the machines of clusters 2 and 3, and adopted by cluster 2 (case C), the
@@ -491,47 +493,58 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
 
 ### 10.3 What stayed as read
 
-- A publication builds one release for the cluster and Show apply makes one plan for each ticked machine; Apply sends one
-  approval for each plan (`apply.tsx:284`, `apply.tsx:296`). Nothing but the plans and approvals grows with *n*.
-- Nothing records that two clusters took one change. The two drafts of C and the two of D differ only in their free-text titles.
-- A shared change reaches no other cluster by itself: the shared fragment's page lists each cluster as on the head or behind it,
-  and changes none (observed: cluster 2 read "behind the shared head" until its own draft adopted it).
+- A publication builds one release for the cluster. Show apply makes one plan for each ticked machine that has none ready
+  (`apply.ts:113-135`); Apply sends one approval for each plan shown (`apply.ts:158-163`; the buttons are `apply.tsx:284` and
+  `apply.tsx:296`). Nothing but the plans and approvals grows with *n*.
+- Nothing records that two clusters took one change: no field joins the drafts of C, or those of D, and a draft's title is free
+  text. The drafts belong to different clusters, and in C one holds a fragment edit and the other an adoption.
+- A shared change reaches no other cluster by itself: the shared fragment's page lists each cluster that uses the name, as on
+  the head or behind it, and changes none (`shared.tsx:129-139`; a cluster that does not use the name is not listed). Observed:
+  the draft of cluster 2 read "Followed at revision 1, behind the shared head" until it adopted the head.
 
 ### 10.4 Differences from the reading, each with its source
 
-1. **A change starts from the object, so steps 2 and 3 of A are gone, with no change in the totals.** The fragment list and page
-   have an Edit link (`resources.tsx:263`). Its form offers the open drafts or a new one, and one press, "Make the draft and edit"
-   (`words.ts:292`, `start-change.tsx:48-122`), makes the draft and opens the editor on the published text
-   (`published.tsx:175`, "The editor holds what is published now"). Finding, copying and retyping the text, the name and the layer
-   were not presses, so the counts did not move. W1 and W2 no longer hold for a published fragment. Add fragment inside a
-   draft still starts empty (observed). From the published draft, "Apply to machines" is a link
-   (`draft-state.ts:154`, `release-page.tsx:91`).
+1. **A change starts from the object, so most of steps 2 and 3 of A are gone, with no change in the totals.** The fragment list
+   has an Edit link (`resources.tsx:263`) that opens the fragment's page with the choice of draft in place; the page's own Edit is
+   a button (`resources.tsx:259`, `start-change.tsx:48-56`, `shell.tsx:119`). The form offers the open drafts or a new one, and
+   one press, "Make the draft and edit" (`words.ts:292`, `start-change.tsx:122`), makes the draft and opens the editor, which
+   loads the published text (`drafts.tsx:1206-1207`; its status line is `published.tsx:175`, "The editor holds what is published
+   now"). Finding, copying and retyping the text, the name and the layer are gone; the edit and Save remain. None of those was a
+   press, so the counts did not move. W1 and W2 no longer hold for a published fragment edited this way. Add fragment inside a
+   draft still starts empty (observed). From the published draft, "Apply to machines" is a link (`draft-state.ts:125,154`,
+   `drafts.tsx:428`); the release page has the same link (`release-page.tsx:91`).
 2. **Editing a fragment a profile names does not offer the profile as an entry, and Publish stays on.** After Save the draft showed
    only the fragment entry. Section 4.1 describes the offer as part of model 1; it is not built. The publication was refused
    (10.5), which costs a person who publishes first one press and one write (`POST` publications, answered 202, then the operation
-   failed) before the repair. The refusal is `internal/api/pipeline.go:437-446`; its words are `publish.tsx:125-131`. The profile
-   editor starts with an empty list (`composition.tsx:420-422`): the person types the profile's name again and picks the revision
-   again. In the counted walk of B the profile was saved before Publish.
+   failed) before the repair. The refusal is `internal/api/pipeline.go:437-446`; its words are `publish.tsx:125-131`, after the
+   opening "The publication failed" and the closing "Nothing has been sent to any machine" (`publish.tsx:32,56`). Section 4.2 says
+   the console gives no reason for an old pin; it now names the profile, the fragment and the revision, so that sentence is out
+   of date. Add profile opens an empty list, the route walked (`composition.tsx:420-422` draws "None" for an empty list): the
+   person types the profile's name and picks the revision. Edit on a published profile loads its name and its pins instead
+   (`composition.tsx:196,238-240`). In the counted walk of B the profile was saved before Publish.
 3. **Shared fragments.** The shared fragment's page has the same Edit link, and its form also asks which cluster takes the change
    (`start-change.tsx:112`); the editor says "Publishing the draft moves this cluster to it; no other cluster changes". The other
    cluster is reached from its own page: the Create draft link (`cluster-state.ts:132`) opens the form with that cluster chosen,
-   Show shared names is a button that sends nothing (`shared-names.tsx:174`), and Adopt is the one press (`shared-names.tsx:146`).
+   Show shared names is a button that sends no write (it opens the panel, which reads the shared lists;
+   `shared-names.tsx:174-181`), and Adopt is the one press (`shared-names.tsx:146`).
 4. **W3 no longer holds.** The profile editor of a draft of cluster 2, which follows `w172-shared`, offers `s3-handover (base,
    revision 2)` and `w172-shared (base, revision 3)`; the assignment editor offers `w172-shared` under layer global. The pickers
    take the followed names (`composition.tsx:74-80` and `731-737`), which is what
-   [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) asked for. The second half of W3, that a cluster's own
-   profile naming the shared fragment must be saved again after each adoption, was not walked.
-5. **The first apply of a freshly adopted machine cannot show its change, so Apply stays off.** After Show apply the page said
+   [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) asked for. The separate requirement of section 2.3 C,
+   that a cluster's own profile naming the shared fragment is saved again after each adoption, was not walked.
+5. **A machine whose configuration differs from its Applied release's artifact cannot show its change on its first apply, so
+   Apply stays off.** After Show apply the page said
    "the change of its plan cannot be shown: either the configuration could not be redacted, or the machine holds a configuration other
    than the one Bronzeward last applied, so the two cannot be compared. Apply stays off while this plan is listed. Open the plan to
-   read what it records and approve it there, or untick this machine" (`apply.ts:48-49`, `apply.tsx:56-79`). The plan's own page said
-   "The change cannot be shown" and offered Approve. The server withholds the difference when the machine holds a configuration other
-   than its Applied release's artifact, "pending convergence" (`internal/api/plans.go:526-556`). It happened on the fixture's own
-   worker and on a worker of cluster 3 that carries no secret file, so it is not about secrets. `s3 handover` leaves every machine
-   in that state on purpose: its release carries a cluster fragment beyond the import
-   (`fixtures/scenarios/s3:102`). Whether a real adoption leaves it is not read; the exception for a release that differs from the
-   import in form only is the same function. The walks started from applied machines, so the counts above are without it. A
-   machine in this state needs the plan's own page and its Approve, which was not walked.
+   read what it records and approve it there, or untick this machine" (`apply.ts:48-49`, `apply.tsx:56-79`; a withheld plan is handed
+   over at `apply.tsx:69,153`, which keeps the button at `apply.tsx:296` off). The plan's own page said "The change cannot be shown" and offered Approve. The server shows the difference
+   when the Applied artifact's digest is the machine's applied digest, or when the release differs from the import in form only and
+   no drift is open; otherwise it withholds it, "pending convergence" (`internal/api/plans.go:539-554`, explained at 526-533).
+   It happened on the fixture's own worker and on a worker of cluster 3 that carries no secret file, so it is not about secrets.
+   `s3 handover` leaves every machine it adopts in that state on purpose: its release carries a cluster fragment beyond the import
+   (`fixtures/scenarios/s3:100-111`). Whether a real adoption leaves a machine so is not read. The walks started from machines
+   applied once, so the counts above are without it. A machine in this state needs the plan's own page and its Approve, which
+   was not walked.
 
 ### 10.5 Refusal texts as seen
 
@@ -545,9 +558,10 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
   layer." (`internal/api/fragments.go:277`).
 - **An undeclared reference.** A new fragment whose text holds `!bwref w172-secret` with no declaration. Save answered 422 and
   the page said: "Not saved. ... The server says: compilation refused the input; the claim is abandoned." with the location
-  "At doc[0]/labels/bw-w172". The server's words do not say that the reference is undeclared; the form's own table of references
-  does, with a Declare control: the reference's state reads "carried, not declared" (`composition.tsx:565-570`;
-  the rule is `internal/ingest/declare.go:165-177`).
+  "At doc[0]/labels/bw-w172". The words shown do not say that the reference is undeclared. The response carries the rule
+  `undeclared-name` (`internal/ingest/declare.go:174-176`, `internal/ingest/refusal.go:40`), which those words did not repeat.
+  The form's own table of references says it, with a Declare control: the reference's state reads "carried, not declared"
+  (`drafts.tsx:1435-1436`).
 
 ### 10.6 W3 on screen
 
@@ -561,7 +575,8 @@ offered.
 ### 10.7 What the run does not show
 
 One person with all three roles; *K* = 2 clusters and *n* of 1 and 2, so the ten-cluster figures of section 2.3 are still a
-calculation from the formulas that held at the points run; the plan page's Approve; a shared profile; the second half of W3;
+calculation from the formulas that held at the points run; the plan page's Approve; a shared profile; the saving of a cluster's
+own profile again after an adoption;
 a person who publishes before saving the profile entry beyond the refusal's text; and the console after
 [ginsys/bronzeward#1437](https://github.com/ginsys/bronzeward/pull/1437) and
 [ginsys/bronzeward#1436](https://github.com/ginsys/bronzeward/pull/1436), which were open during the run.
