@@ -69,6 +69,9 @@ type env struct {
 	bodies map[string]any
 	titles map[string]string
 
+	// gone is the words for an act subject that no longer resolves, by identifier (cluster_deletions.go); held for this run only.
+	gone map[string]string
+
 	// where is the command path parse was last called with (machine add): the help a usage error prints.
 	// helped is the flag set of that command, read for the flags its help lists.
 	where  string

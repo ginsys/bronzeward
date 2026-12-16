@@ -384,3 +384,14 @@ export const DELETE_NAMELESS_MACHINE = "a machine with no name";
 export const deleteWord = (words: Readonly<Record<string, string>>, code: string) => words[code] ?? code;
 export const DELETED_UNREAD = "The cluster was deleted. The server's record of it could not be read.";
 export const deletedNotice =(name: string, records: number) => `Cluster ${name} was deleted, with ${records} records.`;
+
+// The past deletions' view (persistence and API §3.6, ginsys/bronzeward#1419). A cluster or machine a deletion names keeps its name there, so a
+// page that names one after it is gone reads "orchard (deleted)"; anything else that no longer resolves, once a deletion exists, is "a deleted record".
+export const DELETIONS_NOTE = "Each row is a cluster an administrator deleted: who deleted it, when, what went with it and what is left in the secret store. The record keeps the cluster's and its machines' names after they are gone.";
+export const NO_DELETIONS = "No cluster has been deleted.";
+export const DELETION_NOT_FOUND = "This deletion is not recorded on this server.";
+export const DELETED_CLUSTERS = "Deleted clusters";
+export const ALL_DELETED_CLUSTERS = "All deleted clusters";
+export const DELETED_RECORD = "a deleted record";
+export const deletedName = (name: string) => `${name} (deleted)`;
+export const deletionOf = (name: string) => `Deletion of ${name}`;

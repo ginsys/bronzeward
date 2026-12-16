@@ -163,7 +163,15 @@ the command again with the flags it printed, and give the identifier.
 2. Press **Delete cluster**. The page shows the preview: what goes, what stays, the two places left in
    the secret store, what refuses the deletion now and what it only names.
 3. Press **Delete this cluster** once. A refusal shows the resource it names, and the cluster stays.
-4. After the deletion the page opens the list of clusters. It says the cluster was deleted and names the
+4. After the deletion the page opens the deletion's record. It says the cluster was deleted and names the
    two places left in the secret store.
+
+**Read it again later.** The server keeps the record, so you can read it after a reload, from another
+browser or from the command line. Every role can read it. In the web console, open **Deleted clusters**
+under Records: it lists the deletions, newest first, and the list of clusters names the latest ones. On the
+command line, `bronzewardctl cluster deletions` lists them and `bronzewardctl cluster deletion <deletion>`
+shows one. Both need a server at API revision 36 or later. A page that names a cluster or machine that was
+deleted shows its name followed by "(deleted)", and any other record that no longer exists as "a deleted
+record".
 
 Next: [read the inventory](inventory.md).

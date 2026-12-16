@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 // Deleting a cluster from the console (persistence and API §3.6, ginsys/bronzeward#1418): the cluster page offers [Delete cluster]
 // to an admin only, shows what the preview answers, sends the deletion on the one press, shows a refusal with the resource it names,
-// and after the 201 leaves for the clusters' list, which says the cluster was deleted and what is left in the secret store.
+// and after the 201 leaves for the deletion's record (ginsys/bronzeward#1419), which says the cluster was deleted and what is left in the secret store.
 
 import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Clusters } from "./cluster-list.tsx";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { handOverDeleted, noticeOf, takeDeleted } from "./cluster-deleted.ts";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
@@ -80,7 +78,6 @@ beforeEach(() => {
   root = createRoot(box);
   [asked, sent, answers, went] = [[], [], [], []];
   held = undefined as unknown as Reads;
-  takeDeleted();
   served = { [`/clusters/${CL}/deletion`]: preview() };
   const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url).replace("/api/v1", "");
@@ -120,24 +117,16 @@ describe("the cluster page's Delete cluster", () => {
     expect(sent).toEqual([]);
   });
 
-  test("sends one deletion on the one press and leaves for the list, which says it once", async () => {
+  test("sends one deletion on the one press and leaves for the deletion's record, which the server keeps", async () => {
     answers.push(json(201, record()));
     await mount(h(DeleteCluster, { cluster: CL }));
     await press(button("Delete cluster")!);
     expect(sent).toEqual([]);
     await press(button("Delete this cluster")!);
     expect(sent).toEqual([{ method: "POST", path: `/clusters/${CL}/deletions`, body: undefined }]);
-    expect(went).toEqual(["/clusters"]);
+    expect(went).toEqual([`/deletions/${record().id}`]);
     expect(button("Delete this cluster")!.disabled).toBe(true);
-    // The list takes the record once.
-    held = undefined as unknown as Reads;
-    served = { "/clusters": { items: [] }, "/machines": { items: [] }, "/drafts": { items: [] }, "/releases": { items: [] } };
-    await mount(h(Clusters));
-    expect(box.querySelector('[data-testid="cluster-deleted"]')!.textContent).toContain("Cluster orchard was deleted, with 7 records.");
-    expect(text()).toContain(GEN);
-    expect(text()).toContain(CA);
-    await mount(h("div", {}, h(Clusters)));
-    expect(box.querySelector('[data-testid="cluster-deleted"]')).toBeNull();
+    expect(text()).toContain("Cluster orchard was deleted, with 7 records.");
   });
 
   test("shows a refusal with the resource it names, sends nothing more and stays", async () => {
@@ -148,7 +137,6 @@ describe("the cluster page's Delete cluster", () => {
     expect(sent.length).toBe(1);
     expect(text()).toContain("op_named");
     expect(went).toEqual([]);
-    expect(takeDeleted()).toBeUndefined();
     // The cluster stays: the press is offered again.
     expect(button("Delete this cluster")!.disabled).toBe(false);
   });
@@ -162,35 +150,26 @@ describe("the cluster page's Delete cluster", () => {
     expect(sent).toEqual([]);
   });
 
-  test("a 201 whose record cannot be read is still the end: no second deletion is offered, and the list is told from the preview", async () => {
+  test("a 201 whose record cannot be read is still the end: no second deletion is offered, and the page leaves for the deletions' list, which reads the record", async () => {
     answers.push(new Response("<<not json", { status: 201, headers: { "Content-Type": "application/json", "Bronzeward-Epoch": "e1" } }));
     await mount(h(DeleteCluster, { cluster: CL }));
     await press(button("Delete cluster")!);
     await press(button("Delete this cluster")!);
     expect(sent.length).toBe(1);
-    expect(went).toEqual(["/clusters"]);
+    expect(went).toEqual(["/deletions"]);
     expect(button("Delete this cluster")!.disabled).toBe(true);
-    expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
   });
 
-  test("a 201 of the wrong shape is no crash: the page leaves, the list is told from the preview, and Cancel cannot reopen the panel", async () => {
+  test("a 201 of the wrong shape is no crash: the page leaves for the deletions' list, and Cancel cannot reopen the panel", async () => {
     answers.push(json(201, {}));
     await mount(h(DeleteCluster, { cluster: CL }));
     await press(button("Delete cluster")!);
-    // The preview is refused once the cluster is gone: what the person pressed on is what the list is told from.
     await press(button("Delete this cluster")!);
     served = {};
     expect(sent.length).toBe(1);
-    expect(went).toEqual(["/clusters"]);
+    expect(went).toEqual(["/deletions"]);
     expect(text()).toContain("The cluster was deleted. The server's record of it could not be read.");
     expect(button("Cancel")!.disabled).toBe(true);
     expect(button("Delete this cluster")!.disabled).toBe(true);
-    expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
-  });
-
-  test("the list says nothing when no cluster was deleted, and takes a hand-over only once", async () => {
-    handOverDeleted(noticeOf(record()));
-    expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
-    expect(takeDeleted()).toBeUndefined();
   });
 });

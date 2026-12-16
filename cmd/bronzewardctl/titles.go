@@ -274,6 +274,9 @@ func (e *env) refSubjects(subjects []string) string {
 		if k := kindOfID(s); k != "" {
 			out[i] = e.ref(k, s)
 		}
+		if g, ok := e.gone[s]; ok {
+			out[i] = g
+		}
 	}
 	return strings.Join(out, ", ")
 }

@@ -125,6 +125,61 @@ describe("the Audit page", () => {
   });
 });
 
+// ginsys/bronzeward#1419: an act keeps the identifiers it named and they no longer resolve once their cluster is deleted. The deletion keeps the
+// names of its cluster and its machines, so those read "orchard (deleted)"; any other identifier that no longer resolves is "a deleted record".
+describe("the Audit page after a cluster deletion", () => {
+  const CL = "cl_k2pq3rstuvwxyz234567abcdef";
+  const MCH_GONE = "mch_k2pq3rstuvwxyz234567abcdeg";
+  const MCH_NAMELESS = "mch_k2pq3rstuvwxyz234567abcdeh";
+  const deletion = { id: "cdl_k2pq3rstuvwxyz234567abcdef", cluster: CL, name: "orchard", machines: [{ id: MCH_GONE, name: "ash" }, { id: MCH_NAMELESS, name: null }] };
+  const subjects = (...of: string[]) => ({ items: [item({ action: "cluster.delete", subjects: of })] });
+
+  test("names a deleted cluster and a deleted machine by the name the deletion kept, and any other missing record as a deleted record", async () => {
+    answers["/acts"] = ok(subjects(CL, MCH_GONE, DRF));
+    answers["/cluster-deletions"] = ok({ items: [deletion] });
+    answers[`/drafts/${DRF}`] = missing;
+    await shown();
+    expect(rows()[0]![3]).toBe("orchard (deleted), ash (deleted), a deleted record");
+    expect(box.textContent).not.toMatch(IDENTIFIER);
+    for (const a of attributes()) expect(a).not.toMatch(IDENTIFIER);
+  });
+
+  test("the deletion itself, named by an act, is the deletion of its cluster and opens its record", async () => {
+    const CDL = "cdl_k2pq3rstuvwxyz234567abcdef";
+    answers["/acts"] = ok(subjects(CL, CDL));
+    answers["/cluster-deletions"] = ok({ items: [deletion] });
+    answers[`/cluster-deletions/${CDL}`] = ok({ ...deletion, id: CDL });
+    await shown();
+    expect(rows()[0]![3]).toBe("orchard (deleted), Deletion of orchard");
+    expect([...box.querySelectorAll('[aria-label="Acts"] a')].map((a) => a.getAttribute("href"))).toContain(`/deletions/${CDL}`);
+    expect(box.textContent).not.toMatch(IDENTIFIER);
+  });
+
+  test("a deleted machine the deletion kept no name for is a deleted record", async () => {
+    answers["/acts"] = ok(subjects(MCH_NAMELESS));
+    answers["/cluster-deletions"] = ok({ items: [deletion] });
+    await shown();
+    expect(rows()[0]![3]).toBe("a deleted record");
+  });
+
+  test("reads the deletions only for a subject that did not resolve, and keeps its own words while none was recorded", async () => {
+    answers["/cluster-deletions"] = ok({ items: [] });
+    answers["/acts"] = ok(subjects(DRF));
+    answers[`/drafts/${DRF}`] = missing;
+    await shown();
+    expect(rows()[0]![3]).toBe("name unavailable");
+    const asked: string[] = [];
+    const base = reads();
+    const read = base.client.read;
+    base.client.read = (async (path: string) => (asked.push(path), read(path))) as typeof read;
+    answers["/acts"] = ok({ items: [item({})] });
+    answers[`/drafts/${DRF}`] = ok({ id: DRF, title: "Add the office labels" });
+    await act(async () => root.render(h(ReadsProvider, { value: { ...base, view: "w" } }, h(Audit, {}))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 80))));
+    expect(asked.filter((p) => p.startsWith("/cluster-deletions"))).toEqual([]);
+  });
+});
+
 // The words of every action the server records. The server's writers are read as text: the route table's `action:` fields and the
 // token commands' `recordToolAct` calls, with the removal routes that build `draft.<kind>.remove`. A new action with no words, or words for
 // an action no writer records, fails here. What this cannot see: an action built any other way than those three.

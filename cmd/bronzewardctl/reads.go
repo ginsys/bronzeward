@@ -158,6 +158,10 @@ func (e *env) clusterCmd(args []string) error {
 		return e.clusterOnboard(rest)
 	} else if v == "delete" {
 		return e.clusterDelete(rest)
+	} else if v == "deletions" {
+		return e.clusterDeletions(rest)
+	} else if v == "deletion" {
+		return e.clusterDeletion(rest)
 	}
 	var l listing
 	_, pos, err := e.noun("cluster", args, &l, nil)

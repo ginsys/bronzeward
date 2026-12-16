@@ -4,9 +4,7 @@
 // list and the page never disagree. That costs one position read per machine (§4 "Reads"): each row reads its
 // own machines' positions, so a row fills as its machines answer and a read that fails holds no other row.
 
-import { useState } from "react";
 import type { components } from "./api/v1";
-import { type DeletedNotice, takeDeleted } from "./cluster-deleted.ts";
 import { StateBadge, usePositions } from "./cluster-page.tsx";
 import { clusterBar, type Facts, failedRead, lacking, type Lacking, listsNotRead, titleBadge } from "./cluster-state.ts";
 import { EmptyList, Head, More, Ref, Scroll, useList, usePending } from "./list.tsx";
@@ -14,8 +12,8 @@ import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { AddClusterAction } from "./forms.tsx";
 import { OnboardClusterAction } from "./onboard.tsx";
 import { type Cluster, type Machine } from "./machines.tsx";
-import { safeSentence, safeWord } from "./safe.ts";
-import { CLUSTER_NO_MACHINE, CLUSTER_NO_MACHINE_STEP, CLUSTERS_EMPTY, CLUSTERS_NOTE, DELETE_LEFT, DELETE_SIGNING_KEY, deletedNotice, LOADING_MACHINE_STATES, NOTHING_TO_DO } from "./words.ts";
+import { PastDeletions } from "./deletions.tsx";
+import { CLUSTER_NO_MACHINE, CLUSTER_NO_MACHINE_STEP, CLUSTERS_EMPTY, CLUSTERS_NOTE, LOADING_MACHINE_STATES, NOTHING_TO_DO } from "./words.ts";
 
 type Draft = components["schemas"]["DraftBody"];
 type Release = components["schemas"]["ReleaseBody"];
@@ -43,21 +41,7 @@ function ClusterRow({ cluster, machines, drafts, releases, lack }: { cluster: Cl
   );
 }
 
-// The cluster just deleted, said once when the delete panel leaves for this list: what was removed and the places left in the
-// secret store, which the operator removes (persistence and API §3.6).
-function Deleted({ of }: { of: DeletedNotice }) {
-  return (
-    <Panel title="Cluster deleted" label="Cluster deleted" testid="cluster-deleted">
-      <p>{deletedNotice(safeWord(of.name), of.records)}</p>
-      <p>{DELETE_LEFT}</p>
-      <ul>{of.left.map((path) => <li key={path}><code>{safeSentence(path)}</code></li>)}</ul>
-      <p>{DELETE_SIGNING_KEY}</p>
-    </Panel>
-  );
-}
-
 export function Clusters() {
-  const [deleted] = useState(takeDeleted);
   const [list, more, busy] = useList<Cluster>("/clusters", "", false);
   // A machine's cluster is in its body, and the server lists every machine, so one read gives every count. Drafts and releases have
   // no cluster filter either, so the next step reads every page of both, as the cluster page does.
@@ -97,7 +81,7 @@ export function Clusters() {
   return (
     <>
       <PageHead heading="Clusters" actions={<><AddClusterAction variant="secondary" /><OnboardClusterAction /></>} />
-      {deleted !== undefined && <Deleted of={deleted} />}
+      <PastDeletions />
       <Note line={firstSentence(CLUSTERS_NOTE)} parts={[CLUSTERS_NOTE]} />
       <Panel title="Clusters" label="The cluster list">{body}</Panel>
     </>

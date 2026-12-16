@@ -188,6 +188,7 @@ no role included (`internal/api/api.go:339`).
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
+| cluster deletions list / show (API revision 36) | `GET /cluster-deletions`, `/cluster-deletions/{id}` | list, in the order recorded | no | the record of a deleted cluster, readable by every role; a client names a deleted cluster or machine by the name it kept ("orchard (deleted)") and any other identifier that no longer resolves "a deleted record"; the CLI checks revision 36 on these two commands only, so `client.MinRevision` is unchanged |
 | recovery status | `GET /recovery` | no | no | |
 | dependency list / show / releases / alerts | `GET /dependencies` (`class` filter), `/dependencies/{id}`, `/dependencies/{id}/releases`, `/dependencies/{id}/alerts`, `/dependency-alerts` | lists | no | |
 | fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |

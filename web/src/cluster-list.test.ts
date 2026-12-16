@@ -155,8 +155,8 @@ describe("the reads", () => {
     await open();
     // Each machine's own path once: a machine read twice and another not at all would still make three.
     expect(asked.filter((p) => p.endsWith("/position")).sort()).toEqual([ash, birch, cedar].map((m) => `/machines/${m.id}/position`).sort());
-    for (const list of ["/clusters", "/machines", "/drafts", "/releases"]) expect(asked.filter((p) => p === list), list).toHaveLength(1);
-    expect(asked).toHaveLength(7);
+    for (const list of ["/clusters", "/machines", "/drafts", "/releases", "/cluster-deletions"]) expect(asked.filter((p) => p === list), list).toHaveLength(1);
+    expect(asked).toHaveLength(8);
   });
 });
 
@@ -186,7 +186,7 @@ describe("where a person starts", () => {
     expect(GROUPS.map(([label]) => label)).toEqual(["Work", "Configuration", "Records"]);
     const shown = GROUPS.map(([, tos]) => PAGES.filter(([to]) => (tos as readonly string[]).includes(to)).map(([, title]) => title));
     expect(shown[0]![0]).toBe("Clusters");
-    expect(shown).toEqual([["Clusters", "Machines", "Drafts and releases", "Plans"], ["Fragments and profiles"], ["Operations", "Dependencies", "Audit", "Grants", "Recovery"]]);
+    expect(shown).toEqual([["Clusters", "Machines", "Drafts and releases", "Plans"], ["Fragments and profiles"], ["Operations", "Dependencies", "Audit", "Deleted clusters", "Grants", "Recovery"]]);
   });
   test("the not-found page says to start from Clusters", () => {
     expect(NOT_FOUND_NOTE).toBe("Start from Clusters.");

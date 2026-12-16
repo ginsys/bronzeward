@@ -24,6 +24,7 @@ import { PublishDraft } from "./publish.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
 import { OnboardCluster } from "./onboard.tsx";
 import { HideCopy } from "./hidden.tsx";
+import { DeletionItem, DeletionList } from "./deletions.tsx";
 import { GrantItem, GrantList, GrantNew } from "./grants.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
 import { EmptyList, Head, Id, type Listed, More, NoIdentifiers, Ref, Scroll, useItem, useList, usePending, useReads } from "./list.tsx";
@@ -794,7 +795,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
       // /drafts and /releases open the page that lists both.
       changes: () => <Changes />, drafts: () => <Changes />, releases: () => <Changes />,
       plans: () => <Plans query={query} go={go} />, operations: () => <Operations query={query} go={go} />,
-      sources, fragments: sources, profiles: sources, assignments: sources, dependencies: () => <Dependencies query={query} go={go} />, audit: () => <Audit />, recovery: () => <RecoveryConsole />,
+      sources, fragments: sources, profiles: sources, assignments: sources, dependencies: () => <Dependencies query={query} go={go} />, audit: () => <Audit />, deletions: () => <DeletionList />, recovery: () => <RecoveryConsole />,
       ingestions: () => <Imports query={query} go={go} />, grants: () => <GrantList query={query} go={go} />,
     };
     return kind !== undefined && Object.hasOwn(pages, kind) ? pages[kind]!() : undefined;
@@ -809,7 +810,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
     machines: () => <MachineItem id={id} />, clusters: () => <ClusterItem key={id} id={id} />, releases: () => <ReleaseItem id={id} />, drafts: () => <DraftItem key={id} id={id} start={targetOf(query)} />,
     plans: () => <PlanItem key={id} id={id} />, operations: () => <OperationItem id={id} />, dependencies: () => <DependencyItem id={id} />,
     ingestions: () => <IngestionItem id={id} />, "import-base-revisions": () => <ImportBaseItem id={id} />, rules: () => <RuleItem key={id} id={id} />,
-    grants: () => <GrantItem key={id} id={id} />,
+    grants: () => <GrantItem key={id} id={id} />, deletions: () => <DeletionItem key={id} id={id} />,
   };
   return kind !== undefined && Object.hasOwn(items, kind) ? items[kind]!() : undefined;
 }
