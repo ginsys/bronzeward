@@ -204,6 +204,8 @@ func TestGETNotFoundBodies(t *testing.T) {
 		{"a missing mount", `{"errors":["no handler for route \"secret/data/x\". route entry not found."]}`, ErrStatus},
 		{"two messages", `{"errors":["a","b"]}`, ErrStatus},
 		{"an empty errors list", `{"errors":[]}`, ErrAbsent},
+		{"a null message", `{"errors":[null]}`, ErrAbsent},
+		{"an empty message", `{"errors":[""]}`, ErrAbsent},
 		{"a deleted version", deleted, ErrAbsent},
 		{"a destroyed version", destroyed, ErrAbsent},
 		{"no body", ``, ErrAbsent},
