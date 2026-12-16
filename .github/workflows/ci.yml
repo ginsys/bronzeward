@@ -301,6 +301,32 @@ jobs:
             echo "$count image: lines, want the two services' only" >&2
             exit 1
           fi
+      - name: Make the test PostgreSQL non-durable
+        # Each test creates, migrates and drops its own database, and every DROP DATABASE forces
+        # immediate checkpoints, so a slow runner disk (mean sync 55 ms a checkpoint against 14 ms on
+        # a fast one) doubled internal/api to 1394 s against its 25 min timeout
+        # (ginsys/bronzeward#1430). The container ends with the job and no test restarts it. A service
+        # container takes no server arguments, so the settings go in by ALTER SYSTEM and a reload.
+        run: |
+          c=$(docker ps -q --filter publish=5432)
+          if [ -z "$c" ] || [ "$(echo "$c" | wc -l)" -ne 1 ]; then
+            echo "want one container publishing 5432, got: ${c:-none}" >&2
+            exit 1
+          fi
+          docker exec "$c" psql -U bronzeward -d bronzeward -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
+          for _ in $(seq 10); do
+            if [ "$(docker exec "$c" psql -U bronzeward -d bronzeward -Atc 'SHOW fsync')" = off ]; then
+              echo "postgres: fsync, synchronous_commit and full_page_writes are off"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "fsync is still on after the reload" >&2
+          exit 1
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
