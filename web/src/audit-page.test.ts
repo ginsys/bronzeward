@@ -155,6 +155,18 @@ describe("the Audit page after a cluster deletion", () => {
     expect(box.textContent).not.toMatch(IDENTIFIER);
   });
 
+  test("an approval that left with the cluster is a deleted record, and a record whose read failed otherwise is not", async () => {
+    const APR = "apr_k2pq3rstuvwxyz234567abcdea";
+    answers["/acts"] = ok(subjects(APR, DRF));
+    answers["/cluster-deletions"] = ok({ items: [deletion] });
+    answers[`/approvals/${APR}`] = missing;
+    // A draft whose read failed (here a 503) may be there: it keeps the words it had, and no deletion is read for it.
+    answers[`/drafts/${DRF}`] = { kind: "unavailable", status: 503, problem: null };
+    await shown();
+    expect(rows()[0]![3]).toBe("a deleted record, name unavailable");
+    expect(box.textContent).not.toMatch(IDENTIFIER);
+  });
+
   test("a deleted machine the deletion kept no name for is a deleted record", async () => {
     answers["/acts"] = ok(subjects(MCH_NAMELESS));
     answers["/cluster-deletions"] = ok({ items: [deletion] });

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"text/tabwriter"
@@ -131,42 +134,62 @@ func (e *env) clusterDeletion(args []string) error {
 	})
 }
 
+// subjectPaths are the routes that read one record of each kind an act can name, by identifier prefix.
+var subjectPaths = map[string]string{
+	"cl": "clusters", "mch": "machines", "rel": "releases", "pln": "plans", "op": "operations", "drf": "drafts", "ing": "ingestions", "apr": "approvals",
+}
+
 // goneSubjects keeps the words for the act subjects that no longer resolve, once, for the table output (ginsys/bronzeward#1419). A cluster or
-// machine a deletion names is "<name> (deleted)"; any other subject whose title was not read is "a deleted record" where a deletion exists, because
-// a record leaves only with its cluster. The deletions are read once, and only for a subject that needs them; a server that does not serve them,
-// or none recorded, changes nothing, as with a title that was not read.
+// machine a deletion names is "<name> (deleted)". Any other record whose read the server answered 404, and that has no title, is "a deleted record"
+// where a deletion exists, because a record leaves only with its cluster; a read that failed for any other reason keeps the identifier's own
+// words, as a title that was not read does. The deletions are read once, and only for a subject that needs them; a server that does not serve
+// them, or none recorded, changes nothing.
 func (e *env) goneSubjects(c *client.Client, subjects []string) {
 	if e.output != "table" {
 		return
 	}
 	for _, s := range subjects {
-		kind := kindOfID(s)
-		if _, done := e.gone[s]; done || !(strings.HasPrefix(s, "cl_") || kind != "" && e.titleOf(kind, s) == "") {
+		prefix, _, _ := strings.Cut(s, "_")
+		route, known := subjectPaths[prefix]
+		if _, done := e.gone[s]; done || !known {
+			continue
+		}
+		if kind := kindOfID(s); kind != "" && e.titleOf(kind, s) != "" {
 			continue
 		}
 		items := e.pastDeletions(c)
-		for i := range items {
-			d := &items[i]
-			words := ""
-			switch {
-			case d.Cluster == s:
-				words = sf("%s (deleted)", d.Name)
-			default:
-				for _, m := range d.Machines {
-					if m.Id == s && m.Name != nil && *m.Name != "" {
-						words = sf("%s (deleted)", *m.Name)
-					}
-				}
-			}
-			if words != "" {
-				e.goneSet(s, words)
-				break
-			}
+		if len(items) == 0 {
+			continue
 		}
-		if _, named := e.gone[s]; !named && len(items) > 0 && kind != "" {
+		if words := deletionWords(items, s); words != "" {
+			e.goneSet(s, words)
+		} else if prefix != "cl" && recordIsMissing(c, "/"+route+"/"+url.PathEscape(s)) {
 			e.goneSet(s, "a deleted record")
 		}
 	}
+}
+
+// deletionWords is "<name> (deleted)" for the cluster or machine a deletion names, "" for any other identifier or a machine it kept no name for.
+func deletionWords(items []apitypes.ClusterDeletionBody, id string) string {
+	for i := range items {
+		d := &items[i]
+		if d.Cluster == id {
+			return sf("%s (deleted)", d.Name)
+		}
+		for _, m := range d.Machines {
+			if m.Id == id && m.Name != nil && *m.Name != "" {
+				return sf("%s (deleted)", *m.Name)
+			}
+		}
+	}
+	return ""
+}
+
+// recordIsMissing is whether the server answers 404 for the record at path: any other answer, or none, is not a missing record.
+func recordIsMissing(c *client.Client, path string) bool {
+	var p *client.Problem
+	_, err := c.GetOnce(path)
+	return errors.As(err, &p) && p.Status == http.StatusNotFound
 }
 
 func (e *env) goneSet(s, words string) {
@@ -176,16 +199,40 @@ func (e *env) goneSet(s, words string) {
 	e.gone[s] = words
 }
 
-// pastDeletions is the first page of the deletions at the largest limit, read once in this run: a list of deleted clusters is small. A failed read is none.
+// pastDeletions is every deletion, read once in this run: pages of the largest limit, followed to the last. A page that fails ends the read with
+// what was read, so a failed read names fewer records and never a wrong one.
 func (e *env) pastDeletions(c *client.Client) []apitypes.ClusterDeletionBody {
-	const path = "/cluster-deletions?limit=500"
-	var got struct {
-		Items []apitypes.ClusterDeletionBody `json:"items"`
+	const held = "cluster-deletions:all"
+	if v, ok := e.bodies[held]; ok {
+		t, _ := v.(*[]apitypes.ClusterDeletionBody)
+		if t == nil {
+			return nil
+		}
+		return *t
 	}
-	if t := titleBody[struct {
-		Items []apitypes.ClusterDeletionBody `json:"items"`
-	}](e, c, path); t != nil {
-		got = *t
+	var all []apitypes.ClusterDeletionBody
+	cursor := ""
+	for page := 0; page < 20; page++ {
+		path := "/cluster-deletions?limit=500"
+		if cursor != "" {
+			path += "&cursor=" + url.QueryEscape(cursor)
+		}
+		r, err := c.GetOnce(path)
+		if err != nil {
+			break
+		}
+		var got struct {
+			Items []apitypes.ClusterDeletionBody `json:"items"`
+			Next  string                         `json:"next"`
+		}
+		if json.Unmarshal(r.Body, &got) != nil {
+			break
+		}
+		all = append(all, got.Items...)
+		if cursor = got.Next; cursor == "" {
+			break
+		}
 	}
-	return got.Items
+	e.holdBody(held, &all)
+	return all
 }

@@ -19,6 +19,8 @@ export interface Bodies {
   // The body read at `path` under `gen`: undefined while pending and for another generation, null when
   // the read did not answer with a body.
   get(gen: string, path: string): unknown;
+  // Whether the read at `path` under `gen` answered 404: a record that is not there, never a read that failed for another reason.
+  absent(gen: string, path: string): boolean;
   // Keeps a body the page read itself under `gen`, unless that path has an answer or a read in flight, so
   // a title built on the page's own object reads it again no more.
   offer(gen: string, path: string, body: unknown): void;
@@ -31,12 +33,13 @@ export function createBodies(read: (path: string) => Promise<ReadResult<unknown>
   let current = "";
   // A path is asked for once: its key is present, its value is the body, null or undefined while pending.
   let known = new Map<string, unknown>();
+  let absent = new Set<string>();
   let queue: string[] = [];
   let running = 0;
   const listeners = new Set<() => void>();
   const quiet: (() => void)[] = [];
   const tell = () => listeners.forEach((l) => l());
-  const reset = (gen: string) => void ([current, known, queue] = [gen, new Map(), []]);
+  const reset = (gen: string) => void ([current, known, absent, queue] = [gen, new Map(), new Set(), []]);
   let settle: ((res: ReadResult<unknown>) => void) | undefined;
 
   // An answer belongs to the map that was current when its read went out.
@@ -51,6 +54,7 @@ export function createBodies(read: (path: string) => Promise<ReadResult<unknown>
         // page's own reads, and a failed title read raises no banner.
         if (res?.kind === "unauthenticated" || res?.kind === "revoked" || res?.kind === "refused") settleHere?.(res);
         if (mine !== known) return;
+        if (res?.kind === "refused" && res.status === 404) absent.add(path);
         known.set(path, res?.kind === "ok" ? res.data : null);
         tell();
       };
@@ -76,6 +80,7 @@ export function createBodies(read: (path: string) => Promise<ReadResult<unknown>
       pump();
     },
     get: (gen, path) => (gen === current ? known.get(path) : undefined),
+    absent: (gen, path) => gen === current && absent.has(path),
     offer(gen, path, body) {
       if (gen !== current) reset(gen);
       if (known.has(path)) return;

@@ -172,4 +172,16 @@ describe("the cluster page's Delete cluster", () => {
     expect(button("Cancel")!.disabled).toBe(true);
     expect(button("Delete this cluster")!.disabled).toBe(true);
   });
+
+  test.each([{ records: [null] }, { machines: [null] }, { machines: [{ id: 3 }] }, { left: [4] }])(
+    "a 201 with a malformed entry %j is not read: no crash, the page leaves for the list",
+    async (bad) => {
+      answers.push(json(201, { ...record(), ...bad }));
+      await mount(h(DeleteCluster, { cluster: CL }));
+      await press(button("Delete cluster")!);
+      await press(button("Delete this cluster")!);
+      expect(went).toEqual(["/deletions"]);
+      expect(text()).toContain("The server's record of it could not be read.");
+    },
+  );
 });
