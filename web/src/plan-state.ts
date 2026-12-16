@@ -108,6 +108,11 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
     // open change: a change it shows, or a node that changed since, needs no such sentence.
     const d = p.evidence.diff;
     if (p.state === "proposed" && firstApply && p.operation === "apply-config" && p.driftRecord == null && d?.withheld === true && d.hidden !== true) return say(`Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes may be shown once this first apply has converged. Nothing has been sent to ${machine}.`);
+    // Whatever withheld the change, there is nothing to read below it: say what a warden can do instead (an adopt plan shows its own words).
+    if (p.operation !== "adopt" && d?.withheld === true) {
+      return say(p.state === "proposed" ? `Waits for a warden. This change cannot be shown, so there is nothing to read below. A warden decides whether to approve it without the change, or cancels the plan. Nothing has been sent to ${machine}.`
+        : "Waits for a warden. Its approval is from an earlier epoch and this change cannot be shown, so there is nothing to read below. A warden decides whether to approve it again without the change, or cancels the plan.");
+    }
     return say(p.state === "proposed" ? `Waits for a warden. Read the change below, then approve it. Nothing has been sent to ${machine}.`
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }

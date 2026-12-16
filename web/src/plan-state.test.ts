@@ -93,6 +93,7 @@ describe("when", () => {
 
 describe("the plan page's next step", () => {
   const bar = (f: Facts) => barOf(f, "oak")!;
+  const cannot = "Waits for a warden. This change cannot be shown, so there is nothing to read below. A warden decides whether to approve it without the change, or cancels the plan. Nothing has been sent to oak.";
   test("a proposed plan says a warden approves it after reading the change, and has no button", () => {
     const b = bar(facts(plan("proposed")));
     expect(b).toMatchObject({ label: "Next step", action: undefined });
@@ -103,15 +104,21 @@ describe("the plan page's next step", () => {
     const b = barOf(facts(plan("proposed", diff({}))), "oak", true)!;
     expect(b).toMatchObject({ label: "Next step", action: undefined });
     expect(b.text).toBe("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes may be shown once this first apply has converged. Nothing has been sent to oak.");
-    // Every other plan keeps its words: another machine, a plan of another kind, a change the server shows (in form only, say)
-    // and a change a warden hid, which the first apply does not make visible.
+    // A plan of another kind and a change the server shows (in form only, say) keep the ordinary words.
     const ordinary = "Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.";
-    expect(barOf(facts(plan("proposed", diff({}))), "oak", false)!.text).toBe(ordinary);
     expect(barOf(facts(plan("proposed", { ...diff({}), operation: "adopt" })), "oak", true)!.text).toBe(ordinary);
     expect(barOf(facts(plan("proposed", diff({ withheld: false, unified: "-a\n+b\n", fromFormOnly: true }))), "oak", true)!.text).toBe(ordinary);
-    expect(barOf(facts(plan("proposed", diff({ hidden: true }))), "oak", true)!.text).toBe(ordinary);
-    // A revert of an open change on the machine: the node no longer runs what was read from it.
-    expect(barOf(facts(plan("proposed", { ...diff({}), driftRecord: 7 })), "oak", true)!.text).toBe(ordinary);
+    // Any other withheld change says there is nothing to read and what the person can do instead (ginsys/bronzeward#1352): another
+    // machine, a change a warden hid (which the first apply does not make visible) and a revert of an open change on the machine.
+    expect(barOf(facts(plan("proposed", diff({}))), "oak", false)!.text).toBe(cannot);
+    expect(barOf(facts(plan("proposed", diff({ hidden: true }))), "oak", true)!.text).toBe(cannot);
+    expect(barOf(facts(plan("proposed", { ...diff({}), driftRecord: 7 })), "oak", true)!.text).toBe(cannot);
+  });
+  test("an approval from an earlier epoch whose change is withheld says there is nothing to read, and what can be done", () => {
+    const withheld = { evidence: { diff: { from: "rel_0", to: "rel_1", unified: "", fromFormOnly: false, withheld: true }, validation: null, dryRun: null, baseline: null } } as unknown as Partial<S["PlanBody"]>;
+    const shown = { evidence: { diff: { from: "rel_0", to: "rel_1", unified: "-a\n+b\n", fromFormOnly: false, withheld: false }, validation: null, dryRun: null, baseline: null } } as unknown as Partial<S["PlanBody"]>;
+    expect(bar(facts(plan("approved", withheld), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch and this change cannot be shown, so there is nothing to read below. A warden decides whether to approve it again without the change, or cancels the plan.");
+    expect(bar(facts(plan("approved", shown), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   });
   test("an adopted machine awaits its first apply only while its applied configuration came from the adoption, has not converged and has no open change", () => {
     const m = (source: string, pendingConvergence: boolean, openDrift: unknown = null) => ({ applied: { release: "rel_1", source, importBase: null }, pendingConvergence, openDrift }) as Pick<S["MachineBody"], "applied" | "pendingConvergence" | "openDrift">;

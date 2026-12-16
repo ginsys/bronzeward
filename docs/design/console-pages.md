@@ -73,7 +73,9 @@ Every page has the same parts in the same places. It extends the blocks of the [
 
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
 Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
-carries no button. This holds even when the entries fit in view, so that there is one rule and not two. Adopt has no
+carries no button. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
+so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14). This holds even when
+the entries fit in view, so that there is one rule and not two. Adopt has no
 per-machine difference to read, and the sentence above its button is its confirmation
 ([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
 stays on the draft page, because it publishes the draft as that page showed it. The cluster page's bar carries a link
@@ -265,7 +267,8 @@ the first line that holds gives its reading, so a running operation comes before
 A machine with no selected release (`machine.desired` null, something else applied) reads "without a selected release",
 after lines 1 to 4 (a running operation, a plan for this release, another release selected and an open change on the
 machine all come first) and before line 5. The server makes no apply plan for it. The draft's steps read, in this
-order: both **Approve** and **Applied** read "not read" while the release or any machine's position was not read;
+order: both **Approve** and **Applied** read "not read" while the release, any machine's position or the plan of a
+machine's operation was not read;
 **Approve** is current while any machine waits for approval, has a release not applied yet or is not adopted yet; else
 **Applied** is current while any machine is applying, has an unknown outcome, is approved or has an open change; else,
 where at least one machine is without a selected release (the others applied, replaced or needing nothing), **Approve**
@@ -285,9 +288,13 @@ Two things the apply step must say before the first press:
   (`hidden`), the page says the difference cannot be shown because the machine still runs the configuration read from
   the node, and that later differences may be shown once the first apply has converged; the plan page's next step says
   the same for a proposed plan. Convergence does not promise it: a first apply of a release with no redacted form
-  leaves later differences withheld too. A difference the server shows (in form only, say), one hidden from this reader,
-  a plan that reverts an open change and an approved plan that waits for approval again keep the ordinary words. The
-  page states the machine's state, because the plan does not say why it withholds.
+  leaves later differences withheld too. A difference the server shows (in form only, say) is drawn as it is. One hidden
+  from this reader, or one of a plan that reverts an open change, keeps the page's words for those causes. On the plan
+  page every other withheld difference, whatever the cause, makes the next step say that nothing is left to read below
+  and that a warden decides whether to approve the plan without the change, or cancels it; an approved plan that waits
+  for approval again says the same in its own words and never the first-apply sentence, which is for a proposed plan.
+  Show apply does not tell the two states apart: it gives such a plan the first-apply words too. The page states the
+  machine's state, because the plan does not say why it withholds.
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
@@ -344,7 +351,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   page shows beside the cluster's name, and the step is the first sentence of the cluster page's next-step bar, or "Nothing
   to do" where that bar says the cluster is up to date. A cluster with no machine reads "No machine recorded" and "Connect
   with a talosconfig, or add one." A row fills as its own machines answer, and a machine whose position was not read is
-  counted as not read in its own cluster's row only, as on the cluster page. `/` shows this list, Clusters is the current
+  counted as not read in its own cluster's row only, as on the cluster page. Where the drafts or the releases could not be
+  read, every row keeps its state, count and endpoint, and its step says which read failed, as the cluster page's bar does;
+  a machines read that failed shows no row, because the count needs it. `/` shows this list, Clusters is the current
   page there, and not found says "Start from Clusters." (§5.25).
 - **Known limit, and its cost:** the state and the step need each machine's position, which only
   `GET /machines/{id}/position` gives, so the list reads one position for each machine of each cluster row it draws, beside
@@ -373,6 +382,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   the machine, and in the next-step bar where the bar is about approved and running plans (a state that comes first in
   the bar's order takes the bar). The machine's page carries the wait's own line
   ([client contracts A9 item 8](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
+- **A drafts or releases read that failed** keeps the machines table, the state badge and the counts, which need neither
+  list. The next-step bar names no step and says which read failed ("The releases of this cluster could not be read, so no
+  step is named for the cluster."), the strip is not drawn, a release applied is named "a release not read", and the
+  failure is shown above the table. A machines read that failed still shows no table.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
   as not read: no answer of an unfinished read is shown beside older ones.
 
@@ -622,7 +635,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.14 One plan: `/plans/{id}`, and a new plan: `/plans/new`
 
 - **Who:** a warden to approve; the person who prepared it; anyone asking "was it done?"
-- **Shows:** "Apply “Add time servers” to oak"; state; next step ("Read the change below, then approve it");
+- **Shows:** "Apply “Add time servers” to oak"; state; next step ("Read the change below, then approve it", or, where the
+  change cannot be shown, that nothing is left to read and that a warden decides whether to approve it without the change,
+  or cancels the plan);
   **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
   history; limits, route and epoch under "Details"; Cancel or Revoke last.
 - **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to

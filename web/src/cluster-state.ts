@@ -137,6 +137,14 @@ export const NO_FRAGMENT_YET = "No release of this cluster uses a fragment yet. 
 export const OPEN_DRAFT_STEP = "Add a fragment and give it to the machines that should get it, then publish. Publishing sends nothing to a machine.";
 export const APPLY_STEP = "Read what each machine would receive, then apply. Nothing reaches a machine until a plan is approved.";
 
+// A read of the drafts or of the releases that gave no answer (not one still loading or discarded). The machines and their states need
+// neither list; the cluster's step needs both, so it names none (ginsys/bronzeward#1352).
+export const failedRead = (kind: string): boolean => kind !== "ok" && kind !== "loading" && kind !== "discarded";
+export type Lacking = "drafts" | "releases" | "drafts and releases";
+export const lacking = (drafts: string, releases: string): Lacking | undefined =>
+  failedRead(drafts) ? (failedRead(releases) ? "drafts and releases" : "drafts") : failedRead(releases) ? "releases" : undefined;
+export const listsNotRead = (what: Lacking): Bar => say(undefined, `The ${what} of this cluster could not be read, so no step is named for the cluster.`);
+
 // Undefined where there is no cluster-wide fact to say anything from.
 export function clusterBar(f: Facts): Bar | undefined {
   const total = f.machines.length;

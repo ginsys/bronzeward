@@ -126,6 +126,28 @@ describe("the list's columns and what each cluster says", () => {
   });
 });
 
+// A first read of the drafts or of the releases that failed (ginsys/bronzeward#1352): each row keeps its name, state, count and
+// endpoint and names no step; a failed machines read still holds the whole table, because the count needs it.
+describe("a first read of the drafts or releases that failed", () => {
+  test.each([["/releases", "releases"], ["/drafts", "drafts"]])("%s: every row is drawn from the machines, and its step says which read failed", async (path, what) => {
+    world();
+    delete served[path];
+    await open();
+    const step = `The ${what} of this cluster could not be read, so no step is named for the cluster.`;
+    expect(row("orchard").cells).toEqual(["● 1 waits for approval", "2", step, "https://orchard.example.test:6443"]);
+    expect(row("meadow").cells).toEqual(["✓ Up to date", "1", step, "https://meadow.example.test:6443"]);
+    expect(row("lab").cells[2]).toBe("Connect with a talosconfig, or add one.");
+    expect(text(box)).toContain("failed");
+  });
+  test("a failed machines read still holds the table", async () => {
+    world();
+    delete served["/machines"];
+    await open();
+    expect(rows()).toEqual([]);
+    expect(text(box)).toContain("failed");
+  });
+});
+
 describe("the reads", () => {
   test("one request for each list and one position for each machine of every cluster", async () => {
     const { ash, birch, cedar } = world();

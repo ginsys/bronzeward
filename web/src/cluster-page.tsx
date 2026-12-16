@@ -6,7 +6,7 @@
 import { useEffect, useId, useState } from "react";
 import type { components } from "./api/v1";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { badgeOf, chips, clusterBar, draftTitle, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
+import { badgeOf, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -188,23 +188,29 @@ export function ClusterItem({ id }: { id: string }) {
   const positions = usePositions(machines.kind === "ok" ? machines.data.items.map((m) => m.id) : undefined);
   if (c.kind !== "ok") return <><h2>Cluster</h2>{pending}</>;
   const d = c.data;
-  const facts: Facts | undefined = machines.kind === "ok" && drafts.kind === "ok" && releases.kind === "ok" && positions !== undefined && positions.length === machines.data.items.length
-    ? { cluster: d.id, machines: machines.data.items, positions, drafts: drafts.data.items, releases: releases.data.items }
+  // A drafts or releases read that failed keeps the machines as read: their states need neither list, the step needs both and is not named.
+  const lack = lacking(drafts.kind, releases.kind);
+  const items = <T,>(l: { kind: string; data?: { items: T[] } }): readonly T[] => (l.kind === "ok" ? l.data!.items : []);
+  const facts: Facts | undefined = machines.kind === "ok" && positions !== undefined && positions.length === machines.data.items.length
+    && (lack !== undefined || (drafts.kind === "ok" && releases.kind === "ok"))
+    ? { cluster: d.id, machines: machines.data.items, positions, drafts: items(drafts), releases: items(releases) }
     : undefined;
   const state = facts && titleBadge(facts);
-  const bar = facts && clusterBar(facts);
+  const bar = facts && (lack === undefined ? clusterBar(facts) : listsNotRead(lack));
   return (
     <>
       <p className="crumbs"><Ref to="/clusters">Clusters</Ref></p>
       <PageHead heading={d.name} actions={<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
-      {facts !== undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
+      {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
       {bar !== undefined && <NextBar bar={bar} cluster={d.id} />}
       <Panel title={machines.kind === "ok" ? `Machines (${machines.data.items.length})` : "Machines"} label="Machines" actions={<RecordMachineAction cluster={d.id} variant="secondary" />}>
         {machines.kind === "ok" && <Restarted list={machines.data} />}
-        {machinesPending ?? draftsPending ?? releasesPending ?? (facts === undefined ? <Status>Loading each machine's state</Status>
-          : facts.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status> : <MachineTable facts={facts} />)}
+        {machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)
+          ?? (facts === undefined ? <Status>Loading each machine's state</Status>
+            : facts.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status>
+              : <>{failedRead(drafts.kind) && draftsPending}{failedRead(releases.kind) && releasesPending}<MachineTable facts={facts} /></>)}
       </Panel>
       <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} scope={{ cluster: d.id }} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
         <p>{DRAFT_MEANS}</p>

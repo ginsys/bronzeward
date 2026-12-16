@@ -151,6 +151,48 @@ describe("a position read again", () => {
   });
 });
 
+// A first read of the drafts or of the releases that failed leaves the machines as read, and the bar says which read failed
+// (ginsys/bronzeward#1352).
+describe("a first read of the drafts or releases that failed", () => {
+  const states = () => [...box.querySelectorAll("tbody .state")].map((s) => s.textContent!.replace(/^\S+ /, ""));
+  const bar = () => box.querySelector('[data-testid="next-step-bar"]')?.textContent;
+  test.each([
+    ["/releases", "releases"],
+    ["/drafts", "drafts"],
+  ])("%s: the machines, their states and the cluster's state stay, and no step is named", async (path, what) => {
+    serve(2);
+    delete served[path];
+    await mount(h(ClusterItem, { id: CL }));
+    expect(states()).toEqual(["Up to date", "Up to date"]);
+    expect(box.querySelector('[data-testid="cluster-state"]')?.textContent).toContain("Up to date");
+    expect(bar()).toContain(`The ${what} of this cluster could not be read, so no step is named for the cluster.`);
+    expect(box.querySelector('[data-testid="path"]')).toBeNull();
+    expect(box.textContent).toContain("failed");
+  });
+  test("both: the bar names both reads, and a release is named as not read", async () => {
+    serve(1);
+    delete served["/releases"];
+    delete served["/drafts"];
+    await mount(h(ClusterItem, { id: CL }));
+    expect(states()).toEqual(["Up to date"]);
+    expect(bar()).toContain("The drafts and releases of this cluster could not be read, so no step is named for the cluster.");
+    expect(box.querySelector("tbody")?.textContent).toContain("a release not read");
+  });
+  test("the machines read failing still holds the table", async () => {
+    serve(1);
+    delete served["/machines"];
+    await mount(h(ClusterItem, { id: CL }));
+    expect(box.querySelector("tbody .state")).toBeNull();
+    expect(box.textContent).toContain("failed");
+  });
+  test("every read answering names no failure, as the control of the cases above", async () => {
+    serve(1);
+    await mount(h(ClusterItem, { id: CL }));
+    expect(states()).toEqual(["Up to date"]);
+    expect(bar()).not.toContain("could not be read");
+  });
+});
+
 // A move to another cluster must start over: the last one's machine list would otherwise draw one more round of
 // position reads, which the page's request count does not hold.
 describe("a move between two clusters", () => {
