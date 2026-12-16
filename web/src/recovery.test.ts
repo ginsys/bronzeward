@@ -129,6 +129,8 @@ describe("the console's parts (#364)", () => {
     expect(form.indexOf(escaped[0]!)).toBeLessThan(form.indexOf(">Enter recovery</button>"));
     expect(form).toMatch(/<button type="submit">Enter recovery<\/button>/);
     expect(form).not.toContain("Type enter");
+    // The shell draws this form for every address before recovery is entered, so a "Recovery" link above it would lead back to it.
+    expect(form).not.toContain('aria-label="Where you are"');
     // Offline, the one press is off with its reason.
     expect(shell([], h(EnterRecovery), true)).toMatch(/<button type="submit" disabled="">Enter recovery<\/button> Offline/);
     // No role was read before the entry, so no role text is shown; offline is.

@@ -13,7 +13,6 @@ import { ENTER_RECOVERY_NOTE, RECOVERY_NOTE, RECOVERY_ROLE_NOTE } from "./words.
 import { RequestRef } from "./problems.tsx";
 import { clock, Disconnected, ProblemFields, problemFields, problemSentences, Refused, Status, when } from "./states.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
-import { inSection } from "./where.tsx";
 import { nextStep, ScopeDecision } from "./scope-decisions.tsx";
 import { MachineById } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
@@ -236,7 +235,7 @@ export function EnterRecovery({ onRead, children }: { onRead?: () => void; child
   const p = conflict(o);
   return (
     <>
-      <PageHead heading="Enter recovery" where={inSection("/recovery")} />
+      <PageHead heading="Enter recovery" />
       <Note line={firstSentence(ENTER_RECOVERY_NOTE)} parts={[ENTER_RECOVERY_NOTE]} />
       {children}
       <Panel title="Enter recovery">

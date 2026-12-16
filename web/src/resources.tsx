@@ -105,12 +105,13 @@ function ListOf<T>({ label, path, query = "", cols, empty, keyOf = byId, head, s
 // `n` is bumped to read the item again.
 // `head` draws the title as the console layout's page header (layout.tsx); a page that is not built to the blocks yet keeps its h2.
 // `actions` are the page's header actions, and `lines` the lines under its title, drawn once the item is read.
-// `where` is the page's line of links above the title (where.tsx); it is drawn once the item is read, so a title still loading has none.
-function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines, where }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode; where?: (t: T) => ReactNode }) {
+// `where` is the page's line of links above the title (where.tsx), drawn once the item is read; `unread` is the line before that and when
+// the read failed, which names only the section, because that does not depend on the item.
+function ItemOf<T>({ path, what, title, children, n, onSettled, head = false, actions, lines, where, unread }: { path: string; what: string; title: (t: T | undefined) => ReactNode; children: (t: T) => ReactNode; n?: number; onSettled?: () => void; head?: boolean; actions?: (t: T) => ReactNode; lines?: (t: T) => ReactNode; where?: (t: T) => ReactNode; unread?: ReactNode }) {
   const item = useItem<T>(path, undefined, n, onSettled);
   const pending = usePending(item, what);
   const t = item.kind === "ok" ? item.data : undefined;
-  const line = t === undefined ? undefined : where?.(t);
+  const line = t === undefined ? unread : where?.(t);
   return <>{head ? <PageHead heading={title(t)} where={line} actions={t === undefined ? undefined : actions?.(t)}>{t === undefined ? undefined : lines?.(t)}</PageHead> : <>{line}<h2>{title(t)}</h2></>}{t === undefined ? pending : children(t)}</>;
 }
 
@@ -317,7 +318,7 @@ type Kind = "fragment" | "profile" | "assignment";
 export function SourceItem({ kind, id, opened = false }: { kind: Kind; id: string; opened?: boolean | undefined }) {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
   return (
-    <ItemOf<Source> path={path} what={`the ${kind}`} head where={() => inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
+    <ItemOf<Source> path={path} what={`the ${kind}`} head where={() => inSection("/sources")} unread={inSection("/sources")} title={(s) => s !== undefined && "name" in s ? `${cap(kind)} ${s.name}` : cap(kind)}>
       {(s) => (
         <>
           <Note line={firstSentence(sourceNote(kind))} parts={[sourceNote(kind)]} />
@@ -411,7 +412,7 @@ function RevisionHeading({ kind, id, r }: { kind: Kind; id: string; r: AnyRevisi
 export function RevisionItem({ kind, id }: { kind: Kind; id: string }) {
   return (
     <ItemOf<AnyRevision> path={`/${kind}-revisions/${encodeURIComponent(id)}`} what={`the ${kind} revision`}
-      head where={() => inSection("/sources")} title={(r) => <RevisionHeading kind={kind} id={id} r={r} />}>
+      head where={() => inSection("/sources")} unread={inSection("/sources")} title={(r) => <RevisionHeading kind={kind} id={id} r={r} />}>
       {(r) => (
         <>
           <Note line={firstSentence(revisionNote(kind))} parts={[revisionNote(kind)]} />
@@ -471,7 +472,7 @@ function ImportBaseHeading({ id, r }: { id: string; r: S["ImportBaseSummary"] | 
 
 export const ImportBaseItem = ({ id }: { id: string }) => (
   <ItemOf<S["ImportBaseSummary"]> path={`/import-base-revisions/${encodeURIComponent(id)}`} what="the imported configuration"
-    head where={(r) => <MachineWhere machine={r.machine} below />} title={(r) => <ImportBaseHeading id={id} r={r} />}>
+    head where={(r) => <MachineWhere machine={r.machine} below />} unread={inSection("/machines")} title={(r) => <ImportBaseHeading id={id} r={r} />}>
     {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} machine={r.machine} hidden={r.hidden} /></>}
   </ItemOf>
 );
@@ -542,7 +543,7 @@ export const BUILT: readonly Col<S["ReleaseSourceBody"]>[] = [
 ];
 function ApplyItem({ id }: { id: string }) {
   return (
-    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head where={(r) => inCluster(r.cluster, "/changes", objectLink(id))} title={() => <>Apply release <Named id={id} /></>}
+    <ItemOf<S["ReleaseBody"]> path={`/releases/${encodeURIComponent(id)}`} what="the release" head where={(r) => inCluster(r.cluster, "/changes", objectLink(id))} unread={inSection("/changes", objectLink(id))} title={() => <>Apply release <Named id={id} /></>}
       actions={(r) => <Ref to={`/releases/${encodeURIComponent(r.id)}`}>Back to the release</Ref>}>
       {(r) => <ApplyForm release={id} r={r} />}
     </ItemOf>
@@ -584,7 +585,7 @@ export function PlanItem({ id }: { id: string }) {
   const held = (p: S["PlanBody"]): Held | undefined => (p.state === "approved" ? { body: machine === null ? null : machine?.id === p.machine ? machine : undefined } : undefined);
   return (
     <OperationScope>
-    <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head where={(p) => inCluster(p.cluster, "/plans")} title={(p) => (p === undefined ? "Plan" : <PlanHeading p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}
+    <ItemOf<S["PlanBody"]> path={`/plans/${encodeURIComponent(id)}`} what="the plan" n={n} onSettled={settled} head where={(p) => inCluster(p.cluster, "/plans")} unread={inSection("/plans")} title={(p) => (p === undefined ? "Plan" : <PlanHeading p={p} {...(held(p) !== undefined && { machine: held(p)! })} />)}
       lines={(p) => <PlanBadge p={p} />}>
       {(p) => {
         const { validation: v, dryRun, baseline } = p.evidence;
@@ -687,7 +688,7 @@ export function OperationItem({ id }: { id: string }) {
   const reread = useCallback(() => setN((x) => x + 1), []);
   return (
     <NoIdentifiers value>
-    <ItemOf<S["OperationBody"]> path={`/operations/${encodeURIComponent(id)}`} what="the operation" n={n} head where={() => inSection("/operations")}
+    <ItemOf<S["OperationBody"]> path={`/operations/${encodeURIComponent(id)}`} what="the operation" n={n} head where={() => inSection("/operations")} unread={inSection("/operations")}
       title={(o) => (o === undefined ? "Operation" : <OperationHeading o={o} />)}>
       {(o) => (
         <>
@@ -737,7 +738,7 @@ export function DependencyItem({ id }: { id: string }) {
   const path = `/dependencies/${encodeURIComponent(id)}`;
   return (
     <NoIdentifiers value>
-    <ItemOf<S["DependencyBody"]> path={path} what="the dependency" head where={() => inSection("/dependencies")} title={(d) => (d === undefined ? "Dependency" : dependencyName(d))}>
+    <ItemOf<S["DependencyBody"]> path={path} what="the dependency" head where={() => inSection("/dependencies")} unread={inSection("/dependencies")} title={(d) => (d === undefined ? "Dependency" : dependencyName(d))}>
       {(d) => (
         <>
           <Note line={firstSentence(DEPENDENCY_NOTE)} parts={[DEPENDENCY_NOTE]} />

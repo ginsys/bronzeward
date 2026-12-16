@@ -55,9 +55,9 @@ describe("the sentence names what the buttons offer", () => {
     const text = (state: string, mode: string, leaseUntil: string, expiresAt: string) => nextOf({ state, mode, leaseUntil, expiresAt }, NOW).text;
     expect(text("paused", "encrypted", PAST, FUTURE)).toBe("Review it, then continue or abandon it.");
     expect(text("paused", "encrypted", PAST, PAST)).toBe("Its review time has passed. Continue it, or abandon it.");
-    expect(text("held", "encrypted", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now.");
+    expect(text("held", "encrypted", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now, and taken over once its lease lapses.");
     expect(text("resumed", "encrypted", PAST, FUTURE)).toBe("Take it over, or abandon it.");
-    expect(text("held", "transient", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now.");
+    expect(text("held", "transient", FUTURE, FUTURE)).toBe("Its run holds the claim. It can be abandoned now; transient staging cannot be taken over.");
     expect(text("held", "transient", PAST, FUTURE)).toBe("Abandon it and import again.");
   });
 });
@@ -90,7 +90,7 @@ const reads = (): Reads => ({
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
 const shown = async (page: ReturnType<typeof h>) => {
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p0") }, h(ShellContext, { value: { roles: ["viewer", "warden"], offline: false, principal: "p0" } }, h(ReadsProvider, { value: reads() }, h(StatusPage, {}, page))))));
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p0") }, h(ShellContext, { value: { roles: ["viewer", "warden"], offline: false, principal: "p0" } }, h(ReadsProvider, { value: reads() }, h(StatusPage, { children: page }))))));
   await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
 };
 
@@ -124,11 +124,20 @@ describe("where a person meets it", () => {
     expect(bar.querySelector("a, button")).toBeNull();
     // No second sentence says the same: the state's old line is gone, and the claim's own words stay in the Claim panel.
     expect(box.querySelector('[data-testid="allowed"]')).toBeNull();
-    expect(box.textContent!.match(/continue it, or abandon it/gi) ?? []).toHaveLength(0);
+    // The sentence is on the page once as the bar's text; its other copy is the live region's, which is hidden.
+    const said = (root: Element) => (root.textContent!.match(/Review it, then continue or abandon it\./g) ?? []).length;
+    expect(said(bar)).toBe(1);
+    expect(said(box) - said(box.querySelector('[data-testid="page-status"]')!)).toBe(1);
     // The sentence is announced, as the state alert it replaces was (4.1.3).
     expect(box.querySelector('[data-testid="page-status"]')!.textContent).toContain("Review it, then continue or abandon it.");
     expect(box.querySelector("details.about")!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(bar.compareDocumentPosition(box.querySelector("section.panel, .panel")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  test("a paused import past its review time: the bar and the Claim panel agree that there is nothing to review", async () => {
+    served[`/ingestions/${ING}`] = ingestion(ING, "paused", { expiresAt: new Date(Date.now() - 1000).toISOString() });
+    await shown(h(IngestionItem, { id: ING }));
+    expect(box.querySelector('[data-testid="import-next-step"] p')!.textContent).toBe("Its review time has passed. Continue it, or abandon it.");
+    expect([...box.querySelectorAll("button")].map((x) => x.textContent)).not.toContain("Review import");
   });
   test("an ended import offers Import again in the bar, to its machine and draft, and says its state once", async () => {
     served[`/ingestions/${ING}`] = ingestion(ING, "abandoned");
