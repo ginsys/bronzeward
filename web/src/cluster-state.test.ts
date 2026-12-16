@@ -86,6 +86,20 @@ describe("the counts", () => {
     expect(titleBadge(facts([upToDate(0), pos(1, { machine: { openDrift: drift } })]))).toMatchObject({ word: "1 changed on the machine", tone: "red" });
     expect(titleBadge(facts([]))).toBeUndefined();
   });
+  test("a machine whose position was not read comes first of all, as in the next-step bar, whatever else holds (ginsys/bronzeward#1352)", () => {
+    const waits = pos(1, { step: "awaiting-approval", plan: plan(1) });
+    const drifted = pos(1, { machine: { openDrift: drift } });
+    const unreadBeside = (other: Position) => facts([upToDate(0), other, undefined]);
+    expect(titleBadge(unreadBeside(waits))).toMatchObject({ word: "1 not read", tone: "grey" });
+    expect(titleBadge(unreadBeside(drifted))).toMatchObject({ word: "1 not read", tone: "grey" });
+    // The drift is still counted: the chips and the machine's own row say it.
+    expect(chips(unreadBeside(drifted)).map((c) => c.text)).toContain("1 changed on the machine");
+    expect(badgeOf({ position: drifted, recovery: false }).word).toBe("Changed on the machine");
+    // The bar says the same as the badge, which is the point.
+    expect(bar(unreadBeside(drifted)).text).toBe("The state of 1 machine was not read, so no step is named for the cluster.");
+    // Nothing unread: the order is the one a person acts in.
+    expect(titleBadge(facts([upToDate(0), waits, pos(2, { machine: { openDrift: drift } })]))).toMatchObject({ word: "1 changed on the machine", tone: "red" });
+  });
   test("the title says the cluster is not managed yet only where that holds for every machine", () => {
     expect(titleBadge(first([toAdopt(0), adopted(1)]))).toMatchObject({ word: "1 imported", tone: "amber" });
   });

@@ -88,14 +88,24 @@ const TERMINAL: Record<string, (p: Plan) => string> = {
 const newPlan = (p: Plan): BarAction => ({ to: planPath(p.release, p.machine, p.operation === "adopt" ? "adopt" : "apply-config"), label: "Create a new plan", needs: ["publisher"], filled: false });
 const say = (text: string, action?: BarAction): Bar => ({ stage: undefined, label: "Next step", text, action });
 
+// An adopted machine whose first apply has not converged runs the node's own text (`applied.source` is "adoption", as the
+// database stores it), which the server cannot redact and compare with a release, so it withholds the change of an apply
+// plan (internal/api/plans.go, `planDiffFrom`). The page says the case from the machine, not from a cause the plan names.
+export const awaitsFirstApply = (m: Pick<S["MachineBody"], "applied" | "pendingConvergence"> | null | undefined): boolean =>
+  m != null && m.applied?.source === "adoption" && m.pendingConvergence;
+
 // The plan page's one next step. Approve stands after the change it approves (§2.2), so the bar for a plan that waits
-// carries no button. Undefined while a read has not answered.
-export function barOf(f: Facts, machine: string): Bar | undefined {
+// carries no button. `firstApply`: the plan is an apply plan for a machine that awaits its first apply. Undefined while a
+// read has not answered.
+export function barOf(f: Facts, machine: string, firstApply = false): Bar | undefined {
   const s = stateOf(f);
   if (s === undefined) return undefined;
   const { plan: p, operation: op } = f;
   if (s.group === "unread") return say("No step is named: what this plan's state means was not read.");
   if (s.group === "needs") {
+    // Only where the server withheld the change itself, and no hide is the cause: a change it shows needs no such sentence.
+    const d = p.evidence.diff;
+    if (p.state === "proposed" && firstApply && p.operation === "apply-config" && d?.withheld === true && d.hidden !== true) return say(`Waits for a warden. The change can be shown once this first apply has converged. Nothing has been sent to ${machine}.`);
     return say(p.state === "proposed" ? `Waits for a warden. Read the change below, then approve it. Nothing has been sent to ${machine}.`
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }

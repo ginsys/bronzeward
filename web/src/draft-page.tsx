@@ -114,7 +114,7 @@ export function StepsStrip({ steps }: { steps: readonly Step[] }) {
   return (
     <ol className="path" aria-label="Steps of this draft" data-testid="draft-steps">
       {steps.map((s, i) => (
-        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {s.name}{s.mark === "unread" && " (not read)"}</li>
+        <li key={s.name} {...(s.mark === "current" && { "aria-current": "step" as const })} data-done={s.mark === "done"}>{s.mark === "done" ? "✓" : `${i + 1}.`} {s.name}{s.mark === "unread" && " (not read)"}{s.mark === "blocked" && " (waits for a selected release)"}</li>
       ))}
     </ol>
   );

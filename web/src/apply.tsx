@@ -14,6 +14,7 @@ import { firstSentence, Note, Panel } from "./layout.tsx";
 import { Ref, useItem, useReads, useSettled } from "./list.tsx";
 import type { Position } from "./nextstep.tsx";
 import { poll } from "./plan.tsx";
+import { awaitsFirstApply } from "./plan-state.ts";
 import { safeWord } from "./safe.ts";
 import { Who } from "./principals.tsx";
 import { when } from "./states.tsx";
@@ -61,7 +62,7 @@ type Seeing = "shown" | "withheld" | "drift" | "unread";
 // The plan of one machine, whose change is the one Apply approves. A plan another person prepared says who and when.
 // A plan whose line says the change is withheld is handed over to the person as that line is drawn: the page does not
 // cancel it however the person gets to it (a click, a new tab, a copied address), and the line says it stays.
-function PlanChange({ id, machine, mine, onRead, onWithheld }: { id: string; machine: string; mine: boolean; onRead: (id: string, s: Seeing) => void; onWithheld: (id: string) => void }) {
+function PlanChange({ id, machine, firstApply, mine, onRead, onWithheld }: { id: string; machine: string; firstApply: boolean; mine: boolean; onRead: (id: string, s: Seeing) => void; onWithheld: (id: string) => void }) {
   const p = useItem<S["PlanBody"]>(`/plans/${enc(id)}`);
   const seeing: Seeing = p.kind !== "ok" ? "unread" : p.data.evidence.diff?.withheld === true ? "withheld" : p.data.operation === "apply-config" && p.data.driftRecord != null ? "drift" : "shown";
   useEffect(() => onRead(id, seeing), [onRead, id, seeing]);
@@ -75,7 +76,7 @@ function PlanChange({ id, machine, mine, onRead, onWithheld }: { id: string; mac
         {p.kind === "ok" && <p data-testid="apply-plan-by">{mine ? LINES.madeHere : <>{LINES.preparedBy} <Who id={p.data.createdBy?.principal} /> on {when(p.data.createdAt)}.</>} It expires {when(p.data.expiresAt)}.</p>}
         {p.kind === "ok" ? <Change p={p.data} /> : <p>Not read yet.</p>}
       </details>
-      {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
+      {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : firstApply ? `${LINES.firstApply} ${LINES.handedOver}` : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
       {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of this machine, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
     </>
   );
@@ -290,7 +291,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
       </Panel>
       {plans.size > 0 && (
         <Panel title="Plans to approve">
-          {[...plans].map(([m, id]) => <PlanChange key={id} id={id} machine={m} mine={made.current.has(id)} onRead={markRead} onWithheld={handOff} />)}
+          {[...plans].map(([m, id]) => <PlanChange key={id} id={id} machine={m} firstApply={awaitsFirstApply(seen[m]?.position?.machine)} mine={made.current.has(id)} onRead={markRead} onWithheld={handOff} />)}
           <p data-testid="apply-sentence">{APPLY_SENTENCE}</p>
           {unreadOnly && <p data-testid="apply-unread">{LINES.unreadPlan}</p>}
           <p><Action label="Apply" needs={["warden"]} scope={{ cluster: r.cluster }} onClick={() => void apply()} busy={busy || held || unread} /></p>

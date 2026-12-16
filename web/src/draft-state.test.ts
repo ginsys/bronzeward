@@ -86,6 +86,15 @@ describe("the four steps", () => {
     expect(marks("published", found, [st("applied"), st("waits", "mch_b")])).toEqual(["Change:done", "Publish:done", "Approve:current", "Applied:later"]);
     expect(marks("published", found, [st("not-applied")])).toEqual(["Change:done", "Publish:done", "Approve:current", "Applied:later"]);
   });
+  test("a machine with no selected release leaves nothing to approve: Approve waits for a selection, and Applied is later (ginsys/bronzeward#1352)", () => {
+    const waitsForSelection = ["Change:done", "Publish:done", "Approve:blocked", "Applied:later"];
+    expect(marks("published", found, [st("unselected")])).toEqual(waitsForSelection);
+    expect(marks("published", found, [st("applied"), st("unselected", "mch_b"), st("replaced", "mch_c")])).toEqual(waitsForSelection);
+    // A person can still act on a plan or an adoption elsewhere in the release, and an operation under way is Applied's.
+    expect(marks("published", found, [st("unselected"), st("waits", "mch_b")])).toEqual(["Change:done", "Publish:done", "Approve:current", "Applied:later"]);
+    expect(marks("published", found, [st("unselected"), st("unadopted", "mch_b")])).toEqual(["Change:done", "Publish:done", "Approve:current", "Applied:later"]);
+    expect(marks("published", found, [st("unselected"), st("running", "mch_b")])).toEqual(["Change:done", "Publish:done", "Approve:done", "Applied:current"]);
+  });
   test("an approved or running plan, an unknown outcome or an open change leaves Applied current", () => {
     for (const r of ["approved", "running", "unknown", "drift"] as const) expect(marks("published", found, [st(r)]), r).toEqual(["Change:done", "Publish:done", "Approve:done", "Applied:current"]);
   });

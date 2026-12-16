@@ -75,7 +75,8 @@ export function groups(s: readonly Standing[]): { reading: Reading; machines: re
   return ORDER.flatMap((r) => { const machines = s.filter((x) => x.reading === r).map((x) => x.machine); return machines.length === 0 ? [] : [{ reading: r, machines }]; });
 }
 
-export type Mark = "done" | "current" | "later" | "unread";
+// `blocked`: nothing to do on the step until something else happens (a machine with no selected release has no plan to approve).
+export type Mark = "done" | "current" | "later" | "unread" | "blocked";
 export interface Step { name: "Change" | "Publish" | "Approve" | "Applied"; mark: Mark }
 const NAMES = ["Change", "Publish", "Approve", "Applied"] as const;
 const steps = (...marks: Mark[]): Step[] => NAMES.map((name, i) => ({ name, mark: marks[i]! }));
@@ -86,8 +87,10 @@ export function draftSteps(state: DraftState, release: ReleaseRead, standings: r
   if (state !== "published") return [];
   if (release.kind !== "found" || standings === undefined || standings.some((s) => s.reading === "unread")) return steps("done", "done", "unread", "unread");
   const is = (...r: Reading[]) => standings.some((s) => r.includes(s.reading));
-  if (is("waits", "not-applied", "unadopted", "unselected")) return steps("done", "done", "current", "later");
+  if (is("waits", "not-applied", "unadopted")) return steps("done", "done", "current", "later");
   if (is("running", "unknown", "approved", "drift")) return steps("done", "done", "done", "current");
+  // Only machines with no selected release are left: no plan can be made for them, so there is nothing to approve yet.
+  if (is("unselected")) return steps("done", "done", "blocked", "later");
   return steps("done", "done", "done", "done");
 }
 

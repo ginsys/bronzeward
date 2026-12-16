@@ -12,7 +12,7 @@ import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { EmptyList, Head, More, Ref, Scroll, useList, usePending, useReads, useSettled } from "./list.tsx";
 import { Panel } from "./layout.tsx";
 import { poll } from "./plan.tsx";
-import { barOf, ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
+import { awaitsFirstApply, barOf, ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { Status, when } from "./states.tsx";
@@ -182,7 +182,9 @@ export function PlanBadge({ p }: { p: Plan }) {
 export function PlanBar({ p }: { p: Plan }) {
   const f = usePlanFacts(p);
   const machine = useMachineText(p.state === "proposed" ? p.machine : undefined);
-  const bar = p.state === "proposed" && machine === undefined ? undefined : barOf(f, machine ?? THE_MACHINE);
+  // The same path the text above asks for: the titles' store reads it once.
+  const body = useBody<S["MachineBody"]>(p.state === "proposed" ? `/machines/${enc(p.machine)}` : undefined);
+  const bar = p.state === "proposed" && machine === undefined ? undefined : barOf(f, machine ?? THE_MACHINE, awaitsFirstApply(body));
   return bar === undefined ? null : <NextBar bar={bar} cluster={p.cluster} />;
 }
 

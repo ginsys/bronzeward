@@ -136,6 +136,12 @@ describe("where the machines stand", () => {
     expect(text("what-it-did")).toBe("2 machines: 1 waits for approval, 1 applied.");
     expect(box.querySelector('section[aria-label="What it did"] details')!.hasAttribute("open")).toBe(false);
   });
+  test("a machine with no selected release leaves nothing to approve: the strip says Approve waits for a selected release (ginsys/bronzeward#1352)", async () => {
+    served["/machines/mch_b/position"] = stand("mch_b", { desired: null, applied: { release: "rel_other" } });
+    served["/machines/mch_a/position"] = stand("mch_a", { desired: null, applied: { release: "rel_other" } });
+    await shown();
+    expect(steps()).toEqual(["Change:done", "Publish:done", "Approve (waits for a selected release):other", "Applied:other"]);
+  });
   test("a running operation reads the plan it names, and a plan for this release makes it running", async () => {
     served["/machines/mch_b/position"] = stand("mch_b", {}, { operation: { id: "op_b", kind: "apply-config", state: "running", plan: "pln_op", createdAt: "x" } });
     served["/plans/pln_op"] = { id: "pln_op", release: REL, state: "committed" };

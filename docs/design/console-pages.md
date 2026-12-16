@@ -262,6 +262,11 @@ the first line that holds gives its reading, so a running operation comes before
    not on the machine.
 6. Else the release is not applied yet, and no plan for it waits.
 
+A machine with no selected release (`machine.desired` null, something else applied) is told apart from lines 2 to 6: the
+server makes no apply plan for it, so a release whose machines are all in that state shows **Approve** as waiting for a
+selected release and **Applied** as later, and no step is current. A machine with a plan to approve, an adoption or an
+apply still makes Approve current, and an operation under way makes Applied current, whatever else the release holds.
+
 The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
 is the machine's import base"), which also says what a fragment may not override.
 
@@ -270,7 +275,10 @@ Two things the apply step must say before the first press:
 - The apply step shows what the plan says: where `withheld` is true, that the difference cannot be shown; where
   `fromFormOnly` is true, the difference and the line that the apply removes the comments. The design promises neither
   in advance. When the server withholds a difference is in
-  [operator experience §5.3](../spec/operator-experience.md).
+  [operator experience §5.3](../spec/operator-experience.md). For an adopted machine whose first apply has not converged
+  (`applied.source` is `adoption` and `pendingConvergence` is true) the page says the difference cannot be shown until that
+  first apply has converged, and the plan page's next step says it can be shown once the first apply has; the page names
+  the machine's state and not a cause, because the plan does not say why it withholds.
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
@@ -313,7 +321,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.1 Clusters: `/clusters`, `/`
 
 - **Who:** anyone, to find a cluster and see whether it needs them.
-- **Shows:** name, state badge (the worst of its machines), machines (count), next step, Kubernetes endpoint.
+- **Shows:** name, state badge (the worst of its machines, except that a machine whose position was not read comes
+  first, as in the next-step bar: "1 not read", also where another machine changed on the machine, whose count the
+  cluster page still shows), machines (count), next step, Kubernetes endpoint.
 - **Actions:** Connect a cluster (warden, filled), Enter a cluster by hand (warden).
 - **Empty / one / ten:** "No cluster yet. Connect a cluster with its talosconfig." / one row; the root address may go
   straight to it later, not decided here / ten rows.

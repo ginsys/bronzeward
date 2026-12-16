@@ -3,14 +3,14 @@
 
 import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
-import { barOf, GROUPS, resultOf, stateOf, whenOf, type Facts } from "./plan-state.ts";
+import { awaitsFirstApply, barOf, GROUPS, resultOf, stateOf, whenOf, type Facts } from "./plan-state.ts";
 import { when } from "./states.tsx";
 
 type S = components["schemas"];
 
 const plan = (state: string, over: Partial<S["PlanBody"]> = {}) =>
   ({ id: "pln_1", state, committedOperation: state === "committed" ? "op_1" : null, approval: state === "approved" ? "apr_1" : null, cluster: "cl_a", machine: "mch_1", release: "rel_1",
-    operation: "apply-config", createdAt: "2026-11-30T11:00:00Z", expiresAt: "2026-12-01T11:00:00Z", ...over }) as S["PlanBody"];
+    operation: "apply-config", createdAt: "2026-11-30T11:00:00Z", expiresAt: "2026-12-01T11:00:00Z", evidence: { diff: null, validation: null, dryRun: null, baseline: null }, ...over }) as S["PlanBody"];
 const op = (state: string, over: Partial<S["OperationBody"]> = {}) =>
   ({ id: "op_1", kind: "apply-config", state, createdAt: "2026-11-30T12:00:00Z", result: null, error: null, subject: { plan: "pln_1" }, ...over }) as S["OperationBody"];
 const facts = (p: S["PlanBody"], operation?: S["OperationBody"] | null, current?: boolean | null): Facts => ({ plan: p, operation, current });
@@ -97,6 +97,28 @@ describe("the plan page's next step", () => {
     const b = bar(facts(plan("proposed")));
     expect(b).toMatchObject({ label: "Next step", action: undefined });
     expect(b.text).toBe("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
+  });
+  test("a proposed apply plan on an adopted machine before its first apply has converged says the change can be shown once it has (ginsys/bronzeward#1352)", () => {
+    const diff = (over: object) => ({ evidence: { diff: { from: "rel_0", to: "rel_1", unified: "", fromFormOnly: false, withheld: true, ...over }, validation: null, dryRun: null, baseline: null } }) as unknown as Partial<S["PlanBody"]>;
+    const b = barOf(facts(plan("proposed", diff({}))), "oak", true)!;
+    expect(b).toMatchObject({ label: "Next step", action: undefined });
+    expect(b.text).toBe("Waits for a warden. The change can be shown once this first apply has converged. Nothing has been sent to oak.");
+    // Every other plan keeps its words: another machine, a plan of another kind, a change the server shows (in form only, say)
+    // and a change a warden hid, which the first apply does not make visible.
+    const ordinary = "Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.";
+    expect(barOf(facts(plan("proposed", diff({}))), "oak", false)!.text).toBe(ordinary);
+    expect(barOf(facts(plan("proposed", { ...diff({}), operation: "adopt" })), "oak", true)!.text).toBe(ordinary);
+    expect(barOf(facts(plan("proposed", diff({ withheld: false, unified: "-a\n+b\n", fromFormOnly: true }))), "oak", true)!.text).toBe(ordinary);
+    expect(barOf(facts(plan("proposed", diff({ hidden: true }))), "oak", true)!.text).toBe(ordinary);
+  });
+  test("an adopted machine awaits its first apply only while its applied configuration came from the adoption and has not converged", () => {
+    const m = (source: string, pendingConvergence: boolean) => ({ applied: { release: "rel_1", source, importBase: null }, pendingConvergence }) as Pick<S["MachineBody"], "applied" | "pendingConvergence">;
+    expect(awaitsFirstApply(m("adoption", true))).toBe(true);
+    expect(awaitsFirstApply(m("adoption", false))).toBe(false);
+    expect(awaitsFirstApply(m("operation", true))).toBe(false);
+    expect(awaitsFirstApply({ applied: null, pendingConvergence: true })).toBe(false);
+    expect(awaitsFirstApply(null)).toBe(false);
+    expect(awaitsFirstApply(undefined)).toBe(false);
   });
   test("an approval from an earlier epoch says it must be approved again", () => {
     expect(bar(facts(plan("approved"), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
