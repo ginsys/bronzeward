@@ -719,6 +719,15 @@ text" stays one press away. A shared fragment asks for the contract
 ([ginsys/bronzeward#1359](https://github.com/ginsys/bronzeward/issues/1359); the rules on secrets and references are
 unchanged).
 
+**Built (row 7):** where the fragment holds no document yet, the page shows the kinds of the draft cluster's Talos
+contract in place of the text box: every kind of the schema by name and one line, a search, and *Edit as text* one press
+away. Choosing one shows the fields it requires; one press, *Add this document*, writes it. A field left empty is named
+and nothing is written. Under the fields, *Add another document* does the same for a second document. A kind the form
+cannot write says why and leaves the text editor. A new fragment started from the list asks the cluster first, and the
+question says that the cluster's Talos version decides which documents it can hold; the page says which version the kinds
+are from. The text of the fragment is not typed first
+([the specification](../spec/configuration-editing.md#4-the-editing-model), item 11).
+
 ![A new fragment from a selectable schema](console-pages/new-new-fragment-1280.webp)
 
 ### 5.21 Dependencies (new address `/dependencies`) and one dependency: `/dependencies/{id}`
@@ -874,7 +883,7 @@ Each change is at most 600 non-test lines; a change that grows past that is spli
 | 4 | Revision numbers: API field and specification; then web and command line (built) | say "revision 3" and compare | ginsys/bronzeward#1353 |
 | 5 | No identifier in the web console (section 6); Audit and Operations in words; Dependencies page (built) | read every page without codes | ginsys/bronzeward#1353 |
 | 6 | New and Edit from the object; Fragments and profiles page; a machine's profiles on its list and page | change configuration from what they look at | ginsys/bronzeward#1355, ginsys/bronzeward#1352 |
-| 7 | New fragment as a form | write a fragment without YAML | ginsys/bronzeward#1359 |
+| 7 | New fragment as a form (built) | write a fragment without YAML | ginsys/bronzeward#1359 |
 | 8 | Configuration as sections on machine and release review (built) | read what a machine gets | ginsys/bronzeward#1352 |
 | 9 | Examples | learn from something recognisable | ginsys/bronzeward#1354 |
 

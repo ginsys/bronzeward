@@ -442,6 +442,60 @@ export function applyAdd(text: string, c: AddChange): string | undefined {
   }
 }
 
+// ---- A new document at the end of the text (ginsys/bronzeward#1359) ----
+
+/**
+ * One new document: the `apiVersion` and `kind` that name it (`null` for the legacy document, which carries neither) and the pairs it
+ * starts with, each ending in a value or a reference. A document holds at least one line: the legacy one needs an entry.
+ */
+export type DocumentToAdd = { readonly head: { readonly apiVersion: string; readonly kind: string } | null; readonly entries: readonly Entry[] };
+
+/**
+ * `text` with the document written after it, or undefined where nothing should be written: a document of the text does not parse,
+ * a pair cannot be spelled (an empty value, a key that cannot be written or is there twice, a reference that is no name), the
+ * document would be empty, or the result would not be the same documents with one more. The text before is never reprinted: it is
+ * the first part of the result, byte for byte, and the document follows a `---` line with the text's own line break. A text that
+ * holds no document yet (blank, or only comments) takes the document with no separator.
+ */
+export function applyNewDocument(text: string, doc: DocumentToAdd): string | undefined {
+  try {
+    const before = parseAllDocuments(text);
+    if (!before.every((d) => d.errors.length === 0)) return undefined;
+    if (doc.head === null && doc.entries.length === 0) return undefined;
+    const keys: string[] = doc.head === null ? [] : ["apiVersion", "kind"];
+    const lines: string[] = [];
+    if (doc.head !== null) {
+      const version = encodeScalar(doc.head.apiVersion, "string", "plain");
+      const kind = encodeScalar(doc.head.kind, "string", "plain");
+      if (version === undefined || kind === undefined) return undefined;
+      lines.push(`apiVersion: ${version}`, `kind: ${kind}`);
+    }
+    for (const e of doc.entries) {
+      if (!("key" in e) || keys.includes(e.key)) return undefined;
+      const block = blockLines(e);
+      if (block === undefined) return undefined;
+      keys.push(e.key);
+      lines.push(...block);
+    }
+    const eol = lineBreak(text, text.length);
+    const body = lines.join(eol) + eol;
+    const held = before.filter((d) => d.contents !== null);
+    let next: string;
+    if (text.trim() === "") next = body;
+    else if (held.length === 0) next = text + (/\n$/.test(text) ? "" : eol) + body;
+    else next = `${text}${/\n$/.test(text) ? "" : eol}---${eol}${body}`;
+    const now = parseAllDocuments(next);
+    if (!now.every((d) => d.errors.length === 0)) return undefined;
+    const have = now.filter((d) => d.contents !== null);
+    const last = have[have.length - 1]?.contents;
+    const written = isMap(last) ? last.items.map((p) => (isScalar(p.key) ? String(p.key.value) : undefined)) : undefined;
+    const same = held.map((d) => shape(d.contents)).join("\n") === have.slice(0, held.length).map((d) => shape(d.contents)).join("\n");
+    return have.length === held.length + 1 && same && JSON.stringify(written) === JSON.stringify(keys) ? next : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // ---- A reference in place of a secret field's text (ginsys/bronzeward#1271, build item 5b) ----
 
 /**

@@ -10,7 +10,7 @@ import { Panel } from "./layout.tsx";
 import { safeText } from "./safe.ts";
 import { Action, type Scope, useRolesFor } from "./shell.tsx";
 import { distinct, draftName } from "./titles.ts";
-import { ALREADY_CHANGES, DRAFT_MADE, DRAFTS_AND_RELEASES,EDIT_IN_DRAFT, MAKE_AND_EDIT, OPEN_ITS_EDITOR, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
+import { ALREADY_CHANGES, DRAFT_MADE, DRAFTS_AND_RELEASES,EDIT_IN_DRAFT, MAKE_AND_EDIT, OPEN_ITS_EDITOR, NAME_NOT_SHOWN, NEW_DRAFT_CHOICE, NEW_FRAGMENT_CLUSTER, SHARED_MOVES_ONE, STARTS_IN_A_DRAFT, WHICH_DRAFT } from "./words.ts";
 
 type S = components["schemas"];
 type Draft = S["DraftBody"];
@@ -108,7 +108,7 @@ function Choice({ target, cluster, what, label, except }: { target: Target; clus
           <>
             {cluster === null && (
               <p>
-                <label>Cluster:{" "}
+                <label>{target.kind === "fragment" ? NEW_FRAGMENT_CLUSTER : "Cluster:"}{" "}
                   <select name="cluster" required value={newOn} onChange={(e) => chooseCluster(e.target.value)}>
                     <option value="" disabled>choose</option>
                     {known.map((c) => <option key={c.id} value={c.id}>{clusterName(c.id)}</option>)}

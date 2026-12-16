@@ -358,8 +358,19 @@ function walk(ctx: Ctx, sch: unknown, node: unknown, depth: number, at: readonly
   }
 }
 
+/**
+ * A description of the schema as text. Talos's generator wrote the two characters backslash and `n` at each line break of some
+ * descriptions (22 of the 896 of v1.14, among them each document kind's), and a real break everywhere else; both read as a line break.
+ */
+export const schemaText = (description: string): string => description.replace(/\\n/g, "\n").trim();
+/** The first line that holds anything: a description's first sentence, for a list that gives each item one line. */
+export const firstLine = (text: string): string => text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+
 // The schema's description of a property: the referring node's own, else the definition's.
-const helpOf = (prop: unknown, resolved: Sch | undefined): string | undefined => (strOf(prop, "description") ?? strOf(resolved, "description"))?.trim();
+const helpOf = (prop: unknown, resolved: Sch | undefined): string | undefined => {
+  const d = strOf(prop, "description") ?? strOf(resolved, "description");
+  return d === undefined ? undefined : schemaText(d);
+};
 
 // The schema of a map's values.
 const valuesOf = (s: Sch): Sch | undefined => {
@@ -531,6 +542,73 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
   if (fields === null) return whole(here);
   const add = objectTarget(here, def, c, [], 1);
   return { heading, fields, other, ...(coverage === "partial" && { list: "partial" as const }), ...(add && { add }) };
+}
+
+/**
+ * Where a kind of new document is written: by the form (`form`), or in the text editor, and why. `free-form`: a required field the
+ * form has no way to write (an object with no described settings); `no-list`: the contract's secret list cannot say which fields of
+ * the kind hold a secret, so no value box is offered; `shared-secret`: a required field is a secret, and a shared fragment holds none.
+ * `names` are the fields behind the reason.
+ */
+export type KindRoute = { readonly form: true } | { readonly form: false; readonly why: "free-form" | "no-list" | "shared-secret"; readonly names: readonly string[] };
+
+/**
+ * One document kind a new fragment can start with (ginsys/bronzeward#1359): the kind's name and the first line of its description,
+ * the `apiVersion` and `kind` that name it (`null` for the legacy document), the fields it requires in the schema's order, each as
+ * what it takes. The legacy document requires nothing, and `start` offers the settings to begin it with: a document holds at
+ * least one line.
+ */
+export type KindChoice = {
+  readonly def: string;
+  readonly name: string;
+  readonly line: string;
+  readonly head: { readonly apiVersion: string; readonly kind: string } | null;
+  readonly required: readonly Setting[];
+  readonly start?: Extract<Offer, { kind: "object" }>;
+  readonly route: KindRoute;
+};
+
+/** The legacy document's name in a list, as its heading in the form calls it. */
+export const LEGACY_NAME = "v1alpha1 configuration";
+
+/**
+ * Every document kind of the schema's top-level choice, in the schema's order, whatever it takes to write: a kind the form cannot
+ * write stays in the list, with the reason (`route`), so the list is the schema's and not the form's. What a required field takes is
+ * decided by `offerAt` from its whole path, as for an add, so a listed secret takes a reference only and nothing is offered below it.
+ */
+export function documentKinds(schema: FormSchema, secrets: SecretFields, shared: boolean): KindChoice[] {
+  const defs = schema.schema.$defs as unknown as Sch;
+  return schema.schema.oneOf.map(({ $ref }): KindChoice => {
+    const def = $ref.replace(/^#\/\$defs\//, "");
+    const s: Sch = isObj(defs[def]) ? defs[def] : {};
+    const props = isObj(s["properties"]) ? s["properties"] : {};
+    const one = (p: string, v: string) => (isObj(props[p]) && Array.isArray(props[p]["enum"]) && typeof props[p]["enum"][0] === "string" ? (props[p]["enum"][0] as string) : v);
+    const legacy = def === legacyDef;
+    const kind = legacy ? "" : one("kind", "");
+    const line = firstLine(schemaText(strOf(s, "description") ?? ""));
+    const base = { def, name: legacy ? LEGACY_NAME : kind || def, line: line === "" ? def : line };
+    const ctx: Ctx = { text: "", defs, comments: [], edits: { secrets }, doc: 0, def };
+    const coverage = secrets.coverage(def);
+    if (!legacy && kind === "") return { ...base, head: null, required: [], route: { form: false, why: "no-list", names: [] } };
+    const head = legacy ? null : { apiVersion: one("apiVersion", "v1alpha1"), kind };
+    if (coverage === "unfilled" || coverage === "unknown") return { ...base, head, required: [], route: { form: false, why: "no-list", names: [] } };
+    const need = Array.isArray(s["required"]) ? s["required"] : [];
+    const required: Setting[] = [];
+    const free: string[] = [];
+    const secret: string[] = [];
+    for (const name of Object.keys(props)) {
+      if (!need.includes(name) || NAMING.includes(name)) continue;
+      const offer = offerAt(ctx, props[name], [name], 1);
+      if (offer === undefined) free.push(name);
+      else {
+        if (offer.kind === "secret" && shared) secret.push(name);
+        required.push({ name, help: helpOf(props[name], resolve(props[name], defs)), offer });
+      }
+    }
+    const route: KindRoute = free.length > 0 ? { form: false, why: "free-form", names: free } : secret.length > 0 ? { form: false, why: "shared-secret", names: secret } : { form: true };
+    const settings = legacy ? settingsOf(ctx, s, [], [], 1) : [];
+    return { ...base, head, required, ...(legacy && settings.length > 0 && { start: { kind: "object" as const, settings } }), route };
+  });
 }
 
 /**

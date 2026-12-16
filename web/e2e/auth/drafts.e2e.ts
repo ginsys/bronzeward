@@ -32,6 +32,16 @@ const writes = async (): Promise<string[][]> => ((await (await fetch(`${CONTROL}
 // Each helper acts in `b`, the spec's browser unless a case passes its second session (ETAG-01).
 type B = WebdriverIO.Browser;
 const pane = (b: B = browser) => b.$('main section[aria-label^="Fragment"]');
+// A new fragment of a cluster with a Talos schema starts with the kinds of document to choose from (ginsys/bronzeward#1359), and the
+// cases below that type a document press Edit as text first. It presses once the schema has been read, and answers when the text area is there.
+async function asText(b: B = browser) {
+  await b.waitUntil(() => b.execute(() => {
+    const section = document.querySelector('main section[aria-label^="Fragment"]');
+    if (section?.querySelector("textarea[rows='16']") != null) return true;
+    [...(section?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((x) => x.textContent === "Edit as text")?.click();
+    return false;
+  }), { timeout: 20_000, timeoutMsg: "the new fragment's text area did not appear" });
+}
 // The page's own record of what the pane showed, from before the first fragment's Save to the absence read after it
 // (pane-trace.ts): the case's failure carries it, and nothing is printed when the read passes. The record only reads, in a
 // MutationObserver callback, and the case's reads and waits are the same with or without it.
@@ -123,6 +133,7 @@ async function openDraft(id: string, flags: Record<string, string> = {}) {
 // Puts the synthetic document for `name` in the editor: fetched by the page, set as typing would.
 // The page's CSP allows no eval, so each script finds the document's textarea by its label itself.
 async function putDocument(name: string) {
+  await asText();
   const ok = await browser.execute(async (issuer: string, n: string) => {
     const area = [...document.querySelectorAll("main section label")].find((l) => l.firstChild?.textContent?.startsWith("Document"))?.querySelector("textarea");
     if (area == null) return false;
@@ -429,6 +440,7 @@ describe("the draft editor (#339)", () => {
     await openDraft(id);
     await $("main").$("button=Add fragment").click();
     await pane().$("label*=name").$("input").setValue(name);
+    await asText();
     await pane().$("label*=Document").$("textarea").setValue("machine:\n  nodeLabels:\n    example.test/ref: !bwref ghost\n");
     await pane().$("button=Declare").click();
     await save(id, name);
@@ -817,6 +829,7 @@ describe("the draft editor (#339)", () => {
     await $(`main a[href$="/${id}"]`).click();
     await expect($("main h2")).toHaveText(expect.stringContaining("synthetic"));
     await $("main").$("button=Add fragment").click();
+    await asText();
     await pane().$("label*=Document").$("textarea").setValue(`machine:\n  nodeLabels:\n    example.test/ref: !bwref ${wide}\n`);
     await expect(pane().$('[role="region"][aria-label="References in this document"]')).toBeExisting();
     expect(await narrow('main [role="region"][aria-label="References in this document"]')).toEqual({ page: 0, region: true });

@@ -289,6 +289,8 @@ export const STARTS_IN_A_DRAFT = "A change is made in a draft and takes effect w
 export const SHARED_MOVES_ONE = "Publishing the draft moves only its cluster to what you save; no other cluster changes.";
 export const ALREADY_CHANGES = "already changes this";
 export const NEW_DRAFT_CHOICE = "A new draft";
+/** A new fragment's cluster question: the cluster's Talos version decides which documents the fragment can hold (ginsys/bronzeward#1359). */
+export const NEW_FRAGMENT_CLUSTER = "Cluster (its Talos version decides which documents you can add):";
 export const EDIT_IN_DRAFT = "Edit in this draft";
 export const MAKE_AND_EDIT = "Make the draft and edit";
 export const DRAFT_MADE = "Draft made.";

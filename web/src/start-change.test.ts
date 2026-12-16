@@ -10,6 +10,7 @@ import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
 import { editLink, StartChange, type Target, targetOf } from "./start-change.tsx";
+import { NEW_FRAGMENT_CLUSTER } from "./words.ts";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -119,6 +120,22 @@ describe("the choice of the draft", () => {
     expect(box.textContent).toContain("Publishing the draft moves only its cluster to what you save; no other cluster changes.");
     await act(async () => void radios()[2]!.click());
     expect([...box.querySelectorAll('select[name="cluster"] option')].map((o) => o.textContent)).toEqual(["choose", "orchard", "lab"]);
+  });
+
+  test("a new fragment, which has no cluster yet, asks the cluster and says that its Talos version decides the documents it can add (ginsys/bronzeward#1359)", async () => {
+    await mount(chooser({ kind: "fragment", name: "", shared: false }, null));
+    await press("Edit");
+    await settled();
+    const label = box.querySelector('select[name="cluster"]')!.closest("label")!.textContent!;
+    expect(label).toContain(NEW_FRAGMENT_CLUSTER);
+    expect(label).toContain("Talos version");
+    // A profile holds no Talos document: its question is the cluster alone.
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount(chooser({ kind: "profile", name: "", shared: false }, null));
+    await press("Edit");
+    await settled();
+    expect(box.querySelector('select[name="cluster"]')!.closest("label")!.textContent).not.toContain("Talos version");
   });
 
   test("a person who is no author gets no choice, also from an address that asks for it open", async () => {

@@ -32,9 +32,11 @@ type Part<O extends Offer["kind"]> = {
   /** Hands the finished value up, with the declaration where it is a reference. */
   readonly done: (value: NewValue, declaration?: Declaration) => void;
   readonly adding: Adding;
+  /** What the press that hands the value up says; a new document collects its fields with "Set" and writes them with one press. */
+  readonly word?: string | undefined;
 };
 
-function ValuePart({ offer, done, adding }: Part<"value">) {
+function ValuePart({ offer, done, adding, word }: Part<"value">) {
   const id = useId();
   const [typed, setTyped] = useState("");
   const [checked, setChecked] = useState(false);
@@ -69,20 +71,20 @@ function ValuePart({ offer, done, adding }: Part<"value">) {
         ) : (
           <input {...common} type="text" {...(offer.type === "integer" && { inputMode: "numeric" as const })} {...NO_ASSIST} value={typed} onChange={(e) => setTyped(e.target.value)} />
         )}{" "}
-        <button type="button" disabled={adding.disabled} onClick={add}>Add</button>
+        <button type="button" disabled={adding.disabled} onClick={add}>{word ?? "Add"}</button>
       </p>
       {problem !== undefined && <p role="status">{problem}</p>}
     </>
   );
 }
 
-function SecretPart({ offer, name, done, adding }: Part<"secret">) {
+function SecretPart({ offer, name, done, adding, word }: Part<"secret">) {
   if (adding.secrets.shared) return <p className="help">{SHARED_NO_SECRET}</p>;
-  return <ReferenceControl name={name} type={offer.type} button="Add this reference" declared={adding.secrets.declared} disabled={adding.disabled} onUse={(reference, declaration) => done({ reference }, declaration)} />;
+  return <ReferenceControl name={name} type={offer.type} button={word ?? "Add this reference"} declared={adding.secrets.declared} disabled={adding.disabled} onUse={(reference, declaration) => done({ reference }, declaration)} />;
 }
 
 // One setting of a new or present object, picked by name.
-function ObjectPart({ offer, done, adding }: Part<"object">) {
+function ObjectPart({ offer, done, adding, word }: Part<"object">) {
   const id = useId();
   const [picked, pick] = useState("");
   const setting = offer.settings.find((s) => s.name === picked);
@@ -98,7 +100,7 @@ function ObjectPart({ offer, done, adding }: Part<"object">) {
       {setting !== undefined && (
         <div key={setting.name}>
           {setting.help !== undefined && <p className="help" id={`${id}-h`}>{setting.help}</p>}
-          <OfferPart offer={setting.offer} name={setting.name} adding={adding} done={(value, declaration) => done({ key: setting.name, value }, declaration)} />
+          <OfferPart offer={setting.offer} name={setting.name} adding={adding} word={word} done={(value, declaration) => done({ key: setting.name, value }, declaration)} />
         </div>
       )}
     </>
@@ -106,7 +108,7 @@ function ObjectPart({ offer, done, adding }: Part<"object">) {
 }
 
 // A key first: nothing for its value shows until the key is one that can be added.
-function MapPart({ offer, done, adding, present }: Part<"map"> & { readonly present: readonly string[] }) {
+function MapPart({ offer, done, adding, present, word }: Part<"map"> & { readonly present: readonly string[] }) {
   const id = useId();
   const [key, setKey] = useState("");
   const refused = keyRefusal(key, present);
@@ -115,18 +117,18 @@ function MapPart({ offer, done, adding, present }: Part<"map"> & { readonly pres
     <>
       <p><label htmlFor={`${id}-k`}>Key</label> <input id={`${id}-k`} type="text" {...NO_ASSIST} value={key} disabled={adding.disabled} aria-invalid={(key !== "" && refused !== undefined) || undefined} onChange={(e) => setKey(e.target.value)} /></p>
       {key !== "" && refused !== undefined && <p role="status">{KEY_REFUSALS[refused]}</p>}
-      {value !== undefined && <OfferPart offer={value} name={key} adding={adding} done={(v, declaration) => done({ key, value: v }, declaration)} />}
+      {value !== undefined && <OfferPart offer={value} name={key} adding={adding} word={word} done={(v, declaration) => done({ key, value: v }, declaration)} />}
     </>
   );
 }
 
-function ListPart({ offer, name, done, adding }: Part<"list">) {
-  return <OfferPart offer={offer.item} name={`${name} row`} adding={adding} done={(item, declaration) => done({ item }, declaration)} />;
+function ListPart({ offer, name, done, adding, word }: Part<"list">) {
+  return <OfferPart offer={offer.item} name={`${name} row`} adding={adding} word={word} done={(item, declaration) => done({ item }, declaration)} />;
 }
 
 // Each kind is its own component, so a change of kind (a key that turns its path into a listed one) drops what the other held.
-function OfferPart({ offer, name, done, adding }: Part<Offer["kind"]>) {
-  const rest = { name, done, adding };
+export function OfferPart({ offer, name, done, adding, word }: Part<Offer["kind"]>) {
+  const rest = { name, done, adding, ...(word !== undefined && { word }) };
   switch (offer.kind) {
     case "value":
       return <ValuePart key={`${offer.type} ${offer.choices?.join(" ") ?? ""}`} offer={offer} {...rest} />;

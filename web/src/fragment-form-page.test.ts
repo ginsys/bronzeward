@@ -229,16 +229,20 @@ describe("the fragment editor as a form", () => {
     expect(control("type").value).toBe("worker");
   });
 
-  test("a fragment with no settings yet is typed as text, with one sentence", async () => {
+  // A new fragment starts with the kinds of document to choose from (ginsys/bronzeward#1359, new-document-page.test.ts); the text is one press away.
+  test("a fragment with no settings yet offers the kinds, and its text, one press away, says that it has none", async () => {
     await mount(draftOf(), true);
-    await until(() => box.querySelector('[data-testid="no-form"]') !== null);
+    await until(() => box.querySelector('[data-testid="new-document"] [data-testid="kinds"]') !== null);
+    expect(box.querySelector('[data-testid="no-form"]')).toBeNull();
+    await act(async () => void button("Edit as text")!.click());
     expect(box.querySelector('[data-testid="no-form"]')!.textContent).toBe(NO_SETTINGS);
     expect(area().value).toBe("");
   });
 
   test("a text typed into the text area never turns into the fields under the keys, though it parses", async () => {
     await mount(draftOf(), true);
-    await until(() => box.querySelector('[data-testid="no-form"]') !== null);
+    await until(() => button("Edit as text") !== undefined);
+    await act(async () => void button("Edit as text")!.click());
     await type(area(), "machine:");
     await type(area(), "machine:\n  type: worker\n");
     await until(() => button("Edit as fields") !== undefined);
