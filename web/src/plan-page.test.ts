@@ -15,7 +15,7 @@ const AT = "2026-11-30T11:00:00Z";
 const ID = /\b(cl|mch|drf|rel|pln|op|apr|ing|ibr|asg|asr)_[a-z0-9]+/;
 const plan = (n: number, state: string, over: object = {}) => ({
   id: `pln_${n}`, state, cluster: "cl_a", machine: "mch_a", release: "rel_one", operation: "apply-config", approval: null, committedOperation: null,
-  createdAt: AT, expiresAt: "2026-12-01T11:00:00Z", ...over,
+  createdAt: AT, expiresAt: "2026-12-01T11:00:00Z", evidence: { diff: null, validation: null, dryRun: null, baseline: null }, ...over,
 });
 const committed = (n: number) => plan(n, "committed", { committedOperation: `op_${n}` });
 const approved = (n: number) => plan(n, "approved", { approval: `apr_${n}` });
@@ -242,6 +242,24 @@ describe("the list around the table", () => {
     await mount(table());
     expect(box.querySelector('[data-testid="status"]')?.textContent).toBe("No plan yet.");
     expect(box.querySelector("table")).toBeNull();
+  });
+});
+
+// A proposed apply plan for an adopted machine whose first apply has not converged says what the person waits for
+// (ginsys/bronzeward#1352), from the machine the page already reads for its title: the machine is read once.
+describe("a proposed plan's next step before an adopted machine's first apply", () => {
+  const bar = () => box.querySelector('[data-testid="next-step-bar"]')?.textContent;
+  test("says the change can be shown once the first apply has converged, and reads the machine once", async () => {
+    served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
+    const withheld = { evidence: { diff: { withheld: true, from: "rel_x", to: "rel_one", unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
+    expect(bar()).toContain("Waits for a warden. The change can be shown once this first apply has converged. Nothing has been sent to oak.");
+    expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(1);
+  });
+  test("keeps the ordinary words for a machine whose applied configuration came from an operation", async () => {
+    served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "operation", importBase: null }, pendingConvergence: true };
+    await mount(h(PlanBar, { p: plan(1, "proposed") as never }));
+    expect(bar()).toContain("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
   });
 });
 

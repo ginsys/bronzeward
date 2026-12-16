@@ -91,11 +91,12 @@ export function chips(f: Facts): Chip[] {
   });
 }
 
-// The cluster's own badge: the worst state of its machines with how many are in it.
+// The cluster's own badge: the worst state of its machines with how many are in it. A machine whose position was not
+// read comes first of all, as in the next-step bar (`clusterBar`): the cluster's word never hides that something is unknown.
 const WORST: readonly Tone[] = ["red", "amber", "blue", "grey", "green"];
 export function titleBadge(f: Facts): { word: string; tone: Tone } | undefined {
   const counted = chips(f);
-  const worst = WORST.flatMap((t) => counted.filter((c) => c.tone === t))[0];
+  const worst = counted.find((c) => c.key === "unread") ?? WORST.flatMap((t) => counted.filter((c) => c.tone === t))[0];
   if (worst === undefined) return undefined;
   // A word with no count speaks for every machine.
   const every = worst.count === f.machines.length;

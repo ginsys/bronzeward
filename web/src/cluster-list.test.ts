@@ -110,11 +110,11 @@ describe("the list's columns and what each cluster says", () => {
     await open();
     expect(row("lab").cells).toEqual(["– No machine recorded", "0", "Connect with a talosconfig, or add one.", "https://lab.example.test:6443"]);
   });
-  test("an unread machine beside one that waits: the badge is the waiting one's and the step says a machine was not read, as on the cluster page", async () => {
+  test("an unread machine beside one that waits: the badge and the step both say a machine was not read, as on the cluster page", async () => {
     const { birch } = world();
     delete served[`/machines/${birch.id}/position`];
     await open();
-    expect(row("orchard").cells[0]).toBe("● 1 waits for approval");
+    expect(row("orchard").cells[0]).toBe("– 1 not read");
     expect(row("orchard").cells[2]).toBe("The state of 1 machine was not read, so no step is named for the cluster.");
   });
   test("a machine whose position was not read leaves that cluster's state unread and every other row as it was", async () => {
