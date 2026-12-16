@@ -217,7 +217,8 @@ const selectMachine = `SELECT m.id, m.cluster, m.name, m.smbios_uuid::text, m.ta
 		CASE WHEN ob.configuration_digest = s.applied_digest THEN s.applied_release
 			WHEN ob.configuration_digest = rd.configuration_digest THEN s.desired END,
 		d.opened, d.observation, d.last_observation, d.late_landing,
-		s.desired IS NOT NULL AND rd.configuration_digest IS DISTINCT FROM s.applied_digest,
+		s.desired IS NOT NULL AND (rd.configuration_digest IS DISTINCT FROM s.applied_digest
+			OR rdi.parent IS NOT NULL AND rd.import_base_revision IS DISTINCT FROM ra.import_base_revision),
 		COALESCE(s.desired IS NOT NULL AND rd.configuration_digest IS DISTINCT FROM s.applied_digest AND rd.form_only
 			AND rdi.configuration_digest = s.applied_digest AND d.opened IS NULL, false),
 		(SELECT ib.machine_role FROM import_base_revision ib WHERE ib.machine = m.id ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1)

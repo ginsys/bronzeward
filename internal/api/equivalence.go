@@ -47,7 +47,7 @@ type differenceBody struct {
 
 // releaseRecord is what one release records for one machine.
 type releaseRecord struct {
-	release, contract, version, checksum, importBase, assignment, hostname string
+	release, contract, version, checksum, importBase, importBaseParent, assignment, hostname string
 }
 
 func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
@@ -130,9 +130,8 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 				return err
 			}
 		}
-		// A thinned revision, whose parent is the Applied release's, is not built (§3.2.2): until it
-		// is, only the same revision passes.
-		if was.importBase != checked.importBase {
+		// Only the Applied release's own import base, or a thinned revision whose parent it is (§3.2.2).
+		if was.importBase != checked.importBase && was.importBase != checked.importBaseParent {
 			body.Reason = reasonImportBase
 			return nil
 		}
@@ -202,10 +201,11 @@ func compare(ctx context.Context, a, b compile.EquivalenceSide) compile.Equivale
 func recordOf(ctx context.Context, tx *sql.Tx, release, machine string) (releaseRecord, error) {
 	r := releaseRecord{release: release}
 	err := tx.QueryRowContext(ctx, `SELECT r.contract, r.machinery_version, r.machinery_checksum, m.import_base_revision,
-			coalesce(m.assignment_revision, ''), coalesce(m.hostname_name, '')
+			coalesce(i.parent, ''), coalesce(m.assignment_revision, ''), coalesce(m.hostname_name, '')
 		FROM release r JOIN release_machine m ON m.release = r.id
+			JOIN import_base_revision i ON i.id = m.import_base_revision
 		WHERE r.id = $1 AND m.machine = $2`, release, machine).
-		Scan(&r.contract, &r.version, &r.checksum, &r.importBase, &r.assignment, &r.hostname)
+		Scan(&r.contract, &r.version, &r.checksum, &r.importBase, &r.importBaseParent, &r.assignment, &r.hostname)
 	return r, err
 }
 

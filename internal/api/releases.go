@@ -364,8 +364,7 @@ func getReview(a *API, w http.ResponseWriter, q *request) {
 				COALESCE((SELECT string_agg(fragment_revision, ',') FROM release_source s
 					WHERE s.release = m.release AND fragment_revision IS NOT NULL), ''), hostname_source, hostname_name,
 				node_name_recorded, node_name, w.hidden
-			FROM release_machine m, LATERAL (SELECT NOT $3::boolean AND EXISTS (SELECT FROM import_copy_hide h
-				WHERE h.revision = m.import_base_revision) AS hidden) w
+			FROM release_machine m, LATERAL (SELECT NOT $3::boolean AND import_base_hidden(m.import_base_revision) AS hidden) w
 			WHERE release = $1 AND machine = $2`, rel, m, permittedReader(q, cluster)).Scan(&b.Release, &b.Machine, &b.Mode,
 			&b.Configuration, &provenance, &importBase, &fragments, &source, &hostname, &recorded, &node, &b.Hidden)
 		if errors.Is(err, sql.ErrNoRows) {

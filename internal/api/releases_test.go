@@ -49,11 +49,33 @@ func (d *draftEnv) release(draft string, revision int, provenance string) releas
 	if d.importedBy != "" {
 		importer = d.importedBy
 	}
-	for _, ib := range [][2]string{{ibr1, d.machine}, {ibr2, s.machine2}} {
-		mustExec(t, d.db, `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
-			baseline_digest_key, configuration_digest, created_at, author) VALUES ($1, $2, 'machine: {}', '[]', '\x01', $3, 'transit/baseline-digest:1', $3, now(),
-			$4)`,
-			ib[0], ib[1], make([]byte, 32), importer)
+	for i, ib := range [][2]string{{ibr1, d.machine}, {ibr2, s.machine2}} {
+		document, embedded, refs := "machine: {}", "[]", []string(nil)
+		if d.base != nil && i == 0 {
+			document, embedded, refs = d.base.document, d.base.embedded, d.base.references
+		}
+		itx, err := d.db.Begin() // a revision's rows are written with it (refuse_late_revision_row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.base != nil && d.base.parent != "" && i == 0 {
+			// a thinned revision (persistence-api.md §3.2.2): a parent, and no baseline of its own
+			mustExec(t, itx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, created_at, author)
+				VALUES ($1, $2, $3, $4, '[]', now(), $5)`, ib[0], ib[1], d.base.parent, document, importer)
+		} else {
+			mustExec(t, itx, `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
+				baseline_digest_key, configuration_digest, created_at, author) VALUES ($1, $2, $5, $6, '\x01', $3, 'transit/baseline-digest:1', $3, now(),
+				$4)`,
+				ib[0], ib[1], make([]byte, 32), importer, document, embedded)
+		}
+		for _, name := range refs {
+			mustExec(t, itx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
+				VALUES ($1, $2, 'string', 1, NULL, $3)`, ib[0], name,
+				"gen/"+d.cluster+"/ing_"+strings.Repeat("a", 26)+"/"+strings.ReplaceAll(name, "/", "-"))
+		}
+		if err := itx.Commit(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	publisher := d.seed
 	if d.publishedBy != "" {

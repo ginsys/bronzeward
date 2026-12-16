@@ -297,15 +297,25 @@ $$;
 -- revision's does, so publication rebuilds the stored document with the authoring checks. Its
 -- author is the human whose ingestion wrote it, whom an approval's self-approval mark names like a
 -- fragment revision's author (execution and recovery §2; §10.5).
+-- A thinned revision (§3.2.2) is derived from its parent's document and read no node: it names its
+-- parent, and holds no baseline ciphertext, no keyed digest, no configuration digest and no removed
+-- hostname, so those four columns and filled_hostname are null exactly when parent is set.
 CREATE TABLE import_base_revision (
   id                   text PRIMARY KEY CHECK (id ~ '^ibr_[a-z2-7]{26}$'),
   machine              text NOT NULL REFERENCES machine (id),
+  parent               text,
   document             text NOT NULL CHECK (document <> ''),
   embedded             jsonb NOT NULL CHECK (jsonb_typeof(embedded) = 'array'),
-  baseline_ciphertext  bytea NOT NULL CHECK (length(baseline_ciphertext) > 0),
-  baseline_digest      bytea NOT NULL CHECK (length(baseline_digest) = 32),
-  baseline_digest_key  text NOT NULL CHECK (btrim(baseline_digest_key) <> '' AND octet_length(baseline_digest_key) <= 256),
-  configuration_digest bytea NOT NULL CHECK (length(configuration_digest) = 32),
+  baseline_ciphertext  bytea CHECK (length(baseline_ciphertext) > 0),
+  baseline_digest      bytea CHECK (length(baseline_digest) = 32),
+  baseline_digest_key  text CHECK (btrim(baseline_digest_key) <> '' AND octet_length(baseline_digest_key) <= 256),
+  configuration_digest bytea CHECK (length(configuration_digest) = 32),
+  CHECK (CASE WHEN parent IS NULL
+    THEN baseline_ciphertext IS NOT NULL AND baseline_digest IS NOT NULL AND baseline_digest_key IS NOT NULL
+      AND configuration_digest IS NOT NULL
+    ELSE baseline_ciphertext IS NULL AND baseline_digest IS NULL AND baseline_digest_key IS NULL
+      AND configuration_digest IS NULL AND filled_hostname IS NULL END),
+  FOREIGN KEY (parent, machine) REFERENCES import_base_revision (id, machine),
   -- the machine's Talos type as this revision's document names it, read at import (ginsys/bronzeward#1096);
   -- null when it names no single one of the two. The reads serve as a machine's role the value of the
   -- newest revision written for it, published or not (persistence-api.md §3.2).
@@ -360,6 +370,21 @@ CREATE TABLE import_copy_hide (
   at             timestamptz NOT NULL
 );
 CALL make_immutable('import_copy_hide');
+
+-- The revision that hides rev: rev itself or the nearest ancestor of a thinned one that a warden hid
+-- (§3.2.1, §3.2.2), null when none is. A hide recorded before or after the thinned revision hides it,
+-- and hiding it hides no ancestor. Read at the moment of the question, like the hide itself.
+CREATE FUNCTION import_base_hider(rev text) RETURNS text LANGUAGE sql STABLE AS $$
+  WITH RECURSIVE chain(id, parent, depth) AS (
+    SELECT id, parent, 0 FROM import_base_revision WHERE id = rev
+    UNION ALL
+    SELECT r.id, r.parent, c.depth + 1 FROM import_base_revision r JOIN chain c ON r.id = c.parent)
+  SELECT c.id FROM chain c JOIN import_copy_hide h ON h.revision = c.id ORDER BY c.depth LIMIT 1
+$$;
+
+CREATE FUNCTION import_base_hidden(rev text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT import_base_hider(rev) IS NOT NULL
+$$;
 
 -- Drafts and ingestion (§3.1, §5, §7.2, §7.3; compilation §2.3, §3) ---------------------------
 

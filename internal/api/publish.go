@@ -252,22 +252,28 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 		return "", nil, err
 	}
 	bases := map[string]string{}
-	rows, err := tx.QueryContext(ctx, `SELECT s.machine, coalesce(e.import_base_revision, m.import_base_revision, '')
+	moved := map[string][2]string{} // a thinned entry's parent and the root now, where they differ (§3.2.2)
+	rows, err := tx.QueryContext(ctx, `SELECT s.machine, coalesce(e.import_base_revision, m.import_base_revision, ''),
+			coalesce(eb.parent, ''), coalesce(m.import_base_revision, '')
 		FROM machine_state s
 		JOIN machine c ON c.id = s.machine
 		LEFT JOIN draft_entry e ON e.draft = $2 AND e.machine = s.machine
+		LEFT JOIN import_base_revision eb ON eb.id = e.import_base_revision
 		LEFT JOIN release_machine m ON m.release = s.applied_release AND m.machine = s.machine
 		WHERE c.cluster = $1 ORDER BY s.machine`, j.cluster, j.draft)
 	if err != nil {
 		return "", nil, err
 	}
 	for rows.Next() {
-		var m, b string
-		if err := rows.Scan(&m, &b); err != nil {
+		var m, b, parent, root string
+		if err := rows.Scan(&m, &b, &parent, &root); err != nil {
 			_ = rows.Close()
 			return "", nil, err
 		}
 		bases[m] = b
+		if parent != "" && parent != root {
+			moved[m] = [2]string{parent, root}
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return "", nil, err
@@ -354,7 +360,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", nil, err
 	}
-	if ref, err := checkInputs(j, u, draftState, draftRev, heads, locked, bases, scopes, names, held, recovery); ref != nil || err != nil {
+	if ref, err := checkInputs(j, u, draftState, draftRev, heads, locked, bases, moved, scopes, names, held, recovery); ref != nil || err != nil {
 		return "", ref, err
 	}
 	if ref := checkAdoptedHeads(heads, headRows); ref != nil {
@@ -490,7 +496,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 // (§12.2). A changed assignment of a machine the release does not cover is the unit's defect, and
 // an error (ruling R13).
 func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, heads, locked []sourceHead,
-	bases, scopes, names, held map[string]string, recovery bool) (*refusal, error) {
+	bases map[string]string, moved map[string][2]string, scopes, names, held map[string]string, recovery bool) (*refusal, error) {
 	switch {
 	case draftState != "open":
 		return refuse(http.StatusConflict, "conflict", "the draft is no longer open").with("draft", j.draft), nil
@@ -522,6 +528,10 @@ func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, h
 	}
 	machines := slices.Clone(u.machines)
 	slices.SortFunc(machines, func(x, y unitMachine) int { return strings.Compare(x.machine, y.machine) })
+	// A thinned entry holds only while Applied still is what it was thinned from (§3.2.2).
+	for _, m := range slices.Sorted(maps.Keys(moved)) {
+		conflicts = append(conflicts, map[string]any{"machine": m, "parent": moved[m][0], "root": rootOrAbsent(moved[m][1])})
+	}
 	for _, m := range machines {
 		if b := bases[m.machine]; b != m.importBase {
 			actual := any(b)

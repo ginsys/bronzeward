@@ -56,6 +56,7 @@ var specRoutes = []string{
 	"PUT /drafts/{id}/fragments/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/fragments/{name}" + fromAuthor + " if-match",
 	"PUT /drafts/{id}/profiles/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/profiles/{name}" + fromAuthor + " if-match",
 	"PUT /drafts/{id}/assignments/{machine}" + fromAuthor + " if-match", "DELETE /drafts/{id}/assignments/{machine}" + fromAuthor + " if-match",
+	"PUT /drafts/{id}/import-bases/{machine}" + fromWarden + " human if-match",
 	"PUT /drafts/{id}/adoptions/{kind}/{name}" + fromAuthor + " if-match", "DELETE /drafts/{id}/adoptions/{kind}/{name}" + fromAuthor + " if-match",
 	"POST /drafts/{id}/adoptions/{kind}/{name}/detachments" + fromAuthor + " if-match",
 	"POST /drafts/{id}/discard" + fromAuthor + " if-match",

@@ -63,8 +63,8 @@ func TestS0DeniedWalk(t *testing.T) {
 			permissioned++
 		}
 	}
-	if humanOnly != 26 || permissioned != 7 {
-		t.Fatalf("%d human-only routes and %d naming a permission; §9.2 marks 26 and 7", humanOnly, permissioned)
+	if humanOnly != 27 || permissioned != 7 {
+		t.Fatalf("%d human-only routes and %d naming a permission; §9.2 marks 27 and 7", humanOnly, permissioned)
 	}
 	for _, s := range walk {
 		rec := e.do(e.api, call{method: s.method, path: path(s.pattern), token: s.token, key: "k0123456789abcdef", ifMatch: `"1-x"`, body: `{}`})

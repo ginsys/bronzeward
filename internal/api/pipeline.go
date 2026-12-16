@@ -35,7 +35,10 @@ type snapshot struct {
 type snapshotMachine struct {
 	machine, mode, importBase, assignment string
 	name                                  string // the machine's name at the snapshot, "" for none (§3.5)
-	fragments                             []string
+	// parent is the revision the draft's thinned import base was derived from, "" for any other entry or none;
+	// root is the import base of the machine's Applied release, "" for none (§3.2.2).
+	parent, root string
+	fragments    []string
 }
 
 // storedSource is one source revision as stored: its sanitized text, its declarations, and the
@@ -137,6 +140,18 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 	if err != nil {
 		return s, nil, err
 	}
+	// A thinned entry holds only while the configuration it was thinned from is still the one applied
+	// (§3.2.2): the draft stays open and its author writes the entry again.
+	var moved []map[string]any
+	for _, m := range machines {
+		if m.parent != "" && m.parent != m.root {
+			moved = append(moved, map[string]any{"machine": m.machine, "parent": m.parent, "root": rootOrAbsent(m.root)})
+		}
+	}
+	if len(moved) > 0 {
+		return s, refuse(http.StatusConflict, "stale-input", fmt.Sprintf("Publication refused: %d input(s) moved.", len(moved))).
+			with("conflicts", moved), nil
+	}
 	for _, m := range machines {
 		if m.importBase != "" {
 			m.assignment = r.states["assignment"][m.machine].revision
@@ -180,14 +195,16 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 // machine that has one (ruling R21').
 func (r *snapshotReader) clusterMachines() ([]snapshotMachine, error) {
 	var machines []snapshotMachine
-	err := r.query(`SELECT m.id, m.platform, coalesce(e.import_base_revision, rm.import_base_revision, ''), coalesce(m.name, '')
+	err := r.query(`SELECT m.id, m.platform, coalesce(e.import_base_revision, rm.import_base_revision, ''), coalesce(m.name, ''),
+			coalesce(eb.parent, ''), coalesce(rm.import_base_revision, '')
 		FROM machine m
 		LEFT JOIN draft_entry e ON e.draft = $1 AND e.machine = m.id
+		LEFT JOIN import_base_revision eb ON eb.id = e.import_base_revision
 		LEFT JOIN machine_state st ON st.machine = m.id
 		LEFT JOIN release_machine rm ON rm.release = st.applied_release AND rm.machine = m.id
 		WHERE m.cluster = $2 ORDER BY m.id`, func(row *sql.Rows) error {
 		var m snapshotMachine
-		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name); err != nil {
+		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root); err != nil {
 			return err
 		}
 		machines = append(machines, m)

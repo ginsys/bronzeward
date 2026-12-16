@@ -22,7 +22,16 @@ type importBaseDocumentBody struct {
 // permitted reader. For a caller who is not, a hidden copy gives no row, so the text of a refused
 // request is never selected (§3.2.1).
 const selectImportBaseDocument = `SELECT document FROM import_base_revision
-	WHERE id = $1 AND ($2::boolean OR NOT EXISTS (SELECT FROM import_copy_hide h WHERE h.revision = $1))`
+	WHERE id = $1 AND ($2::boolean OR NOT import_base_hidden($1))`
+
+// importBaseOrigin is the ingestion-written ancestor of a revision, itself when it has no parent: a
+// thinned revision is read by its parent's readers (§3.2.2), so every read rule is that of the
+// revision an ingestion wrote.
+const importBaseOrigin = `WITH RECURSIVE chain(id, parent) AS (
+	SELECT id, parent FROM import_base_revision WHERE id = $1
+	UNION ALL
+	SELECT r.id, r.parent FROM import_base_revision r JOIN chain c ON r.id = c.parent)
+	SELECT id FROM chain WHERE parent IS NULL`
 
 // readImportBaseDocument is the document of revision rev, or the refusal of the caller's read of
 // it, past the author role its callers hold the caller to.
@@ -32,11 +41,12 @@ func readImportBaseDocument(ctx context.Context, tx *sql.Tx, q *request, rev str
 	// continued it. A revision with no ingest operation or claim, and a claim with no recorded source,
 	// read empty strings, which no check below admits.
 	var author, kind, source, review, continuedBy string
-	err := tx.QueryRowContext(ctx, `SELECT r.machine, r.author, coalesce(c.kind, ''), coalesce(c.source, ''), coalesce(c.review, ''),
+	err := tx.QueryRowContext(ctx, `SELECT r.machine, o.author, coalesce(c.kind, ''), coalesce(c.source, ''), coalesce(c.review, ''),
 			coalesce(c.continued_by, '')
 		FROM import_base_revision r
-		LEFT JOIN operation o ON o.kind = 'ingest' AND o.result ->> 'importBaseRevision' = r.id
-		LEFT JOIN staging_claim c ON c.id = o.ingestion
+		JOIN import_base_revision o ON o.id = (`+importBaseOrigin+`)
+		LEFT JOIN operation op ON op.kind = 'ingest' AND op.result ->> 'importBaseRevision' = o.id
+		LEFT JOIN staging_claim c ON c.id = op.ingestion
 		WHERE r.id = $1`, rev).Scan(&body.Machine, &author, &kind, &source, &review, &continuedBy)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):

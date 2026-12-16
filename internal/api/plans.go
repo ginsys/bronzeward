@@ -253,18 +253,19 @@ func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	var (
 		covered                  bool
 		ibr, asr, mode, redacted sql.NullString
+		thinnedFrom              sql.NullString // the parent of the release's import base, when it is a thinned revision (§3.2.2)
 		artifact, baseline       []byte
 		formOnly                 sql.NullBool
 	)
 	err = tx.QueryRowContext(ctx, `SELECT r.contract, r.kubernetes_version, r.machinery_version, m.machine IS NOT NULL,
 			m.import_base_revision, m.assignment_revision, m.mode, m.redacted, m.configuration_digest, i.configuration_digest,
-			m.form_only
+			m.form_only, i.parent
 		FROM release r
 		LEFT JOIN release_machine m ON m.release = r.id AND m.machine = $2
 		LEFT JOIN import_base_revision i ON i.id = m.import_base_revision
 		WHERE r.id = $1 AND r.cluster = $3`, in.ReleaseID, in.Machine, b.Cluster).Scan(
 		&b.Evidence.Validation.Contract, &b.Evidence.Validation.KubernetesVersion, &b.Evidence.Validation.MachineryVersion,
-		&covered, &ibr, &asr, &mode, &redacted, &artifact, &baseline, &formOnly)
+		&covered, &ibr, &asr, &mode, &redacted, &artifact, &baseline, &formOnly, &thinnedFrom)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such release in the machine's cluster").with("release", in.ReleaseID)
@@ -319,6 +320,13 @@ func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 			appliedDigest = drifted
 		}
 	case "adopt":
+		// An adoption records that the node holds an imported document, and no node was read for a
+		// thinned revision (§3.2.2).
+		if thinnedFrom.Valid {
+			return result{}, refuse(http.StatusConflict, "conflict",
+				"the release's import base for the machine was thinned, not imported from a node: apply it, never adopt it").
+				with("rule", "thinned-import-base").with("release", in.ReleaseID).with("machine", in.Machine)
+		}
 		// A machine with an Applied is adopted only while drifted: the plan binds its open drift record
 		// and its baseline revision (execution-recovery.md §6.3 step 3); the first adoption of a
 		// machine binds neither.
