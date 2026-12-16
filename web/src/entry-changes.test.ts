@@ -89,7 +89,10 @@ let hanging = false;
 // Set: the first read of the draft answers only once this is released, and every later one is not answered.
 let firstGate: Promise<void> | undefined;
 let draftReads = 0;
+// Set: runs as a path is asked, before it is answered (a publication that lands while the counters are read).
+let onRead: ((path: string) => void) | undefined;
 const read = async (path: string) => {
+  onRead?.(path);
   if (path === `/drafts/${DRF}`) {
     if (hanging) return new Promise<never>(() => {});
     if (firstGate !== undefined && ++draftReads > 1) return new Promise<never>(() => {});
@@ -117,6 +120,7 @@ describe("an open draft's page", () => {
     hanging = false;
     firstGate = undefined;
     draftReads = 0;
+    onRead = undefined;
     answers = {
       "/fragments/frg_c": { headRevision: 2, revision: "frv_p" },
       "/fragment-revisions/frv_p": revision("frv_p", "ntp: published\n"),
@@ -153,10 +157,40 @@ describe("an open draft's page", () => {
     expect(box.querySelector("pre.diff")!.textContent).toContain("-ntp: published\n+ntp: draft");
   });
 
-  test("an overtaken shared removal asks for the removal again, not for a save", async () => {
+  // The editor offers no Remove for an entry that already is a removal, and no way to start the change again elsewhere
+  // for a shared name, so the sentence names neither.
+  test("an overtaken shared removal names no button that is not there", async () => {
     answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
     await page([entry({ scope: "library", revision: null, number: null })]);
+    expect(changes()[0]).toContain("Changed by another publication. Publishing this draft now is refused. The removal is not offered again here; open the name to compare.");
+    expect(changes()[0]).not.toContain("remove it again");
     expect(changes()[0]).toContain(SHARED_REMOVAL_MOVED);
+  });
+
+  test("an adoption of what the cluster follows says that, not that nothing differs from what is published", async () => {
+    answers["/fragments/frg_s"] = { headRevision: 4, revision: "frv_head" };
+    answers["/fragments/frg_s/adoptions"] = { items: [use(1)] };
+    // The entry adopts the revision the cluster follows; the shared head is another one.
+    await page([adoption({ revision: "frv_p" })]);
+    expect(changes()[0]).toContain("No difference from what this cluster follows.");
+    expect(changes()[0]).not.toContain("from what is published");
+  });
+
+  test.each([
+    ["published by this very publication", { state: "published", revision: 3 }],
+    ["written to meanwhile", { state: "open", revision: 4 }],
+  ])("says nothing was read for a draft %s while the counters were read", async (_, later) => {
+    // The head's counter moves in the same moment as the draft does: the draft's own publication.
+    onRead = (path) => {
+      if (path !== "/fragments/frg_c") return;
+      answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };
+      answers[`/drafts/${DRF}`] = { ...(answers[`/drafts/${DRF}`] as object), ...later };
+    };
+    await page([entry()]);
+    expect(changes()[0]).toContain(SINCE_NOT_READ);
+    expect(changes()[0]).toContain(DIFFERENCE_NOT_READ);
+    expect(changes()[0]).not.toContain(CLUSTER_MOVED);
+    expect(rows()[0] ?? "").not.toContain("another publication");
   });
 
   test("never stays silent where a side was not read", async () => {

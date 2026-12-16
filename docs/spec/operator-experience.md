@@ -996,8 +996,12 @@ published now, or, for an adoption, against what the cluster follows: a fragment
 text, a profile's and an assignment's pins by name and number. An entry another publication overtook says **changed by
 another publication**, by the comparison publication makes (the head's counter against the entry's base; the cluster's
 adoption counter for an adoption or a shared edit), and says what to do: a cluster's own entry is made again in another
-draft, a shared one is saved again, an adoption is pressed again. Where that cannot be told, or a side was not read, the
-page says so. `draft show` adds the same words to the line of an open draft's entry.
+draft, a shared one is saved again, an adoption is pressed again; a shared removal is not offered again in the editor, so
+its text says to open the name and compare. Where an adoption is the same as what the cluster follows, the page says
+that, not that nothing differs from what is published. Where that cannot be told, or a side was not read, the
+page says so; so it does when the draft was published, or written to, while the counters were read, because that moved
+them. `draft show` adds the same words to the line of an open draft's entry, and says nothing of another publication
+in that case either.
 
 The web editors name it themselves, and only a revision they showed. When a new entry's name or
 machine is published, the pane shows what is published beside the editor, read for the name or
