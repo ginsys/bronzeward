@@ -192,7 +192,7 @@ func TestStatusClassification(t *testing.T) {
 		}
 		addr := l.Addr().String()
 		l.Close()
-		i, err := NewIngestion("http://"+addr, tokenOf(testToken), testKeys)
+		i, err := NewIngestion("http://"+addr, "", tokenOf(testToken), testKeys)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -330,13 +330,13 @@ func TestNewIngestionRefuses(t *testing.T) {
 		{"slash key", "http://127.0.0.1:8200", ok, Keys{"a", "b", "c/d"}},
 		{"shared key", "http://127.0.0.1:8200", ok, Keys{"a", "b", "a"}},
 	} {
-		if _, err := NewIngestion(c.addr, c.tok, c.keys); err == nil {
+		if _, err := NewIngestion(c.addr, "", c.tok, c.keys); err == nil {
 			t.Errorf("%s: NewIngestion accepted it", c.name)
 		} else if strings.Contains(err.Error(), "u:p") {
 			t.Errorf("%s: the error quotes the userinfo: %v", c.name, err)
 		}
 	}
-	if _, err := NewIngestion("http://127.0.0.1:8200/", ok, testKeys); err != nil {
+	if _, err := NewIngestion("http://127.0.0.1:8200/", "", ok, testKeys); err != nil {
 		t.Errorf("a valid address was refused: %v", err)
 	}
 }

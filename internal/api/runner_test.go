@@ -721,7 +721,7 @@ func TestIngestLiveBao(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ing, err := provider.NewIngestion(b.Addr, tok, provider.Keys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest"})
+	ing, err := provider.NewIngestion(b.Addr, "", tok, provider.Keys{Baseline: "bw-baseline", Staging: "bw-staging", Digest: "bw-digest"})
 	if err != nil {
 		t.Fatal(err)
 	}

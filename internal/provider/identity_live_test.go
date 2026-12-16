@@ -125,7 +125,7 @@ func TestLiveCompilerIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := NewCompiler(b.Addr, tokenOf(b.Token("bw-compiler")), "bw-artifact")
+	c, err := NewCompiler(b.Addr, "", tokenOf(b.Token("bw-compiler")), "bw-artifact")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestLiveCompilerIdentity(t *testing.T) {
 	// asked, its key alone; no list, metadata, write or delete.
 	signerGrants(b)
 	b.Policy("ca-key-write", `path "secret/data/access/talos-ca/*" { capabilities = ["create", "update"] }`)
-	signer, err := NewSigner(b.Addr, tokenOf(b.Token("bw-signer")))
+	signer, err := NewSigner(b.Addr, "", tokenOf(b.Token("bw-signer")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestLiveMetadataIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewMetadata(b.Addr, tokenOf(b.Token("bw-metadata")))
+	m, err := NewMetadata(b.Addr, "", tokenOf(b.Token("bw-metadata")))
 	if err != nil {
 		t.Fatal(err)
 	}

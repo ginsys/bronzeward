@@ -30,7 +30,7 @@ func reportStandIn(t *testing.T, handler http.HandlerFunc) (*Report, func() []st
 		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	rep, err := NewReport(srv.URL, tokenOf(testToken))
+	rep, err := NewReport(srv.URL, "", tokenOf(testToken))
 	if err != nil {
 		t.Fatal(err)
 	}

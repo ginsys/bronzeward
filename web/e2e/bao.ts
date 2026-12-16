@@ -122,7 +122,7 @@ export async function startBao(root: string, state: string, port: number): Promi
     const dir = `${root}fixtures/openbao/policies`;
     for (const f of readdirSync(dir).filter((f) => f.endsWith(".hcl"))) await policy(f.slice(0, -4), readFileSync(`${dir}/${f}`, "utf8"));
     await policy("digest", `path "transit/hmac/${digest}" {\n  capabilities = ["update"]\n}\n`);
-    const lines = ["provider:", `  address: http://127.0.0.1:${port}`, `  keys: {baseline: bw-baseline, staging: bw-staging, digest: ${digest}, artifact: bw-artifact}`];
+    const lines = ["provider:", `  address: http://127.0.0.1:${port}`, '  namespace: ""', `  keys: {baseline: bw-baseline, staging: bw-staging, digest: ${digest}, artifact: bw-artifact}`];
     for (const role of ROLES) {
       const policies = [`${prefix}bw-${role}`, ...(role === "ingestion" ? [`${prefix}digest`] : [])];
       const out = JSON.parse(await must("POST", "/v1/auth/token/create", { policies, no_default_policy: true, ttl: "2h" })) as { auth: { client_token: string } };

@@ -89,7 +89,7 @@ func runOrphans(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("reading the report token: %w", err)
 		}
 	}
-	rep, err := provider.NewReport(cfg.Provider.Address, tok)
+	rep, err := provider.NewReport(cfg.Provider.Address, cfg.Provider.Namespace, tok)
 	if err != nil {
 		return fmt.Errorf("reading the configuration: %w", err)
 	}

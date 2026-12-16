@@ -119,7 +119,7 @@ func newOrphanEnv(t *testing.T) *orphanEnv {
 	writeFile(t, e.tokenFile, b.Token("bw-orphan-report"), 0o600)
 	e.config = filepath.Join(dir, "bronzeward.yaml")
 	writeFile(t, e.config, "listen: 127.0.0.1:0\ndatabase:\n  dsn: "+dsn+"\nauth:\n  oidc:\n    issuer: https://idp.test\n    audience: bronzeward\n"+
-		"execution: {maxTransportDeadline: 5m}\nprovider:\n  address: "+e.p.url+"\n"+
+		"execution: {maxTransportDeadline: 5m}\nprovider:\n  address: "+e.p.url+"\n  namespace: \"\"\n"+
 		"  keys: {baseline: bw-baseline, staging: bw-staging, digest: bw-digest, artifact: bw-artifact}\n"+
 		"  ingestionTokenFile: "+filepath.Join(dir, "openbao-ingestion.token")+"\n  reportTokenFile: "+e.tokenFile+"\n"+
 		"  compilerTokenFile: "+filepath.Join(dir, "openbao-compiler.token")+"\n"+

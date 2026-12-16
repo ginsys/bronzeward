@@ -14,8 +14,8 @@ import (
 type Presence struct{ c *client }
 
 // NewPresence builds the client without contacting the provider.
-func NewPresence(addr string, tok Token) (*Presence, error) {
-	c, err := newClient(addr, tok)
+func NewPresence(addr, namespace string, tok Token) (*Presence, error) {
+	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err
 	}

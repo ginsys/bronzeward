@@ -131,10 +131,34 @@ func keySegment(key string) error {
 	if len(key) > maxKeyName {
 		return fmt.Errorf("provider: a transit key name is %d bytes; at most %d fit a %d-byte key reference \"transit/<key>@v<N>\"", len(key), maxKeyName, maxKeyRef)
 	}
-	if i := strings.IndexFunc(key, func(r rune) bool {
-		return r == '/' || r == '#' || r == '?' || r == '%' || r == '\\' || unicode.IsSpace(r) || unicode.IsControl(r)
-	}); i >= 0 {
+	if i := strings.IndexFunc(key, notLiteral); i >= 0 {
 		return fmt.Errorf("provider: transit key name %q holds %q, which a URL path would not carry as one literal segment", key, key[i])
+	}
+	return nil
+}
+
+// notLiteral is a rune a URL path or a header value does not carry as part of one literal name:
+// the separator, the characters that end or escape a path, and anything that is space or control.
+func notLiteral(r rune) bool {
+	return r == '/' || r == '#' || r == '?' || r == '%' || r == '\\' || unicode.IsSpace(r) || unicode.IsControl(r)
+}
+
+// CheckNamespace applies to a configured OpenBao namespace: "" is the root namespace, and any other
+// value is one or more names joined by "/". OpenBao canonicalises a namespace header before it reads
+// it, so an empty segment (a leading, trailing or doubled "/") and "." or ".." name another
+// namespace than the one written, and a rune notLiteral names would change what the header means
+// or end it. Such a value is refused, never cleaned up.
+func CheckNamespace(ns string) error {
+	if ns == "" {
+		return nil
+	}
+	for _, seg := range strings.Split(ns, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("provider: namespace %q has an empty, \".\" or \"..\" segment", ns)
+		}
+		if i := strings.IndexFunc(seg, notLiteral); i >= 0 {
+			return fmt.Errorf("provider: namespace %q holds %q, which a header would not carry as one literal name", ns, seg[i])
+		}
 	}
 	return nil
 }

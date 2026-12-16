@@ -25,6 +25,7 @@ const maxResponse = 4 << 20
 // plaintext's spellings, and a redaction by value misses any spelling it did not list.
 type client struct {
 	base  string // scheme://host[:port], no path
+	ns    string // the OpenBao namespace every request is sent in; "" is the root, with no header
 	token Token
 	http  *http.Client
 	proxy func(*http.Request) (*url.URL, error) // the ambient proxy: http.ProxyFromEnvironment
@@ -48,15 +49,21 @@ func ParseAddress(addr string) (*url.URL, error) {
 	return u, nil
 }
 
-func newClient(addr string, tok Token) (*client, error) {
+// newClient builds the client for one identity's token in one namespace. The namespace is part of
+// the connection like the address: every constructor takes it, so none can forget it and talk to the
+// root by default.
+func newClient(addr, namespace string, tok Token) (*client, error) {
 	u, err := ParseAddress(addr)
 	if err != nil {
+		return nil, err
+	}
+	if err := CheckNamespace(namespace); err != nil {
 		return nil, err
 	}
 	if tok.value() == "" {
 		return nil, errors.New("provider: no token")
 	}
-	c := &client{base: u.Scheme + "://" + u.Host, token: tok, proxy: http.ProxyFromEnvironment}
+	c := &client{base: u.Scheme + "://" + u.Host, ns: namespace, token: tok, proxy: http.ProxyFromEnvironment}
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = c.proxyFor
 	c.http = &http.Client{
@@ -109,6 +116,20 @@ func (r *response) decode(out any) error {
 	return nil
 }
 
+// newRequest builds one request with the identity's token and, outside the root namespace, the
+// namespace header: the one place either is set.
+func (c *client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Vault-Token", c.token.value())
+	if c.ns != "" {
+		req.Header.Set("X-Vault-Namespace", c.ns)
+	}
+	return req, nil
+}
+
 // do sends body (JSON, or nil) and returns a 2xx response. create marks a KV create, the one
 // request whose 400 is checked for the check-and-set refusal.
 func (c *client) do(ctx context.Context, method, path string, body []byte, create bool) (*response, error) {
@@ -116,11 +137,10 @@ func (c *client) do(ctx context.Context, method, path string, body []byte, creat
 	if body != nil {
 		r = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, r)
+	req, err := c.newRequest(ctx, method, path, r)
 	if err != nil {
 		return nil, &requestError{method: method, path: path, detail: "the request could not be built"}
 	}
-	req.Header.Set("X-Vault-Token", c.token.value())
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -142,7 +162,7 @@ func (c *client) do(ctx context.Context, method, path string, body []byte, creat
 			return nil, &requestError{method: method, path: path, status: s, kind: ErrProtocol, detail: "the response exceeds 4 MiB"}
 		}
 		return &response{method: method, path: path, status: s, body: payload}, nil
-	case s == http.StatusNotFound && method == http.MethodGet:
+	case s == http.StatusNotFound && method == http.MethodGet && !errorsListed(payload):
 		return nil, &requestError{method: method, path: path, status: s, kind: ErrAbsent}
 	case s == http.StatusForbidden:
 		return nil, &requestError{method: method, path: path, status: s, kind: ErrDenied}
@@ -153,6 +173,18 @@ func (c *client) do(ctx context.Context, method, path string, body []byte, creat
 	default:
 		return nil, &requestError{method: method, path: path, status: s, kind: ErrStatus}
 	}
+}
+
+// errorsListed reports whether a body's errors list holds a message. OpenBao answers a 404 that way
+// for a namespace or a mount that is not there ("namespace not found", "no handler for route"), which
+// is a misconfiguration, never "no secret at the path". The 404 that does mean that is KV's
+// {"errors":[]}, or a deleted or destroyed version's metadata with no errors list at all. The text
+// is read to classify, never relayed.
+func errorsListed(payload []byte) bool {
+	var parsed struct {
+		Errors []json.RawMessage `json:"errors"`
+	}
+	return json.Unmarshal(payload, &parsed) == nil && len(parsed.Errors) > 0
 }
 
 // casRefused reports whether a 400's errors name KV v2's check-and-set refusal. The text is read

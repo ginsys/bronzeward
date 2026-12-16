@@ -69,7 +69,7 @@ func standIn(t *testing.T, keys Keys, handler http.HandlerFunc) (*Ingestion, *re
 		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	i, err := NewIngestion(srv.URL, tokenOf(testToken), keys)
+	i, err := NewIngestion(srv.URL, "", tokenOf(testToken), keys)
 	if err != nil {
 		t.Fatal(err)
 	}

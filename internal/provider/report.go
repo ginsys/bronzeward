@@ -16,8 +16,8 @@ import (
 type Report struct{ c *client }
 
 // NewReport builds the client without contacting the provider.
-func NewReport(addr string, tok Token) (*Report, error) {
-	c, err := newClient(addr, tok)
+func NewReport(addr, namespace string, tok Token) (*Report, error) {
+	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err
 	}

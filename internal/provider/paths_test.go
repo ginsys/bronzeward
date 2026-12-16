@@ -124,7 +124,7 @@ func TestKeyNameFitsTheKeyReference(t *testing.T) {
 	}
 	keys := testKeys
 	keys.Digest = fits
-	if _, err := NewIngestion("http://127.0.0.1:8200", tokenOf(testToken), keys); err != nil {
+	if _, err := NewIngestion("http://127.0.0.1:8200", "", tokenOf(testToken), keys); err != nil {
 		t.Fatalf("NewIngestion refused a %d-byte digest key: %v", len(fits), err)
 	}
 	// One byte over, in ASCII and with a two-byte character: the column counts bytes, not runes.
@@ -133,7 +133,7 @@ func TestKeyNameFitsTheKeyReference(t *testing.T) {
 			t.Errorf("a %d-byte key name was accepted", len(over))
 		}
 		keys.Digest = over
-		if _, err := NewIngestion("http://127.0.0.1:8200", tokenOf(testToken), keys); err == nil {
+		if _, err := NewIngestion("http://127.0.0.1:8200", "", tokenOf(testToken), keys); err == nil {
 			t.Errorf("NewIngestion accepted a %d-byte digest key", len(over))
 		}
 	}

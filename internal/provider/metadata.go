@@ -15,9 +15,10 @@ import (
 // Transit operation (TestMetadataMethodSet).
 type Metadata struct{ c *client }
 
-// NewMetadata builds the client without contacting the provider.
-func NewMetadata(addr string, tok Token) (*Metadata, error) {
-	c, err := newClient(addr, tok)
+// NewMetadata builds the client without contacting the provider. namespace is the OpenBao namespace
+// the requests are sent in, "" for the root (CheckNamespace); every constructor takes it the same way.
+func NewMetadata(addr, namespace string, tok Token) (*Metadata, error) {
+	c, err := newClient(addr, namespace, tok)
 	if err != nil {
 		return nil, err
 	}
@@ -48,11 +49,10 @@ func (m *Metadata) Transit(ctx context.Context, key string) (classify.Answer, er
 // full) is Unreachable. A body over maxResponse is dropped, which the classifier finds
 // unreadable. A redirect is not followed (newClient).
 func (c *client) get(ctx context.Context, path string) classify.Answer {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	req, err := c.newRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return classify.Answer{Unreachable: true}
 	}
-	req.Header.Set("X-Vault-Token", c.token.value())
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return classify.Answer{Unreachable: true}

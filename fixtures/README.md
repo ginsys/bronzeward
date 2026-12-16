@@ -320,7 +320,9 @@ every package and tests the seam and its callers with the tag.
 
 ## OpenBao keys and policies
 
-`bin/up` enables KV v2 at `secret/` and Transit, and creates four Transit keys: `bw-artifact`,
+`bin/up` enables KV v2 at `secret/` and Transit in OpenBao's root namespace (the instances'
+configuration says `namespace: ""`; without it the setting defaults to `bronzeward`), and creates
+four Transit keys: `bw-artifact`,
 which the compiler encrypts artifacts under and the executor decrypts, and ingestion's
 `bw-baseline`, `bw-staging` and `bw-digest` (compilation §2.3, §3.1, §4.1). The role policies are
 the files in [`openbao/policies`](openbao/policies):

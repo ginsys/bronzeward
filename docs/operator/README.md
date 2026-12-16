@@ -96,14 +96,26 @@ The blocks:
 | `auth.roles` | Which groups grant `viewer`, `author`, `publisher`, `warden` and `admin`, each on the whole installation or on named clusters ([Identities and roles](#identities-and-roles)). |
 | `auth.deniedSubjects` | Subjects refused from configuration, which survives a database restore; list a subject here before revoking it: a human as `{iss: ..., sub: ...}`, a service identity as `{identity: idn_..., name: ...}`, both in one entry (persistence API §10.4). |
 | `execution` | `maxTransportDeadline` (required), and the defaults a plan binds when its request leaves a value out. |
-| `provider` | OpenBao's address, the four Transit key names and one token file per identity. Without it, ingestion and publication answer `503`. |
+| `provider` | OpenBao's address, its namespace (`namespace`, default `bronzeward`), the four Transit key names and one token file per identity. Without it, ingestion and publication answer `503`. |
 | `ingestion` | Required with `provider`: this instance's name and the claim and job timers. |
 
-OpenBao needs KV v2 at `secret/`, Transit, the four Transit keys, and one token per identity
-under its own policy. The fixture's policies are the reference:
+OpenBao needs KV v2 at `secret/`, Transit at `transit/`, the four Transit keys, and one token per
+identity under its own policy, all inside one namespace. The fixture's policies are the reference:
 [`fixtures/openbao/policies`](../../fixtures/openbao/policies), described in
 [OpenBao keys and policies](../../fixtures/README.md#openbao-keys-and-policies). Each token file is
 mode 0600 and named by an absolute path.
+
+**The namespace.** Every request goes to the namespace in `provider.namespace`, sent as the
+`X-Vault-Namespace` header (OpenBao 2.3 or later). When the setting is absent the namespace is
+`bronzeward`. You create the namespace, its two mounts, the four keys, the policies and the tokens
+yourself; Bronzeward creates none of them, and a namespace that does not exist makes every provider
+request fail. A nested name such as `ops/bronzeward` is allowed. A name with a leading, trailing or
+doubled `/`, a `.` or `..` part, or a `%`, `#`, `?`, `\`, space or control character is refused when
+the configuration loads. To use OpenBao's root namespace, write `namespace: ""`: that is how to run
+against an OpenBao without namespaces, and it is what the fixture and `mise run dev-bao` need,
+because they mount `secret/` and `transit/` in the root. An existing deployment that keeps its
+mounts in the root namespace must add `namespace: ""` when it upgrades, because the default changed
+from the root to `bronzeward`.
 
 Each cluster's Talos CA key reaches OpenBao through Bronzeward, never by your own write: a person
 with the `warden` role, or automation holding a key permission (below), supplies the cluster's first key, and the
