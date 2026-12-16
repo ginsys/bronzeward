@@ -53,7 +53,7 @@ mkdirSync(profile, { recursive: true });
 writeFileSync(join(dir, "web.pid"), `${process.pid}\n`);
 const starting = remote({
   logLevel: "silent",
-  capabilities: { browserName: "chrome", "goog:chromeOptions": { args: ["--headless=new", `--user-data-dir=${profile}`] } },
+  capabilities: { browserName: "chrome", "goog:chromeOptions": { args: ["--password-store=basic", "--headless=new", `--user-data-dir=${profile}`] } },
 });
 process.on("SIGTERM", () => starting.then((b) => b.deleteSession(), () => {}).finally(() => process.exit(143)));
 const browser = await starting;

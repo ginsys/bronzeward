@@ -97,7 +97,7 @@ async function signedIn() {
   const browser = await remote({
     // No WebDriver log of its own: a command log would carry the password.
     logLevel: "silent",
-    capabilities: { browserName: "chrome", "goog:chromeOptions": { args: ["--headless=new", `--user-data-dir=${profile}`] } },
+    capabilities: { browserName: "chrome", "goog:chromeOptions": { args: ["--password-store=basic", "--headless=new", `--user-data-dir=${profile}`] } },
   });
   const say = async (what) => out(`${what}: ${await browser.getTitle()} <${new URL(await browser.getUrl()).pathname}>`);
   try {
