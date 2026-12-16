@@ -595,33 +595,40 @@ own profile again after an adoption; a person who publishes before saving the pr
 
 ### 10.8 Reproducing the run
 
-Everything here is synthetic: cluster, fragment, profile and machine names are made up, and the tokens are the fixture issuer's,
-minted for the fixture's own test people. The counting harness (a browser script and a recording proxy) is not part of the
-repository. It is a measuring aid, not a prototype the decision rests on: the walks below are a manual list, and a person counts the
-same things with a browser's network panel filtered to requests other than GET.
+Everything here is synthetic: cluster, fragment, profile and machine names are made up. The counting harness (a browser script and
+a recording proxy) is not part of the repository; it is a measuring aid and not a prototype the decision rests on. A person counts
+the same things by hand: the presses of the lists below, and the requests other than GET and HEAD that a browser's network panel
+shows.
 
-**Versions.** Commit `026292a7`. Talos `v1.14.7` and Kubernetes `1.36.2`, as `fixtures/versions.env` pins them; the `talosctl`
-binary is the checksum-verified one that `fixtures/bin/up` downloads into `fixtures/.cache/`.
+**Versions.** Commit `026292a7`. The pinned `talosctl` is `fixtures/.cache/talosctl`, version 1.14.7; `fixtures/versions.env` holds
+its checksum, the Talos image and Kubernetes `1.36.2`. A `talosctl` found on a `PATH` may be another version.
 
-**1. The fixture.** `fixtures/bin/up` (under `mise exec --`, as `fixtures/README.md` says), then `fixtures/scenarios/s1 pass` and `fixtures/scenarios/s3 handover`. Cluster `bw-fixture`
-is recorded and adopted; its machines were not walked.
+**Order of the run.**
 
-**2. Cluster 2 (one node) and cluster 3 (two nodes).** From the fixture's own Talos image and Kubernetes version, with the cluster's
-configuration kept out of the default Kubernetes client file (set `KUBECONFIG` to a file of its own on the create, or the create
-merges its context into the default file), and one subnet each outside
-`10.55.0.0/24`:
+1. `fixtures/bin/up` (under `mise exec --`, as `fixtures/README.md` says), `fixtures/scenarios/s1 pass`, `fixtures/scenarios/s3 handover`.
+   Cluster `bw-fixture` is recorded and adopted; its machines were not walked.
+2. Clusters 2 and 3, created, onboarded and adopted as below, and each walked machine converged (see the setup writes).
+3. Case A in cluster 3. It is also the first walk of D, and it ran before the profile `workers` existed: with the profile in place,
+   a change to `s3-handover` alone is refused like F8.
+4. The profile setup of B, converge, case B.
+5. Case A in cluster 2 (the second walk of D).
+6. The shared fragment setup of C, converge, case C in cluster 3 and then in cluster 2.
+7. The three refusals and the picture.
+
+**Clusters 2 and 3.** One subnet each, outside `10.55.0.0/24`, and the cluster's configuration kept out of the default Kubernetes
+client file: set `KUBECONFIG` to a file of its own on the create, or the create merges its context into the default file.
 
 ```text
-talosctl cluster create docker --name bw-fixture-2 --state <dir2>/talos --image <TALOS_IMAGE> \
+fixtures/.cache/talosctl cluster create docker --name bw-fixture-2 --state <dir2>/talos --image <TALOS_IMAGE> \
   --kubernetes-version <KUBERNETES_VERSION> --subnet 10.56.0.0/24 --workers 0 --talosconfig-destination <dir2>/talosconfig
-talosctl cluster create docker --name bw-fixture-3 --state <dir3>/talos --image <TALOS_IMAGE> \
+fixtures/.cache/talosctl cluster create docker --name bw-fixture-3 --state <dir3>/talos --image <TALOS_IMAGE> \
   --kubernetes-version <KUBERNETES_VERSION> --subnet 10.57.0.0/24 --workers 1 --talosconfig-destination <dir3>/talosconfig
 docker network connect --ip 10.56.0.11 <network of bw-fixture-2> bw-fixture-bronzeward-a
 docker network connect --ip 10.57.0.11 <network of bw-fixture-3> bw-fixture-bronzeward-a
 ```
 
-**3. Onboarding.** As the fixture's person `h-importer` (a warden), with `bronzewardctl` built from the commit and a context for
-`h-importer` as `fixtures/scenarios/common.sh` (`cli_prepare`) makes it:
+**Onboarding**, as the fixture's person `h-importer` (a warden); `fixtures/scenarios/common.sh` sets up the context (`cli_prepare`)
+and mints the person's token for each command (`ctl`):
 
 ```text
 bronzewardctl --context h-importer cluster onboard --talosconfig <dir2>/talosconfig --name bw-fixture-2 \
@@ -630,66 +637,46 @@ bronzewardctl --context h-importer cluster onboard --talosconfig <dir3>/taloscon
   --endpoint 10.57.0.2:50000 --kubernetes-endpoint https://10.57.0.2:6443
 ```
 
-Each prints its import draft and records its machines.
+**Setup writes, not counted.** They are API writes as the fixture's people. How a request is sent (the person's token, an
+`Idempotency-Key`, `If-Match` with the draft's current ETag), and how a step waits for its operation before the next one, is what
+`fixtures/scenarios/common.sh` (`call`, `answers`, `fresh_author`, `etag_of_last`, `ctl`) and `fixtures/scenarios/s3`
+(`publish_import`, `make_plan`, `approve_plan` and their waits) already do; the bodies are the schemas of `api/openapi.yaml`.
+What those files do not hold:
 
-**4. Setup writes, not counted** (the API, as the person named; `{id}` values are read from the previous answer; this is
-`fixtures/scenarios/s3` `publish_import`, `make_plan` and `approve_plan` for the machines of clusters 2 and 3):
+- **Adoption of clusters 2 and 3**, as `s3 handover` adopts the fixture's machines: a cluster fragment `s3-handover` (label
+  `bw-s3-handover: "yes"`) selected by each machine's assignment, published, then an adopt plan and an approval for each machine.
+- **Converge**, for each walked machine: an `apply-config` plan of its Desired release (`plan_body` of `common.sh`) and its approval,
+  waiting until its Applied release is the Desired one. Done after the adoption, after the profile setup and after the shared setup.
+- **B:** a profile `workers` that pins the head revision of cluster 3's `s3-handover`, selected by both machines of cluster 3.
+- **C:** a shared (library) fragment `w172-shared`, layer global, label `bw-w172-shared: "s0"`, published from a draft of cluster 3
+  and selected by name by both machines there (with the profile `workers`); cluster 2 adopts it at its head revision and selects it
+  beside `s3-handover`.
+- **The console sign-in** for `h-all` (author, publisher, warden): the fixture's browser setup, `web/e2e/fixture.conf.ts`, which
+  serves the built console and hands the page a token minted for the person.
 
-| Step | Request | Body | As |
-|---|---|---|---|
-| Adopt | `PUT /drafts/{import draft}/fragments/s3-handover` | `{"layer":"cluster","document":"apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  bw-s3-handover: \"yes\"\n","marks":[]}` | `h-author` |
-| | `PUT /drafts/{import draft}/assignments/{machine}`, each machine | `{"profiles":[],"fragments":{"cluster":["s3-handover"]}}` | `h-author` |
-| | `POST /drafts/{import draft}/publications` | `{}` | `h-publisher` |
-| | `POST /plans`, each machine | `{"releaseId":"{release}","machine":"{machine}","operation":"adopt"}` | `h-publisher` |
-| | `POST /plans/{plan}/approvals` | `{}` | `h-approver` |
-| Converge, before each case | `POST /plans`, each walked machine | `{"releaseId":"{Desired release}","machine":"{machine}","operation":"apply-config","mode":"no-reboot","expiresInSeconds":7200,"maxObservationAgeSeconds":300,"checkValiditySeconds":600,"transportDeadlineSeconds":120,"verificationDeadlineSeconds":300,"maxAttempts":2}` | `h-publisher` |
-| | `POST /plans/{plan}/approvals` | `{}` | `h-approver` |
-| B | draft on cluster 3, then `PUT /drafts/{d}/profiles/workers` | `{"fragments":["{head revision of s3-handover}"]}` | `h-author` |
-| | `PUT /drafts/{d}/assignments/{machine}`, both machines | `{"profiles":["workers"],"fragments":{},"baseRevision":"{head}"}` | `h-author` |
-| | publish as above, then converge | | |
-| C, cluster 3 | draft, then `PUT /drafts/{d}/fragments/w172-shared` | `{"scope":"library","layer":"global","document":"apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  bw-w172-shared: \"s0\"\n","marks":[]}` | `h-author` |
-| | `PUT /drafts/{d}/assignments/{machine}`, both machines | `{"profiles":["workers"],"fragments":{"global":["w172-shared"]},"baseRevision":"{head}"}` | `h-author` |
-| | publish as above, then converge | | |
-| C, cluster 2 | draft, then `PUT /drafts/{d}/adoptions/fragments/w172-shared` | `{"revision":"{head revision of w172-shared}"}` | `h-author` |
-| | `PUT /drafts/{d}/assignments/{machine}` | `{"profiles":[],"fragments":{"cluster":["s3-handover"],"global":["w172-shared"]},"baseRevision":"{head}"}` | `h-author` |
-| | publish as above, then converge | | |
+**The walks**, as `h-all`. A press is a button that sends a write; a link, a tick, typing, Add profile, Add to profile and Show
+shared names are not presses. After a Publish succeeds, the link Apply to machines opens the apply page.
 
-**5. The walks.** Sign in to the console as `h-all` (it holds `author`, `publisher` and `warden`) and count each **press** (a button
-that sends a write); a link, a tick or typing is not one.
+- **A**, cluster 3, the worker: the Edit link of `s3-handover` on the Fragments and profiles list; a title; **Make the draft and
+  edit** (1); change the label value; **Save** (2); **Publish** (3); Apply to machines; tick the machine; **Show apply** (4);
+  **Apply** (5).
+- **B**, cluster 3, both machines: as A to the first **Save**; Add profile, type `workers`, choose `s3-handover` in the picker, Add
+  to profile; **Save** (3); **Publish** (4); Apply to machines; tick both machines; **Show apply** (5); **Apply** (6).
+- **C**, first cluster: the shared fragment's page with `?edit=1`; choose cluster 3; a title; **Make the draft and edit** (1);
+  change the label value; **Save** (2); **Publish** (3); Apply to machines; tick both machines; **Show apply** (4); **Apply** (5).
+- **C**, other cluster: cluster 2's page, the Create draft link; a title; **Create draft** (1); open the draft by its title; Show
+  shared names; **Adopt w172-shared** (2); **Publish** (3); Apply to machines; tick the machine; **Show apply** (4); **Apply** (5).
+- **D**: A in cluster 3 (step 3 of the order), then A in cluster 2, on its only machine, the control plane.
 
-- **A**, cluster 3, one machine. Fragments and profiles list: the Edit link of `s3-handover` of cluster 3 (a link). Type a title,
-  press **Make the draft and edit** (1). Change the value of the label, press **Save** (2). Press **Publish** (3). Follow the link
-  Apply to machines, tick the worker, press **Show apply** (4), press **Apply** (5).
-- **B**, cluster 3, both machines. As A to the first **Save**. Press Add profile (opens the editor, sends nothing), type `workers`,
-  choose the `s3-handover` revision of the draft in the picker, press Add to profile (builds the list, sends nothing), press **Save**
-  (3). Press **Publish** (4), tick both machines, press **Show apply** (5) and **Apply** (6).
-- **C**, first cluster. From the shared fragment's page with `?edit=1`: choose cluster 3, type a title, press **Make the draft and
-  edit** (1), change the label value, press **Save** (2), **Publish** (3), tick both machines, **Show apply** (4), **Apply** (5).
-- **C**, other cluster. Cluster 2's page: the Create draft link, the cluster chosen, a title, press **Create draft** (1), open the
-  draft by its title, press Show shared names (sends nothing), press **Adopt w172-shared** (2), **Publish** (3), tick the machine,
-  **Show apply** (4), **Apply** (5).
-- **D**. A in cluster 3, then A in cluster 2 (the fragment of cluster 2's own `s3-handover`).
+The requests of each case are the lists in 10.2. A machine takes one operation at a time, so each case waits for the operations of
+the one before.
 
-Wait for each case's operations to finish before the next (the machine takes one operation at a time).
+**The refusals and the picture.**
 
-**6. The requests per case**, as the browser sent them, with the ids replaced and the `/api/v1` prefix left out:
-
-| Case | Requests in order, with status |
-|---|---|
-| A | `POST /drafts` 201; `PUT /drafts/{d}/fragments/s3-handover` 200; `POST /drafts/{d}/publications` 202; `POST /plans` 201; `POST /plans/{p}/approvals` 201 |
-| B | `POST /drafts` 201; `PUT /drafts/{d}/fragments/s3-handover` 200; `PUT /drafts/{d}/profiles/workers` 200; `POST /drafts/{d}/publications` 202; `POST /plans` 201 twice; `POST /plans/{p}/approvals` 201 twice |
-| C, first cluster | `POST /drafts` 201; `PUT /drafts/{d}/fragments/w172-shared` 200; `POST /drafts/{d}/publications` 202; `POST /plans` 201 twice; `POST /plans/{p}/approvals` 201 twice |
-| C, other cluster | `POST /drafts` 201; `PUT /drafts/{d}/adoptions/fragments/w172-shared` 200; `POST /drafts/{d}/publications` 202; `POST /plans` 201; `POST /plans/{p}/approvals` 201 |
-| D | the rows of A, once for cluster 3 and once for cluster 2 |
-
-**7. The refusals and the picture.**
-
-- **F8.** On cluster 3, as in A to **Save**, but do not save the profile `workers` (it pins the earlier revision of the fragment, revision 3 in the run): press
-  **Publish**. The request is `POST /drafts/{d}/publications` 202 and the page then shows the text of 10.5.
-- **The layer refusal.** In a draft of cluster 3, press Add fragment, name `s3-handover`, choose layer global, give any
-  `KubeNodeConfig` document, press **Save**: `PUT /drafts/{d}/fragments/s3-handover` 422.
-- **An undeclared reference.** Press Add fragment, name `w172-ref`, layer cluster, document
-  `apiVersion: v1alpha1`, `kind: KubeNodeConfig`, `labels:` with the entry `bw-w172: !bwref w172-secret`, press **Save**:
-  `PUT /drafts/{d}/fragments/w172-ref` 422.
-- **The picture.** A draft of cluster 2 (after C), Add profile, type a name; in the browser's console give the one `select` of the
-  panel a size of 3, a height of `6rem` and a width of `28rem`; photograph the profile panel in a window 1280 wide.
+- **F8.** On cluster 3, as in A to **Save** with the profile `workers` in place and not saved again: press **Publish**. The
+  publication is accepted (`POST` publications, 202) and the draft page then shows the text of 10.5.
+- **The layer refusal.** In a draft of cluster 3, Add fragment, name `s3-handover`, layer global, any `KubeNodeConfig` document,
+  **Save**: `PUT` of the fragment answers 422.
+- **An undeclared reference.** Add fragment, name `w172-ref`, layer cluster, a `KubeNodeConfig` document whose `labels` hold the
+  entry `bw-w172: !bwref w172-secret`, **Save**: `PUT` of the fragment answers 422.
+- **The picture:** the profile editor of a draft of cluster 2 after case C, drawn as 10.6 says.
