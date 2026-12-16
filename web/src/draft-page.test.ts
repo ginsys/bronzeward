@@ -666,7 +666,8 @@ describe("a publication the server still holds, on a page opened again", () => {
     fails = () => false;
     served[RUNNING] = none;
     await pause(WAIT_MS + 400);
-    expect(drafts()).toBe(before + 1);
+    // The page's read, and the one the comparison makes of that draft to see it is still the draft it compared.
+    expect(drafts()).toBe(before + 2);
   });
   // A scan that is slower than the poll must not be replaced by the next: a replaced scan never answers, so the hold would never end.
   test("the next scan starts after the last one has settled, never beside it", async () => {

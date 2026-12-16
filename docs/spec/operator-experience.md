@@ -999,9 +999,10 @@ adoption counter for an adoption or a shared edit), and says what to do: a clust
 draft, a shared one is saved again, an adoption is pressed again; a shared removal is not offered again in the editor, so
 its text says to open the name and compare. Where an adoption is the same as what the cluster follows, the page says
 that, not that nothing differs from what is published. Where that cannot be told, or a side was not read, the
-page says so; so it does when the draft was published, or written to, while the counters were read, because that moved
-them. `draft show` adds the same words to the line of an open draft's entry, and says nothing of another publication
-in that case either.
+page says so; so it does when, after the counters were read, the draft is read again and is no longer open or has
+another revision, because what was read describes a draft that is gone (its own publication moves the counters, a write
+can give a shared entry a new base). `draft show` adds the same words to the line of an open draft's entry, and says
+nothing of another publication in that case either.
 
 The web editors name it themselves, and only a revision they showed. When a new entry's name or
 machine is published, the pane shows what is published beside the editor, read for the name or

@@ -180,7 +180,7 @@ describe("an open draft's page", () => {
     ["published by this very publication", { state: "published", revision: 3 }],
     ["written to meanwhile", { state: "open", revision: 4 }],
   ])("says nothing was read for a draft %s while the counters were read", async (_, later) => {
-    // The head's counter moves in the same moment as the draft does: the draft's own publication.
+    // The draft's own publication, or a write to it, lands as the head is read: the entries read first no longer describe it.
     onRead = (path) => {
       if (path !== "/fragments/frg_c") return;
       answers["/fragments/frg_c"] = { headRevision: 3, revision: "frv_p" };

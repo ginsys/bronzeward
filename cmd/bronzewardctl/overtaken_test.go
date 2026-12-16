@@ -251,8 +251,8 @@ func TestDraftShowReadsNothingMoreAfterAChangeOfEpoch(t *testing.T) {
 	}
 }
 
-// A draft that publishes, or is written to, while its heads are read has moved them itself: what its entries are compared
-// with is then no longer what they were written over, so nothing is said of another publication (ginsys/bronzeward#1432).
+// A draft that publishes, or is written to, while its heads are read is no longer the draft the entries were read from (its
+// own publication moves the counters), so nothing is said of another publication (ginsys/bronzeward#1432).
 func TestDraftShowSaysNothingOfAnotherPublicationForADraftThatChangedWhileItsHeadsWereRead(t *testing.T) {
 	for _, c := range []struct {
 		name, state string
