@@ -689,7 +689,9 @@ describe("a publication the server still holds, on a page opened again", () => {
     const queued = () => readPaths.filter((p) => p === QUEUED).length;
     const before = queued();
     hold.add(QUEUED);
-    await later(WAIT_MS * 2 + 300);
+    // The first advance starts the scan; the second runs past a second poll, which a scan arming its replacement at its start would take.
+    await later(WAIT_MS + 300);
+    await later(WAIT_MS * 2);
     expect(queued() - before).toBe(1);
   });
 
