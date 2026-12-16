@@ -432,7 +432,7 @@ describe("the apply page's plans and approvals", () => {
     await p.choose(A);
     expect(p.off("Apply")).toBe(true);
     const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
-    expect(note.textContent).toContain("the change of its plan cannot be shown until this machine's first apply has converged; until then it runs the configuration read from the node.");
+    expect(note.textContent).toContain("the change of its plan cannot be shown: this machine still runs the configuration read from the node, and later changes can be shown once its first apply has converged.");
     expect(note.textContent).not.toContain("could not be redacted");
     expect(note.textContent).toContain("Open the plan to read what it records and approve it there, or untick this machine.");
     expect([...note.querySelectorAll("a")].find((a) => a.textContent === "Open the plan")?.getAttribute("href")).toContain("/plans/pln_a");

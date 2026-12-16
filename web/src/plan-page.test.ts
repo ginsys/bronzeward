@@ -249,16 +249,17 @@ describe("the list around the table", () => {
 // (ginsys/bronzeward#1352), from the machine the page already reads for its title: the machine is read once.
 describe("a proposed plan's next step before an adopted machine's first apply", () => {
   const bar = () => box.querySelector('[data-testid="next-step-bar"]')?.textContent;
-  test("says the change can be shown once the first apply has converged, and reads the machine once", async () => {
+  const withheld = { evidence: { diff: { withheld: true, from: "rel_x", to: "rel_one", unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+  test("says this change cannot be shown and later ones can once the first apply has converged, and reads the machine once", async () => {
     served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
-    const withheld = { evidence: { diff: { withheld: true, from: "rel_x", to: "rel_one", unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
     await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
-    expect(bar()).toContain("Waits for a warden. The change can be shown once this first apply has converged. Nothing has been sent to oak.");
+    expect(bar()).toContain("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes can be shown once this first apply has converged. Nothing has been sent to oak.");
     expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(1);
   });
+  // The same withheld change as above, so only the source of the applied configuration tells the two apart.
   test("keeps the ordinary words for a machine whose applied configuration came from an operation", async () => {
     served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "operation", importBase: null }, pendingConvergence: true };
-    await mount(h(PlanBar, { p: plan(1, "proposed") as never }));
+    await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
     expect(bar()).toContain("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
   });
 });

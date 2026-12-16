@@ -262,10 +262,13 @@ the first line that holds gives its reading, so a running operation comes before
    not on the machine.
 6. Else the release is not applied yet, and no plan for it waits.
 
-A machine with no selected release (`machine.desired` null, something else applied) is told apart from lines 2 to 6: the
-server makes no apply plan for it, so a release whose machines are all in that state shows **Approve** as waiting for a
-selected release and **Applied** as later, and no step is current. A machine with a plan to approve, an adoption or an
-apply still makes Approve current, and an operation under way makes Applied current, whatever else the release holds.
+A machine with no selected release (`machine.desired` null, something else applied) reads "without a selected release",
+after lines 1 to 4 (a running operation, a plan for this release, another release selected and an open change on the
+machine all come first) and before line 5. The server makes no apply plan for it. The draft's steps then read, in this
+order: **Approve** is current while any machine waits for approval, has a release not applied yet or is not adopted yet;
+else **Applied** is current while any machine is applying, has an unknown outcome, is approved or has an open change; else
+a release whose remaining machines are all without a selected release shows **Approve** as waiting for a selected release
+and **Applied** as later, with no step current.
 
 The stage 3 sentence rests on the [compilation specification](../spec/compilation.md) ("The first composition input
 is the machine's import base"), which also says what a fragment may not override.
@@ -276,9 +279,12 @@ Two things the apply step must say before the first press:
   `fromFormOnly` is true, the difference and the line that the apply removes the comments. The design promises neither
   in advance. When the server withholds a difference is in
   [operator experience §5.3](../spec/operator-experience.md). For an adopted machine whose first apply has not converged
-  (`applied.source` is `adoption` and `pendingConvergence` is true) the page says the difference cannot be shown until that
-  first apply has converged, and the plan page's next step says it can be shown once the first apply has; the page names
-  the machine's state and not a cause, because the plan does not say why it withholds.
+  (`applied.source` is `adoption` and `pendingConvergence` is true) and the server withholds the plan's difference
+  (and a warden did not hide it), the page says the difference cannot be shown because the machine still runs the
+  configuration read from the node, and that later differences can be shown once the first apply has converged; the plan
+  page's next step says the same for a proposed plan. A difference the server shows (in form only, say) keeps the ordinary
+  words. The page names the machine's state and not a cause, because the plan does not say why it withholds, and an
+  approved plan waiting for approval again keeps the ordinary words.
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits

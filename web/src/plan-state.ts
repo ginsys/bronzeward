@@ -105,7 +105,7 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
   if (s.group === "needs") {
     // Only where the server withheld the change itself, and no hide is the cause: a change it shows needs no such sentence.
     const d = p.evidence.diff;
-    if (p.state === "proposed" && firstApply && p.operation === "apply-config" && d?.withheld === true && d.hidden !== true) return say(`Waits for a warden. The change can be shown once this first apply has converged. Nothing has been sent to ${machine}.`);
+    if (p.state === "proposed" && firstApply && p.operation === "apply-config" && d?.withheld === true && d.hidden !== true) return say(`Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes can be shown once this first apply has converged. Nothing has been sent to ${machine}.`);
     return say(p.state === "proposed" ? `Waits for a warden. Read the change below, then approve it. Nothing has been sent to ${machine}.`
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }

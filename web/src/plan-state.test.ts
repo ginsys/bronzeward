@@ -98,11 +98,11 @@ describe("the plan page's next step", () => {
     expect(b).toMatchObject({ label: "Next step", action: undefined });
     expect(b.text).toBe("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
   });
-  test("a proposed apply plan on an adopted machine before its first apply has converged says the change can be shown once it has (ginsys/bronzeward#1352)", () => {
+  test("a proposed apply plan whose change is withheld for an adopted machine before its first apply has converged says later changes can be shown once it has (ginsys/bronzeward#1352)", () => {
     const diff = (over: object) => ({ evidence: { diff: { from: "rel_0", to: "rel_1", unified: "", fromFormOnly: false, withheld: true, ...over }, validation: null, dryRun: null, baseline: null } }) as unknown as Partial<S["PlanBody"]>;
     const b = barOf(facts(plan("proposed", diff({}))), "oak", true)!;
     expect(b).toMatchObject({ label: "Next step", action: undefined });
-    expect(b.text).toBe("Waits for a warden. The change can be shown once this first apply has converged. Nothing has been sent to oak.");
+    expect(b.text).toBe("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes can be shown once this first apply has converged. Nothing has been sent to oak.");
     // Every other plan keeps its words: another machine, a plan of another kind, a change the server shows (in form only, say)
     // and a change a warden hid, which the first apply does not make visible.
     const ordinary = "Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.";
