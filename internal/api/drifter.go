@@ -55,6 +55,9 @@ func (a *API) driftPass(ctx context.Context) bool {
 		a.o.logf("drift: the candidates: %v", err)
 		return true
 	}
+	if a.o.candidatesRead != nil {
+		a.o.candidatesRead()
+	}
 	for _, m := range ms {
 		o, err := a.observe(ctx, m, observeFor{purpose: "drift"})
 		switch {

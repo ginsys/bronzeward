@@ -240,8 +240,19 @@ func deletionResources(ctx context.Context, tx *sql.Tx, query string, args ...an
 	return out, rows.Err()
 }
 
-// rowDeleted reports whether table holds no row id: only a cluster's deletion removes a machine or
-// an operation. A read that fails answers false.
+// claimDeleted reports that q's draft-update claim is gone: only a cluster's deletion removes a
+// claim (§3.6), so the claim fence that failed was that deletion's.
+func (a *API) claimDeleted(q *request) bool {
+	if q.ingest == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(q.r.Context()), 5*time.Second)
+	defer cancel()
+	return a.rowDeleted(ctx, "staging_claim", q.ingest.claim.ID)
+}
+
+// rowDeleted reports whether table holds no row id: only a cluster's deletion removes a machine, an
+// operation or a staging claim. A read that fails answers false.
 func (a *API) rowDeleted(ctx context.Context, table, id string) bool {
 	var found bool
 	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM `+table+` WHERE id = $1)`, id).Scan(&found)

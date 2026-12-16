@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -264,6 +266,9 @@ func writeRefusal(err error) error {
 
 const keyWithoutAct = "the CA key may have been stored without its act; it is not used until a supply is recorded; read GET /clusters/{id}/talos-access and supply again (where it was stored, an automation needs the key-replacement permission for that)"
 
+// keyWithoutActGone is keyWithoutAct for a cluster a deletion removed while the key was supplied.
+const keyWithoutActGone = "no such cluster: it was deleted while this first key was supplied; the CA key may have been stored under the cluster's path, where nothing uses it; the operator checks that path as after any deletion"
+
 // keyMayBeStored is the member of every problem that says keyWithoutAct. A client reads it before
 // the code, since the code may be one that is otherwise answered before anything is stored: a
 // recovery entry that commits during the request refuses a service token 401 (§3.4).
@@ -276,6 +281,10 @@ const keyMayBeStored = "keyMayBeStored"
 func keyStoredWithoutAct(ref *refusal, refused bool) *refusal {
 	r := *ref
 	switch {
+	case ref.status == http.StatusNotFound:
+		// The cluster was deleted while the key was supplied: there is nothing to supply again, and the
+		// key is the operator's to remove with the deletion's other leftovers (§3.6).
+		r.detail = keyWithoutActGone
 	case refused && r.detail != "":
 		r.detail += "; " + keyWithoutAct
 	default:
@@ -321,6 +330,11 @@ func recordFirstKey(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 	if _, err := tx.ExecContext(ctx, `INSERT INTO first_key_act (act, cluster, kind, replaced, ca_fingerprint, key_path, key_version, key_created_time)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		q.actID, cluster, in.Kind, s.replaced, s.fingerprint, s.version.Path, s.version.Version, created); err != nil {
+		// A deletion committed after prepare wrote the key (persistence-api.md §3.6): the cluster is gone.
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23503" && pe.ConstraintName == "first_key_act_cluster_fkey" {
+			return result{}, refuse(http.StatusNotFound, "not-found", "no such cluster")
+		}
 		return result{}, err
 	}
 	return result{status: http.StatusOK, subjects: []string{cluster}, body: firstKeyBody{Cluster: cluster, Kind: in.Kind,

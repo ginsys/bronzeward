@@ -802,6 +802,88 @@ func TestClusterDeletionRaces(t *testing.T) {
 	})
 }
 
+// PA §3.4, §3.6: a first key whose provider write lands while a deletion commits fails on its own
+// transaction, and answers as for a cluster that does not exist, saying a key may have been stored;
+// the remedy "read talos-access and supply again" is wrong for a cluster that is gone. The control is
+// the same supply with no deletion, which stores the key and answers 200.
+func TestClusterDeletionRacesAFirstKey(t *testing.T) {
+	t.Parallel()
+	supply := func(t *testing.T, f *firstKeyEnv, k string) *httptest.ResponseRecorder {
+		t.Helper()
+		ca := newTalosCA(t)
+		n, _ := trustingNode(t, ca)
+		return f.do(f.api, firstKeyCall(f.author, k, f.cluster, "machine-config", controlPlaneConfig(ca), n.Endpoint))
+	}
+	t.Run("control", func(t *testing.T) {
+		t.Parallel()
+		f := newFirstKeyEnv(t, true)
+		decode[firstKeyBody](t, supply(t, f, "k-fk-control-0123456789"), http.StatusOK)
+	})
+	t.Run("deleted", func(t *testing.T) {
+		t.Parallel()
+		f := newFirstKeyEnv(t, true)
+		admin := f.human("h-recovery")
+		var deleted atomic.Pointer[httptest.ResponseRecorder]
+		// The deletion commits after the supply read the cluster and before its write's transaction.
+		f.kv.before = func(method, _ string) {
+			if method == http.MethodPost && deleted.Load() == nil {
+				deleted.Store(f.deletion(admin, "k-delete-fk-0123456789", f.cluster))
+			}
+		}
+		doc := wantProblem(t, supply(t, f, "k-fk-deleted-0123456789"), http.StatusNotFound, "not-found")
+		if d := deleted.Load(); d == nil || d.Code != http.StatusCreated {
+			t.Fatalf("the deletion: %v", d)
+		}
+		detail, _ := doc["detail"].(string)
+		if !strings.Contains(detail, "may have been stored") || strings.Contains(detail, "supply again") || strings.Contains(detail, "nothing was stored") {
+			t.Errorf("the detail is %q", detail)
+		}
+		if doc[keyMayBeStored] != true {
+			t.Errorf("the problem lacks %s: %v", keyMayBeStored, doc)
+		}
+		if ver, _ := f.kv.latest(f.path); ver != 1 {
+			t.Errorf("the key is at version %d; the provider write precedes the transaction", ver)
+		}
+	})
+}
+
+// PA §3.6: a draft update whose generation lands in the provider while a deletion commits fails on its
+// own transaction, because the deletion removed its claim. It answers as for a cluster that does not
+// exist and says its generation may remain in the provider, not that nothing was committed by a server
+// failure. The control is the same update with no deletion, which answers 200.
+func TestClusterDeletionRacesADraftUpdate(t *testing.T) {
+	t.Parallel()
+	put := func(ie *ingestEnv, k string) *httptest.ResponseRecorder {
+		return ie.putFragment("registries", fragmentPut(t, "cluster", labelDoc, []string{labelMark}, nil), ie.etag, k)
+	}
+	t.Run("control", func(t *testing.T) {
+		t.Parallel()
+		ie := newFragmentEnv(t, options{})
+		ie.fragmentOK(t, put(ie, "k-frag-control-0123456789"))
+	})
+	t.Run("deleted", func(t *testing.T) {
+		t.Parallel()
+		ie := newFragmentEnv(t, options{})
+		admin := ie.human("h-recovery")
+		var deleted atomic.Pointer[httptest.ResponseRecorder]
+		// The deletion commits after the document was ingested and before the request's transaction.
+		ie.f.onCreate = func(context.Context, int) error {
+			if deleted.Load() == nil {
+				deleted.Store(ie.deletion(admin, "k-delete-frag-0123456789", ie.cluster))
+			}
+			return nil
+		}
+		doc := wantProblem(t, put(ie, "k-frag-deleted-0123456789"), http.StatusNotFound, "not-found")
+		if d := deleted.Load(); d == nil || d.Code != http.StatusCreated {
+			t.Fatalf("the deletion: %v", d)
+		}
+		detail, _ := doc["detail"].(string)
+		if !strings.Contains(detail, "no such cluster") || !strings.Contains(detail, "may remain") || strings.Contains(detail, "nothing of the request") {
+			t.Errorf("the detail is %q", detail)
+		}
+	})
+}
+
 // A loop drops its work on a machine or operation a deletion removed, and reports it on one that
 // is there.
 func TestClusterDeletionLoopsDropTheRow(t *testing.T) {
