@@ -8,7 +8,8 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
-import { emptyRequired, NEW_DOCUMENT_CONTRACT, PRESS_SET, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
+import { BAD_REFERENCE_PROBLEM } from "./config-fields.tsx";
+import { cannotWrite, emptyRequired, NEW_DOCUMENT_CONTRACT, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -144,7 +145,6 @@ describe("a new fragment as a form", () => {
     // The first document has a field `name` too: the new document's own is the one in its group.
     await type(box.querySelector('[data-testid="required-name"] input')!, "br0");
     await type(box.querySelector('[data-testid="required-links"] input[type="text"]')!, "eth1");
-    await act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="required-links"] button')].find((b) => b.textContent === "Set")!.click());
     await press("Add this document");
     await nameIt();
     await act(async () => void button("Save")!.click());
@@ -157,7 +157,6 @@ describe("a new fragment as a form", () => {
     await choose("WireguardConfig");
     await type(control("name"), "wg0");
     await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "reg/wg-key");
-    await act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="required-privateKey"] button')].find((b) => b.textContent === "Set")!.click());
     await press("Add this document");
     await nameIt();
     await act(async () => void button("Save")!.click());
@@ -211,15 +210,12 @@ describe("a new fragment as a form", () => {
     await choose("WireguardConfig");
     await type(control("name"), "wg0");
     const reference = (name: string) => type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, name);
-    const setIt = () => act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="required-privateKey"] button')].find((b) => b.textContent === "Set")!.click());
     await reference("reg/k");
-    await setIt();
     await press("Add this document");
     await press("Add another document");
     await choose("WireguardConfig");
     await type(box.querySelector('[data-testid="required-name"] input')!, "wg1");
     await reference("reg/k");
-    await setIt();
     // The person raises the declared version in the table before the second document is added.
     await type(box.querySelector('input[aria-label="Version of reg/k"]')!, "2");
     await press("Add this document");
@@ -228,10 +224,32 @@ describe("a new fragment as a form", () => {
     expect(JSON.stringify(sentDocument().declarations)).toContain('"version":2');
   });
 
-  test("the hint says that a field of a list or a reference is kept by its own Set press", async () => {
+  test("the press writes what is in the fields at that moment: a list row typed and then changed is written as it stands, with no step before", async () => {
     await mount();
     await choose("BridgeConfig");
-    expect(chooser()!.textContent).toContain(PRESS_SET);
+    await type(control("name"), "br0");
+    const row = () => box.querySelector('[data-testid="required-links"] input[type="text"]')!;
+    await type(row(), "eth1");
+    await type(row(), "eth2");
+    expect(box.querySelector('[data-testid="required-links"]')!.textContent).not.toMatch(/\bSet\b/);
+    await press("Add this document");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toBe("apiVersion: v1alpha1\nkind: BridgeConfig\nname: br0\nlinks:\n  - eth2\n");
+  });
+
+  test("a field that holds something that cannot be written is named with what is wrong, as an empty one is, and nothing is written", async () => {
+    await mount();
+    await choose("WireguardConfig");
+    await type(control("name"), "wg0");
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "Not A Name");
+    await press("Add this document");
+    expect(status()).toBe(cannotWrite("privateKey", BAD_REFERENCE_PROBLEM));
+    expect([...box.querySelectorAll("h4")].map((x) => x.textContent)).not.toContain("Document 1: WireguardConfig");
+    // Emptied, it is empty again.
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "");
+    await press("Add this document");
+    expect(status()).toBe(emptyRequired(["privateKey"]));
   });
 
   test("in a shared fragment a kind that needs a secret goes to the text editor, and the other clusters' versions are named", async () => {

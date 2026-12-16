@@ -6,8 +6,8 @@
 
 import { useId, useRef, useState } from "react";
 import { type DocumentToAdd, type Entry, type NewValue } from "./config-edit.ts";
-import { OfferPart } from "./config-add.tsx";
-import type { Secrets } from "./config-fields.tsx";
+import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE } from "./config-live-fields.tsx";
+import type { Adding, Secrets } from "./config-fields.tsx";
 import type { KindChoice, KindRoute, Setting } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
@@ -17,13 +17,13 @@ export const NEW_DOCUMENT_CONTRACT = (contract: string) => `The kinds below are 
 export const NEW_DOCUMENT_SHARED = "A shared fragment is adopted by other clusters, which may run another Talos version.";
 export const NO_KIND_MATCHES = "No kind matches. Search by a part of its name or of its description.";
 export const WRITE_IN_TEXT = "Write it in the text editor";
-export const PRESS_SET = "Press Set to keep what you chose here: Add this document writes what was set.";
-export const NEED_START ="Not added: choose one setting to start with, and set it. Nothing was written.";
+export const NEED_START = "Not added: choose one setting to start with and give it a value. Nothing was written.";
+/** A field that holds something that cannot be written is named with what is wrong, as an empty one is. */
+export const cannotWrite = (name: string, problem: string) => `Not added: ${name} ${problem} Nothing was written.`;
 
 const listed = (names: readonly string[]) => names.join(", ");
 /** The names of the fields still empty, in the order the document gives them. Nothing is written until none is. */
 export const emptyRequired = (names: readonly string[]) => `Not added: ${listed(names)} ${names.length === 1 ? "is" : "are"} still empty. Nothing was written.`;
-export const notWhole = (name: string) => `Not added: ${name} takes a whole number. Nothing was written.`;
 /** What a kind the form cannot write says: the reason, and that the text editor is the way. */
 export function textForKind(why: Exclude<KindRoute, { form: true }>["why"], names: readonly string[]): string {
   if (why === "free-form") return `The form cannot write ${listed(names)} of this kind. Write the document in the text editor.`;
@@ -46,16 +46,17 @@ type Props = {
   readonly onText: () => void;
 };
 
-// What a required field holds before the press: text typed (a value), or what a part handed over (a list, a reference, an object).
-type Held = { readonly typed: Readonly<Record<string, string>>; readonly set: Readonly<Record<string, { readonly value: NewValue; readonly declaration?: Declaration | undefined }>> };
-const NONE: Held = { typed: {}, set: {} };
+// What a required field holds before the press: text typed (a plain value), or what its control reports at each change (a list row, a
+// reference, an object's setting). The press reads both as they stand, so no field has a step of its own.
+type Held = { readonly typed: Readonly<Record<string, string>>; readonly live: Readonly<Record<string, Live>> };
+const NONE: Held = { typed: {}, live: {} };
 
-function Required({ s, held, change, adding, disabled }: { s: Setting; held: Held; change: (h: Held) => void; adding: Parameters<typeof OfferPart>[0]["adding"]; disabled: boolean }) {
+function Required({ s, held, update, adding, disabled }: { s: Setting; held: Held; update: (f: (h: Held) => Held) => void; adding: Adding; disabled: boolean }) {
   const id = useId();
   const offer = s.offer;
   const help = s.help === undefined ? undefined : <p className="help" id={`${id}-h`}>{s.help}</p>;
   const typed = held.typed[s.name] ?? "";
-  const type = (v: string) => change({ ...held, typed: { ...held.typed, [s.name]: v } });
+  const type = (v: string) => update((h) => ({ ...h, typed: { ...h.typed, [s.name]: v } }));
   if (offer.kind === "value") {
     const common = { id: `${id}-v`, disabled, value: typed, "aria-describedby": s.help === undefined ? undefined : `${id}-h`, onChange: (e: { target: { value: string } }) => type(e.target.value) };
     const choices = offer.choices ?? (offer.type === "boolean" ? [true, false] : undefined);
@@ -76,31 +77,31 @@ function Required({ s, held, change, adding, disabled }: { s: Setting; held: Hel
       </fieldset>
     );
   }
-  const was = held.set[s.name];
   return (
     <fieldset data-testid={`required-${s.name}`}>
       <legend>{s.name}</legend>
       {help}
-      <OfferPart offer={offer} name={s.name} word="Set" adding={adding} done={(value, declaration) => change({ ...held, set: { ...held.set, [s.name]: { value, declaration } } })} />
-      {was === undefined ? <p className="help">{PRESS_SET}</p> : <p role="status">{s.name} is set. Press Set again to change it.</p>}
+      <LiveOffer offer={offer} name={s.name} adding={adding} report={(state) => update((h) => ({ ...h, live: { ...h.live, [s.name]: state } }))} />
     </fieldset>
   );
 }
 
-// The value a typed required field gives, or why it gives none: empty (undefined) or not a whole number (a string).
-function typedValue(s: Setting, text: string): NewValue | undefined | string {
-  if (s.offer.kind !== "value") return undefined;
-  if (text === "") return undefined;
-  if (s.offer.choices !== undefined) return { scalar: s.offer.choices.find((c) => String(c) === text) ?? text };
-  if (s.offer.type === "boolean") return { scalar: text === "true" };
-  if (s.offer.type === "integer") return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? { scalar: Number(text) } : notWhole(s.name);
-  return { scalar: text };
+// What a typed required value gives: nothing while empty, the value, or why it cannot be written (a number that is not whole).
+function typedLive(s: Setting, text: string): Live {
+  if (s.offer.kind !== "value" || text === "") return undefined;
+  if (s.offer.choices !== undefined) {
+    const chosen = s.offer.choices.find((c) => String(c) === text);
+    return chosen === undefined ? { problem: NOT_A_CHOICE } : { value: { scalar: chosen } };
+  }
+  if (s.offer.type === "boolean") return { value: { scalar: text === "true" } };
+  if (s.offer.type === "integer") return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? { value: { scalar: Number(text) } } : { problem: NOT_WHOLE };
+  return { value: { scalar: text } };
 }
 
 function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; back: () => void; done: () => void }) {
-  const [held, change] = useState<Held>(NONE);
+  const [held, update] = useState<Held>(NONE);
   const [status, setStatus] = useState<string>();
-  const adding = { add: () => false, secrets: props.secrets, disabled: props.disabled };
+  const adding: Adding = { add: () => false, secrets: props.secrets, disabled: props.disabled };
   const route = kind.route;
   if (!route.form) {
     return (
@@ -119,26 +120,26 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
     const entries: Entry[] = [];
     const empty: string[] = [];
     const declarations: Record<string, Declaration> = {};
+    // Each field is read as it stands now: what the person typed or chose is what is written, with no step between.
     for (const s of kind.required) {
-      const got = s.offer.kind === "value" ? typedValue(s, held.typed[s.name] ?? "") : held.set[s.name]?.value;
-      if (typeof got === "string") return setStatus(got);
-      if (got === undefined) empty.push(s.name);
+      const here: Live = s.offer.kind === "value" ? typedLive(s, held.typed[s.name] ?? "") : held.live[s.name];
+      if (here === undefined) empty.push(s.name);
+      else if ("problem" in here) return setStatus(cannotWrite(s.name, here.problem));
       else {
-        entries.push({ key: s.name, value: got });
+        entries.push({ key: s.name, value: here.value });
         // The reference a nested value ends in, if it does, is the one the declaration is for.
-        const d = held.set[s.name]?.declaration;
-        const r = leafReference(got);
-        if (d !== undefined && r !== undefined) declarations[r] = d;
+        const r = leafReference(here.value);
+        if (here.declaration !== undefined && r !== undefined) declarations[r] = here.declaration;
       }
     }
     if (empty.length > 0) return setStatus(emptyRequired(empty));
     if (kind.start !== undefined) {
-      const first = held.set["start"]?.value;
-      if (first === undefined || !("key" in first)) return setStatus(NEED_START);
-      entries.push(first);
-      const r = leafReference(first);
-      const d = held.set["start"]?.declaration;
-      if (d !== undefined && r !== undefined) declarations[r] = d;
+      const first = held.live["start"];
+      if (first === undefined || ("value" in first && !("key" in first.value))) return setStatus(NEED_START);
+      if ("problem" in first) return setStatus(cannotWrite("the setting", first.problem));
+      entries.push(first.value as Entry);
+      const r = leafReference(first.value);
+      if (first.declaration !== undefined && r !== undefined) declarations[r] = first.declaration;
     }
     setStatus(undefined);
     if (props.onAdd({ head: kind.head, entries }, declarations)) done();
@@ -147,12 +148,11 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
     <div role="group" aria-label={`Add ${kind.name}`}>
       <h4>Add {kind.name}</h4>
       <p className="help">{kind.line}</p>
-      {kind.required.map((s) => <Required key={s.name} s={s} held={held} change={change} adding={adding} disabled={props.disabled} />)}
+      {kind.required.map((s) => <Required key={s.name} s={s} held={held} update={update} adding={adding} disabled={props.disabled} />)}
       {kind.start !== undefined && (
         <fieldset data-testid="required-start">
           <legend>One setting to start with</legend>
-          <OfferPart offer={kind.start} name="setting" word="Set" adding={adding} done={(value, declaration) => change({ ...held, set: { ...held.set, start: { value, declaration } } })} />
-          {held.set["start"] === undefined ? <p className="help">{PRESS_SET}</p> : <p role="status">A setting is set. Press Set again to change it.</p>}
+          <LiveOffer offer={kind.start} name="setting" adding={adding} report={(state) => update((h) => ({ ...h, live: { ...h.live, start: state } }))} />
         </fieldset>
       )}
       <p>

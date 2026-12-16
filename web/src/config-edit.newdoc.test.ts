@@ -26,6 +26,17 @@ describe("a new document of a fragment", () => {
     expect(applyNewDocument("x: true\n", { head, entries: [pair("name", "yes")] })).toBe("x: true\n---\napiVersion: v1alpha1\nkind: DummyLinkConfig\nname: yes\n");
   });
 
+  test("a text that holds a lone CR is left to the text editor, never given line breaks of another kind", () => {
+    expect(applyNewDocument("# first\r# last\r", { head, entries: [pair("name", "dummy0")] })).toBeUndefined();
+    expect(applyNewDocument("# first\r# last", { head, entries: [pair("name", "dummy0")] })).toBeUndefined();
+    expect(applyNewDocument("# first\r\n", { head, entries: [pair("name", "dummy0")] })).toBe("# first\r\napiVersion: v1alpha1\r\nkind: DummyLinkConfig\r\nname: dummy0\r\n");
+  });
+
+  test("a value with a line or paragraph separator or NEL is refused, as the server's parser reads them as line breaks", () => {
+    for (const bad of ["a" + String.fromCharCode(0x2028) + "b", "a" + String.fromCharCode(0x2029) + "b", "a\u0085b"]) expect(applyNewDocument("", { head, entries: [pair("name", bad)] })).toBeUndefined();
+    expect(applyNewDocument("", { head, entries: [{ key: "links", value: { item: { scalar: "a" + String.fromCharCode(0x2028) + "b" } } }] })).toBeUndefined();
+  });
+
   test("the identity lines are the head's: an empty one, or an entry that names one, is refused", () => {
     expect(applyNewDocument("", { head: { apiVersion: "", kind: "" }, entries: [] })).toBeUndefined();
     expect(applyNewDocument("", { head: { apiVersion: "v1alpha1", kind: "" }, entries: [] })).toBeUndefined();
