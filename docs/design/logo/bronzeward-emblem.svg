@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="296" viewBox="0 0 256 296" role="img" aria-labelledby="bw-emblem-title bw-emblem-desc">
+  <title id="bw-emblem-title">Bronzeward emblem — Bronze Sentinel, palette B</title>
+  <desc id="bw-emblem-desc">Symmetric deeper-bronze helmet shield with charcoal insets. Transparent background; self-contained vector paths.</desc>
+  <g id="helmet-emblem">
+    <g id="left-cheek">
+      <path d="M10 108 70 146Q85 156 88 178L104 270C77 250 39 220 21 196Q10 183 10 169Z" fill="#8B5C39"/>
+      <path d="M30 121 70 146Q85 156 88 178L101 257C76 241 43 217 32 194Q30 190 30 184Z" fill="#A07047"/>
+      <path d="M43 130 70 146Q85 156 88 178L99 250C78 237 54 216 44 199Q43 196 43 189Z" fill="#202B2E"/>
+    </g>
+    <g id="right-cheek" transform="translate(256 0) scale(-1 1)">
+      <path d="M10 108 70 146Q85 156 88 178L104 270C77 250 39 220 21 196Q10 183 10 169Z" fill="#8B5C39"/>
+      <path d="M30 121 70 146Q85 156 88 178L101 257C76 241 43 217 32 194Q30 190 30 184Z" fill="#A07047"/>
+      <path d="M43 130 70 146Q85 156 88 178L99 250C78 237 54 216 44 199Q43 196 43 189Z" fill="#202B2E"/>
+    </g>
+    <path d="M128 8 244 63Q248 65 248 70V91Q248 96 243 100L166 148Q154 156 152 173L145 272 128 284 111 272 104 173Q102 156 90 148L13 100Q8 97 8 92V70Q8 66 12 64ZM128 54 55 88 122 121 128 153 134 121 201 88Z" fill="#8B5C39" fill-rule="evenodd" id="crown-and-keel"/>
+  </g>
+</svg>
