@@ -7,8 +7,8 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { forgetETag, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
-import { emptyRequired, NEW_DOCUMENT_CONTRACT, textForKind } from "./config-new-document.tsx";
+import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
+import { emptyRequired, NEW_DOCUMENT_CONTRACT, PRESS_SET, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -180,8 +180,58 @@ describe("a new fragment as a form", () => {
     await choose("KubeStaticPodConfig");
     expect(chooser()!.textContent).toContain(textForKind("free-form", ["pod"]));
     expect(button("Add this document")).toBeUndefined();
-    await press("Edit as text");
+    // One press on the kind's own button opens the text editor, so the sentence and the way meet.
+    await press(WRITE_IN_TEXT);
     expect(box.querySelector("textarea[rows='16']")).not.toBeNull();
+  });
+
+  test("a required object with settings of its own that must be set is written in the text editor, never half written", async () => {
+    await mount();
+    await choose("VethConfig");
+    expect(chooser()!.textContent).toContain(textForKind("nested", ["peer"]));
+    expect(button("Add this document")).toBeUndefined();
+    await press("Choose another kind");
+    await choose("KubeServiceAccountConfig");
+    expect(chooser()!.textContent).toContain(textForKind("nested", ["issuer"]));
+  });
+
+  test("a mark that already names the place the new document takes refuses it, and writes nothing", async () => {
+    await mount();
+    await until(() => rows().length > 0);
+    await type(box.querySelector('textarea:not([rows="16"])')!, "doc[0]/name");
+    await choose("DummyLinkConfig");
+    await type(control("name"), "dummy0");
+    await press("Add this document");
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(ADD_ALREADY_NAMED);
+    expect([...box.querySelectorAll("h4")].map((x) => x.textContent)).not.toContain("Document 1: DummyLinkConfig");
+  });
+
+  test("a declaration the references table holds is kept when another document uses the same reference", async () => {
+    await mount();
+    await choose("WireguardConfig");
+    await type(control("name"), "wg0");
+    const reference = (name: string) => type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, name);
+    const setIt = () => act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="required-privateKey"] button')].find((b) => b.textContent === "Set")!.click());
+    await reference("reg/k");
+    await setIt();
+    await press("Add this document");
+    await press("Add another document");
+    await choose("WireguardConfig");
+    await type(box.querySelector('[data-testid="required-name"] input')!, "wg1");
+    await reference("reg/k");
+    await setIt();
+    // The person raises the declared version in the table before the second document is added.
+    await type(box.querySelector('input[aria-label="Version of reg/k"]')!, "2");
+    await press("Add this document");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(JSON.stringify(sentDocument().declarations)).toContain('"version":2');
+  });
+
+  test("the hint says that a field of a list or a reference is kept by its own Set press", async () => {
+    await mount();
+    await choose("BridgeConfig");
+    expect(chooser()!.textContent).toContain(PRESS_SET);
   });
 
   test("in a shared fragment a kind that needs a secret goes to the text editor, and the other clusters' versions are named", async () => {

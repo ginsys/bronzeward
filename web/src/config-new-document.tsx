@@ -16,7 +16,9 @@ import { NO_ASSIST } from "./forms.tsx";
 export const NEW_DOCUMENT_CONTRACT = (contract: string) => `The kinds below are those of Talos ${contract}, the contract of this draft's cluster.`;
 export const NEW_DOCUMENT_SHARED = "A shared fragment is adopted by other clusters, which may run another Talos version.";
 export const NO_KIND_MATCHES = "No kind matches. Search by a part of its name or of its description.";
-export const NEED_START = "Not added: choose one setting to start with, and set it. Nothing was written.";
+export const WRITE_IN_TEXT = "Write it in the text editor";
+export const PRESS_SET = "Press Set to keep what you chose here: Add this document writes what was set.";
+export const NEED_START ="Not added: choose one setting to start with, and set it. Nothing was written.";
 
 const listed = (names: readonly string[]) => names.join(", ");
 /** The names of the fields still empty, in the order the document gives them. Nothing is written until none is. */
@@ -25,6 +27,7 @@ export const notWhole = (name: string) => `Not added: ${name} takes a whole numb
 /** What a kind the form cannot write says: the reason, and that the text editor is the way. */
 export function textForKind(why: Exclude<KindRoute, { form: true }>["why"], names: readonly string[]): string {
   if (why === "free-form") return `The form cannot write ${listed(names)} of this kind. Write the document in the text editor.`;
+  if (why === "nested") return `${listed(names)} of this kind has settings of its own that must be set, which the form cannot collect one by one. Write the document in the text editor.`;
   if (why === "shared-secret") return `${listed(names)} of this kind is a secret, and a shared fragment holds none. Write the document in the text editor, or keep the fragment at cluster scope.`;
   return "There is no secret list for this kind of document, so the form writes none of it. Write it in the text editor.";
 }
@@ -39,6 +42,8 @@ type Props = {
   readonly first: boolean;
   /** Writes the document into the held text, with the declarations its references need; true where it was written. */
   readonly onAdd: (doc: DocumentToAdd, declarations: Readonly<Record<string, Declaration>>) => boolean;
+  /** Opens the text editor, for a kind the form cannot write. */
+  readonly onText: () => void;
 };
 
 // What a required field holds before the press: text typed (a value), or what a part handed over (a list, a reference, an object).
@@ -77,7 +82,7 @@ function Required({ s, held, change, adding, disabled }: { s: Setting; held: Hel
       <legend>{s.name}</legend>
       {help}
       <OfferPart offer={offer} name={s.name} word="Set" adding={adding} done={(value, declaration) => change({ ...held, set: { ...held.set, [s.name]: { value, declaration } } })} />
-      {was !== undefined && <p role="status">{s.name} is set. Press Set again to change it.</p>}
+      {was === undefined ? <p className="help">{PRESS_SET}</p> : <p role="status">{s.name} is set. Press Set again to change it.</p>}
     </fieldset>
   );
 }
@@ -103,7 +108,10 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
         <h4>{kind.name}</h4>
         <p className="help">{kind.line}</p>
         <p>{textForKind(route.why, route.names)}</p>
-        <p><button type="button" className="outline" onClick={back}>Choose another kind</button></p>
+        <p>
+          <button type="button" onClick={props.onText}>{WRITE_IN_TEXT}</button>{" "}
+          <button type="button" className="outline" onClick={back}>Choose another kind</button>
+        </p>
       </div>
     );
   }
@@ -117,8 +125,9 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
       if (got === undefined) empty.push(s.name);
       else {
         entries.push({ key: s.name, value: got });
+        // The reference a nested value ends in, if it does, is the one the declaration is for.
         const d = held.set[s.name]?.declaration;
-        const r = got !== undefined && "reference" in got ? got.reference : undefined;
+        const r = leafReference(got);
         if (d !== undefined && r !== undefined) declarations[r] = d;
       }
     }
@@ -143,7 +152,7 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
         <fieldset data-testid="required-start">
           <legend>One setting to start with</legend>
           <OfferPart offer={kind.start} name="setting" word="Set" adding={adding} done={(value, declaration) => change({ ...held, set: { ...held.set, start: { value, declaration } } })} />
-          {held.set["start"] !== undefined && <p role="status">A setting is set. Press Set again to change it.</p>}
+          {held.set["start"] === undefined ? <p className="help">{PRESS_SET}</p> : <p role="status">A setting is set. Press Set again to change it.</p>}
         </fieldset>
       )}
       <p>

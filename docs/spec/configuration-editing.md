@@ -316,10 +316,15 @@ Three accepted rules bound this specification and stay as they are:
       text's own line ends; a text with no document yet (empty, or only comments) takes it with no separator. The write is
       refused unless the result parses to the old documents and one more, and the references it uses are declared in the same
       held state, so one *Save* sends both.
-    - **A kind the form cannot write** stays in the list and says why in one sentence, then leaves the text to the person: a
-      required field with no way to add it (an object with no described settings), a kind the secret list cannot read (an
-      `unfilled` kind, which the list names), or, in a shared fragment, a required field that is a secret, since a shared
-      fragment holds none.
+    - **A kind the form cannot write** stays in the list and says why in one sentence, then leaves the text to the person, with
+      one press that opens the text editor: a required field with no way to add it (an object with no described settings), a
+      required object or rows of objects that have required settings of their own (the one-setting control cannot collect
+      them, so the form would write the object half done), a kind the secret list cannot read (an `unfilled` kind, which the
+      list names), or, in a shared fragment, a required field that is or holds a secret, since a shared fragment holds none.
+    - **What the press writes is checked against what was asked**: the new document must read, value types included, as the
+      pairs given (an older YAML directive can read `yes` as a boolean), the text before it must read as it did, a mark or a
+      declaration of an embedded document that already names the place the document takes refuses the add, and a declaration
+      the references table already holds is never replaced by the one a field was set with.
     - **A contract with no schema in the build**, a cluster with no recorded contract, an unreadable secret list and a text
       that does not parse show the text editor and its sentence, as item 7 says, and no chooser.
 

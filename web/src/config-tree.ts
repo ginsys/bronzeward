@@ -550,7 +550,22 @@ function docView(ctx: Ctx, s: FormSchema, d: Document.Parsed, n: number): DocVie
  * the kind hold a secret, so no value box is offered; `shared-secret`: a required field is a secret, and a shared fragment holds none.
  * `names` are the fields behind the reason.
  */
-export type KindRoute = { readonly form: true } | { readonly form: false; readonly why: "free-form" | "no-list" | "shared-secret"; readonly names: readonly string[] };
+export type KindRoute = { readonly form: true } | { readonly form: false; readonly why: "free-form" | "nested" | "no-list" | "shared-secret"; readonly names: readonly string[] };
+
+// Whether a field's own schema (or its rows') has required settings of its own: the one-setting control of an add cannot collect them, so
+// a document that requires such a field is not written by the form.
+function needsMore(ctx: Ctx, sch: unknown, depth: number): boolean {
+  const s = resolve(sch, ctx.defs);
+  if (s === undefined || depth > MAX_DEPTH) return false;
+  if (s["type"] === "array") return needsMore(ctx, s["items"], depth + 1);
+  if (s["type"] !== "object") return false;
+  if (hasProperties(s)) return Array.isArray(s["required"]) && s["required"].some((n) => !NAMING.includes(String(n)));
+  const values = valuesOf(s);
+  return values !== undefined && needsMore(ctx, values, depth + 1);
+}
+
+// Whether what an offer leads to holds a secret field anywhere below it.
+const holdsSecretOffer = (o: Offer): boolean => (o.kind === "secret" ? true : o.kind === "object" ? o.settings.some((s) => holdsSecretOffer(s.offer)) : o.kind === "list" ? holdsSecretOffer(o.item) : false);
 
 /**
  * One document kind a new fragment can start with (ginsys/bronzeward#1359): the kind's name and the first line of its description,
@@ -595,17 +610,23 @@ export function documentKinds(schema: FormSchema, secrets: SecretFields, shared:
     const need = Array.isArray(s["required"]) ? s["required"] : [];
     const required: Setting[] = [];
     const free: string[] = [];
+    const nested: string[] = [];
     const secret: string[] = [];
     for (const name of Object.keys(props)) {
       if (!need.includes(name) || NAMING.includes(name)) continue;
       const offer = offerAt(ctx, props[name], [name], 1);
       if (offer === undefined) free.push(name);
       else {
-        if (offer.kind === "secret" && shared) secret.push(name);
+        if (needsMore(ctx, props[name], 1)) nested.push(name);
+        if (shared && holdsSecretOffer(offer)) secret.push(name);
         required.push({ name, help: helpOf(props[name], resolve(props[name], defs)), offer });
       }
     }
-    const route: KindRoute = free.length > 0 ? { form: false, why: "free-form", names: free } : secret.length > 0 ? { form: false, why: "shared-secret", names: secret } : { form: true };
+    const route: KindRoute =
+      free.length > 0 ? { form: false, why: "free-form", names: free }
+      : nested.length > 0 ? { form: false, why: "nested", names: nested }
+      : secret.length > 0 ? { form: false, why: "shared-secret", names: secret }
+      : { form: true };
     const settings = legacy ? settingsOf(ctx, s, [], [], 1) : [];
     return { ...base, head, required, ...(legacy && settings.length > 0 && { start: { kind: "object" as const, settings } }), route };
   });

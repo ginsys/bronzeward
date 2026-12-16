@@ -91,6 +91,16 @@ describe("the list of kinds a new document can be", () => {
     expect((pod.route as { names: readonly string[] }).names).toContain("pod");
   });
 
+  test("a required object whose own settings are required is the text editor's, and a secret below a required field counts in a shared fragment", async () => {
+    const list = await kinds();
+    expect(named(list, "network.VethConfigV1Alpha1").route).toMatchObject({ form: false, why: "nested", names: ["peer"] });
+    expect(named(list, "k8s.KubeServiceAccountConfigV1Alpha1").route).toMatchObject({ form: false, why: "nested", names: ["issuer"] });
+    // The kinds of the legacy document and of one level of required values stay the form's.
+    expect(named(list, "network.DummyLinkConfigV1Alpha1").route).toEqual({ form: true });
+    const shared = await kinds(true);
+    expect(named(shared, "network.WireguardConfigV1Alpha1").route).toMatchObject({ form: false, why: "shared-secret" });
+  });
+
   test("a kind the secret list cannot read is sent to the text editor, and is still in the list", async () => {
     const k = named(await kinds(), "network.KubespanEndpointsConfigV1Alpha1");
     expect(k.route).toMatchObject({ form: false, why: "no-list" });

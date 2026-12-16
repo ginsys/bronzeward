@@ -33,14 +33,16 @@ const writes = async (): Promise<string[][]> => ((await (await fetch(`${CONTROL}
 type B = WebdriverIO.Browser;
 const pane = (b: B = browser) => b.$('main section[aria-label^="Fragment"]');
 // A new fragment of a cluster with a Talos schema starts with the kinds of document to choose from (ginsys/bronzeward#1359), and the
-// cases below that type a document press Edit as text first. It presses once the schema has been read, and answers when the text area is there.
+// cases below that type a document press Edit as text first. It answers only when the editor holds the text by its own choice ("Edit as
+// fields" is offered) or has no form to offer (the sentence says why), so a text area seen while the schema is read is never taken for it.
 async function asText(b: B = browser) {
   await b.waitUntil(() => b.execute(() => {
     const section = document.querySelector('main section[aria-label^="Fragment"]');
-    if (section?.querySelector("textarea[rows='16']") != null) return true;
-    [...(section?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((x) => x.textContent === "Edit as text")?.click();
-    return false;
-  }), { timeout: 20_000, timeoutMsg: "the new fragment's text area did not appear" });
+    const buttons = [...(section?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    buttons.find((x) => x.textContent === "Edit as text")?.click();
+    const settled = buttons.some((x) => x.textContent === "Edit as fields") || section?.querySelector('[data-testid="no-form"]') != null;
+    return settled && section?.querySelector("textarea[rows='16']") != null;
+  }), { timeout: 20_000, timeoutMsg: "the new fragment's text area did not settle" });
 }
 // The page's own record of what the pane showed, from before the first fragment's Save to the absence read after it
 // (pane-trace.ts): the case's failure carries it, and nothing is printed when the read passes. The record only reads, in a
