@@ -69,7 +69,7 @@ const restart = async () => {
 };
 
 const ended = () => $('[data-testid="ended"]');
-const allowed = () => $('[data-testid="allowed"]');
+const nextStep = () => $('[data-testid="import-next-step"] p');
 const events = () => $('[data-testid="events"]');
 const holds = (text: string) => expect.stringContaining(text);
 
@@ -126,7 +126,7 @@ async function pausedImport(): Promise<string> {
   const id = (await browser.execute(() => location.pathname)).split("/").pop()!;
   importId = id;
   await expect(events()).toHaveText(holds("paused (generation 1)"), { wait: 60_000 });
-  await expect(allowed()).toHaveText("Paused for review. Continue it, or abandon it.", { wait: 20_000 });
+  await expect(nextStep()).toHaveText("Review it, then continue or abandon it.", { wait: 20_000 });
   return id;
 }
 
@@ -218,7 +218,7 @@ async function unknownOutcome(what: string, takeover?: number) {
   await eventually(async () => (await notApplied()) === want, `${what}: the count of "not applied" texts reaching ${want}`);
   await browser.pause(300);
   expect([`${what}: not applied texts`, await notApplied()]).toEqual([`${what}: not applied texts`, want]);
-  await expect(allowed()).toHaveText("Its run stopped renewing the lease. Take it over to resume, or abandon it.", { wait: 20_000 });
+  await expect(nextStep()).toHaveText("Take it over, or abandon it.", { wait: 20_000 });
   // `what` names the step in the failing line of the log.
   if (!(await $("button=Abandon import").isExisting())) throw new Error(`${what}: abandon is not offered`);
 }
@@ -365,7 +365,7 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
     await sendMarks();
     await claimShows("The mark at position 0 (the first is 0) is refused.", 30_000);
     await absent(() => pageShows("not a path"), "the refused mark");
-    await expect(allowed()).toHaveText("Paused for review. Continue it, or abandon it.");
+    await expect(nextStep()).toHaveText("Review it, then continue or abandon it.");
     await abandon();
   });
 
@@ -413,7 +413,7 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
     await faults({ upstream: at });
     // A read that answers ends the offline state; the review is then read again on request.
     await browser.refresh();
-    await expect(allowed()).toHaveText("Paused for review. Continue it, or abandon it.", { wait: 30_000 });
+    await expect(nextStep()).toHaveText("Review it, then continue or abandon it.", { wait: 30_000 });
     await absent(() => $('[data-testid="offline"]').isExisting(), "the offline banner after the page was read again");
     await openReview();
     await abandon();
@@ -436,7 +436,7 @@ describe("the protected import review (ginsys/bronzeward#341)", () => {
     // No reload: the page itself reads the import again after the lease lapsed, and then offers the takeover.
     // The lease is 15 s and the page reads again 10 s after it (LEASE_MARGIN), so 60 s is a margin of more than
     // twice the longest wait. A page that never reads again keeps its text and fails here.
-    await expect(allowed()).toHaveText("Its run stopped renewing the lease. Take it over to resume, or abandon it.", { wait: 60_000 });
+    await expect(nextStep()).toHaveText("Take it over, or abandon it.", { wait: 60_000 });
     expect(await $("button=Take over import").isExisting()).toBe(true);
     await abandon();
   });
@@ -539,7 +539,7 @@ describe("an expired claim (ginsys/bronzeward#341)", () => {
       await browser.refresh();
       return (await $("main h2").getText()).startsWith(`Import of ${address}: `) && !(await $("main h2").getText()).endsWith(": paused");
     }, { timeout: 150_000, interval: 5_000, timeoutMsg: "the import still shows paused long after its absolute expiry" });
-    await expect(allowed()).toHaveText(holds("Ended: "));
+    await expect(nextStep()).toHaveText("It ended. Import it again.");
     await absent(() => $("button=Review import").isExisting(), "Review import after the import ended");
     await absent(() => $("button=Continue import").isExisting(), "Continue import after the import ended");
   });

@@ -71,6 +71,19 @@ Every page has the same parts in the same places. It extends the blocks of the [
    carried. This changes the layout design's placement and the client contracts' §10.4 item 6; it lands with the first
    build change that moves it. The layout design's identifier line with Copy goes (section 6).
 
+**Built (part 1, [ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)):** one component draws the
+line, above the title and inside the page header, so it is the first link in the Tab order. The rule is one: a page whose
+object belongs to a cluster, and holds the cluster's identifier, reads `Clusters / <cluster> / <section>`; this includes
+the draft page, which read "Drafts and releases" alone before. The machines of a cluster link to the Machines list
+filtered to it. A page that holds no cluster names its section, and an object below a section names it last: a machine's
+change names the machine, applying a release or reading its rendered configuration names the release, an imported
+configuration names its machine. The rules list reads `Clusters / <cluster>`, and a rule or a new rule adds
+"Standing approval rules". The line never repeats the page's own title. **The top-level lists draw no line**: Clusters,
+Machines, Drafts and releases, Plans, Operations, Imports, Fragments and profiles, Dependencies, Audit, Grants and
+Recovery are placed by the sidebar. A fragment, profile or assignment page and its revision name "Fragments and
+profiles" only, because a revision does not carry the identifier of the object it belongs to. A page that opens
+outside the shell, and the Not found page, have no line.
+
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
 Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
 carries no button. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
@@ -700,6 +713,15 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** unchanged claim verbs and roles (warden). The protected-document pages keep their behaviour.
 - **Reached from:** the machine, the draft and the cluster's next step; the list keeps its address and stays out of the
   navigation. **Wrong today:** the draft choice shows identifiers.
+- **Built (next step, [ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352)):** the list ends in a
+  **Next step** column and the import page has a next-step bar under its note, with the same sentence: "Review it, then
+  continue or abandon it", "Its review time has passed. Continue it, or abandon it", "Take it over, or abandon it",
+  "Abandon it and import again" (a lapsed transient import), "Its run holds the claim. It can be abandoned now", "It ended.
+  Import it again", and for a released import "Nothing to do" in the list and "It is released into its draft" under the
+  heading **Nothing to do** on the page. The sentence is built from the rule that draws the Claim panel's buttons, so it
+  names exactly the verbs that panel offers. The bar replaces the page's old state sentence, so the page says it once, and
+  the bar is announced as that sentence was. It has no button for a claim's action, which stays in the Claim panel; an
+  import that ended has **Import again** in the bar. The state (in the heading and Details) and the draft by title stay open.
 
 ### 5.17 Imported configuration: `/import-base-revisions/{id}`
 

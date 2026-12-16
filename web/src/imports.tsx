@@ -18,6 +18,9 @@ import { importPath } from "./router.ts";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { machineOptions, sharedAddresses } from "./machines.tsx";
 import { Action } from "./shell.tsx";
+import { NextBar } from "./cluster-page.tsx";
+import { importBar } from "./import-state.ts";
+import { inSection } from "./where.tsx";
 import { Status, when } from "./states.tsx";
 import { ImportBaseRef, ImportedConfigurationRef, MachineById, Named, useMachineText } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
@@ -49,29 +52,6 @@ const ImportAgain = ({ b }: { b: Pick<Ingestion, "machine" | "draft"> }) => <Ref
 const running = (b: Ingestion) => b.state === "held" || b.state === "resumed";
 export const lapsed = (b: Ingestion, now: number) => running(b) && now > Date.parse(b.leaseUntil);
 const lease = (b: Ingestion, now: number) => (!running(b) ? "none" : `${lapsed(b, now) ? "lapsed at" : "until"} ${when(b.leaseUntil)}`);
-
-// What an ingestion's state allows, as the CLI's import status says it. A state this client does not
-// know is shown as ended (G7): the API types it as a plain string.
-export function allowed(b: Ingestion, now: number): ReactNode {
-  switch (b.state) {
-    case "paused":
-      return "Paused for review. Continue it, or abandon it.";
-    case "held":
-    case "resumed":
-      // Only encrypted staging can be taken over; a transient one is abandoned and imported again (the CLI's import status).
-      if (b.mode === "transient") {
-        return lapsed(b, now)
-          ? "Its run stopped renewing the lease. Transient staging cannot be taken over: abandon it and import again."
-          : "Its run holds the claim. Transient staging cannot be taken over; it can be abandoned now.";
-      }
-      return lapsed(b, now)
-        ? "Its run stopped renewing the lease. Take it over to resume, or abandon it."
-        : "Its run holds the claim. Once the lease lapses it can be taken over. It can be abandoned now.";
-    case "released":
-      return <>Released into draft <Named id={b.draft} />. Nothing is left to do.</>;
-  }
-  return <>Ended: {safeWord(b.state)}. <ImportAgain b={b} /></>;
-}
 
 const code = (error: unknown) => {
   const t = typeof error === "object" && error !== null && "type" in error ? String(error.type) : "";
@@ -181,12 +161,12 @@ export function IngestionItem({ id }: { id: string }) {
   stamp.current = stampRead(stamp.current, b, [n, shellAgain, view], now);
   return (
     <>
-      <PageHead heading={importHeading(id, b, machine)} />
+      <PageHead heading={importHeading(id, b, machine)} where={inSection("/ingestions")} />
       {b === undefined ? pending : (
         <>
           <Note line={firstSentence(IMPORT_NOTE)} parts={[IMPORT_NOTE]} />
+          <NextBar bar={importBar(b, now, againPath(b))} cluster="" testid="import-next-step" announce />
           {/* The state alerts stay loose above the first panel, as on the plan page. */}
-          <Status testid="allowed">{allowed(b, now)}</Status>
           {refreshFailed && <Status testid="refresh-failed">{REFRESH_FAILED}</Status>}
           <Panel title="Details">
             <dl>
@@ -691,7 +671,7 @@ export function StartImport({ query }: { query: string }) {
   const startNote = params.kind === "drift-adoption" ? DRIFT_ADOPTION_NOTE : START_IMPORT_NOTE;
   return (
     <>
-      <PageHead heading={label} />
+      <PageHead heading={label} where={inSection("/ingestions")} />
       <Note line={firstSentence(startNote)} parts={[startNote]} />
       {params.refusal !== undefined && <Status testid="start-refused">{params.refusal}</Status>}
       <Panel title={label}>

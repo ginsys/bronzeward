@@ -3,6 +3,7 @@ import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
 import {
   ConfirmationLine, ENTRY_EFFECTS, EnterRecovery, Entered, ExitRecovery, nextStep, NORMAL_START, noteEntry, PRE_ENTRY, PreEntry, RECOVERY_START, RecoveryBanner, RecoveryRead, recoveryWithheld, REVOCATION_LIMITS, Revocation, revocationConfirmation, scopeSummary,
   stamp, startModeOf, startRefusal, UNKNOWN_START, unreleased,
@@ -101,7 +102,9 @@ describe("the recovery banner", () => {
 
 describe("the console's parts (#364)", () => {
   const writes = new Writes(() => "https://idp.invalid SYNTH-sub-1");
-  const shell = (roles: Role[], e: ReactElement, offline = false) => html(h(ShellContext, { value: { roles, offline } }, h(WritesProvider, { value: writes }, e)));
+  // A page's line of links goes through the reads' navigation, which here answer nothing.
+  const reads = { go: () => {}, client: { read: async () => ({ kind: "refused", status: 404, problem: null }) }, settle: () => false, undropped: () => () => true, view: "v", again: 0, regained: 0 } as unknown as Reads;
+  const shell = (roles: Role[], e: ReactElement, offline = false) => html(h(ShellContext, { value: { roles, offline } }, h(WritesProvider, { value: writes }, h(ReadsProvider, { value: reads }, e))));
   const ADMIN: Role[] = ["viewer", "author", "publisher", "warden", "admin"];
 
   test("each state's next step is text, and a scope outside recovery is not counted", () => {

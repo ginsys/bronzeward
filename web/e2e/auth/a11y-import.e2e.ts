@@ -32,7 +32,7 @@ let importId = "";
 let docName = "";
 
 const ended = () => $('[data-testid="ended"]');
-const allowed = () => $('[data-testid="allowed"]');
+const nextStep = () => $('[data-testid="import-next-step"] p');
 const holds = (text: string) => expect.stringContaining(text);
 
 // A draft in the case's cluster; its id and ETag.
@@ -184,8 +184,8 @@ describe("the import wizard, the protected review and the conflict view, by keyb
     await focusSettles(onMain, "the new page");
     await expect(ended()).toHaveText(holds("released into draft"), { wait: 60_000 });
     expect(Date.now() - sentAt).toBeLessThan(90_000);
-    await expect(allowed()).toHaveText(holds("Released into draft"), { wait: 20_000 });
-    await eventually(() => announced("Released into draft"), "the release announced");
+    await expect(nextStep()).toHaveText("It is released into its draft.", { wait: 20_000 });
+    await eventually(() => announced("It is released into its draft."), "the release announced");
     expect(await statusRegions()).toBe(1);
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
@@ -230,7 +230,7 @@ describe("the import wizard, the protected review and the conflict view, by keyb
       this.timeout(240_000);
       const id = await startImport("encrypted", true, "paused");
       await openImport(id, "paused");
-      await expect(allowed()).toHaveText("Paused for review. Continue it, or abandon it.", { wait: 20_000 });
+      await expect(nextStep()).toHaveText("Review it, then continue or abandon it.", { wait: 20_000 });
       await fromTitle();
       await tabTo((f) => f.tag === "BUTTON" && f.text === "Review import", "Review import");
       await browser.keys("Enter");

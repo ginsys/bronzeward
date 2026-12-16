@@ -11,6 +11,7 @@ import { useList, useReads, Ref, Scroll, useSettled } from "./list.tsx";
 import { type Discovery, type Env, endpointNote, isAddress, type Line, pressOnboarding, type Plan, discoverCluster, type Reference, sender, stoppedSentence, undecided } from "./onboard.ts";
 import { RequestRef } from "./problems.tsx";
 import { Action, KEPT_PAGE, useGate, type Variant } from "./shell.tsx";
+import { inSection } from "./where.tsx";
 import { MachineById, Named } from "./titles.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { useUnsaved, useWrites } from "./forms.tsx";
@@ -241,7 +242,7 @@ export function OnboardCluster() {
   const keptPage = useGate(["warden"], "installation") === KEPT_PAGE;
   return (
     <>
-      <PageHead heading={CONNECT_A_CLUSTER} />
+      <PageHead heading={CONNECT_A_CLUSTER} where={inSection("/clusters")} />
       <Note line={firstSentence(CONNECT_NOTE)} parts={[CONNECT_NOTE]} />
       {note !== undefined && <p role="alert" data-testid="onboard-note">{note.text}</p>}
       {note?.reference !== undefined && <RequestRef problem={note.reference.problem} status={note.reference.status} />}

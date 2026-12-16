@@ -9,6 +9,8 @@ import { CHECK_STATE, CUT_OFF, REPEATING, REPLAYED, setAside, unknown, UNKNOWN }
 import { EARLIER_EPOCH, EPOCH_CHANGED_ASIDE, NO_EPOCH, NO_EPOCH_HEADER, type Outcome, Write, Writes } from "./write.ts";
 
 const PRINCIPAL = "https://idp.invalid SYNTH-sub-1";
+// A page's line of links (the page's parents) goes through the reads' navigation, so a page rendered whole needs the reads, which here answer nothing.
+const NO_READS = { go: () => {}, client: { read: async () => ({ kind: "refused", status: 404, problem: null }) }, settle: () => false, undropped: () => () => true, view: "v", again: 0, regained: 0 } as unknown as Reads;
 const html = (writes: Writes, e: ReactElement, roles: string[] = ["author"]) =>
   renderToStaticMarkup(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: roles as never, offline: false } }, e))).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
 
@@ -360,9 +362,9 @@ describe("the forms", () => {
   test("Enter a cluster by hand is disabled with its reason without the warden role", () => {
     const writes = new Writes(() => PRINCIPAL);
     for (const roles of [["viewer"], ["viewer", "author", "publisher"]]) {
-      expect(html(writes, h(AddCluster), roles)).toMatch(/<button type="submit" disabled="" aria-describedby="(.+?)">Enter a cluster by hand<\/button><span id="\1"> Needs warden<\/span>/);
+      expect(html(writes, h(ReadsProvider, { value: NO_READS }, h(AddCluster)), roles)).toMatch(/<button type="submit" disabled="" aria-describedby="(.+?)">Enter a cluster by hand<\/button><span id="\1"> Needs warden<\/span>/);
     }
-    expect(html(writes, h(AddCluster), ["viewer", "author", "publisher", "warden"])).toMatch(/<button type="submit">Enter a cluster by hand<\/button>/);
+    expect(html(writes, h(ReadsProvider, { value: NO_READS }, h(AddCluster)), ["viewer", "author", "publisher", "warden"])).toMatch(/<button type="submit">Enter a cluster by hand<\/button>/);
   });
 
   test("Record machine shows why its cluster read failed, and only waits while the read runs", () => {

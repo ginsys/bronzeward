@@ -28,6 +28,7 @@ import { type EmbeddedPath, pathAt, pathOfOffset, references, type Spot, spotOfL
 import type { Problem } from "./request.ts";
 import { Action, type Scope, useFocusOn } from "./shell.tsx";
 import { Reach } from "./shared.tsx";
+import { inCluster, inSection } from "./where.tsx";
 import { SharedNames } from "./shared-names.tsx";
 import { Conflict, Refused, Status } from "./states.tsx";
 import { DraftLink } from "./draft-link.tsx";
@@ -273,7 +274,7 @@ export function CreateDraft({ query = "" }: { query?: string }) {
   const chosen = picked ?? (options.some((c) => c.id === asked) ? asked : "");
   return (
     <>
-      <PageHead heading="Create draft" />
+      <PageHead heading="Create draft" where={inSection("/changes")} />
       <Note line={firstSentence(CREATE_DRAFT_NOTE)} parts={[CREATE_DRAFT_NOTE]} />
       <Panel title="Create draft">
         <Form label="Create draft" scope={{ cluster: chosen }} onSubmit={submit} w={w} done={(data) => <CreatedDraft data={data} />}>
@@ -424,8 +425,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
     <NoIdentifiers value>
-      <p className="crumbs"><Ref to="/changes">{DRAFTS_AND_RELEASES}</Ref></p>
-      <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`}>{d !== undefined && <DraftLines d={d} release={release} />}</PageHead>
+      <PageHead heading={d === undefined ? "Draft" : `Draft: ${draftName(d)}`} where={d === undefined ? inSection("/changes") : inCluster(d.cluster, "/changes")}>{d !== undefined && <DraftLines d={d} release={release} />}</PageHead>
       {d !== undefined && state !== undefined && <StepsStrip steps={draftSteps(state, release, standings)} />}
       {d !== undefined && <NextBar bar={draftBar(d, release, standings)} cluster={d.cluster} />}
       {pending}

@@ -93,7 +93,7 @@ async function putDocument(name: string, file: boolean) {
 const staging = (mode: "encrypted" | "transient") => $(`input[name="staging"][value="${mode}"]`).click();
 const start = () => $("main form").$("button=Start import").click();
 const ended = () => $('[data-testid="ended"]');
-const allowed = () => $('[data-testid="allowed"]');
+const nextStep = () => $('[data-testid="import-next-step"] p');
 const events = () => $('[data-testid="events"]');
 // The import page's ingestion, once the wizard went there.
 async function ingestion(): Promise<string> {
@@ -128,7 +128,7 @@ describe("the import pages (#340)", () => {
     await ingestion();
     await expect(ended()).toHaveText(expect.stringMatching(new RegExp(`^This import released into draft ${called(id)} \\(revision (\\d+)\\), with Imported configuration of ${address.replaceAll(".", "\\.")} as its base\\.$`)), { wait: 60_000 });
     await expect(events()).toHaveText(expect.stringMatching(/^started\n(.*\n)*succeeded$/));
-    await expect(allowed()).toHaveText(`Released into draft ${called(id)}. Nothing is left to do.`, { wait: 20_000 });
+    await expect(nextStep()).toHaveText("It is released into its draft.", { wait: 20_000 });
     expect(await revision(id)).toBe(Number(/\(revision (\d+)\)/.exec(await ended().getText())![1]));
     // The second import, from a file: its start reads no draft, so its If-Match is the ETag kept
     // after the first; the server accepting it shows that ETag is the draft's current one.
@@ -146,7 +146,7 @@ describe("the import pages (#340)", () => {
     // A reload: the page signs in again and shows the import's state and what it allows.
     await browser.refresh();
     await expect($("main h2")).toHaveText(`Import of ${address}: released`, { wait: 20_000 });
-    await expect(allowed()).toHaveText(`Released into draft ${called(id)}. Nothing is left to do.`);
+    await expect(nextStep()).toHaveText("It is released into its draft.");
   });
 
   it("ETAG-02, refused: another write moves the draft before the page re-reads it after released; the ETag is not kept, and Review the change shows the newer revision", async function () {
@@ -187,10 +187,10 @@ describe("the import pages (#340)", () => {
     const ing = await ingestion();
     await expect(events()).toHaveText(expect.stringContaining("paused (generation 1)"), { wait: 60_000 });
     await expect(ended()).toHaveText(expect.stringMatching(/^Paused for review \(expires .+\)\.$/), { wait: 20_000 });
-    await expect(allowed()).toHaveText("Paused for review. Continue it, or abandon it.", { wait: 20_000 });
+    await expect(nextStep()).toHaveText("Review it, then continue or abandon it.", { wait: 20_000 });
     await browser.refresh();
     await expect($("main h2")).toHaveText(`Import of ${address}: paused`, { wait: 20_000 });
-    await expect(allowed()).toHaveText("Paused for review. Continue it, or abandon it.");
+    await expect(nextStep()).toHaveText("Review it, then continue or abandon it.");
     await $('nav[aria-label="Main"]').$("a=Drafts and releases").click();
     await $("main").$("a=Imports").click();
     await $("label*=State").$("select").selectByAttribute("value", "paused");

@@ -206,7 +206,7 @@ describe("the import page", () => {
     served[`/ingestions/${ING}`] = ingestion(state, over);
     served[`/ingestions/${ING}/review`] = { document: "machine:\n  hostname: synthetic\n" };
   };
-  test("a page header, the note as one line and a disclosure, the state alert, then Details, Claim and Progress", async () => {
+  test("a page header, the note as one line and a disclosure, the next-step bar, then Details, Claim and Progress", async () => {
     serve("paused");
     await shown(h(IngestionItem, { id: ING }));
     shape();
@@ -217,10 +217,12 @@ describe("the import page", () => {
     expect(titles()[2]).toMatch(/^Progress of operation /);
     expect([...panel("Details").querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["State", "Machine", "Draft", "Operation", "Review", "Owner generation", "Lease", "Expires"]);
     expect(panel("Progress").querySelector('[data-testid="events"]')).not.toBeNull();
-    // The state alert stays loose above the first panel; the page draws no live region of its own (the shell's holds the announcement).
-    const alert = box.querySelector('[data-testid="allowed"]')!.closest(".alert")!;
-    expect(alert.parentElement).toBe(box);
-    before(alert, panels()[0]!);
+    // The next-step bar stays loose above the first panel and says the state's words once, so no state alert follows it; the page
+    // draws no live region of its own (the shell's holds the announcement).
+    const bar = box.querySelector('[data-testid="import-next-step"]')!;
+    expect(bar.parentElement).toBe(box);
+    expect(box.querySelector('[data-testid="allowed"]')).toBeNull();
+    before(bar, panels()[0]!);
     expect(box.querySelectorAll('[role="status"]')).toHaveLength(0);
   });
   test("the Claim panel takes focus as its section did, and holds the expiry line, the review and every verb with its outcome", async () => {

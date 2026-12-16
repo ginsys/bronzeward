@@ -183,7 +183,8 @@ describe("a machine with an open change", () => {
   test("shows the note under the title, with one link back to the machine, then the three choices in order, each with its steps", async () => {
     await shown();
     expect(box.querySelector('[data-testid="page-note"]')!.textContent).toBe(`${DRIFT_NOTE} ${DRIFT_NOTE_OPEN} Back to Machine cp1.`);
-    expect(linkTo(`/machines/${MCH}`)).toHaveLength(1);
+    // Beside the line above the title, which names the machine too, the note holds the one link back.
+    expect(box.querySelectorAll(`[data-testid="page-note"] a[href="/machines/${MCH}"]`)).toHaveLength(1);
     expect(sections()).toEqual(["Freeze", "Adopt", "Revert"]);
     const said = [...box.querySelectorAll("section > p")].map((p) => p.textContent);
     expect(said).toEqual(expect.arrayContaining([DRIFT_FREEZE, DRIFT_ADOPT, DRIFT_REVERT]));
