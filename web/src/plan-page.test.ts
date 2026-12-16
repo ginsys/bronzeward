@@ -248,8 +248,8 @@ describe("the list around the table", () => {
 // The plan page of a committed plan follows its operation (ginsys/bronzeward#1352): one read, shared by the badge, the next step,
 // the result panel and the controls, and read again 5 s after each answer until the operation has ended.
 describe("a committed plan's page follows its operation", () => {
-  const page = (p: object) => h(OperationScope, null,
-    h(FollowOperation, { p: p as never }),
+  const page = (p: object, follow = true) => h(OperationScope, null,
+    follow && h(FollowOperation, { p: p as never }),
     h(PlanBadge, { p: p as never }), h(PlanBar, { p: p as never }), h(WhatHappened, { p: p as never }),
     h(Closing, { p: p as never, children: h("button", { id: "cancel" }, "Cancel plan") }));
   const shown = () => ({
@@ -297,6 +297,51 @@ describe("a committed plan's page follows its operation", () => {
     served["/operations/op_1"] = operation(1, "completed");
     await run(5000);
     expect([shown().badge, opReads()]).toEqual(["✓ Done", 3]);
+  });
+
+  test("an operation that has ended is not read again when a reread of the plan brings the page back", async () => {
+    served["/operations/op_1"] = operation(1, "completed");
+    const p = committed(1);
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(p))));
+    await run(100);
+    expect([shown().badge, opReads()]).toEqual(["✓ Done", 1]);
+    // The plan's reread fails: the page's parts go, the scope keeps the body. Then the plan reads again and they come back.
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(p, false))));
+    await run(100);
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(p))));
+    await run(60000);
+    expect([shown().badge, opReads()]).toEqual(["✓ Done", 1]);
+  });
+
+  // The shell keeps what a page shows where a read never reached the server, and says so where the page shows nothing yet.
+  const shellLike = () => {
+    reads.settle = (res, set, live, held) => (live() && (res.kind === "ok" || !held?.()) && set((res.kind === "ok" ? res : { kind: "failed" }) as never), false);
+  };
+  const offlineFor = (path: string, times: number) => {
+    const read = reads.client.read;
+    let left = times;
+    reads.client.read = ((p: string) => (p === path && left-- > 0 ? (asked.push(p), Promise.resolve({ kind: "offline" })) : read(p))) as typeof read;
+  };
+
+  test("a first read that never reached the server says the state was not read, then the next read shows it", async () => {
+    served["/operations/op_1"] = operation(1, "sending");
+    shellLike();
+    offlineFor("/operations/op_1", 1);
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(committed(1)))));
+    await run(100);
+    expect(shown()).toEqual({ badge: "– State not read", nothingLeft: false, released: false, cancel: true });
+    await run(5000);
+    expect(shown().badge).toBe("↻ Running");
+  });
+
+  test("a later read that never reached the server keeps what the page shows", async () => {
+    served["/operations/op_1"] = operation(1, "sending");
+    shellLike();
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(committed(1)))));
+    await run(100);
+    offlineFor("/operations/op_1", 1);
+    await run(5000);
+    expect([shown().badge, opReads()]).toEqual(["↻ Running", 2]);
   });
 
   test("leaving the page stops the reading", async () => {

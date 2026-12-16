@@ -86,19 +86,29 @@ export function FollowOperation({ p }: { p: Plan }) {
   useEffect(() => timer.stop, [timer]);
   const path = needsOperation(p) ? `/operations/${enc(p.committedOperation!)}` : undefined;
   const put = scope?.put;
+  // The scope outlives this component: a reread of the plan that failed leaves the operation's last body behind, and a body that
+  // ended needs no further read when the page comes back.
+  const kept = scope?.held;
+  const held = kept !== undefined && kept.path === path ? kept.operation : undefined;
+  const over = ended(held);
+  // Whether the page already shows a body for this operation. Without one, a read that never reached the server says so, as
+  // the shell does for any first read; with one, the shell keeps what is shown.
+  const shown = held != null;
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
   useEffect(() => {
-    if (path === undefined || put === undefined) return;
-    let live = true;
     timer.stop();
+    if (path === undefined || put === undefined || over) return;
+    let live = true;
     void (async () => {
-      const res = await settled<S["OperationBody"]>(path, () => live);
+      const res = await settled<S["OperationBody"]>(path, () => live, () => shownNow.current);
       if (!live) return;
       const operation = res === undefined ? undefined : res.kind === "ok" ? res.data : null;
       put(path, operation);
       if (!ended(operation)) timer.settled();
     })();
     return () => void (live = false);
-  }, [path, round, settled, timer, put]);
+  }, [path, round, settled, timer, put, over]);
   return null;
 }
 

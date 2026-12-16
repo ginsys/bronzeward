@@ -22,12 +22,13 @@ type Cluster = components["schemas"]["ClusterBody"];
 const MAX_FILE = 512 * 1024;
 const HELD = "the talosconfig chosen for onboarding";
 
-// What a finished run says: the cluster's page carries the next step in its bar (docs/design/console-pages.md §5.2, §5.3), so
-// the sentence points there and claims nothing of what that step is. A run that recorded no cluster has no page to point at.
+// What a finished run says: the cluster's page shows where each machine stands (docs/design/console-pages.md §5.2, §5.3), so the
+// sentence points there and claims nothing of what comes next: the page reads current state and may name no step. A run that
+// recorded no cluster has no page to point at.
 export function Onboarded({ draft, cluster }: { draft: string; cluster: string | undefined }) {
   return (
     <>
-      Onboarded. {cluster !== undefined && <>The cluster's page names the next step: <Ref to={`/clusters/${encodeURIComponent(cluster)}`}>open the cluster</Ref>. </>}
+      Onboarded. {cluster !== undefined && <><Ref to={`/clusters/${encodeURIComponent(cluster)}`}>Open the cluster</Ref> to see where its machines stand. </>}
       Review what was imported in the draft <Named id={draft} />, or <Ref to="/machines">see the machines</Ref>.
     </>
   );
