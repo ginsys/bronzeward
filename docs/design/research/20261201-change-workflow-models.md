@@ -497,10 +497,13 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
   whose row is not applied yet (`apply.ts:113-135`); Apply sends one approval for each plan shown, each while the page can still
   send (`apply.ts:158-163`; the buttons are `apply.tsx:284` and `apply.tsx:296`). Nothing but the plans and approvals grows
   with *n*.
-- Nothing records that two clusters took one change: no field joins the drafts of C, or those of D, and a draft's title is free
-  text. The drafts belong to different clusters, and in C one holds a fragment edit and the other an adoption.
-- A shared change reaches no other cluster by itself: the shared fragment's page lists each cluster that uses the name, as on
-  the head or behind it, and changes none (`shared.tsx:129-139`; a cluster that does not use the name is not listed). Observed:
+- Nothing records that two clusters took one change as a unit: no stored group joins the drafts of C, or those of D, and a
+  draft's title is free text. The drafts belong to different clusters, and in C one holds a fragment edit and the other an
+  adoption. Each publication does record the shared revision taken, against its cluster and its release
+  (`internal/api/publish.go:384-387,422-428`), so that two clusters hold the same revision can be read, but not that it was one change.
+- A shared change reaches no other cluster by itself: the shared fragment's page lists each cluster that uses the name and that
+  the person can read, as on the head or behind it, and changes none (`shared.tsx:129-139`, `internal/api/adoption_reads.go:32-37,58-65,102-111`;
+  a cluster that does not use the name is not listed). Observed:
   the draft of cluster 2 read "Followed at revision 1, behind the shared head" until it adopted the head.
 
 ### 10.4 Differences from the reading, each with its source
@@ -509,8 +512,8 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
    has an Edit link (`resources.tsx:263`) that opens the fragment's page with the choice of draft in place; the page's own Edit is
    a button (`resources.tsx:259`, `start-change.tsx:48-56`, `shell.tsx:119`). The form offers the open drafts or a new one, and
    one press, "Make the draft and edit" (`words.ts:292`, `start-change.tsx:122`), makes the draft and opens the editor, which
-   loads the published text where the draft holds no entry of that name yet (`drafts.tsx:1205-1207`; a draft that already changes
-   it opens its own entry, `drafts.tsx:352-365`; the status line is `published.tsx:175`, "The editor holds what is published
+   loads the published text where the draft holds no entry for that fragment in the same scope (`drafts.tsx:1205-1207`; a draft
+   that already changes it opens its own entry, `drafts.tsx:129-136,346,352-365`; the status line is `published.tsx:175`, "The editor holds what is published
    now"). Finding, copying and retyping the text, the name and the layer are gone; the edit and Save remain, and Save is still a
    counted press. None of the steps that are gone was a press, so the counts did not move. W1 and W2 no longer hold for a
    published fragment edited this way. Add fragment inside a
@@ -527,7 +530,8 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
    loads its name and its pins instead (`composition.tsx:196,238-240`). In the counted walk of B the profile was saved before
    Publish.
 3. **Shared fragments.** The shared fragment is reached by the same Edit link of the list, which opens its page with the choice in
-   place; the form also asks which cluster takes the change (`start-change.tsx:112`); the editor says "Publishing the draft moves this cluster to it; no other cluster changes". The other
+   place; when a new draft is chosen the form also asks which cluster takes the change (an open draft keeps its own cluster, shown in
+   its label; `start-change.tsx:82-118`); the editor says "Publishing the draft moves this cluster to it; no other cluster changes". The other
    cluster is reached from its own page: the Create draft link (`cluster-state.ts:132`) opens the form with that cluster chosen,
    Show shared names is a button that sends no write (it opens the panel, which reads the shared lists;
    `shared-names.tsx:174-181`), and Adopt is the one press (`shared-names.tsx:146`).
@@ -536,8 +540,8 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
    take the followed names (`composition.tsx:74-80` and `731-737`), which is what
    [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) asked for. The separate requirement of section 2.3 C,
    that a cluster's own profile naming the shared fragment is saved again after each adoption, was not walked.
-5. **A machine whose configuration differs from its Applied release's artifact cannot show its change on its first apply, so
-   Apply stays off.** After Show apply the page said "the change of its plan cannot be shown: either the configuration could not
+5. **A machine whose configuration differs from its Applied release's artifact cannot show its change on its first apply, outside
+   one exception below, so Apply stays off.** After Show apply the page said "the change of its plan cannot be shown: either the configuration could not
    be redacted, or the machine holds a configuration other than the one Bronzeward last applied, so the two cannot be compared.
    Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine"
    (`apply.ts:48-49`, `apply.tsx:56-79`). Apply stays off because a withheld plan reads as unread (`apply.tsx:65-70,235-238,296`);
@@ -545,9 +549,11 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
    cannot be shown" and offered Approve. The server withholds the difference, "pending convergence", unless the machine's applied
    digest is the Applied artifact's, or the release differs from the import in form only and the applied digest is the import
    base's with no drift open; even then both sides need a redacted form that pairs (`internal/api/plans.go:539-554`, explained at
-   526-533). It happened on the fixture's own worker and on a worker of cluster 3 that carries no secret file, so it is not about secrets.
-   `s3 handover` leaves every machine it adopts in that state on purpose: its release carries a cluster fragment beyond the import
-   (`fixtures/scenarios/s3:100-111`). Whether a real adoption leaves a machine so is not read. The walks started from machines
+   526-533). It happened on the fixture's own worker and on a worker of cluster 3 that carries no secret file. The server can
+   withhold a difference for a digest mismatch, a missing redacted form or a pairing failure (`internal/api/plans.go:539-552`);
+   which of the three applied on each machine was not read from a response. `s3 handover` adopts every machine with a release
+   that differs in content from the import, on purpose: it carries a cluster fragment beyond the import
+   (`fixtures/scenarios/s3:100-111`), which explains a digest mismatch. Whether a real adoption leaves a machine so is not read. The walks started from machines
    applied once, so the counts above are without it. A machine in this state needs the plan's own page and its Approve, which
    was not walked.
 
@@ -581,7 +587,8 @@ offered.
 ### 10.7 What the run does not show
 
 One person with all three roles; *K* = 2 clusters and *n* of 1 and 2, so the ten-cluster figures of section 2.3 are still a
-calculation from the formulas that held at the points run; the plan page's Approve; a shared profile; the saving of a cluster's
+calculation: the 50 presses and 90 writes of direct selection follow from the formulas that held at the points run, while the
+51 and 91 through a shared profile also assume a profile save in the publishing cluster that was not walked; the plan page's Approve; a shared profile; the saving of a cluster's
 own profile again after an adoption; a person who publishes before saving the profile entry beyond the refusal's text; and the console after
 [ginsys/bronzeward#1437](https://github.com/ginsys/bronzeward/pull/1437) and
 [ginsys/bronzeward#1436](https://github.com/ginsys/bronzeward/pull/1436), which were open during the run.
