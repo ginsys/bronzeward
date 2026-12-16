@@ -1,6 +1,8 @@
 package clitest
 
 import (
+	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -31,6 +33,20 @@ func TestClusterDelete(t *testing.T) {
 	f.want(ctl("y\n", "cluster", "delete", "lab-a", "--no-input"), 2, "--no-input forbids", "nothing was sent")
 	if n := clusters(); n != 1 {
 		t.Fatalf("%d clusters after --no-input", n)
+	}
+
+	// A viewer is refused by the server, which names the role; the cluster stays and no deletion is sent.
+	viewer := filepath.Join(f.home, "viewer.json")
+	f.store(viewer, f.mint("h-viewer", ""), "")
+	f.want(f.ctl(nil, "", "context", "add", "viewer", "--server", in.URL, "--certificate-authority", in.ca, "--issuer", f.iss.URL,
+		"--client-id", "BWSYNTH-cli", "--audience", "bronzeward", "--oidc-token-file", viewer), 0)
+	in.set(nil, nil)
+	f.want(f.scan(f.exec(nil, "y\n", "--context", "viewer", "cluster", "delete", "lab-a"), nil), 1, "403", "admin")
+	if slices.Contains(in.requests(), "POST /api/v1/clusters/"+a.cluster+"/deletions") {
+		t.Errorf("sent: %v", in.requests())
+	}
+	if n := clusters(); n != 1 {
+		t.Fatalf("%d clusters after a viewer's y", n)
 	}
 
 	f.want(ctl("y\n", "cluster", "delete", "lab-a"), 0, "Cluster lab-a ("+a.cluster+") deleted", gen, ca, "can still sign an administrator's certificate")

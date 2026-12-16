@@ -861,6 +861,34 @@ func TestClusterDeletionRacesADraftUpdate(t *testing.T) {
 		ie := newFragmentEnv(t, options{})
 		ie.fragmentOK(t, put(ie, "k-frag-control-0123456789"))
 	})
+	// The deletion commits while a generation is being written: the claim's heartbeat meets the fence first and
+	// cancels the write, so the ingestion fails before the request's transaction. It answers the same.
+	t.Run("deleted in flight", func(t *testing.T) {
+		t.Parallel()
+		ie := setupIngestEnv(t)
+		ie.d.timers.Heartbeat = 20 * time.Millisecond
+		ie.api = ie.build(options{})
+		admin := ie.human("h-recovery")
+		var deleted atomic.Pointer[httptest.ResponseRecorder]
+		ie.f.onCreate = func(ctx context.Context, _ int) error {
+			if deleted.Load() == nil {
+				deleted.Store(ie.deletion(admin, "k-delete-flight-0123456789", ie.cluster))
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(raceBound):
+				return errors.New("the heartbeat never cancelled the write")
+			}
+		}
+		doc := wantProblem(t, put(ie, "k-frag-flight-0123456789"), http.StatusNotFound, "not-found")
+		if d := deleted.Load(); d == nil || d.Code != http.StatusCreated {
+			t.Fatalf("the deletion: %v", d)
+		}
+		if detail, _ := doc["detail"].(string); !strings.Contains(detail, "no such cluster") || !strings.Contains(detail, "may remain") {
+			t.Errorf("the detail is %q", detail)
+		}
+	})
 	t.Run("deleted", func(t *testing.T) {
 		t.Parallel()
 		ie := newFragmentEnv(t, options{})

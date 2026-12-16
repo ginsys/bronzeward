@@ -89,9 +89,10 @@ func TestClusterDeleteAsksFirst(t *testing.T) {
 
 // A refusal of the server is shown as it came, with the resource it names, and nothing else is sent.
 func TestClusterDeleteShowsTheNamedResource(t *testing.T) {
+	// The refusal names an operation the preview did not, so that only the refusal can have printed it.
 	answers := deleteAnswers()
 	answers[deleteRoute] = "409 " + problemHead + `conflict","title":"Conflict","status":409,` +
-		`"detail":"an operation is committed, sending or verifying: op_BWSYNTH","operation":"op_BWSYNTH"` + problemTail
+		`"detail":"an operation is committed, sending or verifying: op_REFUSED","operation":"op_REFUSED"` + problemTail
 	seen := recoveryServer(t, answers, "")
 	var out, errb bytes.Buffer
 	withStdin(t, "y\n", func() {
@@ -99,12 +100,42 @@ func TestClusterDeleteShowsTheNamedResource(t *testing.T) {
 			t.Errorf("exit %d, stdout %q; want a failure and no result", code, out.String())
 		}
 	})
-	if !strings.Contains(errb.String(), "op_BWSYNTH") || !strings.Contains(errb.String(), "409") {
-		t.Errorf("the refusal and the resource it names are not shown:\n%s", errb.String())
+	asked := strings.Index(errb.String(), "Delete cluster orchard and its records? [y/N]")
+	if at := strings.Index(errb.String(), "op_REFUSED"); asked < 0 || at < asked || !strings.Contains(errb.String(), "409") {
+		t.Errorf("the refusal and the resource it names are not shown after the question:\n%s", errb.String())
 	}
 	if n := sentTimes(seen(), deleteRoute); n != 1 {
 		t.Errorf("sent %d deletions after one y", n)
 	}
+}
+
+// A repeat after an unknown outcome takes the identifier. Where the cluster is gone its preview is a 404 and
+// the repeat can only replay the stored record, so it is sent without a question, whatever stdin holds; where
+// the cluster is still there the repeat asks as a first send does and sends nothing on n.
+func TestClusterDeleteRepeat(t *testing.T) {
+	repeat := []string{"cluster", "delete", deleteCluster, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "svc_BWSYNTH"}
+	gone := deleteAnswers()
+	gone["GET /api/v1/clusters/cl_BWSYNTH/deletion"] = "404 " + problemHead + `not-found","title":"Not found","status":404` + problemTail
+	for _, answer := range []string{"", "n\n", "y\n"} {
+		seen := recoveryServer(t, gone, deleteRecord)
+		var out, errb bytes.Buffer
+		withStdin(t, answer, func() {
+			if code := run(repeat, &out, &errb); code != 0 || sentTimes(seen(), deleteRoute) != 1 || !strings.Contains(out.String(), "cdl_BWSYNTH") {
+				t.Errorf("stdin %q: exit %d, sent %v\n%s%s", answer, code, seen(), out.String(), errb.String())
+			}
+		})
+		if strings.Contains(errb.String(), "[y/N]") {
+			t.Errorf("stdin %q: a deleted cluster's repeat asked a question:\n%s", answer, errb.String())
+		}
+	}
+	// Control: the cluster is still there, so the repeat asks, and n sends nothing.
+	seen := recoveryServer(t, deleteAnswers(), deleteRecord)
+	var out, errb bytes.Buffer
+	withStdin(t, "n\n", func() {
+		if code := run(repeat, &out, &errb); code != 2 || sentTimes(seen(), deleteRoute) != 0 || !strings.Contains(errb.String(), "[y/N]") {
+			t.Errorf("control: exit %d, sent %v\n%s", code, seen(), errb.String())
+		}
+	})
 }
 
 // The server's refusal of a role is printed as it comes: the client decides nothing.

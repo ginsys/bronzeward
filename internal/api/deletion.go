@@ -240,6 +240,12 @@ func deletionResources(ctx context.Context, tx *sql.Tx, query string, args ...an
 	return out, rows.Err()
 }
 
+// deletedMidRequest is the answer of a draft update whose cluster a deletion removed while it ran: as for a
+// cluster that does not exist, saying that the provider generations it wrote may remain (§3.6).
+func deletedMidRequest() *refusal {
+	return refuse(http.StatusNotFound, "not-found", "no such cluster: it was deleted while this request ran; the provider generations it wrote may remain under the cluster's generation path, which the operator checks as after any deletion")
+}
+
 // claimDeleted reports that q's draft-update claim is gone: only a cluster's deletion removes a
 // claim (§3.6), so the claim fence that failed was that deletion's.
 func (a *API) claimDeleted(q *request) bool {

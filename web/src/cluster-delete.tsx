@@ -5,7 +5,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { handOverDeleted } from "./cluster-deleted.ts";
+import { handOverDeleted, noticeOf } from "./cluster-deleted.ts";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
 import { useItem, usePending, useReads } from "./list.tsx";
@@ -54,14 +54,17 @@ function Confirm({ cluster, close }: { cluster: string; close: () => void }) {
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
   const o = w?.outcome;
-  const done = o?.kind === "done" && typeof o.data === "object" && o.data !== null ? (o.data as S["ClusterDeletionBody"]) : undefined;
-  // The 201 hands its record to the list and leaves for it.
+  // The 201 is the end: the cluster is gone whether or not its record could be read. The list is told from the record, or from the
+  // preview the person pressed on where the answer was unreadable, and the page leaves for it.
+  const done = o?.kind === "done";
+  const record = o?.kind === "done" && typeof o.data === "object" && o.data !== null ? (o.data as S["ClusterDeletionBody"]) : undefined;
   useEffect(() => {
-    if (done === undefined) return;
-    handOverDeleted(done);
+    if (!done) return;
+    const said = record ?? (read.kind === "ok" ? read.data : undefined);
+    if (said !== undefined) handOverDeleted(noticeOf(said));
     go("/clusters");
-  }, [done, go]);
-  const busy = (w !== undefined && !startsNew(writes, w)) || done !== undefined || read.kind !== "ok";
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the 201 arrives
+  const busy = (w !== undefined && !startsNew(writes, w)) || done || read.kind !== "ok";
   const press = () => send({ method: "POST", path: `/clusters/${enc(cluster)}/deletions`, body: undefined, resource: `/clusters/${enc(cluster)}` });
   return (
     <>
