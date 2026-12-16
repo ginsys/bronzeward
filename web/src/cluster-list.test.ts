@@ -136,7 +136,8 @@ describe("a first read of the drafts or releases that failed", () => {
     const step = `The ${what} of this cluster could not be read, so no step is named for the cluster.`;
     expect(row("orchard").cells).toEqual(["● 1 waits for approval", "2", step, "https://orchard.example.test:6443"]);
     expect(row("meadow").cells).toEqual(["✓ Up to date", "1", step, "https://meadow.example.test:6443"]);
-    expect(row("lab").cells[2]).toBe("Connect with a talosconfig, or add one.");
+    // A cluster with no machine says the same as the cluster page does, not the step the page would name for it.
+    expect(row("lab").cells[2]).toBe(step);
     expect(text(box)).toContain("failed");
   });
   test("a failed machines read still holds the table", async () => {

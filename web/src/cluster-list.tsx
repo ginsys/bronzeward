@@ -37,7 +37,7 @@ function ClusterRow({ cluster, machines, drafts, releases, lack }: { cluster: Cl
         {facts === undefined ? LOADING_MACHINE_STATES : empty ? <StateBadge of={{ word: CLUSTER_NO_MACHINE, tone: "grey" }} /> : state && <StateBadge of={state} />}
       </td>
       <td>{machines.length}</td>
-      <td>{facts === undefined ? "" : empty ? CLUSTER_NO_MACHINE_STEP : bar === undefined ? "" : bar.label === "Next step" ? firstSentence(bar.text) : NOTHING_TO_DO}</td>
+      <td>{facts === undefined ? "" : empty && lack === undefined ? CLUSTER_NO_MACHINE_STEP : bar === undefined ? "" : bar.label === "Next step" ? firstSentence(bar.text) : NOTHING_TO_DO}</td>
       <td>{cluster.endpoint}</td>
     </tr>
   );

@@ -74,7 +74,8 @@ Every page has the same parts in the same places. It extends the blocks of the [
 **A button that approves what is shown stands after it**, never above: Approve at the end of the change it approves,
 Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
 carries no button. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
-so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14). This holds even when
+so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14), except a first
+apply, which keeps its own words (§5.14). This holds even when
 the entries fit in view, so that there is one rule and not two. Adopt has no
 per-machine difference to read, and the sentence above its button is its confirmation
 ([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
@@ -384,7 +385,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   ([client contracts A9 item 8](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
 - **A drafts or releases read that failed** keeps the machines table, the state badge and the counts, which need neither
   list. The next-step bar names no step and says which read failed ("The releases of this cluster could not be read, so no
-  step is named for the cluster."), the strip is not drawn, a release applied is named "a release not read", and the
+  step is named for the cluster."), the strip is not drawn, a release applied that the releases read did not return is named "a release not read", and the
   failure is shown above the table. A machines read that failed still shows no table.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
   as not read: no answer of an unfinished read is shown beside older ones.
@@ -637,7 +638,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Who:** a warden to approve; the person who prepared it; anyone asking "was it done?"
 - **Shows:** "Apply “Add time servers” to oak"; state; next step ("Read the change below, then approve it", or, where the
   change cannot be shown, that nothing is left to read and that a warden decides whether to approve it without the change,
-  or cancels the plan);
+  or cancels the plan, except a first apply, which keeps its own words);
   **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
   history; limits, route and epoch under "Details"; Cancel or Revoke last.
 - **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to

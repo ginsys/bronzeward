@@ -167,7 +167,8 @@ describe("a first read of the drafts or releases that failed", () => {
     expect(box.querySelector('[data-testid="cluster-state"]')?.textContent).toContain("Up to date");
     expect(bar()).toContain(`The ${what} of this cluster could not be read, so no step is named for the cluster.`);
     expect(box.querySelector('[data-testid="path"]')).toBeNull();
-    expect(box.textContent).toContain("failed");
+    // The notice sits in the machines' own panel, not only in another panel that reads the same list.
+    expect(box.querySelector("tbody")?.closest("section")?.textContent).toContain("failed");
   });
   test("both: the bar names both reads, and a release is named as not read", async () => {
     serve(1);
