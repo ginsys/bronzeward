@@ -105,6 +105,13 @@ var cmdTable = []cmdEntry{
 			"--machine-address <node ID or hostname>=<ip> chooses one of them, once per such member.\n" +
 			endpointsNote},
 
+	{path: "cluster delete", line: "delete a cluster and its records", synopsis: "cluster delete <cluster>", roles: "admin", person: true,
+		notes: "<cluster> is an identifier or the name of one cluster. Shows what the deletion removes, what stays, the two places in the secret store it\n" +
+			"leaves for you to remove and what refuses it now, then asks [y/N]; there is no --yes and nothing is typed back. Bronzeward\n" +
+			"removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with\n" +
+			"--idempotency-key, --expect-epoch and --expect-principal as printed, giving the identifier: the server then answers the\n" +
+			"record it stored."},
+
 	{path: "machine", line: "the machines of a cluster"},
 	{path: "machine list", line: "list the machines", synopsis: "machine list [--cluster <cluster>]", roles: "any"},
 	{path: "machine show", line: "show one machine", synopsis: "machine show <machine> [--cluster <cluster>]", roles: "any", notes: machineByNameNote},

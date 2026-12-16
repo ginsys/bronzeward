@@ -16,7 +16,7 @@ var leavesOfTheSpecification = []string{
 	"help", "completion",
 	"context list", "context use", "context add", "context remove",
 	"version", "whoami", "login", "logout", "status",
-	"cluster list", "cluster show", "cluster add", "cluster discover", "cluster first-key", "cluster onboard",
+	"cluster list", "cluster show", "cluster add", "cluster discover", "cluster first-key", "cluster onboard", "cluster delete",
 	"machine list", "machine show", "machine timeline", "machine observations", "machine add", "machine set-endpoint",
 	"machine rename", "machine freeze", "machine unfreeze",
 	"drift show", "drift adopt", "drift revert",
