@@ -348,3 +348,38 @@ export const WRITE_RULE_NOTE = "Choose what may be approved without you. Nothing
 export const RULE_ROLE_NOTE = "The role shown is that of each machine's newest import. The server judges it from the release when a plan is made. No rule fits a control plane machine's plan.";
 export const RULE_NO_RELEASE = "This cluster has no release to read content from.";
 export const RULE_SENTENCE_LATER = "Choose a plan kind, machines and content to see what the rule records.";
+
+// Deleting a cluster (persistence and API §3.6, ginsys/bronzeward#1418). The server answers codes, and these are their words; the
+// command line's `cluster delete` (cmd/bronzewardctl/cluster_delete.go) says the same.
+export const DELETE_CLUSTER = "Delete cluster";
+export const DELETE_THIS_CLUSTER = "Delete this cluster";
+export const DELETE_CLUSTER_NOTE = "Read what the deletion removes and what stays, then press once. Nobody types a name or a reason.";
+export const DELETE_MACHINES_KEEP_RUNNING = "The machines keep running their configuration; Bronzeward changes nothing on them. The same Talos cluster can be connected again, as new records.";
+export const DELETE_GOES = "Deleted with the cluster, by kind of record:";
+export const DELETE_STAYS_HEAD = "Stays:";
+export const DELETE_STAYS: Readonly<Record<string, string>> = {
+  "shared-library": "the shared library, whole",
+  "acts": "every act, unchanged: the identifiers an act names no longer resolve",
+  "people-and-grants": "people, stored grants and their ends",
+  "other-idempotency-records": "the idempotency records of other requests",
+  "recovery-and-monitor-records": "recovery epochs and exits, and the dependency monitor's record",
+};
+export const DELETE_LEFT = "Left in the secret store for you to remove, data and metadata, with your own access to it:";
+export const DELETE_SIGNING_KEY = "Until you remove the stored signing key, it can still sign an administrator's certificate for that cluster; removing it removes Bronzeward's copy and does not make the cluster stop trusting that authority.";
+export const DELETE_REFUSED_NOW = "The server refuses the deletion while this work runs, and checks again when you press:";
+export const DELETE_REFUSALS: Readonly<Record<string, string>> = {
+  "publication": "a publication is queued or running",
+  "ingestion": "an ingestion is running or paused; abandon it first",
+  "operation": "an operation is committed, sending or verifying",
+};
+export const DELETE_NAMED = "Named here, and not a reason to stop:";
+export const DELETE_WARNINGS: Readonly<Record<string, string>> = {
+  "frozen-machine": "a machine is frozen",
+  "unresolved-operation": "an operation's outcome is unknown",
+  "waiting-plan": "a plan waits to be approved or run",
+  "open-drift": "a machine has open drift",
+  "recovery-mode": "the server is in recovery mode",
+};
+export const DELETE_NAMELESS_MACHINE = "a machine with no name";
+export const deleteWord = (words: Readonly<Record<string, string>>, code: string) => words[code] ?? code;
+export const deletedNotice = (name: string, records: number) => `Cluster ${name} was deleted, with ${records} records.`;

@@ -114,4 +114,56 @@ when it does not answer, and up to 4 minutes 7 seconds when it stalls.
 
 The steps that run after the cluster is read are not written here yet.
 
+## Delete a test cluster
+
+**You want** to remove a cluster you connected as a test or an example. The cluster and its records
+are then gone.
+
+**You need** the `admin` role and a person signed in, not an automation token.
+
+**What goes.** The cluster, its machines, and every record that belongs to them: drafts, releases,
+plans, approvals, operations, observations, freezes and drift records. The preview counts each kind.
+
+**What stays.** The shared library, every act (the identifiers an act names no longer resolve), people
+and grants, the idempotency records of other requests, and the recovery and dependency monitor records.
+Bronzeward changes nothing on a machine. Each machine keeps running its configuration. You can connect
+the same Talos cluster again. It then gets new records.
+
+**What is left in the secret store, for you to remove.** Bronzeward makes no request to the secret
+store. Two places stay there:
+
+- `secret/data/gen/<cluster id>/`: the secrets imported from the cluster.
+- `secret/data/access/talos-ca/<cluster id>`: the cluster's stored Talos signing key.
+
+Remove both yourself, data and metadata, with your own access to the secret store. Until you remove the
+signing key, it can still sign an administrator's certificate for that cluster. Removing it removes
+Bronzeward's copy. It does not make the cluster stop trusting that authority.
+
+**What refuses it.** Only work that is running now: a publication that is queued or running, an
+ingestion that is running or paused (abandon it first), and an operation that is committed, sending or
+verifying. The refusal names the resource. The preview also names what does not refuse: a frozen
+machine, an operation whose outcome is unknown, plans that wait, open drift and recovery mode. The
+numbers can change between the preview and your answer, so the server checks the refusals again when you
+answer.
+
+**Command line:**
+
+```bash
+bronzewardctl cluster delete <cluster>
+```
+
+`<cluster>` is the identifier or the name of one cluster. The command prints the preview and asks
+`[y/N]`. Only `y` or `yes` sends the deletion. Nothing is typed back, and there is no `--yes`. It then
+prints the deletion record and the two places left in the secret store. When the outcome is unknown, run
+the command again with the flags it printed, and give the identifier.
+
+**Web.** Steps:
+
+1. Open the cluster. For a person without the `admin` role the **Delete cluster** button is absent.
+2. Press **Delete cluster**. The page shows the preview: what goes, what stays, the two places left in
+   the secret store, what refuses the deletion now and what it only names.
+3. Press **Delete this cluster** once. A refusal shows the resource it names, and the cluster stays.
+4. After the deletion the page opens the list of clusters. It says the cluster was deleted and names the
+   two places left in the secret store.
+
 Next: [read the inventory](inventory.md).
