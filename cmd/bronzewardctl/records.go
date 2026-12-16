@@ -697,6 +697,7 @@ func (e *env) actCmd(args []string) error {
 		func(c *client.Client, as []apitypes.ActItem) {
 			for _, a := range as {
 				e.titleSubjects(c, a.Subjects)
+				e.goneSubjects(c, a.Subjects)
 			}
 		}, "ACT\tAT\tACTION\tPRINCIPAL\tROLE\tVIA\tSUBJECTS", "", func(w *tabwriter.Writer, a *apitypes.ActItem) {
 			tf(w, "%s\t%s\t%s\t%s (%s)\t%s\t%s\t%s\n", a.Id, when(a.At), a.Action, e.who(a.Principal), a.PrincipalKind, or(a.Role, "-"),

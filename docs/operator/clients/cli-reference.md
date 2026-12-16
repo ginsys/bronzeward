@@ -18,7 +18,7 @@ commands:
   login        sign in to an oidc context
   logout       remove an oidc context's stored sign-in
   status       start mode, recovery mode, open drift and unresolved operations
-  cluster      list, show, add, discover, first-key, onboard, delete
+  cluster      list, show, add, discover, first-key, onboard, delete, deletions, deletion
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   drift        show, adopt, revert
   fragment     show, history, set, rm, adopt, detach, adoptions
@@ -252,6 +252,8 @@ clusters Bronzeward manages
   cluster first-key           supply or replace a cluster's first key
   cluster onboard             discover a cluster, record it and its machines, supply its first key, import each machine
   cluster delete              delete a cluster and its records
+  cluster deletions           list the clusters that were deleted
+  cluster deletion            show one deleted cluster's record
 
 Run bronzewardctl help cluster <command> for a command's flags, notes and roles.
 ```
@@ -376,6 +378,37 @@ record it stored.
 Roles: admin. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### cluster deletions
+
+```text
+usage: bronzewardctl cluster deletions [--limit <n>] [--cursor <cursor> | --all]
+
+list the clusters that were deleted.
+
+Reads the record the server keeps of each deletion, in the order they were recorded: the cluster's name, who deleted it, when, its machines,
+the number of records that went with it and the places left in the secret store. Needs API revision 36 or later.
+
+Roles: any.
+
+Flags: --all, --cursor, --limit
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### cluster deletion
+
+```text
+usage: bronzewardctl cluster deletion <deletion>
+
+show one deleted cluster's record.
+
+<deletion> is the identifier `cluster deletions` prints, or the one `cluster delete` answered. Needs API revision 36 or later.
+
+Roles: any.
 
 Global flags and exit codes: bronzewardctl help global.
 ```

@@ -1,11 +1,11 @@
 // [Delete cluster] on the cluster page (persistence and API §3.6, console pages §5.2, ginsys/bronzeward#1418). An admin reads what
 // the deletion removes, what stays, what is left in the secret store and what refuses it now, and presses once: nobody types a name
 // or a reason. The page offers it to an admin only, and the server judges the role. The numbers can change between the read and the
-// press, so the server reads the refusals again at the press. After the 201 the page leaves for the clusters' list, which says it.
+// press, so the server reads the refusals again at the press. After the 201 the page leaves for the deletion's record, which says it.
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { handOverDeleted, noticeOf, recordNotice } from "./cluster-deleted.ts";
+import { deletionPath, readDeletion } from "./deletions.tsx";
 import { Result, startsNew, useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
 import { useItem, usePending, useReads } from "./list.tsx";
@@ -54,21 +54,17 @@ function Confirm({ cluster, close }: { cluster: string; close: () => void }) {
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
   const o = w?.outcome;
-  // The 201 is the end: the cluster is gone whether or not its record could be read. The list is told from the record, or from the
-  // preview the person pressed on where the answer was unreadable, and the page leaves for it.
+  // The 201 is the end: the cluster is gone whether or not its record could be read. The page leaves for the record, which says what
+  // was deleted and what is left (the server keeps it, ginsys/bronzeward#1419); where the 201's body cannot be read it leaves for the list.
   const done = o?.kind === "done";
-  // What the person pressed on: a reread of the preview after the press may be refused once the cluster is gone.
-  const pressedOn = useRef<Preview>(undefined);
   useEffect(() => {
     if (!done) return;
-    const said = recordNotice(o?.kind === "done" ? o.data : undefined) ?? (pressedOn.current === undefined ? undefined : noticeOf(pressedOn.current));
-    if (said !== undefined) handOverDeleted(said);
-    go("/clusters");
+    const said = readDeletion(o?.kind === "done" ? o.data : undefined);
+    go(said === undefined ? "/deletions" : deletionPath(said.id));
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the 201 arrives
   const open = w !== undefined && !startsNew(writes, w);
   const busy = open || done || read.kind !== "ok";
   const press = () => {
-    if (read.kind === "ok") pressedOn.current = read.data;
     send({ method: "POST", path: `/clusters/${enc(cluster)}/deletions`, body: undefined, resource: `/clusters/${enc(cluster)}` });
   };
   return (
@@ -76,7 +72,7 @@ function Confirm({ cluster, close }: { cluster: string; close: () => void }) {
       {pending}
       {read.kind === "ok" && <Reading p={read.data} />}
       <div ref={answer} tabIndex={-1} data-testid="delete-answer">
-        <Result w={w} done={(data) => { const n = recordNotice(data); return n === undefined ? DELETED_UNREAD : deletedNotice(safeWord(n.name), n.records); }} />
+        <Result w={w} done={(data) => { const n = readDeletion(data); return n === undefined ? DELETED_UNREAD : deletedNotice(safeWord(n.name), n.records.reduce((sum, r) => sum + r.count, 0)); }} />
       </div>
       <p>
         <Action label={DELETE_THIS_CLUSTER} variant="destructive" needs={["admin"]} scope="installation" busy={busy} onClick={press} />{" "}

@@ -240,7 +240,7 @@ export function Ref({ to, children, button, label }: { to: string; children?: Re
 const VIEWS: Record<string, string> = {
   cl: "clusters", drf: "drafts", mch: "machines", frg: "fragments", frv: "fragment-revisions", prf: "profiles", prv: "profile-revisions",
   asg: "assignments", asr: "assignment-revisions", rel: "releases", pln: "plans", op: "operations", dep: "dependencies",
-  ing: "ingestions", ibr: "import-base-revisions", rul: "rules",
+  ing: "ingestions", ibr: "import-base-revisions", rul: "rules", cdl: "deletions",
 };
 export const viewOf = (id: string) => {
   const prefix = id.slice(0, Math.max(id.indexOf("_"), 0));

@@ -3,6 +3,7 @@ package clitest
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,4 +59,22 @@ func TestClusterDelete(t *testing.T) {
 		t.Fatalf("%d deletion records, %v", deletions, err)
 	}
 	f.want(ctl("", "cluster", "delete", "lab-a"), 2, "no cluster is named lab-a", "nothing was sent")
+
+	// The record is read back (ginsys/bronzeward#1419): the list and the one deletion name the cluster and its machines, and the act table says
+	// the deleted cluster by the name its deletion kept, not by the identifier the act still holds.
+	var deletion string
+	if err := f.db.QueryRow(`SELECT id FROM cluster_deletion WHERE cluster = $1`, a.cluster).Scan(&deletion); err != nil {
+		t.Fatal(err)
+	}
+	list := ctl("", "cluster", "deletions")
+	f.want(list, 0, "lab-a", deletion)
+	one := ctl("", "cluster", "deletion", deletion)
+	f.want(one, 0, "Cluster lab-a was deleted", gen, ca)
+	acts := ctl("", "act", "list")
+	f.want(acts, 0, "lab-a (deleted)")
+	for name, r := range map[string]result{"cluster deletions": list, "cluster deletion": one, "act list": acts} {
+		if rest := strings.ReplaceAll(strings.ReplaceAll(r.out, gen, ""), ca, ""); strings.Contains(rest, a.cluster) {
+			t.Errorf("%s prints the deleted cluster's identifier:\n%s", name, r.out)
+		}
+	}
 }

@@ -393,6 +393,7 @@ bronzewardctl
   cluster first-key                   supply or replace the cluster's first key; the server keeps the Talos CA key
   cluster onboard                     discover, record, supply the first key, import and give each machine an empty assignment
   cluster delete                      show what goes, what stays and what is left in the provider, then ask [y/N]; an admin, a person
+  cluster deletions | deletion <id>   the record of each deleted cluster: its name, who, when, machines, records and places left (API revision 36)
   machine list | show | add | set-endpoint | rename    (add takes an optional --name; rename sets it: served from API revision 10, G8)
   machine timeline | observations    paged; --follow polls (G9)
   machine freeze | unfreeze           --reason required
@@ -2565,6 +2566,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service `author` with `first-key` or `key-replacement` | no | no |
 | `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | warden (human) | yes | draft's |
 | `cluster delete` | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | admin (human) | yes | no |
+| `cluster deletions`, `cluster deletion` (served from API revision 36, [persistence and API §3.6](persistence-api.md)) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | any | no | no |
 | `machine add` | `POST /machines` | warden; an automation token `author` and `inventory` | no | no |
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; an automation token `author` and `inventory` | no | no |
 | `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; an automation token `author` and `inventory` | no | no |

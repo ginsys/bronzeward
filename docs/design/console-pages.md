@@ -815,6 +815,26 @@ route itself admits a `viewer` of the whole installation, so the page's own refu
   its clusters end with it.
 - **Empty:** "No grant is stored."
 
+### 5.27 Deleted clusters: `/deletions`, `/deletions/{id}`
+
+The record the server keeps of each cluster an admin deleted ([persistence and API §3.6](../spec/persistence-api.md), API revision 36,
+ginsys/bronzeward#1419). The navigation shows it under Records, after Audit, to every role: the route admits a `viewer`.
+
+- **Shows:** the list, newest first (the server lists in the order it recorded them and the page reverses the whole list): the
+  cluster's name, when, who deleted it (name, then role), its machines by name, the number of records that went with it and the number of places
+  left in the secret store. One deletion adds what the person read before the press: the sentence "Cluster orchard was deleted, with 7 records.",
+  the machines, the records by kind, each place left (the one place an identifier remains, as the secret store keeps the path) and the
+  signing-key sentence. No epoch, act or identifier of the cluster or its machines is shown.
+- **After a deletion:** the delete panel leaves for the deletion's record, which is read, so the answer is the same after a reload or from another
+  browser. A 201 whose body cannot be read leaves for the list.
+- **The clusters' list** names the five newest deletions ("orchard (deleted), 16 Dec 2026, 15:00") above its table, with a link to all of them, and
+  says nothing while none was recorded. It replaces the one-shot notice that only the press itself could show.
+- **A record that no longer resolves:** an act keeps the identifiers it named, so a page that names one reads the name the deletion kept
+  ("orchard (deleted)", "ash (deleted)", a link to the deletion) for a cluster or machine, and "a deleted record" for any other record that did
+  not resolve while a deletion exists. Where none exists the page keeps its own words ("name unavailable"). The deletions are read once for the
+  page, and only when a read gave no body.
+- **Actions:** none. **Empty:** "No cluster has been deleted."
+
 ## 6. No machine-made identifier is shown
 
 An identifier stays in the address bar, the API and `-o json` / `-o yaml` output. It leaves headings, lists, detail

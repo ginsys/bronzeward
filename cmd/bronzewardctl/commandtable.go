@@ -111,6 +111,11 @@ var cmdTable = []cmdEntry{
 			"removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with\n" +
 			"--idempotency-key, --expect-epoch and --expect-principal as printed, giving the identifier: the server then answers the\n" +
 			"record it stored."},
+	{path: "cluster deletions", line: "list the clusters that were deleted", synopsis: "cluster deletions [--limit <n>] [--cursor <cursor> | --all]", roles: "any",
+		notes: "Reads the record the server keeps of each deletion, in the order they were recorded: the cluster's name, who deleted it, when, its machines,\n" +
+			"the number of records that went with it and the places left in the secret store. Needs API revision 36 or later."},
+	{path: "cluster deletion", line: "show one deleted cluster's record", synopsis: "cluster deletion <deletion>", roles: "any",
+		notes: "<deletion> is the identifier `cluster deletions` prints, or the one `cluster delete` answered. Needs API revision 36 or later."},
 
 	{path: "machine", line: "the machines of a cluster"},
 	{path: "machine list", line: "list the machines", synopsis: "machine list [--cluster <cluster>]", roles: "any"},
