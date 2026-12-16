@@ -1223,7 +1223,7 @@ through the page's list of the machine's plans. No route returns a change before
 exists, so showing it means making the plan.
 **Apply** stays off while any plan's change is unread, bound to a drift record (it overwrites a configuration no reviewer has seen), or withheld by the server (a configuration that could not be
 redacted, or a machine holding a configuration other than the one Bronzeward applied, so the two cannot be
-compared; for an adopted machine whose first apply has not converged the page says the change cannot be shown until that apply has converged): the page names that plan and links to its plan page, where the person can read what it records and
+compared; for an adopted machine whose first apply has not converged the page says the machine still runs the configuration read from the node and later changes can be shown once that apply has converged): the page names that plan and links to its plan page, where the person can read what it records and
 approve it one plan at a time, a choice the plan page leaves to the person and the batch does not. That plan is
 handed to the person as its line is drawn: leaving the page, by any route, does not cancel it (the late answer of
 its own creation included), and the line says it stays and can be cancelled on its own page. Show apply and Apply send nothing new while a write of the page is
