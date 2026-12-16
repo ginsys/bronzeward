@@ -4,6 +4,7 @@
 // of their input alone, so that edge-driver.test.ts runs them without a browser. `line` is printed by the
 // launcher hooks so that a CI log shows which of the two a run took.
 import { accessSync, constants, statSync } from "node:fs";
+import { chromiumArgs } from "./chromium-args.ts";
 
 // A regular file the process can execute, a symlink followed: a directory or a file without the bit would
 // turn off the download and then fail at spawn.
@@ -38,7 +39,7 @@ export function legHas(browsers: string | undefined, ...legs: string[]): boolean
 export function edgeCapability(headless: boolean, choice: { binary: string | undefined }): WebdriverIO.Capabilities {
   return {
     browserName: "MicrosoftEdge",
-    "ms:edgeOptions": { args: headless ? ["--headless=new"] : [] },
+    "ms:edgeOptions": { args: chromiumArgs(headless) },
     ...(choice.binary !== undefined ? { "wdio:edgedriverOptions": { binary: choice.binary } } : {}),
   };
 }

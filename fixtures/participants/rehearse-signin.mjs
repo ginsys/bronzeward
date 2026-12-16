@@ -39,7 +39,7 @@ function chrome(n) {
   const dir = join(part, `rehearse-profile-${n}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  return { browserName: "chrome", "goog:chromeOptions": { args: ["--headless=new", `--user-data-dir=${dir}`] } };
+  return { browserName: "chrome", "goog:chromeOptions": { args: ["--password-store=basic", "--headless=new", `--user-data-dir=${dir}`] } };
 }
 
 const browser = await remote({

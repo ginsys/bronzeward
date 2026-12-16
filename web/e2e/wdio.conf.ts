@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 // The launcher logs and ignores any other error a launcher hook throws, and runs the specs anyway.
 import { remote, SevereServiceError } from "webdriverio";
 import { binPath, died, missingBinaries, spawnChild } from "./children.ts";
+import { chromiumArgs } from "./chromium-args.ts";
 import { edgeCapability, edgeDriver, legHas } from "./edge-driver.ts";
 import { fetchFirefox } from "./firefox-browser.ts";
 import { acceptLeave, firefoxCapability, geckoDriver } from "./gecko-driver.ts";
@@ -41,7 +42,7 @@ export function announceDrivers() {
   if (legHas(process.env["BW_BROWSERS"], "firefox", "firefox-esr")) console.log(geckoChoice.line);
 }
 const capabilities: Record<string, WebdriverIO.Capabilities> = {
-  chrome: { browserName: "chrome", "goog:chromeOptions": { args: headless ? ["--headless=new"] : [] } },
+  chrome: { browserName: "chrome", "goog:chromeOptions": { args: chromiumArgs(headless) } },
   // The runner image's own driver where it has one, so that no download is on the leg's path (edge-driver.ts).
   edge: edgeCapability(headless, edgeChoice),
   // Both Firefoxes are downloaded at their current release, not taken from the host, once, by the launcher
@@ -53,11 +54,11 @@ const capabilities: Record<string, WebdriverIO.Capabilities> = {
   firefox: firefoxCapability("stable", headless, geckoChoice),
   "firefox-esr": firefoxCapability("esr", headless, geckoChoice),
   safari: { browserName: "safari" },
-  "chrome-previous": { browserName: "chrome", browserVersion: previous.chrome, "goog:chromeOptions": { args: headless ? ["--headless=new"] : [] } },
+  "chrome-previous": { browserName: "chrome", browserVersion: previous.chrome, "goog:chromeOptions": { args: chromiumArgs(headless) } },
   // The job installs this Edge at the default path; the driver is pinned to the same version, or
   // WebdriverIO would pick the one its own detection finds.
   "edge-previous": {
-    browserName: "MicrosoftEdge", "ms:edgeOptions": { args: headless ? ["--headless=new"] : [] },
+    browserName: "MicrosoftEdge", "ms:edgeOptions": { args: chromiumArgs(headless) },
     // @wdio/types declares no field here; @wdio/utils hands the object to edgedriver's start(),
     // which reads edgeDriverVersion.
     "wdio:edgedriverOptions": { edgeDriverVersion: previous.edge.version } as unknown as WebdriverIO.EdgedriverOptions,

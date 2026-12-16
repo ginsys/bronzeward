@@ -21,9 +21,9 @@ describe("edgeDriver", () => {
 describe("edgeCapability", () => {
   it("names the driver binary only when one was chosen", () => {
     expect(edgeCapability(true, { binary: "/x/msedgedriver" })).toEqual({
-      browserName: "MicrosoftEdge", "ms:edgeOptions": { args: ["--headless=new"] }, "wdio:edgedriverOptions": { binary: "/x/msedgedriver" },
+      browserName: "MicrosoftEdge", "ms:edgeOptions": { args: ["--password-store=basic", "--headless=new"] }, "wdio:edgedriverOptions": { binary: "/x/msedgedriver" },
     });
-    expect(edgeCapability(false, { binary: undefined })).toEqual({ browserName: "MicrosoftEdge", "ms:edgeOptions": { args: [] } });
+    expect(edgeCapability(false, { binary: undefined })).toEqual({ browserName: "MicrosoftEdge", "ms:edgeOptions": { args: ["--password-store=basic"] } });
   });
 });
 
