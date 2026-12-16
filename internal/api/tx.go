@@ -401,6 +401,9 @@ func (a *API) fail(w http.ResponseWriter, q *request, err error) {
 		if ref.code == "epoch-mismatch" {
 			setEpoch(w, q) // the epoch the lookup read, which the problem names
 		}
+	case errors.Is(err, staging.ErrFenced) && a.claimDeleted(q):
+		// The cluster's deletion removed the draft update's claim after its document was ingested.
+		ref = refuse(http.StatusNotFound, "not-found", "no such cluster: it was deleted while this request ran; the provider generations it wrote may remain under the cluster's generation path, which the operator checks as after any deletion")
 	case errors.Is(err, staging.ErrEpochSuperseded), errors.Is(err, errNotController):
 		ref = refuse(http.StatusServiceUnavailable, "epoch-superseded", "this server started before the current recovery epoch and may issue no ownership; "+notCommitted)
 	case errors.Is(err, errTransient):

@@ -71,6 +71,9 @@ func (a *API) adoptPass(ctx context.Context, retry map[string]time.Time) bool {
 		a.o.logf("adoption: the candidates: %v", err)
 		return true
 	}
+	if a.o.candidatesRead != nil {
+		a.o.candidatesRead()
+	}
 	for _, c := range cs {
 		if time.Now().Before(retry[c.plan]) {
 			continue

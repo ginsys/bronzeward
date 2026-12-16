@@ -161,6 +161,7 @@ type options struct {
 	onPublish      func()                                                                               // runs instead of waking the publish worker
 	onIdle         func()                                                                               // runs when the publish worker found no job, before it waits
 	onAdoptIdle    func()                                                                               // runs after each pass of the adoption loop, before it waits
+	candidatesRead func()                                                                               // runs in the drift, adoption and executor passes, after the rows they work on are read and before the work
 	onDriftIdle    func()                                                                               // runs after each pass of the drift loop, before it waits
 	onExecIdle     func()                                                                               // runs after each pass of the executor loop, before it waits
 	dialApply      applyDialer                                                                          // talos.DialApplier by default (sender.go)

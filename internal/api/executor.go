@@ -151,13 +151,20 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 	if err != nil {
 		return step("operations", err)
 	}
+	if a.o.candidatesRead != nil {
+		a.o.candidatesRead()
+	}
 	for _, op := range held {
 		// A dispatch that failed after its commitment stored its delay under the plan.
 		if time.Now().Before(st.retry[op.id]) || time.Now().Before(st.retry[op.plan]) {
 			continue
 		}
 		delete(st.retry, op.id)
-		if !step(op.id, a.advance(ctx, op)) {
+		err := a.advance(ctx, op)
+		if err != nil && a.gone(ctx, err, "operation", op.id) { // deleted with its cluster (persistence-api.md §3.6)
+			continue
+		}
+		if !step(op.id, err) {
 			return false
 		}
 	}
@@ -170,7 +177,11 @@ func (a *API) executorPass(ctx context.Context, st *executorState) bool {
 			continue
 		}
 		delete(st.retry, c.plan)
-		if !step(c.plan, a.dispatchPlan(ctx, c)) {
+		err := a.dispatchPlan(ctx, c)
+		if err != nil && a.gone(ctx, err, "machine", c.machine) { // deleted with its cluster
+			continue
+		}
+		if !step(c.plan, err) {
 			return false
 		}
 	}
