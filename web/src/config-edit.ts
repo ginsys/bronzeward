@@ -306,6 +306,8 @@ export const leafOf = (v: NewValue): { readonly scalar: Value } | { readonly ref
 function spellValue(v: NewValue): string | undefined {
   if ("reference" in v) return validReference(v.reference) ? `!bwref ${v.reference}` : undefined;
   if (!("scalar" in v) || v.scalar === "") return undefined;
+  // A line or paragraph separator and NEL read as line breaks to the server's parser, not to this one: no add writes them.
+  if (typeof v.scalar === "string" && /[\p{Zl}\p{Zp}\u0085]/u.test(v.scalar)) return undefined;
   return encodeScalar(v.scalar, typeof v.scalar === "string" ? "string" : typeof v.scalar === "number" ? "integer" : "boolean", "plain");
 }
 
@@ -482,11 +484,14 @@ export function applyNewDocument(text: string, doc: DocumentToAdd): string | und
       lines.push(...block);
       expected.items.push(new Pair(new Scalar(e.key), newNode(e.value)));
     }
-    const eol = lineBreak(text, text.length);
+    // A lone CR is a line break to some parsers and not to others, so a text that holds one is left to the text editor.
+    if (/\r(?!\n)/.test(text)) return undefined;
+    const eol = text.includes("\r\n") ? "\r\n" : "\n";
     const body = lines.join(eol) + eol;
     const held = before.filter((d) => d.contents !== null);
+    const ends = text === "" || /\n$/.test(text);
     // A text that holds no document yet (blank or only comments) keeps every byte it has and takes the document after it, with no separator.
-    const next = held.length === 0 ? text + (text === "" || /\n$/.test(text) ? "" : eol) + body : `${text}${/\n$/.test(text) ? "" : eol}---${eol}${body}`;
+    const next = held.length === 0 ? text + (ends ? "" : eol) + body : `${text}${ends ? "" : eol}---${eol}${body}`;
     const now = parseAllDocuments(next);
     if (!now.every((d) => d.errors.length === 0)) return undefined;
     const have = now.filter((d) => d.contents !== null);

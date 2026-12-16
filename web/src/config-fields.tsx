@@ -104,9 +104,13 @@ function MarkButton({ path, describedBy }: { path: string; describedBy?: string 
 // The reference control: a name and its declaration, written together by one button, so no half-typed name reaches the text. A
 // field that is there uses it to put a reference in its place, and the add control to add one (build item 4b). `current`: the name
 // the field stores now. `reset` changes where another text stands under the control.
-export function ReferenceControl({ name, type, current, reset = "", button, declared, disabled, onUse }: {
-  name: string; type: SecretNode["type"]; current?: string | undefined; reset?: string; button: string;
-  declared: Secrets["declared"]; disabled: boolean; onUse: (reference: string, declaration: Declaration) => void;
+// With `live`, a new document's field (ginsys/bronzeward#1359) has no button: the control reports what it holds at each change, `undefined`
+// while the name is empty and a problem while it is not a name, and the page reads it at its one press.
+export type LiveReference = undefined | { readonly problem: string } | { readonly reference: string; readonly declaration: Declaration };
+export const BAD_REFERENCE_PROBLEM = "a reference name is lowercase letters, digits and hyphens, in parts joined by /, and each part begins and ends with a letter or a digit.";
+export function ReferenceControl({ name, type, current, reset = "", button = "", declared, disabled, onUse, live }: {
+  name: string; type: SecretNode["type"]; current?: string | undefined; reset?: string; button?: string;
+  declared: Secrets["declared"]; disabled: boolean; onUse: (reference: string, declaration: Declaration) => void; live?: (r: LiveReference) => void;
 }) {
   const id = useId();
   const [typed, setTyped] = useState(current ?? "");
@@ -135,6 +139,13 @@ export function ReferenceControl({ name, type, current, reset = "", button, decl
     onUse(typed, declaration);
   };
   const parts = { value: declaration, set: declare, disabled };
+  const latest = useRef(live);
+  latest.current = live;
+  const reported = typed === "" ? undefined : validReference(typed) ? JSON.stringify({ reference: typed, declaration }) : "bad";
+  useEffect(() => {
+    if (latest.current === undefined) return;
+    latest.current(reported === undefined ? undefined : reported === "bad" ? { problem: BAD_REFERENCE_PROBLEM } : (JSON.parse(reported) as { reference: string; declaration: Declaration }));
+  }, [reported]);
   return (
     <fieldset className="reference">
       <legend>Reference for {name}</legend>
@@ -145,7 +156,7 @@ export function ReferenceControl({ name, type, current, reset = "", button, decl
         <label htmlFor={`${id}-version`}>Version</label> <VersionInput id={`${id}-version`} {...parts} />{" "}
         <label htmlFor={`${id}-encoding`}>Encoding</label> <EncodingSelect id={`${id}-encoding`} {...parts} />
       </p>
-      <button type="button" disabled={disabled} onClick={use}>{button}</button>
+      {live === undefined && <button type="button" disabled={disabled} onClick={use}>{button}</button>}
       {bad && <p role="status">{BAD_REFERENCE_NAME}</p>}
     </fieldset>
   );

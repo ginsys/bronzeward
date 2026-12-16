@@ -559,13 +559,24 @@ function needsMore(ctx: Ctx, sch: unknown, depth: number): boolean {
   if (s === undefined || depth > MAX_DEPTH) return false;
   if (s["type"] === "array") return needsMore(ctx, s["items"], depth + 1);
   if (s["type"] !== "object") return false;
-  if (hasProperties(s)) return Array.isArray(s["required"]) && s["required"].some((n) => !NAMING.includes(String(n)));
+  // A field's own required settings all count, `version` and `kind` included: the exemption of the naming settings is the document root's.
+  if (hasProperties(s)) return Array.isArray(s["required"]) && s["required"].length > 0;
   const values = valuesOf(s);
   return values !== undefined && needsMore(ctx, values, depth + 1);
 }
 
 // Whether what an offer leads to holds a secret field anywhere below it.
-const holdsSecretOffer = (o: Offer): boolean => (o.kind === "secret" ? true : o.kind === "object" ? o.settings.some((s) => holdsSecretOffer(s.offer)) : o.kind === "list" ? holdsSecretOffer(o.item) : false);
+// A map's values are asked for one key: the list names a map's secret by `*`, which any key matches.
+function holdsSecretOffer(o: Offer): boolean {
+  if (o.kind === "secret") return true;
+  if (o.kind === "object") return o.settings.some((s) => holdsSecretOffer(s.offer));
+  if (o.kind === "list") return holdsSecretOffer(o.item);
+  if (o.kind === "map") {
+    const value = o.entry("key");
+    return value !== undefined && holdsSecretOffer(value);
+  }
+  return false;
+}
 
 /**
  * One document kind a new fragment can start with (ginsys/bronzeward#1359): the kind's name and the first line of its description,

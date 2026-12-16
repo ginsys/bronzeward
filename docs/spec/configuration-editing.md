@@ -308,7 +308,9 @@ Three accepted rules bound this specification and stay as they are:
       clusters that adopt it may run another version. No control chooses a contract apart from a cluster.
     - **One press writes the document**: its `apiVersion` and `kind` (never typed, never edited afterwards, as in item 3)
       and every field the kind requires, in the schema's order, each with the control an add of item 3 would give it (a value, a
-      first list row, a first key of a map, a reference where the list names a secret). A required field that is empty is named
+      first list row, a first key of a map, a reference where the list names a secret). The press takes the fields as they stand:
+      no field has a step of its own, and what is typed or chosen at that moment is what is written. A required field that is
+      empty, or that holds something that cannot be written (a number that is not whole, a reference that is no name), is named
       and nothing is written, so no empty or placeholder node reaches the text. This is the one place the form asks for
       required fields: a document the text holds keeps item 2. The legacy document requires none and starts from one setting
       the person picks, since a document holds at least one line.

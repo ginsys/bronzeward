@@ -5,6 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { documentKinds, firstLine, schemaText, type KindChoice } from "./config-tree.ts";
 import { schemaFor, type FormSchema } from "./talos-schema.ts";
+
 import { secretFieldsFor, type SecretFields } from "./talos-secret-fields.ts";
 
 const loaded = async (): Promise<{ schema: FormSchema; secrets: SecretFields }> => {
@@ -99,6 +100,25 @@ describe("the list of kinds a new document can be", () => {
     expect(named(list, "network.DummyLinkConfigV1Alpha1").route).toEqual({ form: true });
     const shared = await kinds(true);
     expect(named(shared, "network.WireguardConfigV1Alpha1").route).toMatchObject({ form: false, why: "shared-secret" });
+  });
+
+  test("a required map reaches a secret below its keys, and a required setting named version below a field counts as required", () => {
+    const obj = (props: object, required: string[] = []) => ({ type: "object", properties: props, required });
+    const doc = (kind: string, settings: unknown) => ({ description: `${kind}.`, properties: { apiVersion: { enum: ["v1"] }, kind: { enum: [kind] }, settings }, required: ["apiVersion", "kind", "settings"] });
+    const schema = {
+      form: true as const, contract: "v9",
+      schema: {
+        $id: "x", oneOf: [{ $ref: "#/$defs/x.A" }, { $ref: "#/$defs/x.B" }],
+        $defs: {
+          "x.A": doc("A", { type: "object", additionalProperties: obj({ password: { type: "string" }, label: { type: "string" } }) }),
+          "x.B": doc("B", { type: "object", additionalProperties: obj({ version: { type: "string" }, label: { type: "string" } }, ["version"]) }),
+        },
+      },
+    } as unknown as FormSchema;
+    const secrets: SecretFields = { list: true, contract: "v9", coverage: () => "complete", secretAt: (_def, at) => (at.length === 3 && at[0] === "settings" && at[2] === "password" ? "talos" : null) };
+    const own = documentKinds(schema, secrets, false);
+    expect(own.map((k) => [k.name, k.route])).toEqual([["A", { form: true }], ["B", { form: false, why: "nested", names: ["settings"] }]]);
+    expect(documentKinds(schema, secrets, true)[0]!.route).toMatchObject({ form: false, why: "shared-secret", names: ["settings"] });
   });
 
   test("a kind the secret list cannot read is sent to the text editor, and is still in the list", async () => {
