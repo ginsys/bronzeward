@@ -861,6 +861,19 @@ func TestClusterDeletionRacesADraftUpdate(t *testing.T) {
 		ie := newFragmentEnv(t, options{})
 		ie.fragmentOK(t, put(ie, "k-frag-control-0123456789"))
 	})
+	// A generation that fails with no deletion keeps its answer and its abandonment: the 404 is the deletion's alone.
+	t.Run("an ordinary failure", func(t *testing.T) {
+		t.Parallel()
+		ie := newFragmentEnv(t, options{})
+		ie.f.onCreate = func(context.Context, int) error { return errors.New("the provider failed") }
+		rec := put(ie, "k-frag-failed-0123456789")
+		if rec.Code < http.StatusInternalServerError || strings.Contains(rec.Body.String(), "no such cluster") {
+			t.Errorf("an ordinary failure answered %d %s", rec.Code, rec.Body)
+		}
+		if n := count(t, ie.db, `SELECT count(*) FROM staging_claim WHERE cluster = $1 AND state = 'abandoned'`, ie.cluster); n != 1 {
+			t.Errorf("%d abandoned claims after an ordinary failure, want 1", n)
+		}
+	})
 	// The deletion commits while a generation is being written: the claim's heartbeat meets the fence first and
 	// cancels the write, so the ingestion fails before the request's transaction. It answers the same.
 	t.Run("deleted in flight", func(t *testing.T) {
@@ -870,12 +883,14 @@ func TestClusterDeletionRacesADraftUpdate(t *testing.T) {
 		ie.api = ie.build(options{})
 		admin := ie.human("h-recovery")
 		var deleted atomic.Pointer[httptest.ResponseRecorder]
+		var cancelled atomic.Bool
 		ie.f.onCreate = func(ctx context.Context, _ int) error {
 			if deleted.Load() == nil {
 				deleted.Store(ie.deletion(admin, "k-delete-flight-0123456789", ie.cluster))
 			}
 			select {
 			case <-ctx.Done():
+				cancelled.Store(true)
 				return ctx.Err()
 			case <-time.After(raceBound):
 				return errors.New("the heartbeat never cancelled the write")
@@ -884,6 +899,9 @@ func TestClusterDeletionRacesADraftUpdate(t *testing.T) {
 		doc := wantProblem(t, put(ie, "k-frag-flight-0123456789"), http.StatusNotFound, "not-found")
 		if d := deleted.Load(); d == nil || d.Code != http.StatusCreated {
 			t.Fatalf("the deletion: %v", d)
+		}
+		if !cancelled.Load() {
+			t.Error("the write was not cancelled by the claim's heartbeat: the case did not reach the branch it is for")
 		}
 		if detail, _ := doc["detail"].(string); !strings.Contains(detail, "no such cluster") || !strings.Contains(detail, "may remain") {
 			t.Errorf("the detail is %q", detail)

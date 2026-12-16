@@ -380,4 +380,5 @@ export const DELETE_WARNINGS: Readonly<Record<string, string>> = {
 };
 export const DELETE_NAMELESS_MACHINE = "a machine with no name";
 export const deleteWord = (words: Readonly<Record<string, string>>, code: string) => words[code] ?? code;
-export const deletedNotice = (name: string, records: number) => `Cluster ${name} was deleted, with ${records} records.`;
+export const DELETED_UNREAD = "The cluster was deleted. The server's record of it could not be read.";
+export const deletedNotice =(name: string, records: number) => `Cluster ${name} was deleted, with ${records} records.`;

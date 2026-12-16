@@ -170,7 +170,13 @@ func (e *env) clusterDelete(args []string) (err error) {
 		err := getJSON(c, path+"/deletion", &pv)
 		var p *client.Problem
 		if rp != nil && errors.As(err, &p) && p.Code() == "not-found" {
-			return nil // the cluster is gone: the repeat is answered with the record the server stored, can delete nothing and so asks nothing
+			// The preview cannot be read: the cluster may be deleted already, where the repeat is answered with the record the server
+			// stored. A 404 is no proof of that (an older server answers one for a route it lacks), so the repeat asks as a first send does.
+			if err := e.showAsked([]string{sf("Cluster %s cannot be read: it may be deleted already. A repeat of a deletion that happened answers the record the server stored.", cluster)}); err != nil {
+				return err
+			}
+			w.ReadsFrom(c)
+			return e.confirmYes(sf("Repeat the deletion of cluster %s?", cluster))
 		}
 		if err != nil {
 			return err

@@ -173,6 +173,21 @@ describe("the cluster page's Delete cluster", () => {
     expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
   });
 
+  test("a 201 of the wrong shape is no crash: the page leaves, the list is told from the preview, and Cancel cannot reopen the panel", async () => {
+    answers.push(json(201, {}));
+    await mount(h(DeleteCluster, { cluster: CL }));
+    await press(button("Delete cluster")!);
+    // The preview is refused once the cluster is gone: what the person pressed on is what the list is told from.
+    await press(button("Delete this cluster")!);
+    served = {};
+    expect(sent.length).toBe(1);
+    expect(went).toEqual(["/clusters"]);
+    expect(text()).toContain("The cluster was deleted. The server's record of it could not be read.");
+    expect(button("Cancel")!.disabled).toBe(true);
+    expect(button("Delete this cluster")!.disabled).toBe(true);
+    expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
+  });
+
   test("the list says nothing when no cluster was deleted, and takes a hand-over only once", async () => {
     handOverDeleted(noticeOf(record()));
     expect(takeDeleted()).toEqual({ name: "orchard", records: 7, left: [GEN, CA] });
