@@ -720,6 +720,23 @@ describe("a publication the server still holds, on a page opened again", () => {
     expect(publish().disabled).toBe(false);
     expect(asked).toBe(2);
   });
+  // The extra read is due from an empty first answer, but a later scan may have found a publication before the page's read answers:
+  // it is then not made, so no scan starts beside the poll and a list that fails there does not lift the hold early.
+  test("the extra read is not made once a later scan lists a publication", async () => {
+    const path = `/drafts/${DRF}`;
+    hold.add(path);
+    await mount();
+    served[RUNNING] = { items: [op("running")], next: undefined };
+    againN++;
+    await render();
+    await pause();
+    fails = (p) => p.startsWith("/operations");
+    await act(async () => release_(path));
+    await pause();
+    expect(readPaths.filter((p) => p === path).length).toBe(2);
+    expect(publish().disabled).toBe(true);
+    expect(adopt().disabled).toBe(true);
+  });
 
   // The end of a flow of this page needs no scan of its own: the write that flow sent settles, the page reads the draft again and
   // the list with it (the answer to the second finding of the last review, which a case could not make red).

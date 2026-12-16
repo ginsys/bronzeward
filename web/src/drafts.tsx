@@ -402,12 +402,12 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   // where it lists none, a draft shown open is read once more (no wait of Publish), so a publication that ended between the two reads
   // is shown. That read starts once the page's own read has answered, so it never drops that answer: a read that fails keeps the draft.
   const [due, setDue] = useState(false);
+  const listed = useRecordedPublication(id, n, written, () => setDue(true));
   useEffect(() => {
     if (!due || item.kind === "loading") return;
     setDue(false);
-    if (open) reread((x) => x + 1);
-  }, [due, item.kind, open]);
-  const listed = useRecordedPublication(id, n, written, () => setDue(true));
+    if (open && !listed.held) reread((x) => x + 1);
+  }, [due, item.kind, open, listed.held]);
   const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
