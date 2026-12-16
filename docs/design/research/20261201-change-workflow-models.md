@@ -22,7 +22,7 @@ In a test of the web console on 1 December 2026 the owner asked, among other thi
 
 Method: the specification, the server handlers and the console's source were read at commit `ea0618a4`.
 **Every step count in sections 2 to 9 is counted by reading, not run.** No fixture, browser or database run was made
-for them, so no count, screen or refusal text there has been observed; [section 10](#10-the-step-counts-in-a-run-on-the-fixture-16-december-2026) is a later run that counts them again. Every size is an estimate: a rough number of changes
+for them, so no count, screen or refusal text there has been observed; [section 10](#10-the-step-counts-in-a-run-on-the-fixture-16-december-2026) is a later run that counts the use cases of section 2.3 (A to D) again. The proposed-model counts of section 4 and the ten-cluster estimates stay calculations. Every size is an estimate: a rough number of changes
 of at most 600 non-test lines.
 
 Short paths in citations: PA is `docs/spec/persistence-api.md`, CC `docs/spec/compilation.md`, ER
@@ -517,7 +517,14 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
    now"). Finding, copying and retyping the text, the name and the layer are gone; the edit and Save remain, and Save is still a
    counted press. None of the steps that are gone was a press, so the counts did not move. W1 and W2 no longer hold for a
    published fragment edited this way. Add fragment inside a
-   draft still starts empty (observed). From the published draft, "Apply to machines" is a link (`draft-state.ts:125,154`,
+   draft still starts empty (observed). The link opens the choice with the object in place; the press either opens the open
+   draft chosen or sends `POST /drafts` with the cluster and the title, and the created draft's editor is then opened
+   (`start-change.tsx:69-74,91-95`).
+   The Edit route also changes F3: the editor remembers the published revision it loaded from and the first Save of an entry,
+   or each Save of a shared one, writes it as `baseRevision` (`published.tsx:106-117`, `drafts.tsx:1235-1236,1284`,
+   `shared-writes.ts:15`), and the server refuses a write whose base is not the head's current revision, `409` rule
+   `stale-base` (`internal/api/drafts.go:434-464`). So text written against an older reading of the published head is now
+   detected at that Save. The run did not provoke the refusal. From the published draft, "Apply to machines" is a link (`draft-state.ts:125,154`,
    `drafts.tsx:428`); the release page has the same link (`release-page.tsx:91`).
 2. **Editing a fragment a profile names does not offer the profile as an entry, and Publish stays on.** After Save the draft showed
    only the fragment entry. Section 4.1 describes the offer as part of model 1; it is not built. The publication was refused
@@ -532,20 +539,25 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
 3. **Shared fragments.** The shared fragment is reached by the same Edit link of the list, which opens its page with the choice in
    place; when a new draft is chosen the form also asks which cluster takes the change (an open draft keeps its own cluster, shown in
    its label; `start-change.tsx:82-118`); the editor says "Publishing the draft moves this cluster to it; no other cluster changes". The other
-   cluster is reached from its own page: the Create draft link (`cluster-state.ts:132`) opens the form with that cluster chosen,
+   cluster is reached from its own page: the Create draft link (`cluster-state.ts:132`) opens the form with that cluster chosen
+   (`?cluster=`, preselected once the clusters are read, `drafts.tsx:262-273`),
    Show shared names is a button that sends no write (it opens the panel, which reads the shared lists;
    `shared-names.tsx:174-181`), and Adopt is the one press (`shared-names.tsx:146`).
 4. **W3 no longer holds.** The profile editor of a draft of cluster 2, which follows `w172-shared`, offers `s3-handover (base,
    revision 2)` and `w172-shared (base, revision 3)`; the assignment editor offers `w172-shared` under layer global. The pickers
-   take the followed names (`composition.tsx:74-80` and `731-737`), which is what
+   take the followed names: the profile editor reads them with `useFollowed` and builds its options from them
+   (`composition.tsx:227-228`, which `put`s each followed name at `:97`), and the assignment editor passes them to its
+   profile and fragment offers (`composition.tsx:732-737,762-763`; the order is explained at `:74-80`), which is what
    [ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355) asked for. The separate requirement of section 2.3 C,
    that a cluster's own profile naming the shared fragment is saved again after each adoption, was not walked.
 5. **A machine whose configuration differs from its Applied release's artifact cannot show its change on its first apply, outside
    one exception below, so Apply stays off.** After Show apply the page said "the change of its plan cannot be shown: either the configuration could not
    be redacted, or the machine holds a configuration other than the one Bronzeward last applied, so the two cannot be compared.
    Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine"
-   (`apply.ts:48-49`, `apply.tsx:56-79`). Apply stays off because a withheld plan reads as unread (`apply.tsx:65-70,235-238,296`);
-   the plan is also handed over so that the page does not cancel it (`apply.tsx:69,153`). The plan's own page said "The change
+   (`apply.ts:48-49`, `apply.tsx:56-79`). Apply stays off because the page's `unread` flag is true while any listed plan's change is not shown, a withheld one
+   included (`apply.tsx:238`), and that flag switches the Apply button off (`apply.tsx:297`); the separate line "unread plan"
+   is drawn only for a plan that is neither shown, withheld nor bound to a drift record (`apply.tsx:239,296`). The withheld plan is also handed over,
+   so that leaving the page does not cancel it (`apply.tsx:69-71,160-163,271`). The plan's own page said "The change
    cannot be shown" and offered Approve. The server withholds the difference, "pending convergence", unless the machine's applied
    digest is the Applied artifact's, or the release differs from the import in form only and the applied digest is the import
    base's with no drift open; even then both sides need a redacted form that pairs (`internal/api/plans.go:539-554`, explained at
@@ -562,14 +574,20 @@ cluster:** `POST /drafts`, `PUT /drafts/{id}/adoptions/fragments/{name}`, `POST 
 - **F8, a profile pinning an old revision.** A draft held a new revision of `s3-handover` and not the profile `workers`, which
   pins revision 3. Publish was accepted (`POST` publications, 202), and the draft page then said: "The publication failed:
   validation-failed. Nothing has been sent to any machine. Profile workers pins revision 3 of the fragment s3-handover, not the
-  revision the draft leaves."
+  revision the draft leaves." The server's refusal is `pinRefusal` (`internal/api/pipeline.go:437-446,479-481`: the detail
+  "Publication refused: a pin is not its fragment's revision after the draft.", with the profile, the path and the revision as
+  members); the page builds the sentence from those members (`web/src/publish.tsx:128-130`).
 - **The layer refusal.** Add fragment with the published name `s3-handover` at layer global, published at layer cluster. Save
   answered 422 and the page said: "Not saved. The server checked this and found it not valid. Change what it points at; the
   server's explanation follows. The server says: The fragment's name keeps the layer it was published in." with the location "At
-  layer." (`internal/api/fragments.go:277`).
+  layer." The server's text is `internal/api/fragments.go:283` with `layerRefusal` (`:338-340`, 422 `validation-failed`, path
+  `layer`); the page's frame "Not saved" is `web/src/forms.tsx:61,270`, "The server checked this and found it not valid. Change
+  what it points at; the server's explanation follows." is `web/src/problems.tsx:44`, "The server says:" is
+  `web/src/states.tsx:134-141`, and the location "At layer." is drawn by `where` (`web/src/drafts.tsx:959`).
 - **An undeclared reference.** A new fragment whose text holds `!bwref w172-secret` with no declaration. Save answered 422 and
   the page said: "Not saved. ... The server says: compilation refused the input; the claim is abandoned." with the location
-  "At doc[0]/labels/bw-w172". The words shown do not say that the reference is undeclared. The response carries the rule
+  "At doc[0]/labels/bw-w172". The words shown are the server's detail for any compilation refusal of an ingestion (`internal/api/runner.go:351-360`, which also
+  sets the rule and the paths), in the same page frame as above; they do not say that the reference is undeclared. The response carries the rule
   `undeclared-name` (`internal/ingest/declare.go:174-176`, `internal/ingest/refusal.go:40`), which those words did not repeat.
   The form's own table of references says it, with a Declare control: the reference's state reads "carried, not declared"
   (`drafts.tsx:1435-1436`).
@@ -627,6 +645,10 @@ docker network connect --ip 10.56.0.11 <network of bw-fixture-2> bw-fixture-bron
 docker network connect --ip 10.57.0.11 <network of bw-fixture-3> bw-fixture-bronzeward-a
 ```
 
+`bw-fixture-bronzeward-a` is the fixture's server container (`BW_A` of `fixtures/lib.sh:202`, with `FIXTURE_NAME=bw-fixture` of
+`fixtures/versions.env:49`); the `docker network connect` lines give it an address on each new cluster's network, so that it can reach that
+cluster's nodes.
+
 **Onboarding**, as the fixture's person `h-importer` (a warden); `fixtures/scenarios/common.sh` sets up the context (`cli_prepare`)
 and mints the person's token for each command (`ctl`):
 
@@ -646,13 +668,21 @@ What those files do not hold:
 - **Adoption of clusters 2 and 3**, as `s3 handover` adopts the fixture's machines: a cluster fragment `s3-handover` (label
   `bw-s3-handover: "yes"`) selected by each machine's assignment, published, then an adopt plan and an approval for each machine.
 - **Converge**, for each walked machine: an `apply-config` plan of its Desired release (`plan_body` of `common.sh`) and its approval,
-  waiting until its Applied release is the Desired one. Done after the adoption, after the profile setup and after the shared setup.
+  then wait until the plan's operation has completed: `GET /plans/{id}` names it in `committedOperation`, and
+  `GET /operations/{id}` shows `state` `completed` (the fixture's `completed`, `fixtures/scenarios/dispatch.sh:25-29`, reads the
+  same two facts from the database, and `s4` allows 240 s for it, `fixtures/scenarios/s4:234`). Do not wait for "Applied is the
+  Desired release": adoption writes Desired and Applied equal, with source `adoption`, before any apply-config ran
+  (`internal/api/adoption.go:329-331`), so that wait can pass at once. After the first converge of a machine,
+  `GET /machines/{id}` shows `applied.source` `operation` (`fixtures/scenarios/s4:261`). Done after the adoption, after the
+  profile setup and after the shared setup.
 - **B:** a profile `workers` that pins the head revision of cluster 3's `s3-handover`, selected by both machines of cluster 3.
 - **C:** a shared (library) fragment `w172-shared`, layer global, label `bw-w172-shared: "s0"`, published from a draft of cluster 3
   and selected by name by both machines there (with the profile `workers`); cluster 2 adopts it at its head revision and selects it
   beside `s3-handover`.
-- **The console sign-in** for `h-all` (author, publisher, warden): the fixture's browser setup, `web/e2e/fixture.conf.ts`, which
-  serves the built console and hands the page a token minted for the person.
+- **The console sign-in** for `h-all` (author, publisher, warden; `fixtures/dev-idp:50`): the fixture's browser setup,
+  `web/e2e/fixture.conf.ts`, which serves the built console and hands the page a token. The scenario that calls it sets three
+  environment variables: a token minted for the person (`mint` of `fixtures/scenarios/common.sh:62`) as `BW_FIXTURE_TOKEN`, the
+  server's address as `BW_FIXTURE_API` and the person's name, `h-all`, as `BW_FIXTURE_HUMAN` (`web/e2e/fixture.conf.ts:39-47`).
 
 **The walks**, as `h-all`. A press is a button that sends a write; a link, a tick, typing, Add profile, Add to profile and Show
 shared names are not presses. After a Publish succeeds, the link Apply to machines opens the apply page.
@@ -675,8 +705,11 @@ the one before.
 
 - **F8.** On cluster 3, as in A to **Save** with the profile `workers` in place and not saved again: press **Publish**. The
   publication is accepted (`POST` publications, 202) and the draft page then shows the text of 10.5.
-- **The layer refusal.** In a draft of cluster 3, Add fragment, name `s3-handover`, layer global, any `KubeNodeConfig` document,
-  **Save**: `PUT` of the fragment answers 422.
+- **The layer refusal.** In a draft of cluster 3, Add fragment, name `s3-handover`, layer global, the document
+  `apiVersion: v1alpha1`, `kind: KubeNodeConfig`, `labels:` with `bw-s3-handover: "yes"` (the document `s3 handover` publishes for
+  that name, `fixtures/scenarios/s3:105`), **Save**: `PUT` of the fragment answers 422. The document has to ingest cleanly first:
+  the server checks the layer only after the ingestion of the document, so a document the ingestion refuses draws its own refusal
+  and not this one (`internal/api/fragments.go:258-283`).
 - **An undeclared reference.** Add fragment, name `w172-ref`, layer cluster, a `KubeNodeConfig` document whose `labels` hold the
   entry `bw-w172: !bwref w172-secret`, **Save**: `PUT` of the fragment answers 422.
 - **The picture:** the profile editor of a draft of cluster 2 after case C, drawn as 10.6 says.
