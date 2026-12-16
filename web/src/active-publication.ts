@@ -24,8 +24,9 @@ export type Recorded = {
 // Read with the draft (`n` is the page's own count of its draft reads) and with every read the shell repeats; while a publication
 // is listed, again WAIT_MS after each read has settled, so the server's record ends the hold whoever followed the publication.
 // `ended` is told when a listed publication is no longer listed, for the page to read the draft again: it may now be published.
-// `first` is told once per draft, when the list has answered for the first time, for the page to read the draft once more: a
-// publication that ended between the page's draft read and this answer left the draft read open and the list empty.
+// `first` is told once per draft, when the list has answered for the first time and lists no publication, for the page to read the
+// draft once more: a publication that ended between the page's draft read and this answer left the draft read open and the list
+// empty. Where the list holds one, `ended` reads the draft when it stops doing so.
 export function useRecordedPublication(draft: string, n: number, ended: () => void, first: () => void): Recorded {
   const read = useSettled();
   const { again, regained, view } = useReads();
@@ -69,7 +70,7 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
       setHeld(found);
       setAnsweredFor(draft);
       if (before && !found && !unread) tell.current();
-      else if (firstFor.current !== draft) tellFirst.current();
+      else if (firstFor.current !== draft && !found) tellFirst.current();
       firstFor.current = draft;
       if (known) timer = setTimeout(() => setTick((x) => x + 1), WAIT_MS);
     })();

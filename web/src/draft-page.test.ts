@@ -694,13 +694,31 @@ describe("a publication the server still holds, on a page opened again", () => {
     expect(text("draft-state")).toMatch(/Published/);
     expect(button("Publish")).toBeUndefined();
   });
-  test("the draft is read once more after the first answer, and no more for the answers that follow", async () => {
+  // A first answer that lists a publication needs no extra read: the draft is read when the server stops listing it, and the poll
+  // keeps its own time (a scan started at once would offer both buttons, on a failed read, before the poll was due).
+  test("a first answer that lists a publication reads the draft no more and starts no scan beside the poll", async () => {
     served[RUNNING] = { items: [op("running")], next: undefined };
     await mount();
     const drafts = () => readPaths.filter((p) => p === `/drafts/${DRF}`).length;
-    const after = drafts();
+    const scans = () => readPaths.filter((p) => p === QUEUED).length;
+    expect(drafts()).toBe(1);
+    expect(scans()).toBe(1);
     await pause(WAIT_MS + 400);
-    expect(drafts()).toBe(after);
+    expect(drafts()).toBe(1);
+  });
+  // The extra read waits for the page's own read: that read's answer is not dropped for it, and a second read that fails keeps the draft shown.
+  test("the extra read waits until the page's own draft read has answered, and a failure of it keeps the draft shown", async () => {
+    const path = `/drafts/${DRF}`;
+    hold.add(path);
+    let asked = 0;
+    fails = (p) => p === path && ++asked === 2;
+    await mount();
+    expect(button("Publish")).toBeUndefined();
+    await act(async () => release_(path));
+    await pause();
+    expect(text("draft-state")).toMatch(/Open/);
+    expect(publish().disabled).toBe(false);
+    expect(asked).toBe(2);
   });
 
   // The end of a flow of this page needs no scan of its own: the write that flow sent settles, the page reads the draft again and

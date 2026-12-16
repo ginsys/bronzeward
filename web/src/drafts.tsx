@@ -398,9 +398,16 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
   const [guard] = useState(() => writeGuard(setAdoptRunning, setPublishRunning));
   // A publication of this draft the server holds, also one this page did not send: the page opened again reads it, so both buttons
   // stay off, with one sentence, until the server says it has ended (ginsys/bronzeward#1402); the draft is then read again.
-  // Neither panel is offered before the list has answered once, and a list that cannot be read offers both. After that first answer
-  // the draft is read once more (no wait of Publish), so a publication that ended between the two reads is shown.
-  const listed = useRecordedPublication(id, n, written, () => reread((x) => x + 1));
+  // Neither panel is offered before the list has answered once, and a list that cannot be read offers both. After that first answer,
+  // where it lists none, a draft shown open is read once more (no wait of Publish), so a publication that ended between the two reads
+  // is shown. That read starts once the page's own read has answered, so it never drops that answer: a read that fails keeps the draft.
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    if (!due || item.kind === "loading") return;
+    setDue(false);
+    if (open) reread((x) => x + 1);
+  }, [due, item.kind, open]);
+  const listed = useRecordedPublication(id, n, written, () => setDue(true));
   const stillHeld = state === "published" && unadopted !== undefined ? handedOver.filter((m) => unadopted.has(m)) : [];
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (

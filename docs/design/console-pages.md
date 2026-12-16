@@ -478,8 +478,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     off, with one sentence saying a publication has not finished. While one is listed the page reads the list again two
     seconds after each read has settled, so the server's record ends the hold, whoever followed the publication and whether or not
     a read of its progress failed, and the page then reads the draft again, which may now be published. Neither button is
-    offered until the list has answered once, and the draft is read once more after that first answer, so a publication that
-    ended between the two reads is shown as published; where the list cannot be read the page cannot tell and offers both
+    offered until the list has answered once, and where that first answer lists none, a draft shown open is read once more,
+    after its own first read has answered, so a publication that ended between the two reads is shown as published; where the list
+    cannot be read the page cannot tell and offers both
     buttons, and the server's refusal says why a write is not taken. The page does not follow the progress of a publication it did not send.
     A write of an adoption without a known outcome still keeps Publish off
     ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402)). The server's own refusals are what
