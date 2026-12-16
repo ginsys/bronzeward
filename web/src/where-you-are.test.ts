@@ -184,6 +184,8 @@ describe("a page with no cluster in hand names its section", () => {
     expect(line()).toEqual([["Dependencies", "/dependencies"]]);
     await open("/plans/pln_missing");
     expect(line()).toEqual([PLANS_OF]);
+    await open("/releases/rel_missing/apply");
+    expect(line()).toEqual([DRAFTS_OF]);
     await open("/fragments/frg_missing");
     expect(line()).toEqual([["Fragments and profiles", "/sources"]]);
   });
