@@ -18,7 +18,7 @@ commands:
   login        sign in to an oidc context
   logout       remove an oidc context's stored sign-in
   status       start mode, recovery mode, open drift and unresolved operations
-  cluster      list, show, add, discover, first-key, onboard
+  cluster      list, show, add, discover, first-key, onboard, delete
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   drift        show, adopt, revert
   fragment     show, history, set, rm, adopt, detach, adoptions
@@ -251,6 +251,7 @@ clusters Bronzeward manages
   cluster discover            read a cluster, print the commands that record it
   cluster first-key           supply or replace a cluster's first key
   cluster onboard             discover a cluster, record it and its machines, supply its first key, import each machine
+  cluster delete              delete a cluster and its records
 
 Run bronzewardctl help cluster <command> for a command's flags, notes and roles.
 ```
@@ -355,6 +356,26 @@ about 15 seconds, so three silent endpoints about 45. --endpoint is the only one
 Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --endpoint, --first-key-file, --first-key-kind, --kubernetes-endpoint, --machine-address, --name, --no-import, --review, --skip-first-key, --staging, --talos-context, --talosconfig
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### cluster delete
+
+```text
+usage: bronzewardctl cluster delete <cluster>
+
+delete a cluster and its records.
+
+<cluster> is an identifier or the name of one cluster. Shows what the deletion removes, what stays, the two places in the secret store it
+leaves for you to remove and what refuses it now, then asks [y/N]; there is no --yes and nothing is typed back. Bronzeward
+removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with
+--idempotency-key, --expect-epoch and --expect-principal as printed, giving the identifier: the server then answers the
+record it stored.
+
+Roles: admin. Needs a person signed in, not an automation token.
+
+Flags: --expect-epoch, --expect-principal, --idempotency-key
 
 Global flags and exit codes: bronzewardctl help global.
 ```
