@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { forgetETag, keptETag, NO_ETAG } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
+import { ADOPT_WAITS_FOR_PUBLISH } from "./handover.ts";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { CLOSED_DRAFT, PublishDraft, UNSAVED_EDITOR } from "./publish.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -15,8 +16,13 @@ import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// What the progress reader answers for a publication this page sent: a test sets it, and the real reader is not run.
+const watched = vi.hoisted(() => ({ result: undefined as unknown }));
+vi.mock("./progress.ts", async (orig) => ({ ...(await orig<typeof import("./progress.ts")>()), watch: async () => watched.result }));
+
 const DRF = "drf_k2pq3rstuvwxyz234567abcdef";
 
+// A publication refused 412 or 409 (ginsys/bronzeward#1402), or accepted and then not read to its end.
 describe("a publication refused 412", () => {
   let box: HTMLDivElement;
   let root: Root;
@@ -31,10 +37,10 @@ describe("a publication refused 412", () => {
   });
 
   // The page over a fake draft: `draft` is what the server holds now, `held` takes the next draft read aside until it is
-  // released, and every Publish press is answered 412.
-  const mount = async () => {
+  // released, and every Publish press is answered `post.status` (412 unless a test says otherwise; 202 accepts it, naming an operation).
+  const mount = async (imports = false) => {
     forgetETag(DRF);
-    const draft = { revision: 3, etag: '"1"', state: "open" };
+    const draft = { revision: 3, etag: '"1"', state: "open", imports };
     const held: { release?: () => void; next: boolean } = { next: false };
     let draftReads = 0;
     const lives: boolean[] = [];
@@ -43,7 +49,7 @@ describe("a publication refused 412", () => {
         read: vi.fn(async (path: string) => {
           if (path !== `/drafts/${DRF}`) return { kind: "refused", status: 404, problem: null };
           draftReads++;
-          const answer = { kind: "ok", data: { id: DRF, title: "Add the office labels", state: draft.state, revision: draft.revision, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }] }, etag: draft.etag };
+          const answer = { kind: "ok", data: { id: DRF, title: "Add the office labels", state: draft.state, revision: draft.revision, cluster: "cl_a", entries: [{ kind: "fragment", name: "ntp", layer: "role", revision: "frv_a", head: null, base: null }, ...(draft.imports ? [{ kind: "import-base", machine: "mch_a", revision: "ibr_a" }] : [])] }, etag: draft.etag };
           if (!held.next) return answer;
           held.next = false;
           await new Promise<void>((r) => (held.release = r));
@@ -58,14 +64,16 @@ describe("a publication refused 412", () => {
     const writes = new Writes(() => "p");
     writes.client = { currentEpoch: "e0" } as unknown as Writes["client"];
     const sent: (string | undefined)[] = [];
-    const post: { release?: () => void; next: boolean } = { next: false };
+    const post: { release?: () => void; next: boolean; status: number; data: unknown } = { next: false, status: 412, data: { id: "op_a" } };
     vi.spyOn(writes, "submit").mockImplementation(async (w) => {
       sent.push(w.spec.ifMatch);
       if (post.next) {
         post.next = false;
         await new Promise<void>((r) => (post.release = r));
       }
-      w.outcome = { kind: "refused", status: 412, problem: null, replayed: false };
+      w.outcome = post.status === 202
+        ? { kind: "done", status: 202, data: post.data, replayed: false }
+        : { kind: "refused", status: post.status, problem: null, replayed: false };
       w.spec.settled?.(w.outcome, w);
       return w.outcome;
     });
@@ -199,5 +207,97 @@ describe("a publication refused 412", () => {
     expect(p.reads()).toBe(reads);
     expect(p.lives.length).toBe(before);
     root = createRoot(box);
+  });
+
+  // A publication that ended between the page's reads leaves the draft shown open; the server then refuses Publish with 409
+  // ("the draft is published"), before it looks at If-Match. The page reads the draft again and shows it published.
+  test("a 409 reads the draft again, keeps no ETag and shows the draft published", async () => {
+    const p = await mount();
+    p.post.status = 409;
+    p.draft.state = "published";
+    p.draft.etag = '"2"';
+    const before = p.reads();
+    await p.click("Publish");
+    await p.settle();
+    expect(p.sent).toEqual(['"1"']);
+    expect(p.reads()).toBe(before + 1);
+    expect(box.textContent).toContain("Published");
+    expect(keptETag(DRF, "e0")).toBeUndefined();
+    const publish = [...box.querySelectorAll("button")].find((b) => b.textContent === "Publish")!;
+    expect(publish.disabled).toBe(true);
+    expect(box.querySelector('[data-testid="publish-closed"]')!.textContent).toBe(` ${CLOSED_DRAFT}`);
+  });
+
+  test("a 409 for another state (discarded) reads the draft again too", async () => {
+    const p = await mount();
+    p.post.status = 409;
+    p.draft.state = "discarded";
+    const before = p.reads();
+    await p.click("Publish");
+    await p.settle();
+    expect(p.reads()).toBe(before + 1);
+    expect(box.textContent).toContain("Discarded");
+  });
+
+  test("a 409 answered after the page is gone starts no read", async () => {
+    const p = await mount();
+    p.post.status = 409;
+    p.post.next = true;
+    await p.click("Publish");
+    await p.settle();
+    const reads = p.reads();
+    await act(async () => root.unmount());
+    await act(async () => p.post.release!());
+    await p.settle();
+    expect(p.reads()).toBe(reads);
+    root = createRoot(box);
+  });
+
+  // The server holds Publish by its own record while an operation runs (the page's list read), and answers a press with that
+  // same operation, or with 409 once it ended published: a press after an unknown end does no harm, so the page offers it.
+  const publishButton = () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Publish")!;
+
+  test("Publish is offered again when the progress of an accepted publication could not be read", async () => {
+    const p = await mount();
+    p.post.status = 202;
+    watched.result = { kind: "failed", res: { kind: "offline" } };
+    await p.click("Publish");
+    await p.settle();
+    expect(box.querySelector('[data-testid="ended"]')).not.toBeNull();
+    expect(publishButton().disabled).toBe(false);
+  });
+
+  test("Publish is offered again when the end was read under another epoch and is not established", async () => {
+    const p = await mount();
+    p.post.status = 202;
+    watched.result = { kind: "ended", operation: { id: "op_a", state: "succeeded" }, epoch: "e9" };
+    await p.click("Publish");
+    await p.settle();
+    expect(box.textContent).toContain("not established");
+    expect(publishButton().disabled).toBe(false);
+  });
+
+  // A publication accepted without naming its operation cannot be followed, so it is never known to have ended: Publish stays
+  // locked, and Adopt, which writes under the same ETag, stays held with it.
+  test("a publication accepted without naming its operation keeps Adopt held", async () => {
+    const p = await mount(true);
+    p.post.status = 202;
+    p.post.data = {};
+    await p.click("Publish");
+    await p.settle();
+    expect(box.querySelector('[data-testid="no-operation"]')).not.toBeNull();
+    expect(publishButton().disabled).toBe(true);
+    const adopt = [...box.querySelectorAll("button")].find((b) => b.textContent === "Adopt these machines")!;
+    expect(adopt.disabled).toBe(true);
+    expect(box.querySelector('[data-testid="handover-waiting"]')!.textContent).toContain(ADOPT_WAITS_FOR_PUBLISH);
+  });
+
+  test("Publish stays held while the accepted publication's progress is still being read", async () => {
+    const p = await mount();
+    p.post.status = 202;
+    watched.result = new Promise(() => {});
+    await p.click("Publish");
+    await p.settle();
+    expect(publishButton().disabled).toBe(true);
   });
 });
