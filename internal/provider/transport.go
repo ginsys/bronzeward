@@ -182,13 +182,14 @@ func (c *client) do(ctx context.Context, method, path string, body []byte, creat
 // is read to classify, never relayed.
 func errorsListed(payload []byte) bool {
 	var parsed struct {
-		Errors []string `json:"errors"`
+		Errors []json.RawMessage `json:"errors"`
 	}
 	if json.Unmarshal(payload, &parsed) != nil {
 		return false
 	}
-	for _, e := range parsed.Errors {
-		if e != "" {
+	for _, raw := range parsed.Errors {
+		var msg string
+		if json.Unmarshal(raw, &msg) == nil && msg != "" {
 			return true
 		}
 	}
