@@ -24,3 +24,10 @@ __pycache__/
 /web/dist/
 /web/src/api/v1.d.ts
 /web/e2e/out/
+
+# Vite and Vitest caches written when a test runs from the repository root, not from web/.
+/node_modules/
+
+# The lockfile mise writes on install when a user's own mise settings enable lockfiles; the
+# repository pins its tools in mise.toml and does not keep a lockfile.
+/mise.lock
