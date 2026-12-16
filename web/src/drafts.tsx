@@ -4,6 +4,7 @@
 // as If-Match (client contracts §8.3). A document is typed into a plain textarea (B12) and lives in
 // this page's state only: never stored, and guarded while unsaved (§11.4).
 
+import { parseAllDocuments } from "yaml";
 import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef,useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
@@ -1150,8 +1151,18 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       setNote(NOT_WRITTEN);
       return false;
     }
+    // A mark and a declaration of an embedded document name a node by its document's place in the stream: one that already names the
+    // place the new document takes would apply to it, so none is written there.
+    const place = parseAllDocuments(next).length - 1;
+    const taken = new RegExp(`^doc\\[${place}\\](/|\\||$)`);
+    if ([...markLines(held.marks), ...held.embedded.map((e) => e.path)].some((p) => taken.test(p))) {
+      setNote(ADD_ALREADY_NAMED);
+      return false;
+    }
     setNote();
-    hold({ ...held, document: next, declared: { ...held.declared, ...declared } });
+    // A declaration the table already holds stays as the person set it: a name another document uses keeps one kind and version.
+    const fresh = Object.fromEntries(Object.entries(declared).filter(([ref]) => !Object.hasOwn(held.declared, ref)));
+    hold({ ...held, document: next, declared: { ...held.declared, ...fresh } });
     return true;
   };
   const unconfirmed = held.unconfirmed ?? [];
@@ -1378,10 +1389,10 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
           <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} places={places.current} disabled={!editable} />
-          {kinds !== undefined && <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first={false} onAdd={addedDocument} />}
+          {kinds !== undefined && <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first={false} onAdd={addedDocument} onText={() => setAsText(true)} />}
         </>
       ) : starting ? (
-        <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first onAdd={addedDocument} />
+        <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first onAdd={addedDocument} onText={() => setAsText(true)} />
       ) : (
         <>
           {why !== undefined && <p data-testid="no-form">{why}</p>}

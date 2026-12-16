@@ -13,7 +13,25 @@ const shapes = (text: string) => parseAllDocuments(text).map((d) => d.toJS());
 describe("a new document of a fragment", () => {
   test("empty text takes the document alone, identity lines first", () => {
     expect(applyNewDocument("", { head, entries: [pair("name", "dummy0")] })).toBe("apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n");
-    expect(applyNewDocument("  \n\n", { head, entries: [pair("name", "dummy0")] })).toBe("apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n");
+  });
+
+  test("a blank text keeps every byte it has, its line ends included, and takes the document after it", () => {
+    const body = "apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n";
+    expect(applyNewDocument("  \n\n", { head, entries: [pair("name", "dummy0")] })).toBe(`  \n\n${body}`);
+    expect(applyNewDocument("  \r\n", { head, entries: [pair("name", "dummy0")] })).toBe(`  \r\n${body.replace(/\n/g, "\r\n")}`);
+  });
+
+  test("the new document reads as what was asked: a value that an older YAML reads as another type is refused", () => {
+    expect(applyNewDocument("%YAML 1.1\n---\nx: true\n", { head, entries: [pair("name", "yes")] })).toBeUndefined();
+    expect(applyNewDocument("x: true\n", { head, entries: [pair("name", "yes")] })).toBe("x: true\n---\napiVersion: v1alpha1\nkind: DummyLinkConfig\nname: yes\n");
+  });
+
+  test("the identity lines are the head's: an empty one, or an entry that names one, is refused", () => {
+    expect(applyNewDocument("", { head: { apiVersion: "", kind: "" }, entries: [] })).toBeUndefined();
+    expect(applyNewDocument("", { head: { apiVersion: "v1alpha1", kind: "" }, entries: [] })).toBeUndefined();
+    expect(applyNewDocument("", { head: null, entries: [pair("kind", "DummyLinkConfig")] })).toBeUndefined();
+    expect(applyNewDocument("", { head: null, entries: [pair("apiVersion", "v1alpha1")] })).toBeUndefined();
+    expect(applyNewDocument("", { head, entries: [pair("kind", "Other")] })).toBeUndefined();
   });
 
   test("a text of one document keeps its bytes and gains a separator and the document", () => {

@@ -462,13 +462,17 @@ export function applyNewDocument(text: string, doc: DocumentToAdd): string | und
     const before = parseAllDocuments(text);
     if (!before.every((d) => d.errors.length === 0)) return undefined;
     if (doc.head === null && doc.entries.length === 0) return undefined;
-    const keys: string[] = doc.head === null ? [] : ["apiVersion", "kind"];
+    // The identity lines are the head's alone: an entry never names them, so a legacy document cannot carry half an identity.
+    const keys: string[] = ["apiVersion", "kind"];
     const lines: string[] = [];
+    const expected = new YAMLMap();
     if (doc.head !== null) {
+      if (doc.head.apiVersion === "" || doc.head.kind === "") return undefined;
       const version = encodeScalar(doc.head.apiVersion, "string", "plain");
       const kind = encodeScalar(doc.head.kind, "string", "plain");
       if (version === undefined || kind === undefined) return undefined;
       lines.push(`apiVersion: ${version}`, `kind: ${kind}`);
+      expected.items.push(new Pair(new Scalar("apiVersion"), new Scalar(doc.head.apiVersion)), new Pair(new Scalar("kind"), new Scalar(doc.head.kind)));
     }
     for (const e of doc.entries) {
       if (!("key" in e) || keys.includes(e.key)) return undefined;
@@ -476,21 +480,19 @@ export function applyNewDocument(text: string, doc: DocumentToAdd): string | und
       if (block === undefined) return undefined;
       keys.push(e.key);
       lines.push(...block);
+      expected.items.push(new Pair(new Scalar(e.key), newNode(e.value)));
     }
     const eol = lineBreak(text, text.length);
     const body = lines.join(eol) + eol;
     const held = before.filter((d) => d.contents !== null);
-    let next: string;
-    if (text.trim() === "") next = body;
-    else if (held.length === 0) next = text + (/\n$/.test(text) ? "" : eol) + body;
-    else next = `${text}${/\n$/.test(text) ? "" : eol}---${eol}${body}`;
+    // A text that holds no document yet (blank or only comments) keeps every byte it has and takes the document after it, with no separator.
+    const next = held.length === 0 ? text + (text === "" || /\n$/.test(text) ? "" : eol) + body : `${text}${/\n$/.test(text) ? "" : eol}---${eol}${body}`;
     const now = parseAllDocuments(next);
     if (!now.every((d) => d.errors.length === 0)) return undefined;
     const have = now.filter((d) => d.contents !== null);
-    const last = have[have.length - 1]?.contents;
-    const written = isMap(last) ? last.items.map((p) => (isScalar(p.key) ? String(p.key.value) : undefined)) : undefined;
+    // The new document reads as exactly what was asked, value types included (a `%YAML 1.1` directive reads `yes` as a boolean), and the old ones as they were.
     const same = held.map((d) => shape(d.contents)).join("\n") === have.slice(0, held.length).map((d) => shape(d.contents)).join("\n");
-    return have.length === held.length + 1 && same && JSON.stringify(written) === JSON.stringify(keys) ? next : undefined;
+    return have.length === held.length + 1 && same && shape(have[have.length - 1]!.contents) === shape(expected) ? next : undefined;
   } catch {
     return undefined;
   }
