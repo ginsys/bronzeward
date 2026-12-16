@@ -518,6 +518,13 @@ describe("the draft editor (#339)", () => {
     const name = `kbd-${hex()}`;
     await tabTo("field name");
     await browser.keys(name.split(""));
+    // The pane offers the kinds of document first (ginsys/bronzeward#1359), with Edit as text before them in the markup, so one Tab and
+    // one Enter reach the text box. A cluster with no schema shows the text box at once. It waits until the editor has settled.
+    await browser.waitUntil(() => browser.execute(() => [...document.querySelectorAll("main section button")].some((b) => b.textContent === "Edit as text") || document.querySelector('main section [data-testid="no-form"]') !== null), { timeout: 20_000, timeoutMsg: "the new fragment's editor did not settle" });
+    if (await pane().$("button=Edit as text").isExisting()) {
+      await tabTo("button Edit as text");
+      await browser.keys("Enter");
+    }
     await tabTo("field Document");
     await browser.keys("machine:\n  nodeLabels:\n    example.test/kbd: synthetic\n".split(""));
     await faults({ upstream: at });
@@ -525,6 +532,47 @@ describe("the draft editor (#339)", () => {
     await browser.keys("Enter");
     await expect(result()).toHaveText(expect.stringContaining(`Fragment ${name} saved in draft`), { wait: 30_000 });
     await oneWrite(1);
+  });
+
+  it("keyboard only: a document is chosen from the kinds, filled and added, and the fragment saved (ginsys/bronzeward#1359)", async () => {
+    const { id } = await seeded(`base-${hex()}`);
+    await openDraft(id);
+    // What a Tab reached: a button by its text, or a field by the label that wraps it or points at it.
+    const focused = () => browser.execute(() => {
+      const a = document.activeElement as HTMLInputElement | null;
+      if (a?.tagName === "BUTTON") return `button ${a.textContent}`;
+      return `field ${a?.labels?.[0]?.textContent?.trim() ?? a?.closest("label")?.firstChild?.textContent?.trim() ?? ""}`;
+    });
+    const tabTo = async (want: string) => {
+      for (let i = 0; i < 160 && (await focused()) !== want; i++) await browser.keys("Tab");
+      expect(await focused()).toBe(want);
+    };
+    await tabTo("button Add fragment");
+    await browser.keys("Enter");
+    const name = `kbd2-${hex()}`;
+    await tabTo("field name");
+    await browser.keys(name.split(""));
+    // The kinds follow the text switch: the search box, then the list, filtered by what is typed.
+    await tabTo("field Search the kinds");
+    await browser.keys("dummylink".split(""));
+    await tabTo("button DummyLinkConfig");
+    await browser.keys("Enter");
+    // The document's own `name` field: one Tab past the fragment's, which still holds the focus in the walk's order.
+    await browser.keys("Tab");
+    await tabTo("field name");
+    await browser.keys("dummy0".split(""));
+    await tabTo("button Add this document");
+    await browser.keys("Enter");
+    await faults({ upstream: at });
+    await tabTo("button Save");
+    await browser.keys("Enter");
+    await expect(result()).toHaveText(expect.stringContaining(`Fragment ${name} saved in draft`), { wait: 30_000 });
+    await oneWrite(1);
+    const entries = (await api("h-author", "GET", `/drafts/${id}`)).body!["entries"] as { kind: string; name?: string; revision: string | null }[];
+    const revision = entries.find((e) => e.kind === "fragment" && e.name === name)?.revision;
+    expect(typeof revision).toBe("string");
+    const stored = String((await api("h-author", "GET", `/fragment-revisions/${revision}`)).body!["document"]);
+    expect(stored.includes("kind: DummyLinkConfig") && stored.includes("name: dummy0")).toBe(true);
   });
 
   // The profile entry's cases, registered here so that AMB-06 stays the last case (mocha runs a
