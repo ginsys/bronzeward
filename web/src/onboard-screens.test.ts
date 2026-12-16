@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import type { Plan } from "./onboard.ts";
-import { ConfirmScreen, OnboardCluster } from "./onboard.tsx";
+import { ConfirmScreen, OnboardCluster, Onboarded } from "./onboard.tsx";
 import { ShellContext } from "./shell.tsx";
 import { CONNECT_A_CLUSTER, CONNECT_STEP_ONE, CONNECT_STEP_TWO, CONNECT_THIS_CLUSTER } from "./words.ts";
 import { Writes } from "./write.ts";
@@ -20,6 +20,23 @@ const plan = {
   found: { version: "v1.11.0", contract: "v1.11", members: [{ nodeId: "n1", hostname: "cp1", role: "controlplane", address: "10.0.0.1", addressUncertain: false, addresses: [], platform: "metal", answered: true }], endpoint: "10.0.0.1:50000", complete: true },
   chosen: {}, endpoint: "10.0.0.1:50000", name: "office", kube: "https://10.0.0.1:6443",
 } as unknown as Plan;
+
+// The end of a run that went through (ginsys/bronzeward#1352, console pages §5.3): it points at the cluster's page, whose bar names
+// the next step, and says nothing of what that step is; a run that recorded no cluster has no page to point at.
+describe("the sentence that ends a finished run", () => {
+  test("links the cluster's page, then the draft and the machines", () => {
+    const out = page(h(Onboarded, { draft: "drf_abc", cluster: "cl_abc" }));
+    expect(out).toContain("Onboarded. The cluster&#x27;s page names the next step: ");
+    expect(out).toMatch(/<a [^>]*href="\/clusters\/cl_abc"[^>]*>open the cluster<\/a>\./);
+    expect(out).toMatch(/<a [^>]*href="\/machines"[^>]*>see the machines<\/a>\.$/);
+    expect(out).not.toMatch(/adopt/i);
+  });
+  test("without a recorded cluster it points at no cluster page", () => {
+    const out = page(h(Onboarded, { draft: "drf_abc", cluster: undefined }));
+    expect(out).toMatch(/^Onboarded\. Review what was imported in the draft /);
+    expect(out).not.toContain("/clusters/");
+  });
+});
 
 describe("the first screen of Connect a cluster", () => {
   const out = page(h(OnboardCluster));

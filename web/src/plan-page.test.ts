@@ -4,9 +4,9 @@
 // @vitest-environment happy-dom
 import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ReadsProvider, type Reads } from "./list.tsx";
-import { ApprovedBy, Baseline, Closing, PlanTable } from "./plan-page.tsx";
+import { ApprovedBy, Baseline, Closing, FollowOperation, OperationScope, PlanBadge, PlanBar, PlanTable, WhatHappened } from "./plan-page.tsx";
 import { when } from "./states.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -242,5 +242,70 @@ describe("the list around the table", () => {
     await mount(table());
     expect(box.querySelector('[data-testid="status"]')?.textContent).toBe("No plan yet.");
     expect(box.querySelector("table")).toBeNull();
+  });
+});
+
+// The plan page of a committed plan follows its operation (ginsys/bronzeward#1352): one read, shared by the badge, the next step,
+// the result panel and the controls, and read again 5 s after each answer until the operation has ended.
+describe("a committed plan's page follows its operation", () => {
+  const page = (p: object) => h(OperationScope, null,
+    h(FollowOperation, { p: p as never }),
+    h(PlanBadge, { p: p as never }), h(PlanBar, { p: p as never }), h(WhatHappened, { p: p as never }),
+    h(Closing, { p: p as never, children: h("button", { id: "cancel" }, "Cancel plan") }));
+  const shown = () => ({
+    badge: box.querySelector('[data-testid="plan-state-badge"]')?.textContent,
+    nothingLeft: box.textContent?.includes("Nothing is left to do") === true,
+    released: [...box.querySelectorAll("dt")].some((t) => t.textContent === "Release applied"),
+    cancel: box.querySelector("#cancel") !== null,
+  });
+  const opReads = () => asked.filter((p) => p === "/operations/op_1").length;
+  // Fake timers: the page's own 5 s wait and the store's reads both run on the test's clock.
+  const run = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  test("the badge, the next step, the result and the controls change together when the operation ends, and the operation is read once per poll", async () => {
+    served["/operations/op_1"] = operation(1, "sending");
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(committed(1)))));
+    await run(100);
+    expect(shown()).toEqual({ badge: "↻ Running", nothingLeft: false, released: false, cancel: true });
+    expect(opReads()).toBe(1);
+    served["/operations/op_1"] = operation(1, "completed", { result: { appliedRelease: "rel_one", observation: "obs_a" } });
+    await run(4800);
+    expect([shown().badge, opReads()]).toEqual(["↻ Running", 1]);
+    await run(300);
+    expect(shown()).toEqual({ badge: "✓ Done", nothingLeft: true, released: true, cancel: false });
+    expect(opReads()).toBe(2);
+  });
+
+  test("an operation that has ended is not read again", async () => {
+    served["/operations/op_1"] = operation(1, "failed", { error: { outcome: "failed", cause: "the node refused", observation: "obs_b", attempts: 2 } });
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(committed(1)))));
+    await run(100);
+    expect(shown().badge).toBe("! Failed");
+    await run(60000);
+    expect(opReads()).toBe(1);
+  });
+
+  test("a read that gave no body keeps what the page shows, and the reading goes on", async () => {
+    served["/operations/op_1"] = operation(1, "sending");
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(committed(1)))));
+    await run(100);
+    delete served["/operations/op_1"];
+    await run(5000);
+    expect([shown().badge, opReads()]).toEqual(["↻ Running", 2]);
+    served["/operations/op_1"] = operation(1, "completed");
+    await run(5000);
+    expect([shown().badge, opReads()]).toEqual(["✓ Done", 3]);
+  });
+
+  test("leaving the page stops the reading", async () => {
+    served["/operations/op_1"] = operation(1, "sending");
+    await act(async () => void root.render(h(ReadsProvider, { value: reads }, page(committed(1)))));
+    await run(100);
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await run(60000);
+    expect(opReads()).toBe(1);
   });
 });

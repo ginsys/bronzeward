@@ -22,6 +22,17 @@ type Cluster = components["schemas"]["ClusterBody"];
 const MAX_FILE = 512 * 1024;
 const HELD = "the talosconfig chosen for onboarding";
 
+// What a finished run says: the cluster's page carries the next step in its bar (docs/design/console-pages.md §5.2, §5.3), so
+// the sentence points there and claims nothing of what that step is. A run that recorded no cluster has no page to point at.
+export function Onboarded({ draft, cluster }: { draft: string; cluster: string | undefined }) {
+  return (
+    <>
+      Onboarded. {cluster !== undefined && <>The cluster's page names the next step: <Ref to={`/clusters/${encodeURIComponent(cluster)}`}>open the cluster</Ref>. </>}
+      Review what was imported in the draft <Named id={draft} />, or <Ref to="/machines">see the machines</Ref>.
+    </>
+  );
+}
+
 export const OnboardClusterAction = ({ variant }: { variant?: Variant } = {}) => {
   const { go } = useReads();
   return <Action label={CONNECT_A_CLUSTER} needs={["warden"]} scope="installation" onClick={() => go("/clusters/onboard")} {...(variant !== undefined && { variant })} />;
@@ -265,7 +276,7 @@ export function OnboardCluster() {
           {busy && <p role="status" data-testid="onboard-running">Running</p>}
           {ended === true && p?.draft !== undefined && (
             <p role="status" data-testid="onboard-result">
-              Onboarded. Review what was imported in the draft <Named id={p.draft} />, or <a href="/machines" onClick={(e) => { e.preventDefault(); go("/machines"); }}>see the machines</a>.
+              <Onboarded draft={p.draft} cluster={p.cluster} />
             </p>
           )}
           {ended === false && (
