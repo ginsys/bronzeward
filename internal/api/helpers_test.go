@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -241,17 +243,46 @@ func wantProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 // read (e2eseed_test.go). Only a test that does not run in parallel may set it.
 var testDB = migrated
 
+// schema is the database every test copies: the binary's schema, applied once per test process
+// (about half a second of DDL, against a few tens of milliseconds for a copy). Install is not part
+// of it, so each copy mints its own epoch and installation time.
+var schema struct {
+	sync.Mutex
+	tp *dbtest.Template
+}
+
+// TestMain drops the schema template after the last test. A run that dies leaves it to the server.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	schema.Lock()
+	if schema.tp != nil {
+		schema.tp.Drop()
+	}
+	schema.Unlock()
+	os.Exit(code)
+}
+
+func schemaTemplate(t *testing.T) *dbtest.Template {
+	t.Helper()
+	schema.Lock()
+	defer schema.Unlock()
+	if schema.tp == nil {
+		schema.tp = dbtest.NewTemplate(t, func(ctx context.Context, db *sql.DB) error {
+			ms, err := migrate.Embedded()
+			if err != nil {
+				return err
+			}
+			_, err = migrate.Apply(ctx, db, ms)
+			return err
+		})
+	}
+	return schema.tp
+}
+
 // migrated returns a fresh database at the binary's schema, installed.
 func migrated(t *testing.T) *sql.DB {
 	t.Helper()
-	db, _ := dbtest.New(t)
-	ms, err := migrate.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := migrate.Apply(t.Context(), db, ms); err != nil {
-		t.Fatal(err)
-	}
+	db, _ := schemaTemplate(t).New(t)
 	if _, _, err := migrate.Install(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,10 @@
 package dbtest
 
 import (
+	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +87,38 @@ func TestNewGivesAnEmptyDatabase(t *testing.T) {
 	}
 	if dsn == "" {
 		t.Fatal("no DSN returned")
+	}
+}
+
+// A template is built once and every copy is a database of its own: it holds what prepare wrote, a
+// row written to one copy is in no other, copies made at the same moment all succeed (concurrent
+// CREATE DATABASE from one template is what a package's parallel tests do), and Drop removes it.
+func TestTemplateCopies(t *testing.T) {
+	tp := NewTemplate(t, func(ctx context.Context, db *sql.DB) error {
+		_, err := db.ExecContext(ctx, `CREATE TABLE t (v text); INSERT INTO t VALUES ('prepared')`)
+		return err
+	})
+	t.Cleanup(tp.Drop) // a no-op after the explicit Drop below; ends the template if a copy failed
+	t.Run("copies", func(t *testing.T) {
+		for i := range 8 {
+			t.Run(fmt.Sprint(i), func(t *testing.T) {
+				t.Parallel()
+				db, _ := tp.New(t)
+				if _, err := db.Exec(`INSERT INTO t VALUES ($1)`, fmt.Sprint("copy ", i)); err != nil {
+					t.Fatal(err)
+				}
+				var vs string
+				if err := db.QueryRow(`SELECT string_agg(v, ',' ORDER BY v) FROM t`).Scan(&vs); err != nil || vs != fmt.Sprint("copy ", i, ",prepared") {
+					t.Fatalf("copy %d holds %q, %v; want its own row and the prepared one", i, vs, err)
+				}
+			})
+		}
+	})
+	tp.Drop()
+	db, _ := New(t)
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pg_database WHERE datname = $1`, tp.name).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("after Drop the template is listed %d times, %v", n, err)
 	}
 }
 

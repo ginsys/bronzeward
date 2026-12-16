@@ -2,6 +2,7 @@
 // postgres:// URL naming its database in the path, never in a query parameter) and dropped when
 // the test ends. Without that variable a test skips, unless BW_REQUIRE_PG=1, when it
 // fails: CI's go-db job sets both, so a database that never came up cannot pass as skipped tests.
+// A package whose tests all need the same schema builds it once as a Template and copies that.
 package dbtest
 
 import (
@@ -52,6 +53,71 @@ func Copy(t testing.TB, db *sql.DB) *sql.DB {
 	return copied
 }
 
+// Template is a database a test package builds once and its tests copy, each into a database of its
+// own, so that a schema that takes half a second to apply is applied once and not once per test.
+type Template struct{ admin, name string }
+
+// NewTemplate creates a database, runs prepare on it and closes it, skipping or failing the calling
+// test as New does when BW_TEST_PG_DSN is unset. The caller drops it with Drop after the last test.
+func NewTemplate(t testing.TB, prepare func(context.Context, *sql.DB) error) *Template {
+	t.Helper()
+	admin := os.Getenv("BW_TEST_PG_DSN")
+	skip, fail := decide(admin, os.Getenv("BW_REQUIRE_PG"))
+	if fail {
+		t.Fatal("BW_REQUIRE_PG=1 but BW_TEST_PG_DSN is unset")
+	}
+	if skip {
+		t.Skip("BW_TEST_PG_DSN unset")
+	}
+	var b [8]byte
+	rand.Read(b[:])
+	name := "bw_tpl_" + hex.EncodeToString(b[:])
+	dsn, err := testDSN(admin, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	adb, err := database.Open(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adb.Close()
+	if _, err := adb.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	tp := &Template{admin: admin, name: name}
+	db, err := database.Open(ctx, dsn)
+	if err == nil {
+		err = prepare(ctx, db)
+		db.Close() // PostgreSQL copies only a database no session is connected to
+	}
+	if err != nil {
+		tp.Drop()
+		t.Fatal(err)
+	}
+	return tp
+}
+
+// New returns a connection pool on a copy of the template and its DSN, dropped when the test ends.
+func (tp *Template) New(t testing.TB) (*sql.DB, string) {
+	t.Helper()
+	return create(t, tp.admin, tp.name)
+}
+
+// Drop removes the template, once no test copies it. A failure leaves it for the server's end.
+func (tp *Template) Drop() {
+	ctx := context.Background()
+	adb, err := database.Open(ctx, tp.admin)
+	if err != nil {
+		return
+	}
+	defer adb.Close()
+	_ = drop(func() error {
+		_, err := adb.ExecContext(ctx, "DROP DATABASE "+tp.name+" WITH (FORCE)")
+		return err
+	}, time.Minute)
+}
+
 // create makes a database, from template when one is named, and returns a pool on it and its DSN.
 func create(t testing.TB, admin, template string) (*sql.DB, string) {
 	t.Helper()
@@ -70,7 +136,9 @@ func create(t testing.TB, admin, template string) (*sql.DB, string) {
 	stmt := "CREATE DATABASE " + name
 	if template != "" {
 		// PostgreSQL waits a few seconds for the closed sessions to end before it refuses.
-		stmt += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+		// FILE_COPY (PostgreSQL 15 and later) copies the files and writes no copy of every block to
+		// the log, as the default WAL_LOG does: 6 MB of log for a migrated database against 1 kB.
+		stmt += " TEMPLATE " + pgx.Identifier{template}.Sanitize() + " STRATEGY FILE_COPY"
 	}
 	if _, err := adb.ExecContext(ctx, stmt); err != nil {
 		adb.Close()
