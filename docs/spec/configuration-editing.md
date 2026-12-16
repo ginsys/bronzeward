@@ -185,7 +185,8 @@ Three accepted rules bound this specification and stay as they are:
 2. **Show.** Each matched document shows as grouped fields: a heading per object, a labelled control per
    field, the schema's description as help text, a list of allowed values as a choice list, a list as rows
    with *Move up*, *Move down* and *Remove*, a map as rows of key and value. Fields the fragment does not
-   set are not shown as set; a fragment is a partial patch, so a missing "required" field is never an error.
+   set are not shown as set; a fragment is a partial patch, so a missing "required" field of a document the text holds is never an
+   error. A document the form writes new is the one case that asks for its required fields (item 11).
 3. **Write.** A form edit replaces the text of the node it addresses, at the place the parser recorded, or
    inserts the lines of a new key or row beside its siblings. It never writes the whole tree back, because
    printing a tree can re-indent, re-quote or re-fold text nobody touched. So the bytes outside the edit are
@@ -207,8 +208,8 @@ Three accepted rules bound this specification and stay as they are:
    no described settings, anything in a map that holds a merge key or a `$patch` directive or in a flow collection with a
    comment, a key or value with `#` into a collection that stays flow (*Remove* leaves such a collection to the text),
    `version`, `apiVersion`, `kind` or another one-value setting, an empty text value, a key that is empty, begins
-   or ends with a space, holds a line break, another control character or `|`, or is `<<`, `$patch` or already there, and
-   a new document. An add is also refused where a typed mark or a declaration of an embedded document already names the
+   or ends with a space, holds a line break, another control character or `|`, or is `<<`, `$patch` or already there. A
+   new document is not an add of this kind: item 11 writes one. An add is also refused where a typed mark or a declaration of an embedded document already names the
    new node or something under it, because the new text would take that name. A list takes its row at the end, so an add
    renumbers no row.
 4. **What the form cannot show** stays in the text and shows as an *Other settings* row with the raw lines:
@@ -292,6 +293,35 @@ Three accepted rules bound this specification and stay as they are:
     The page never sends a mark that now points at another node, because the intended secret would then stay
     unmarked. A mark that no edit of the form can move (another list, another document, the list itself, or text
     that names no document) is left as typed.
+
+11. **A new document** (built, item 8; [ginsys/bronzeward#1359](https://github.com/ginsys/bronzeward/issues/1359)). A new
+    fragment starts as a form: where the held text holds no document, the editor offers the kinds of document of the draft
+    cluster's contract in place of the text box, and *Edit as text* stays one press away. Where it holds one, the same
+    choice sits behind *Add another document* under the fields. The text of the document is never typed first.
+    - **The kinds** are every document kind of the schema's top-level choice (89 for v1.14, so the list is tested against the
+      schema), by name and the first line of its description, in the schema's order, with a search over both. The legacy
+      `v1alpha1` document is one of them, named *v1alpha1 configuration*. The schema writes some line breaks of a description
+      as the two characters backslash and `n`; the form reads them as line breaks, for these lines and for field help alike.
+    - **The contract** is the draft cluster's, as section 3 decided: a fragment revision records none, and the editor says
+      which Talos version the kinds are from. A new fragment started from the list of fragments asks which cluster takes the
+      draft, and says that the cluster's Talos version decides the documents. A shared fragment adds a sentence that other
+      clusters that adopt it may run another version. No control chooses a contract apart from a cluster.
+    - **One press writes the document**: its `apiVersion` and `kind` (never typed, never edited afterwards, as in item 3)
+      and every field the kind requires, in the schema's order, each with the control an add of item 3 would give it (a value, a
+      first list row, a first key of a map, a reference where the list names a secret). A required field that is empty is named
+      and nothing is written, so no empty or placeholder node reaches the text. This is the one place the form asks for
+      required fields: a document the text holds keeps item 2. The legacy document requires none and starts from one setting
+      the person picks, since a document holds at least one line.
+    - **The text before is never reprinted.** The document follows the text as it stands, after a `---` line and with the
+      text's own line ends; a text with no document yet (empty, or only comments) takes it with no separator. The write is
+      refused unless the result parses to the old documents and one more, and the references it uses are declared in the same
+      held state, so one *Save* sends both.
+    - **A kind the form cannot write** stays in the list and says why in one sentence, then leaves the text to the person: a
+      required field with no way to add it (an object with no described settings), a kind the secret list cannot read (an
+      `unfilled` kind, which the list names), or, in a shared fragment, a required field that is a secret, since a shared
+      fragment holds none.
+    - **A contract with no schema in the build**, a cluster with no recorded contract, an unreadable secret list and a text
+      that does not parse show the text editor and its sentence, as item 7 says, and no chooser.
 
 **Profiles and assignments do not change.** They hold no Talos document: a profile pins fragment revisions
 and an assignment selects names and layers. The pin list is already a list of named rows with keyboard moves,
@@ -522,3 +552,7 @@ declarations unchanged. The project lead files the issues after this document me
    fragment editor and any other text that still shows a plain text box as the only editor. Choice C3 and
    the sentence of its section 6 were amended with this document. *Built*: the W4 wireframe and its prose,
    section 6 of operator experience and the accessibility target of its section 13.
+8. **A new document as a form** (built, [ginsys/bronzeward#1359](https://github.com/ginsys/bronzeward/issues/1359)): a new
+   fragment starts with the kinds of the cluster's contract to choose from, one press writes the chosen document with its
+   required fields, and a second document is added the same way. Section 4 item 11 says what was built. It changes no API,
+   no stored text and no declaration; the form writes text through the existing save.

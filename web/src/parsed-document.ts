@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { components } from "./api/v1";
-import { buildConfigView, noFieldsWords, noParseWords, type ConfigView, type DocView, type NoFieldsReason } from "./config-tree.ts";
+import { buildConfigView, documentKinds, noFieldsWords, noParseWords, type ConfigView, type DocView, type KindChoice, type NoFieldsReason } from "./config-tree.ts";
 import { markLines } from "./marks.tsx";
 import { schemaFor, type FormSchema, type NoForm } from "./talos-schema.ts";
 import { secretFieldsFor, type SecretFields } from "./talos-secret-fields.ts";
@@ -24,7 +24,7 @@ const enc = encodeURIComponent;
 export type Parsed =
   | { readonly state: "reading" }
   | { readonly state: "none"; readonly sentence: string }
-  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean; readonly place?: Extract<ConfigView, { ok: true }>["place"] };
+  | { readonly state: "fields"; readonly docs: readonly DocView[]; readonly listed?: (mark: string) => boolean; readonly covered?: (mark: string) => boolean; readonly place?: Extract<ConfigView, { ok: true }>["place"]; readonly contract?: string; readonly kinds?: (shared: boolean) => KindChoice[] };
 
 /** The sentence of the editor where the contract has a schema and no secret list: no field shows, so no value box does. */
 export const NO_SECRET_LIST = "The list of secret fields for this cluster's contract could not be loaded, so there are no fields. The text is shown.";
@@ -87,6 +87,7 @@ export function useParsed(text: string | undefined, contract: string | null | un
     if (!schema.form) return { state: "none", sentence: noFieldsWords(schema.reason) };
     if (edits && (secrets === undefined || secrets === null)) return { state: "none", sentence: NO_SECRET_LIST };
     const v = buildConfigView(text, schema, edits ? { edits: { secrets: secrets!, marks: markLines(marks) } } : {});
-    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed, covered: v.covered!, place: v.place! }) } : { state: "none", sentence: noParseWords(v) };
+    // The kinds a new document can be (ginsys/bronzeward#1359), where the form edits: read from the schema and the list on asking.
+    return v.ok ? { state: "fields", docs: v.docs, ...(v.listed !== undefined && { listed: v.listed, covered: v.covered!, place: v.place!, contract: schema.contract, kinds: (shared: boolean) => documentKinds(schema, secrets!, shared) }) } : { state: "none", sentence: noParseWords(v) };
   }, [text, contract, found, edits, marks]);
 }

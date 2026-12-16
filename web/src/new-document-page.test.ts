@@ -1,0 +1,212 @@
+// @vitest-environment happy-dom
+// A new fragment starts as a form (docs/spec/configuration-editing.md §4 item 11; ginsys/bronzeward#1359): with no text typed, the
+// pane offers the kinds of document of the draft's cluster, one press writes the chosen document with the fields it requires, a
+// second document is added the same way, and a field left empty is named with nothing written. A mounted pane with a fake client.
+// Every value is synthetic.
+
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { forgetETag, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
+import { emptyRequired, NEW_DOCUMENT_CONTRACT, textForKind } from "./config-new-document.tsx";
+import { unsaved, WritesProvider } from "./forms.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
+import { ShellContext } from "./shell.tsx";
+import { until as waitFor } from "./test-until.ts";
+import { Writes } from "./write.ts";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const DRF = "drf_k2pq3rstuvwxyz234567abcdef";
+const draftOf = (cluster = "cl_a") => ({ id: DRF, cluster, title: "t", state: "open", revision: 3, entries: [] }) as never;
+
+describe("a new fragment as a form", () => {
+  let box: HTMLDivElement;
+  let root: Root;
+  let writes: Writes;
+  let submit: ReturnType<typeof vi.spyOn>;
+  let answers: Record<string, unknown>;
+  const read = vi.fn(async (path: string) => (Object.hasOwn(answers, path) ? { kind: "ok", data: answers[path] } : { kind: "refused", status: 404, problem: null }));
+  let reads: Reads;
+  beforeEach(() => {
+    reads = { client: { read }, settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true), undropped: () => () => true, view: "", again: 0, regained: 0, go: () => {}, failure: () => null } as unknown as Reads;
+    box = document.createElement("div");
+    document.body.append(box);
+    root = createRoot(box);
+    writes = new Writes(() => "p");
+    submit = vi.spyOn(writes, "submit").mockImplementation(async () => ({ kind: "unknown" }) as never);
+    forgetETag(DRF);
+    keepETag(DRF, '"5-t"', undefined);
+    answers = {
+      "/clusters/cl_a": { id: "cl_a", name: "office", endpoint: "https://10.5.0.1:6443", contract: "v1.14", talosClusterId: "tcid" },
+      "/clusters/cl_old": { id: "cl_old", name: "old", endpoint: "https://10.5.0.2:6443", contract: "v1.99", talosClusterId: "tcid2" },
+      "/clusters/cl_none": { id: "cl_none", name: "none", endpoint: "https://10.5.0.3:6443", contract: null, talosClusterId: "tcid3" },
+      // The published heads, which a new name's Save reads first: none.
+      "/fragments": { items: [] },
+    };
+  });
+  afterEach(async () => {
+    unsaved.clear();
+    await act(async () => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+  });
+  const mount = (draft: never = draftOf()) =>
+    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(FragmentPane, { draft, entry: undefined, seeChange: () => {} }))))));
+  const until = (ok: () => boolean) => waitFor(ok, box);
+  const chooser = () => box.querySelector('[data-testid="new-document"]');
+  const rows = () => [...box.querySelectorAll('[data-testid="kinds"] li')];
+  const button = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label);
+  const press = (label: string) => act(async () => void button(label)!.click());
+  const control = (label: string): HTMLInputElement | HTMLSelectElement => {
+    const l = [...box.querySelectorAll("label")].find((x) => x.textContent === label && x.htmlFor !== "")!;
+    return box.querySelector(`[id="${l.htmlFor}"]`) as HTMLInputElement;
+  };
+  const type = (el: Element, value: string) =>
+    act(async () => {
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    });
+  const nameIt = () => type(box.querySelector("h3 input")!, "net");
+  const sentDocument = () => (submit.mock.calls.at(-1)![0] as { spec: { body: { document: string; declarations: unknown } } }).spec.body;
+  const status = () => box.querySelector('[data-testid="new-document"] [role="status"]')?.textContent;
+  const choose = async (kind: string) => {
+    await until(() => chooser() !== null);
+    await act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="kinds"] li button')].find((b) => b.textContent === kind)!.click());
+  };
+
+  test("an empty new fragment offers every kind of the cluster's contract by name and one line, and no text area for the document", async () => {
+    await mount();
+    await until(() => rows().length > 0);
+    expect(rows()).toHaveLength(89);
+    expect(rows()[0]!.textContent).toMatch(/\S/);
+    expect(box.querySelector('[data-testid="no-form"]')).toBeNull();
+    expect(box.textContent).not.toContain(NO_SETTINGS);
+    // The marks box is the only text area; the text editor is one press away.
+    expect([...box.querySelectorAll("textarea")].map((t) => t.closest("label")?.textContent)).toEqual([expect.stringContaining("Marks")]);
+    expect(button("Edit as text")).toBeDefined();
+    expect(box.textContent).toContain(NEW_DOCUMENT_CONTRACT("v1.14"));
+  });
+
+  test("the search narrows the list by name and by description, and says when nothing is left", async () => {
+    await mount();
+    await until(() => rows().length === 89);
+    await type(control("Search the kinds"), "dummylink");
+    expect(rows().map((r) => r.querySelector("button")!.textContent)).toEqual(["DummyLinkConfig"]);
+    await type(control("Search the kinds"), "software raid");
+    expect(rows().map((r) => r.querySelector("button")!.textContent)).toContain("RAIDArrayConfig");
+    await type(control("Search the kinds"), "zzz-no-such-kind");
+    expect(rows()).toHaveLength(0);
+    expect(chooser()!.textContent).toContain("No kind matches");
+  });
+
+  test("a document is added with no text typed: choose, fill, one press, and Save sends the text", async () => {
+    await mount();
+    await choose("DummyLinkConfig");
+    await type(control("name"), "dummy0");
+    await press("Add this document");
+    // The form shows the new document; the chooser is closed behind "Add another document".
+    expect([...box.querySelectorAll("h4")].map((x) => x.textContent)).toContain("Document 1: DummyLinkConfig");
+    expect(box.querySelector('[data-testid="kinds"]')).toBeNull();
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toBe("apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n");
+  });
+
+  test("a required field left empty is named, and nothing is written", async () => {
+    await mount();
+    await choose("VLANConfig");
+    await type(control("name"), "vlan10");
+    await press("Add this document");
+    expect(status()).toBe(emptyRequired(["vlanID", "parent"]));
+    expect(box.querySelector('[role="group"][aria-label="Add VLANConfig"]')).not.toBeNull();
+    expect([...box.querySelectorAll("h4")].map((x) => x.textContent)).not.toContain("Document 1: VLANConfig");
+    await type(control("parent"), "eth0");
+    await type(control("vlanID"), "ten");
+    await press("Add this document");
+    expect(status()).toContain("whole number");
+    await type(control("vlanID"), "10");
+    await press("Add this document");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toBe("apiVersion: v1alpha1\nkind: VLANConfig\nname: vlan10\nvlanID: 10\nparent: eth0\n");
+  });
+
+  test("a required list takes its first row, and a second document is added the same way, the first one's bytes unchanged", async () => {
+    await mount();
+    await choose("DummyLinkConfig");
+    await type(control("name"), "dummy0");
+    await press("Add this document");
+    const first = "apiVersion: v1alpha1\nkind: DummyLinkConfig\nname: dummy0\n";
+    await press("Add another document");
+    await choose("BridgeConfig");
+    // The first document has a field `name` too: the new document's own is the one in its group.
+    await type(box.querySelector('[data-testid="required-name"] input')!, "br0");
+    await type(box.querySelector('[data-testid="required-links"] input[type="text"]')!, "eth1");
+    await act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="required-links"] button')].find((b) => b.textContent === "Set")!.click());
+    await press("Add this document");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toBe(`${first}---\napiVersion: v1alpha1\nkind: BridgeConfig\nname: br0\nlinks:\n  - eth1\n`);
+    expect([...box.querySelectorAll("h4")].map((x) => x.textContent)).toEqual(expect.arrayContaining(["Document 1: DummyLinkConfig", "Document 2: BridgeConfig"]));
+  });
+
+  test("a required secret takes a reference, written with its declaration in one Save", async () => {
+    await mount();
+    await choose("WireguardConfig");
+    await type(control("name"), "wg0");
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "reg/wg-key");
+    await act(async () => void [...box.querySelectorAll<HTMLElement>('[data-testid="required-privateKey"] button')].find((b) => b.textContent === "Set")!.click());
+    await press("Add this document");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toContain("privateKey: !bwref reg/wg-key\n");
+    expect(JSON.stringify(sentDocument().declarations)).toContain("reg/wg-key");
+  });
+
+  test("the legacy document starts from one setting, never an empty one", async () => {
+    await mount();
+    await choose("v1alpha1 configuration");
+    await press("Add this document");
+    expect(status()).toContain("setting");
+    await nameIt();
+    await act(async () => void button("Save")!.click());
+    expect(sentDocument().document).toBe("");
+  });
+
+  test("a kind whose required field the form cannot write says so, names it, and opens the text editor", async () => {
+    await mount();
+    await choose("KubeStaticPodConfig");
+    expect(chooser()!.textContent).toContain(textForKind("free-form", ["pod"]));
+    expect(button("Add this document")).toBeUndefined();
+    await press("Edit as text");
+    expect(box.querySelector("textarea[rows='16']")).not.toBeNull();
+  });
+
+  test("in a shared fragment a kind that needs a secret goes to the text editor, and the other clusters' versions are named", async () => {
+    await mount();
+    await until(() => rows().length > 0);
+    await act(async () => void box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await until(() => rows().length > 0);
+    await choose("WireguardConfig");
+    expect(chooser()!.textContent).toContain("privateKey");
+    expect(button("Add this document")).toBeUndefined();
+    expect(box.textContent).toContain("other clusters");
+  });
+
+  test("a contract with no schema in the build says so and offers the text, with no chooser", async () => {
+    await mount(draftOf("cl_old"));
+    await until(() => box.querySelector('[data-testid="no-form"]') !== null);
+    expect(box.querySelector('[data-testid="no-form"]')!.textContent).toContain("the console holds the Talos schema of other versions only");
+    expect(chooser()).toBeNull();
+    expect(box.querySelector("textarea[rows='16']")).not.toBeNull();
+  });
+
+  test("a cluster with no recorded contract says so and offers the text, with no chooser", async () => {
+    await mount(draftOf("cl_none"));
+    await until(() => box.querySelector('[data-testid="no-form"]') !== null);
+    expect(chooser()).toBeNull();
+    expect(box.querySelector("textarea[rows='16']")).not.toBeNull();
+  });
+});

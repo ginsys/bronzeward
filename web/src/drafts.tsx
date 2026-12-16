@@ -4,11 +4,12 @@
 // as If-Match (client contracts §8.3). A document is typed into a plain textarea (B12) and lives in
 // this page's state only: never stored, and guarded while unsaved (§11.4).
 
-import { type ReactNode, useCallback, useEffect, useReducer, useRef,useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef,useState } from "react";
 import type { components } from "./api/v1";
 import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { type Adds, type Change, ConfigFields, focusPlace, type Places, type RowsChange, type Secrets } from "./config-fields.tsx";
-import { applyAdd, applyEdit, applyReference, applyRowChange, entryPath, leafOf } from "./config-edit.ts";
+import { applyAdd, applyEdit, applyNewDocument, applyReference, applyRowChange, entryPath, leafOf } from "./config-edit.ts";
+import { NewDocument } from "./config-new-document.tsx";
 import { EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
 import { followMarks, markPath, namesAdded, positionChanges, type Unconfirmed } from "./mark-follow.ts";
 import { markLines, withMark } from "./marks.tsx";
@@ -1069,7 +1070,12 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
   const docs = parsed?.state === "fields" ? parsed.docs : [];
   const hasForm = docs.length > 0;
   const form = hasForm && !asText;
-  const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm ? NO_SETTINGS : undefined;
+  // The kinds of document the contract has, for a new document (ginsys/bronzeward#1359): where the fragment holds none yet, they
+  // stand where the text box was; where it holds one, behind "Add another document".
+  const kinds = useMemo(() => (parsed?.state === "fields" ? parsed.kinds?.(shared) : undefined), [parsed, shared]);
+  const starting = kinds !== undefined && !hasForm && !asText;
+  const contractOf = parsed?.state === "fields" ? (parsed.contract ?? "") : "";
+  const why = parsed?.state === "none" ? parsed.sentence : parsed?.state === "fields" && !hasForm && !starting ? NO_SETTINGS : undefined;
   // A form edit is a change of the held text, as typing is: the text of one node, and nothing else, replaced.
   const edited: Change = (edit, value) => {
     const next = applyEdit(held.document, edit, value);
@@ -1137,8 +1143,19 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       hold({ ...held, document: next, declared });
     },
   };
+  // A new document is written after the text as it stands, with the declarations its references need, in one held state (ginsys/bronzeward#1359).
+  const addedDocument = (doc: Parameters<typeof applyNewDocument>[1], declared: Readonly<Record<string, Declared[string]>>) => {
+    const next = applyNewDocument(held.document, doc);
+    if (next === undefined || (shared && Object.keys(declared).length > 0)) {
+      setNote(NOT_WRITTEN);
+      return false;
+    }
+    setNote();
+    hold({ ...held, document: next, declared: { ...held.declared, ...declared } });
+    return true;
+  };
   const unconfirmed = held.unconfirmed ?? [];
-  const decide = (u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
+  const decide =(u: Unconfirmed, keep: boolean) => hold({ ...held, marks: keep ? withMark(held.marks, u.line) : held.marks, unconfirmed: unconfirmed.filter((x) => x !== u) });
   useEffect(() => {
     if (go === undefined || text.current === null) return;
     text.current.focus();
@@ -1356,12 +1373,15 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
       {waits && (failed
         ? <p><button type="button" onClick={() => retry((x) => x + 1)}>Read the entry again</button></p>
         : <Status>Reading the entry's text.</Status>)}
-      {hasForm && <p><button type="button" className="outline" onClick={() => setAsText((t) => !t)}>{form ? "Edit as text" : "Edit as fields"}</button></p>}
+      {(hasForm || kinds !== undefined) && <p><button type="button" className="outline" onClick={() => setAsText((t) => !t)}>{form || starting ? "Edit as text" : "Edit as fields"}</button></p>}
       {form ? (
         <>
           <p data-testid="form-secret-note">{FORM_SECRET_NOTE}</p>
           <ConfigFields docs={docs} label={`Fields of fragment ${called || "(new)"}`} ref={region} change={edited} rows={rowsEdited} secrets={secrets} add={added} places={places.current} disabled={!editable} />
+          {kinds !== undefined && <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first={false} onAdd={addedDocument} />}
         </>
+      ) : starting ? (
+        <NewDocument kinds={kinds} contract={contractOf} shared={shared} secrets={secrets} disabled={!editable} first onAdd={addedDocument} />
       ) : (
         <>
           {why !== undefined && <p data-testid="no-form">{why}</p>}

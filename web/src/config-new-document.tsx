@@ -1,0 +1,208 @@
+// A new document of a fragment, chosen from the schema's kinds (docs/spec/configuration-editing.md §4 item 11; ginsys/bronzeward#1359):
+// every kind of the contract's top-level choice by name and one line, a search, the fields the kind requires, and one press that
+// writes the document with them. The kind's `apiVersion` and `kind` are written by that press and never typed. A required field that
+// is empty is named and nothing is written, so no empty or placeholder node reaches the text; a field that takes a secret takes a
+// reference only (config-add.tsx), and a kind the form cannot write says why and leaves the text editor to the person.
+
+import { useId, useRef, useState } from "react";
+import { type DocumentToAdd, type Entry, type NewValue } from "./config-edit.ts";
+import { OfferPart } from "./config-add.tsx";
+import type { Secrets } from "./config-fields.tsx";
+import type { KindChoice, KindRoute, Setting } from "./config-tree.ts";
+import type { Declaration } from "./declaration.tsx";
+import { NO_ASSIST } from "./forms.tsx";
+
+/** Where the kinds come from: the contract of the draft's cluster, which is what decides what a fragment of it can hold. */
+export const NEW_DOCUMENT_CONTRACT = (contract: string) => `The kinds below are those of Talos ${contract}, the contract of this draft's cluster.`;
+export const NEW_DOCUMENT_SHARED = "A shared fragment is adopted by other clusters, which may run another Talos version.";
+export const NO_KIND_MATCHES = "No kind matches. Search by a part of its name or of its description.";
+export const NEED_START = "Not added: choose one setting to start with, and set it. Nothing was written.";
+
+const listed = (names: readonly string[]) => names.join(", ");
+/** The names of the fields still empty, in the order the document gives them. Nothing is written until none is. */
+export const emptyRequired = (names: readonly string[]) => `Not added: ${listed(names)} ${names.length === 1 ? "is" : "are"} still empty. Nothing was written.`;
+export const notWhole = (name: string) => `Not added: ${name} takes a whole number. Nothing was written.`;
+/** What a kind the form cannot write says: the reason, and that the text editor is the way. */
+export function textForKind(why: Exclude<KindRoute, { form: true }>["why"], names: readonly string[]): string {
+  if (why === "free-form") return `The form cannot write ${listed(names)} of this kind. Write the document in the text editor.`;
+  if (why === "shared-secret") return `${listed(names)} of this kind is a secret, and a shared fragment holds none. Write the document in the text editor, or keep the fragment at cluster scope.`;
+  return "There is no secret list for this kind of document, so the form writes none of it. Write it in the text editor.";
+}
+
+type Props = {
+  readonly kinds: readonly KindChoice[];
+  readonly contract: string;
+  readonly shared: boolean;
+  readonly secrets: Secrets;
+  readonly disabled: boolean;
+  /** The pane holds no document yet: the kinds are shown at once. Otherwise they are behind "Add another document". */
+  readonly first: boolean;
+  /** Writes the document into the held text, with the declarations its references need; true where it was written. */
+  readonly onAdd: (doc: DocumentToAdd, declarations: Readonly<Record<string, Declaration>>) => boolean;
+};
+
+// What a required field holds before the press: text typed (a value), or what a part handed over (a list, a reference, an object).
+type Held = { readonly typed: Readonly<Record<string, string>>; readonly set: Readonly<Record<string, { readonly value: NewValue; readonly declaration?: Declaration | undefined }>> };
+const NONE: Held = { typed: {}, set: {} };
+
+function Required({ s, held, change, adding, disabled }: { s: Setting; held: Held; change: (h: Held) => void; adding: Parameters<typeof OfferPart>[0]["adding"]; disabled: boolean }) {
+  const id = useId();
+  const offer = s.offer;
+  const help = s.help === undefined ? undefined : <p className="help" id={`${id}-h`}>{s.help}</p>;
+  const typed = held.typed[s.name] ?? "";
+  const type = (v: string) => change({ ...held, typed: { ...held.typed, [s.name]: v } });
+  if (offer.kind === "value") {
+    const common = { id: `${id}-v`, disabled, value: typed, "aria-describedby": s.help === undefined ? undefined : `${id}-h`, onChange: (e: { target: { value: string } }) => type(e.target.value) };
+    const choices = offer.choices ?? (offer.type === "boolean" ? [true, false] : undefined);
+    return (
+      <fieldset data-testid={`required-${s.name}`}>
+        <p>
+          <label htmlFor={`${id}-v`}>{s.name}</label>{" "}
+          {choices !== undefined ? (
+            <select {...common}>
+              <option value="">Choose a value</option>
+              {choices.map((c) => <option key={String(c)} value={String(c)}>{String(c)}</option>)}
+            </select>
+          ) : (
+            <input {...common} type="text" {...(offer.type === "integer" && { inputMode: "numeric" as const })} {...NO_ASSIST} />
+          )}
+        </p>
+        {help}
+      </fieldset>
+    );
+  }
+  const was = held.set[s.name];
+  return (
+    <fieldset data-testid={`required-${s.name}`}>
+      <legend>{s.name}</legend>
+      {help}
+      <OfferPart offer={offer} name={s.name} word="Set" adding={adding} done={(value, declaration) => change({ ...held, set: { ...held.set, [s.name]: { value, declaration } } })} />
+      {was !== undefined && <p role="status">{s.name} is set. Press Set again to change it.</p>}
+    </fieldset>
+  );
+}
+
+// The value a typed required field gives, or why it gives none: empty (undefined) or not a whole number (a string).
+function typedValue(s: Setting, text: string): NewValue | undefined | string {
+  if (s.offer.kind !== "value") return undefined;
+  if (text === "") return undefined;
+  if (s.offer.choices !== undefined) return { scalar: s.offer.choices.find((c) => String(c) === text) ?? text };
+  if (s.offer.type === "boolean") return { scalar: text === "true" };
+  if (s.offer.type === "integer") return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? { scalar: Number(text) } : notWhole(s.name);
+  return { scalar: text };
+}
+
+function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; back: () => void; done: () => void }) {
+  const [held, change] = useState<Held>(NONE);
+  const [status, setStatus] = useState<string>();
+  const adding = { add: () => false, secrets: props.secrets, disabled: props.disabled };
+  const route = kind.route;
+  if (!route.form) {
+    return (
+      <div>
+        <h4>{kind.name}</h4>
+        <p className="help">{kind.line}</p>
+        <p>{textForKind(route.why, route.names)}</p>
+        <p><button type="button" className="outline" onClick={back}>Choose another kind</button></p>
+      </div>
+    );
+  }
+  const add = () => {
+    const entries: Entry[] = [];
+    const empty: string[] = [];
+    const declarations: Record<string, Declaration> = {};
+    for (const s of kind.required) {
+      const got = s.offer.kind === "value" ? typedValue(s, held.typed[s.name] ?? "") : held.set[s.name]?.value;
+      if (typeof got === "string") return setStatus(got);
+      if (got === undefined) empty.push(s.name);
+      else {
+        entries.push({ key: s.name, value: got });
+        const d = held.set[s.name]?.declaration;
+        const r = got !== undefined && "reference" in got ? got.reference : undefined;
+        if (d !== undefined && r !== undefined) declarations[r] = d;
+      }
+    }
+    if (empty.length > 0) return setStatus(emptyRequired(empty));
+    if (kind.start !== undefined) {
+      const first = held.set["start"]?.value;
+      if (first === undefined || !("key" in first)) return setStatus(NEED_START);
+      entries.push(first);
+      const r = leafReference(first);
+      const d = held.set["start"]?.declaration;
+      if (d !== undefined && r !== undefined) declarations[r] = d;
+    }
+    setStatus(undefined);
+    if (props.onAdd({ head: kind.head, entries }, declarations)) done();
+  };
+  return (
+    <div role="group" aria-label={`Add ${kind.name}`}>
+      <h4>Add {kind.name}</h4>
+      <p className="help">{kind.line}</p>
+      {kind.required.map((s) => <Required key={s.name} s={s} held={held} change={change} adding={adding} disabled={props.disabled} />)}
+      {kind.start !== undefined && (
+        <fieldset data-testid="required-start">
+          <legend>One setting to start with</legend>
+          <OfferPart offer={kind.start} name="setting" word="Set" adding={adding} done={(value, declaration) => change({ ...held, set: { ...held.set, start: { value, declaration } } })} />
+          {held.set["start"] !== undefined && <p role="status">A setting is set. Press Set again to change it.</p>}
+        </fieldset>
+      )}
+      <p>
+        <button type="button" disabled={props.disabled} onClick={add}>Add this document</button>{" "}
+        <button type="button" className="outline" onClick={back}>Choose another kind</button>
+      </p>
+      {status !== undefined && <p role="status">{status}</p>}
+    </div>
+  );
+}
+
+// The reference a nested entry ends in, if it ends in one.
+function leafReference(v: NewValue): string | undefined {
+  if ("key" in v) return leafReference(v.value);
+  if ("item" in v) return leafReference(v.item);
+  return "reference" in v ? v.reference : undefined;
+}
+
+/** The chooser of a new document: closed behind one press where the fragment holds a document already, open where it holds none. */
+export function NewDocument(props: Props) {
+  const id = useId();
+  const [shown, show] = useState(props.first);
+  const [query, search] = useState("");
+  const [picked, pick] = useState<string>();
+  const opener = useRef<HTMLButtonElement>(null);
+  const open = props.first || shown;
+  const finish = () => {
+    pick(undefined);
+    search("");
+    if (!props.first) {
+      show(false);
+      queueMicrotask(() => opener.current?.focus());
+    }
+  };
+  const kind = props.kinds.find((k) => k.def === picked);
+  const q = query.trim().toLowerCase();
+  const matching = props.kinds.filter((k) => q === "" || k.name.toLowerCase().includes(q) || k.line.toLowerCase().includes(q));
+  return (
+    <div data-testid="new-document">
+      {!open && <p><button type="button" ref={opener} className="outline" disabled={props.disabled} onClick={() => show(true)}>Add another document</button></p>}
+      {open && (
+        <section aria-label="New document">
+          <h4>{props.first ? "Choose a document" : "Add another document"}</h4>
+          <p className="help">{NEW_DOCUMENT_CONTRACT(props.contract)}{props.shared && ` ${NEW_DOCUMENT_SHARED}`}</p>
+          {kind !== undefined ? <Fill key={kind.def} kind={kind} props={props} back={() => pick(undefined)} done={finish} /> : (
+            <>
+              <p><label htmlFor={`${id}-q`}>Search the kinds</label>{" "}<input id={`${id}-q`} type="text" {...NO_ASSIST} value={query} onChange={(e) => search(e.target.value)} /></p>
+              {matching.length === 0 ? <p role="status">{NO_KIND_MATCHES}</p> : (
+                <ul data-testid="kinds" aria-label="Document kinds">
+                  {matching.map((k) => (
+                    <li key={k.def}><button type="button" className="outline" disabled={props.disabled} onClick={() => pick(k.def)}>{k.name}</button> <span className="help">{k.line}</span></li>
+                  ))}
+                </ul>
+              )}
+              {!props.first && <p><button type="button" className="outline" onClick={finish}>Close</button></p>}
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
