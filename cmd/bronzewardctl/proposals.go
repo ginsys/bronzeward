@@ -56,14 +56,28 @@ type proposalSet struct {
 	epoch   string
 	moves   int
 	names   map[string]string
+	// namesErr is why the machine list could not be read, nil when it was: list and show then show no machine at all,
+	// since a machine's identifier is not a name a person is shown beside the settings.
+	namesErr error
 }
 
-// machine is a machine's name, or its address where it has none.
+// machine is a machine's name, or its address where it has none, or "a machine" where the machine list was not read.
 func (s *proposalSet) machine(id string) string {
+	if s.namesErr != nil {
+		return "a machine"
+	}
 	if n := s.names[id]; n != "" {
 		return n
 	}
 	return id
+}
+
+// machinesWords is a count of machines: "1 machine", "4 machines".
+func machinesWords(n int) string {
+	if n == 1 {
+		return "1 machine"
+	}
+	return fmt.Sprintf("%d machines", n)
 }
 
 // needProposalRevision refuses a server that does not serve the routes, before anything is read or sent.
@@ -79,8 +93,10 @@ func needProposalRevision(c *client.Client, command string) error {
 }
 
 // readProposals reads the proposals of the cluster ref names (GET /clusters/{id}/proposals, author, human only) and
-// the names of the cluster's machines. The answer is no resource a client may keep: it is read each time.
-func readProposals(c *client.Client, command, ref string) (*proposalSet, error) {
+// the names of the cluster's machines. The answer is no resource a client may keep: it is read each time. Where the machine
+// list cannot be read, a command that needs the names (needNames) gets that failure, and the others get the proposals with
+// namesErr set. A Ctrl-C is never taken for a list that could not be read.
+func readProposals(c *client.Client, command, ref string, needNames bool) (*proposalSet, error) {
 	if err := needProposalRevision(c, command); err != nil {
 		return nil, err
 	}
@@ -99,20 +115,42 @@ func readProposals(c *client.Client, command, ref string) (*proposalSet, error) 
 	if err != nil {
 		return nil, fmt.Errorf("GET /api/v1%s cannot be read: %w", path, err)
 	}
+	if err := s.readNames(c); err != nil {
+		if errors.As(err, new(*client.Interrupted)) {
+			return nil, err
+		}
+		if needNames {
+			return nil, fmt.Errorf("the names of the machines could not be read, and %s needs them; nothing was sent: %w", command, err)
+		}
+		s.namesErr = err
+	}
+	return s, nil
+}
+
+// readNames reads the names of the cluster's machines.
+func (s *proposalSet) readNames(c *client.Client) error {
 	items, err := c.List("/machines?limit=500")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	all, err := decode[apitypes.MachineBody](c, items...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for i, m := range all {
-		if m.Cluster == cl.Id {
+		if m.Cluster == s.cluster.Id {
 			s.names[m.Id] = machineLabelOf(&all[i])
 		}
 	}
-	return s, nil
+	return nil
+}
+
+// noteNames says on standard error that the machine names could not be read, when they could not: the proposals follow
+// without a machine, and accepting needs the names.
+func (s *proposalSet) noteNames(w io.Writer) {
+	if s.namesErr != nil {
+		fmt.Fprintf(w, "Machine names could not be read (%s), so no machine is named below. Run this again to show them. Accepting needs them.\n", client.Shown(s.namesErr))
+	}
 }
 
 // clusterFlag is the one flag of every proposal command.
@@ -146,10 +184,11 @@ func (e *env) proposalList(args []string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, c.Save()) }()
-	s, err := readProposals(c, "proposal list", ref)
+	s, err := readProposals(c, "proposal list", ref, false)
 	if err != nil {
 		return err
 	}
+	s.noteNames(e.err)
 	lines, err := s.listLines()
 	if err != nil {
 		return err
@@ -314,7 +353,7 @@ func leftOutWords(l apitypes.ProposalLeftOut, proposal, cluster string, paths bo
 			if proposal == "" {
 				return "This machine would get different settings."
 			}
-			return "This machine would get different settings; see bronzewardctl proposal show " + client.ShellWord(proposal) + " --cluster " + client.ShellWord(cluster) + "."
+			return "This machine would get different settings; see bronzewardctl proposal show " + client.ShellWord(proposal) + " --cluster " + client.ShellWord(cluster)
 		}
 		var places []string
 		if l.Differences != nil {
@@ -370,9 +409,13 @@ func (s *proposalSet) listLines() ([]string, error) {
 			return nil, fmt.Errorf("the text of proposal %s cannot be read: %w", client.Printable(p.Name), err)
 		}
 		covers := s.covered(p)
-		lines = append(lines, sf("  %s\t%s\t%s\tcovers %s\t%s", p.Name, who(string(p.Layer), roleOf(p.Role)), settingsWords(n), strings.Join(covers, ", "), projectedWords(len(covers))))
+		names := strings.Join(covers, ", ")
+		if s.namesErr != nil {
+			names = machinesWords(len(covers))
+		}
+		lines = append(lines, sf("  %s\t%s\t%s\tcovers %s\t%s", p.Name, who(string(p.Layer), roleOf(p.Role)), settingsWords(n), names, projectedWords(len(covers))))
 		for _, l := range p.LeftOut {
-			lines = append(lines, sf("    left out of %s: %s  %s", p.Name, s.machine(l.Machine), leftOutWords(l, p.Name, cluster, false)))
+			lines = append(lines, sf("    left out of %s: %s  %s", p.Name, s.machine(l.Machine), leftOutWords(l, p.Name, s.cluster.Id, false)))
 		}
 	}
 	if len(b.Proposals) == 0 {
@@ -381,11 +424,11 @@ func (s *proposalSet) listLines() ([]string, error) {
 	for _, g := range b.NotOffered {
 		lines = append(lines, sf("  Not offered: %s (%s)  %s", g.Name, who(string(g.Layer), notOfferedRoleOf(g.Role)), whyNotOffered(g.Why)))
 		for _, l := range g.LeftOut {
-			lines = append(lines, sf("    left out: %s  %s", s.machine(l.Machine), leftOutWords(l, g.Name, cluster, false)))
+			lines = append(lines, sf("    left out: %s  %s", s.machine(l.Machine), leftOutWords(l, g.Name, s.cluster.Id, false)))
 		}
 	}
 	for _, l := range b.LeftOut {
-		lines = append(lines, sf("Left out: %s  %s", s.machine(l.Machine), leftOutWords(l, "", cluster, false)))
+		lines = append(lines, sf("Left out: %s  %s", s.machine(l.Machine), leftOutWords(l, "", s.cluster.Id, false)))
 	}
 	return lines, nil
 }
@@ -423,8 +466,16 @@ func (s *proposalSet) pagerText(p *apitypes.Proposal) ([]string, error) {
 	}
 	lines = append(lines, strings.Split(strings.TrimSuffix(p.Document, "\n"), "\n")...)
 	lines = append(lines, "", "# Covers:")
-	for _, c := range p.Covers {
-		lines = append(lines, fmt.Sprintf("#   %s: Projected: the same configuration as the release applied to it.", s.machine(c.Machine)))
+	if s.namesErr != nil {
+		each := ""
+		if len(p.Covers) > 1 {
+			each = "each "
+		}
+		lines = append(lines, fmt.Sprintf("#   %s, %sprojected: the same configuration as the release applied to it.", machinesWords(len(p.Covers)), each))
+	} else {
+		for _, c := range p.Covers {
+			lines = append(lines, fmt.Sprintf("#   %s: Projected: the same configuration as the release applied to it.", s.machine(c.Machine)))
+		}
 	}
 	if len(p.LeftOut) > 0 {
 		lines = append(lines, "", "# Left out, keeping their own settings:")
@@ -473,10 +524,11 @@ func (e *env) proposalShow(args []string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, c.Save()) }()
-	s, err := readProposals(c, "proposal show", ref)
+	s, err := readProposals(c, "proposal show", ref, false)
 	if err != nil {
 		return err
 	}
+	s.noteNames(e.err)
 	var lines []string
 	// A group that offers no proposal is named by list too, where its machines would get different settings: show gives the places.
 	if g := s.group(pos[0]); g != nil && !slices.ContainsFunc(s.body.Proposals, func(p apitypes.Proposal) bool { return p.Name == pos[0] }) {
@@ -688,7 +740,7 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 		return err
 	}
 	defer func() { err = joinStoredSave(err, c.Save()) }()
-	s, err := readProposals(c, "proposal accept", f.cluster)
+	s, err := readProposals(c, "proposal accept", f.cluster, true)
 	if err != nil {
 		return err
 	}
@@ -747,7 +799,7 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	}
 	if draft == "" {
 		if draft, etag, err = e.newDraft(c, s); err != nil {
-			return err
+			return draftUnknown(err)
 		}
 		title = "Share settings of " + s.cluster.Name
 	}
@@ -758,7 +810,7 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	w := acceptWrite(draft, etag, body, nil, s.cluster.Id, chosen, s.body.Fingerprint)
 	w.ReadsAt(s.epoch, s.moves)
 	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, draft, title) })
-	return proposalRefused(err, s.cluster.Name, chosen)
+	return proposalRefused(err, s, chosen)
 }
 
 // acceptDraft is the draft the proposals go into and its ETag as read now: the one --draft names, else the
@@ -835,7 +887,33 @@ func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, er
 
 // proposalRefused adds to a refusal what operator-experience.md §5.11 says of it. Which role or whether a person
 // is needed is already in the client's lines under a 403. An unknown outcome is not a refusal and keeps its block.
-func proposalRefused(err error, cluster string, chosen []choice) error {
+// draftUnknownError is the block of a draft creation whose outcome is unknown, with the recovery of proposal accept in
+// place of the line that tells to repeat the request: that line names flags proposal accept does not take, and nothing of
+// the acceptance was sent.
+type draftUnknownError struct{ u *client.Unknown }
+
+func (d draftUnknownError) Unwrap() error { return d.u }
+
+func (d draftUnknownError) Error() string { return strings.Join(d.Lines(), "\n") }
+
+func (d draftUnknownError) Lines() []string {
+	ls := d.u.Lines()
+	return append(ls[:len(ls)-1],
+		"If the draft was made, run bronzewardctl proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
+		"If it was not made, the same command makes it.")
+}
+
+// draftUnknown gives an unknown outcome of the draft's creation its own words; any other error is returned as it is.
+func draftUnknown(err error) error {
+	var u *client.Unknown
+	if errors.As(err, &u) {
+		return draftUnknownError{u}
+	}
+	return err
+}
+
+func proposalRefused(err error, s *proposalSet, chosen []choice) error {
+	cluster := s.cluster.Name
 	var u *client.Unknown
 	var p *client.Problem
 	if errors.As(err, &u) || !errors.As(err, &p) {
@@ -845,7 +923,7 @@ func proposalRefused(err error, cluster string, chosen []choice) error {
 	var said string
 	switch {
 	case p.Code() == "stale-input":
-		said = sf("These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster %s", client.ShellWord(cluster))
+		said = sf("These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster %s", client.ShellWord(s.cluster.Id))
 	case p.Code() == "conflict" && rule == "draft-not-clean":
 		said = "That draft already holds changes. Use an empty draft, or discard it."
 	case p.Code() == "conflict" && rule == "name-taken":

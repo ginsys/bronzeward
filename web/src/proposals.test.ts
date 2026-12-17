@@ -144,6 +144,45 @@ describe("the page as it opens", () => {
     await mount();
     expect(box.textContent).not.toMatch(/\b(mch|cl|drf)_[a-z0-9]{20,}/);
   });
+  test("with the machine names unread it shows each proposal with the count of machines it covers and leaves out, and no identifier, and says why Accept is off", async () => {
+    delete served[`/machines?cluster=${CL}`];
+    await mount();
+    const panels = [...box.querySelectorAll('[data-testid="proposal"]')];
+    expect(panels).toHaveLength(2);
+    expect(panels[0]!.querySelector('[data-testid="proposal-covers-count"]')!.textContent).toBe("It covers 4 machines and leaves out 1 machine.");
+    expect(panels[1]!.querySelector('[data-testid="proposal-covers-count"]')!.textContent).toBe("It covers 2 machines.");
+    expect(panels[0]!.querySelector('[data-testid="proposal-covers"]')).toBeNull();
+    expect(box.textContent).not.toMatch(/\b(mch|cl|drf)_[a-z0-9]{20,}/);
+    expect(text("machines-unread")).toBe("The machine names could not be read, so no machine is named below.");
+    expect(text("proposals-intro")).toMatch(/^Bronzeward compared the imported configuration of the machines of lab-a and found settings that repeat\./);
+    await click(tick("shared-settings"));
+    expect(button("Accept").disabled).toBe(true);
+    expect(text("accept-off")).toBe("To accept: the machine names could not be read; read them again.");
+  });
+  test("reading the machine names again, once they can be read, names the machines and turns the sentence off", async () => {
+    delete served[`/machines?cluster=${CL}`];
+    await mount();
+    served[`/machines?cluster=${CL}`] = { items: [machine(CP1, "cp-1", "controlplane"), machine(CP2, "cp-2", "controlplane"), machine(W1, "worker-1", "worker"), machine(W2, "worker-2", "worker"), machine(W3, "worker-3", "worker")] };
+    await click(button("Read the machine names again"));
+    expect(text("machines-unread")).toBeUndefined();
+    expect(box.querySelector('[data-testid="proposal-covers"]')!.textContent).toContain("cp-1");
+    await click(tick("shared-settings"));
+    expect(button("Accept").disabled).toBe(false);
+  });
+  test("with the draft list unread it shows the proposals with their machines, turns only the draft choice off with its reason, and Accept off", async () => {
+    delete served["/drafts"];
+    await mount();
+    expect(box.querySelectorAll('[data-testid="proposal"]')).toHaveLength(2);
+    expect(box.querySelector('[data-testid="proposal-covers"]')!.textContent).toContain("cp-1");
+    expect(text("draft-choice-off")).toBe("The draft choice is off: the drafts could not be read.");
+    await click(tick("shared-settings"));
+    expect(button("Accept").disabled).toBe(true);
+    expect(text("accept-off")).toBe("To accept: the drafts could not be read; read them again.");
+    served["/drafts"] = { items: [] };
+    await click(button("Read the drafts again"));
+    expect(text("draft-choice-off")).toBeUndefined();
+    expect(button("Accept").disabled).toBe(false);
+  });
   test("keeps the text of a proposal off the page until asked, and drops it when the page ends", async () => {
     await mount();
     expect(box.querySelector('[data-testid="proposal-text"]')).toBeNull();
@@ -255,6 +294,8 @@ describe("one press", () => {
     const empty = (d: string, entries: unknown[]) => ({ id: d, cluster: CL, title: `draft ${d.slice(4, 6)}`, state: "open", entries });
     served["/drafts"] = { items: [empty(OLD, []), empty(DRF, [])] };
     served[`/drafts/${OLD}`] = empty(OLD, [{ kind: "fragment" }]);
+    // Served with an ETag, so that only the check of its entries stops the write: with none, the missing ETag would.
+    etags[`/drafts/${OLD}`] = '"e0"';
     served[`/drafts/${DRF}`] = empty(DRF, []);
     etags[`/drafts/${DRF}`] = '"e1"';
     answers.push(accepted());
@@ -321,21 +362,45 @@ describe("a refusal", () => {
     expect(box1("name-shared-settings").value).toBe("mine");
     expect(reread).toBe(1);
   });
-  test("a second press after a refusal goes into the draft the first one made, and makes no second", async () => {
+  // The draft the first press made, as it is served when the second press reads it again: still open and empty.
+  const madeDraft = (entries: unknown[] = []) => ({ id: DRF, cluster: CL, title: "Share settings of lab-a", state: "open", entries });
+  test("a second press after a refusal reads the draft the first one made again, goes into it under the ETag of that read, and makes no second", async () => {
     answers.push(made(), refusal(409, "conflict", { rule: "name-taken" }), accepted());
     await mount();
     await click(tick("shared-settings"));
     await click(button("Accept"));
     expect(text("accept-refused")).toMatch(/Choose another name/);
+    served[`/drafts/${DRF}`] = madeDraft();
+    etags[`/drafts/${DRF}`] = '"d1b"';
     await type(box1("name-shared-settings"), "other");
     expect(text("accept-sentence")).toContain("into the draft just made for lab-a");
     await click(button("Accept"));
     expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual(["POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`, `POST /drafts/${DRF}/proposal-acceptances`]);
-    expect(writesSent()[2]!.headers["if-match"]).toBe('"d1"');
+    expect(writesSent()[2]!.headers["if-match"]).toBe('"d1b"');
     expect(writesSent()[2]!.headers["idempotency-key"]).not.toBe(writesSent()[1]!.headers["idempotency-key"]);
     expect(text("proposals-accepted")).toContain("Accepted.");
   });
+  test.each([
+    ["gained an entry in another tab", () => { served[`/drafts/${DRF}`] = madeDraft([{ kind: "fragment" }]); etags[`/drafts/${DRF}`] = '"x"'; }],
+    ["was removed in another tab", () => { delete served[`/drafts/${DRF}`]; }],
+  ])("a draft the first press made that %s is not used: nothing is sent, the alert says so, and the next press makes a new one", async (_why, change) => {
+    answers.push(made(), refusal(409, "conflict", { rule: "name-taken" }), made(), accepted());
+    await mount();
+    await click(tick("shared-settings"));
+    await click(button("Accept"));
+    change();
+    await type(box1("name-shared-settings"), "other");
+    await click(button("Accept"));
+    expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual(["POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`]);
+    expect(text("proposals-stale")).toMatch(/^That draft cannot be used now, so nothing was written/);
+    expect(text("accept-sentence")).toContain("into a new draft of lab-a");
+    await click(button("Accept"));
+    expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual(["POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`, "POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`]);
+    expect(text("proposals-accepted")).toContain("Accepted.");
+  });
   test("the same holds after the proposals were read again", async () => {
+    served[`/drafts/${DRF}`] = madeDraft();
+    etags[`/drafts/${DRF}`] = '"d1"';
     answers.push(made(), refusal(409, "stale-input"), accepted());
     await mount();
     await click(tick("shared-settings"));

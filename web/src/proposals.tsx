@@ -17,7 +17,8 @@ import { type Machine, machineText, openDrafts, sharedAddresses } from "./machin
 import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { codeOf } from "./problems.tsx";
 import {
-  ACCEPTED, acceptBody, COMPARED, confirmation, DRAFT_GONE, draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, nameProblems, NOTHING_TICKED, nothingToPropose,
+  ACCEPTED, acceptBody, COMPARED, confirmation, coversCount, DRAFT_GONE, DRAFTS_OFF, DRAFTS_UNREAD, draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, machinesWords,
+  nameProblems, NAMES_OFF, NAMES_UNREAD, NOTHING_TICKED, nothingToPropose,
   PROJECTED, PROJECTED_NOTE, refusedWords, SHARED_NOTE, settingCount, settingsWords, STALE_INPUT, TOO_MANY, whyNotOffered, type LeftOut, type Proposal,
 } from "./proposal-state.ts";
 import { safeText, safeWord } from "./safe.ts";
@@ -98,12 +99,11 @@ function LeftOutList({ left, label, ofProposal }: { left: readonly LeftOut[]; la
 
 type Pick = { proposal: Proposal; name: string };
 
-// The draft a press made, with the ETag it was made under: the page keeps it past a read of the proposals again.
-type Made = { id: string; etag: string };
-
-function Form({ cluster, clusterName, body, machines, drafts, again, stale, made, onMade, gone, fresh }: {
-  cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; again: () => void; stale: () => void;
-  made: Made | undefined; onMade: (m: Made) => void; gone: () => void; fresh: () => void;
+// `namesRead` and `draftsRead` say whether the machine list and the draft list were read: where one was not, `machines` or `drafts` is empty and the
+// form shows counts, or turns the draft choice off, and Accept is off with that reason.
+function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsRead, readDrafts, again, stale, made, onMade, gone, fresh }: {
+  cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; namesRead: boolean; draftsRead: boolean; readDrafts: () => void; again: () => void; stale: () => void;
+  made: string | undefined; onMade: (id: string | undefined) => void; gone: () => void; fresh: () => void;
 }) {
   const writes = useWrites()!;
   const read = useSettled();
@@ -131,7 +131,9 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
   const draft = empty.find((d) => d.id === chosen);
   const where = chosen === NEW ? (made === undefined ? `a new draft of ${clusterName}` : `the draft just made for ${clusterName}`) : draft === undefined ? "" : `the empty draft "${shown(draftName(draft) ?? "")}" of ${clusterName}`;
   const firstProblem = [...problems.entries()][0];
-  const missing = picked.length === 0 ? NOTHING_TICKED
+  const missing = !namesRead ? NAMES_OFF
+    : !draftsRead ? DRAFTS_OFF
+    : picked.length === 0 ? NOTHING_TICKED
     : picked.length > MAX_ACCEPTED ? `${TOO_MANY} (${picked.length} are ticked)`
     : firstProblem !== undefined ? `the name of ${shown(firstProblem[0])} is not valid or repeats. ${firstProblem[1]}`
     : chosen === undefined ? "choose the draft"
@@ -161,7 +163,7 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
     const id = createdId(created.data);
     if (id === undefined || created.etag === undefined) return;
     // A refusal of the acceptance leaves this draft empty: the next press goes into it and makes no second one.
-    onMade({ id, etag: created.etag });
+    onMade(id);
     send(id, created.etag, pending.current);
   });
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -170,18 +172,21 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
     fresh();
     const b = acceptBody(body.fingerprint, picked);
     pending.current = b;
-    if (chosen === NEW && made !== undefined) return send(made.id, made.etag, b);
-    if (chosen === NEW) {
+    // The draft a first press made is read again before it is used, as a chosen one is: it may have been edited or removed since, and
+    // reading the proposals again does not clear it. It is used under the ETag of this read, and dropped when it is no longer an open draft with no entry.
+    const target = chosen === NEW ? made : chosen;
+    if (target === undefined) {
       create({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster, title: draftTitle(clusterName) }, settled: keepOnDone((r) => createdId(r.kind === "done" ? r.data : null), () => writes.client?.currentEpoch) });
       return;
     }
     // An open draft's ETag is the one its own read answers with, and the read says whether it is still an open draft with no entry.
-    void read<Draft>(`/drafts/${enc(chosen)}`).then((r) => {
+    void read<Draft>(`/drafts/${enc(target)}`).then((r) => {
       if (r?.kind === "loading" || r?.kind === "discarded") return;
-      if (r?.kind === "ok" && r.etag !== undefined && r.data.cluster === cluster && r.data.state === "open" && r.data.entries.length === 0) send(chosen, r.etag, b);
+      if (r?.kind === "ok" && r.etag !== undefined && r.data.cluster === cluster && r.data.state === "open" && r.data.entries.length === 0) send(target, r.etag, b);
       // The draft was removed, changed or not read since the list: nothing was sent, the choice is dropped and the drafts are read again.
       else {
         setPlace(undefined);
+        if (target === made) onMade(undefined);
         gone();
       }
     });
@@ -223,14 +228,22 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
             <p>For {forWhom(p.layer, p.role).toLowerCase()}. {settingsWords(counts.get(p.name) ?? 0)}.</p>
             <p data-testid="shared-note">{SHARED_NOTE}</p>
             <Settings text={text} cluster={cluster} label={`Settings of proposal ${shown(p.name)}`} />
-            <p>Machines it covers:</p>
-            <ul data-testid="proposal-covers">{covers.map((m) => <li key={m}><strong>{label(m)}</strong>: {PROJECTED}</li>)}</ul>
+            {namesRead ? <>
+              <p>Machines it covers:</p>
+              <ul data-testid="proposal-covers">{covers.map((m) => <li key={m}><strong>{label(m)}</strong>: {PROJECTED}</li>)}</ul>
+            </> : <p data-testid="proposal-covers-count">{coversCount(covers.length, p.leftOut.length)}</p>}
             <p data-testid="projected-note">{PROJECTED_NOTE}</p>
             {p.leftOut.length > 0 && <><p>Left out of this proposal, keeping their own settings:</p><LeftOutList left={p.leftOut} label={label} ofProposal /></>}
           </Panel>
         );
       })}
       <Panel title="Accept" label="Accept" testid="proposals-accept">
+        {!draftsRead && (
+          <>
+            <p data-testid="draft-choice-off">{DRAFTS_UNREAD}</p>
+            <p><button type="button" className="outline" onClick={readDrafts}>Read the drafts again</button></p>
+          </>
+        )}
         {empty.length > 1 && (
           <fieldset>
             <legend>Which draft</legend>
@@ -257,14 +270,21 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
 export function ProposalsPage({ id }: { id: string }) {
   const cluster = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
   const clusterName = cluster == null ? "this cluster" : shown(cluster.name);
-  const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
+  const [namesAsked, setNamesAsked] = useState(0);
+  const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true, undefined, namesAsked);
   const [listed, setListed] = useState(0);
   const [drafts] = useList<Draft>("/drafts", "", true, undefined, listed);
   const noMachines = usePending(machines, "the cluster's machines");
   const noDrafts = usePending(drafts, "the drafts");
+  // A read that failed does not hide the proposals: only a read still under way does. A machine list that could not be read leaves
+  // the proposals shown with counts, and a draft list that could not leaves only the draft choice off; accepting needs both.
+  const settled = (l: { kind: string }) => l.kind !== "loading" && l.kind !== "discarded";
+  const namesRead = machines.kind === "ok";
+  const draftsRead = drafts.kind === "ok";
   const held = useHeld(id);
   const [note, setNote] = useState<string>();
-  const [made, setMade] = useState<Made>();
+  // The draft a press made: the page keeps it past a read of the proposals again.
+  const [made, setMade] = useState<string>();
   const again = held.again;
   const stale = useCallback(() => {
     setNote(STALE_INPUT);
@@ -278,13 +298,22 @@ export function ProposalsPage({ id }: { id: string }) {
     <>
       <PageHead heading="Settings your machines share" where={inRules(id, false)} />
       {note !== undefined && <Status role="alert" testid="proposals-stale">{note}</Status>}
-      {machines.kind === "ok" && drafts.kind === "ok" ? (
+      {settled(machines) && settled(drafts) ? (
         held.body === undefined ? (held.why ?? <Status>Reading the proposals. This can take a minute.</Status>) : (
           <>
-            <p data-testid="proposals-intro">{COMPARED(machines.data.items.length, clusterName, held.body.proposals.length > 0)}</p>
+            {namesRead ? null : (
+              <>
+                <Status testid="machines-unread">{NAMES_UNREAD}</Status>
+                {noMachines}
+                <p><button type="button" className="outline" onClick={() => setNamesAsked((n) => n + 1)}>Read the machine names again</button></p>
+              </>
+            )}
+            {draftsRead ? null : noDrafts}
+            <p data-testid="proposals-intro">{COMPARED(machines.kind === "ok" ? machines.data.items.length : undefined, clusterName, held.body.proposals.length > 0)}</p>
             {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
-            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} fresh={() => setNote(undefined)} />
-            <NotOffered body={held.body} machines={machines.data.items} />
+            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} drafts={drafts.kind === "ok" ? drafts.data.items : []} namesRead={namesRead} draftsRead={draftsRead}
+              readDrafts={() => setListed((n) => n + 1)} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} fresh={() => setNote(undefined)} />
+            <NotOffered body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} namesRead={namesRead} />
           </>
         )
       ) : <>{noMachines}{noDrafts}</>}
@@ -294,7 +323,7 @@ export function ProposalsPage({ id }: { id: string }) {
 }
 
 // The groups that offer nothing, with their reasons, and the machines left out of every proposal.
-function NotOffered({ body, machines }: { body: Body; machines: readonly Machine[] }) {
+function NotOffered({ body, machines, namesRead }: { body: Body; machines: readonly Machine[]; namesRead: boolean }) {
   const shared = sharedAddresses(machines);
   const byId = new Map(machines.map((m) => [m.id, m]));
   const label = (id: string) => (byId.has(id) ? shown(machineText(byId.get(id)!, shared)) : "a machine");
@@ -307,7 +336,7 @@ function NotOffered({ body, machines }: { body: Body; machines: readonly Machine
           <LeftOutList left={g.leftOut} label={label} />
         </div>
       ))}
-      {body.leftOut.length > 0 && <><p>Left out of every proposal, keeping their own settings: {joined(body.leftOut.map((l) => label(l.machine)))}.</p><LeftOutList left={body.leftOut} label={label} /></>}
+      {body.leftOut.length > 0 && <><p>Left out of every proposal, keeping their own settings: {namesRead ? joined(body.leftOut.map((l) => label(l.machine))) : machinesWords(body.leftOut.length)}.</p><LeftOutList left={body.leftOut} label={label} /></>}
     </Panel>
   );
 }

@@ -2166,6 +2166,15 @@ page lists those reasons by group and says "Nothing can be proposed now."; only 
 `nothing-common` or `one-machine` it says "No setting repeats on enough machines." No identifier is shown
 to a person: a proposal is its name, a machine its name or hostname.
 
+Where the machine list cannot be read, the page, `list` and `show` still show the proposals, with no
+machine named and no identifier in a machine's place: a proposal says how many machines it covers and
+leaves out ("It covers 4 machines and leaves out 1 machine.", `covers 4 machines`), and a left out machine
+is "a machine". The page says "The machine names could not be read, so no machine is named below." and
+offers to read them again; the command says on standard error that they could not be read and to run it
+again, and exits 0. Accepting needs the names: **Accept** is off with that reason, and `accept` sends
+nothing. Where the drafts cannot be read, the page shows the proposals with their machines, turns off the
+choice of a draft with that reason, offers to read them again, and **Accept** is off.
+
 #### Accepting
 
 Nothing is ticked at first. Not taken: everything ticked, which accepts what nobody chose. The press
@@ -2185,6 +2194,12 @@ the place; otherwise they make a new draft of the cluster in the same step and s
 open drafts the page lets the person pick one or a new draft, and the command refuses until `--draft` names
 one. A new draft is titled "Share settings of <cluster>", and the command makes it
 only after the person said `y`.
+Where an acceptance into the new draft was refused, the draft stays and the next press goes into it. The
+page reads it again first, as it does a chosen one: where it is no longer an open draft with no entry,
+nothing is sent, the page says so, and the press after makes a new draft. Where the outcome of making the
+draft is unknown, the command's block names `draft list` for the cluster as the read and says that running
+`accept` again picks up the empty draft if it was made, and makes it if not.
+
 After the answer the page says "Accepted. Publish the draft to continue." and links the draft, where the
 next step is the one every draft shows ([console pages §5.9](../design/console-pages.md)). Asking the
 check for each covered machine after publishing is the check's own client, which is not specified here

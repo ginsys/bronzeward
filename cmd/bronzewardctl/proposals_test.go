@@ -2,15 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
@@ -18,14 +21,15 @@ import (
 // lab-a (cl_lab) of five machines, the proposals answer, the cluster's drafts, and the acceptance route. Every text is
 // synthetic; "BWSYNTH-" marks what a pipe must never carry.
 type proposalFake struct {
-	mu        sync.Mutex
-	revision  int
-	body      string // the proposals answer
-	drafts    string // the items of GET /drafts
-	listEpoch string // the epoch the answer to GET /drafts carries, when not empty
-	post      string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
-	reads     []string
-	writes    []string
+	mu         sync.Mutex
+	revision   int
+	body       string // the proposals answer
+	drafts     string // the items of GET /drafts
+	listEpoch  string // the epoch the answer to GET /drafts carries, when not empty
+	post       string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
+	noMachines bool   // GET /machines is refused, as in a short outage of that route
+	reads      []string
+	writes     []string
 }
 
 const (
@@ -63,8 +67,14 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, f.revision)
 	case path == "/identity":
 		fmt.Fprint(w, `{"kind":"human","principal":"idn_w","roles":["warden"]}`)
+	case path == "/clusters/cl_lab":
+		fmt.Fprint(w, `{"id":"cl_lab","name":"lab-a"}`)
 	case path == "/clusters":
 		fmt.Fprint(w, `{"items":[{"id":"cl_lab","name":"lab-a"}]}`)
+	case path == "/machines" && f.noMachines:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"type":"urn:bronzeward:problem:forbidden","title":"Forbidden","status":403}`)
 	case path == "/machines":
 		fmt.Fprint(w, `{"items":[`+strings.Join([]string{
 			`{"id":"mch_1","name":"cp-1","cluster":"cl_lab"}`, `{"id":"mch_2","name":"cp-2","cluster":"cl_lab"}`,
@@ -180,7 +190,7 @@ func TestProposalList(t *testing.T) {
 		"Settings that repeat on the machines of lab-a (projected, texts only: not what a machine receives or runs):",
 		"shared-settings  all machines  2 settings  covers cp-1, cp-2, worker-1, worker-2  projected: same on all 4",
 		"worker-settings  workers  2 settings  covers worker-1, worker-2  projected: same on both",
-		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'lab-a'.",
+		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'cl_lab'\n",
 		"Not offered: controlplane-settings (control plane machines)  No setting is shared",
 		"Left out: worker-3  A release is waiting to be applied to this machine. Apply it first.")
 	for _, never := range []string{"BWSYNTH-value", "BWSYNTH-path", "vm.max_map_count", "mch_"} {
@@ -392,18 +402,149 @@ func TestSettingCount(t *testing.T) {
 	}
 }
 
-// The pointer from list to show is a command a person can paste: each argument is quoted alone, never the command as one
-// word, and where the left-out machine belongs to no proposal there is no pointer at all.
+// shellWords splits a line as a POSIX shell reads it, for the words a person pastes: single quotes hold everything but a
+// single quote, and a word goes on until a blank outside the quotes. A character after the closing quote belongs to the
+// same word, which is what makes a full stop there a different argument.
+func shellWords(line string) []string {
+	var words []string
+	var cur strings.Builder
+	started, quoted, escaped := false, false, false
+	for _, r := range line {
+		switch {
+		case escaped:
+			cur.WriteRune(r)
+			escaped = false
+		case quoted && r == '\'':
+			quoted = false
+		case quoted:
+			cur.WriteRune(r)
+		case r == '\\':
+			escaped, started = true, true
+		case r == '\'':
+			quoted, started = true, true
+		case r == ' ':
+			if started {
+				words, started = append(words, cur.String()), false
+				cur.Reset()
+			}
+		default:
+			cur.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		words = append(words, cur.String())
+	}
+	return words
+}
+
+// The splitter reads the way a shell does: its control is a word that holds a space in quotes, and a stop after the closing
+// quote that stays part of the word, which is what a pasted `--cluster 'lab-a'.` asks for.
+func TestShellWordsControl(t *testing.T) {
+	if got := strings.Join(shellWords(`a 'b c'. 'it'\''s'`), "|"); got != `a|b c.|it's` {
+		t.Errorf("the splitter read %q", got)
+	}
+}
+
+// pointerAfter is the arguments of the command a line points to: what follows "see " or "with: ", to the end of the line.
+func pointerAfter(t *testing.T, line, from string) []string {
+	t.Helper()
+	_, rest, ok := strings.Cut(line, from)
+	if !ok {
+		t.Fatalf("no %q in %q", from, line)
+	}
+	return shellWords(rest)
+}
+
+// The pointer from list to show is a command a person can paste: read as a shell reads it, its arguments are the command,
+// the proposal and the cluster by its identifier, with nothing after the last one; and where the left-out machine belongs to
+// no proposal there is no pointer at all.
 func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
 	notSame := apitypes.ProposalLeftOutVerdictNotSame
 	l := apitypes.ProposalLeftOut{Machine: "mch_1", Verdict: &notSame}
-	for _, c := range []struct{ proposal, cluster, want string }{
-		{"shared-settings", "lab-a", "This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'lab-a'."},
-		{"shared-settings", "lab a", "This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'lab a'."},
-		{"", "lab-a", "This machine would get different settings."},
+	for _, c := range []struct {
+		proposal, cluster string
+		want              []string
+	}{
+		{"shared-settings", "cl_lab", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}},
+		{"shared-settings", "lab a", []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "lab a"}},
 	} {
-		if got := leftOutWords(l, c.proposal, c.cluster, false); got != c.want {
-			t.Errorf("proposal %q cluster %q: %q, want %q", c.proposal, c.cluster, got, c.want)
+		got := pointerAfter(t, leftOutWords(l, c.proposal, c.cluster, false), "see ")
+		if !slices.Equal(got, c.want) {
+			t.Errorf("proposal %q cluster %q: pasted, the arguments are %q, want %q", c.proposal, c.cluster, got, c.want)
 		}
+	}
+	if got, want := leftOutWords(l, "", "cl_lab", false), "This machine would get different settings."; got != want {
+		t.Errorf("no proposal: %q, want %q", got, want)
+	}
+}
+
+// Both pointers of list and the retry after a stale read name the cluster by its identifier, which no other cluster shares,
+// where a name can repeat: asked by name or by identifier, the pasted command is the same.
+func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
+	startProposals(t)
+	for _, ref := range []string{"lab-a", "cl_lab"} {
+		_, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", ref)
+		var line string
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(l, "left out of shared-settings") {
+				line = l
+			}
+		}
+		if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "proposal", "show", "shared-settings", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+			t.Errorf("--cluster %s: the list points to %q, want %q\n%s\n%s", ref, got, want, out, errOut)
+		}
+	}
+	p := &client.Problem{Status: 409, Doc: map[string]any{"type": "urn:bronzeward:problem:stale-input"}}
+	s := &proposalSet{cluster: apitypes.ClusterBody{Id: "cl_lab", Name: "lab-a"}}
+	err := proposalRefused(p, s, nil)
+	if got, want := pointerAfter(t, err.Error(), "with: "), []string{"bronzewardctl", "proposal", "list", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+		t.Errorf("the retry after a stale read points to %q, want %q\n%v", got, want, err)
+	}
+}
+
+// With the machine list refused, list still shows the proposals, each with the count of machines it covers and not one
+// identifier, says that names could not be read, and exits 0; accept refuses and sends nothing. With the list read, the same
+// command shows names, so the fixture does reach the code.
+func TestProposalListWithoutMachineNames(t *testing.T) {
+	f := startProposals(t)
+	code, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
+	if code != 0 || !strings.Contains(out, "covers cp-1, cp-2, worker-1, worker-2") || errOut != "" {
+		t.Fatalf("control, machines read: %d\n%s\n%s", code, out, errOut)
+	}
+	f.noMachines = true
+	code, out, errOut = ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
+	if code != 0 {
+		t.Fatalf("%d\n%s\n%s", code, out, errOut)
+	}
+	holds(t, "the list", out, "shared-settings", "covers 4 machines", "worker-settings", "covers 2 machines", "left out of shared-settings: a machine  ", "Left out: a machine  ")
+	holds(t, "the notice", errOut, "Machine names could not be read", "Run this again to show them.")
+	if strings.Contains(out+errOut, "mch_") {
+		t.Errorf("a machine identifier is shown:\n%s\n%s", out, errOut)
+	}
+	code, out, errOut = ruleRun(t, "", "proposal", "accept", "shared-settings", "--cluster", "lab-a")
+	if code == 0 || len(f.sent()) != 0 {
+		t.Errorf("accept: %d, sent %v\n%s\n%s", code, f.sent(), out, errOut)
+	}
+}
+
+// A draft creation whose outcome is unknown keeps the block's facts and exit 3, and drops the line that tells to repeat the
+// request with flags proposal accept does not take; it names the check and what running proposal accept again does.
+func TestDraftCreationUnknownOutcomeHasItsOwnWords(t *testing.T) {
+	u := &client.Unknown{Why: "no answer", Key: "BWSYNTH-aaaaaaaaaaaaaaa", Route: "POST /drafts", Where: "ctx", Principal: "idn_w", Epoch: "ep_BWSYNTH-1",
+		Shows: "the open draft with this title", Check: "draft list --cluster 'cl_lab'"}
+	err := draftUnknown(u)
+	var got *client.Unknown
+	if !errors.As(err, &got) || got != u {
+		t.Fatalf("the error no longer is the unknown outcome: %v", err)
+	}
+	text := err.Error()
+	holds(t, "the block", text, "outcome unknown: no answer", "key:       BWSYNTH-aaaaaaaaaaaaaaa", "draft list --cluster 'cl_lab'",
+		"run bronzewardctl proposal accept again with the same choices", "picks up the empty draft")
+	if strings.Contains(text, "To repeat exactly") {
+		t.Errorf("the generic repeat line is still there:\n%s", text)
+	}
+	if other := errors.New("refused"); draftUnknown(other) != other {
+		t.Error("an error that is no unknown outcome was changed")
 	}
 }
