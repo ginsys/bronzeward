@@ -20,7 +20,7 @@ export const KindSelect = ({ value, set, disabled, id, label }: Props) => (
 );
 
 export const VersionInput = ({ value, set, disabled, id, label }: Props) => (
-  <input id={id} aria-label={label} type="number" min={1} value={value.version ?? 1} disabled={disabled} onChange={(e) => set({ ...value, version: Number(e.target.value) })} />
+  <input id={id} aria-label={label} aria-invalid={versionRefused(value) || undefined} type="number" min={1} value={value.version ?? 1} disabled={disabled} onChange={(e) => set({ ...value, version: Number(e.target.value) })} />
 );
 
 export const EncodingSelect = ({ value, set, disabled, id, label }: Props) => (
