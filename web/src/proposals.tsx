@@ -4,7 +4,7 @@
 // a value nobody marked, so they are held in this page's memory only, shown read-only, and dropped on leaving the page, on pagehide
 // and on sign-out, as the protected import review's text is (client contracts §11.4 item 1; claim.tsx).
 
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { discardOn, newest } from "./claim.tsx";
 import { documentWords, placeWords } from "./compare.tsx";
@@ -50,17 +50,21 @@ function useHeld(cluster: string): { body: Body | undefined; read: number; why: 
     setHeld(undefined);
   }, [reads]);
   useEffect(() => discardOn(window, drop), [drop]);
+  // The shell hands out a new `failure` on each of its renders, so the read starts on the page, the cluster, the view or a request
+  // and never on that: it takes the latest of both when it runs.
+  const latest = useRef({ read, failure });
+  latest.current = { read, failure };
   useEffect(() => {
     const mine = reads.start();
     setWhy(undefined);
     setHeld(undefined);
-    void read<Body>(`/clusters/${enc(cluster)}/proposals`, () => reads.live(mine)).then((res) => {
+    void latest.current.read<Body>(`/clusters/${enc(cluster)}/proposals`, () => reads.live(mine)).then((res) => {
       if (!reads.live(mine) || res === undefined) return;
       if (res.kind === "ok") setHeld({ body: res.data, read: mine });
-      else if (res.kind !== "loading" && res.kind !== "discarded") setWhy(failure(res));
+      else if (res.kind !== "loading" && res.kind !== "discarded") setWhy(latest.current.failure(res));
     });
     return drop;
-  }, [reads, read, failure, drop, cluster, view, round, asked]);
+  }, [reads, drop, cluster, view, round, asked]);
   return { body: held?.body, read: held?.read ?? 0, why, again: useCallback(() => setAsked((n) => n + 1), []) };
 }
 
@@ -94,8 +98,12 @@ function LeftOutList({ left, label, ofProposal }: { left: readonly LeftOut[]; la
 
 type Pick = { proposal: Proposal; name: string };
 
-function Form({ cluster, clusterName, body, machines, drafts, again, stale }: {
+// The draft a press made, with the ETag it was made under: the page keeps it past a read of the proposals again.
+type Made = { id: string; etag: string };
+
+function Form({ cluster, clusterName, body, machines, drafts, again, stale, made, onMade }: {
   cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; again: () => void; stale: () => void;
+  made: Made | undefined; onMade: (m: Made) => void;
 }) {
   const writes = useWrites()!;
   const read = useSettled();
@@ -112,12 +120,14 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale }: {
   const shared = sharedAddresses(machines);
   const byId = new Map(machines.map((m) => [m.id, m]));
   const label = (id: string) => (byId.has(id) ? shown(machineText(byId.get(id)!, shared)) : "a machine");
+  // The text is read once for its count, not again for each key typed.
+  const counts = useMemo(() => new Map(body.proposals.map((p) => [p.name, settingCount(p.document)])), [body]);
 
   const picked: Pick[] = body.proposals.filter((p) => ticked.has(p.name)).map((p) => ({ proposal: p, name: named[p.name] ?? p.name }));
   const problems = nameProblems(picked.map((p) => ({ proposal: p.proposal.name, name: p.name })));
   const covered = [...new Set(picked.flatMap((p) => p.proposal.covers.map((c) => c.machine)))].map(label).sort();
   const draft = empty.find((d) => d.id === chosen);
-  const where = chosen === NEW ? `a new draft of ${clusterName}` : draft === undefined ? "" : `the empty draft "${shown(draftName(draft) ?? "")}" of ${clusterName}`;
+  const where = chosen === NEW ? (made === undefined ? `a new draft of ${clusterName}` : `the draft just made for ${clusterName}`) : draft === undefined ? "" : `the empty draft "${shown(draftName(draft) ?? "")}" of ${clusterName}`;
   const firstProblem = [...problems.entries()][0];
   const missing = picked.length === 0 ? NOTHING_TICKED
     : picked.length > MAX_ACCEPTED ? `${TOO_MANY} (${picked.length} are ticked)`
@@ -142,19 +152,22 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale }: {
   };
   const pending = useRef<S["ProposalAcceptInput"]>(undefined);
   // The new draft is made first, and the acceptance goes into it once it is.
-  const made = cw?.outcome?.kind === "done" ? cw.outcome : undefined;
+  const created = cw?.outcome?.kind === "done" ? cw.outcome : undefined;
   useEffect(() => {
-    if (made === undefined || sent.current === made || pending.current === undefined) return;
-    sent.current = made;
-    const id = createdId(made.data);
-    if (id === undefined || made.etag === undefined) return;
-    send(id, made.etag, pending.current);
+    if (created === undefined || sent.current === created || pending.current === undefined) return;
+    sent.current = created;
+    const id = createdId(created.data);
+    if (id === undefined || created.etag === undefined) return;
+    // A refusal of the acceptance leaves this draft empty: the next press goes into it and makes no second one.
+    onMade({ id, etag: created.etag });
+    send(id, created.etag, pending.current);
   });
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (missing !== undefined || busy || chosen === undefined) return;
     const b = acceptBody(body.fingerprint, picked);
     pending.current = b;
+    if (chosen === NEW && made !== undefined) return send(made.id, made.etag, b);
     if (chosen === NEW) {
       create({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster, title: draftTitle(clusterName) }, settled: keepOnDone((r) => createdId(r.kind === "done" ? r.data : null), () => writes.client?.currentEpoch) });
       return;
@@ -198,7 +211,7 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale }: {
               </label>
               {bad !== undefined && <span role="alert"> {bad}</span>}
             </p>
-            <p>For {forWhom(p.layer, p.role).toLowerCase()}. {settingsWords(settingCount(text))}.</p>
+            <p>For {forWhom(p.layer, p.role).toLowerCase()}. {settingsWords(counts.get(p.name) ?? 0)}.</p>
             <p data-testid="shared-note">{SHARED_NOTE}</p>
             <Settings text={text} cluster={cluster} label={`Settings of proposal ${shown(p.name)}`} />
             <p>Machines it covers:</p>
@@ -241,10 +254,12 @@ export function ProposalsPage({ id }: { id: string }) {
   const noDrafts = usePending(drafts, "the drafts");
   const held = useHeld(id);
   const [note, setNote] = useState<string>();
+  const [made, setMade] = useState<Made>();
+  const again = held.again;
   const stale = useCallback(() => {
     setNote(STALE_INPUT);
-    held.again();
-  }, [held]);
+    again();
+  }, [again]);
   return (
     <>
       <PageHead heading="Settings your machines share" where={inRules(id, false)} />
@@ -254,7 +269,7 @@ export function ProposalsPage({ id }: { id: string }) {
           <>
             <p data-testid="proposals-intro">{COMPARED(machines.data.items.length, clusterName)}</p>
             {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
-            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} />
+            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} made={made} onMade={setMade} />
             <NotOffered body={held.body} machines={machines.data.items} />
           </>
         )

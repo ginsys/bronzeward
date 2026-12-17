@@ -163,6 +163,19 @@ describe("the page as it opens", () => {
   });
 });
 
+describe("the read", () => {
+  test("is not sent again when the shell draws the page again with a new failure function, as it does on each of its renders", async () => {
+    await mount();
+    expect(reread).toBe(1);
+    for (let i = 0; i < 3; i++) {
+      reads = { ...reads, failure: () => "FAILED AGAIN" };
+      await mount();
+    }
+    expect(reread).toBe(1);
+    expect(text("proposals-intro")).toMatch(/^Bronzeward compared/);
+  });
+});
+
 describe("who may accept", () => {
   test("an author sees Accept off, with the role it needs", async () => {
     await mount(["viewer", "author"]);
@@ -268,6 +281,30 @@ describe("a refusal", () => {
     expect(tick("shared-settings").checked).toBe(true);
     expect(box1("name-shared-settings").value).toBe("mine");
     expect(reread).toBe(1);
+  });
+  test("a second press after a refusal goes into the draft the first one made, and makes no second", async () => {
+    answers.push(made(), refusal(409, "conflict", { rule: "name-taken" }), accepted());
+    await mount();
+    await click(tick("shared-settings"));
+    await click(button("Accept"));
+    expect(text("accept-refused")).toMatch(/Choose another name/);
+    await type(box1("name-shared-settings"), "other");
+    expect(text("accept-sentence")).toContain("into the draft just made for lab-a");
+    await click(button("Accept"));
+    expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual(["POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`, `POST /drafts/${DRF}/proposal-acceptances`]);
+    expect(writesSent()[2]!.headers["if-match"]).toBe('"d1"');
+    expect(writesSent()[2]!.headers["idempotency-key"]).not.toBe(writesSent()[1]!.headers["idempotency-key"]);
+    expect(text("proposals-accepted")).toContain("Accepted.");
+  });
+  test("the same holds after the proposals were read again", async () => {
+    answers.push(made(), refusal(409, "stale-input"), accepted());
+    await mount();
+    await click(tick("shared-settings"));
+    await click(button("Accept"));
+    await click(tick("shared-settings"));
+    await click(button("Accept"));
+    expect(writesSent().filter((s) => s.path === "/drafts")).toHaveLength(1);
+    expect(writesSent().filter((s) => s.path.endsWith("/proposal-acceptances"))).toHaveLength(2);
   });
   test.each([
     ["conflict", "draft-not-clean", "That draft already holds changes. Use an empty draft, or discard it."],
