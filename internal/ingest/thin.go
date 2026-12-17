@@ -34,7 +34,17 @@ type cut struct {
 // removal that leaves no document. A mapping that loses its last key stays, empty. It reads no value
 // and nothing but the stream.
 func Thin(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
-	if len(remove) < 1 || len(remove) > MaxThinPaths {
+	if len(remove) > MaxThinPaths {
+		return Sanitized{}, refuse(RuleImportBase)
+	}
+	return ThinMany(docs, decl, remove)
+}
+
+// ThinMany is Thin without the bound on the paths of a request: for a derivation the server makes from
+// the leaves it chose itself (compilation.md §6.3), which the size of the stream bounds. Every other
+// refusal of Thin applies.
+func ThinMany(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
+	if len(remove) < 1 {
 		return Sanitized{}, refuse(RuleImportBase)
 	}
 	nodes, err := parseStream(docs)
