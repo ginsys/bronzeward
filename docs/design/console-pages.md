@@ -707,7 +707,7 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   change cannot be shown, that nothing is left to read and that a warden decides whether to approve it without the change,
   or cancels the plan, except a proposed first apply that meets the conditions of the first-apply words below, which
   keeps its own; where the plan carries a `withheldReason`, the cause it names takes the place of those words, as
-  described in §4);
+  described in §4, and the bar reads the machine only for its name, which the page's title reads too);
   **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
   history; limits, route and epoch under "Details"; Cancel or Revoke last.
 - **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to
