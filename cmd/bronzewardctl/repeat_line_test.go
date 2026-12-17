@@ -395,3 +395,47 @@ func TestEmptyDraftIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// An endpoint with userinfo is refused before anything is sent, and its password is not printed.
+func TestEndpointUserinfoIsRefused(t *testing.T) {
+	d := &dropping{}
+	srv := httptest.NewServer(d)
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	const bad = "https://u:BWSYNTH-password@k.example.invalid"
+	for _, args := range [][]string{
+		{"cluster", "add", "--name", "a", "--endpoint", bad},
+		{"cluster", "add", "--name", "a", "--endpoint=" + bad, "--endpoint", "https://k.example.invalid"},
+		{"machine", "add", "--cluster", "cl_1", "--talos-node-id", "n1", "--talos-endpoint", "u:BWSYNTH-password@10.0.0.9"},
+		{"cluster", "onboard", "--talosconfig", "t", "--name", "a", "--kubernetes-endpoint", bad},
+	} {
+		code, out, errOut := runCtl(t, args...)
+		if code != 2 || len(d.took()) != 0 || !strings.Contains(errOut, "takes no userinfo") || strings.Contains(out+errOut, "BWSYNTH-password") {
+			t.Errorf("%q: exit %d:\n%s", args[:2], code, errOut)
+		}
+	}
+}
+
+// What a command read from standard input is asked for again, and a first key the line no longer
+// sends is not.
+func TestOnboardInputsAreAskedForAgain(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "in"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := stdin
+	stdin = f
+	t.Cleanup(func() { stdin = old; f.Close() })
+	e := &env{typed: &command{words: []word{flagWord("talosconfig", f.Name()), flagWord("first-key-file", f.Name())}}}
+	for _, c := range []struct {
+		line []string
+		want []string
+	}{
+		{[]string{"--first-key-file", f.Name()}, []string{"the talosconfig on standard input", "the first key on standard input"}},
+		{[]string{"--skip-first-key"}, []string{"the talosconfig on standard input"}},
+	} {
+		if got := e.again(c.line); !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, want %q", c.line, got, c.want)
+		}
+	}
+}

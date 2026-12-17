@@ -379,6 +379,13 @@ func (e *env) parse(name string, args []string, n int, extra func(*flag.FlagSet)
 	case n >= 0 && len(pos) != n:
 		return nil, usageError{fmt.Errorf("%s takes %d argument(s), got %d", name, n, len(pos))}
 	}
+	// Every value typed is read, not only the last of a flag: the repeat line holds them all. The refusal
+	// does not quote it.
+	for _, w := range typedWords(fs, given) {
+		if slices.Contains([]string{"endpoint", "talos-endpoint", "kubernetes-endpoint"}, w.flag) && strings.Contains(w.value(), "@") {
+			return nil, usageError{fmt.Errorf("--%s takes no userinfo, the name or password before \"@\"", w.flag)}
+		}
+	}
 	// What was typed, for the line that repeats a write: the global flags before each command word, then
 	// the words of the first command that is parsed. A composite's later parses are its own steps.
 	switch {

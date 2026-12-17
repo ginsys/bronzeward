@@ -161,19 +161,24 @@ func (c *command) args(context string) []string {
 	return out
 }
 
-// again names what the command reads that its line cannot hold.
-func (e *env) again() []string {
+// again names what the command reads that its line cannot hold; line is the carry-on's arguments, or
+// nil, which may no longer send what was typed.
+func (e *env) again(line []string) []string {
 	var out []string
 	if e.tokenStdin {
 		out = append(out, "the token on standard input")
 	}
-	var document, declarations, marks bool
+	var document, declarations, marks, talosconfig, firstKey bool
 	for _, w := range e.typed.words { // the last of a flag typed twice stands
 		switch w.flag {
 		case "file":
 			document = w.value() == "-" || isStdin(w.value())
 		case "declarations":
 			declarations = isStdin(w.value())
+		case "talosconfig":
+			talosconfig = isStdin(w.value())
+		case "first-key-file":
+			firstKey = isStdin(w.value())
 		case "marks":
 			v, err := strconv.ParseBool(w.value())
 			marks = err != nil || v // no value is true
@@ -184,6 +189,12 @@ func (e *env) again() []string {
 	}
 	if declarations {
 		out = append(out, "the declarations on standard input")
+	}
+	if talosconfig {
+		out = append(out, "the talosconfig on standard input")
+	}
+	if firstKey && (line == nil || slices.Contains(line, "--first-key-file")) {
+		out = append(out, "the first key on standard input")
 	}
 	if marks || strings.Join(e.typed.name, " ") == "import mark" {
 		out = append(out, "the marks")
@@ -203,7 +214,11 @@ func (e *env) repeatLine(c *client.Client, w *client.Write) {
 	default:
 		w.Command = e.contextArgs(c)
 	}
-	w.Again = e.again()
+	var line []string
+	if w.CarryOn != nil {
+		line = w.CarryOn.Args
+	}
+	w.Again = e.again(line)
 }
 
 // contextArgs are the typed arguments, naming c's context where none was typed.

@@ -1,6 +1,10 @@
 package client
 
-import "strings"
+import (
+	"errors"
+	"slices"
+	"strings"
+)
 
 // lined is an error of several lines that the client wrote itself: Lines returns them, and a line
 // feed inside one is text, not a line break. Error is the lines joined by line feeds.
@@ -9,7 +13,7 @@ type lined interface {
 	Lines() []string
 }
 
-// Blocked is Err followed by More, lines of the client's own, each on a line of its own.
+// Blocked is Err with More, lines of the client's own, each on a line of its own.
 type Blocked struct {
 	Err  error
 	More []string
@@ -18,13 +22,22 @@ type Blocked struct {
 func (b *Blocked) Error() string { return strings.Join(b.Lines(), "\n") }
 func (b *Blocked) Unwrap() error { return b.Err }
 
-// Lines are those of Err when it has its own, else its text as one line, and then More.
+// Lines are those of Err when it has its own, else its text as one line, and More.
 func (b *Blocked) Lines() []string {
 	first := []string{b.Err.Error()}
 	if l, ok := b.Err.(lined); ok {
 		first = l.Lines()
 	}
-	return append(first, b.More...)
+	return b.order(first, b.More)
+}
+
+// order puts more after err, and above it where err is the block of a write of unknown outcome: that
+// block ends with the line that repeats the write (client-contracts.md §8.4 item 4).
+func (b *Blocked) order(err, more []string) []string {
+	if errors.As(b.Err, new(*Unknown)) {
+		return append(slices.Clone(more), err...)
+	}
+	return append(err, more...)
 }
 
 // Shown is the text of err for the terminal, the one place that prints an error: every control
@@ -44,10 +57,11 @@ func shownLines(err error) []string {
 		var parts []string
 		switch x := e.(type) {
 		case *Blocked:
-			parts = shownLines(x.Err)
+			var more []string
 			for _, m := range x.More {
-				parts = append(parts, printable(m))
+				more = append(more, printable(m))
 			}
+			parts = x.order(shownLines(x.Err), more)
 		case lined:
 			for _, l := range x.Lines() {
 				parts = append(parts, printable(l))

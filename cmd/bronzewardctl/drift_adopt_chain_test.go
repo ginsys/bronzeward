@@ -282,7 +282,10 @@ func TestDriftAdoptNamesTheCommandToRepeat(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := adoptChainServer(t)
 			c.set(f)
-			code, _, errOut := runDrift(t, "drift", "adopt", "mch_BWSYNTH", "--draft", "drf_BWSYNTH")
+			code, out, errOut := runDrift(t, "drift", "adopt", "mch_BWSYNTH", "--draft", "drf_BWSYNTH")
+			if strings.Contains(out, "Step 3 again") {
+				t.Errorf("stdout offers the unknown step again, without its key: %q", out)
+			}
 			if code != 3 || !strings.Contains(errOut, c.want) {
 				t.Errorf("exit %d, stderr %q; want exit 3 and %q", code, errOut, c.want)
 			}
