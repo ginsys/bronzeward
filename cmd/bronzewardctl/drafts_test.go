@@ -44,6 +44,8 @@ type draftFake struct {
 	// flapEpoch makes the first GET /server answer a retryable 503 that shows this epoch, then clears
 	// itself: the read's own refresh sees a move that its retry sets back.
 	flapEpoch string
+	// proposed replaces the revision the draft proposes for worker-labels.
+	proposed string
 }
 
 func (f *draftFake) etag() string { return fmt.Sprintf(`"%d-BWSYNTH"`, f.rev) }
@@ -53,9 +55,13 @@ func (f *draftFake) draft() string {
 	if f.unreadable {
 		extra = `,{"kind":"fragment","name":7,"base":1,"head":"frv_BWSYNTH-odd","revision":"frv_BWSYNTH-odd"}`
 	}
+	proposed := "frv_BWSYNTH-proposed"
+	if f.proposed != "" {
+		proposed = f.proposed
+	}
 	return fmt.Sprintf(`{"id":"drf_BWSYNTH","cluster":"cl_BWSYNTH","title":"BWSYNTH","state":%q,"revision":%d,"entries":[`+
-		`{"kind":"fragment","name":"worker-labels","base":1,"head":"frv_BWSYNTH-base","revision":"frv_BWSYNTH-proposed"},`+
-		`{"kind":"fragment","name":"gone","base":1,"head":"frv_BWSYNTH-gone","revision":null}%s]}`, f.state, f.rev, extra)
+		`{"kind":"fragment","name":"worker-labels","base":1,"head":"frv_BWSYNTH-base","revision":%q},`+
+		`{"kind":"fragment","name":"gone","base":1,"head":"frv_BWSYNTH-gone","revision":null}%s]}`, f.state, f.rev, proposed, extra)
 }
 
 func (f *draftFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -330,6 +336,25 @@ func TestProfileSetRepeat(t *testing.T) {
 	if took := f.took(); code != 2 || len(took) != 0 || strings.Join(read, ", ") != "GET /identity, GET /identity" ||
 		!strings.Contains(eb.String(), "not the given --expect-epoch ep_BWSYNTH-1") || !strings.Contains(eb.String(), "RECOVERY MODE is on in ") {
 		t.Errorf("a repeat after a recovery entry: exit %d, read %v, sent %v, stderr %q; want 2, only item 3's reads, nothing sent, the banner", code, read, took, eb.String())
+	}
+}
+
+// TestProfileSetRefusesMalformedPin: a resolved revision that is not one frv_ value would be sent as
+// one pin and printed in the repeat line as something else, so nothing is sent (ginsys/bronzeward#1475).
+func TestProfileSetRefusesMalformedPin(t *testing.T) {
+	for _, revision := range []string{"frv_BWSYNTH-a,frv_BWSYNTH-b", "BWSYNTH-noprefix"} {
+		t.Run(revision, func(t *testing.T) {
+			f := &draftFake{rev: 1, state: "open", proposed: revision}
+			srv := httptest.NewServer(f)
+			defer srv.Close()
+			automationContext(t, srv.URL)
+			var o, e bytes.Buffer
+			code := run([]string{"profile", "set", "workers", "--draft", "drf_BWSYNTH", "--fragments", "worker-labels", `--if-match="1-BWSYNTH"`}, &o, &e)
+			want := "fragment 'worker-labels' resolves to '" + revision + "', which is not one frv_ revision ID; nothing was sent"
+			if w := f.took(); code != 1 || o.String() != "" || len(w) != 0 || !strings.Contains(e.String(), want) {
+				t.Errorf("exit %d, stdout %q, stderr %q, sent %q; want 1, nothing, %q and no write", code, o.String(), e.String(), w, want)
+			}
+		})
 	}
 }
 

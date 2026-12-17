@@ -294,6 +294,9 @@ func (e *env) sharedAdopt(k sharedKind, args []string) error {
 			} else {
 				revision = *h.Revision
 			}
+			if !strings.HasPrefix(revision, k.revision) {
+				return notOneRevision(k, name, revision)
+			}
 		}
 		e.typed.set("revision", revision)
 		w.Body, err = json.Marshal(apitypes.AdoptionInput{Revision: revision, AdoptedRevision: baseOf(following)})
@@ -312,6 +315,12 @@ func (e *env) sharedAdopt(k sharedKind, args []string) error {
 		}
 		return []string{line, k.adoptNote}, nil
 	})
+}
+
+// notOneRevision refuses a revision the server's answer gave a name that is not one ID of the kind:
+// the outcome-unknown block's repeat line could not name it (ginsys/bronzeward#1475).
+func notOneRevision(k sharedKind, name, revision string) error {
+	return ef("%s %s resolves to %s, which is not one %s revision ID; nothing was sent", k.name, client.ShellWord(name), client.ShellWord(revision), k.revision)
 }
 
 // reached is the number of this cluster's machines the draft's entry of the name gains or loses a
