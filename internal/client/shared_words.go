@@ -116,9 +116,10 @@ func staleInput(doc map[string]any) string {
 	case sourceMoved(doc):
 		rest = "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
 	}
-	// A moved parent is told after the others: its step starts from the draft as it stands, and one plan must not hide another conflict.
+	// Both in one answer: the other conflict's plan, then the thinning written again in whichever draft is published, since that step
+	// belongs to that draft and not to the one that was refused.
 	if thin != "" && rest != "" {
-		return rest + " Also, " + thin
+		return rest + " Also, " + ThinnedMoved + ": in the draft you publish, write the thinning again with import-base thin, which starts from the applied configuration now, before you publish."
 	}
 	return thin + rest
 }

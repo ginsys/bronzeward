@@ -212,6 +212,8 @@ describe("what a refused publication or path says", () => {
     const both = staleWords({ conflicts: [{ head: "frg_a", expected: 1, actual: 2 }, ...stale.conflicts] })!;
     expect(both.what).toContain("Another publication changed");
     expect(both.what).toContain("thinned from");
+    // The thinning is told for the draft that is published, never as a step before the other conflict's.
+    expect(both.next).toContain("In the draft you publish, also thin");
     expect(staleWords({ conflicts: [{ head: "frg_a", expected: 1, actual: 2 }] })!.what).not.toContain("thinned");
   });
 
