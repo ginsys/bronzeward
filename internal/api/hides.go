@@ -52,13 +52,13 @@ func hideCopy(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, erro
 	case err != nil:
 		return result{}, err
 	}
-	if err := holdActor(ctx, tx, q); err != nil {
+	// The machine's row first, then the actor's principal (§5 rule 5). A thinned revision is hidden by a hide
+	// of any ancestor (§3.2.2): a second hide would change who and when its readers are told. The hides of one
+	// machine's revisions queue on its row, so a hide of an ancestor that commits meanwhile is seen below.
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
 		return result{}, err
 	}
-	// A thinned revision is hidden by a hide of any ancestor (§3.2.2): a second hide would change who
-	// and when its readers are told. The hides of one machine's revisions queue on its row, so a hide of an
-	// ancestor that commits meanwhile is seen by the read below.
-	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
+	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
 	}
 	var hidden bool

@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -460,10 +459,14 @@ func TestThinnedRevisionReaders(t *testing.T) {
 			FROM principal p, act a WHERE p.id = $2 AND a.id = (SELECT min(id) FROM act)`, e.applied.ibr, e.wardenID)
 		answered := make(chan *httptest.ResponseRecorder, 1)
 		go func() { answered <- e.do(e.api, hideCall(e.warden, "k-hide-race-0123456789", rev, "child")) }()
+		// The child's request waits on the machine's row, held by the parent's transaction.
+		if err := queryWaits(e.db, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`); err != nil {
+			t.Fatal(err)
+		}
 		select {
 		case rec := <-answered:
 			t.Fatalf("the child's hide answered %d before the parent's hide committed: %s", rec.Code, rec.Body)
-		case <-time.After(500 * time.Millisecond):
+		default:
 		}
 		if err := tx.Commit(); err != nil {
 			t.Fatal(err)
