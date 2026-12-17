@@ -992,10 +992,13 @@ names no such node; one inside a list or inside an identified embedded document
 (a list is removed whole or kept whole, because composition appends to lists);
 one whose node holds a `!bwref` at any depth, **reading aliases as the nodes
 they stand for**, so that an alias of a reference, and of a container that holds
-one, is a site of that reference too and **every site of every reference stays
+one, is a site of that reference too, and an identified embedded document that
+holds one is a site of it as well, so that **every site of every reference stays
 in the base** (composition protects each site,
 [compilation §8.1](compilation.md#81-provenance-by-tracer-composition)); one
-that removes an anchor a kept alias uses; two paths of one request of which one
+that removes an anchor a kept alias uses, on a node or on the key that
+carries it; one inside a node an alias stands for, which the alias would lose
+too (a path reads a key by what it spells, an alias of a scalar key included); two paths of one request of which one
 holds the other; and a removal that leaves no document. A mapping
 that loses its last key stays, empty. The documents keep their order, and the
 positions in the kept declarations are renumbered.

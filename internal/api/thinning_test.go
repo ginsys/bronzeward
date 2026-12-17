@@ -428,6 +428,20 @@ func TestThinnedRevisionReaders(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a hide of a thinned revision whose parent is hidden answers already-hidden", func(t *testing.T) {
+		t.Parallel()
+		e := newThinEnv(t)
+		e.readable()
+		rev := e.thinned("k-thin-rehide-0123456789", "doc[0]/extra", "doc[0]/use").Entry.Revision
+		// The control: before the parent is hidden, the thinned revision takes its own hide.
+		other := e.thinned("k-thin-rehide-2-01234567", "doc[0]/BWSYNTH-removable").Entry.Revision
+		e.hide(other)
+		e.hide(e.applied.ibr)
+		rec := e.do(e.api, hideCall(e.warden, "k-hide-again-0123456789", rev, "again"))
+		if doc := wantProblem(t, rec, http.StatusConflict, "conflict"); doc["rule"] != "already-hidden" {
+			t.Fatalf("a second hide through the parent: %v", doc)
+		}
+	})
 	t.Run("hiding the thinned revision leaves the parent", func(t *testing.T) {
 		t.Parallel()
 		e := newThinEnv(t)
@@ -492,6 +506,56 @@ func TestThinnedEntryIsStaleInT3(t *testing.T) {
 	if fmt.Sprint(ref.extra["conflicts"]) != fmt.Sprint(want) {
 		t.Fatalf("conflicts %v, want %v", ref.extra["conflicts"], want)
 	}
+}
+
+// The commit itself (T3) refuses a thinned entry whose parent is not the machine's Applied import base,
+// naming the machine, the parent and the root now; it makes no release and leaves the draft open. The
+// control is the same entry on the Applied import base, which commits.
+func TestPublishCommitThinnedEntry(t *testing.T) {
+	t.Parallel()
+	thin := func(t *testing.T, parent string, applied *publishEnv) string {
+		rev := id.New(id.ImportBase)
+		tx, err := applied.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
+			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, parent)
+		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
+			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, parent)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, applied.db, `DELETE FROM draft_entry WHERE draft = $1 AND machine = $2`, applied.job.draft, applied.machine)
+		mustExec(t, applied.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+			VALUES ($1, $2, 'import-base', $3, $4)`, applied.job.draft, applied.cluster, applied.machine, rev)
+		applied.unit.machines[0].importBase = rev
+		applied.unit.machines[0].reproduction[0].source = rev
+		return rev
+	}
+	t.Run("the parent is the Applied import base", func(t *testing.T) {
+		t.Parallel()
+		p := newPublishEnv(t)
+		p.nextDraft()
+		thin(t, p.ibr, p)
+		if rel, ref := p.commit(); ref != nil || rel == "" {
+			t.Fatalf("control: %s %v", rel, ref)
+		}
+	})
+	t.Run("the parent is another import base", func(t *testing.T) {
+		t.Parallel()
+		p := newPublishEnv(t)
+		p.nextDraft()
+		other := id.New(id.ImportBase)
+		mustExec(t, p.db, `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
+			baseline_digest_key, configuration_digest, created_at, author) VALUES ($1, $2, 'machine: {}', '[]', '\x01', $3, 'transit/baseline-digest:1', $3, now(),
+			(SELECT min(id) FROM principal))`, other, p.machine, make([]byte, 32))
+		thin(t, other, p)
+		wantConflicts(t, p.refused(409, "stale-input"), map[string]any{"machine": p.machine, "parent": other, "root": p.ibr})
+		if n := p.count(`SELECT count(*) FROM draft WHERE id = $1 AND state = 'open'`, p.job.draft); n != 1 {
+			t.Fatal("the draft is not open")
+		}
+	})
 }
 
 // thinnedDesired seeds a release of the machine whose import base is a thinned revision of Applied's,

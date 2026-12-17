@@ -198,6 +198,55 @@ func TestThinResultIsValid(t *testing.T) {
 	}
 }
 
+// PA §3.2.2 "The paths", one request, one set of nodes: a node an embedded document's reference makes
+// a site of is kept; a key's anchor a kept alias uses is kept; a node inside one an alias stands for
+// is kept, since the alias would lose it too; a key an alias spells is addressed by what it spells.
+// The controls are the same streams with the one condition absent, which pass.
+func TestThinRefusesWhatReachesOtherNodes(t *testing.T) {
+	t.Parallel()
+	decl := func(embedded string) Declarations {
+		d := Declarations{References: map[string]Reference{"registry/pass": {Kind: provider.KindString, Version: 1}}}
+		if embedded != "" {
+			d.Embedded = []Embedded{{Path: embedded, Format: "yaml"}}
+		}
+		return d
+	}
+	for name, c := range map[string]struct {
+		stream, embedded, path, control string
+	}{
+		"an embedded document that holds a reference": {
+			"top: !bwref registry/pass\nblob: \"password: !bwref registry/pass\\n\"\n", "doc[0]/blob", "doc[0]/blob",
+			"top: !bwref registry/pass\nblob: \"password: x\\n\"\n"},
+		"a key whose anchor a kept alias uses": {
+			"&label key: value\ncopy: *label\n", "", "doc[0]/key", "key: value\ncopy: other\n"},
+		"a node inside one an alias stands for": {
+			"a: &shared {x: 1, y: 2}\nb: *shared\n", "", "doc[0]/a/x", "a: {x: 1, y: 2}\nb: {x: 1, y: 2}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := Thin([]byte(c.stream), decl(c.embedded), []string{c.path})
+			var r *Refusal
+			if !errors.As(err, &r) || r.Rule != RuleImportBase || !slices.Equal(r.Paths, []string{c.path}) {
+				t.Fatalf("Thin(%q) = %v; want an import-base refusal naming it", c.path, err)
+			}
+			d := decl(c.embedded)
+			if c.embedded == "" {
+				d.References = nil // the streams of these cases hold no reference
+			}
+			if _, err := Thin([]byte(c.control), d, []string{c.path}); err != nil {
+				t.Fatalf("control: %v", err)
+			}
+		})
+	}
+	t.Run("a key an alias spells", func(t *testing.T) {
+		t.Parallel()
+		got, _ := thinned(t, "label: &k foo\nsettings: {*k: 1, other: 2}\n", Declarations{}, "doc[0]/settings/foo")
+		if strings.Contains(got, "foo: 1") || !strings.Contains(got, "other: 2") {
+			t.Errorf("thinned: %q", got)
+		}
+	})
+}
+
 // sameStream reports whether two streams parse to the same documents.
 func sameStream(t *testing.T, a, b string) bool {
 	t.Helper()

@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -20,15 +21,42 @@ func TestThinnedImportBaseConstraints(t *testing.T) {
 	db, _ := installed(t)
 	a := adoptionRows(t, db)
 	mustExec(t, db, insertThinned, id.New(id.ImportBase), a.machine, a.ibr, "machine:\n  type: worker\n")
-	// An ingested revision still needs all four columns.
-	for name, q := range map[string]string{
-		"no ciphertext":    `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_digest, baseline_digest_key, configuration_digest, created_at, author) VALUES ($1, $2, 'x', '[]', $3, 'k:1', $3, now(), ` + firstAuthor + `)`,
-		"no keyed digest":  `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest_key, configuration_digest, created_at, author) VALUES ($1, $2, 'x', '[]', '\x01', 'k:1', $3, now(), ` + firstAuthor + `)`,
-		"no configuration": `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest, baseline_digest_key, created_at, author) VALUES ($1, $2, 'x', '[]', '\x01', $3, 'k:1', now(), ` + firstAuthor + `)`,
-		"none of the four": `INSERT INTO import_base_revision (id, machine, document, embedded, created_at, author) VALUES ($1, $2, 'x', '[]', now(), ` + firstAuthor + `)`,
-	} {
-		if _, err := db.Exec(q, id.New(id.ImportBase), a.machine, digest(1)); err == nil {
-			t.Errorf("%s: an ingested revision was admitted", name)
+	// Each mix of the four baseline columns other than all four set, with no parent, is refused as the
+	// CHECK, with every placeholder bound; the control is all four set, which is admitted.
+	baseline := []string{"baseline_ciphertext", "baseline_digest", "baseline_digest_key", "configuration_digest"}
+	values := map[string]any{"baseline_ciphertext": []byte{1}, "baseline_digest": digest(1), "baseline_digest_key": "k:1", "configuration_digest": digest(1)}
+	insertWith := func(parent any, with []string) error {
+		cols, marks := "id, machine, document, embedded, created_at, author", "$1, $2, 'x', '[]', now(), "+firstAuthor
+		args := []any{id.New(id.ImportBase), a.machine}
+		if parent != nil {
+			cols, marks, args = cols+", parent", marks+", $3", append(args, parent)
+		}
+		for _, c := range with {
+			args = append(args, values[c])
+			cols, marks = cols+", "+c, marks+", $"+strconv.Itoa(len(args))
+		}
+		_, err := db.Exec("INSERT INTO import_base_revision ("+cols+") VALUES ("+marks+")", args...)
+		return err
+	}
+	if err := insertWith(nil, baseline); err != nil {
+		t.Fatalf("control: an ingested revision with all four columns: %v", err)
+	}
+	for mask := 0; mask < 16; mask++ { // every subset of the four
+		var with []string
+		for i, c := range baseline {
+			if mask&(1<<i) != 0 {
+				with = append(with, c)
+			}
+		}
+		if mask != 15 {
+			if got := sqlState(insertWith(nil, with)); got != "23514" {
+				t.Errorf("an ingested revision with only %v: SQLSTATE %q; want 23514", with, got)
+			}
+		}
+		if mask != 0 {
+			if got := sqlState(insertWith(a.ibr, with)); got != "23514" {
+				t.Errorf("a thinned revision with %v: SQLSTATE %q; want 23514", with, got)
+			}
 		}
 	}
 	for _, c := range []struct {

@@ -22,6 +22,7 @@ type cut struct {
 	node    *yaml.Node // the removed node: a document's root, or a mapping's value
 	parent  *yaml.Node // the mapping that holds the key
 	keyNode *yaml.Node
+	via     []*yaml.Node // the mappings the path walks through, the one that holds the key last
 }
 
 // Thin derives the thinner stream of a stored import base (persistence-api.md §3.2.2): the stream with
@@ -53,13 +54,21 @@ func Thin(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
 			}
 		}
 	}
+	// A node an alias stands for is read at every alias: a removal inside it would change those too.
+	aliased := map[*yaml.Node]bool{}
+	for _, doc := range nodes {
+		collectAliased(doc, aliased)
+	}
 	holds := map[*yaml.Node]bool{}
 	removed := map[*yaml.Node]int{} // every node of a removed subtree, by the cut that removes it
 	for i, c := range cuts {
-		if holdsRef(c.node, holds) {
+		if holdsRef(c.node, holds) || holdsEmbeddedRef(c, decl) || slices.ContainsFunc(c.via, func(m *yaml.Node) bool { return aliased[m] }) {
 			return Sanitized{}, refuse(RuleImportBase, c.text)
 		}
 		collect(c.node, i, removed)
+		if c.keyNode != nil {
+			collect(c.keyNode, i, removed) // an anchor on the key is taken with it
+		}
 	}
 	whole := map[int]bool{}
 	for _, c := range cuts {
@@ -153,7 +162,7 @@ func locate(nodes []*yaml.Node, s string) (cut, error) {
 		}
 		at := -1
 		for j := 0; j+1 < len(n.Content); j += 2 {
-			if k := n.Content[j]; k.Kind == yaml.ScalarNode && k.Value == tok {
+			if k := deref(n.Content[j]); k != nil && k.Kind == yaml.ScalarNode && k.Value == tok {
 				at = j
 				break
 			}
@@ -161,6 +170,7 @@ func locate(nodes []*yaml.Node, s string) (cut, error) {
 		if at < 0 {
 			return cut{}, bad
 		}
+		c.via = append(c.via, n)
 		if i == len(p.Pointer)-1 {
 			c.parent, c.keyNode, c.node = n, n.Content[at], n.Content[at+1]
 			return c, nil
@@ -193,6 +203,44 @@ func holdsRef(n *yaml.Node, seen map[*yaml.Node]bool) bool {
 	}
 	seen[n] = held
 	return held
+}
+
+// collectAliased records every node an alias in the subtree at n stands for.
+func collectAliased(n *yaml.Node, into map[*yaml.Node]bool) {
+	if n.Kind == yaml.AliasNode {
+		into[n.Alias] = true
+		return
+	}
+	for _, c := range n.Content {
+		collectAliased(c, into)
+	}
+}
+
+// holdsEmbeddedRef reports whether the cut takes an identified embedded document that holds a reference,
+// which the node's own tags do not show: the document is a string.
+func holdsEmbeddedRef(c cut, decl Declarations) bool {
+	for _, e := range decl.Embedded {
+		p, err := ParsePath(e.Path)
+		if err != nil || p.Doc != c.path.Doc || !prefix(c.path.Pointer, p.Pointer) {
+			continue
+		}
+		n := c.node
+		for _, tok := range p.Pointer[len(c.path.Pointer):] {
+			if n = deref(n); n == nil || n.Kind != yaml.MappingNode {
+				n = nil
+				break
+			}
+			n = mappingValue(n, tok)
+		}
+		if n = deref(n); n == nil {
+			continue
+		}
+		inner, err := embeddedDocument(n)
+		if err != nil || holdsRef(root(inner), map[*yaml.Node]bool{}) {
+			return true // one that does not parse is not read as free of references
+		}
+	}
+	return false
 }
 
 // collect records every node of the subtree at n as removed by cut i. An alias node is a leaf here:

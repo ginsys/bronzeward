@@ -55,6 +55,15 @@ func hideCopy(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, erro
 	if err := holdActor(ctx, tx, q); err != nil {
 		return result{}, err
 	}
+	// A thinned revision is hidden by a hide of any ancestor (§3.2.2): a second hide would change who
+	// and when its readers are told.
+	var hidden bool
+	if err := tx.QueryRowContext(ctx, `SELECT import_base_hidden($1)`, rev).Scan(&hidden); err != nil {
+		return result{}, err
+	}
+	if hidden {
+		return result{}, refuse(http.StatusConflict, "conflict", "this copy is already hidden").with("rule", "already-hidden")
+	}
 	err = tx.QueryRowContext(ctx, `INSERT INTO import_copy_hide (revision, reason, principal, principal_kind, role, act, epoch, at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, now()) ON CONFLICT (revision) DO NOTHING RETURNING at`,
 		rev, b.Reason, b.Principal, b.PrincipalKind, b.Role, b.Act, b.Epoch).Scan(&b.At)
