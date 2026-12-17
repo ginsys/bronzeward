@@ -15,6 +15,7 @@
 // through the API as h-all instead.
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
+import { parse } from "yaml";
 import { REPLAYED, unknown } from "../../src/states.tsx";
 import { CONTROL, FIXTURE_ISSUER, FIXTURE_PAGE, syntheticDocument } from "../auth.conf.ts";
 import type { Step } from "../injector.ts";
@@ -557,9 +558,11 @@ describe("the draft editor (#339)", () => {
     await browser.keys("dummylink".split(""));
     await tabTo("button DummyLinkConfig");
     await browser.keys("Enter");
-    // The document's own `name` field: one Tab past the fragment's, which still holds the focus in the walk's order.
-    await browser.keys("Tab");
-    await tabTo("field name");
+    // The document's own `name`: Tab until the focus is inside the chosen kind's form. The first "field name" a Tab finds can be the
+    // fragment's own, if a browser resumes the walk at the top of the page once the kind's button is gone (ginsys/bronzeward#1443).
+    const inKind = '[data-testid="required-name"]';
+    for (let i = 0; i < 160 && !(await browser.execute((s: string) => document.activeElement?.closest(s) != null, inKind)); i++) await browser.keys("Tab");
+    expect(await browser.execute((s: string) => document.activeElement?.closest(s) != null, inKind)).toBe(true);
     await browser.keys("dummy0".split(""));
     await tabTo("button Add this document");
     await browser.keys("Enter");
@@ -572,7 +575,9 @@ describe("the draft editor (#339)", () => {
     const revision = entries.find((e) => e.kind === "fragment" && e.name === name)?.revision;
     expect(typeof revision).toBe("string");
     const stored = String((await api("h-author", "GET", `/fragment-revisions/${revision}`)).body!["document"]);
-    expect(stored.includes("kind: DummyLinkConfig") && stored.includes("name: dummy0")).toBe(true);
+    // The stored text is read as YAML: a name of `dummy01` or a kind of `DummyLinkConfigX` is not this document.
+    const parsed = parse(stored) as { kind?: unknown; name?: unknown };
+    expect({ kind: parsed.kind, name: parsed.name }).toEqual({ kind: "DummyLinkConfig", name: "dummy0" });
   });
 
   // The profile entry's cases, registered here so that AMB-06 stays the last case (mocha runs a

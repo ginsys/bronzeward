@@ -7,9 +7,9 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS } from "./drafts.tsx";
+import { ADD_ALREADY_NAMED, forgetETag, FragmentPane, keepETag, NO_SETTINGS, notSentVersion } from "./drafts.tsx";
 import { BAD_REFERENCE_PROBLEM, BAD_VERSION_PROBLEM } from "./config-fields.tsx";
-import { SEPARATOR } from "./config-live-fields.tsx";
+import { NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
 import { cannotWrite, emptyRequired, NEW_DOCUMENT_CONTRACT, textForKind, WRITE_IN_TEXT } from "./config-new-document.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
@@ -257,6 +257,73 @@ describe("a new fragment as a form", () => {
     await nameIt();
     await act(async () => void button("Save")!.click());
     expect(sentDocument().document).toBe("apiVersion: v1alpha1\nkind: BridgeConfig\nname: br0\nlinks:\n  - eth2\n");
+  });
+
+  // ginsys/bronzeward#1443 row 1. The form already refuses a table-held version below 1 at the press (this case is a guard, not red first).
+  test("a declared version the table holds at 0 refuses the press of a new document that uses the reference", async () => {
+    await mount();
+    await choose("WireguardConfig");
+    await type(control("name"), "wg0");
+    const reference = (name: string) => type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, name);
+    await reference("reg/k");
+    await press("Add this document");
+    await press("Add another document");
+    await choose("WireguardConfig");
+    await type(box.querySelector('[data-testid="required-name"] input')!, "wg1");
+    await reference("reg/k");
+    await type(box.querySelector('input[aria-label="Version of reg/k"]')!, "0");
+    await press("Add this document");
+    expect(status()).toBe(cannotWrite("privateKey", BAD_VERSION_PROBLEM));
+  });
+
+  // Row 1, red first: a version of 0 typed in the table after the document was added is what Save used to send.
+  test("Save sends nothing while the references table holds a declared version below 1, and names the reference", async () => {
+    await mount();
+    await choose("WireguardConfig");
+    await type(control("name"), "wg0");
+    await type(box.querySelector('[data-testid="required-privateKey"] fieldset.reference input[type="text"]')!, "reg/k");
+    await press("Add this document");
+    await nameIt();
+    await type(box.querySelector('input[aria-label="Version of reg/k"]')!, "0");
+    await act(async () => void button("Save")!.click());
+    expect(submit).not.toHaveBeenCalled();
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(notSentVersion("reg/k"));
+    // The box takes the number back, and Save sends it.
+    await type(box.querySelector('input[aria-label="Version of reg/k"]')!, "1");
+    await act(async () => void button("Save")!.click());
+    expect(JSON.stringify(sentDocument().declarations)).toContain('"version":1');
+  });
+
+  // Row 2, red first: a separator in a whole-number field is named as a separator.
+  test("a whole-number field that holds a line separator names the separator, not a whole number", async () => {
+    await mount();
+    await choose("VLANConfig");
+    await type(control("name"), "vlan10");
+    await type(control("parent"), "eth0");
+    for (const sep of [0x0085, 0x2028, 0x2029]) {
+      await type(control("vlanID"), `1${String.fromCharCode(sep)}`);
+      await press("Add this document");
+      expect(status(), sep.toString(16)).toBe(cannotWrite("vlanID", SEPARATOR));
+    }
+    await type(control("vlanID"), "ten");
+    await press("Add this document");
+    expect(status()).toBe(cannotWrite("vlanID", NOT_WHOLE));
+  });
+
+  // Row 3, red first: the legacy document's start setting is named, as a required field is.
+  test("the legacy document's start setting is named when its value holds a line separator", async () => {
+    await mount();
+    await choose("v1alpha1 configuration");
+    const pickLast = async (value: string) => {
+      const selects = [...box.querySelectorAll("select")].filter((s) => s.options[0]?.textContent === "Choose a setting");
+      await type(selects[selects.length - 1]!, value);
+    };
+    for (const n of ["machine", "logging", "destinations", "extraTags"]) await pickLast(n);
+    await type(box.querySelector('[data-testid="required-start"] input[id$="-k"]')!, "environment");
+    const value = () => [...box.querySelectorAll<HTMLInputElement>('[data-testid="required-start"] input[type="text"]')].at(-1)!;
+    await type(value(), `a${String.fromCharCode(0x2028)}b`);
+    await press("Add this document");
+    expect(status()).toBe(cannotWrite("extraTags", SEPARATOR));
   });
 
   test("a field that holds something that cannot be written is named with what is wrong, as an empty one is, and nothing is written", async () => {

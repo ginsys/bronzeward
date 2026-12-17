@@ -311,7 +311,10 @@ Three accepted rules bound this specification and stay as they are:
       first list row, a first key of a map, a reference where the list names a secret). The press takes the fields as they stand:
       no field has a step of its own, and what is typed or chosen at that moment is what is written. A required field that is
       empty, or that holds something that cannot be written (a number that is not whole, a reference that is no name or has a declared version below 1, a value with a line or paragraph separator), is named
-      and nothing is written, so no empty or placeholder node reaches the text. This is the one place the form asks for
+      with its field (the legacy document's first setting by the setting's own name, for example `extraTags`) and nothing is
+      written, so no empty or placeholder node reaches the text. A number field that holds such a separator is named as holding
+      a separator, not as not whole. A declared version below 1 is also refused after the press: *Save* sends nothing while the
+      references table holds a declaration with one, and names the reference. This is the one place the form asks for
       required fields: a document the text holds keeps item 2. The legacy document requires none and starts from one setting
       the person picks, since a document holds at least one line.
     - **The text before is never reprinted.** The document follows the text as it stands, after a `---` line and with the

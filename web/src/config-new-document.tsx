@@ -5,8 +5,8 @@
 // reference only (config-add.tsx), and a kind the form cannot write says why and leaves the text editor to the person.
 
 import { useId, useRef, useState } from "react";
-import { type DocumentToAdd, type Entry, type NewValue } from "./config-edit.ts";
-import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE, SEPARATOR, UNWRITABLE } from "./config-live-fields.tsx";
+import { type DocumentToAdd, type Entry, type NewValue, UNWRITABLE } from "./config-edit.ts";
+import { type Live, LiveOffer, NOT_A_CHOICE, NOT_WHOLE, SEPARATOR } from "./config-live-fields.tsx";
 import type { Adding, Secrets } from "./config-fields.tsx";
 import type { KindChoice, KindRoute, Setting } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
@@ -94,7 +94,7 @@ function typedLive(s: Setting, text: string): Live {
     return chosen === undefined ? { problem: NOT_A_CHOICE } : { value: { scalar: chosen } };
   }
   if (s.offer.type === "boolean") return { value: { scalar: text === "true" } };
-  if (s.offer.type === "integer") return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? { value: { scalar: Number(text) } } : { problem: NOT_WHOLE };
+  if (s.offer.type === "integer") return UNWRITABLE.test(text) ? { problem: SEPARATOR } : /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? { value: { scalar: Number(text) } } : { problem: NOT_WHOLE };
   if (UNWRITABLE.test(text)) return { problem: SEPARATOR };
   return { value: { scalar: text } };
 }
@@ -137,7 +137,7 @@ function Fill({ kind, props, back, done }: { kind: KindChoice; props: Props; bac
     if (kind.start !== undefined) {
       const first = held.live["start"];
       if (first === undefined || ("value" in first && !("key" in first.value))) return setStatus(NEED_START);
-      if ("problem" in first) return setStatus(cannotWrite("the setting", first.problem));
+      if ("problem" in first) return setStatus(cannotWrite(first.setting ?? "the setting", first.problem));
       entries.push(first.value as Entry);
       const r = leafReference(first.value);
       if (first.declaration !== undefined && r !== undefined) declarations[r] = first.declaration;

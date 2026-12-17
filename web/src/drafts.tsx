@@ -11,7 +11,7 @@ import { AssignmentPane, ProfilePane } from "./composition.tsx";
 import { type Adds, type Change, ConfigFields, focusPlace, type Places, type RowsChange, type Secrets } from "./config-fields.tsx";
 import { applyAdd, applyEdit, applyNewDocument, applyReference, applyRowChange, entryPath, leafOf } from "./config-edit.ts";
 import { NewDocument } from "./config-new-document.tsx";
-import { EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
+import { EncodingSelect, KindSelect, VersionInput, versionRefused } from "./declaration.tsx";
 import { followMarks, markPath, namesAdded, positionChanges, type Unconfirmed } from "./mark-follow.ts";
 import { markLines, withMark } from "./marks.tsx";
 import { Unmarked } from "./unmarked.tsx";
@@ -1006,7 +1006,9 @@ export const NOT_ADDED = "Not added: this cannot be written beside what the text
 export const ADD_ALREADY_NAMED = "Not added: a mark or a declared embedded document already names the place this would take. Remove that mark or declaration, or edit the text.";
 export const ROW_NOT_CHANGED = "Not changed: this row cannot be moved or removed here. Edit the text.";
 export const ROW_HOLDS_EMBEDDED = "Not changed: an embedded document is declared at a row this change would move or renumber, and its declaration names the row by position. Edit the text and its declaration.";
-export const MARKS_UNCONFIRMED = "Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
+/** A declaration the server refuses is not sent: the table takes a version of 0 while it is typed, and Save names the reference (ginsys/bronzeward#1443). */
+export const notSentVersion = (reference: string) => `Not sent: the reference ${safeText(reference) ?? NAME_NOT_SHOWN} needs a declared version of at least 1.`;
+export const MARKS_UNCONFIRMED ="Not sent: a mark no longer names the row it was set on. Remove it, or keep it where the page cannot tell, under Marks.";
 export const TEXT_CHANGED = "The text changed since this Save was sent, so the page cannot tell which field the refusal means. Save again.";
 
 /** What a pane opened from an object starts on: the name (a machine's identifier for an assignment) and its scope. */
@@ -1273,6 +1275,8 @@ export function FragmentPane({ draft, entry, seeChange, claim = () => {}, shown 
     if (entry === undefined && (shared ? inUseShared(draft, name, "fragment") : inUse(draft, name))) return setNote(`Not sent: this draft already holds ${shared ? "shared " : ""}fragment ${name}. Open it from Entries to change it.`);
     if (m === undefined) return setNote(NO_ETAG);
     if (!named.ready) return setNote(named.why);
+    const belowOne = Object.entries(held.declared).find(([, d]) => versionRefused(d));
+    if (belowOne !== undefined) return setNote(notSentVersion(belowOne[0]));
     const lines = held.marks.split("\n").filter((l) => l !== "");
     const declarations = Object.keys(held.declared).length === 0 && held.embedded.length === 0 ? null : { references: held.declared, embedded: held.embedded };
     setNote(undefined);

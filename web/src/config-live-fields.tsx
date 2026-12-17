@@ -5,21 +5,22 @@
 // reports why, and a field with nothing in it reports nothing. A typed value is protected input: it is in no id, title or placeholder.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { keyRefusal, type NewValue } from "./config-edit.ts";
+import { keyRefusal, type NewValue, UNWRITABLE } from "./config-edit.ts";
 import { KEY_REFUSALS } from "./config-add.tsx";
 import { type Adding, ReferenceControl, SHARED_NO_SECRET } from "./config-fields.tsx";
 import type { Offer } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
 
-/** What a field holds: nothing, something that cannot be written (`problem`), or the value to write with its declaration. */
-export type Live = undefined | { readonly problem: string } | { readonly value: NewValue; readonly declaration?: Declaration | undefined };
+/**
+ * What a field holds: nothing, something that cannot be written (`problem`, with `setting` the name of the setting of an object that holds it,
+ * the innermost one), or the value to write with its declaration.
+ */
+export type Live = undefined | { readonly problem: string; readonly setting?: string | undefined } | { readonly value: NewValue; readonly declaration?: Declaration | undefined };
 type Report = (state: Live) => void;
 type Props<O extends Offer["kind"]> = { readonly offer: Extract<Offer, { kind: O }>; readonly name: string; readonly adding: Adding; readonly report: Report };
 
 export const NOT_WHOLE = "takes a whole number.";
-/** A line or paragraph separator and NEL read as line breaks to the server's parser, so no add writes them (config-edit.ts `spellValue`). */
-export const UNWRITABLE = /[\p{Zl}\p{Zp}\u0085]/u;
 export const SEPARATOR = "holds a line or paragraph separator, which the server reads as a line break.";
 export const NOT_A_CHOICE = "is not one of the values it takes.";
 
@@ -42,7 +43,7 @@ function ValueLive({ offer, adding, report }: Props<"value">) {
       const chosen = choices.find((c) => String(c) === typed);
       return chosen === undefined ? { problem: NOT_A_CHOICE } : { value: { scalar: chosen } };
     }
-    if (offer.type === "integer") return /^-?\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: { scalar: Number(typed) } } : { problem: NOT_WHOLE };
+    if (offer.type === "integer") return UNWRITABLE.test(typed) ? { problem: SEPARATOR } : /^-?\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: { scalar: Number(typed) } } : { problem: NOT_WHOLE };
     if (UNWRITABLE.test(typed)) return { problem: SEPARATOR };
     return { value: { scalar: typed } };
   }, [typed, shape]);
@@ -77,7 +78,7 @@ function ObjectLive({ offer, adding, report }: Props<"object">) {
   const [picked, pick] = useState("");
   const [child, setChild] = useState<Live>();
   const setting = offer.settings.find((s) => s.name === picked);
-  const state = useMemo((): Live => (setting === undefined || child === undefined ? undefined : "problem" in child ? child : { value: { key: setting.name, value: child.value }, declaration: child.declaration }), [setting, child]);
+  const state = useMemo((): Live => (setting === undefined || child === undefined ? undefined : "problem" in child ? { problem: child.problem, setting: child.setting ?? setting.name } : { value: { key: setting.name, value: child.value }, declaration: child.declaration }), [setting, child]);
   useReport(state, report);
   return (
     <>
