@@ -127,7 +127,7 @@ export function confirmation(p: { names: readonly string[]; where: string; machi
 export const ACCEPTED = "Accepted. Publish the draft to continue.";
 export const NOTHING_TICKED = "tick at least one proposal";
 export const TOO_MANY = `tick at most ${MAX_ACCEPTED} proposals`;
-export const DRAFT_GONE = "That draft cannot be read now, so nothing was written. The drafts are read again below.";
+export const DRAFT_GONE = "That draft cannot be used now, so nothing was written. The drafts are read again below.";
 export const STALE_INPUT = "These machines changed since you read the proposals, so nothing was written. The proposals are read again below.";
 export const DRAFT_NOT_CLEAN = "That draft already holds changes. Use an empty draft, or discard it.";
 export const NAME_TAKEN = (cluster: string) => `A fragment with that name exists in ${cluster}. Choose another name.`;

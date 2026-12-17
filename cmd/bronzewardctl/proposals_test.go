@@ -20,6 +20,7 @@ type proposalFake struct {
 	revision int
 	body     string // the proposals answer
 	drafts   string // the items of GET /drafts
+	listEpoch string // the epoch the answer to GET /drafts carries, when not empty
 	post     string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
 	reads    []string
 	writes   []string
@@ -70,6 +71,9 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/clusters/cl_lab/proposals":
 		fmt.Fprint(w, f.body)
 	case path == "/drafts" && r.Method == http.MethodGet:
+		if f.listEpoch != "" {
+			w.Header().Set("Bronzeward-Epoch", f.listEpoch)
+		}
 		fmt.Fprint(w, `{"items":[`+f.drafts+`]}`)
 	case path == "/drafts" && r.Method == http.MethodPost:
 		w.Header().Set("ETag", `"1-BWSYNTH"`)
