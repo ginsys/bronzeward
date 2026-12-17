@@ -37,7 +37,7 @@ describe("sharing settings between machines (#1385)", () => {
     await expect($('[data-testid="accept-off"]')).toHaveText("To accept: tick at least one proposal.");
 
     // Rename the first proposal's fragment and tick it: the sentence names it, and Accept is on.
-    const first = $('main input[name="proposal"]');
+    const first = $$('main input[name="proposal"]')[0]!;
     const proposal = await first.getValue();
     const name = `shared-${hex()}`;
     await $(`main input[name="name-${proposal}"]`).setValue(name);
@@ -49,10 +49,10 @@ describe("sharing settings between machines (#1385)", () => {
 
     // A new draft was made and the acceptance went into it, each once.
     expect((await writes()).filter((w) => w.startsWith("POST "))).toEqual(["POST /drafts", expect.stringMatching(/^POST \/drafts\/drf_[a-z0-9]+\/proposal-acceptances$/)]);
-    const listed = await api(at, "h-viewer", "GET", `/drafts?cluster=${seed.cluster}`);
+    const listed = await api(at, "h-viewer", "GET", "/drafts");
     expect(listed.status).toBe(200);
-    const drafts = listed.body!["items"] as { id: string; title: string; state: string; entries: { kind: string; name?: string }[] }[];
-    const made = drafts.filter((d) => d.title.startsWith("Share settings of "));
+    const drafts = listed.body!["items"] as { id: string; cluster: string; title: string; state: string; entries: { kind: string; name?: string }[] }[];
+    const made = drafts.filter((d) => d.cluster === seed.cluster && d.title.startsWith("Share settings of "));
     expect(made).toHaveLength(1);
     expect(made[0]!.state).toBe("open");
     expect(made[0]!.entries.filter((e) => e.kind === "fragment").map((e) => e.name)).toContain(name);
