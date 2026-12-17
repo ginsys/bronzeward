@@ -288,8 +288,12 @@ describe("a new fragment as a form", () => {
     await act(async () => void button("Save")!.click());
     expect(submit).not.toHaveBeenCalled();
     expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toBe(notSentVersion("reg/k"));
+    expect(box.querySelector('[data-testid="editor-note"]')!.textContent).toContain("reg/k");
+    // The row says which box it means, whatever the name's length.
+    expect(box.querySelector('input[aria-label="Version of reg/k"]')!.getAttribute("aria-invalid")).toBe("true");
     // The box takes the number back, and Save sends it.
     await type(box.querySelector('input[aria-label="Version of reg/k"]')!, "1");
+    expect(box.querySelector('input[aria-label="Version of reg/k"]')!.hasAttribute("aria-invalid")).toBe(false);
     await act(async () => void button("Save")!.click());
     expect(JSON.stringify(sentDocument().declarations)).toContain('"version":1');
   });
