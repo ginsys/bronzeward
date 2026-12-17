@@ -15,7 +15,7 @@ import { driftPath, REASON_MAX, planPath, reasonProblem } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { Action, useFocusOn, useGate } from "./shell.tsx";
-import { inCluster, machineLink } from "./where.tsx";
+import { inCluster, inSection, machineLink } from "./where.tsx";
 import { Status } from "./states.tsx";
 import { CHANGED_ON_THE_MACHINE, DRIFT_ADOPT, DRIFT_FREEZE, DRIFT_NONE, DRIFT_NOT_SHOWN, DRIFT_NOTE, DRIFT_NOTE_OPEN, DRIFT_REVERT } from "./words.ts";
 
@@ -125,7 +125,7 @@ export function DriftItem({ id }: { id: string }) {
   const [obs] = useList<Observation>(`${path}/observations`, "", true);
   const pm = usePending(m, "the machine");
   const po = usePending(obs, "the observations");
-  if (m.kind !== "ok") return <><h2>Change on the machine</h2>{pm}</>;
+  if (m.kind !== "ok") return <><PageHead heading="Change on the machine" where={inSection("/machines")} />{pm}</>;
   const d = m.data;
   const read: Observation[] = obs.kind === "ok" ? obs.data.items : [];
   const open = d.openDrift !== null;

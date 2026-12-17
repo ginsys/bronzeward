@@ -135,8 +135,10 @@ describe("the machines", () => {
     await expect($('[data-testid="next-step"]').$("button=Import this machine")).toBeDisabled();
     await expect($('[data-testid="next-step"]')).toHaveText(expect.stringContaining("Needs warden"));
     // The line above the title names the cluster, then the Machines list of it (ginsys/bronzeward#1352).
+    // The cluster's name is a read of its own: wait for it before asserting the sequence.
+    await expect($('nav[aria-label="Where you are"]').$("a=lab-a")).toBeDisplayed({ wait: 20_000 });
     expect(await $('nav[aria-label="Where you are"]').$$("a").map((a) => a.getText())).toEqual(["Clusters", "lab-a", "Machines"]);
-    await $('nav[aria-label="Where you are"]').$(`a[href$="/${cl.id}"]`).click();
+    await $('nav[aria-label="Where you are"]').$("a=lab-a").click();
     await expect($("main h2")).toHaveText("lab-a");
     // The Clusters entry of the main navigation lists the clusters, and a cluster's page shows its machines, with one
     // next step, and its open drafts (ginsys/bronzeward#1352).

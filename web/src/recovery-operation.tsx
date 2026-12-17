@@ -164,7 +164,7 @@ export function RecoveryOperation({ id }: { id: string }) {
   const [events, , rereading] = useList<EventBody>(`${path}/events`, "", true);
   const roles = useRoles();
   const po = usePending(o, "the operation");
-  if (o.kind !== "ok") return <><h2>Recovery of the operation</h2>{po}</>;
+  if (o.kind !== "ok") return <><PageHead heading="Recovery of the operation" where={inSection("/recovery")} />{po}</>;
   const op = o.data;
   const generation = Math.max(ownerGeneration(events.kind === "ok" ? events.data.items : [], op.attempts ?? []), taken);
   const machine = op.subject?.machine;
