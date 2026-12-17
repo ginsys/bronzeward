@@ -7,6 +7,9 @@ export type Declaration = components["schemas"]["FragmentDeclarations"]["referen
 
 export const KINDS = ["string", "integer", "boolean", "mapping"] as const;
 
+/** A declaration the server refuses: a version below 1 (a Talos CA key takes none). The form, the table's Save and the reference control read the same rule. */
+export const versionRefused = (d: Declaration): boolean => d.kind !== "talos-ca-key" && !((d.version ?? 0) >= 1);
+
 type Props = { readonly value: Declaration; readonly set: (d: Declaration) => void; readonly disabled?: boolean; readonly id?: string; readonly label?: string };
 
 // A change of kind keeps the version and drops the encoding.

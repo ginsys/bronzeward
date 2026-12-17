@@ -7,7 +7,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ADD_ALREADY_NAMED, forgetETag, FORM_SECRET_NOTE, FragmentPane, keepETag, MARKS_UNCONFIRMED, NO_SETTINGS, ROW_HOLDS_EMBEDDED, ROW_NOT_CHANGED } from "./drafts.tsx";
-import { ADD_NEEDS_VALUE, KEY_REFUSALS } from "./config-add.tsx";
+import { ADD_NEEDS_VALUE, ADD_NOT_WHOLE, ADD_SEPARATOR, KEY_REFUSALS } from "./config-add.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
@@ -812,6 +812,22 @@ describe("the fragment editor as a form", () => {
     expect(adder("Add a row to certSANs").textContent).toContain(ADD_NEEDS_VALUE);
     await save();
     expect(sentDocument()).toBe(LIST);
+  });
+
+  // ginsys/bronzeward#1443 row 2, red first: a separator in a whole-number value is named as a separator.
+  test("a whole-number value that holds a line separator names the separator, not a whole number", async () => {
+    await open("apiVersion: v1alpha1\nkind: WireguardConfig\nname: wg0\n");
+    const a = adder("Add a setting to document 1");
+    await type(within(a, "Setting"), "mtu");
+    for (const sep of [0x0085, 0x2028, 0x2029]) {
+      await type(within(a, "Value"), `1${String.fromCharCode(sep)}`);
+      await addIn(a);
+      expect(a.textContent, sep.toString(16)).toContain(ADD_SEPARATOR);
+    }
+    await type(within(a, "Value"), "ten");
+    await addIn(a);
+    expect(a.textContent).toContain(ADD_NOT_WHOLE);
+    expect(a.textContent).not.toContain(ADD_SEPARATOR);
   });
 
   test("a map takes its key first, and a refused key shows no box for a value", async () => {

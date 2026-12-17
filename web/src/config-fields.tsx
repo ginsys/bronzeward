@@ -19,7 +19,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { AddControl } from "./config-add.tsx";
 import { validReference, type Edit, type Entry, type ReferenceAt, type RowChange, type Value } from "./config-edit.ts";
 import type { AddTarget, DocView, Field, Node, Place, RowsEdit, SecretNode } from "./config-tree.ts";
-import { type Declaration, EncodingSelect, KindSelect, VersionInput } from "./declaration.tsx";
+import { type Declaration, EncodingSelect, KindSelect, VersionInput, versionRefused } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
 
 const OBJECT_LEVELS = ["h5", "h6"] as const;
@@ -143,7 +143,7 @@ export function ReferenceControl({ name, type, current, reset = "", button = "",
   const latest = useRef(live);
   latest.current = live;
   // A declaration the server refuses is not written: a version below 1 (a Talos CA key takes none) is named with the name that is no name.
-  const problem = typed === "" ? undefined : !validReference(typed) ? BAD_REFERENCE_PROBLEM : declaration.kind !== "talos-ca-key" && !((declaration.version ?? 0) >= 1) ? BAD_VERSION_PROBLEM : undefined;
+  const problem = typed === "" ? undefined : !validReference(typed) ? BAD_REFERENCE_PROBLEM : versionRefused(declaration) ? BAD_VERSION_PROBLEM : undefined;
   const reported = typed === "" ? undefined : JSON.stringify(problem !== undefined ? { problem } : { reference: typed, declaration });
   useEffect(() => {
     if (latest.current === undefined) return;

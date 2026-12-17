@@ -302,12 +302,14 @@ export function entryPath(add: Entry, first: number): string[] {
 export const leafOf = (v: NewValue): { readonly scalar: Value } | { readonly reference: string } =>
   "key" in v ? leafOf(v.value) : "item" in v ? leafOf(v.item) : v;
 
+/** A line or paragraph separator and NEL read as line breaks to the server's parser, not to this one: no add writes them. */
+export const UNWRITABLE = /[\p{Zl}\p{Zp}\u0085]/u;
+
 // A value as it is written: a string in the plain class (quoted where plain would read as anything else), never empty.
 function spellValue(v: NewValue): string | undefined {
   if ("reference" in v) return validReference(v.reference) ? `!bwref ${v.reference}` : undefined;
   if (!("scalar" in v) || v.scalar === "") return undefined;
-  // A line or paragraph separator and NEL read as line breaks to the server's parser, not to this one: no add writes them.
-  if (typeof v.scalar === "string" && /[\p{Zl}\p{Zp}\u0085]/u.test(v.scalar)) return undefined;
+  if (typeof v.scalar === "string" && UNWRITABLE.test(v.scalar)) return undefined;
   return encodeScalar(v.scalar, typeof v.scalar === "string" ? "string" : typeof v.scalar === "number" ? "integer" : "boolean", "plain");
 }
 

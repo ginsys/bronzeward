@@ -8,7 +8,7 @@
 // value is protected input: it is in no id, no title and no placeholder.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { keyRefusal, type Entry, type KeyRefusal, type NewValue, type Value } from "./config-edit.ts";
+import { keyRefusal, type Entry, type KeyRefusal, type NewValue, UNWRITABLE, type Value } from "./config-edit.ts";
 import type { AddTarget, Offer } from "./config-tree.ts";
 import type { Declaration } from "./declaration.tsx";
 import { NO_ASSIST } from "./forms.tsx";
@@ -16,6 +16,7 @@ import { type Adding, ReferenceControl, SHARED_NO_SECRET } from "./config-fields
 
 export const ADD_NEEDS_VALUE = "Not added: type or choose a value first. An empty value is written in the text editor.";
 export const ADD_NOT_WHOLE = "Not added: this setting takes a whole number.";
+export const ADD_SEPARATOR = "Not added: this value holds a line or paragraph separator, which the server reads as a line break.";
 export const KEY_REFUSALS: Readonly<Record<KeyRefusal, string>> = {
   empty: "Type a key first.",
   spaces: "A key does not begin or end with a space here.",
@@ -48,6 +49,7 @@ function ValuePart({ offer, done, adding }: Part<"value">) {
     } else if (offer.type === "boolean") value = checked;
     else if (typed === "") return setProblem(ADD_NEEDS_VALUE);
     else if (offer.type === "integer") {
+      if (UNWRITABLE.test(typed)) return setProblem(ADD_SEPARATOR);
       if (!/^-?\d+$/.test(typed) || !Number.isSafeInteger(Number(typed))) return setProblem(ADD_NOT_WHOLE);
       value = Number(typed);
     }
