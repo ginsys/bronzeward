@@ -490,6 +490,39 @@ func TestComposedDocumentsRefuseKeysOfOneText(t *testing.T) {
 	}
 }
 
+// A fragment that writes a mapping into a field the machinery replaces whole (merge:"replace",
+// here cluster.apiServer.auditPolicy), with no token on the way to a reference, is beside the key
+// (compilation.md §6.2). The replacement drops the referenced node from each composition, so two
+// releases that differ only by the key compare the same, and the answer is right: a key of one
+// text and a key of another could not be told apart because neither is there. Where a side keeps
+// the node (no fragment, or a field that is not replaced) the differing keys are key-differs, never
+// same. The string key and the integer key take one path (ginsys/bronzeward#1427).
+func TestEquivalentReplacedFieldWithAReference(t *testing.T) {
+	const base = "version: v1alpha1\ncluster:\n  apiServer:\n    auditPolicy:\n      note: !bwref token\n"
+	other := eqKey
+	other.Version, other.Created = 2, "2026-02-03T04:05:06.000000001Z"
+	build := func(key KeyRecord, base string, fragments ...string) EquivalenceSide {
+		s := side(t, base, fragments...)
+		s.Keys = map[string]KeyRecord{"token": key}
+		return s
+	}
+	for _, key := range []string{"foo", "1"} {
+		replace := "version: v1alpha1\ncluster:\n  apiServer:\n    auditPolicy:\n      " + key + ": x\n"
+		t.Run("key "+key, func(t *testing.T) {
+			a, b := build(eqKey, base, replace), build(other, base, replace)
+			want(t, Equivalent(a, b), VerdictSame, "")
+			// One side keeps the node: the keys differ, and the check does not say same.
+			c := build(other, base)
+			want(t, Equivalent(a, c), VerdictCannotDecide, ReasonKeyDiffers)
+		})
+	}
+	// The control: the same fragment beside a field that is not replaced keeps the node on both
+	// sides, so the keys differ.
+	const kept = "version: v1alpha1\nmachine:\n  token: !bwref token\n"
+	beside := "version: v1alpha1\nmachine:\n  network:\n    hostname: Xk3qT9\n"
+	want(t, Equivalent(build(eqKey, kept, beside), build(other, kept, beside)), VerdictCannotDecide, ReasonKeyDiffers)
+}
+
 // compilation.md §6.2 "Normalisation": a composed mapping that holds two keys of one text is not
 // compared, so a base alone with a boolean true and a string "true" is not-composed, though it
 // composes and is equal to itself (ginsys/bronzeward#1427). The control gives one key of each text.

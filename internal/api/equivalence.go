@@ -113,7 +113,8 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 		if err != nil {
 			return fmt.Errorf("applied release %s of machine %s: %w", applied.String, m, err)
 		}
-		// Both import base documents are read as their own route reads them, before any reason.
+		// Both import bases are held to the read refusals of their own route, before any reason. Only
+		// the check is made here: the text is loaded later, when the request reaches composition.
 		if !slices.ContainsFunc(atLeast(auth.Author), func(r auth.Role) bool {
 			return slices.Contains(q.principal.RolesOn(q.cluster), r)
 		}) {
