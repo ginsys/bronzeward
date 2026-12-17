@@ -303,7 +303,8 @@ Two things the apply step must say before the first press:
   in advance. When the server withholds a difference is in
   [operator experience §5.3](../spec/operator-experience.md). **From API revision 38 the server names the cause**
   (`withheldReason`: `hidden`, `no-redacted-form`, `pending-convergence`, `unpairable`), and the apply step and the plan
-  page's next step say that cause and no other, from the plan alone: no machine or position read decides the words.
+  page's next step say that cause and no other, from the plan alone: no machine or position read decides the words
+  (the bar reads the machine only for its name, which the page's title already reads).
   `no-redacted-form` says no redacted form exists of one of the two releases, `unpairable` that one of the two
   configurations does not parse or holds an alias so they cannot be compared, `pending-convergence` that the machine still
   runs the configuration read from the node and later differences may be shown once the first apply has converged, and
