@@ -120,9 +120,9 @@ export function confirmation(p: { names: readonly string[]; where: string; machi
 export const ACCEPTED = "Accepted. Publish the draft to continue.";
 export const NOTHING_TICKED = "tick at least one proposal";
 export const TOO_MANY = `tick at most ${MAX_ACCEPTED} proposals`;
-export const STALE_INPUT = "These machines changed since you read the proposals, so nothing was written. The proposals below are read again; nothing is ticked.";
+export const STALE_INPUT = "These machines changed since you read the proposals, so nothing was written. The proposals are read again below.";
 export const DRAFT_NOT_CLEAN = "That draft already holds changes. Use an empty draft, or discard it.";
-export const NAME_TAKEN = "A fragment with that name exists in this cluster. Choose another name.";
+export const NAME_TAKEN = (cluster: string) => `A fragment with that name exists in ${cluster}. Choose another name.`;
 export const NOT_ONCE = "Not written: a proposal can be accepted once.";
 export const NEEDS_TWO = "Not written: a proposal needs at least two of its own machines.";
 export const BAD_NAME = "Not written: the name is not valid or is used twice.";
@@ -130,10 +130,10 @@ export const DEADLINE = "Bronzeward could not finish checking in time, so nothin
 export const RECOVERY = "This server was started for recovery: nothing can be accepted until it is restarted normally.";
 
 // What §5.11 says of a refusal of the acceptance, by its code and rule; undefined where the page says only what every write says.
-export function refusedWords(code: string, rule: string | undefined): string | undefined {
+export function refusedWords(code: string, rule: string | undefined, cluster: string): string | undefined {
   if (code === "stale-input") return STALE_INPUT;
   if (code === "conflict" && rule === "draft-not-clean") return DRAFT_NOT_CLEAN;
-  if (code === "conflict" && rule === "name-taken") return NAME_TAKEN;
+  if (code === "conflict" && rule === "name-taken") return NAME_TAKEN(cluster);
   if (code === "validation-failed" && rule === "proposal") return NOT_ONCE;
   if (code === "validation-failed" && rule === "machines") return NEEDS_TWO;
   if (code === "validation-failed" && rule === "name") return BAD_NAME;

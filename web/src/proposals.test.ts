@@ -271,7 +271,7 @@ describe("a refusal", () => {
   });
   test.each([
     ["conflict", "draft-not-clean", "That draft already holds changes. Use an empty draft, or discard it."],
-    ["conflict", "name-taken", "A fragment with that name exists in this cluster. Choose another name."],
+    ["conflict", "name-taken", "A fragment with that name exists in lab-a. Choose another name."],
     ["validation-failed", "name", "Not written: the name is not valid or is used twice."],
     ["validation-failed", "machines", "Not written: a proposal needs at least two of its own machines."],
   ])("%s, rule %s, says its words", async (code, rule, words) => {

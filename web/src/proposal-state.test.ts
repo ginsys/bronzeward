@@ -73,14 +73,15 @@ describe("the acceptance", () => {
       + "Bronzeward projected that each of the 4 machines gets the same configuration; that compares texts only.");
   });
   it("words a refusal by its code and rule, and leaves any other to the words of every write", () => {
-    expect(refusedWords("stale-input", undefined)).toMatch(/nothing was written/);
-    expect(refusedWords("conflict", "draft-not-clean")).toMatch(/already holds changes/);
-    expect(refusedWords("conflict", "name-taken")).toMatch(/Choose another name/);
-    expect(refusedWords("validation-failed", "proposal")).toMatch(/once/);
-    expect(refusedWords("validation-failed", "machines")).toMatch(/at least two/);
-    expect(refusedWords("validation-failed", "name")).toMatch(/used twice/);
-    expect(refusedWords("dependency-unavailable", "deadline")).toMatch(/Try again/);
-    expect(refusedWords("recovery-mode-active", undefined)).toMatch(/recovery/);
-    expect(refusedWords("forbidden", undefined)).toBeUndefined();
+    const words = (code: string, rule?: string) => refusedWords(code, rule, "lab-a");
+    expect(words("stale-input")).toBe("These machines changed since you read the proposals, so nothing was written. The proposals are read again below.");
+    expect(words("conflict", "draft-not-clean")).toMatch(/already holds changes/);
+    expect(words("conflict", "name-taken")).toBe("A fragment with that name exists in lab-a. Choose another name.");
+    expect(words("validation-failed", "proposal")).toMatch(/once/);
+    expect(words("validation-failed", "machines")).toMatch(/at least two/);
+    expect(words("validation-failed", "name")).toMatch(/used twice/);
+    expect(words("dependency-unavailable", "deadline")).toMatch(/Try again/);
+    expect(words("recovery-mode-active")).toMatch(/recovery/);
+    expect(words("forbidden")).toBeUndefined();
   });
 });

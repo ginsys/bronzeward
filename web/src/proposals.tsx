@@ -179,7 +179,7 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale }: {
   }
   // A refusal, or a 503 repeated until it was given up (the deadline), which committed nothing.
   const problem = o?.kind === "refused" || o?.kind === "not-done" ? o.problem : null;
-  const refused = problem === null ? undefined : refusedWords(codeOf(problem), typeof problem.rule === "string" ? problem.rule : undefined);
+  const refused = problem === null ? undefined : refusedWords(codeOf(problem), typeof problem.rule === "string" ? problem.rule : undefined, clusterName);
   return (
     <form onSubmit={submit} aria-label="Accept shared settings">
       {body.proposals.map((p) => {
