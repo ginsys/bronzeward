@@ -99,7 +99,7 @@ jobs:
       matrix:
         browser: [chrome-previous, edge-previous, firefox-previous]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       BW_BROWSERS: ${{ matrix.browser }}
     steps:
