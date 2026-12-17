@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -320,6 +321,36 @@ func TestNoCarryOnLineForAWordThatCannotBePrinted(t *testing.T) {
 		said := strings.Join(lines, "\n")
 		if strings.Contains(said, "bronzewardctl cluster onboard") || !strings.Contains(said, "control or direction character") {
 			t.Errorf("%s:\n%s", name, said)
+		}
+	}
+}
+
+// With no line, the block still gives what was sent: the identifier of a machine typed by name.
+func TestUnprintableArgumentsAreGivenAsSent(t *testing.T) {
+	d := &dropping{answers: inventory()}
+	srv := httptest.NewServer(d)
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	code, _, errOut := runCtl(t, "machine", "freeze", "db-1", "--reason", "a\nb")
+	if code != 3 || !strings.Contains(errOut, "these arguments, one per line") || !strings.Contains(errOut, "\n    mch_b\n") ||
+		strings.Contains(errOut, "\n    db-1\n") || repeatWords(errOut) != nil {
+		t.Errorf("exit %d:\n%s", code, errOut)
+	}
+}
+
+// A global flag's value is a value, whatever it looks like, and a dash word keeps its "--".
+func TestRepeatArgumentsReadFlagsNotTokens(t *testing.T) {
+	fs := flag.NewFlagSet("", flag.ContinueOnError)
+	fs.String("context", "", "")
+	fs.String("token-file", "", "")
+	for _, c := range []struct{ typed, want []string }{
+		{[]string{"--token-file", "--context"}, []string{"--context", "lab", "--token-file", "--context", "x", "--", "-a"}},
+		{[]string{"--context", "--", "--"}, []string{"--context", "--", "x", "--", "-a"}},
+	} {
+		cmd := &command{global: typedWords(fs, c.typed), name: []string{"x"}}
+		cmd.place("-a")
+		if got := cmd.args("lab"); !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, want %q", c.typed, got, c.want)
 		}
 	}
 }

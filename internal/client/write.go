@@ -183,7 +183,12 @@ func (u *Unknown) Lines() []string {
 	case u.Command == nil:
 		return append(ls, give+repeat)
 	case Unprintable(u.Command...) || Unprintable(u.Epoch, u.Principal, u.IfMatch):
-		return append(ls, "No command line can be printed: a value holds a control or direction character.", give+repeat)
+		ls = append(ls, "No command line can be printed: a value holds a control or direction character.",
+			"To repeat exactly this request, give bronzewardctl these arguments, one per line here, with the character itself where an escape is shown:")
+		for _, a := range u.Command {
+			ls = append(ls, "    "+printable(a))
+		}
+		return append(append(ls, again...), "and then: "+repeat)
 	}
 	return append(append(ls, again...), "To repeat exactly this request, run:", "  "+CommandLine(u.Command)+" "+repeat)
 }

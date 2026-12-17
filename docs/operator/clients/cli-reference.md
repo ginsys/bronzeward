@@ -57,7 +57,7 @@ global flags, before or after the command:
   -v                    name a proxy a request goes through
 
 a write whose outcome is unknown (exit 3) prints the command line that repeats it, or that carries a
-composite on.
+composite on, unless a value holds a control or direction character.
 
 lists, timeline, observations and history read one page: --limit <n>, --cursor <next>; --all reads every
 page, which -o json and yaml print as one {"items": [...]}; the draft and release filters apply to the items read.
