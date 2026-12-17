@@ -262,6 +262,24 @@ var cmdTable = []cmdEntry{
 		notes: "for a stored copy in which a secret value was found: only a warden or an admin reads it afterwards, and the releases and\n" +
 			"plan diffs compiled from it. The value stays stored: rotate it. The reason must never hold the value. Nothing removes a hide."},
 
+	{path: "proposal", line: "shared settings the machines of a cluster repeat"},
+	{path: "proposal list", line: "list the settings the machines of a cluster repeat", synopsis: "proposal list --cluster <cluster>", roles: "author", person: true,
+		notes: "needs API revision 39. Compares the stored imported configurations of the cluster's machines and offers shared fragments for what repeats,\n" +
+			"with each machine's projected verdict: texts only, never what a machine receives or runs. It prints no document and no differences\n" +
+			"member, -o json and yaml included, so a pipe holds no text of any base; a machine whose settings differ shows \"see proposal show\"."},
+	{path: "proposal show", line: "show the text of a proposal", synopsis: "proposal show <proposal> --cluster <cluster>", roles: "author", person: true,
+		notes: "shows the settings the proposal moves as text, the machines it covers and those it leaves out, with the places that differ, through\n" +
+			"the pager of import review, only when standard input and output are a terminal. It has no -o form and takes neither --no-input nor\n" +
+			"--token-stdin. Accepting makes the settings a fragment that everyone who can read fragments can read: read them first."},
+	{path: "proposal accept", line: "put proposals into a draft as shared fragments", roles: "warden", person: true, ifMatch: true,
+		synopsis: "proposal accept <proposal>[=<fragment name>]... --cluster <cluster> [--draft <draft>]",
+		notes: "reads the proposals again, shows each one named (one to three) in the pager, prints what accepting does and asks Accept them? [y/N]:\n" +
+			"only y or yes sends. There is no --yes, and --no-input refuses. The proposals go into --draft, else the cluster's one open draft with no entry,\n" +
+			"else a new draft of the cluster. Nothing is published and nothing reaches a machine until the draft is published and a plan is approved.\n" +
+			"A repeat of an unknown outcome gives the machines of each proposal and what the outcome-unknown block printed:\n" +
+			"proposal accept <proposal>[=<fragment name>]@<machine>,<machine>... --cluster <cluster ID> --draft <draft> --fingerprint <value>\n" +
+			"--idempotency-key <key> --expect-epoch <epoch> --expect-principal <principal> --if-match <etag>; it reads no proposal and asks nothing."},
+
 	{path: "publish", line: "publish a draft as a release", synopsis: "publish <draft> [--no-wait]", roles: "publisher", ifMatch: true,
 		notes: "sends the draft's kept ETag or --if-match, waits for the publication and names the release and each machine's plan create\n" +
 			"command. Nothing is sent to any machine."},

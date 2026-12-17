@@ -161,7 +161,7 @@ func (e *env) handlers() map[string]func([]string) error {
 	return map[string]func([]string) error{"help": e.helpCmd, "completion": e.completionCmd, "context": e.contextCmd, "version": e.versionCmd, "whoami": e.whoamiCmd, "login": e.loginCmd, "logout": e.logoutCmd,
 		"status": e.statusCmd, "cluster": e.clusterCmd, "machine": e.machineCmd,
 		"fragment": e.fragmentCmd, "profile": e.profileCmd, "assignment": e.assignmentCmd,
-		"draft": e.draftCmd, "import": e.importCmd, "import-base": e.importBaseCmd, "publish": e.publish, "release": e.releaseCmd, "plan": e.planCmd,
+		"draft": e.draftCmd, "import": e.importCmd, "import-base": e.importBaseCmd, "proposal": e.proposalCmd, "publish": e.publish, "release": e.releaseCmd, "plan": e.planCmd,
 		"apply": e.apply, "approve": e.approve, "approval": e.approvalCmd, "rule": e.ruleCmd, "operation": e.operationCmd, "act": e.actCmd,
 		"drift": e.driftCmd, "recovery": e.recoveryCmd, "identity": e.identityCmd,
 		"grant": e.grantCmd}
