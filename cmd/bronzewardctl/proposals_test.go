@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
 // proposalFake serves what proposal list, show and accept read and write: a server of the given API revision, cluster
@@ -178,7 +180,7 @@ func TestProposalList(t *testing.T) {
 		"Settings that repeat on the machines of lab-a (projected, texts only: not what a machine receives or runs):",
 		"shared-settings  all machines  2 settings  covers cp-1, cp-2, worker-1, worker-2  projected: same on all 4",
 		"worker-settings  workers  2 settings  covers worker-1, worker-2  projected: same on both",
-		"left out of shared-settings: worker-3  This machine would get different settings; see 'bronzewardctl proposal show shared-settings --cluster lab-a'.",
+		"left out of shared-settings: worker-3  This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'lab-a'.",
 		"Not offered: controlplane-settings (control plane machines)  No setting is shared",
 		"Left out: worker-3  A release is waiting to be applied to this machine. Apply it first.")
 	for _, never := range []string{"BWSYNTH-value", "BWSYNTH-path", "vm.max_map_count", "mch_"} {
@@ -386,6 +388,22 @@ func TestSettingCount(t *testing.T) {
 	for _, c := range file.Cases {
 		if got, err := settingCount(c.Doc); err != nil || got != c.Want {
 			t.Errorf("%s: %d, %v; want %d", c.Name, got, err, c.Want)
+		}
+	}
+}
+
+// The pointer from list to show is a command a person can paste: each argument is quoted alone, never the command as one
+// word, and where the left-out machine belongs to no proposal there is no pointer at all.
+func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
+	notSame := apitypes.ProposalLeftOutVerdictNotSame
+	l := apitypes.ProposalLeftOut{Machine: "mch_1", Verdict: &notSame}
+	for _, c := range []struct{ proposal, cluster, want string }{
+		{"shared-settings", "lab-a", "This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'lab-a'."},
+		{"shared-settings", "lab a", "This machine would get different settings; see bronzewardctl proposal show 'shared-settings' --cluster 'lab a'."},
+		{"", "lab-a", "This machine would get different settings."},
+	} {
+		if got := leftOutWords(l, c.proposal, c.cluster, false); got != c.want {
+			t.Errorf("proposal %q cluster %q: %q, want %q", c.proposal, c.cluster, got, c.want)
 		}
 	}
 }
