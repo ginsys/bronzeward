@@ -148,6 +148,17 @@ func TestThinRefusesRequests(t *testing.T) {
 	if _, err := Thin([]byte(keys.String()+"---\nb: 2\n"), Declarations{}, many[:MaxThinPaths]); err != nil {
 		t.Errorf("exactly 256 distinct valid paths were refused: %v", err)
 	}
+	// ThinMany is the server's own derivation (a proposal's): the same paths it admits are the ones Thin refuses,
+	// and every other rule stays.
+	if _, err := ThinMany([]byte(keys.String()+"---\nb: 2\n"), Declarations{}, many); err != nil {
+		t.Errorf("ThinMany refused %d distinct valid paths: %v", len(many), err)
+	}
+	if _, err := ThinMany([]byte(keys.String()+"---\nb: 2\n"), Declarations{}, append(many, "doc[0]/k0")); err == nil {
+		t.Error("ThinMany admitted two paths of one node")
+	}
+	if _, err := ThinMany([]byte(two), Declarations{}, nil); err == nil {
+		t.Error("ThinMany admitted an empty list of paths")
+	}
 }
 
 // PA §3.2.2 "The paths", §16 "the derived document differs from the root by the removed nodes only":
