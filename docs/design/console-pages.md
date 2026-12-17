@@ -333,12 +333,11 @@ Two things the apply step must say before the first press:
 - A control-plane machine carries the warning the apply page already has.
 
 After stage 6 the bar reports what is new: "2 machines were changed on the machine: adopt or revert" or "1 plan waits
-for approval". Turning the imported configuration into fragments does not exist yet, so the page does not offer it.
-It is specified, not built: the check
-([ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918)) and a proposal of shared fragments
-([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919)), whose link on this page,
-**Share settings between machines**, is in
-[operator experience §5.11](../spec/operator-experience.md#511-sharing-settings-between-machines-specified-not-built).
+for approval". Turning the imported configuration into fragments is offered by a link in the page's header, **Share
+settings between machines**, once two of the cluster's machines have a release applied; it opens the proposals of
+shared fragments ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919),
+[operator experience §5.11](../spec/operator-experience.md#511-sharing-settings-between-machines)). The link is not
+part of the strip, whose stages are unchanged, and a person without `author` sees it off with "needs author".
 
 **Reads, no new route, and their cost.** For ten machines the new cluster page sends a warden **15 requests** while
 there are at most 50 drafts and 50 releases (14 to anyone else, who is asked nothing about Talos access): the cluster,

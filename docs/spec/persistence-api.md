@@ -1206,8 +1206,8 @@ the verdict out of URLs, browser storage and logs.
 ### 3.2.4 Proposing shared fragments
 
 **Built on the server since API revision 39** (ginsys/bronzeward#919,
-ginsys/bronzeward#1385; choice §17.79); the clients that show and accept
-proposals are specified, not built. A person who
+ginsys/bronzeward#1385; choice §17.79); the console and `bronzewardctl` show and accept
+proposals (operator experience §5.11, ginsys/bronzeward#1385). A person who
 imported a cluster asks which settings its machines repeat, sees fragments that
 would carry them with the check's verdict for each machine, and accepts some of
 them into a draft. Which settings, what never moves and the projected verdict are
@@ -1371,9 +1371,9 @@ machine's base on its own. It does not say that a proposal is a good split, only
 that its texts compose the same as the applied release's, as far as §6.2's
 argument goes: a machine with a key in any fragment is never decided and is left
 out, and a secret held by a reference never moves, while an unmarked one in text
-does (compilation §6.3). The server's part is built (ginsys/bronzeward#1385),
-as are the check's (ginsys/bronzeward#1373) and thinning's
-(ginsys/bronzeward#1374); the clients are not.
+does (compilation §6.3). The server's part is built, and so are its clients
+(ginsys/bronzeward#1385), the check's (ginsys/bronzeward#1373) and thinning's
+(ginsys/bronzeward#1374).
 
 ### 3.3 Talos access
 
