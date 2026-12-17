@@ -33,8 +33,9 @@ describe("the provenance table names the source of each revision", () => {
   let root: Root;
   let box: HTMLElement;
   let answers: Record<string, ReadResult<unknown>>;
+  let asked: string[];
   const reads = (): Reads => ({
-    client: { read: async <T,>(path: string) => (answers[path] ?? missing) as ReadResult<T> },
+    client: { read: async <T,>(path: string) => (asked.push(path), (answers[path] ?? missing) as ReadResult<T>) },
     settle: (res, set, live, held) => {
       if (res.kind !== "ok" && held()) return true;
       if (live()) set(res);
@@ -52,6 +53,7 @@ describe("the provenance table names the source of each revision", () => {
     box = document.createElement("div");
     document.body.append(box);
     root = createRoot(box);
+    asked = [];
     answers = {
       [`/fragment-revisions/${FRV_A}`]: ok({ id: FRV_A, number: 3, name: "registry-auth" }),
       [`/fragment-revisions/${FRV_B}`]: ok({ id: FRV_B, number: 1, name: "office-labels" }),
@@ -80,6 +82,8 @@ describe("the provenance table names the source of each revision", () => {
     expect(await cells([record(FRV_A), record(PRV), record(ASR)], 3)).toEqual([
       "Fragment (name not read), a revision", "Profile (name not read), a revision", "Assignment (name not read), a revision",
     ]);
+    // The three reads were asked and refused, so the words come from a failed read and not from a read never made.
+    expect(asked).toEqual(expect.arrayContaining([`/fragment-revisions/${FRV_A}`, `/profile-revisions/${PRV}`, `/assignment-revisions/${ASR}`]));
   });
 
   test("a name that is not safe text says it is not shown, and the revision number stays", async () => {
@@ -107,6 +111,7 @@ describe("the provenance table names the source of each revision", () => {
     expect(table.querySelector(`a[href="/profile-revisions/${PRV}"]`)).not.toBeNull();
     expect(table.querySelector(`a[href="/assignment-revisions/${ASR}"]`)).not.toBeNull();
     expect(table.querySelector("[title]")).toBeNull();
-    expect(table.textContent).not.toMatch(/\b(frv|prv|asr|ibr|mch)_/);
+    expect(table.textContent).not.toMatch(/\b(frv|prv|asr|ibr|mch|rel)_/);
+    for (const el of table.querySelectorAll("[aria-label]")) expect(el.getAttribute("aria-label")).not.toMatch(/\b(frv|prv|asr|ibr|mch|rel)_/);
   });
 });
