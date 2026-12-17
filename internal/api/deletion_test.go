@@ -1001,7 +1001,7 @@ func TestClusterDeletionKeepsAHiddenDiffWithheld(t *testing.T) {
 	m := decode[map[string]any](t, rec, http.StatusCreated)
 	ev, _ := m["evidence"].(map[string]any)
 	diff, _ := ev["diff"].(map[string]any)
-	if rec.Header().Get("Idempotent-Replayed") != "true" || diff["withheld"] != true || diff["unified"] != "" {
+	if rec.Header().Get("Idempotent-Replayed") != "true" || diff["withheld"] != true || diff["withheldReason"] != "hidden" || diff["unified"] != "" {
 		t.Errorf("replay after the deletion: %s %v", rec.Header().Get("Idempotent-Replayed"), diff)
 	}
 }

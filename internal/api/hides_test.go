@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"net/http"
@@ -310,7 +311,7 @@ func TestHideCopyPlanDiff(t *testing.T) {
 			withheld := func(name string, d any) {
 				t.Helper()
 				m, _ := d.(map[string]any)
-				if m["withheld"] != true || m["hidden"] != true || m["unified"] != "" || m["fromFormOnly"] != false {
+				if m["withheld"] != true || m["hidden"] != true || m["withheldReason"] != "hidden" || m["unified"] != "" || m["fromFormOnly"] != false {
 					t.Errorf("%s: diff %v", name, m)
 				}
 			}
@@ -339,6 +340,29 @@ func TestHideCopyPlanDiff(t *testing.T) {
 				t.Errorf("%d plans store their diff", n)
 			}
 		})
+	}
+}
+
+// PA §3.2.1, §3.2.3: a hide outranks a reason the plan stored. A plan withheld for pending convergence reads
+// `hidden` to a caller who may not read the hidden copy, and its stored reason to one who may.
+func TestHideCopyOutranksStoredWithheldReason(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	publisher, warden, viewer := p.human("h-publisher"), p.human("h-approver"), p.human("h-viewer")
+	mustExec(t, p.db, `UPDATE machine_state SET applied_digest = $2 WHERE machine = $1`, p.machine, bytes.Repeat([]byte{5}, 32))
+	made := decode[planBody](t, p.plan(publisher, "k-plan-before-012345", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
+	if d := made.Evidence.Diff; d == nil || !d.Withheld || d.WithheldReason != "pending-convergence" || d.Hidden {
+		t.Fatalf("control: the plan before the hide: %+v", d)
+	}
+	p.hide(p.applied.ibr)
+	read := func(token string) *planDiff {
+		return decode[planBody](t, p.do(p.api, call{method: "GET", path: prefix + "/plans/" + made.ID, token: token}), http.StatusOK).Evidence.Diff
+	}
+	if d := read(viewer); !d.Hidden || d.WithheldReason != "hidden" {
+		t.Errorf("a viewer: %+v", d)
+	}
+	if d := read(warden); d.Hidden || d.WithheldReason != "pending-convergence" {
+		t.Errorf("a warden: %+v", d)
 	}
 }
 

@@ -749,6 +749,30 @@ func (e MachineInputPlatform) Valid() bool {
 	}
 }
 
+// Defines values for PlanDiffWithheldReason.
+const (
+	PlanDiffWithheldReasonHidden             PlanDiffWithheldReason = "hidden"
+	PlanDiffWithheldReasonNoRedactedForm     PlanDiffWithheldReason = "no-redacted-form"
+	PlanDiffWithheldReasonPendingConvergence PlanDiffWithheldReason = "pending-convergence"
+	PlanDiffWithheldReasonUnpairable         PlanDiffWithheldReason = "unpairable"
+)
+
+// Valid indicates whether the value is a known member of the PlanDiffWithheldReason enum.
+func (e PlanDiffWithheldReason) Valid() bool {
+	switch e {
+	case PlanDiffWithheldReasonHidden:
+		return true
+	case PlanDiffWithheldReasonNoRedactedForm:
+		return true
+	case PlanDiffWithheldReasonPendingConvergence:
+		return true
+	case PlanDiffWithheldReasonUnpairable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PlanInputMode.
 const (
 	PlanInputModeNoReboot PlanInputMode = "no-reboot"
@@ -3048,7 +3072,13 @@ type PlanDiff struct {
 	To       string `json:"to"`
 	Unified  string `json:"unified"`
 	Withheld bool   `json:"withheld"`
+
+	// WithheldReason Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38 (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: a hide withholds a stored copy from this caller. no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine's Applied digest is not the from release's artifact. unpairable: the two redacted configurations cannot be paired.
+	WithheldReason *PlanDiffWithheldReason `json:"withheldReason,omitempty"`
 }
+
+// PlanDiffWithheldReason Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38 (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: a hide withholds a stored copy from this caller. no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine's Applied digest is not the from release's artifact. unpairable: the two redacted configurations cannot be paired.
+type PlanDiffWithheldReason string
 
 // PlanDryRun defines model for PlanDryRun.
 type PlanDryRun struct {

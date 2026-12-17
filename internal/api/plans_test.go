@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -173,7 +174,7 @@ func TestPlanCreation(t *testing.T) {
 	}
 	// The target holds a token, so the changed base leaf is paired (compilation §8.3).
 	wantDiff := "@@ -1,3 +1,3 @@\n machine:\n-  type: <redacted:paired>\n+  type: controlplane\n   token: <redacted:schema>\n"
-	if d := b.Evidence.Diff; d == nil || d.From != p.applied.rel || d.To != p.target.rel || d.Withheld || d.Unified != wantDiff {
+	if d := b.Evidence.Diff; d == nil || d.From != p.applied.rel || d.To != p.target.rel || d.Withheld || d.WithheldReason != "" || d.Unified != wantDiff {
 		t.Fatalf("diff %+v", b.Evidence.Diff)
 	}
 	if v := b.Evidence.Validation; v != (planValidation{Result: "passed", At: "publication", Contract: "v1.14",
@@ -266,9 +267,17 @@ func TestPlanCreationDiffWithheld(t *testing.T) {
 	for side, forms := range map[string][2]string{"applied": {noRedacted, ok}, "target": {ok, noRedacted}} {
 		p := newPlanEnvWith(t, forms[0], forms[1])
 		b := decode[planBody](t, p.plan(p.robot, "k-plan-withheld-0123", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
-		if d := b.Evidence.Diff; d == nil || !d.Withheld || d.Unified != "" || d.From != p.applied.rel || d.To != p.target.rel {
+		if d := b.Evidence.Diff; d == nil || !d.Withheld || d.WithheldReason != "no-redacted-form" || d.Unified != "" || d.From != p.applied.rel || d.To != p.target.rel {
 			t.Fatalf("%s without a redacted form: diff %+v", side, b.Evidence.Diff)
 		}
+	}
+	// A side with no redacted form stays unreadable once the machine has converged, so it outranks pending
+	// convergence: waiting would not help.
+	p := newPlanEnvWith(t, noRedacted, ok)
+	mustExec(t, p.db, `UPDATE machine_state SET applied_digest = $2 WHERE machine = $1`, p.machine, bytes.Repeat([]byte{5}, 32))
+	b := decode[planBody](t, p.plan(p.robot, "k-plan-withheld-both-01", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
+	if d := b.Evidence.Diff; d == nil || !d.Withheld || d.WithheldReason != "no-redacted-form" {
+		t.Fatalf("no redacted form on a machine that is also pending convergence: diff %+v", b.Evidence.Diff)
 	}
 }
 
@@ -443,7 +452,7 @@ func TestPlanCreationDiffUnpairable(t *testing.T) {
 	} {
 		p := newPlanEnvWith(t, base, "machine:\n  wipe: <redacted:install/wipe@1>\n  keep: <redacted:install/wipe@1>\n  x: 2\n")
 		b := decode[planBody](t, p.plan(p.robot, "k-plan-unpaired-01234", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
-		if d := b.Evidence.Diff; d == nil || !d.Withheld || d.Unified != "" {
+		if d := b.Evidence.Diff; d == nil || !d.Withheld || d.WithheldReason != "unpairable" || d.Unified != "" {
 			t.Fatalf("base %q: diff %+v", base, b.Evidence.Diff)
 		}
 	}
@@ -457,8 +466,37 @@ func TestPlanCreationDiffPendingConvergence(t *testing.T) {
 	p := newPlanEnv(t)
 	mustExec(t, p.db, `UPDATE machine_state SET applied_digest = $2 WHERE machine = $1`, p.machine, bytes.Repeat([]byte{5}, 32))
 	b := decode[planBody](t, p.plan(p.robot, "k-plan-pending-012345", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
-	if d := b.Evidence.Diff; d == nil || !d.Withheld || d.Unified != "" || d.From != p.applied.rel || d.To != p.target.rel {
+	if d := b.Evidence.Diff; d == nil || !d.Withheld || d.WithheldReason != "pending-convergence" || d.Unified != "" || d.From != p.applied.rel || d.To != p.target.rel {
 		t.Fatalf("diff %+v", b.Evidence.Diff)
+	}
+	// The pairing is not reached while the machine is pending, so a base that would not pair still reads as pending.
+	q := newPlanEnvWith(t, "machine:\n  bad: [\n", "machine:\n  wipe: <redacted:install/wipe@1>\n")
+	mustExec(t, q.db, `UPDATE machine_state SET applied_digest = $2 WHERE machine = $1`, q.machine, bytes.Repeat([]byte{5}, 32))
+	c := decode[planBody](t, q.plan(q.robot, "k-plan-pending-unpair-1", applyBody(q.target.rel, q.machine, "")), http.StatusCreated)
+	if d := c.Evidence.Diff; d == nil || !d.Withheld || d.WithheldReason != "pending-convergence" {
+		t.Fatalf("an unpairable base on a pending machine: diff %+v", c.Evidence.Diff)
+	}
+}
+
+// A plan stored before API revision 38 has a withheld diff and no reason, and reads so: nothing guesses one.
+func TestPlanDiffWithheldReasonAbsentOnAStoredPlan(t *testing.T) {
+	t.Parallel()
+	// The plan table is immutable, so the stored form of an older plan is read as JSON: it decodes to a
+	// withheld diff with no reason, and encodes again with no reason key.
+	var d planDiff
+	if err := json.Unmarshal([]byte(`{"from":"rel_a","to":"rel_b","withheld":true,"unified":"","fromFormOnly":false}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.Withheld || d.WithheldReason != "" || bytes.Contains(out, []byte("withheldReason")) {
+		t.Errorf("an older stored plan: %+v as %s", d, out)
+	}
+	// A plan stored with a reason keeps it.
+	if err := json.Unmarshal([]byte(`{"withheld":true,"withheldReason":"unpairable"}`), &d); err != nil || d.WithheldReason != withheldUnpairable {
+		t.Errorf("a stored reason: %+v %v", d, err)
 	}
 }
 
