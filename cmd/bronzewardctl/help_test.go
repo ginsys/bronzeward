@@ -26,6 +26,7 @@ var leavesOfTheSpecification = []string{
 	"draft list", "draft show", "draft create", "draft discard", "draft impact",
 	"import start", "import status", "import review", "import mark", "import continue", "import takeover", "import abandon",
 	"import-base document", "import-base hide", "import-base thin",
+	"proposal list", "proposal show", "proposal accept",
 	"publish",
 	"release list", "release show", "release review", "release provenance", "release compare",
 	"plan list", "plan show", "plan create", "plan cancel",
@@ -211,8 +212,8 @@ func TestIndexShape(t *testing.T) {
 	if lines[0] != "usage: bronzewardctl [global flags] <command> [arguments]" {
 		t.Errorf("the first line is %q", lines[0])
 	}
-	if len(lines) > 33 {
-		t.Errorf("the index is %d lines, over one screen of 33", len(lines))
+	if len(lines) > 34 {
+		t.Errorf("the index is %d lines, over one screen of 34", len(lines))
 	}
 	for _, name := range topLevel() {
 		n := 0

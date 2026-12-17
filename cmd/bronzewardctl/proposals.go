@@ -1,0 +1,829 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"runtime"
+	"slices"
+	"strings"
+	"text/tabwriter"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ginsys/bronzeward/internal/client"
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
+)
+
+// The proposal commands (operator-experience.md §5.11, persistence-api.md §3.2.4): list shows what the
+// machines of a cluster repeat, show prints one proposal's settings through the pager of import review, and
+// accept puts the proposals a person confirms into a draft. The client compares nothing and decides nothing: it
+// shows what the server answers and sends the choice back with the fingerprint it read.
+
+// proposalRevision is the API revision that serves the two routes. The CLI's minimum stays below it: only
+// these commands need it.
+const proposalRevision = 39
+
+// maxAccepted is the most proposals one acceptance takes (persistence-api.md §3.2.4): the group of every
+// machine and one for each role.
+const maxAccepted = 3
+
+func (e *env) proposalCmd(args []string) error {
+	v, rest, err := e.verb("proposal", args, verbsOf("proposal")...)
+	if err != nil {
+		return err
+	}
+	switch v {
+	case "list":
+		return e.proposalList(rest)
+	case "show":
+		return e.proposalShow(rest)
+	}
+	return e.proposalAccept(rest)
+}
+
+// proposalSet is what a read of a cluster's proposals gave: the answer, with the epoch it was read at, and the
+// names of the cluster's machines. It holds the text of the settings, so it is held in memory only.
+type proposalSet struct {
+	cluster apitypes.ClusterBody
+	body    apitypes.ProposalsBody
+	epoch   string
+	moves   int
+	names   map[string]string
+}
+
+// machine is a machine's name, or its address where it has none.
+func (s *proposalSet) machine(id string) string {
+	if n := s.names[id]; n != "" {
+		return n
+	}
+	return id
+}
+
+// needProposalRevision refuses a server that does not serve the routes, before anything is read or sent.
+func needProposalRevision(c *client.Client, command string) error {
+	_, srv, err := c.Server()
+	if err != nil {
+		return err
+	}
+	if srv.ApiRevision < proposalRevision {
+		return fmt.Errorf("the server serves API revision %d; %s needs revision %d or later; nothing was sent", srv.ApiRevision, command, proposalRevision)
+	}
+	return nil
+}
+
+// readProposals reads the proposals of the cluster ref names (GET /clusters/{id}/proposals, author, human only) and
+// the names of the cluster's machines. The answer is no resource a client may keep: it is read each time.
+func readProposals(c *client.Client, command, ref string) (*proposalSet, error) {
+	if err := needProposalRevision(c, command); err != nil {
+		return nil, err
+	}
+	cl, err := ruleCluster(c, ref)
+	if err != nil {
+		return nil, err
+	}
+	path := "/clusters/" + url.PathEscape(cl.Id) + "/proposals"
+	r, err := c.Get(path)
+	if err != nil {
+		return nil, err
+	}
+	s := &proposalSet{cluster: cl, epoch: r.Header.Get("Bronzeward-Epoch"), moves: r.Moves, names: map[string]string{}}
+	err = json.Unmarshal(r.Body, &s.body)
+	clear(r.Body)
+	if err != nil {
+		return nil, fmt.Errorf("GET /api/v1%s cannot be read: %w", path, err)
+	}
+	items, err := c.List("/machines?limit=500")
+	if err != nil {
+		return nil, err
+	}
+	all, err := decode[apitypes.MachineBody](c, items...)
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range all {
+		if m.Cluster == cl.Id {
+			s.names[m.Id] = machineLabelOf(&all[i])
+		}
+	}
+	return s, nil
+}
+
+// clusterFlag is the one flag of every proposal command.
+func (e *env) clusterFlag(name string, args []string, n int, extra func(*flag.FlagSet)) (string, []string, error) {
+	var cluster string
+	pos, err := e.parse(name, args, n, func(fs *flag.FlagSet) {
+		fs.StringVar(&cluster, "cluster", "", "")
+		if extra != nil {
+			extra(fs)
+		}
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	if cluster == "" {
+		return "", nil, usageError{fmt.Errorf("%s needs --cluster; nothing was read", name)}
+	}
+	return cluster, pos, nil
+}
+
+// proposalList is proposal list: a line for each proposal and for each machine left out, and no text of any
+// base. The answer is printed without its document and differences members at any depth, which -o json and
+// yaml print too, so that a pipe holds no text that could hold a value nobody marked.
+func (e *env) proposalList(args []string) (err error) {
+	ref, _, err := e.clusterFlag("proposal list", args, 0, nil)
+	if err != nil {
+		return err
+	}
+	c, err := e.open()
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, c.Save()) }()
+	s, err := readProposals(c, "proposal list", ref)
+	if err != nil {
+		return err
+	}
+	lines, err := s.listLines()
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(s.body)
+	if err != nil {
+		return err
+	}
+	if raw, err = withoutText(raw); err != nil {
+		return err
+	}
+	return e.emit(raw, func(tw *tabwriter.Writer) {
+		for _, l := range lines {
+			fmt.Fprintln(tw, l)
+		}
+	})
+}
+
+// withoutText is the answer with no member named document or differences, wherever it is: the members that
+// can hold the text of a base or a place in it (compilation §6.2).
+func withoutText(raw []byte) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	var strip func(any)
+	strip = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			delete(x, "document")
+			delete(x, "differences")
+			for _, m := range x {
+				strip(m)
+			}
+		case []any:
+			for _, m := range x {
+				strip(m)
+			}
+		}
+	}
+	strip(v)
+	return json.Marshal(v)
+}
+
+// who is whom a proposal is for.
+func who(layer string, role string) string {
+	switch {
+	case layer == string(apitypes.ProposalLayerCluster):
+		return "all machines"
+	case role == string(apitypes.ProposalRoleControlplane):
+		return "control plane machines"
+	case role == string(apitypes.ProposalRoleWorker):
+		return "workers"
+	}
+	return layer + " " + role
+}
+
+func roleOf(r *apitypes.ProposalRole) string {
+	if r == nil {
+		return ""
+	}
+	return string(*r)
+}
+
+func notOfferedRoleOf(r *apitypes.ProposalNotOfferedRole) string {
+	if r == nil {
+		return ""
+	}
+	return string(*r)
+}
+
+// settingCount is the number of settings a fragment's text holds: its scalar values, a value in a list each.
+// web/src/setting-count-cases.json holds the cases both clients are tested on.
+func settingCount(text string) (int, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal([]byte(text), &root); err != nil {
+		return 0, err
+	}
+	var count func(*yaml.Node) int
+	count = func(n *yaml.Node) int {
+		switch n.Kind {
+		case 0: // no document at all
+			return 0
+		case yaml.DocumentNode, yaml.SequenceNode:
+			t := 0
+			for _, c := range n.Content {
+				t += count(c)
+			}
+			return t
+		case yaml.MappingNode:
+			t := 0
+			for i := 1; i < len(n.Content); i += 2 {
+				t += count(n.Content[i])
+			}
+			return t
+		}
+		return 1
+	}
+	return count(&root), nil
+}
+
+func settingsWords(n int) string {
+	if n == 1 {
+		return "1 setting"
+	}
+	return fmt.Sprintf("%d settings", n)
+}
+
+// joined is names as a sentence part: "a", "a and b", "a, b and c".
+func joined(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// covered is the names of the machines a proposal covers.
+func (s *proposalSet) covered(p *apitypes.Proposal) []string {
+	var out []string
+	for _, c := range p.Covers {
+		out = append(out, s.machine(c.Machine))
+	}
+	return out
+}
+
+// projectedWords is what the verdicts of a proposal's machines say, which is the same for each.
+func projectedWords(n int) string {
+	if n == 2 {
+		return "projected: same on both"
+	}
+	return fmt.Sprintf("projected: same on all %d", n)
+}
+
+// leftOutWords says why a machine is left out, in the words of operator-experience.md §5.11. The paths of a
+// difference are shown only by show; list points to it.
+func leftOutWords(l apitypes.ProposalLeftOut, proposal, cluster string, paths bool) string {
+	reason := ""
+	if l.Reason != nil {
+		reason = string(*l.Reason)
+	}
+	switch {
+	case l.Verdict != nil && *l.Verdict == apitypes.ProposalLeftOutVerdictNotSame:
+		if !paths {
+			return "This machine would get different settings; see " + client.ShellWord("bronzewardctl proposal show "+proposal+" --cluster "+cluster) + "."
+		}
+		var places []string
+		if l.Differences != nil {
+			for _, d := range *l.Differences {
+				places = append(places, documentWords(d)+", "+placeWords(d.Path))
+			}
+		}
+		return "This machine would get different settings: " + strings.Join(places, "; ") + "."
+	case reason == string(apitypes.ProposalLeftOutReasonUnsupportedReference), reason == string(apitypes.ProposalLeftOutReasonKeyDiffers):
+		return "This machine's configuration holds a secret where a comparison of texts cannot decide, so it is left out."
+	case reason == "renderer":
+		return "Bronzeward was updated after this machine's configuration was released, so the two cannot be compared yet."
+	case reason == string(apitypes.ProposalLeftOutReasonNotComposed):
+		return "Bronzeward could not compose this machine's configuration, or not in time."
+	case reason == string(apitypes.ProposalLeftOutReasonNotReadable):
+		return "You may not read this machine's imported configuration."
+	case reason == string(apitypes.ProposalLeftOutReasonReleaseWaits):
+		return "A release is waiting to be applied to this machine. Apply it first."
+	case reason == string(apitypes.ProposalLeftOutReasonAssignmentFull):
+		return "Bronzeward keeps room for one fragment from each group this machine is in, whether or not a proposal is offered for it, and this machine's assignment has no room left for them."
+	case reason == string(apitypes.ProposalLeftOutReasonNoApplied):
+		return "This machine has no applied configuration yet."
+	case reason == string(apitypes.ProposalLeftOutReasonRecoveryModeActive):
+		return "This machine's recovery is not accounted for yet."
+	}
+	return "Left out, reason " + reason + " (this client does not know it)."
+}
+
+// whyNotOffered says why a group offers no proposal.
+func whyNotOffered(w apitypes.ProposalNotOfferedWhy) string {
+	switch w {
+	case apitypes.ProposalNotOfferedWhyOneMachine:
+		return "Only one machine"
+	case apitypes.ProposalNotOfferedWhyNothingCommon:
+		return "No setting is shared"
+	case apitypes.ProposalNotOfferedWhyTooLarge:
+		return "Too large for one fragment"
+	case apitypes.ProposalNotOfferedWhyNoneCovered:
+		return "Fewer than two machines could be compared as the same"
+	}
+	return "No proposal, reason " + string(w) + " (this client does not know it)"
+}
+
+// listLines are the lines of proposal list.
+func (s *proposalSet) listLines() ([]string, error) {
+	cluster := s.cluster.Name
+	b := &s.body
+	lines := []string{sf("Settings that repeat on the machines of %s (projected, texts only: not what a machine receives or runs):", cluster)}
+	for i := range b.Proposals {
+		p := &b.Proposals[i]
+		n, err := settingCount(p.Document)
+		if err != nil {
+			return nil, fmt.Errorf("the text of proposal %s cannot be read: %w", client.Printable(p.Name), err)
+		}
+		covers := s.covered(p)
+		lines = append(lines, sf("  %s\t%s\t%s\tcovers %s\t%s", p.Name, who(string(p.Layer), roleOf(p.Role)), settingsWords(n), strings.Join(covers, ", "), projectedWords(len(covers))))
+		for _, l := range p.LeftOut {
+			lines = append(lines, sf("    left out of %s: %s  %s", p.Name, s.machine(l.Machine), leftOutWords(l, p.Name, cluster, false)))
+		}
+	}
+	if len(b.Proposals) == 0 {
+		lines = append(lines, "  "+s.nothingToPropose())
+	}
+	for _, g := range b.NotOffered {
+		lines = append(lines, sf("  Not offered: %s (%s)  %s", g.Name, who(string(g.Layer), notOfferedRoleOf(g.Role)), whyNotOffered(g.Why)))
+		for _, l := range g.LeftOut {
+			lines = append(lines, sf("    left out: %s  %s", s.machine(l.Machine), leftOutWords(l, g.Name, cluster, false)))
+		}
+	}
+	for _, l := range b.LeftOut {
+		lines = append(lines, sf("Left out: %s  %s", s.machine(l.Machine), leftOutWords(l, "", cluster, false)))
+	}
+	return lines, nil
+}
+
+// nothingToPropose is what a cluster with no proposal says.
+func (s *proposalSet) nothingToPropose() string {
+	if len(s.body.NotOffered) > 0 && !slices.ContainsFunc(s.body.NotOffered, func(g apitypes.ProposalNotOffered) bool {
+		return g.Why != apitypes.ProposalNotOfferedWhyNothingCommon && g.Why != apitypes.ProposalNotOfferedWhyOneMachine
+	}) {
+		return "No setting repeats on enough machines."
+	}
+	return "Nothing can be proposed now."
+}
+
+const (
+	proposalNote = "Projected means Bronzeward compared the texts as the proposal would leave them with those of the applied release. " +
+		"It does not show what a machine receives or runs, and a change made since, such as a rename or another draft's change, is not in it. " +
+		"After publishing, ask the check on each machine; its answer is the one that stands."
+	sharedNote = "Accepting makes these settings a fragment, which everyone who can read fragments can read. " +
+		"A secret that nobody marked and that Talos does not mark is shared with them. Read the settings first."
+)
+
+// pagerText is a proposal as the pager shows it, as its lines: what it is, its settings as text, the machines it
+// covers and the machines it leaves out with the places that differ.
+func (s *proposalSet) pagerText(p *apitypes.Proposal) ([]string, error) {
+	n, err := settingCount(p.Document)
+	if err != nil {
+		return nil, fmt.Errorf("the text of proposal %s cannot be read: %w", client.Printable(p.Name), err)
+	}
+	lines := []string{
+		fmt.Sprintf("# Proposal %s: for %s, %s", p.Name, who(string(p.Layer), roleOf(p.Role)), settingsWords(n)),
+		"# " + sharedNote,
+		"# " + proposalNote,
+		"# The settings, as the fragment's text:",
+	}
+	lines = append(lines, strings.Split(strings.TrimSuffix(p.Document, "\n"), "\n")...)
+	lines = append(lines, "", "# Covers:")
+	for _, c := range p.Covers {
+		lines = append(lines, fmt.Sprintf("#   %s: Projected: the same configuration as the release applied to it.", s.machine(c.Machine)))
+	}
+	if len(p.LeftOut) > 0 {
+		lines = append(lines, "", "# Left out, keeping their own settings:")
+		for _, l := range p.LeftOut {
+			lines = append(lines, fmt.Sprintf("#   %s: %s", s.machine(l.Machine), leftOutWords(l, p.Name, s.cluster.Name, true)))
+		}
+	}
+	return append(lines, ""), nil
+}
+
+// terminalOnly checks what show and accept need: the pager on a terminal, with no -o form, and no input that
+// the prompt could not read. Nothing has been read when it refuses.
+func (e *env) terminalOnly(command string) (*os.File, int, int, error) {
+	if err := protectedOn(runtime.GOOS); err != nil {
+		return nil, 0, 0, err
+	}
+	out := e.rawFile()
+	switch {
+	case e.output != "table":
+		return nil, 0, 0, usageError{fmt.Errorf("%s has no -o json or yaml form: it shows the text of the settings on a terminal only; nothing was read", command)}
+	case e.noInput || e.tokenStdin:
+		return nil, 0, 0, usageError{fmt.Errorf("%s reads keys and answers from the terminal on standard input, so it takes neither --no-input nor --token-stdin; nothing was read", command)}
+	case out == nil || !isTerminal(out) || !isTerminal(stdin):
+		return nil, 0, 0, usageError{fmt.Errorf("%s shows the text of the settings only when standard input and standard output are a terminal, with no override; nothing was read or written", command)}
+	}
+	rows, cols, err := screenSize(out, command)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return out, rows, cols, nil
+}
+
+// proposalShow is proposal show: the proposal's text, settings, covered and left out machines, through the
+// in-process pager, after the protected-review notice. The text is held in memory only.
+func (e *env) proposalShow(args []string) (err error) {
+	ref, pos, err := e.clusterFlag("proposal show", args, 1, nil)
+	if err != nil {
+		return err
+	}
+	out, rows, cols, err := e.terminalOnly("proposal show")
+	if err != nil {
+		return err
+	}
+	c, err := e.open()
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, c.Save()) }()
+	s, err := readProposals(c, "proposal show", ref)
+	if err != nil {
+		return err
+	}
+	p, err := s.find(pos[0])
+	if err != nil {
+		return err
+	}
+	lines, err := s.pagerText(p)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(out, reviewNotice); err != nil {
+		return outputFailed{err}
+	}
+	return e.pager(out, lines, rows, cols)
+}
+
+// find is the proposal of the name, or a usage error that lists the names offered.
+func (s *proposalSet) find(name string) (*apitypes.Proposal, error) {
+	var offered []string
+	for i := range s.body.Proposals {
+		if s.body.Proposals[i].Name == name {
+			return &s.body.Proposals[i], nil
+		}
+		offered = append(offered, s.body.Proposals[i].Name)
+	}
+	if len(offered) == 0 {
+		return nil, usageError{ef("no proposal is named %s: %s of %s offers none now; nothing was sent", name, "the cluster", s.cluster.Name)}
+	}
+	return nil, usageError{ef("no proposal is named %s in %s; it offers %s; nothing was sent", name, s.cluster.Name, strings.Join(offered, ", "))}
+}
+
+// choice is one proposal a person accepts: the proposal, the name of its fragment and the machines it covers
+// (by identifier).
+type choice struct {
+	proposal, name string
+	machines       []string
+}
+
+// parseChoice reads one <name>[=<fragment name>] or, for a repeat, <name>[=<fragment name>]@<machine>,<machine>.
+func parseChoice(arg string) (c choice, hasMachines bool, err error) {
+	head, machines, hasMachines := strings.Cut(arg, "@")
+	c.proposal, c.name, _ = strings.Cut(head, "=")
+	if c.name == "" {
+		c.name = c.proposal
+	}
+	if c.proposal == "" || strings.Contains(c.name, "=") {
+		return c, hasMachines, usageError{ef("%s is not <proposal>[=<fragment name>]; nothing was sent", arg)}
+	}
+	if hasMachines {
+		c.machines = commaList(machines)
+	}
+	return c, hasMachines, nil
+}
+
+// acceptFlags are what proposal accept reads.
+type acceptFlags struct {
+	cluster, draft, fingerprint string
+	rf                          repeatFlags
+}
+
+// proposalAccept is proposal accept: it reads the proposals again, shows each ticked one, prints what accepting
+// does and asks one question; only y or yes writes. A repeat of an unknown outcome gives the machines and the
+// fingerprint and reads and asks nothing, since the person confirmed once.
+func (e *env) proposalAccept(args []string) (err error) {
+	var f acceptFlags
+	pos, err := e.parse("proposal accept", args, anyArgs, func(fs *flag.FlagSet) {
+		fs.StringVar(&f.cluster, "cluster", "", "")
+		fs.StringVar(&f.draft, "draft", "", "")
+		fs.StringVar(&f.fingerprint, "fingerprint", "", "")
+		f.rf.flags(fs)
+	})
+	if err != nil {
+		return err
+	}
+	refuse := func(format string, a ...any) error { return usageError{ef(format+"; nothing was sent", a...)} }
+	if f.cluster == "" {
+		return refuse("proposal accept needs --cluster")
+	}
+	if len(pos) == 0 || len(pos) > maxAccepted {
+		return refuse("proposal accept takes one to %d proposals, each <name> or <name>=<fragment name>, and %d were given", maxAccepted, len(pos))
+	}
+	var chosen []choice
+	repeats := 0
+	for _, a := range pos {
+		c, with, err := parseChoice(a)
+		if err != nil {
+			return err
+		}
+		if with {
+			repeats++
+		}
+		chosen = append(chosen, c)
+	}
+	rp, err := f.rf.repeat(true)
+	if err != nil {
+		return err
+	}
+	switch {
+	case repeats != 0 && repeats != len(chosen):
+		return refuse("give the machines of every proposal (<name>@<machine>,<machine>) or of none")
+	case repeats == 0 && (rp != nil || f.fingerprint != ""):
+		return refuse("--fingerprint, --idempotency-key, --expect-epoch, --expect-principal and --if-match belong to a repeat, which gives the machines of each proposal (<name>@<machine>,<machine>)")
+	case repeats == 0:
+		return e.acceptFirst(f, chosen)
+	}
+	return e.acceptRepeat(f, chosen, rp)
+}
+
+// acceptBody is the body of the acceptance.
+func acceptBody(fingerprint string, chosen []choice) ([]byte, error) {
+	in := apitypes.ProposalAcceptInput{Fingerprint: fingerprint}
+	for _, c := range chosen {
+		in.Accept = append(in.Accept, struct {
+			Machines []string `json:"machines"`
+			Name     string   `json:"name"`
+			Proposal string   `json:"proposal"`
+		}{Machines: c.machines, Name: c.name, Proposal: c.proposal})
+	}
+	return json.Marshal(in)
+}
+
+// acceptRepeat sends the acceptance an outcome-unknown block printed, as printed (client-contracts.md §8.4).
+func (e *env) acceptRepeat(f acceptFlags, chosen []choice, rp *client.Repeat) error {
+	refuse := func(format string, a ...any) error { return usageError{ef(format+"; nothing was sent", a...)} }
+	switch {
+	case !strings.HasPrefix(f.cluster, "cl_") || f.draft == "" || f.fingerprint == "":
+		return refuse("a repeat of proposal accept gives the cluster by its ID, --draft and --fingerprint, as the outcome-unknown block printed them")
+	case rp == nil:
+		return refuse("a repeat needs --idempotency-key, --expect-epoch, --expect-principal and --if-match, each as the outcome-unknown block printed it")
+	}
+	for _, c := range chosen {
+		if len(c.machines) < 2 || slices.ContainsFunc(c.machines, func(m string) bool { return !isMachineID(m) }) {
+			return refuse("a repeat gives the machines of %s by their IDs, at least two, as the outcome-unknown block printed them", c.proposal)
+		}
+	}
+	body, err := acceptBody(f.fingerprint, chosen)
+	if err != nil {
+		return err
+	}
+	return e.write(acceptWrite(f.draft, f.rf.ifMatch.v, body, rp, f.cluster, chosen, f.fingerprint),
+		func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, f.draft, "") })
+}
+
+// acceptWrite is the acceptance as a write to the draft.
+func acceptWrite(draft, ifMatch string, body []byte, rp *client.Repeat, cluster string, chosen []choice, fingerprint string) *client.Write {
+	w := &client.Write{Method: http.MethodPost, Path: "/drafts/" + url.PathEscape(draft) + "/proposal-acceptances", Body: body, Draft: draft, IfMatch: ifMatch,
+		Repeat: rp, HumanOnly: true, Check: "draft show " + client.ShellWord(draft), Read: entryRead(draft, "", "")}
+	words := make([]string, len(chosen))
+	for i, c := range chosen {
+		name := c.proposal
+		if c.name != c.proposal {
+			name += "=" + c.name
+		}
+		words[i] = client.ShellWord(name + "@" + strings.Join(c.machines, ","))
+	}
+	w.Input = strings.Join(words, " ") + " --cluster " + client.ShellWord(cluster) + " --draft " + client.ShellWord(draft) + " --fingerprint " + client.ShellWord(fingerprint) +
+		" in place of the proposals you gave"
+	return w
+}
+
+// accepted says what was written and what is next.
+func (e *env) accepted(c *client.Client, r *client.Response, draft, title string) ([]string, error) {
+	if et := r.Header.Get("ETag"); et != "" {
+		keep(e, c, draft, et)
+	}
+	of := "draft " + draft
+	if title != "" {
+		of = "draft \"" + title + "\" (" + draft + ")"
+	}
+	return []string{sf("Accepted into %s. Publish it with: bronzewardctl publish %s", of, client.ShellWord(draft))}, nil
+}
+
+// acceptFirst is the first form: read, show, confirm, write.
+func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
+	if e.noInput {
+		return notConfirmed{errors.New("proposal accept asks for your y, which --no-input forbids; nothing was sent")}
+	}
+	out, rows, cols, err := e.terminalOnly("proposal accept")
+	if err != nil {
+		return err
+	}
+	c, err := e.open()
+	if err != nil {
+		return err
+	}
+	defer func() { err = joinStoredSave(err, c.Save()) }()
+	s, err := readProposals(c, "proposal accept", f.cluster)
+	if err != nil {
+		return err
+	}
+	var text []string
+	machines := map[string]bool{}
+	var ordered []string
+	var names []string
+	for i := range chosen {
+		p, err := s.find(chosen[i].proposal)
+		if err != nil {
+			return err
+		}
+		chosen[i].machines = nil
+		for _, cv := range p.Covers {
+			chosen[i].machines = append(chosen[i].machines, cv.Machine)
+			if !machines[cv.Machine] {
+				machines[cv.Machine] = true
+				ordered = append(ordered, s.machine(cv.Machine))
+			}
+		}
+		names = append(names, chosen[i].name)
+		lines, err := s.pagerText(p)
+		if err != nil {
+			return err
+		}
+		text = append(text, lines...)
+	}
+	draft, etag, title, err := e.acceptDraft(c, s, f)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(out, reviewNotice); err != nil {
+		return outputFailed{err}
+	}
+	if err := e.pager(out, text, rows, cols); err != nil {
+		return err
+	}
+	slices.Sort(ordered)
+	where := "a new draft of " + s.cluster.Name
+	if draft != "" {
+		where = `the empty draft "` + client.Quoted(title) + `" of ` + s.cluster.Name
+	}
+	frags := "fragments"
+	if len(chosen) == 1 {
+		frags = "fragment"
+	}
+	if err := e.showAsked([]string{sf("This puts the %d %s, %s, into %s, takes the same settings out of the imported configuration of %s, and adds the %s to each machine's assignment. "+
+		"Nothing is published and nothing reaches a machine until you publish the draft and a plan is approved. "+
+		"The settings become readable to everyone who can read fragments. "+
+		"Bronzeward projected that each of the %d machines gets the same configuration; that compares texts only.",
+		len(chosen), frags, joined(names), where, joined(ordered), frags, len(ordered))}); err != nil {
+		return err
+	}
+	if err := e.confirmYes("Accept them?"); err != nil {
+		return err
+	}
+	if draft == "" {
+		if draft, etag, err = e.newDraft(c, s); err != nil {
+			return err
+		}
+		title = "Share settings of " + s.cluster.Name
+	}
+	body, err := acceptBody(s.body.Fingerprint, chosen)
+	if err != nil {
+		return err
+	}
+	w := acceptWrite(draft, etag, body, nil, s.cluster.Id, chosen, s.body.Fingerprint)
+	w.ReadsAt(s.epoch, s.moves)
+	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, draft, title) })
+	return proposalRefused(err, s.cluster.Name, chosen)
+}
+
+// acceptDraft is the draft the proposals go into and its ETag as read now: the one --draft names, else the
+// cluster's only open draft with no entry. With none it is "", and the acceptance makes a new draft; with several the
+// person chooses.
+func (e *env) acceptDraft(c *client.Client, s *proposalSet, f acceptFlags) (draft, etag, title string, err error) {
+	read := func(id string) (string, string, string, error) {
+		r, err := c.Get("/drafts/" + url.PathEscape(id))
+		if err != nil {
+			return "", "", "", err
+		}
+		var d apitypes.DraftBody
+		if err := json.Unmarshal(r.Body, &d); err != nil {
+			return "", "", "", ef("GET /api/v1/drafts/%s cannot be read: %w", url.PathEscape(id), err)
+		}
+		return d.Id, r.Header.Get("ETag"), d.Title, nil
+	}
+	if f.draft != "" {
+		if f.rf.ifMatch.set {
+			return "", "", "", usageError{errors.New("--if-match belongs to a repeat; nothing was sent")}
+		}
+		return read(f.draft)
+	}
+	items, err := c.List("/drafts?limit=500")
+	if err != nil {
+		return "", "", "", err
+	}
+	all, err := decode[apitypes.DraftBody](c, items...)
+	if err != nil {
+		return "", "", "", err
+	}
+	var empty []string
+	for _, d := range all {
+		if d.Cluster == s.cluster.Id && d.State == "open" && len(d.Entries) == 0 {
+			empty = append(empty, d.Id)
+		}
+	}
+	switch len(empty) {
+	case 0:
+		return "", "", "", nil
+	case 1:
+		return read(empty[0])
+	}
+	return "", "", "", usageError{ef("%s has %d open drafts with no entry: %s; give the one to use with --draft; nothing was sent", s.cluster.Name, len(empty), strings.Join(empty, ", "))}
+}
+
+// newDraft makes the draft the proposals go into (POST /drafts) and returns it with its ETag.
+func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, err error) {
+	in := apitypes.DraftInput{Cluster: s.cluster.Id, Title: "Share settings of " + s.cluster.Name}
+	body, _ := json.Marshal(in)
+	r, err := c.Send(&client.Write{Method: http.MethodPost, Path: "/drafts", Body: body,
+		Check: "draft list --cluster " + client.ShellWord(in.Cluster),
+		Read: func(c *client.Client) (string, error) {
+			return find(c, "/drafts", "open draft with this title in this cluster", func(d apitypes.DraftBody) string {
+				return map[bool]string{true: "the open draft " + d.Id + " with this title in this cluster"}[d.Cluster == in.Cluster && d.Title == in.Title && d.State == "open"]
+			})
+		}})
+	if err != nil {
+		return "", "", err
+	}
+	var d apitypes.DraftBody
+	if err := json.Unmarshal(r.Body, &d); err != nil {
+		return "", "", ef("POST /api/v1/drafts: the answer cannot be read: %w", err)
+	}
+	return d.Id, r.Header.Get("ETag"), nil
+}
+
+// proposalRefused adds to a refusal what operator-experience.md §5.11 says of it. Which role or whether a person
+// is needed is already in the client's lines under a 403. An unknown outcome is not a refusal and keeps its block.
+func proposalRefused(err error, cluster string, chosen []choice) error {
+	var u *client.Unknown
+	var p *client.Problem
+	if errors.As(err, &u) || !errors.As(err, &p) {
+		return err
+	}
+	rule, _ := p.Doc["rule"].(string)
+	var said string
+	switch {
+	case p.Code() == "stale-input":
+		said = sf("These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster %s", client.ShellWord(cluster))
+	case p.Code() == "conflict" && rule == "draft-not-clean":
+		said = "That draft already holds changes. Use an empty draft, or discard it."
+	case p.Code() == "conflict" && rule == "name-taken":
+		said = sf("A fragment with that name exists in %s. Choose another name: bronzewardctl proposal accept %s", cluster, nameForm(chosen, p.Doc["name"]))
+	case p.Code() == "validation-failed" && rule == "proposal":
+		said = "Not written: a proposal can be accepted once."
+	case p.Code() == "validation-failed" && rule == "machines":
+		said = "Not written: a proposal needs at least two of its own machines."
+	case p.Code() == "validation-failed" && rule == "name":
+		said = "Not written: the name is not valid or is used twice."
+	case p.Code() == "dependency-unavailable" && rule == "deadline":
+		said = "Bronzeward could not finish checking in time, so nothing was written. Try again."
+	case p.Code() == "recovery-mode-active":
+		said = "This server was started for recovery: nothing can be accepted until it is restarted normally."
+	case p.Code() == "not-found":
+		said = "no such cluster or draft"
+	}
+	if said == "" {
+		return err
+	}
+	return fmt.Errorf("%w\n%s", err, said)
+}
+
+// nameForm is the command line that gives the proposal of a refused name another one: `<proposal>=<other>`.
+func nameForm(chosen []choice, name any) string {
+	for _, c := range chosen {
+		if n, _ := name.(string); n == c.name {
+			return client.ShellWord(c.proposal+"=<other name>") + " ..."
+		}
+	}
+	return "<proposal>=<other name> ..."
+}

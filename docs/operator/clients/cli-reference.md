@@ -27,6 +27,7 @@ commands:
   draft        list, show, create, discard, impact
   import       start, status, review, mark, continue, takeover, abandon
   import-base  document, thin, hide
+  proposal     list, show, accept
   publish      publish a draft as a release
   release      list, show, review, compare, provenance
   plan         list, show, create, cancel
@@ -1361,6 +1362,77 @@ plan diffs compiled from it. The value stays stored: rotate it. The reason must 
 Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+## proposal
+
+```text
+usage: bronzewardctl [global flags] proposal <command> [arguments]
+
+shared settings the machines of a cluster repeat
+
+  proposal list               list the settings the machines of a cluster repeat
+  proposal show               show the text of a proposal
+  proposal accept             put proposals into a draft as shared fragments
+
+Run bronzewardctl help proposal <command> for a command's flags, notes and roles.
+```
+
+### proposal list
+
+```text
+usage: bronzewardctl proposal list --cluster <cluster>
+
+list the settings the machines of a cluster repeat.
+
+needs API revision 39. Compares the stored imported configurations of the cluster's machines and offers shared fragments for what repeats,
+with each machine's projected verdict: texts only, never what a machine receives or runs. It prints no document and no differences
+member, -o json and yaml included, so a pipe holds no text of any base; a machine whose settings differ shows "see proposal show".
+
+Roles: author. Needs a person signed in, not an automation token.
+
+Flags: --cluster
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### proposal show
+
+```text
+usage: bronzewardctl proposal show <proposal> --cluster <cluster>
+
+show the text of a proposal.
+
+shows the settings the proposal moves as text, the machines it covers and those it leaves out, with the places that differ, through
+the pager of import review, only when standard input and output are a terminal. It has no -o form and takes neither --no-input nor
+--token-stdin. Accepting makes the settings a fragment that everyone who can read fragments can read: read them first.
+
+Roles: author. Needs a person signed in, not an automation token.
+
+Flags: --cluster
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### proposal accept
+
+```text
+usage: bronzewardctl proposal accept <proposal>[=<fragment name>]... --cluster <cluster> [--draft <draft>]
+
+put proposals into a draft as shared fragments.
+
+reads the proposals again, shows each one named (one to three) in the pager, prints what accepting does and asks Accept them? [y/N]:
+only y or yes sends. There is no --yes, and --no-input refuses. The proposals go into --draft, else the cluster's one open draft with no entry,
+else a new draft of the cluster. Nothing is published and nothing reaches a machine until the draft is published and a plan is approved.
+A repeat of an unknown outcome gives the machines of each proposal and what the outcome-unknown block printed:
+proposal accept <proposal>[=<fragment name>]@<machine>,<machine>... --cluster <cluster ID> --draft <draft> --fingerprint <value>
+--idempotency-key <key> --expect-epoch <epoch> --expect-principal <principal> --if-match <etag>; it reads no proposal and asks nothing.
+
+Roles: warden. Needs a person signed in, not an automation token.
+
+Flags: --cluster, --draft, --expect-epoch, --expect-principal, --fingerprint, --idempotency-key, --if-match
 
 Global flags and exit codes: bronzewardctl help global.
 ```
