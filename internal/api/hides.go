@@ -129,7 +129,7 @@ func withholdHiddenDiffs(ctx context.Context, db querier, q *request, plans []*p
 			return err
 		}
 		d := diffs[n-1]
-		d.Withheld, d.Hidden, d.Unified, d.FromFormOnly = true, true, "", false
+		d.Withheld, d.Hidden, d.Unified, d.FromFormOnly, d.WithheldReason = true, true, "", false, withheldHidden
 	}
 	return nil
 }

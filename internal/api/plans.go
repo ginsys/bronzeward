@@ -150,7 +150,19 @@ type planDiff struct {
 	FromFormOnly bool `json:"fromFormOnly"`
 	// Hidden is true when a hide withholds it from this caller; never stored (persistence and API §3.2.1).
 	Hidden bool `json:"hidden,omitempty"`
+	// WithheldReason says why the diff is withheld, one of the withheld* values below; left out for a diff that is
+	// shown and for a plan stored before API revision 38. A hide's reason is set when the plan is read (never stored).
+	WithheldReason string `json:"withheldReason,omitempty"`
 }
+
+// Why a plan's diff is withheld (persistence and API §9.3). Where several hold, the first applies: waiting
+// helps only the third, and a side with no redacted form stays unreadable once the machine has converged.
+const (
+	withheldHidden             = "hidden"              // a hide withholds it from this caller
+	withheldNoRedactedForm     = "no-redacted-form"    // the from or the to release has no redacted form
+	withheldPendingConvergence = "pending-convergence" // the machine holds a configuration other than its Applied release's artifact
+	withheldUnpairable         = "unpairable"          // a side does not parse as YAML free of aliases
+)
 
 // planBaseline is an adopt plan's evidence (execution-recovery.md §6.3): the import base revision
 // the adopted release was compiled from, and whether its artifact differs from that baseline, so
@@ -550,13 +562,19 @@ func planDiffFrom(ctx context.Context, tx *sql.Tx, machine, from, to string, app
 		return nil, err
 	}
 	d.FromFormOnly = !bytes.Equal(artifact, appliedDigest) && form && !drifted && bytes.Equal(baseline, appliedDigest)
-	if !applied.Valid || !target.Valid || (!bytes.Equal(artifact, appliedDigest) && !d.FromFormOnly) {
-		d.Withheld, d.FromFormOnly = true, false
+	// A reason is chosen in this order: a missing redacted form outranks a digest mismatch, which
+	// outranks a pair that cannot be made.
+	if !applied.Valid || !target.Valid {
+		d.Withheld, d.FromFormOnly, d.WithheldReason = true, false, withheldNoRedactedForm
+		return d, nil
+	}
+	if !bytes.Equal(artifact, appliedDigest) && !d.FromFormOnly {
+		d.Withheld, d.FromFormOnly, d.WithheldReason = true, false, withheldPendingConvergence
 		return d, nil
 	}
 	base, shown, err := pairRedacted(applied.String, target.String)
 	if err != nil {
-		d.Withheld, d.FromFormOnly = true, false
+		d.Withheld, d.FromFormOnly, d.WithheldReason = true, false, withheldUnpairable
 		return d, nil
 	}
 	d.Unified = textdiff.Unified(base, shown)

@@ -154,7 +154,16 @@ func TestFormOnlyDiff(t *testing.T) {
 		"another digest":    diff(bytes.Repeat([]byte{9}, 32), redacted, false),
 		"a withheld target": diff(base, "", false),
 	} {
-		if !d.Withheld || d.FromFormOnly {
+		if !d.Withheld || d.FromFormOnly || d.WithheldReason == "" {
+			t.Errorf("%s: %+v", name, d)
+		}
+	}
+	// The two that differ in the machine's digest, not in a redacted form, are pending convergence.
+	for name, d := range map[string]*planDiff{
+		"an open drift":  diff(base, redacted, true),
+		"another digest": diff(bytes.Repeat([]byte{9}, 32), redacted, false),
+	} {
+		if d.WithheldReason != "pending-convergence" {
 			t.Errorf("%s: %+v", name, d)
 		}
 	}
@@ -166,7 +175,7 @@ func TestFormOnlyDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if d, err := planDiffFrom(t.Context(), tx, c.machine, crel, crel, cbase, sql.NullString{String: redacted, Valid: true}, false); err != nil || !d.Withheld || d.FromFormOnly {
+	if d, err := planDiffFrom(t.Context(), tx, c.machine, crel, crel, cbase, sql.NullString{String: redacted, Valid: true}, false); err != nil || !d.Withheld || d.FromFormOnly || d.WithheldReason != "pending-convergence" {
 		t.Fatalf("a release that changes content: %+v %v", d, err)
 	}
 }

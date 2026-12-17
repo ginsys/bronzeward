@@ -906,8 +906,8 @@ readable by every role. Hiding both takes nothing from approval, because only a
   owner may reverse).
 - **Plan diff.** Where the plan's machine has a hidden base in the diff's `from`
   release or in its `to` release, a caller who is not a permitted reader gets
-  `evidence.diff` with `withheld: true`, `hidden: true`, `"unified": ""` and
-  `fromFormOnly: false`. This covers `GET /plans/{id}`, each item of
+  `evidence.diff` with `withheld: true`, `hidden: true`, `withheldReason: "hidden"` (API revision 38),
+  `"unified": ""` and `fromFormOnly: false`. This covers `GET /plans/{id}`, each item of
   `GET /plans`, the `201` answer of `POST /plans` and its replay. The replay is
   checked when it is answered, an exception to answering a stored response as it
   stands (§7.2): a plan made before the hide would otherwise answer its diff
@@ -3763,6 +3763,7 @@ API revisions:
 | 35 | Deleting a cluster (§3.6): `GET /clusters/{id}/deletion`, what it would delete, leave and refuse, and `POST /clusters/{id}/deletions`, both for an `admin` who is a person. A client of an earlier revision is unaffected |
 | 36 | Reading past deletions (§3.6): `GET /cluster-deletions` and `GET /cluster-deletions/{id}`, the records `POST /clusters/{id}/deletions` wrote, for a `viewer` installation-wide. A client of an earlier revision is unaffected |
 | 37 | Thinning an import base (§3.2.2): `PUT /drafts/{id}/import-bases/{machine}`, for a `warden` who is a person; `parent` on `GET /import-base-revisions/{id}`; `pendingConvergence` also true for a thinned `Desired` import base; `POST /plans` refuses `adopt` for a thinned one. A client of an earlier revision is unaffected |
+| 38 | `withheldReason` on a withheld plan diff (§3.2.1, §9.3): `hidden`, `no-redacted-form`, `pending-convergence` or `unpairable`, left out for a shown diff and for a plan stored earlier. A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -4122,7 +4123,16 @@ recovery, plan binding), which every plan body carries:
   `Applied` release's artifact, as an adopted machine pending convergence does
   (execution and recovery §6.3), unless the release differs from the import base in form
   only, which shows the diff and sets `fromFormOnly` (choice §17.48). A hidden base withholds
-  it from a caller who is not a permitted reader, with `hidden: true` (§3.2.1). For an `adopt`
+  it from a caller who is not a permitted reader, with `hidden: true` (§3.2.1). Since API
+  revision 38 a withheld diff also carries `withheldReason`, one of four fixed values, so that a
+  client says why and does not guess: `no-redacted-form` (either release has no redacted form), `pending-convergence`
+  (the machine holds a configuration other than its `Applied` release's artifact), `unpairable` (the
+  two redacted configurations do not parse as YAML free of aliases, so they cannot be paired) and
+  `hidden`. Where more than one holds, the first of `hidden`, `no-redacted-form`,
+  `pending-convergence`, `unpairable` is sent. It names no secret and no path. A shown diff carries
+  none, and a plan stored before revision 38 is answered as stored, with no reason: a client then
+  keeps its general words. The hide is read when the plan is read, as `hidden` is, so it outranks a
+  stored reason. For an `adopt`
   plan, `baseline`, the `importBaseRevision` the release was compiled from,
   `pendingConvergence`, whether the release's artifact differs from it, which
   leaves the machine pending convergence (execution and recovery §6.3), and

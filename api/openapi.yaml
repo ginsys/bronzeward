@@ -4955,6 +4955,10 @@ components:
         fromFormOnly: {type: boolean, description: 'True when the diff is shown although the machine''s Applied digest is its import base''s and not the from
             release''s artifact, because the two differ in comments and encoding only (API revision 13).'}
         hidden: {type: boolean, description: 'True when a hide withholds the diff from this caller (persistence and API §3.2.1, API revision 26).'}
+        withheldReason:
+          type: string
+          enum: [hidden, no-redacted-form, pending-convergence, unpairable]
+          description: 'Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38 (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: a hide withholds a stored copy from this caller. no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine''s Applied digest is not the from release''s artifact. unpairable: the two redacted configurations cannot be paired.'
       additionalProperties: false
     PlanDryRun:
       type: object
