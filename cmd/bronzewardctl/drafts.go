@@ -182,6 +182,9 @@ func pins(c *client.Client, w *client.Write, draft string, names []string, libra
 		switch {
 		case err != nil:
 			return nil, err
+		case out[i] != "" && (!strings.HasPrefix(out[i], "frv_") || strings.Contains(out[i], ",")):
+			// Joined by commas into the repeat line, it would be printed as something else than was sent.
+			return nil, notOneRevision(fragmentKind, n, out[i])
 		case out[i] != "":
 		case removed:
 			return nil, ef("draft %s removes the fragment %s, so a profile cannot pin it; nothing was sent", v.d.Id, client.ShellWord(n))

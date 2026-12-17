@@ -26,6 +26,7 @@ type sharedFake struct {
 	refuse  map[string]string
 	entries string
 	impact  string // the answer of the impact route, when a case needs another
+	ntpHead string // the revision of the shared fragment ntp, when a case needs another
 }
 
 const sharedEntries = `{"kind":"fragment","name":"own","head":"frg_own","base":1,"revision":"frv_own2"},` +
@@ -70,11 +71,15 @@ func (f *sharedFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
 		fmt.Fprintf(w, `{"id":"drf_BWSYNTH","cluster":"cl_BWSYNTH","title":"BWSYNTH","state":"open","revision":3,"entries":[%s]}`, entries)
 	case "GET /fragments":
-		fmt.Fprint(w, `{"items":[{"id":"frg_own","name":"own","cluster":"cl_BWSYNTH","revision":"frv_own1"},`+
+		ntp := "frv_ntp3"
+		if f.ntpHead != "" {
+			ntp = f.ntpHead
+		}
+		fmt.Fprintf(w, `{"items":[{"id":"frg_own","name":"own","cluster":"cl_BWSYNTH","revision":"frv_own1"},`+
 			`{"id":"frg_head","name":"head","cluster":"cl_BWSYNTH","revision":"frv_head1"},`+
-			`{"id":"frg_ntp","name":"ntp","cluster":null,"revision":"frv_ntp3"},`+
+			`{"id":"frg_ntp","name":"ntp","cluster":null,"revision":%q},`+
 			`{"id":"frg_dns","name":"dns","cluster":null,"revision":"frv_dns1"},`+
-			`{"id":"frg_lib","name":"lib","cluster":null,"revision":"frv_lib1"}]}`)
+			`{"id":"frg_lib","name":"lib","cluster":null,"revision":"frv_lib1"}]}`, ntp)
 	case "GET /profiles":
 		fmt.Fprint(w, `{"items":[{"id":"prf_base","name":"base-set","cluster":null,"revision":"prv_base1"}]}`)
 	case "GET /profiles/prf_base/adoptions":
@@ -282,6 +287,18 @@ func TestAdoptAndDetach(t *testing.T) {
 		t.Errorf("a repeat with no revision: exit %d, stderr %s", code, errText)
 	}
 	f.took()
+}
+
+// A head whose revision is not a frv_ ID is not adopted: the --revision a repeat would be given is
+// refused before it is sent (ginsys/bronzeward#1475).
+func TestAdoptRefusesMalformedHead(t *testing.T) {
+	f := sharedServer(t)
+	f.ntpHead = "BWSYNTH-noprefix"
+	code, out, errText := sharedRun(t, f, "fragment", "adopt", "ntp", "--draft", "drf_BWSYNTH", ifMatch)
+	const want = "fragment 'ntp' resolves to 'BWSYNTH-noprefix', which is not one frv_ revision ID; nothing was sent"
+	if got := f.took(); code != 1 || out != "" || len(got) != 0 || !strings.Contains(errText, want) {
+		t.Errorf("exit %d, stdout %q, stderr %q, sent %q; want 1, nothing, %q and no write", code, out, errText, got, want)
+	}
 }
 
 // --following names the adoption the operator read, as a body member of an adoption entry and of a shared
