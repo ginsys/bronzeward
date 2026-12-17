@@ -445,13 +445,14 @@ func (e *env) draftCmd(args []string) error {
 	// T11: the read's ETag is the next write's If-Match while the draft is open; a closed draft's
 	// is dropped, and so is one read at an epoch older than the newest this command saw (§8.5
 	// item 1): the GET /server a new epoch calls for can show a newer one still.
-	var overtaken map[int]string
+	var overtaken, thinned map[int]string
 	return showThen(e, "/drafts/"+url.PathEscape(pos[0]), func(c *client.Client, r *client.Response, d *apitypes.DraftBody) error {
 		current := d.State == "open" && r.Header.Get("Bronzeward-Epoch") == c.Context.LastEpoch
 		keep(e, c, d.Id, map[bool]string{true: r.Header.Get("ETag")}[current])
 		// A closed draft has nothing left to publish, and its own publication moved the heads.
 		if d.State == "open" && e.output == "table" {
 			overtaken = overtakenEntries(c, d, r.Moves)
+			thinned = thinnedEntries(c, d)
 		}
 		return nil
 	}, func(w *tabwriter.Writer, d *apitypes.DraftBody) {
@@ -480,7 +481,7 @@ func (e *env) draftCmd(args []string) error {
 			name, change := or(x.Name, or(x.Machine, "")), ""
 			switch {
 			case x.Kind == "import-base":
-				change = "import base"
+				change = "import base" + thinned[i]
 			case x.Revision == nil:
 				change = "removed"
 			case x.Head == nil:

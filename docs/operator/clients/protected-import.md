@@ -127,6 +127,31 @@ its path marked. A hide covers one copy, so hide each import that holds the valu
 for you. Nothing removes a hide, and a database restored to before it loses it
 ([persistence and API](../../spec/persistence-api.md#321-hiding-a-stored-copy)).
 
+## Move shared settings out: thin the applied import base
+
+After you put settings that machines share into fragments, the machine's imported configuration still
+holds them. A `warden` thins it: on the page of the imported configuration that is applied to the
+machine, open it with **Show imported configuration**, tick what to remove under **Thin this
+configuration**, choose an open draft of the machine's cluster and press **Thin this configuration**.
+On the command line:
+
+```
+bronzewardctl import-base thin <machine> --draft <draft> --remove 'doc[0]/machine/network'
+```
+
+A place is a whole document (`doc[1]`) or a key of a mapping, written as in
+[compilation §2.2](../../spec/compilation.md#22-addressing). Repeat `--remove` for each place, up to 256.
+The command prints each place in words with its path once. The page shows words only and builds the path
+from your tick. Neither stores or logs a path; your shell may keep the command in its history.
+
+A key that holds a secret reference stays in the base, and so does everything above it: the page shows
+no tick for it. The server also refuses a place inside a list, one a kept alias still uses, and a removal
+that leaves no document, and says so in words. Nothing is sent to the machine. The thinner copy takes
+effect when a release that carries it is applied. If another configuration becomes the applied one first,
+publishing the draft is refused; the draft page and `draft show` say so before you publish. Thin the
+applied configuration again, then publish
+([persistence and API](../../spec/persistence-api.md#322-thinning-an-import-base)).
+
 ## What this page does not establish
 
 - A released import is in a draft. It is not published, not planned, and the machine has been sent

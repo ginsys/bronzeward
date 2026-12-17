@@ -408,6 +408,7 @@ bronzewardctl
 
   import start                        --machine --draft [--review]
   import status | review | mark | continue | takeover | abandon
+  import-base thin <machine>          --draft, repeatable --remove <path>: a thinner copy of the applied imported configuration, in a draft (API revision 37)
 
   publish <draft>                     waits for the publish operation unless --no-wait
   release list | show | review | provenance
@@ -2575,6 +2576,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `import base` (web: the import base summary) | `GET /import-base-revisions/{id}` | author | yes | no |
 | `import-base document` (web: Show imported configuration on the import base page, which the Open of each import entry of the draft page opens) | `GET /import-base-revisions/{id}/document` | author | yes | no |
 | `import-base hide` (web: Hide this copy on the import base page; the reason must never hold the value; API revision 26) | `POST /import-base-revisions/{id}/hides` | warden | yes | no |
+| `import-base thin` (web: Thin this configuration on the page of the imported configuration applied to a machine; API revision 37, [persistence and API §3.2.2](persistence-api.md#322-thinning-an-import-base)) | `PUT /drafts/{id}/import-bases/{machine}` | warden | yes | yes |
 | `import mark` / `continue` / `takeover` / `abandon` | `POST /ingestions/{id}/marks` / `continuations` / `takeovers` / `abandonments` | warden | yes | no |
 | `import status` | `GET /ingestions/{id}` | any | no | no |
 | `draft create` | `POST /drafts` | author | no | no |
@@ -2647,7 +2649,7 @@ accepted limitation.
 | G18 | No read answers a machine's whole position at once. The lists the client could combine (`GET /ingestions?machine=`, `GET /plans?machine=&state=`, `GET /operations?machine=&state=`) are separate reads at the default isolation level (`internal/api/reads.go:40-57`), so an operation that moves between two of them leaves every list empty, and a committed plan says nothing of its operation (an adopt plan stays `committed` with its operation `completed`) | the "where you are, what next" line beyond the not-handed-over step ([§2.3](#23-import-publish-plan-approve-apply)), [W3](operator-experience-wireframes.md#w3-machine-detail) | served: `GET /machines/{id}/position` ([persistence and API §9.3](persistence-api.md#93-examples)) answers it from one snapshot, and the web draws the line from its `step` |
 | G19 | Plans, releases and operations carry no name: a draft has a `title`, but `PlanBody`, `ReleaseBody` and `OperationBody` do not (`api/openapi.yaml`); they carry the fields a title can be built from (`draft` and `publishedAt`; `operation`, `machine` and `release`; `kind` and `subject`) | finding a release, a plan or an operation in a list; naming one in a message ([#564](https://github.com/ginsys/bronzeward/issues/564) item 1) | both clients show a title derived from those fields, the identifier kept as the stable reference ([client contracts](client-contracts.md#4-api-gap-audit) A8, G26); no API change |
 | G20 | `GET /plans` filters by `state` and `machine`, not by `cluster` (`internal/api/plans.go:429-451`) | the cluster page listing its open plans ([§6](#6-web-interface)) | the cluster page lists no plans; a plan is reached from its machine and from the plan list ([client contracts](client-contracts.md#4-api-gap-audit) G27) |
-| G21 | No read compares the imported configurations of a cluster and no route accepts a split into fragments; specified, not built ([persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments-specified-not-built)) | sharing settings between machines ([§5.11](#511-sharing-settings-between-machines-specified-not-built)) | by hand: read each imported configuration, write the fragments and, once the clients of thinning are built ([persistence and API §3.2.2](persistence-api.md#322-thinning-an-import-base)), a thinner base |
+| G21 | No read compares the imported configurations of a cluster and no route accepts a split into fragments; specified, not built ([persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments-specified-not-built)) | sharing settings between machines ([§5.11](#511-sharing-settings-between-machines-specified-not-built)) | by hand: read each imported configuration, write the fragments and thin the base with `import-base thin` or the page's Thin this configuration ([persistence and API §3.2.2](persistence-api.md#322-thinning-an-import-base)) |
 
 Not gaps, by design: no client dispatch or apply route
 ([design §12.7](../design/Talos_Configuration_and_Machine_Management_Design.md#127-application-approval-and-dispatch-boundary));

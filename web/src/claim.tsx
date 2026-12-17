@@ -213,7 +213,8 @@ type BaseDocumentBody = components["schemas"]["ImportBaseDocument"];
 export const readBaseDocument = (read: <T>(path: string, live?: () => boolean) => Promise<Load<T> | undefined>, id: string, live: () => boolean) =>
   read<BaseDocumentBody>(`/import-base-revisions/${enc(id)}/document`, live);
 
-export function BaseDocument({ id, machine }: { id: string; machine?: string | null }) {
+// `below` is drawn under the document while it is open, from its text (the thinning panel); it is gone with the text.
+export function BaseDocument({ id, machine, below }: { id: string; machine?: string | null; below?: (text: string) => ReactNode }) {
   const read = useSettled();
   const { failure } = useReads();
   // The document is named by its machine, with the identifier as the label's title: "Imported configuration of cp1".
@@ -259,14 +260,17 @@ export function BaseDocument({ id, machine }: { id: string; machine?: string | n
   const sentence = parsed?.state === "none" ? parsed.sentence : undefined;
   const swap = parsed?.state === "fields" && <button type="button" className="outline" onClick={() => setRaw((r) => !r)}>{raw ? "Show parsed fields" : "Show raw text"}</button>;
   return (
-    <Panel title="Protected document" focus={section} actions={swap}>
-      {text === undefined ? (
-        <Action label="Show imported configuration" needs={["author"]} scope={{ cluster }} onClick={() => void open()} busy={reading} />
-      ) : (
-        <Shown id={id} text={text} close={close} kind="document" named={named} again={importPath({ machine })} body={body} sentence={sentence} region={body === undefined ? undefined : { ref: region, ready: fields }} />
-      )}
-      {why}
-    </Panel>
+    <>
+      <Panel title="Protected document" focus={section} actions={swap}>
+        {text === undefined ? (
+          <Action label="Show imported configuration" needs={["author"]} scope={{ cluster }} onClick={() => void open()} busy={reading} />
+        ) : (
+          <Shown id={id} text={text} close={close} kind="document" named={named} again={importPath({ machine })} body={body} sentence={sentence} region={body === undefined ? undefined : { ref: region, ready: fields }} />
+        )}
+        {why}
+      </Panel>
+      {text !== undefined && below?.(text)}
+    </>
   );
 }
 

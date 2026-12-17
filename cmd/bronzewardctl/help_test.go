@@ -25,7 +25,7 @@ var leavesOfTheSpecification = []string{
 	"assignment show", "assignment history", "assignment set", "assignment rm",
 	"draft list", "draft show", "draft create", "draft discard", "draft impact",
 	"import start", "import status", "import review", "import mark", "import continue", "import takeover", "import abandon",
-	"import-base document", "import-base hide",
+	"import-base document", "import-base hide", "import-base thin",
 	"publish",
 	"release list", "release show", "release review", "release provenance", "release compare",
 	"plan list", "plan show", "plan create", "plan cancel",

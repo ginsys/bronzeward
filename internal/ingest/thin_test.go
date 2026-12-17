@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -134,12 +135,18 @@ func TestThinRefusesRequests(t *testing.T) {
 	if _, err := Thin([]byte(two), Declarations{}, nil); err == nil {
 		t.Error("an empty list of paths was admitted")
 	}
+	// Distinct paths that each name a key, so that only the count limit can refuse the list: a limit removed would admit it.
+	var keys strings.Builder
 	many := make([]string, MaxThinPaths+1)
 	for i := range many {
-		many[i] = "doc[1]/b"
+		fmt.Fprintf(&keys, "k%d: 1\n", i)
+		many[i] = fmt.Sprintf("doc[0]/k%d", i)
 	}
-	if _, err := Thin([]byte(two), Declarations{}, many); err == nil {
+	if _, err := Thin([]byte(keys.String()+"---\nb: 2\n"), Declarations{}, many); err == nil {
 		t.Error("more than 256 paths were admitted")
+	}
+	if _, err := Thin([]byte(keys.String()+"---\nb: 2\n"), Declarations{}, many[:MaxThinPaths]); err != nil {
+		t.Errorf("exactly 256 distinct valid paths were refused: %v", err)
 	}
 }
 

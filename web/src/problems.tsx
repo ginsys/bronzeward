@@ -65,6 +65,9 @@ export const RULE_WORDS: Readonly<Record<string, Words>> = {
   "validation-failed/library-pin-conflict": { what: "Two sources of this release pin different revisions of one fragment.", next: "Make them agree, by setting the profile that pins the older one again or by adopting the revision the other source pins, then publish again." },
   "validation-failed/detach-pin-not-in-view": { what: "A profile of this cluster pins a fragment at a revision the cluster does not hold.", next: "Adopt that fragment at the pinned revision, or set the profile again, then publish again." },
   "forbidden/copy-hidden": { what: "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked.", next: "Nothing needs doing here. A warden or an admin may read it, if they could read it before." },
+  // Thinning an import base (persistence and API §3.2.2): the refused place is never named in a notice, since a path can spell a key.
+  "validation-failed/import-base": { what: "A place you chose cannot be removed: it holds a secret reference, lies inside a list, is used by something that stays, or removing it leaves no document.", next: "Nothing was changed. Choose again, leaving that place out." },
+  "conflict/no-applied": { what: "Nothing has been applied to this machine, so it has no applied configuration to thin.", next: "Adopt the machine, then thin its imported configuration." },
   "conflict/stale-base": { what: "Someone changed this since the text you wrote from.", next: "Compare the current text with yours, change yours if needed, then save again." },
   // A grant to a person whose identity is revoked or listed (persistence and API §10.6).
   "conflict/subject-revoked": { what: "This person's access is revoked or denied, so no grant was written.", next: "A revoked or denied identity gets no role from a grant." },
@@ -106,7 +109,21 @@ export function staleSource(p: { readonly [member: string]: unknown }): Words | 
 }
 
 // Both kinds of conflict in one answer give both sentences, so that the step for one never hides the other's.
+// A conflict that names a thinned import base: the machine, the parent the entry was thinned from and the root now (persistence and API
+// §3.2.2, "Publication"). No identifier is shown: the machine is the draft's own entry, and the parent and the root are not words.
+export function staleThinned(p: { readonly [member: string]: unknown }): Words | undefined {
+  const cs = p["conflicts"];
+  const moved = (Array.isArray(cs) ? cs : []).some((c: unknown) => typeof c === "object" && c !== null && "parent" in c && "root" in c);
+  return moved ? { what: "The configuration an imported configuration of this draft was thinned from is no longer the one applied.", next: "Open the imported configuration applied to the machine, thin it again into this draft, then publish again." } : undefined;
+}
+
 export function staleWords(p: { readonly [member: string]: unknown }): Words | undefined {
+  const t = staleThinned(p);
+  if (t !== undefined) {
+    // The thinned conflict's step starts from the draft as it stands, so it is told after the others' (a changed source needs a new draft).
+    const others = staleWords({ ...p, conflicts: (Array.isArray(p["conflicts"]) ? p["conflicts"] : []).filter((c: unknown) => !(typeof c === "object" && c !== null && "parent" in c && "root" in c)) });
+    return others === undefined ? t : { what: `${others.what} ${t.what}`, next: `${others.next} ${t.next}` };
+  }
   const a = staleAdoption(p);
   const s = staleSource(p);
   if (a === undefined || s === undefined) return a ?? s;

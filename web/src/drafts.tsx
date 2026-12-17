@@ -33,6 +33,7 @@ import { SharedNames } from "./shared-names.tsx";
 import { Conflict, Refused, Status } from "./states.tsx";
 import { DraftLink } from "./draft-link.tsx";
 import { ClusterLink, ClusterOption, ClusterRef, ReleaseRef, useMachineText } from "./titles.tsx";
+import { THINNED_ENTRY, THINNED_MOVED, THINNED_NOT_READ, useThinned } from "./thinned.ts";
 import { safeText, safeWord } from "./safe.ts";
 import { draftCalled, draftName, draftText, importedConfiguration } from "./titles.ts";
 import { adoptedMember, baseMember, claimedName, removalQuery, scopeMember } from "./shared-writes.ts";
@@ -499,12 +500,16 @@ function EntryRow({ e, moved, pressed, pick }: { e: Changed; moved: boolean; pre
 // mounts no protected document of its own, so it reads no text and shows no notice for it.
 function ImportRow({ machine, revision }: { machine: string; revision: string }) {
   const named = importedConfiguration(useMachineText(machine));
+  const thinned = useThinned(machine, revision);
   return (
     <tr>
       <th scope="row">{named}</th>
       <td>import</td>
       <td>{THIS_CLUSTER_WHERE}</td>
-      <td>nothing</td>
+      <td>
+        {thinned === "plain" || thinned === undefined ? "nothing" : thinned === "unread" ? THINNED_NOT_READ : THINNED_ENTRY}
+        {thinned === "moved" && <p><strong data-testid="thinned-moved">{THINNED_MOVED}</strong></p>}
+      </td>
       <td className="action"><Ref to={`/import-base-revisions/${enc(revision)}`} button="outline" label={`Open ${named.charAt(0).toLowerCase()}${named.slice(1)}`}>Open</Ref></td>
     </tr>
   );
