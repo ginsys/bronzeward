@@ -96,9 +96,9 @@ three vendors' download servers in the merge path. The builds are pinned in
 
 | Browser | Build | Source |
 | --- | --- | --- |
-| Chrome | 157.0.8103.78 | Chrome for Testing, downloaded by WebdriverIO |
-| Edge | 157.0.4341.60 | Microsoft's package repository, the `.deb` checked against its pinned sha256; the driver at the same version |
-| Firefox | 160.0.1 | Mozilla's release archive, downloaded by WebdriverIO |
+| Chrome | 158.0.8127.107 | Chrome for Testing, downloaded by WebdriverIO |
+| Edge | 158.0.4370.61 | Microsoft's package repository, the `.deb` checked against its pinned sha256; the driver at the same version |
+| Firefox | 161.0.1 | Mozilla's release archive, downloaded by WebdriverIO |
 
 The run on 19 November 2026 ([run 44437080904](https://github.com/ginsys/bronzeward/actions/runs/44437080904)),
 with the pins of that day (Chrome 156.0.8078.80, Edge 156.0.4314.58, Firefox 159.0.1), passed on all three: `mise run browser` (both specs in each browser, 6 of 6 spec files) and `mise run browser-auth` (14 of
