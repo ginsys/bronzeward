@@ -5,7 +5,7 @@
 // pages (ginsys/bronzeward#1261) and every item page (ginsys/bronzeward#1263) use them so far, the draft's editors and the forms not yet; the stylesheet is
 // app.css, "Console layout blocks".
 
-import type { ReactNode, Ref } from "react";
+import { isValidElement, type ReactNode, type Ref } from "react";
 import { PageNote } from "./page-note.tsx";
 import { ABOUT_PAGE, WHERE_YOU_ARE } from "./words.ts";
 
@@ -31,7 +31,7 @@ export function Panel({ title, actions, label = title as string, testid, focus, 
 export function Where({ trail }: { trail: readonly ReactNode[] }) {
   return (
     <nav className="crumbs" aria-label={WHERE_YOU_ARE} data-testid="where">
-      <ol>{trail.map((part, i) => <li key={i}>{part}</li>)}</ol>
+      <ol>{trail.map((part, i) => <li key={isValidElement(part) && part.key !== null ? part.key : i}>{part}</li>)}</ol>
     </nav>
   );
 }

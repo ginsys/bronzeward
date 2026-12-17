@@ -7,6 +7,7 @@ import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { WritesProvider } from "./forms.tsx";
+import { Where } from "./layout.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { view } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
@@ -191,6 +192,14 @@ describe("a page with no cluster in hand names its section", () => {
     await open("/fragments/frg_missing");
     expect(line()).toEqual([["Fragments and profiles", "/sources"]]);
   });
+  test("a machine, its change and a recovery operation that cannot be read still name their section above the error", async () => {
+    await open("/machines/mch_missing");
+    expect(line()).toEqual([["Machines", "/machines"]]);
+    await open("/machines/mch_missing/drift");
+    expect(line()).toEqual([["Machines", "/machines"]]);
+    await open("/recovery/operations/op_missing");
+    expect(line()).toEqual([["Recovery", "/recovery"]]);
+  });
   test("a grant and a new grant: Grants", async () => {
     await open(`/grants/${GRT}`);
     expect(line()).toEqual([["Grants", "/grants"]]);
@@ -219,6 +228,15 @@ describe("the top-level lists, which the sidebar places, draw no line", () => {
 });
 
 describe("the line itself", () => {
+  test("a link that is there before the cluster's name arrives is the same element after it, so a focused link keeps its focus", async () => {
+    const part = (key: string, words: string) => h("a", { key, href: `/${key}` }, words);
+    const section = part("section", "Plans");
+    await shown(h(Where, { trail: [section] }));
+    const before = box.querySelector('a[href="/section"]')!;
+    await shown(h(Where, { trail: [part("clusters", "Clusters"), part("cluster", "orchard"), part("section", "Plans")] }));
+    expect(box.querySelector('a[href="/section"]')).toBe(before);
+    expect(line().map(([words]) => words)).toEqual(["Clusters", "orchard", "Plans"]);
+  });
   test("is a navigation landmark above the title, inside the header, and never repeats the page's own title", async () => {
     await open(`/machines/${MCH}`);
     const titles = box.querySelector(".page-head .titles")!;
