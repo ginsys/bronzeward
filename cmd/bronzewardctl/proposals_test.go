@@ -370,6 +370,7 @@ func TestProposalAcceptRepeat(t *testing.T) {
 func TestProposalAcceptUnknownOutcome(t *testing.T) {
 	f := startProposals(t)
 	f.post = "redirect"
+	rec := tap(t, f)
 	code, out, errOut := ruleRun(t, "", "proposal", "accept", "shared-settings@mch_1,mch_2", "--cluster", "cl_lab", "--draft", "drf_empty",
 		"--fingerprint", proposalFingerprint, "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "idn_w", "--if-match", `"3-BWSYNTH"`)
 	if code != 3 || out != "" {
@@ -377,6 +378,7 @@ func TestProposalAcceptUnknownOutcome(t *testing.T) {
 	}
 	holds(t, "the block", errOut, "outcome unknown", "draft show 'drf_empty'", "--idempotency-key BWSYNTH-aaaaaaaaaaaaaaa", "--if-match '\"3-BWSYNTH\"'",
 		"'shared-settings@mch_1,mch_2' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' --idempotency-key ")
+	rec.again(t, errOut, "")
 }
 
 // The number of settings is the same for the two clients: web/src/proposal-state.test.ts reads the same cases.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -277,4 +278,25 @@ func TestProposalAcceptOutcomeUnknownOnTerminal(t *testing.T) {
 	}
 	holds(t, "the block", errOut, "outcome unknown", "read it again with: bronzewardctl --context 'lab' draft show 'drf_empty'", `--if-match '"3-BWSYNTH"'`,
 		"'shared-settings@mch_1,mch_2,mch_3,mch_4' 'worker-settings=workers@mch_3,mch_4' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' --idempotency-key ")
+}
+
+// TestImportReviewRepeatsAsImportMark: import review takes no repeat flags, so the block of its mark
+// prints import mark's line, which asks for the marks again and sends the same request.
+func TestImportReviewRepeatsAsImportMark(t *testing.T) {
+	f, _ := importSteps(t)
+	f.set("held", 2, -time.Minute, "running", "", "", ev("paused", `{"type":"paused","generation":1}`))
+	rec := tap(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.Header().Set("Location", "/elsewhere")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	code, screen, errOut := onProposalPty(t, []string{"import", "review", "ing_BWSYNTH"}, "doc[0]/BWSYNTH\n\n")
+	if code != 3 {
+		t.Fatalf("exit %d\n%s\n%s", code, screen, errOut)
+	}
+	holds(t, "the block", errOut, "It asks for input again: give the marks again.", " import mark 'ing_BWSYNTH' --idempotency-key ")
+	rec.again(t, errOut, "doc[0]/BWSYNTH\n\n")
 }

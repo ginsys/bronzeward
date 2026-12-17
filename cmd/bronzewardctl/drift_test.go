@@ -337,11 +337,13 @@ func TestDriftRevertCannotRepeat(t *testing.T) {
 			w.WriteHeader(http.StatusTemporaryRedirect) // an answer the client cannot read: the outcome is unknown
 		}
 	})
+	rec := tap(t, f)
 	code, _, errOut = runDrift(t, "drift", "revert", "mch_a")
 	const want = "bronzewardctl --context lab plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation apply-config --idempotency-key "
 	if code != 3 || !strings.Contains(errOut, want) {
 		t.Errorf("exit %d, stderr %q; want exit 3 and %q", code, errOut, want)
 	}
+	rec.again(t, errOut, "")
 }
 
 // TestDriftRevertViewIsOneSnapshot: the lines that say whether the machine is frozen come from a

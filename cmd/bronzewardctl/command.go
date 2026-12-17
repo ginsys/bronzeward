@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -47,9 +48,11 @@ func typedWords(fs *flag.FlagSet, args []string) []word {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--" && i+1 < len(args):
-			i++
-			out = append(out, word{"", []string{a, args[i]}})
+		case a == "--":
+			if i+1 < len(args) {
+				i++
+				out = append(out, word{"", []string{a, args[i]}})
+			}
 			continue
 		case len(a) < 2 || a[0] != '-':
 			out = append(out, argWord(a))
@@ -152,12 +155,25 @@ func (e *env) again() []string {
 	if e.tokenStdin {
 		out = append(out, "the token on standard input")
 	}
-	if slices.ContainsFunc(e.typed.words, func(w word) bool {
-		return (w.flag == "file" || w.flag == "declarations") && (w.value() == "-" || isStdin(w.value()))
-	}) {
+	var document, declarations, marks bool
+	for _, w := range e.typed.words { // the last of a flag typed twice stands
+		switch w.flag {
+		case "file":
+			document = w.value() == "-" || isStdin(w.value())
+		case "declarations":
+			declarations = isStdin(w.value())
+		case "marks":
+			v, err := strconv.ParseBool(w.value())
+			marks = err != nil || v // no value is true
+		}
+	}
+	if document {
 		out = append(out, "the document on standard input")
 	}
-	if e.typed.has("marks") || strings.Join(e.typed.name, " ") == "import mark" {
+	if declarations {
+		out = append(out, "the declarations on standard input")
+	}
+	if marks || strings.Join(e.typed.name, " ") == "import mark" {
 		out = append(out, "the marks")
 	}
 	return out
@@ -173,12 +189,12 @@ func (e *env) repeatLine(c *client.Client, w *client.Write) {
 	case e.carryOn != nil:
 		w.CarryOn = e.carryOn(c)
 	default:
-		w.Command = e.typed.args(c.Context.Name)
+		w.Command = e.contextArgs(c)
 	}
 	w.Again = e.again()
 }
 
-// commandLine is the typed command as the block prints it.
-func (e *env) commandLine(c *client.Client) string {
-	return client.CommandLine(e.typed.args(c.Context.Name))
+// contextArgs are the typed arguments, naming c's context where none was typed.
+func (e *env) contextArgs(c *client.Client) []string {
+	return e.typed.args(c.Context.Name)
 }

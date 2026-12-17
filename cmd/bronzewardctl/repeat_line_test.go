@@ -5,15 +5,19 @@ package main
 // POSIX shell, runs what it says and compares the request on the wire with the first one.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/ginsys/bronzeward/internal/client"
 )
 
 // sentWrite is one write as the server got it.
@@ -66,15 +70,73 @@ func (d *dropping) took() []sentWrite {
 	return w
 }
 
-// repeatWords is the arguments of the command in the block's last line, as a POSIX shell reads them;
-// nil when the last line is no bronzewardctl command.
+// repeatWords is the arguments of the command on the line after the block's "run:", as a POSIX shell
+// reads them; nil when the block prints no repeat line.
 func repeatWords(errOut string) []string {
-	lines := strings.Split(strings.TrimRight(errOut, "\n"), "\n")
-	words := shellWords(strings.TrimSpace(lines[len(lines)-1]))
+	_, after, ok := strings.Cut(errOut, "To repeat exactly this request, run:\n")
+	if !ok {
+		return nil
+	}
+	line, _, _ := strings.Cut(after, "\n")
+	words := shellWords(strings.TrimSpace(line))
 	if len(words) == 0 || words[0] != "bronzewardctl" {
 		return nil
 	}
 	return words[1:]
+}
+
+// tapped keeps every write another test's fake serves.
+type tapped struct {
+	fake   http.Handler
+	mu     sync.Mutex
+	writes []sentWrite
+}
+
+// tap puts a server that keeps the writes in front of fake, and points the context at it.
+func tap(t *testing.T, fake http.Handler) *tapped {
+	t.Helper()
+	p := &tapped{fake: fake}
+	srv := httptest.NewServer(p)
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	return p
+}
+
+func (p *tapped) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		b, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		p.mu.Lock()
+		p.writes = append(p.writes, sentWrite{r.Method, r.URL.RequestURI(), string(b), r.Header.Get("Idempotency-Key"),
+			r.Header.Get("Bronzeward-Expected-Epoch"), r.Header.Get("If-Match")})
+		p.mu.Unlock()
+	}
+	p.fake.ServeHTTP(w, r)
+}
+
+func (p *tapped) all() []sentWrite {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.writes)
+}
+
+// again runs the line the block printed, with stdin, and checks that what it sends is the write of the
+// block's key, unchanged, once or with the client's own retries.
+func (p *tapped) again(t *testing.T, errOut, stdin string) {
+	t.Helper()
+	words := repeatWords(errOut)
+	before := p.all()
+	at := slices.IndexFunc(before, func(w sentWrite) bool { return slices.Contains(words, w.key) })
+	if at < 0 {
+		t.Fatalf("no write has the printed key: %q in\n%s", words, errOut)
+	}
+	setStdin(t, stdin)
+	code, _, said := runCtl(t, words...)
+	after := p.all()
+	sent := after[len(before):]
+	if len(sent) == 0 || slices.ContainsFunc(sent, func(w sentWrite) bool { return w != before[at] }) {
+		t.Errorf("%q: exit %d, sent %+v, want %+v again\n%s", words, code, sent, before[at], said)
+	}
 }
 
 type repeatCase struct {
@@ -112,6 +174,10 @@ func repeatCases(tokenFile, keyFile string) []repeatCase {
 	with := func(a []string, more ...string) []string { return append(append([]string{}, a...), more...) }
 	return []repeatCase{
 		{name: "cluster add", args: add},
+		{name: "cluster add, -- at the end", args: with(add, "--")},
+		{name: "cluster add, -- between the words", args: []string{"--", "cluster", "--context", "lab", "add", "--name", "a"}},
+		{name: "import start, --marks=false", args: with([]string{"import", "start", "--machine", "mch_b", "--draft", "drf_a", "--marks=false", "--no-wait"}, ifm...),
+			answers: inventory(), never: "give the marks"},
 		{name: "cluster add, token on standard input", args: with(add, "--token-stdin"), stdin: "bwt_BWSYNTH.piped-secret\n",
 			says: "give the token on standard input again", never: "piped-secret"},
 		{name: "cluster add, token file", args: with(add, "--token-file="+tokenFile), never: "filed-secret"},
@@ -231,5 +297,29 @@ func TestNoRepeatLineForAWordThatCannotBePrinted(t *testing.T) {
 	code, _, errOut := runCtl(t, "cluster", "add", "--name", "a\nb")
 	if code != 3 || !strings.Contains(errOut, "No command line can be printed") || !strings.Contains(errOut, "--idempotency-key ") || repeatWords(errOut) != nil {
 		t.Errorf("exit %d, want the flags and no command:\n%s", code, errOut)
+	}
+}
+
+// The repeat flags' values are words of the line as the typed ones are.
+func TestNoRepeatLineForAFlagValueThatCannotBePrinted(t *testing.T) {
+	d := &dropping{}
+	srv := httptest.NewServer(d)
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	code, _, errOut := runCtl(t, "publish", "drf_a", "--no-wait", "--if-match", "\"r\t1\"")
+	if code != 3 || !strings.Contains(errOut, "No command line can be printed") || repeatWords(errOut) != nil {
+		t.Errorf("exit %d, want no command:\n%s", code, errOut)
+	}
+}
+
+// Neither the carry-on line nor proposal accept's draft line is printed with an escaped word.
+func TestNoCarryOnLineForAWordThatCannotBePrinted(t *testing.T) {
+	words := []string{"cluster", "onboard", "--name", "a\tb"}
+	u := &client.Unknown{CarryOn: &client.CarryOn{Why: "BWSYNTH why", Args: words}}
+	for name, lines := range map[string][]string{"carry-on": u.Lines(), "draft creation": draftUnknownError{&client.Unknown{}, words}.Lines()} {
+		said := strings.Join(lines, "\n")
+		if strings.Contains(said, "bronzewardctl cluster onboard") || !strings.Contains(said, "control or direction character") {
+			t.Errorf("%s:\n%s", name, said)
+		}
 	}
 }

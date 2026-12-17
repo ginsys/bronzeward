@@ -425,7 +425,8 @@ func TestApplyFaults(t *testing.T) {
 		t.Errorf("a hidden change: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
 	}
 
-	f, code, out, errOut = run(func(f *applyFake) { f.unknown = "pln_prepared" })
+	var rec *tapped
+	f, code, out, errOut = run(func(f *applyFake) { f.unknown, rec = "pln_prepared", tap(t, f) })
 	if code != 3 || !strings.Contains(errOut, "outcome unknown") || strings.Contains(errOut, "nothing was approved for this machine") || !strings.Contains(out, "beta: approved") {
 		t.Errorf("unknown approval: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
@@ -435,6 +436,7 @@ func TestApplyFaults(t *testing.T) {
 	if _, line, ok := strings.Cut(errOut, approve); !ok || !strings.HasSuffix(strings.SplitN(line, "\n", 2)[0], "--expect-principal 'svc_BWSYNTH'") {
 		t.Errorf("unknown approval: stderr %q; want a line of its own starting %q", errOut, approve)
 	}
+	rec.again(t, errOut, "y\n")
 
 	f, code, out, errOut = run(func(f *applyFake) { f.createFails = http.StatusInternalServerError })
 	if code != 3 || !strings.Contains(errOut, "whether its plan was made is unknown") || !strings.Contains(out, "alpha: approved") || strings.Contains(sent(f), "pln_made") {

@@ -150,15 +150,19 @@ func httpsURL(s string) bool {
 // rerun is the command that carries on, from what the run settled: the flags given, with the
 // Kubernetes endpoint as it was resolved, and --skip-first-key once the first key is stored.
 func (a onboardArgs) rerun(e *env, skipFirstKey bool) string {
-	w := []string{"bronzewardctl"}
-	if e.context != "" {
-		w = append(w, "--context", client.ShellWord(e.context))
+	return "bronzewardctl " + strings.Join(a.rerunWords(e.context, skipFirstKey, client.ShellWord), " ")
+}
+
+// rerunWords are rerun's arguments, each value passed through quote; context "" is left out.
+func (a onboardArgs) rerunWords(context string, skipFirstKey bool, quote func(string) string) []string {
+	var w []string
+	if context != "" {
+		w = append(w, "--context", quote(context))
 	}
-	w = append(w, "cluster", "onboard", "--talosconfig", client.ShellWord(a.file), "--name", client.ShellWord(a.name),
-		"--kubernetes-endpoint", client.ShellWord(a.kube))
+	w = append(w, "cluster", "onboard", "--talosconfig", quote(a.file), "--name", quote(a.name), "--kubernetes-endpoint", quote(a.kube))
 	for _, f := range [][2]string{{"--endpoint", a.endpoint}, {"--talos-context", a.talosContext}} {
 		if f[1] != "" {
-			w = append(w, f[0], client.ShellWord(f[1]))
+			w = append(w, f[0], quote(f[1]))
 		}
 	}
 	if a.staging != "encrypted" {
@@ -171,15 +175,15 @@ func (a onboardArgs) rerun(e *env, skipFirstKey bool) string {
 		w = append(w, "--no-import")
 	}
 	for _, c := range a.machineAddr {
-		w = append(w, "--machine-address", client.ShellWord(c))
+		w = append(w, "--machine-address", quote(c))
 	}
 	switch {
 	case skipFirstKey:
 		w = append(w, "--skip-first-key")
 	case a.keyFile != "":
-		w = append(w, "--first-key-kind", a.keyKind, "--first-key-file", client.ShellWord(a.keyFile))
+		w = append(w, "--first-key-kind", a.keyKind, "--first-key-file", quote(a.keyFile))
 	}
-	return strings.Join(w, " ")
+	return w
 }
 
 // quietly runs f with standard output discarded: each step's own answer is kept for the one summary.
@@ -322,12 +326,16 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		}
 		obj.Machines = append(obj.Machines, om)
 	}
-	rerun := func() string {
-		return a.rerun(e, a.skipFirstKey || slices.Contains([]string{obStored, obReplaced, obSkipped}, obj.FirstKey.State))
+	skipFirstKey := func() bool {
+		return a.skipFirstKey || slices.Contains([]string{obStored, obReplaced, obSkipped}, obj.FirstKey.State)
 	}
+	rerun := func() string { return a.rerun(e, skipFirstKey()) }
 	obj.ctx = e.ctxPrefix()
-	// No command repeats one step of the run: an unknown one prints the command that carries on.
-	e.carryOn = func(*client.Client) string { return rerun() }
+	// A rerun finds what exists, so an unknown step prints the run's command rather than the step's.
+	e.carryOn = func(c *client.Client) *client.CarryOn {
+		return &client.CarryOn{Why: "cluster onboard takes no repeat flags",
+			Args: a.rerunWords(cmp.Or(e.context, c.Context.Name), skipFirstKey(), func(s string) string { return s })}
+	}
 	defer func() {
 		obj.again = rerun()
 		parts := []*onboardPart{&obj.Cluster.onboardPart, &obj.FirstKey}

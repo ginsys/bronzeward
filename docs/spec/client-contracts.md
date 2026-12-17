@@ -1259,13 +1259,15 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    command took a name, or built what it sent from what it read, the line holds the identifier or
    value sent, as a repeat must give it; `--context` is added where none was typed. The line holds
    no token: what was read from standard input or a prompt is named in a sentence above it, to be
-   given again, and a command that asks y/N asks again. Where a composite's step is another
-   command's write (`drift revert`, steps 2 and 3 of `drift adopt`, an approval `apply` sends), the
-   line is that command. A step no command repeats alone (`apply`'s plan creation and cancellations,
-   each step of `cluster onboard`) prints the command that carries the run on, with no repeat flags.
-   After the creation of the draft `proposal accept` makes, the block ends with that command as
-   typed. Where an argument holds a control or direction character, which is shown escaped and would
-   then be another argument, no line is printed and the block gives the flags.
+   given again, and a command that asks y/N asks again (the repeat of `proposal accept` asks
+   nothing). Where a composite's step is another command's write (`drift revert`, steps 2 and 3 of
+   `drift adopt`, an approval `apply` sends), the line is that command. Two places print the command
+   that carries the run on, with no repeat flags: `apply`'s plan creation and cancellations, which
+   no command repeats alone, and every step of `cluster onboard`, which takes no repeat flags and,
+   run again, finds what already exists. After the creation of the draft `proposal accept` makes,
+   the block ends with that command as typed. Where an argument holds a control or direction
+   character, which is shown escaped and would then be another argument, no line is printed and the
+   block gives the flags.
 
    The operator supplies the input and the `If-Match` value
    again, and the client keeps nothing to check either against. Where the first attempt's record
