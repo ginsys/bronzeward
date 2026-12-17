@@ -160,15 +160,18 @@ func acceptProposals(ctx context.Context, a *API, tx *sql.Tx, q *request) (resul
 			with("rule", "draft-not-clean").with("draft", d.id)
 	}
 	for _, it := range in.Accept {
-		// A name that a current profile of the cluster's view (its own, or one it adopted) pins is taken too: the release
-		// would compose two revisions of it.
+		// A name that a current profile of the cluster's view (its own, or one it adopted) pins is taken too, where some
+		// machine of the cluster selects that profile: the release would compose two revisions of the name. A profile no
+		// machine selects composes nothing (pipeline.go, pinConflict).
 		var taken bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fragment WHERE cluster = $1 AND name = $2)
 			OR EXISTS (SELECT 1 FROM library_adoption WHERE cluster = $1 AND kind = 'fragment' AND name = $2
 				AND fragment_revision IS NOT NULL)
 			OR EXISTS (SELECT 1 FROM profile_revision_fragment p JOIN fragment_revision f ON f.id = p.fragment_revision
-				WHERE f.name = $2 AND p.revision IN (SELECT head_revision_id FROM profile WHERE cluster = $1
-					UNION SELECT profile_revision FROM library_adoption WHERE cluster = $1 AND kind = 'profile' AND profile_revision IS NOT NULL))`,
+				WHERE f.name = $2 AND p.revision IN (
+					SELECT head_revision_id FROM profile WHERE cluster = $1 AND name IN `+selectedProfiles+`
+					UNION SELECT profile_revision FROM library_adoption WHERE cluster = $1 AND kind = 'profile'
+						AND profile_revision IS NOT NULL AND name IN `+selectedProfiles+`))`,
 			d.cluster, it.Name).Scan(&taken); err != nil {
 			return result{}, whenLate(ctx, err)
 		}
@@ -222,6 +225,10 @@ func acceptProposals(ctx context.Context, a *API, tx *sql.Tx, q *request) (resul
 	entries := slices.Concat(bases, fragments, assignments)
 	return d.respond(ctx, tx, acceptAnswer{Draft: d.id, Entries: entries}, subjects...)
 }
+
+// selectedProfiles is the names of the profiles that the current assignment of some machine of $1's cluster selects.
+const selectedProfiles = `(SELECT arp.profile FROM assignment a JOIN assignment_revision_profile arp ON arp.revision = a.head_revision_id
+	WHERE a.cluster = $1)`
 
 // whenLate is the deadline's refusal for an error that arrived after ctx expired, and err otherwise.
 func whenLate(ctx context.Context, err error) error {

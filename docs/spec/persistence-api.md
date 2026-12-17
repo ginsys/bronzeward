@@ -1328,9 +1328,11 @@ a guess. In one transaction it:
    because nothing moved;
 3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds **any
    entry at all**, and `409 conflict` with `rule: name-taken` when the cluster's
-   view of a chosen name has a head or a current profile of that view (its own
-   head, or one it adopted) pins a revision of the name (the release would compose two revisions of it, which publication
-   refuses as `library-pin-conflict`). A person starts from an empty draft, or
+   view of a chosen name has a head, or a current profile of that view (its own
+   head, or one it adopted) that the assignment of some machine of the cluster
+   selects pins a revision of the name (the release would compose two revisions of it, which publication
+   refuses as `library-pin-conflict`; a profile no machine selects composes
+   nothing, so its pin reserves no name). A person starts from an empty draft, or
    discards one. The rule is that wide because an entry the draft already holds
    for a fragment or profile a covered machine selects, for its assignment or
    for a library name changes what is published beyond the proposal, and a later
@@ -7666,7 +7668,9 @@ is built, with tests in `internal/propose`, `internal/ingest` and
   a draft that holds any entry at all, one for a fragment a covered machine
   selects included, is `draft-not-clean`, with a control that checks only the
   covered machines' base and assignment entries and must then accept it, and a
-  name with a head is `name-taken`; an invalid or repeated fragment name is `422`
+  name with a head, or one that a profile some machine selects pins, is
+  `name-taken`, with a control that a profile no machine selects pins the name
+  and must then accept it; an invalid or repeated fragment name is `422`
   with `rule: name`, and a proposal selected twice under two names is `422` with
   `rule: proposal`, with a control that accepts it and must then publish a list
   twice; **all or nothing**: a failure at any one entry leaves none, with a
