@@ -33,6 +33,9 @@ func (e *env) publish(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	if pos[0] == "" {
+		return usageError{errors.New("publish needs a draft identifier")}
+	}
 	c, release, err := e.publishDraft(pos[0], rp, rf.ifMatch.v, noWait)
 	if c != nil {
 		defer func() { err = errors.Join(err, c.Save()) }()

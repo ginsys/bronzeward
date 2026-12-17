@@ -63,6 +63,9 @@ func (e *env) draftDiscard(args []string) error {
 		return err
 	}
 	d := pos[0]
+	if d == "" {
+		return usageError{errors.New("draft discard needs a draft identifier")}
+	}
 	return e.write(&client.Write{Method: http.MethodPost, Path: "/drafts/" + url.PathEscape(d) + "/discard", Body: []byte("{}"),
 		Draft: d, IfMatch: rf.ifMatch.v, Repeat: rp, Check: "draft show " + client.ShellWord(d), Read: entryRead(d, "", "")},
 		func(c *client.Client, r *client.Response) ([]string, error) {

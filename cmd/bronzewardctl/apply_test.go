@@ -443,7 +443,7 @@ func TestApplyFaults(t *testing.T) {
 		t.Errorf("a plan of unknown outcome: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
 	}
 	// apply takes no repeat flags, so the block of its plan write names the command that carries on.
-	const carryOn = "No command repeats only this request; to carry on, run:\n  bronzewardctl --context lab apply 'rel_BWSYNTH' --all\n"
+	const carryOn = "apply takes no repeat flags; to carry on, run:\n  bronzewardctl --context lab apply 'rel_BWSYNTH' --all\n"
 	if !strings.Contains(errOut, carryOn) || strings.Contains(errOut, "--idempotency-key") {
 		t.Errorf("a plan of unknown outcome: stderr %q; want %q and no repeat flags", errOut, carryOn)
 	}
