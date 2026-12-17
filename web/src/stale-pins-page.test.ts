@@ -9,7 +9,7 @@ import { forgetETag, keepETag } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
-import { PINS_UNCHECKED, StalePins } from "./stale-pins.tsx";
+import { PINS_UNCHECKED, READING_PINS, StalePins } from "./stale-pins.tsx";
 import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,8 +62,8 @@ describe("the pins this draft leaves behind", () => {
     box.remove();
   });
 
-  const mount = (draft = draftOf(), waiting?: string) =>
-    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(StalePins, { draft, seeChange: () => {}, ...(waiting !== undefined && { waiting }) }))))));
+  const mount = (draft = draftOf(), waiting?: string, n = 0) =>
+    act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["author"], offline: false } }, h(ReadsProvider, { value: reads }, h(StalePins, { draft, n, seeChange: () => {}, ...(waiting !== undefined && { waiting }) }))))));
   const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
   const shown = async (draft?: unknown, waiting?: string) => {
     await mount(draft as never, waiting);
@@ -140,7 +140,69 @@ describe("the pins this draft leaves behind", () => {
     await shown();
     expect(box.textContent).toContain(PINS_UNCHECKED);
     expect(box.textContent).not.toContain("Publish is refused");
-    expect(moveButton()?.textContent).not.toBe("Move the pin to revision 4");
+    expect(moveButton()).toBeNull();
+  });
+
+  test("a read that answers without its list is unread, never clean: a list without items, an assignment revision without profiles, a profile revision without pins", async () => {
+    let again = 0;
+    for (const [path, body] of [["/profiles", {}], ["/assignment-revisions/asr_1", { id: "asr_1" }], ["/profile-revisions/prv_w", { id: "prv_w" }]] as const) {
+      const was = answers[path];
+      answers[path] = body;
+      await mount(draftOf(), undefined, ++again);
+      await settled();
+      expect(box.textContent, path).toContain(PINS_UNCHECKED);
+      expect(moveButton(), path).toBeNull();
+      answers[path] = was;
+    }
+  });
+
+  test("a profile with two stale pins moves both in the one press, because the server checks every pin it is sent", async () => {
+    answers["/profile-revisions/prv_w"] = prv("prv_w", "workers", ["frv_5", "frv_3"]);
+    answers["/fragment-revisions/frv_5"] = frv("frv_5", "other", 5);
+    answers["/fragment-revisions/frv_6"] = frv("frv_6", "other", 6);
+    await shown(draftOf([fragment, { kind: "fragment", name: "other", head: "frv_5", base: 1, revision: "frv_6", number: 6 }]));
+    expect(box.querySelectorAll("li")).toHaveLength(1);
+    expect(box.querySelectorAll("li p")).toHaveLength(3);
+    expect(moveButton()!.textContent).toBe("Move the pins to revision 6 and revision 4");
+    await act(async () => void moveButton()!.click());
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(sent().body).toMatchObject({ fragments: ["frv_6", "frv_4"], baseRevision: "prv_w" });
+  });
+
+  test("a detached profile (the draft's copy, beside the removal of its shared name) is not listed, and a profile the draft stops following without a copy changes nothing", async () => {
+    const copy = { kind: "profile", name: "workers", head: null, base: null, revision: "prv_d", number: 1 };
+    const unfollow = { kind: "adoption", of: "profile", name: "workers", head: "prv_l", base: 1, revision: null };
+    answers["/assignment-revisions/asr_1"] = { ...(answers["/assignment-revisions/asr_1"] as object), profiles: [] };
+    await shown(draftOf([fragment, copy, unfollow]));
+    expect(box.textContent).toBe("");
+    await mount(draftOf([fragment, copy]), undefined, 1);
+    await settled();
+    expect(entries()).toEqual([PLAIN]);
+  });
+
+  test("a list read for the draft as it was is held back from the press once the draft has moved on, and the press comes back with the new reading", async () => {
+    await shown();
+    expect(moveButton()!.disabled).toBe(false);
+    let open: () => void = () => {};
+    const gate = { promise: new Promise<void>((r) => (open = r)), resolve: () => open() };
+    read.mockImplementationOnce(async (path: string) => (await gate.promise, { kind: "ok", data: answers[path] }));
+    await mount(draftOf([fragment]), undefined, 1);
+    expect(moveButton()!.disabled).toBe(true);
+    expect(box.textContent).toContain(READING_PINS);
+    await act(async () => void moveButton()!.click());
+    expect(submit).not.toHaveBeenCalled();
+    gate.resolve();
+    await settled();
+    expect(moveButton()!.disabled).toBe(false);
+    expect(box.textContent).not.toContain(READING_PINS);
+  });
+
+  test("a reread of the page with the same draft revision reads the pins again", async () => {
+    await shown();
+    read.mockClear();
+    await mount(draftOf(), undefined, 1);
+    await settled();
+    expect(read.mock.calls.map((c) => c[0])).toContain("/profiles");
   });
 
   test("while the page waits, the press is off and says why, and nothing is sent", async () => {

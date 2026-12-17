@@ -3,7 +3,7 @@
 // checkSelections): a pin is its fragment's revision after the draft, for each profile the draft names and each a machine selects.
 
 import { describe, expect, test } from "vitest";
-import { candidates, movedPins, proposals, selectedAssignments, staleOf } from "./stale-pins.ts";
+import { candidates, movedAll, proposals, selectedAssignments, staleOf } from "./stale-pins.ts";
 
 const fragment = (name: string, revision: string | null, number: number | null = 4, scope?: "library") => ({ kind: "fragment", name, revision, number, ...(scope !== undefined && { scope }) });
 const profile = (name: string, revision: string | null, scope?: "library") => ({ kind: "profile", name, revision, number: 2, ...(scope !== undefined && { scope }) });
@@ -47,6 +47,12 @@ describe("candidates: the profile revisions the rule reads, after the draft", ()
     expect(candidates([profile("workers", null), profile("edge", "prv_s", "library")], heads, "cl_a", new Set(["workers", "edge"]))).toEqual([{ profile: "edge", revision: "prv_e", drafted: false, base: "prv_e" }]);
     expect(candidates([profile("workers", "prv_new")], heads, "cl_a", new Set(["workers"]))).toHaveLength(1);
   });
+
+  test("a detached profile (a cluster copy beside the removal of its shared name) keeps its own refusal and is not read; control: the same entry with no removal is", () => {
+    const detached = { kind: "adoption", of: "profile", name: "workers", revision: null };
+    expect(candidates([profile("workers", "prv_copy"), detached], heads, "cl_a", new Set(["workers"]))).toEqual([]);
+    expect(candidates([profile("workers", "prv_copy"), { ...detached, name: "other" }, { ...detached, of: "fragment" }], heads, "cl_a", new Set(["workers"]))).toEqual([{ profile: "workers", revision: "prv_copy", drafted: true }]);
+  });
 });
 
 describe("staleOf: a pin that is not its fragment's revision after the draft", () => {
@@ -78,18 +84,22 @@ describe("staleOf: a pin that is not its fragment's revision after the draft", (
   });
 });
 
-describe("movedPins: the list one press sends", () => {
+describe("movedAll: the list one press sends", () => {
   test("only the pin at that place is replaced, and the order stays", () => {
-    expect(movedPins(["a", "b", "c"], 1, "z")).toEqual(["a", "z", "c"]);
+    expect(movedAll(["a", "b", "c"], [{ index: 1, revision: "z" }])).toEqual(["a", "z", "c"]);
+  });
+
+  test("every stale pin of the profile moves in the one list, because the server checks each pin of a cluster profile", () => {
+    expect(movedAll(["a", "b", "c"], [{ index: 0, revision: "x" }, { index: 2, revision: "z" }])).toEqual(["x", "b", "z"]);
   });
 
   test("a revision the list already holds is not pinned twice: the stale pin is dropped", () => {
-    expect(movedPins(["a", "b", "z"], 1, "z")).toEqual(["a", "z"]);
+    expect(movedAll(["a", "b", "z"], [{ index: 1, revision: "z" }])).toEqual(["a", "z"]);
   });
 
   test("the list read is never changed", () => {
     const pins = ["a", "b"];
-    movedPins(pins, 0, "z");
+    movedAll(pins, [{ index: 0, revision: "z" }]);
     expect(pins).toEqual(["a", "b"]);
   });
 });

@@ -713,7 +713,10 @@ describe("the draft editor (#339)", () => {
       await panel.$("button=Move the pin to revision 2").click();
       await expect(panel).toHaveText(expect.stringContaining(`Moved the pin of profile ${p} to revision 2.`), { wait: 30_000 });
       expect(await profileRevisions(seed.id, p)).toEqual([second.revision]);
+      // The reading after the move found the pin current: the sentence is gone and the page did not fail to read (a failed read would also drop the sentence).
       await expect(panel).not.toHaveText(expect.stringContaining("Publish is refused"), { wait: 30_000 });
+      await absent(() => panel.$('[data-testid="pins-unchecked"]').isExisting(), "the not-checked notice after the move");
+      await absent(() => panel.$("button=Move the pin to revision 2").isExisting(), "the press after the move");
     });
   };
   profileCases();
