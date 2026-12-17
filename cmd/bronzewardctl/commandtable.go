@@ -254,7 +254,9 @@ var cmdTable = []cmdEntry{
 			"(doc[1]) or a key of a mapping (doc[0]/machine/network), one to 256 times, written as in compilation §2.2 with ~1 for a / in a key.\n" +
 			"A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this\n" +
 			"command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;\n" +
-			"if another configuration is applied first, publishing is refused and the thinning is written again. It needs API revision 37.\n" + draftWrite},
+			"if another configuration is applied first, publishing is refused and the thinning is written again. It needs API revision 37.\n" +
+			"The write sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft changed since, it saves\n" +
+			"nothing and says so. This write takes warden, not author; repeat one with the outcome-unknown block's flags, --if-match included."},
 	{path: "import-base hide", line: "hide the stored copy of an import base", synopsis: "import-base hide <import base revision> --reason <text>",
 		roles: "warden", person: true,
 		notes: "for a stored copy in which a secret value was found: only a warden or an admin reads it afterwards, and the releases and\n" +

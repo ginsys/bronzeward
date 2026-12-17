@@ -136,8 +136,11 @@ configuration**, choose an open draft of the machine's cluster and press **Thin 
 On the command line:
 
 ```
+bronzewardctl draft show <draft>
 bronzewardctl import-base thin <machine> --draft <draft> --remove 'doc[0]/machine/network'
 ```
+
+`draft show` gives the command the draft's version (its ETag); without it, pass `--if-match <etag>`. The write takes `warden`.
 
 A place is a whole document (`doc[1]`) or a key of a mapping, written as in
 [compilation §2.2](../../spec/compilation.md#22-addressing). Repeat `--remove` for each place, up to 256.

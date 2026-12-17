@@ -1338,9 +1338,8 @@ starts from the imported configuration of the machine's applied release and remo
 A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this
 command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;
 if another configuration is applied first, publishing is refused and the thinning is written again. It needs API revision 37.
-A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
-changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
---if-match included.
+The write sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft changed since, it saves
+nothing and says so. This write takes warden, not author; repeat one with the outcome-unknown block's flags, --if-match included.
 
 Roles: warden. Needs a person signed in, not an automation token.
 

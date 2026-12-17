@@ -7451,18 +7451,20 @@ Of thinning (§3.2.2), built at API revision 37 (the tests are in
   adoption and re-import**; an `adopt` plan refused; `formOnly` and
   `fromFormOnly` `false`; no standing rule approves the first apply.
 - **The clients** (`cmd/bronzewardctl/importbase_thin_test.go`,
-  `web/src/thin-tree.test.ts`, `web/src/thinning-clients.test.ts`): each sends
-  the chosen paths once, under the draft's revision, and nothing before the
-  press; a path is never printed with its key in an identifier, a title or a
-  notice (the command prints the place in words with the path once, the page
-  prints words only); a key holding a secret reference has no pick, with a
-  control for its siblings; a draft entry whose `parent` is not the machine's
-  `applied.importBase`, or a machine with nothing applied, carries the notice
-  before publishing, with controls for a parent that is the applied one, a
-  `null` parent and an absent one; a `stale-input` naming a moved parent says it
-  in words after another conflict's step; the refusals of a path and of a
-  machine with nothing applied are said in words; a server older than revision
-  37 is refused by the command before anything is sent.
+  `web/src/thin-tree.test.ts`, `web/src/thinning-clients.test.ts`): each submits
+  the chosen paths in one write under the draft's revision, and nothing before
+  the press (a repeat of a write whose outcome is unknown is the ordinary repeat
+  of client contracts §11.2); neither prints an identifier of the draft's
+  entries in its own words (the command prints the place in words with its path
+  once, the page words only); a key holding a secret reference has no pick,
+  with a control for its siblings; a draft entry of an open draft whose `parent`
+  is not the machine's `applied.importBase`, or a machine with nothing applied,
+  carries the notice before publishing, with controls for a parent that is the
+  applied one, a `null` parent, an absent one and a draft that is no longer
+  open; a `stale-input` naming a moved parent says it in words, after the step
+  of another conflict in the same answer; the refusal of a path and of a
+  machine with nothing applied are said in words; the command sends no write
+  to a server older than revision 37.
 
 The fields a thinned revision leaves empty, and who reads them today (read at
 commit `9452b3af`, outside tests and fixture scripts): the baseline ciphertext,

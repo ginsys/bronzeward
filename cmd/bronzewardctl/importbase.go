@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -98,26 +97,11 @@ func (e *env) importBaseThin(args []string) error {
 	}, func(_ *client.Client, r *client.Response) ([]string, error) {
 		lines := []string{sf("Thinned the imported configuration of %s in draft %s (draft revision %s). Removed:", label, draft, client.DraftRevision(r.Header.Get("ETag")))}
 		for _, p := range rm {
-			lines = append(lines, "  "+thinPlace(p))
+			lines = append(lines, "  "+client.ThinPlace(p))
 		}
 		return append(lines, "The thinned configuration takes effect when a release that carries it is applied to the machine. If another configuration is applied first, "+
 			"publishing this draft is refused and the thinning is written again."), nil
 	})
-}
-
-// thinPlace says a path of compilation §2.2 (doc[n], then an RFC 6901 pointer) as a person reads it, with the path beside it once so
-// that it can be typed again. A path it cannot read as that is shown as it was typed.
-func thinPlace(p string) string {
-	rest, ok := strings.CutPrefix(p, "doc[")
-	num, tail, closed := strings.Cut(rest, "]")
-	n, err := strconv.Atoi(num)
-	if !ok || !closed || err != nil || n < 0 || strings.Contains(tail, "|") || tail != "" && !strings.HasPrefix(tail, "/") {
-		return pr(p)
-	}
-	if tail == "" {
-		return sf("document %d (%s)", n+1, pr(p))
-	}
-	return sf("%s in document %d (%s)", pr(placeWords(tail)), n+1, pr(p))
 }
 
 // importBaseHide hides an import base's stored copy (POST /import-base-revisions/{id}/hides,

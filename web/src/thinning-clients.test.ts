@@ -11,7 +11,7 @@ import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { sentence, staleWords, wordsOfCode } from "./problems.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
-import { ThinImport, THIN_ONLY_APPLIED } from "./thin.tsx";
+import { ThinImport, THIN_NOTHING_APPLIED, THIN_ONLY_APPLIED } from "./thin.tsx";
 import { THINNED_ENTRY, THINNED_MOVED, THINNED_NOT_READ } from "./thinned.ts";
 import { Writes } from "./write.ts";
 
@@ -103,6 +103,16 @@ describe("the draft page, before the press", () => {
     }
   });
 
+  test("a draft that is no longer open carries no notice: its entry is history (control for the open one)", async () => {
+    served[`/import-base-revisions/${THIN}`] = summary(THIN, OLD);
+    served[`/machines/${MCH}`] = machine(ROOT);
+    served[`/drafts/${DRF}`] = { id: DRF, title: "t", state: "published", revision: 3, cluster: "cl_a", entries: [entry] };
+    await mount(h(DraftItem, { id: DRF }));
+    await settled();
+    expect(box.querySelector('[data-testid="thinned-moved"]')).toBeNull();
+    expect(text(box)).toContain(THINNED_ENTRY);
+  });
+
   test("a machine that could not be read is not read as current", async () => {
     served[`/import-base-revisions/${THIN}`] = summary(THIN, ROOT);
     await open();
@@ -174,6 +184,12 @@ describe("the thinning panel on the imported configuration page", () => {
     await show("ibr_other");
     expect(text(box.querySelector('[data-testid="thin-not-applied"]'))).toContain(THIN_ONLY_APPLIED);
     expect(box.querySelector("form")).toBeNull();
+  });
+
+  test("a machine that was read and has nothing applied says so, and is not called unread", async () => {
+    await show(null);
+    expect(text(box.querySelector('[data-testid="thin-not-applied"]'))).toContain(THIN_NOTHING_APPLIED);
+    expect(box.querySelector('[data-testid="thin-unread"]')).toBeNull();
   });
 
   test("nobody below warden is shown the panel", async () => {

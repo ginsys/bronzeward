@@ -401,7 +401,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
           </tr>
         </thead>
         <tbody>
-          {d.entries.map((e) => isChange(e) ? <EntryRow key={keyOf(e)} e={e} moved={changed.get(keyOf(e))?.since === "moved"} pressed={current === keyOf(e)} pick={open ? () => pick(keyOf(e)) : undefined} /> : <ImportRow key={`import-base:${e.machine}`} machine={e.machine} revision={e.revision} />)}
+          {d.entries.map((e) => isChange(e) ? <EntryRow key={keyOf(e)} e={e} moved={changed.get(keyOf(e))?.since === "moved"} pressed={current === keyOf(e)} pick={open ? () => pick(keyOf(e)) : undefined} /> : <ImportRow key={`import-base:${e.machine}`} machine={e.machine} revision={e.revision} open={open} />)}
         </tbody>
       </Scroll>
       {imports && <p className="muted" data-testid="import-readers">{IMPORT_READERS}</p>}
@@ -498,9 +498,11 @@ function EntryRow({ e, moved, pressed, pick }: { e: Changed; moved: boolean; pre
 
 // The row of a machine's imported configuration: one Open, a link to the page that shows its text on request. The draft page
 // mounts no protected document of its own, so it reads no text and shows no notice for it.
-function ImportRow({ machine, revision }: { machine: string; revision: string }) {
+function ImportRow({ machine, revision, open }: { machine: string; revision: string; open: boolean }) {
   const named = importedConfiguration(useMachineText(machine));
-  const thinned = useThinned(machine, revision);
+  // Only an open draft is still to be published: a closed one's entry is history, and its parent is rightly not the applied base any more.
+  const read = useThinned(machine, revision);
+  const thinned = !open && read === "moved" ? "current" : read;
   return (
     <tr>
       <th scope="row">{named}</th>

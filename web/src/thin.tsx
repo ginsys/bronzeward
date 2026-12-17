@@ -24,6 +24,7 @@ const enc = encodeURIComponent;
 export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration into the draft you choose, less the places you pick. Nothing is sent to the machine. The copy takes effect when a release that carries it is applied; if another configuration is applied to the machine first, publishing the draft is refused and you thin again.";
 export const THIN_REFERENCES = "A place that holds a secret reference stays: the secret stays in the base, so it shows no choice.";
 export const THIN_ONLY_APPLIED = "Only the imported configuration applied to a machine can be thinned.";
+export const THIN_NOTHING_APPLIED = "Nothing has been applied to this machine, so it has no applied configuration to thin.";
 export const THIN_NOT_READ = "Whether this is the configuration applied to its machine was not read, so it cannot be thinned from here.";
 
 /** What the picks say, in words: how many places, and that none is named. */
@@ -68,7 +69,8 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
   const sentDraft = useRef<string>(undefined);
   const sending = useRef(false);
   const cluster = m?.cluster ?? "";
-  const applied = m?.applied?.importBase;
+  // undefined: the machine was not read; null: it was read and has nothing applied.
+  const applied = m === undefined || m === null ? undefined : (m.applied?.importBase ?? null);
   const roles = useRolesFor({ cluster });
   const open = drafts.kind === "ok" && m !== undefined && m !== null ? drafts.data.items.filter((d) => d.cluster === m.cluster && d.state === "open") : [];
   const paths = chosen(places, picked);
@@ -90,7 +92,7 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
   if (applied !== id) {
     return (
       <Panel title="Thin this configuration">
-        <Status testid="thin-not-applied">{THIN_ONLY_APPLIED}{applied !== null && <> Open the <ImportBaseRef id={applied} /> applied to this machine.</>}</Status>
+        <Status testid="thin-not-applied">{THIN_ONLY_APPLIED}{applied === null ? <> {THIN_NOTHING_APPLIED}</> : <> Open the <ImportBaseRef id={applied} /> applied to this machine.</>}</Status>
       </Panel>
     );
   }
