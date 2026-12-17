@@ -93,7 +93,8 @@ type applyFake struct {
 	lockAt                string // a POST to this path answers another epoch and makes the configuration directory read-only
 	held                  string // alpha's plan is approved and waits for beta's hostname: "" it is not approved, "+" approved and no holder, "-" its node name is not recorded, else that name
 	lock                  func()
-	revision              int // the API revision served, 14 when 0
+	revision              int    // the API revision served, 14 when 0
+	reason                string // the withheldReason of the withheld plan's diff, none when empty
 }
 
 func (f *applyFake) took() []string {
@@ -108,6 +109,9 @@ func (f *applyFake) plan(id, machine string) string {
 		evidence = withheldEvidence
 		if f.hidden {
 			evidence = strings.Replace(evidence, `"withheld":true`, `"withheld":true,"hidden":true`, 1)
+		}
+		if f.reason != "" {
+			evidence = strings.Replace(evidence, `"withheld":true`, `"withheld":true,"withheldReason":"`+f.reason+`"`, 1)
 		}
 	}
 	driftRecord := "null"
@@ -390,6 +394,28 @@ func TestApplyFaults(t *testing.T) {
 	if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the change of its plan cannot be shown") || strings.Contains(errOut, "Cancellation recorded") ||
 		!strings.Contains(errOut, "approve 'pln_prepared'") || !strings.Contains(out, "beta: approved") || strings.Contains(sent(f), "pln_prepared") {
 		t.Errorf("a withheld change, prepared plan: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
+	}
+
+	// A withheld change that names its cause is told by it, never by the two causes the older words guess between.
+	for reason, want := range map[string]string{
+		"pending-convergence": "stopped: the change of its plan cannot be shown: the machine still runs the configuration read from the node",
+		"no-redacted-form":    "stopped: the change of its plan cannot be shown: one of the two releases has no redacted form",
+		"unpairable":          "stopped: the change of its plan cannot be shown: one of the two configurations does not parse or holds an alias",
+	} {
+		f, code, out, errOut = run(func(f *applyFake) { f.withheld, f.reason = "pln_prepared", reason })
+		if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  "+want) || !strings.Contains(errOut, "; it is left out. ") ||
+			strings.Contains(errOut, "could not be redacted") || strings.Contains(sent(f), "pln_prepared") {
+			t.Errorf("a withheld change, reason %s: exit %d, stdout %q, stderr %q, sent %q", reason, code, out, errOut, f.took())
+		}
+	}
+
+	// A plan bound to a drift record is pending convergence because the machine drifted, so it keeps the general words.
+	f, code, out, errOut = run(func(f *applyFake) {
+		f.withheld, f.drift, f.reason = "pln_prepared", "pln_prepared", "pending-convergence"
+	})
+	if code != 0 || !strings.Contains(errOut, "alpha  controlplane  cp-base  stopped: the change of its plan cannot be shown, either because") ||
+		strings.Contains(errOut, "first apply") || strings.Contains(sent(f), "pln_prepared") {
+		t.Errorf("a drift-bound withheld change: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
 	}
 
 	// A diff a hide withholds is left out the same way, naming the hide, not redaction.

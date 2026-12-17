@@ -280,7 +280,11 @@ func (e *env) applyRead(c *client.Client, rows []*applyRow) {
 		if d := r.body.Evidence.Diff; d != nil && d.Hidden != nil && *d.Hidden {
 			why = "stopped: the change of its plan is hidden; it is left out. " + client.HiddenCopy + " "
 		} else if d != nil && d.Withheld {
-			why = "stopped: the change of its plan cannot be shown, either because the configuration could not be redacted or because the machine holds a configuration other than the one Bronzeward last applied; it is left out. "
+			if cause := client.WithheldCause(d, r.body.DriftRecord != nil); cause != "" {
+				why = "stopped: the change of its plan cannot be shown: " + cause + "; it is left out. "
+			} else {
+				why = "stopped: the change of its plan cannot be shown, either because the configuration could not be redacted or because the machine holds a configuration other than the one Bronzeward last applied; it is left out. "
+			}
 		} else if r.body.DriftRecord != nil {
 			why = sf("stopped: its plan overwrites the drifted configuration of drift record %d, which no reviewer has seen; it is left out. ", *r.body.DriftRecord)
 		}
