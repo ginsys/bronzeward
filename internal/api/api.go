@@ -158,6 +158,7 @@ type options struct {
 	equivalenceFor     time.Duration                                                                        // the equivalence check's deadline, 60 s when zero
 	proposalsFor       time.Duration                                                                        // the proposals read's and the acceptance's deadline, 20 s when zero (§3.2.4)
 	afterProposalReads func()                                                                               // runs in a proposals read once its stored reads are done, before its verdicts are projected
+	afterNameChecks    func()                                                                               // runs in an acceptance once its names are checked free, before its entries are written
 	commit             func(*sql.Tx) error                                                                  // replaces (*sql.Tx).Commit
 	onRunner           func(job)                                                                            // takes each job instead of the runner
 	onPublish          func()                                                                               // runs instead of waking the publish worker

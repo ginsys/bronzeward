@@ -1801,7 +1801,9 @@ its class.
 - an element of a list, which never moves alone, because composition appends to
   lists (persistence and API §3.2.2); a list moves whole, as one leaf, unless it
   holds a node that is fixed for another reason in this list (a reference site,
-  a field the machinery marks secret, an identified embedded document), in
+  a field the machinery marks secret, an identified embedded document, an empty
+  value at any depth, which includes an empty mapping because a collection whose
+  data is in its keys shows only empty values), in
   which case the whole list is fixed. A node inside a list fixes that list only
   when it is fixed for one of those other reasons;
 - anything inside an identified embedded document (§5.4), and that document;
@@ -1809,9 +1811,12 @@ its class.
   that has no kind), and the document: the base keeps every document, and one
   whose other keys all moved stays as a shell holding only its identity. These
   identity keys are no setting, so they count in no class of rule R2 below;
-- every leaf of a document that uses an anchor, an alias or a merge key, or whose
-  identity (kind and name) another document of the stream has, because moving a
-  part of it would change what the rest reads;
+- every leaf of a document that uses an anchor, an alias or a merge key, whose
+  identity (kind and name) another document of the stream has, or whose identity
+  key is a reference or an alias (the fragment would copy that key), because
+  moving a part of it would change what the rest reads;
+- a comment: the fragment is the moved leaves alone, and a note an operator wrote
+  beside a setting on one machine is read by every role once it is a fragment;
 - every leaf of a document with a kind that holds a list with no element
   anywhere. Merging into a document with a kind drops an empty list, so the
   machine's result would no longer equal what it holds now. The document with
@@ -1836,7 +1841,8 @@ share a leaf and their order changes nothing (the research note's N6). A
 fragment holds no reference and no field the machinery marks secret. A fragment
 with no leaf, or with fewer than two machines, is not proposed, and neither is
 one whose text would not fit an ordinary fragment entry (a request body is at
-most 1 MiB, client contracts §8.1). Each proposal carries a default name
+most 1 MiB, client contracts §8.1, measured as that body: the layer and the
+document as an escaped JSON string). Each proposal carries a default name
 (`shared-settings` for all, `<role>-settings` for a role), which the person may
 change.
 

@@ -153,23 +153,29 @@ func acceptProposals(ctx context.Context, a *API, tx *sql.Tx, q *request) (resul
 	var held bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM draft_entry WHERE draft = $1)
 		OR EXISTS (SELECT 1 FROM draft_source_entry WHERE draft = $1)`, d.id).Scan(&held); err != nil {
-		return result{}, err
+		return result{}, whenLate(ctx, err)
 	}
 	if held {
 		return result{}, refuse(http.StatusConflict, "conflict", "the draft holds entries; accept proposals into an empty draft").
 			with("rule", "draft-not-clean").with("draft", d.id)
 	}
 	for _, it := range in.Accept {
+		// A name a profile of the cluster's view pins is taken too: the release would compose two revisions of it.
 		var taken bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fragment WHERE cluster = $1 AND name = $2)
 			OR EXISTS (SELECT 1 FROM library_adoption WHERE cluster = $1 AND kind = 'fragment' AND name = $2
-				AND fragment_revision IS NOT NULL)`, d.cluster, it.Name).Scan(&taken); err != nil {
-			return result{}, err
+				AND fragment_revision IS NOT NULL)
+			OR EXISTS (SELECT 1 FROM profile_revision_fragment p JOIN fragment_revision f ON f.id = p.fragment_revision
+				WHERE f.name = $2 AND f.owner IN ($1, 'library'))`, d.cluster, it.Name).Scan(&taken); err != nil {
+			return result{}, whenLate(ctx, err)
 		}
 		if taken {
 			return result{}, refuse(http.StatusConflict, "conflict", "a fragment of this name exists in the cluster's view").
 				with("rule", "name-taken").with("name", it.Name)
 		}
+	}
+	if a.o.afterNameChecks != nil {
+		a.o.afterNameChecks()
 	}
 	var fragments, bases, assignments []any
 	for _, it := range in.Accept {
@@ -242,12 +248,9 @@ func writeProposedFragment(ctx context.Context, tx *sql.Tx, q *request, d locked
 		VALUES ($1, $2, $3, $4, $5, $6, now(), $7::jsonb)`, frv, d.cluster, name, p.Layer, string(p.Fragment.Documents()), q.principal.ID, string(emb)); err != nil {
 		return sourceEntry{}, err
 	}
-	k := sourceKey{kind: "fragment", name: name}
-	h, err := headStateOf(ctx, tx, d, k)
-	if err != nil {
-		return sourceEntry{}, err
-	}
-	return setEntry(ctx, tx, d, k, frv, h)
+	// The base is the absence the name check found: a publication of the name since is stale at publication, never
+	// a base this entry would take from the head it reads now.
+	return setEntry(ctx, tx, d, sourceKey{kind: "fragment", name: name}, frv, headState{})
 }
 
 // writeProposedAssignment is the machine's assignment entry: its current selections, with each accepted

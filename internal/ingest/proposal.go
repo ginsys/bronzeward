@@ -23,8 +23,9 @@ type Leaf struct {
 	// Value is equal for two leaves of equal value: a scalar's tag and text, a list's JSON in order.
 	Value string
 	// Fixed is a leaf that stays in the base whatever its class: a reference site or a list that holds
-	// one, an identified embedded document, a document's identity, and every leaf of a document that
-	// uses an anchor, an alias or a merge key, or whose identity another document of the stream has.
+	// one or an empty value, an identified embedded document, a document's identity, and every leaf of a
+	// document that uses an anchor, an alias or a merge key, whose identity another document of the stream
+	// has, or whose identity key is a reference.
 	Fixed bool
 	// Identity is a document's identity key (`apiVersion`, `kind`, `name`, and `version` of the
 	// v1alpha1 document). It is fixed, and it is no setting: it counts in no class of its mapping.
@@ -61,7 +62,7 @@ func Leaves(s Sanitized) ([]Leaf, error) {
 			continue
 		}
 		w := &leafWalker{kind: idents[i].kind, name: idents[i].name, host: host, out: &out,
-			fixed: count[idents[i]] > 1 || usesAnchors(top) || idents[i].kind != "" && holdsEmptyList(top)}
+			fixed: count[idents[i]] > 1 || usesAnchors(top) || identityHoldsReference(top) || idents[i].kind != "" && holdsEmptyList(top)}
 		w.mapping(top, Path{Doc: i}, true)
 	}
 	return out, nil
@@ -120,6 +121,10 @@ func (w *leafWalker) list(n *yaml.Node, p Path) (string, bool) {
 		switch {
 		case n.Kind == yaml.AliasNode, n.Tag == refTag, w.host[p.String()]:
 			fixed = true
+		case emptyNode(n):
+			// A standalone empty value is fixed for the same reason (see node); inside a list it would move
+			// with the list, and a collection that holds data in its keys has only empty values to show for it.
+			fixed = true
 		case n.Kind == yaml.MappingNode:
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				visit(n.Content[i+1], p.child(keyToken(n.Content[i])))
@@ -148,6 +153,39 @@ func (w *leafWalker) list(n *yaml.Node, p Path) (string, bool) {
 func (w *leafWalker) add(p, parent Path, value string, fixed, identity bool) {
 	*w.out = append(*w.out, Leaf{Kind: w.kind, Name: w.name, Pointer: pointerOf(p), Parent: pointerOf(parent),
 		Path: p.String(), Value: value, Fixed: fixed || identity || w.fixed, Identity: identity})
+}
+
+// emptyNode is a null, an empty text, a list with no element or a mapping with no key.
+func emptyNode(n *yaml.Node) bool {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		return n.Tag == "!!null" || n.Value == ""
+	case yaml.MappingNode, yaml.SequenceNode:
+		return len(n.Content) == 0
+	}
+	return false
+}
+
+// identityHoldsReference reports whether a key that names the document holds a reference or an alias: the
+// fragment would copy that key, so the document stays whole.
+func identityHoldsReference(top *yaml.Node) bool {
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if v := top.Content[i+1]; v.Tag == refTag || v.Kind == yaml.AliasNode {
+			if identityKey(top, keyToken(top.Content[i])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// dropComments clears the comments of n's subtree: a comment is a note on one machine's text and no setting,
+// so it never reaches a fragment every role reads.
+func dropComments(n *yaml.Node) {
+	n.HeadComment, n.LineComment, n.FootComment = "", "", ""
+	for _, c := range n.Content {
+		dropComments(c)
+	}
 }
 
 // usesAnchors reports whether the subtree at n holds an anchor, an alias or a merge key.
@@ -224,6 +262,9 @@ func Carve(s Sanitized, keep []string) (Sanitized, error) {
 	}
 	if len(out) == 0 {
 		return Sanitized{}, refuse(RuleImportBase)
+	}
+	for _, d := range out {
+		dropComments(d)
 	}
 	b, err := encodeStream(out)
 	if err != nil {
