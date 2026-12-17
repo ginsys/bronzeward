@@ -108,12 +108,14 @@ describe("Show more on the release list", () => {
       "/machines/mch_1/position": { ...position("mch_1"), operation: op("pln_p") },
       "/machines/mch_2/position": { ...position("mch_2"), operation: op("pln_q") },
     };
+    // The second machine answers only once the first plan's read was begun, and that read never answers.
+    let second!: () => void;
+    const late = new Promise<void>((r) => (second = r));
     const reads = {
       client: {
         read: vi.fn(async (path: string) => {
           reading.push(path);
-          // The second machine answers after the first plan's read was begun, and that read never answers.
-          if (path === "/machines/mch_2/position") await new Promise((r) => setTimeout(r, 20));
+          if (path === "/machines/mch_2/position") await late;
           if (path === "/plans/pln_p") await new Promise(() => {});
           return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
         }),
@@ -123,6 +125,9 @@ describe("Show more on the release list", () => {
       view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
     } as unknown as Reads;
     await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: reads }, h(ReleaseList)))));
+    await settledFor();
+    expect(reading.filter((p) => p === "/plans/pln_p")).toHaveLength(1);
+    await act(async () => second());
     await settledFor();
     expect(reading).toContain("/plans/pln_q");
     expect(reading.filter((p) => p === "/plans/pln_p")).toHaveLength(1);
