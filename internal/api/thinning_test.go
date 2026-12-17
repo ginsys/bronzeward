@@ -632,37 +632,39 @@ func TestStandingRuleDoesNotApproveThinnedBase(t *testing.T) {
 }
 
 // PA §3.2.2 "The thinned revision": a release compiled on a thinned import base records form only false,
-// though its remaining configuration is the compiled one's in form. The control is the same release on
-// the import base it was thinned from, which records true.
+// though its remaining configuration is the compiled one's in form. The control is the release of the
+// same document on the import base it was thinned from, which records true.
 func TestReleaseOnAThinnedBaseIsNotFormOnly(t *testing.T) {
 	t.Parallel()
-	for _, thinned := range []bool{false, true} {
-		t.Run(fmt.Sprintf("thinned=%v", thinned), func(t *testing.T) {
-			t.Parallel()
-			b := newBuildEnv(t)
-			b.emptyAssignment()
-			if thinned {
-				rev := id.New(id.ImportBase)
-				tx, err := b.db.Begin()
-				if err != nil {
-					t.Fatal(err)
-				}
-				mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-					SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, b.ibr)
-				mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
-					SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, b.ibr)
-				if err := tx.Commit(); err != nil {
-					t.Fatal(err)
-				}
-				mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1 AND machine = $2`, b.draft, b.machine)
-				mustExec(t, b.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
-					VALUES ($1, $2, 'import-base', $3, $4)`, b.draft, b.cluster, b.machine, rev)
-				b.ibr = rev
-			}
-			b.published()
-			if got := b.releaseFormOnly(); got == thinned {
-				t.Errorf("form_only = %v on a base thinned = %v", got, thinned)
-			}
-		})
+	b := newBuildEnv(t)
+	b.emptyAssignment()
+	ordinary, digest := b.published()
+	b.adopted(ordinary, digest)
+	thinned := b.republish("k-formonly-thinned-0123", func() {
+		rev := id.New(id.ImportBase)
+		tx, err := b.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
+			SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, b.ibr)
+		mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
+			SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, b.ibr)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1 AND machine = $2`, b.draft, b.machine)
+		mustExec(t, b.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+			VALUES ($1, $2, 'import-base', $3, $4)`, b.draft, b.cluster, b.machine, rev)
+	})
+	formOnly := func(release string) bool {
+		var v bool
+		if err := b.db.QueryRow(`SELECT form_only FROM release_machine WHERE release = $1 AND machine = $2`, release, b.machine).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if !formOnly(ordinary) || formOnly(thinned) {
+		t.Fatalf("form_only: the ordinary release %v (want true), the thinned release %v (want false)", formOnly(ordinary), formOnly(thinned))
 	}
 }
