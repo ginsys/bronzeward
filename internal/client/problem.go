@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
 // Problem is a refusal the server answered with a Bronzeward problem document (RFC 9457).
@@ -143,6 +145,32 @@ func (p *Problem) Error() string {
 // HiddenCopy is what the operator is told wherever a hidden answer is shown or refused
 // (persistence-api.md §3.2.1).
 const HiddenCopy = "A warden hid this stored copy. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked."
+
+// WithheldCause says why a plan's change is withheld, from the diff's own withheldReason
+// (persistence-api.md §3.2.1, API revision 38). It is empty for a reason that is absent (an older
+// server, or a plan stored before the field) or one this client does not know, and the caller then
+// keeps its general words. A hidden diff is told by HiddenCopy, which the caller picks first. A
+// plan bound to a drift record (a revert) is pending convergence because the machine drifted, not
+// because its first apply is yet to converge, so it keeps the general words too.
+func WithheldCause(d *apitypes.PlanDiff, driftBound bool) string {
+	if d == nil || d.WithheldReason == nil {
+		return ""
+	}
+	switch *d.WithheldReason {
+	case apitypes.PlanDiffWithheldReasonHidden:
+		return HiddenCopy
+	case apitypes.PlanDiffWithheldReasonPendingConvergence:
+		if driftBound {
+			return ""
+		}
+		return "the machine still runs the configuration read from the node, so there is nothing to compare; later changes may be shown once its first apply has converged"
+	case apitypes.PlanDiffWithheldReasonNoRedactedForm:
+		return "one of the two releases has no redacted form, and nothing will make it readable"
+	case apitypes.PlanDiffWithheldReasonUnpairable:
+		return "one of the two configurations does not parse or holds an alias, and nothing will make it readable"
+	}
+	return ""
+}
 
 // oneLine is a run of the whitespace Talos wraps its errors in.
 var oneLine = regexp.MustCompile(`[\t\n\r]+`)

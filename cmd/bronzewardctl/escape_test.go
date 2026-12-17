@@ -97,7 +97,7 @@ const notShown = "AccessVersionBody.Created AccessVersionBody.NotAfter AccessVer
 	"ObservationBody.Operation ObservationBody.Plan ObservationBody.ResourceVersion ObservationBody.RunningVersion " +
 	"ObservationBody.SmbiosUuid ObservationBody.TalosClusterId ObservationBody.TalosNodeId " +
 	"ObservedBody.Observation OpenDriftBody.LastObservation OpenDriftBody.LateLanding " +
-	"RecoveryEntryRef.EnteredBy RecoveryEntryRef.Reason RecoveryExitRef.Act RecoveryExitRef.ExitedBy " +
+	"PlanDiff.WithheldReason RecoveryEntryRef.EnteredBy RecoveryEntryRef.Reason RecoveryExitRef.Act RecoveryExitRef.ExitedBy " +
 	"Reference.Encoding ReleaseMachineBody.Review ReleaseSourceBody.Previous ReleaseSourceBody.Scope RendererBody.MachineryChecksum " +
 	"RestoredBackup.Backup RestoredBackup.Family ServerBody.Features ServerBody.StartMode SourceEntry.Head TimelineEntry.Epoch UnreadValue.Code"
 

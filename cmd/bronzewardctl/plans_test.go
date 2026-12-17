@@ -277,6 +277,21 @@ func TestPlanView(t *testing.T) {
 		{"a hidden diff", func(f *planFake) {
 			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"hidden":true`, 1)
 		}, []string{"Diff withheld: " + hiddenWords + " (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
+		{"a withheld diff, pending convergence", func(f *planFake) {
+			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"withheldReason":"pending-convergence"`, 1)
+		}, []string{"Diff withheld: the change cannot be shown: the machine still runs the configuration read from the node, so there is nothing to compare; later changes may be shown once its first apply has converged (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
+		{"a withheld diff, no redacted form", func(f *planFake) {
+			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"withheldReason":"no-redacted-form"`, 1)
+		}, []string{"Diff withheld: the change cannot be shown: one of the two releases has no redacted form, and nothing will make it readable (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
+		{"a withheld diff, unpairable", func(f *planFake) {
+			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"withheldReason":"unpairable"`, 1)
+		}, []string{"Diff withheld: the change cannot be shown: one of the two configurations does not parse or holds an alias, and nothing will make it readable (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
+		{"a withheld diff, hidden by reason", func(f *planFake) {
+			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"withheldReason":"hidden"`, 1)
+		}, []string{"Diff withheld: the change cannot be shown: " + hiddenWords + " (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
+		{"a withheld diff, a reason this client does not know", func(f *planFake) {
+			f.evidence = strings.Replace(withheldEvidence, `"withheld":true`, `"withheld":true,"withheldReason":"from-a-later-server"`, 1)
+		}, []string{"Diff withheld: the change cannot be shown (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"no differences", func(f *planFake) { f.evidence = sameEvidence }, []string{"No differences in the redacted configurations (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"an adopt plan's baseline", func(f *planFake) { f.op, f.evidence = "adopt", adoptEvidence }, []string{
 			"adopt: records Applied from the node's own bytes and sends nothing to the machine",

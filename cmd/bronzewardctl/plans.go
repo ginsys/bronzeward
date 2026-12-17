@@ -422,6 +422,8 @@ func (e *env) planView(c *client.Client, p *apitypes.PlanBody) []string {
 		why := "the change cannot be shown"
 		if d.Hidden != nil && *d.Hidden {
 			why = client.HiddenCopy
+		} else if cause := client.WithheldCause(d, p.DriftRecord != nil); cause != "" {
+			why += ": " + cause
 		}
 		lines = append(lines, sf("  Diff\tDiff withheld: %s (%s -> %s)", why, e.ref("release", d.From), e.ref("release", d.To)))
 	case d.Unified == "":
