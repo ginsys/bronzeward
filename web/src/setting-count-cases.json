@@ -1,5 +1,5 @@
 {
-  "about": "The number of settings a proposal's fragment text holds (operator-experience.md 5.11): its scalar values, each item of a list once, an empty mapping or list none. bronzewardctl (cmd/bronzewardctl/proposals_test.go) and the console (web/src/proposal-state.test.ts) are tested on these cases, so the two count alike.",
+  "about": "The number of settings a proposal's fragment text holds (operator-experience.md 5.11): its scalar values (in every document of the text), each item of a list once, an empty mapping or list none. bronzewardctl (cmd/bronzewardctl/proposals_test.go) and the console (web/src/proposal-state.test.ts) are tested on these cases, so the two count alike.",
   "cases": [
     { "name": "no text", "doc": "", "want": 0 },
     { "name": "one setting", "doc": "machine:\n  sysctls:\n    vm.max_map_count: \"65530\"\n", "want": 1 },
@@ -10,6 +10,8 @@
     { "name": "a list of mappings", "doc": "items:\n  - name: x\n    size: 1\n  - name: y\n", "want": 3 },
     { "name": "an empty mapping and an empty list", "doc": "a: {}\nb: []\nc: 1\n", "want": 1 },
     { "name": "a flow mapping", "doc": "a: {x: 1, y: 2}\n", "want": 2 },
-    { "name": "a multi-line string is one", "doc": "a: |\n  one\n  two\n", "want": 1 }
+    { "name": "a multi-line string is one", "doc": "a: |\n  one\n  two\n", "want": 1 },
+    { "name": "every document of a stream counts", "doc": "version: v1alpha1\nmachine:\n  type: worker\n---\napiVersion: v1alpha1\nkind: KmsgLogConfig\nname: remote\nurl: tcp://x\n", "want": 6 },
+    { "name": "an empty document between others counts none", "doc": "a: 1\n---\n---\nb: 2\n", "want": 2 }
   ]
 }

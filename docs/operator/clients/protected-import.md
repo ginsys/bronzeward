@@ -149,7 +149,8 @@ bronzewardctl proposal accept shared-settings worker-settings=workers --cluster 
 ```
 
 `list` prints no settings, so its output holds no text of an imported configuration. `show` prints a
-proposal's settings and works on a terminal only. `accept` shows each proposal you name, prints the
+proposal's settings, or for a group `list` shows as not offered the places that differ, and works on a
+terminal only. `accept` shows each proposal you name, prints the
 sentence that says what it does and asks `Accept them? [y/N]`. Only `y` or `yes` sends anything. It
 uses the cluster's one empty open draft, or makes a new one (`--draft` names one when several are
 empty).

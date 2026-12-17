@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -225,16 +226,18 @@ func notOfferedRoleOf(r *apitypes.ProposalNotOfferedRole) string {
 // settingCount is the number of settings a fragment's text holds: its scalar values, a value in a list each.
 // web/src/setting-count-cases.json holds the cases both clients are tested on.
 func settingCount(text string) (int, error) {
-	var root yaml.Node
-	if err := yaml.Unmarshal([]byte(text), &root); err != nil {
-		return 0, err
-	}
+	// A fragment's text can hold several documents (the machine's and a KmsgLogConfig's): each counts.
+	dec := yaml.NewDecoder(strings.NewReader(text))
 	var count func(*yaml.Node) int
 	count = func(n *yaml.Node) int {
 		switch n.Kind {
 		case 0: // no document at all
 			return 0
 		case yaml.DocumentNode, yaml.SequenceNode:
+			// A document with no content at all (nothing between two ---) holds no setting; a value written null does.
+			if n.Kind == yaml.DocumentNode && len(n.Content) == 1 && n.Content[0].Kind == yaml.ScalarNode && n.Content[0].Tag == "!!null" && n.Content[0].Value == "" {
+				return 0
+			}
 			t := 0
 			for _, c := range n.Content {
 				t += count(c)
@@ -249,7 +252,18 @@ func settingCount(text string) (int, error) {
 		}
 		return 1
 	}
-	return count(&root), nil
+	total := 0
+	for {
+		var root yaml.Node
+		err := dec.Decode(&root)
+		if errors.Is(err, io.EOF) {
+			return total, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		total += count(&root)
+	}
 }
 
 func settingsWords(n int) string {
@@ -460,18 +474,45 @@ func (e *env) proposalShow(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	p, err := s.find(pos[0])
-	if err != nil {
-		return err
-	}
-	lines, err := s.pagerText(p)
-	if err != nil {
-		return err
+	var lines []string
+	// A group that offers no proposal is named by list too, where its machines would get different settings: show gives the places.
+	if g := s.group(pos[0]); g != nil && !slices.ContainsFunc(s.body.Proposals, func(p apitypes.Proposal) bool { return p.Name == pos[0] }) {
+		lines = s.groupText(g)
+	} else {
+		p, err := s.find(pos[0])
+		if err != nil {
+			return err
+		}
+		if lines, err = s.pagerText(p); err != nil {
+			return err
+		}
 	}
 	if _, err := fmt.Fprintln(out, reviewNotice); err != nil {
 		return outputFailed{err}
 	}
 	return e.pager(out, lines, rows, cols)
+}
+
+// group is the group of the name that offers no proposal, or nil.
+func (s *proposalSet) group(name string) *apitypes.ProposalNotOffered {
+	for i := range s.body.NotOffered {
+		if s.body.NotOffered[i].Name == name {
+			return &s.body.NotOffered[i]
+		}
+	}
+	return nil
+}
+
+// groupText is a group that offers no proposal as the pager shows it: why, and the machines it leaves out with the places that differ.
+func (s *proposalSet) groupText(g *apitypes.ProposalNotOffered) []string {
+	lines := []string{fmt.Sprintf("# No proposal for %s (%s): %s", g.Name, who(string(g.Layer), notOfferedRoleOf(g.Role)), whyNotOffered(g.Why))}
+	if len(g.LeftOut) > 0 {
+		lines = append(lines, "", "# Left out, keeping their own settings:")
+		for _, l := range g.LeftOut {
+			lines = append(lines, fmt.Sprintf("#   %s: %s", s.machine(l.Machine), leftOutWords(l, g.Name, s.cluster.Name, true)))
+		}
+	}
+	return append(lines, "")
 }
 
 // find is the proposal of the name, or a usage error that lists the names offered.
@@ -614,7 +655,7 @@ func acceptWrite(draft, ifMatch string, body []byte, rp *client.Repeat, cluster 
 		words[i] = client.ShellWord(name + "@" + strings.Join(c.machines, ","))
 	}
 	w.Input = strings.Join(words, " ") + " --cluster " + client.ShellWord(cluster) + " --draft " + client.ShellWord(draft) + " --fingerprint " + client.ShellWord(fingerprint) +
-		" in place of the proposals you gave"
+		" in place of the proposals, --cluster and --draft you gave"
 	return w
 }
 
@@ -730,6 +771,10 @@ func (e *env) acceptDraft(c *client.Client, s *proposalSet, f acceptFlags) (draf
 		if err := json.Unmarshal(r.Body, &d); err != nil {
 			return "", "", "", ef("GET /api/v1/drafts/%s cannot be read: %w", url.PathEscape(id), err)
 		}
+		// One --draft names may be another cluster's, closed or not empty: the person is not asked to confirm what the server refuses.
+		if d.Cluster != s.cluster.Id || d.State != "open" || len(d.Entries) != 0 {
+			return "", "", "", usageError{ef("%s is not an open draft of %s with no entry; give another with --draft, or none for a new one; nothing was sent", d.Id, s.cluster.Name)}
+		}
 		return d.Id, r.Header.Get("ETag"), d.Title, nil
 	}
 	if f.draft != "" {
@@ -765,13 +810,16 @@ func (e *env) acceptDraft(c *client.Client, s *proposalSet, f acceptFlags) (draf
 func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, err error) {
 	in := apitypes.DraftInput{Cluster: s.cluster.Id, Title: "Share settings of " + s.cluster.Name}
 	body, _ := json.Marshal(in)
-	r, err := c.Send(&client.Write{Method: http.MethodPost, Path: "/drafts", Body: body,
+	w := &client.Write{Method: http.MethodPost, Path: "/drafts", Body: body,
 		Check: "draft list --cluster " + client.ShellWord(in.Cluster),
 		Read: func(c *client.Client) (string, error) {
 			return find(c, "/drafts", "open draft with this title in this cluster", func(d apitypes.DraftBody) string {
 				return map[bool]string{true: "the open draft " + d.Id + " with this title in this cluster"}[d.Cluster == in.Cluster && d.Title == in.Title && d.State == "open"]
 			})
-		}})
+		}}
+	// The draft is made in the epoch the proposals were read in: a change since refuses it, and no draft is left behind.
+	w.ReadsAt(s.epoch, s.moves)
+	r, err := c.Send(w)
 	if err != nil {
 		return "", "", err
 	}

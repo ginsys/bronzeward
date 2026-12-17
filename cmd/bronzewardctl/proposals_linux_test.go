@@ -80,6 +80,24 @@ func TestProposalShowOnTerminal(t *testing.T) {
 	}
 }
 
+// A group that offers no proposal, where list says a machine would get different settings and points to show, can be shown:
+// show gives the places, and still sends nothing.
+func TestProposalShowOfAGroupWithNoProposal(t *testing.T) {
+	f := startProposals(t)
+	f.body = `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
+		`{"name":"workers-group","layer":"role","role":"worker","why":"none-covered","leftOut":[` +
+		`{"machine":"mch_3","verdict":"not-same","differences":[{"kind":"","name":"","path":"/machine/sysctls/BWSYNTH-path"}]}]}]}`
+	code, screen, errOut := onProposalPty(t, []string{"proposal", "show", "workers-group", "--cluster", "lab-a"}, "")
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	holds(t, "the terminal", screen, "# No proposal for workers-group", "Fewer than two machines could be compared as the same",
+		"#   worker-1: This machine would get different settings: the machine configuration document, machine > sysctls > BWSYNTH")
+	if len(f.sent()) != 0 {
+		t.Errorf("sent %v", f.sent())
+	}
+}
+
 // accept shows each proposal named, says what accepting does and asks one question: only y or yes sends, one request, with
 // the draft's ETag, the fingerprint read and the machines each proposal covers. Enter, n, anything else and the end of input
 // send nothing, and no draft is made.
@@ -122,7 +140,8 @@ func TestProposalAcceptDraftChoice(t *testing.T) {
 	}
 	code, screen, errOut := onProposalPty(t, acceptArgs, "y\r")
 	sent := f.sent()
-	if code != 0 || len(sent) != 2 || !strings.HasPrefix(sent[0], `POST /drafts if-match= `) || !strings.HasSuffix(sent[0], `body={"cluster":"cl_lab","title":"Share settings of lab-a"}`) ||
+	// The new draft is bound to the epoch the proposals were read in, as the acceptance is.
+	if code != 0 || len(sent) != 2 || !strings.HasPrefix(sent[0], `POST /drafts if-match= `) || !strings.Contains(sent[0], ` epoch=ep_BWSYNTH-1 body=`) || !strings.HasSuffix(sent[0], `body={"cluster":"cl_lab","title":"Share settings of lab-a"}`) ||
 		!strings.HasPrefix(sent[1], `POST /drafts/drf_new/proposal-acceptances if-match="1-BWSYNTH" `) || !strings.HasSuffix(sent[1], "body="+acceptedBody) ||
 		!strings.Contains(screen, `Accepted into draft "Share settings of lab-a" (drf_new).`) {
 		t.Errorf("y: exit %d, sent %q, screen %q, stderr %q", code, sent, screen, errOut)
@@ -138,6 +157,15 @@ func TestProposalAcceptDraftChoice(t *testing.T) {
 	code, _, errOut = onProposalPty(t, append(acceptArgs[:len(acceptArgs):len(acceptArgs)], "--draft", "drf_empty"), "y\r")
 	if sent := f2.sent(); code != 0 || len(sent) != 1 || !strings.HasPrefix(sent[0], `POST /drafts/drf_empty/proposal-acceptances `) {
 		t.Errorf("--draft: exit %d, sent %q, stderr %q", code, sent, errOut)
+	}
+	// A draft that --draft names must be an open one of this cluster with no entry: the person is never asked to confirm
+	// what the server refuses, and nothing is shown or sent.
+	for _, id := range []string{"drf_used", "drf_other_cluster"} {
+		f3 := startProposals(t)
+		code, screen, errOut = onProposalPty(t, append(acceptArgs[:len(acceptArgs):len(acceptArgs)], "--draft", id), "y\r")
+		if code != 2 || len(f3.sent()) != 0 || screen != "" || !strings.Contains(errOut, id+" is not an open draft of lab-a with no entry; give another with --draft, or none for a new one; nothing was sent") {
+			t.Errorf("--draft %s: exit %d, sent %q, screen %q, stderr %q", id, code, f3.sent(), screen, errOut)
+		}
 	}
 }
 
@@ -199,5 +227,5 @@ func TestProposalAcceptOutcomeUnknownOnTerminal(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	holds(t, "the block", errOut, "outcome unknown", "read it again with: bronzewardctl --context 'lab' draft show 'drf_empty'", `--if-match '"3-BWSYNTH"'`,
-		"'shared-settings@mch_1,mch_2,mch_3,mch_4' 'worker-settings=workers@mch_3,mch_4' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' in place of the proposals you gave")
+		"'shared-settings@mch_1,mch_2,mch_3,mch_4' 'worker-settings=workers@mch_3,mch_4' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' in place of the proposals, --cluster and --draft you gave")
 }

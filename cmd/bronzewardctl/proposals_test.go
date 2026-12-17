@@ -75,7 +75,13 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"1-BWSYNTH"`)
 		w.WriteHeader(http.StatusCreated)
 		fmt.Fprint(w, `{"id":"drf_new","cluster":"cl_lab","title":"Share settings of lab-a","state":"open","revision":1,"entries":[]}`)
-	case path == "/drafts/drf_empty" || path == "/drafts/drf_used" || path == "/drafts/drf_new":
+	case path == "/drafts/drf_used":
+		w.Header().Set("ETag", `"5-BWSYNTH"`)
+		fmt.Fprint(w, usedDraft)
+	case path == "/drafts/drf_other_cluster":
+		w.Header().Set("ETag", `"3-BWSYNTH"`)
+		fmt.Fprint(w, strings.Replace(strings.Replace(emptyDraft, "drf_empty", "drf_other_cluster", 1), "cl_lab", "cl_other", 1))
+	case path == "/drafts/drf_empty" || path == "/drafts/drf_new" || path == "/drafts/drf_other":
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
 		fmt.Fprint(w, strings.Replace(emptyDraft, "drf_empty", strings.TrimPrefix(path, "/drafts/"), 1))
 	case strings.HasSuffix(path, "/proposal-acceptances") && r.Method == http.MethodPost:
@@ -352,7 +358,7 @@ func TestProposalAcceptUnknownOutcome(t *testing.T) {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 	holds(t, "the block", errOut, "outcome unknown", "draft show 'drf_empty'", "--idempotency-key BWSYNTH-aaaaaaaaaaaaaaa", "--if-match '\"3-BWSYNTH\"'",
-		"'shared-settings@mch_1,mch_2' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' in place of the proposals you gave")
+		"'shared-settings@mch_1,mch_2' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' in place of the proposals, --cluster and --draft you gave")
 }
 
 // The number of settings is the same for the two clients: web/src/proposal-state.test.ts reads the same cases.

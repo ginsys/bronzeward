@@ -3,7 +3,7 @@
 // of an acceptance and the confirmation. The page computes no verdict, no projection and no carve: the server serves them, and this
 // file only words what it served. bronzewardctl says the same words (cmd/bronzewardctl/proposals.go).
 
-import { isMap, isSeq, parseDocument } from "yaml";
+import { isMap, isScalar, isSeq, parseAllDocuments } from "yaml";
 import type { components } from "./api/v1";
 
 type S = components["schemas"];
@@ -14,15 +14,17 @@ export type NotOffered = S["ProposalNotOffered"];
 // The number of settings a fragment's text holds: its scalar values, each item of a list once, an empty mapping or list none.
 // web/src/setting-count-cases.json holds the cases this and bronzewardctl's count are both tested on. A text that is not YAML counts none.
 export function settingCount(text: string): number {
-  const doc = parseDocument(text);
-  if (doc.errors.length > 0) return 0;
+  // A fragment's text can hold several documents (the machine's and a KmsgLogConfig's): each counts.
+  const docs = parseAllDocuments(text);
+  if (docs.some((d) => d.errors.length > 0)) return 0;
   // A mapping counts its values, a list its items; a scalar, an alias and a missing value are one setting each.
   const count = (n: unknown): number =>
     isMap(n) ? n.items.reduce((t, pair) => t + count(pair.value), 0)
     : isSeq(n) ? n.items.reduce((t: number, item) => t + count(item), 0)
     : 1;
-  if (doc.contents === null) return 0;
-  return count(doc.contents);
+  // A document with no content at all (nothing between two ---) holds no setting; a value written null does.
+  const bare = (c: unknown) => c === null || (isScalar(c) && c.value === null && !c.source);
+  return docs.reduce((t, d) => t + (bare(d.contents) ? 0 : count(d.contents)), 0);
 }
 
 export const settingsWords = (n: number): string => (n === 1 ? "1 setting" : `${n} settings`);
@@ -45,7 +47,12 @@ export const PROJECTED ="Projected: the same configuration as the release applie
 export const PROJECTED_NOTE = "Projected means Bronzeward compared the texts as the proposal would leave them with those of the applied release. It does not show what a machine receives or runs, and a change made since, such as a rename or another draft's change, is not in it. After publishing, ask the check on each machine; its answer is the one that stands.";
 export const SHARED_NOTE = "Accepting makes these settings a fragment, which everyone who can read fragments can read. A secret that nobody marked and that Talos does not mark is shared with them. Read the settings first.";
 export const NOTHING_CHANGES = "Nothing changes until you accept, publish and apply.";
-export const COMPARED = (machines: number, cluster: string) => `Bronzeward compared the imported configuration of ${machines} ${machines === 1 ? "machine" : "machines"} of ${cluster} and found settings that repeat. Each proposal below moves them into a fragment and takes them out of those machines' imported configuration. ${NOTHING_CHANGES}`;
+export const COMPARED = (machines: number, cluster: string, found: boolean) => {
+  const compared = `Bronzeward compared the imported configuration of ${machines} ${machines === 1 ? "machine" : "machines"} of ${cluster}`;
+  return found
+    ? `${compared} and found settings that repeat. Each proposal below moves them into a fragment and takes them out of those machines' imported configuration. ${NOTHING_CHANGES}`
+    : `${compared}. ${NOTHING_CHANGES}`;
+};
 
 const SECRET_WHERE = "This machine's configuration holds a secret where a comparison of texts cannot decide, so it is left out.";
 
@@ -120,6 +127,7 @@ export function confirmation(p: { names: readonly string[]; where: string; machi
 export const ACCEPTED = "Accepted. Publish the draft to continue.";
 export const NOTHING_TICKED = "tick at least one proposal";
 export const TOO_MANY = `tick at most ${MAX_ACCEPTED} proposals`;
+export const DRAFT_GONE = "That draft cannot be read now, so nothing was written. The drafts are read again below.";
 export const STALE_INPUT = "These machines changed since you read the proposals, so nothing was written. The proposals are read again below.";
 export const DRAFT_NOT_CLEAN = "That draft already holds changes. Use an empty draft, or discard it.";
 export const NAME_TAKEN = (cluster: string) => `A fragment with that name exists in ${cluster}. Choose another name.`;

@@ -17,7 +17,7 @@ import { type Machine, machineText, openDrafts, sharedAddresses } from "./machin
 import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { codeOf } from "./problems.tsx";
 import {
-  ACCEPTED, acceptBody, COMPARED, confirmation, draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, nameProblems, NOTHING_TICKED, nothingToPropose,
+  ACCEPTED, acceptBody, COMPARED, confirmation, DRAFT_GONE, draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, nameProblems, NOTHING_TICKED, nothingToPropose,
   PROJECTED, PROJECTED_NOTE, refusedWords, SHARED_NOTE, settingCount, settingsWords, STALE_INPUT, TOO_MANY, whyNotOffered, type LeftOut, type Proposal,
 } from "./proposal-state.ts";
 import { safeText, safeWord } from "./safe.ts";
@@ -101,9 +101,9 @@ type Pick = { proposal: Proposal; name: string };
 // The draft a press made, with the ETag it was made under: the page keeps it past a read of the proposals again.
 type Made = { id: string; etag: string };
 
-function Form({ cluster, clusterName, body, machines, drafts, again, stale, made, onMade }: {
+function Form({ cluster, clusterName, body, machines, drafts, again, stale, made, onMade, gone }: {
   cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; again: () => void; stale: () => void;
-  made: Made | undefined; onMade: (m: Made) => void;
+  made: Made | undefined; onMade: (m: Made) => void; gone: () => void;
 }) {
   const writes = useWrites()!;
   const read = useSettled();
@@ -112,7 +112,9 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
   const empty = openDrafts(drafts, cluster).filter((d) => d.entries.length === 0);
   const [place, setPlace] = useState<string>();
   // An empty open draft is offered as the place: the only one is chosen, of several the person picks; with none a new one is made.
-  const chosen = place ?? (empty.length === 0 ? NEW : empty.length === 1 ? empty[0]!.id : undefined);
+  // A draft that is no longer among the empty ones is not kept as the choice.
+  const kept = place === NEW || empty.some((d) => d.id === place) ? place : undefined;
+  const chosen = kept ?? (empty.length === 0 ? NEW : empty.length === 1 ? empty[0]!.id : undefined);
   const [cw, create] = useSend();
   const [aw, accept] = useSend();
   const sent = useRef<unknown>(undefined);
@@ -175,6 +177,8 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
     // An open draft's ETag is the one its own read answers with.
     void read<Draft>(`/drafts/${enc(chosen)}`).then((r) => {
       if (r?.kind === "ok" && r.etag !== undefined) send(chosen, r.etag, b);
+      // The draft was removed or changed since the list: nothing was sent, and the drafts are read again.
+      else if (r !== undefined && r.kind !== "loading" && r.kind !== "discarded") gone();
     });
   };
   const toggle = (name: string) => setTicked((was) => {
@@ -249,7 +253,8 @@ export function ProposalsPage({ id }: { id: string }) {
   const cluster = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
   const clusterName = cluster == null ? "this cluster" : shown(cluster.name);
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
-  const [drafts] = useList<Draft>("/drafts", "", true);
+  const [listed, setListed] = useState(0);
+  const [drafts] = useList<Draft>("/drafts", "", true, undefined, listed);
   const noMachines = usePending(machines, "the cluster's machines");
   const noDrafts = usePending(drafts, "the drafts");
   const held = useHeld(id);
@@ -260,6 +265,10 @@ export function ProposalsPage({ id }: { id: string }) {
     setNote(STALE_INPUT);
     again();
   }, [again]);
+  const gone = useCallback(() => {
+    setNote(DRAFT_GONE);
+    setListed((n) => n + 1);
+  }, []);
   return (
     <>
       <PageHead heading="Settings your machines share" where={inRules(id, false)} />
@@ -267,9 +276,9 @@ export function ProposalsPage({ id }: { id: string }) {
       {machines.kind === "ok" && drafts.kind === "ok" ? (
         held.body === undefined ? (held.why ?? <Status>Reading the proposals. This can take a minute.</Status>) : (
           <>
-            <p data-testid="proposals-intro">{COMPARED(machines.data.items.length, clusterName)}</p>
+            <p data-testid="proposals-intro">{COMPARED(machines.data.items.length, clusterName, held.body.proposals.length > 0)}</p>
             {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
-            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} made={made} onMade={setMade} />
+            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} />
             <NotOffered body={held.body} machines={machines.data.items} />
           </>
         )
