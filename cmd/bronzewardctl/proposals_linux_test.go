@@ -80,6 +80,22 @@ func TestProposalShowOnTerminal(t *testing.T) {
 	}
 }
 
+// With the machine list refused, show counts the machines a proposal covers, names none and shows no identifier.
+func TestProposalShowWithoutMachineNames(t *testing.T) {
+	f := startProposals(t)
+	f.noMachines = true
+	code, screen, errOut := onProposalPty(t, []string{"proposal", "show", "shared-settings", "--cluster", "lab-a"}, "")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	holds(t, "the terminal", screen, "#   4 machines, each projected: the same configuration as the release applied to it.",
+		"#   a machine: This machine would get different settings")
+	holds(t, "the notice", errOut, "Machine names could not be read")
+	if strings.Contains(screen+errOut, "mch_") {
+		t.Errorf("a machine identifier is shown:\n%s\n%s", screen, errOut)
+	}
+}
+
 // A group that offers no proposal, where list says a machine would get different settings and points to show, can be shown:
 // show gives the places, and still sends nothing.
 func TestProposalShowOfAGroupWithNoProposal(t *testing.T) {
@@ -199,7 +215,7 @@ func TestProposalAcceptRefusedBeforeShowing(t *testing.T) {
 // nothing and repeats nothing.
 func TestProposalRefusals(t *testing.T) {
 	for _, c := range []struct{ name, post, want string }{
-		{"stale", problemOf(409, "stale-input", "", ""), "These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster 'lab-a'"},
+		{"stale", problemOf(409, "stale-input", "", ""), "These machines changed since you read the proposals, so nothing was written. Read them again with: bronzewardctl proposal list --cluster 'cl_lab'"},
 		{"draft not clean", problemOf(409, "conflict", "draft-not-clean", ""), "That draft already holds changes. Use an empty draft, or discard it."},
 		{"name taken", problemOf(409, "conflict", "name-taken", `,"name":"workers"`), "A fragment with that name exists in lab-a. Choose another name: bronzewardctl proposal accept 'worker-settings=<other name>' ..."},
 		{"twice", problemOf(422, "validation-failed", "proposal", `,"path":"accept[1].proposal"`), "Not written: a proposal can be accepted once."},

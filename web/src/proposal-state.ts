@@ -47,8 +47,12 @@ export const PROJECTED ="Projected: the same configuration as the release applie
 export const PROJECTED_NOTE = "Projected means Bronzeward compared the texts as the proposal would leave them with those of the applied release. It does not show what a machine receives or runs, and a change made since, such as a rename or another draft's change, is not in it. After publishing, ask the check on each machine; its answer is the one that stands.";
 export const SHARED_NOTE = "Accepting makes these settings a fragment, which everyone who can read fragments can read. A secret that nobody marked and that Talos does not mark is shared with them. Read the settings first.";
 export const NOTHING_CHANGES = "Nothing changes until you accept, publish and apply.";
-export const COMPARED = (machines: number, cluster: string, found: boolean) => {
-  const compared = `Bronzeward compared the imported configuration of ${machines} ${machines === 1 ? "machine" : "machines"} of ${cluster}`;
+// "1 machine", "4 machines".
+export const machinesWords = (n: number): string => (n === 1 ? "1 machine" : `${n} machines`);
+
+// `machines` is the number of the cluster's machines, or undefined where the machine list could not be read: the sentence then names none.
+export const COMPARED = (machines: number | undefined, cluster: string, found: boolean) => {
+  const compared = `Bronzeward compared the imported configuration of ${machines === undefined ? "the machines" : machinesWords(machines)} of ${cluster}`;
   return found
     ? `${compared} and found settings that repeat. Each proposal below moves them into a fragment and takes them out of those machines' imported configuration. ${NOTHING_CHANGES}`
     : `${compared}. ${NOTHING_CHANGES}`;
@@ -123,6 +127,16 @@ export function confirmation(p: { names: readonly string[]; where: string; machi
     + "The settings become readable to everyone who can read fragments. "
     + `Bronzeward projected that each of the ${p.machines.length} machines gets the same configuration; that compares texts only.`;
 }
+
+// A read the page needs for accepting could not be read: the proposals stay, with counts where a machine would be named, and only
+// the draft choice is off where the drafts could not be read.
+export const NAMES_UNREAD = "The machine names could not be read, so no machine is named below.";
+export const NAMES_OFF = "the machine names could not be read; read them again";
+export const DRAFTS_UNREAD = "The draft choice is off: the drafts could not be read.";
+export const DRAFTS_OFF = "the drafts could not be read; read them again";
+// What one proposal covers and leaves out, as counts.
+export const coversCount = (covers: number, leftOut: number): string =>
+  `It covers ${machinesWords(covers)}${leftOut > 0 ? ` and leaves out ${machinesWords(leftOut)}` : ""}.`;
 
 export const ACCEPTED = "Accepted. Publish the draft to continue.";
 export const NOTHING_TICKED = "tick at least one proposal";
