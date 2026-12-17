@@ -275,7 +275,12 @@ export function ProposalsPage({ id }: { id: string }) {
   const [namesAsked, setNamesAsked] = useState(0);
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true, undefined, namesAsked);
   const [listed, setListed] = useState(0);
-  const [drafts, , draftsBusy] = useList<Draft>("/drafts", "", true, undefined, listed);
+  const [drafts, , listBusy] = useList<Draft>("/drafts", "", true, undefined, listed);
+  // The list's busy flag is set by its effect, so the render that asks for a new read still shows the old list as settled: the read
+  // counts as under way from that render on.
+  const [readFor, setReadFor] = useState(listed);
+  useEffect(() => setReadFor(listed), [listed]);
+  const draftsBusy = listBusy || readFor !== listed;
   const noMachines = usePending(machines, "the cluster's machines");
   const noDrafts = usePending(drafts, "the drafts");
   // A read that failed does not hide the proposals: only a read still under way does. A machine list that could not be read leaves
