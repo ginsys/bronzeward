@@ -38,7 +38,10 @@ type snapshotMachine struct {
 	// parent is the revision the draft's thinned import base was derived from, "" for any other entry or none;
 	// root is the import base of the machine's Applied release, "" for none (§3.2.2).
 	parent, root string
-	fragments    []string
+	// thinned is whether the import base the release compiles on, the draft's or the Applied release's, is a
+	// thinned revision: its release is never form only.
+	thinned   bool
+	fragments []string
 }
 
 // storedSource is one source revision as stored: its sanitized text, its declarations, and the
@@ -196,15 +199,16 @@ func (r *snapshotReader) read() (snapshot, *refusal, error) {
 func (r *snapshotReader) clusterMachines() ([]snapshotMachine, error) {
 	var machines []snapshotMachine
 	err := r.query(`SELECT m.id, m.platform, coalesce(e.import_base_revision, rm.import_base_revision, ''), coalesce(m.name, ''),
-			coalesce(eb.parent, ''), coalesce(rm.import_base_revision, '')
+			coalesce(eb.parent, ''), coalesce(rm.import_base_revision, ''), ub.parent IS NOT NULL
 		FROM machine m
 		LEFT JOIN draft_entry e ON e.draft = $1 AND e.machine = m.id
 		LEFT JOIN import_base_revision eb ON eb.id = e.import_base_revision
 		LEFT JOIN machine_state st ON st.machine = m.id
 		LEFT JOIN release_machine rm ON rm.release = st.applied_release AND rm.machine = m.id
+		LEFT JOIN import_base_revision ub ON ub.id = coalesce(e.import_base_revision, rm.import_base_revision)
 		WHERE m.cluster = $2 ORDER BY m.id`, func(row *sql.Rows) error {
 		var m snapshotMachine
-		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root); err != nil {
+		if err := row.Scan(&m.machine, &m.mode, &m.importBase, &m.name, &m.parent, &m.root, &m.thinned); err != nil {
 			return err
 		}
 		machines = append(machines, m)

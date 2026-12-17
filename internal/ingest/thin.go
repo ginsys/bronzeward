@@ -59,10 +59,13 @@ func Thin(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
 	for _, doc := range nodes {
 		collectAliased(doc, aliased)
 	}
-	holds := map[*yaml.Node]bool{}
+	holds, err := embeddedHolders(nodes, decl)
+	if err != nil {
+		return Sanitized{}, err
+	}
 	removed := map[*yaml.Node]int{} // every node of a removed subtree, by the cut that removes it
 	for i, c := range cuts {
-		if holdsRef(c.node, holds) || holdsEmbeddedRef(c, decl) || slices.ContainsFunc(c.via, func(m *yaml.Node) bool { return aliased[m] }) {
+		if holdsRef(c.node, holds) || slices.ContainsFunc(c.via, func(m *yaml.Node) bool { return aliased[m] }) {
 			return Sanitized{}, refuse(RuleImportBase, c.text)
 		}
 		collect(c.node, i, removed)
@@ -216,31 +219,30 @@ func collectAliased(n *yaml.Node, into map[*yaml.Node]bool) {
 	}
 }
 
-// holdsEmbeddedRef reports whether the cut takes an identified embedded document that holds a reference,
-// which the node's own tags do not show: the document is a string.
-func holdsEmbeddedRef(c cut, decl Declarations) bool {
+// embeddedHolders seeds holdsRef with every identified embedded document that holds a reference, which a
+// node's own tags do not show: the document is a string. The nodes are found by their declared paths,
+// through lists and aliases, so a cut that takes the holder or an alias of it, at any depth, reads as
+// holding a reference. A document that does not parse is not read as free of references.
+func embeddedHolders(nodes []*yaml.Node, decl Declarations) (map[*yaml.Node]bool, error) {
+	holds := map[*yaml.Node]bool{}
 	for _, e := range decl.Embedded {
 		p, err := ParsePath(e.Path)
-		if err != nil || p.Doc != c.path.Doc || !prefix(c.path.Pointer, p.Pointer) {
+		if err != nil {
+			return nil, err
+		}
+		if p.Format != "" {
 			continue
 		}
-		n := c.node
-		for _, tok := range p.Pointer[len(c.path.Pointer):] {
-			if n = deref(n); n == nil || n.Kind != yaml.MappingNode {
-				n = nil
-				break
-			}
-			n = mappingValue(n, tok)
-		}
-		if n = deref(n); n == nil {
+		n, ok := resolve(nodes, p.Doc, p.Pointer)
+		if !ok {
 			continue
 		}
 		inner, err := embeddedDocument(n)
 		if err != nil || holdsRef(root(inner), map[*yaml.Node]bool{}) {
-			return true // one that does not parse is not read as free of references
+			holds[n] = true
 		}
 	}
-	return false
+	return holds, nil
 }
 
 // collect records every node of the subtree at n as removed by cut i. An alias node is a leaf here:

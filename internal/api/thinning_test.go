@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -442,6 +443,36 @@ func TestThinnedRevisionReaders(t *testing.T) {
 			t.Fatalf("a second hide through the parent: %v", doc)
 		}
 	})
+	t.Run("a hide of the child waits for a hide of the parent that is committing", func(t *testing.T) {
+		t.Parallel()
+		e := newThinEnv(t)
+		e.readable()
+		rev := e.thinned("k-thin-race-hide-012345", "doc[0]/extra", "doc[0]/use").Entry.Revision
+		// The parent's hide, as its route runs it: the machine's row first, then the record, not yet committed.
+		tx, err := e.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback() //nolint:errcheck // a rolled-back transaction after Commit is the no-op
+		mustExec(t, tx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, e.machine)
+		mustExec(t, tx, `INSERT INTO import_copy_hide (revision, reason, principal, principal_kind, role, act, epoch, at)
+			SELECT $1, 'racing', p.id, 'human', 'warden', a.id, (SELECT epoch FROM installation_state), now()
+			FROM principal p, act a WHERE p.id = $2 AND a.id = (SELECT min(id) FROM act)`, e.applied.ibr, e.wardenID)
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() { answered <- e.do(e.api, hideCall(e.warden, "k-hide-race-0123456789", rev, "child")) }()
+		select {
+		case rec := <-answered:
+			t.Fatalf("the child's hide answered %d before the parent's hide committed: %s", rec.Code, rec.Body)
+		case <-time.After(500 * time.Millisecond):
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		rec := <-answered
+		if doc := wantProblem(t, rec, http.StatusConflict, "conflict"); doc["rule"] != "already-hidden" {
+			t.Fatalf("the child's hide after the parent's: %v", doc)
+		}
+	})
 	t.Run("hiding the thinned revision leaves the parent", func(t *testing.T) {
 		t.Parallel()
 		e := newThinEnv(t)
@@ -666,5 +697,11 @@ func TestReleaseOnAThinnedBaseIsNotFormOnly(t *testing.T) {
 	}
 	if !formOnly(ordinary) || formOnly(thinned) {
 		t.Fatalf("form_only: the ordinary release %v (want true), the thinned release %v (want false)", formOnly(ordinary), formOnly(thinned))
+	}
+	// Once the thinned release is Applied, a draft that holds no import-base entry compiles on it again:
+	// that release is not form only either.
+	mustExec(t, b.db, `UPDATE machine_state SET applied_release = $2 WHERE machine = $1`, b.machine, thinned)
+	if again := b.republish("k-formonly-thinned-again-1", func() {}); formOnly(again) {
+		t.Fatal("a release compiled on the Applied thinned base, with no entry in its draft, records form_only true")
 	}
 }

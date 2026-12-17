@@ -217,6 +217,12 @@ func TestThinRefusesWhatReachesOtherNodes(t *testing.T) {
 		"an embedded document that holds a reference": {
 			"top: !bwref registry/pass\nblob: \"password: !bwref registry/pass\\n\"\n", "doc[0]/blob", "doc[0]/blob",
 			"top: !bwref registry/pass\nblob: \"password: x\\n\"\n"},
+		"a list that holds an embedded document that holds a reference": {
+			"top: !bwref registry/pass\nitems:\n  - body: \"password: !bwref registry/pass\\n\"\n", "doc[0]/items/0/body", "doc[0]/items",
+			"top: !bwref registry/pass\nitems:\n  - body: \"password: x\\n\"\n"},
+		"an alias of an embedded document that holds a reference": {
+			"top: !bwref registry/pass\nblob: &b \"password: !bwref registry/pass\\n\"\ncopy: *b\n", "doc[0]/blob", "doc[0]/copy",
+			"top: !bwref registry/pass\nblob: &b \"password: x\\n\"\ncopy: *b\n"},
 		"a key whose anchor a kept alias uses": {
 			"&label key: value\ncopy: *label\n", "", "doc[0]/key", "key: value\ncopy: other\n"},
 		"a node inside one an alias stands for": {
