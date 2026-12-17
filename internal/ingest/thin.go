@@ -65,7 +65,7 @@ func Thin(docs []byte, decl Declarations, remove []string) (Sanitized, error) {
 	}
 	removed := map[*yaml.Node]int{} // every node of a removed subtree, by the cut that removes it
 	for i, c := range cuts {
-		if holdsRef(c.node, holds) || slices.ContainsFunc(c.via, func(m *yaml.Node) bool { return aliased[m] }) {
+		if holdsRef(c.node, holds) || holdsRef(c.keyNode, holds) || slices.ContainsFunc(c.via, func(m *yaml.Node) bool { return aliased[m] }) {
 			return Sanitized{}, refuse(RuleImportBase, c.text)
 		}
 		collect(c.node, i, removed)

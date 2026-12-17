@@ -244,6 +244,21 @@ func TestThinRefusesWhatReachesOtherNodes(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a key that is an alias of an embedded document that holds a reference", func(t *testing.T) {
+		t.Parallel()
+		stream := "top: !bwref registry/pass\nblob: &b \"password: !bwref registry/pass\\n\"\nsettings: {*b: keep, other: 1}\n"
+		path := "doc[0]/settings/password: !bwref registry~1pass\n"
+		_, err := Thin([]byte(stream), decl("doc[0]/blob"), []string{path})
+		var r *Refusal
+		if !errors.As(err, &r) || r.Rule != RuleImportBase {
+			t.Fatalf("Thin(%q) = %v; want an import-base refusal", path, err)
+		}
+		// The control: the same shape with a holder that holds no reference, and the cut is taken.
+		control := "top: !bwref registry/pass\nblob: &b \"password: x\\n\"\nsettings: {*b: keep, other: 1}\n"
+		if _, err := Thin([]byte(control), decl("doc[0]/blob"), []string{"doc[0]/settings/password: x\n"}); err != nil {
+			t.Fatalf("control: %v", err)
+		}
+	})
 	t.Run("a key an alias spells", func(t *testing.T) {
 		t.Parallel()
 		got, _ := thinned(t, "label: &k foo\nsettings: {*k: 1, other: 2}\n", Declarations{}, "doc[0]/settings/foo")
