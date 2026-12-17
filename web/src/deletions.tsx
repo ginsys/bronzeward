@@ -11,6 +11,7 @@ import { PageNote } from "./page-note.tsx";
 import { Who } from "./principals.tsx";
 import { safeSentence, safeWord } from "./safe.ts";
 import { Status, when } from "./states.tsx";
+import { inSection } from "./where.tsx";
 import {
   ALL_DELETED_CLUSTERS, DELETE_LEFT, DELETE_NAMELESS_MACHINE, DELETE_SIGNING_KEY, DELETED_CLUSTERS, DELETION_NOT_FOUND, deletedName, deletedNotice, DELETIONS_NOTE,
   NO_DELETIONS,
@@ -84,8 +85,7 @@ export function DeletionItem({ id }: { id: string }) {
   const d = item.kind === "ok" ? item.data : undefined;
   return (
     <>
-      <PageHead heading={d === undefined ? "Deleted cluster" : `Deleted cluster: ${safeWord(d.name)}`} />
-      <p><Ref to="/deletions">{ALL_DELETED_CLUSTERS}</Ref></p>
+      <PageHead heading={d === undefined ? "Deleted cluster" : `Deleted cluster: ${safeWord(d.name)}`} where={inSection("/deletions")} />
       {pending}
       {item.kind === "refused" && item.status === 404 && <Status role="alert">{DELETION_NOT_FOUND}</Status>}
       {d !== undefined && (

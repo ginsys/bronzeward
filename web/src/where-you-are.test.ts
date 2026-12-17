@@ -27,6 +27,7 @@ const IBR = "ibr_k2pq3rstuvwxyz234567abcdef";
 const OP = "op_k2pq3rstuvwxyz234567abcdef";
 const RUL = "rul_k2pq3rstuvwxyz234567abcdef";
 const GRT = "grt_k2pq3rstuvwxyz234567abcdef";
+const DEL = "cdl_k2pq3rstuvwxyz234567abcdef";
 const list = (items: unknown[] = []) => ({ items, next: undefined });
 const machine = { id: MCH, cluster: CL, name: "oak", role: "controlplane", hardware: { smbiosUuid: null, talosNodeId: "node-oak", serial: null }, platform: "metal", talosEndpoint: "10.5.0.2:50000", desired: REL, applied: { release: REL, source: "operation", importBase: null }, pendingConvergence: false, observed: { observation: "obs_m", at: AT, release: null }, frozen: false, scopeState: "normal", openDrift: { revision: 3, observation: "obs_k", lastObservation: "obs_m", lateLanding: null } };
 const release = { id: REL, cluster: CL, publishedAt: AT, publishedBy: { principal: "p0", role: "publisher" }, draft: DRF, draftRevision: 3, operation: OP, renderer: { contract: "v1.14", machineryVersion: "1", kubernetesVersion: "1.34" }, sources: [], machines: [{ machine: MCH, mode: "no-reboot", publicationObservation: null }] };
@@ -48,6 +49,7 @@ const SERVED: Record<string, unknown> = {
   "/fragment-revisions/frv_a": { id: "frv_a", number: 1, cluster: CL, name: "base", layer: "base", document: "x: 1\n", declarations: { references: {}, embedded: [] }, author: "p0", createdAt: AT },
   "/dependencies/dep_a": { id: "dep_a", provider: "github", object: "owner/repo", version: 1, created: "2026-11-21", class: "release", reason: null, firstRetainedAt: null, unknownSince: null, observedFrom: AT, recordedAt: AT, stale: false },
   [`/approval-rules/${RUL}`]: { id: RUL, cluster: CL, operation: "apply-config", content: [], allWorkers: false, machines: [MCH], expiresAt: LATER, reason: "r", author: "p0", role: "warden", epoch: "e0", at: AT, act: "act_t", state: "active", end: null },
+  [`/cluster-deletions/${DEL}`]: { id: DEL, name: "orchard", endpoint: "https://10.5.0.1:6443", by: "p0", role: "admin", at: AT, machines: [], records: [{ kind: "fragment-revision", count: 4 }], left: ["clusters/orchard/talos"] },
   [`/grants/${GRT}`]: { id: GRT, principal: "p0", role: "warden", installation: false, clusters: [CL], reason: "r", grantedBy: "p0", grantedRole: "admin", state: "active", end: null },
 };
 
@@ -195,6 +197,13 @@ describe("a page with no cluster in hand names its section", () => {
     await open("/grants/new");
     expect(line()).toEqual([["Grants", "/grants"]]);
   });
+  test("one deletion: Deleted clusters, which replaces the page's own link to the list, and a deletion that is not recorded too", async () => {
+    await open(`/deletions/${DEL}`);
+    expect(line()).toEqual([["Deleted clusters", "/deletions"]]);
+    expect([...box.querySelectorAll("a")].filter((a) => a.getAttribute("href") === "/deletions")).toHaveLength(1);
+    await open("/deletions/cdl_missing");
+    expect(line()).toEqual([["Deleted clusters", "/deletions"]]);
+  });
   test("one operation's recovery: Recovery", async () => {
     await open(`/recovery/operations/${OP}`);
     expect(line()).toEqual([["Recovery", "/recovery"]]);
@@ -202,7 +211,7 @@ describe("a page with no cluster in hand names its section", () => {
 });
 
 describe("the top-level lists, which the sidebar places, draw no line", () => {
-  test.each(["/clusters", "/machines", "/changes", "/plans", "/operations", "/ingestions", "/sources", "/dependencies", "/audit", "/grants", "/recovery"])("%s", async (path) => {
+  test.each(["/clusters", "/machines", "/changes", "/plans", "/operations", "/ingestions", "/sources", "/dependencies", "/audit", "/deletions", "/grants", "/recovery"])("%s", async (path) => {
     await open(path);
     expect(box.querySelector(`nav[aria-label="${WHERE_YOU_ARE}"]`)).toBeNull();
     expect(box.querySelector(".page-head h2")).not.toBeNull();
