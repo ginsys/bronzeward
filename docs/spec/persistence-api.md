@@ -998,7 +998,7 @@ in the base** (composition protects each site,
 [compilation §8.1](compilation.md#81-provenance-by-tracer-composition)); one
 that removes an anchor a kept alias uses, on a node or on the key that
 carries it; one inside a node an alias stands for, which the alias would lose
-too (a path reads a key by what it spells, an alias of a scalar key included); two paths of one request of which one
+too (the campaign lead's choice, 2026-12-17: it refuses more and never less, and keeps every site; a path reads a key by what it spells, an alias of a scalar key included); two paths of one request of which one
 holds the other; and a removal that leaves no document. A mapping
 that loses its last key stays, empty. The documents keep their order, and the
 positions in the kept declarations are renumbered.
