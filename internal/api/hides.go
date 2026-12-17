@@ -56,7 +56,11 @@ func hideCopy(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result, erro
 		return result{}, err
 	}
 	// A thinned revision is hidden by a hide of any ancestor (§3.2.2): a second hide would change who
-	// and when its readers are told.
+	// and when its readers are told. The hides of one machine's revisions queue on its row, so a hide of an
+	// ancestor that commits meanwhile is seen by the read below.
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM machine WHERE id = $1 FOR NO KEY UPDATE`, machine); err != nil {
+		return result{}, err
+	}
 	var hidden bool
 	if err := tx.QueryRowContext(ctx, `SELECT import_base_hidden($1)`, rev).Scan(&hidden); err != nil {
 		return result{}, err
