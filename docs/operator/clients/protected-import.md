@@ -127,6 +127,40 @@ its path marked. A hide covers one copy, so hide each import that holds the valu
 for you. Nothing removes a hide, and a database restored to before it loses it
 ([persistence and API](../../spec/persistence-api.md#321-hiding-a-stored-copy)).
 
+## Share settings between machines: accept a proposal
+
+When the machines of a cluster repeat the same settings in their imported configurations, Bronzeward
+proposes shared fragments that would carry them. Any `author` reads the proposals; accepting takes a
+`warden` who is a person, not an automation token. Accepting changes nothing on a machine: it puts the
+fragments and the matching assignments into an empty draft, and nothing reaches a machine until you
+publish the draft and approve a plan.
+
+In the console, open the cluster's page and choose **Share settings between machines**. The link
+appears once two machines of the cluster have a release applied. Each proposal shows its name (you may
+change it), whom it is for, how many settings it moves, the settings as fields (**Show raw text** shows
+the text), the machines it covers and the machines it leaves out, each with its reason. Nothing is
+ticked at first. Tick what to accept and press **Accept**; the sentence above the button says what
+happens. On the command line:
+
+```
+bronzewardctl proposal list --cluster lab-a
+bronzewardctl proposal show shared-settings --cluster lab-a
+bronzewardctl proposal accept shared-settings worker-settings=workers --cluster lab-a
+```
+
+`list` prints no settings, so its output holds no text of an imported configuration. `show` prints a
+proposal's settings and works on a terminal only. `accept` shows each proposal you name, prints the
+sentence that says what it does and asks `Accept them? [y/N]`. Only `y` or `yes` sends anything. It
+uses the cluster's one empty open draft, or makes a new one (`--draft` names one when several are
+empty).
+
+**Read the settings first.** A fragment can be read by everyone who can read fragments. A secret that
+nobody marked, and that Talos does not mark, is shared with them. "Projected" on a machine means
+Bronzeward compared the texts as the proposal would leave them with those of the release applied to
+it. It does not show what the machine receives or runs. After publishing, ask the check on each machine;
+its answer is the one that stands. The proposals are read again when a machine changed since you read
+them, and then nothing is ticked.
+
 ## Move shared settings out: thin the applied import base
 
 After you put settings that machines share into fragments, the machine's imported configuration still

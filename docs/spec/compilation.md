@@ -1732,8 +1732,8 @@ note's evidence is of six synthetic machines at one Talos version (research note
 
 ### 6.3 Proposing shared settings
 
-**Built on the server; the clients that show and accept it are specified, not
-built** (ginsys/bronzeward#919, ginsys/bronzeward#1385; choice §16.44). Who may
+**Built, on the server and in both clients** (ginsys/bronzeward#919,
+ginsys/bronzeward#1385; choice §16.44). Who may
 ask, the route and how a proposal is accepted into a draft are
 [persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments);
 this section defines which settings a proposal moves, what it never moves, and

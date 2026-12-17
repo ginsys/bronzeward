@@ -412,7 +412,7 @@ bronzewardctl
   profile set | rm | show | history   (the same --library, adopt, detach and adoptions for a shared profile)
   draft impact                        what the draft changes and reaches, before publishing (API revision 19)
   assignment set | rm | show | history
-  proposal list | show | accept       settings that machines share (specified, not built, §5.11); show prints a proposal's text on a terminal only; accept puts ticked ones into a draft
+  proposal list | show | accept       settings that machines share (§5.11); show prints a proposal's text on a terminal only; accept puts ticked ones into a draft
 
   import start                        --machine --draft [--review]
   import status | review | mark | continue | takeover | abandon
@@ -2088,11 +2088,12 @@ be what ended the rule. An unknown outcome names `rule show <rule>` as its read.
 
 Other refusals are those of every write ([§8](#8-states-every-view-must-handle)).
 
-### 5.11 Sharing settings between machines (specified, not built)
+### 5.11 Sharing settings between machines
 
-**Specified, not built** ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919)).
+**Built** ([ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919): the server,
+[ginsys/bronzeward#1385](https://github.com/ginsys/bronzeward/issues/1385): the console and the command).
 A person has imported a cluster whose machines repeat the same settings in their imported
-configurations. Bronzeward proposes shared fragments that would carry the repeated settings, shows for
+configurations. Bronzeward proposes shared fragments that carry the repeated settings, shows for
 each machine whether it would get the same configuration, and puts the proposals a person accepts into a
 draft. What a proposal moves, what it never moves and its verdict are
 [compilation §6.3](compilation.md#63-proposing-shared-settings); the routes, who may
@@ -2104,8 +2105,9 @@ synthetic.
 
 #### Where a person meets it
 
-- A cluster's page links **Share settings between machines** once its machines are adopted, which opens
-  `/clusters/{id}/proposals`. A machine's page does not offer it.
+- A cluster's page links **Share settings between machines** once two of its machines have a release
+  applied, which opens `/clusters/{id}/proposals`. The page offers the link from that plain fact and the
+  server judges the rest: a cluster whose machines share nothing says so. A machine's page does not offer it.
 - `bronzewardctl proposal list`, `show` and `accept` do the same three acts.
 
 Not taken: a top-level entry in the navigation, and a place in the first-time strip of the cluster
@@ -2126,7 +2128,9 @@ The page is titled "Settings your machines share". It says, in this order:
    Each proposal below moves them into a fragment and takes them out of those machines' imported
    configuration. Nothing changes until you accept, publish and apply."
 2. For each proposal: its name, which a person may change before accepting; whom it is for ("All
-   machines" or "Control plane machines" or "Workers"); how many settings it moves; the settings
+   machines" or "Control plane machines" or "Workers"); how many settings it moves, which the two clients
+   count alike from the proposal's text (each scalar value once, each item of a list once, an empty mapping
+   or list none; both are tested on `web/src/setting-count-cases.json`, and the count decides nothing); the settings
    themselves, as parsed fields and, on **Show raw text**, as text, with the rules of
    [client contracts §11.4](client-contracts.md#114-web-review-and-document-input) item 1; and the
    machines it covers, each with "Projected: the same configuration as the release applied to it."
@@ -2152,6 +2156,9 @@ The page is titled "Settings your machines share". It says, in this order:
 | `no-applied` | "This machine has no applied configuration yet." |
 | `recovery-mode-active` | "This machine's recovery is not accounted for yet." |
 
+The proposals route of API revision 39 does not return `renderer` (its reasons are the other eight); both
+clients still word it, so a later server that does is not shown as an unknown reason.
+
 A group that offers nothing says why, with its left out machines listed as above: "Only one machine" for
 `one-machine`, "No setting is shared" for `nothing-common`, "Too large for one fragment" for `too-large`,
 "Fewer than two machines could be compared as the same" for `none-covered`. With no proposal at all the
@@ -2174,7 +2181,10 @@ typed back:
 > texts only.
 
 Where the cluster has an open draft that holds no entry at all, the console and the command offer it as
-the place; otherwise they make a new draft of the cluster in the same step and say so.
+the place; otherwise they make a new draft of the cluster in the same step and say so. With several empty
+open drafts the page lets the person pick one or a new draft, and the command refuses until `--draft` names
+one. A new draft is titled "Share settings of <cluster>", and the command makes it
+only after the person said `y`.
 After the answer the page says "Accepted. Publish the draft to continue." and links the draft, where the
 next step is the one every draft shows ([console pages §5.9](../design/console-pages.md)). Asking the
 check for each covered machine after publishing is the check's own client, which is not specified here
@@ -2595,7 +2605,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `draft impact` | `GET /drafts/{id}/impact` | any | no | no |
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
-| `proposal list` / `show` (web: Share settings between machines; specified, not built, [§5.11](#511-sharing-settings-between-machines-specified-not-built)) | `GET /clusters/{id}/proposals` | author | yes | no |
+| `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |
 | `release review` / `provenance` | `GET /releases/{id}/machines/{m}/review` | any | no | no |
@@ -2657,7 +2667,7 @@ accepted limitation.
 | G18 | No read answers a machine's whole position at once. The lists the client could combine (`GET /ingestions?machine=`, `GET /plans?machine=&state=`, `GET /operations?machine=&state=`) are separate reads at the default isolation level (`internal/api/reads.go:40-57`), so an operation that moves between two of them leaves every list empty, and a committed plan says nothing of its operation (an adopt plan stays `committed` with its operation `completed`) | the "where you are, what next" line beyond the not-handed-over step ([§2.3](#23-import-publish-plan-approve-apply)), [W3](operator-experience-wireframes.md#w3-machine-detail) | served: `GET /machines/{id}/position` ([persistence and API §9.3](persistence-api.md#93-examples)) answers it from one snapshot, and the web draws the line from its `step` |
 | G19 | Plans, releases and operations carry no name: a draft has a `title`, but `PlanBody`, `ReleaseBody` and `OperationBody` do not (`api/openapi.yaml`); they carry the fields a title can be built from (`draft` and `publishedAt`; `operation`, `machine` and `release`; `kind` and `subject`) | finding a release, a plan or an operation in a list; naming one in a message ([#564](https://github.com/ginsys/bronzeward/issues/564) item 1) | both clients show a title derived from those fields, the identifier kept as the stable reference ([client contracts](client-contracts.md#4-api-gap-audit) A8, G26); no API change |
 | G20 | `GET /plans` filters by `state` and `machine`, not by `cluster` (`internal/api/plans.go:429-451`) | the cluster page listing its open plans ([§6](#6-web-interface)) | the cluster page lists no plans; a plan is reached from its machine and from the plan list ([client contracts](client-contracts.md#4-api-gap-audit) G27) |
-| G21 | The server compares the imported configurations of a cluster and accepts a split into fragments (API revision 39); no client asks it yet, and they are specified, not built ([persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments)) | sharing settings between machines ([§5.11](#511-sharing-settings-between-machines-specified-not-built)) | by hand: read each imported configuration, write the fragments and thin the base with `import-base thin` or the page's Thin this configuration ([persistence and API §3.2.2](persistence-api.md#322-thinning-an-import-base)) |
+| G21 | The server compares the imported configurations of a cluster and accepts a split into fragments (API revision 39); until the clients of [ginsys/bronzeward#1385](https://github.com/ginsys/bronzeward/issues/1385) nothing asked it ([persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments)) | sharing settings between machines ([§5.11](#511-sharing-settings-between-machines)) | served: `bronzewardctl proposal list`, `show` and `accept`, and the console page "Settings your machines share"; by hand before them: read each imported configuration, write the fragments and thin the base with `import-base thin` or the page's Thin this configuration ([persistence and API §3.2.2](persistence-api.md#322-thinning-an-import-base)) |
 
 Not gaps, by design: no client dispatch or apply route
 ([design §12.7](../design/Talos_Configuration_and_Machine_Management_Design.md#127-application-approval-and-dispatch-boundary));
