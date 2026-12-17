@@ -48,11 +48,14 @@ let reread: number;
 let draftsRead: number;
 // While set, a read of the draft list waits for it.
 let draftsGate: Promise<void> | undefined;
+// Whether Accept was off on the page as each read of the draft list began: undefined before the button is there.
+let offAtDraftsRead: (boolean | undefined)[];
 
 const read = async (path: string) => {
   if (path === `/clusters/${CL}/proposals`) reread++;
   if (path === "/drafts" || path.startsWith("/drafts?")) {
     draftsRead++;
+    offAtDraftsRead.push([...box.querySelectorAll("button")].find((b) => b.textContent === "Accept")?.disabled);
     await draftsGate;
   }
   return path in served ? { kind: "ok", data: served[path], ...(path in etags ? { etag: etags[path] } : {}) } : { kind: "refused", status: 404, problem: null };
@@ -95,7 +98,7 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   [sent, answers, etags, reread, draftsRead] = [[], [], {}, 0, 0];
-  draftsGate = undefined;
+  [draftsGate, offAtDraftsRead] = [undefined, []];
   reads = pageReads();
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a", endpoint: "https://10.5.0.1:6443", contract: "v1.14" },
@@ -413,6 +416,8 @@ describe("a refusal", () => {
     draftsGate = new Promise<void>((r) => { open = r; });
     await type(box1("name-shared-settings"), "other");
     await click(button("Accept"));
+    // Off already on the render the read starts from, not only on the one after it.
+    expect(offAtDraftsRead.at(-1)).toBe(true);
     expect(button("Accept").disabled).toBe(true);
     expect(text("accept-off")).toBe("To accept: the drafts are being read again.");
     await click(button("Accept"));

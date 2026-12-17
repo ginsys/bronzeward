@@ -2168,8 +2168,8 @@ to a person: a proposal is its name, a machine its name or hostname.
 
 Where the machine list cannot be read, the page, `list` and `show` still show the proposals, with no
 machine named and no identifier in a machine's place: a proposal says how many machines it covers
-(`covers 4 machines`; the page also says how many it leaves out, "It covers 4 machines and leaves out 1
-machine."), and a left out machine is "a machine", as is a machine a list that was read does not hold. The page says "The machine names could not be read, so no machine is named below." and
+(`covers 4 machines`; where it leaves any out the page also says how many, "It covers 4 machines and leaves
+out 1 machine."), and a left out machine is "a machine", as is a machine a list that was read does not hold. The page says "The machine names could not be read, so no machine is named below." and
 offers to read them again; the command says on standard error that they could not be read and to run it
 again, and exits 0. Accepting needs the names: **Accept** is off with that reason, and `accept` sends
 nothing. Where the drafts cannot be read, the page shows the proposals with their machines, turns off the
