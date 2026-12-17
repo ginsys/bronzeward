@@ -122,6 +122,25 @@ func seedRules(t *testing.T) (seeded, *matchEnv) {
 	return seeded{Cluster: m.cluster, Release: m.target.rel, Machine: m.machine}, m
 }
 
+// seedProposals writes the records of the shared settings case (BW_E2E_SEED_PROPOSALS=1, ginsys/bronzeward#1385): a cluster of two
+// workers and two control planes Applied from one release, whose imported configurations repeat settings, with every machine's
+// imported configuration readable. It names the cluster and the machines.
+func seedProposals(t *testing.T) (seeded, *proposalEnv) {
+	t.Helper()
+	p := newProposalEnv(t)
+	p.readable()
+	return seeded{Cluster: p.cluster, Release: p.rel, Machine: p.ids["w1"], Machine2: p.ids["w2"]}, p
+}
+
+// TestE2ESeedProposalsOffersProposals proves what the browser case relies on: an author reads at least two proposals of the seeded cluster.
+func TestE2ESeedProposalsOffersProposals(t *testing.T) {
+	s, p := seedProposals(t)
+	got := p.proposals()
+	if len(got.Proposals) < 2 {
+		t.Fatalf("seeded cluster %s offers %d proposals, want at least 2", s.Cluster, len(got.Proposals))
+	}
+}
+
 // TestE2ESeedRulesTakesARule proves what the browser case relies on: the seeded machine reads worker, and a rule of
 // the content its release composes is written.
 func TestE2ESeedRulesTakesARule(t *testing.T) {
@@ -164,6 +183,8 @@ func TestE2ESeed(t *testing.T) {
 	var s seeded
 	if os.Getenv("BW_E2E_SEED_RULES") == "1" {
 		s, _ = seedRules(t)
+	} else if os.Getenv("BW_E2E_SEED_PROPOSALS") == "1" {
+		s, _ = seedProposals(t)
 	} else {
 		ae := newAttemptEnv(t, "")
 		s = seedPlans(t, ae, os.Getenv("BW_E2E_SEED_ATTEMPT") != "none")
