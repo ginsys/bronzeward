@@ -708,7 +708,8 @@ describe("the draft editor (#339)", () => {
       await panel.$("button=Move the pin to revision 2").click();
       await expect(panel).toHaveText(expect.stringContaining(`Moved the pin of profile ${p} to revision 2.`), { wait: 30_000 });
       expect(await profileRevisions(seed.id, p)).toEqual([second.revision]);
-      // The reading after the move found the pin current: the sentence is gone and the page did not fail to read (a failed read would also drop the sentence).
+      // once: the matcher waits (30 s) for the sentence to go, which it does only after the reread that follows the move; the two reads below
+      // then exclude a failed reread, which would drop the sentence too (a failed read is the not-checked notice, and it has no press).
       await expect(panel).not.toHaveText(expect.stringContaining("Publish is refused"), { wait: 30_000 });
       await absent(() => panel.$('[data-testid="pins-unchecked"]').isExisting(), "the not-checked notice after the move");
       await absent(() => panel.$("button=Move the pin to revision 2").isExisting(), "the press after the move");
