@@ -45,9 +45,11 @@ let answers: Response[];
 let writes: Writes;
 let reads: Reads;
 let reread: number;
+let draftsRead: number;
 
 const read = async (path: string) => {
   if (path === `/clusters/${CL}/proposals`) reread++;
+  if (path === "/drafts" || path.startsWith("/drafts?")) draftsRead++;
   return path in served ? { kind: "ok", data: served[path], ...(path in etags ? { etag: etags[path] } : {}) } : { kind: "refused", status: 404, problem: null };
 };
 const pageReads = () => ({ client: { read }, settle: (res: unknown, set: (r: unknown) => void) => (set(res), false), undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
@@ -87,7 +89,7 @@ beforeEach(() => {
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
-  [sent, answers, etags, reread] = [[], [], {}, 0];
+  [sent, answers, etags, reread, draftsRead] = [[], [], {}, 0, 0];
   reads = pageReads();
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a", endpoint: "https://10.5.0.1:6443", contract: "v1.14" },
@@ -238,6 +240,22 @@ describe("one press", () => {
     await click(button("Accept"));
     expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual([`POST /drafts/${OLD}/proposal-acceptances`]);
     expect(writesSent()[0]!.headers["if-match"]).toBe('"e9"');
+  });
+  test("a chosen draft that cannot be read any more sends nothing, says so and reads the drafts again", async () => {
+    served["/drafts"] = { items: [{ id: OLD, cluster: CL, title: "empty one", state: "open", entries: [] }] };
+    await mount();
+    const before = draftsRead;
+    await click(tick("worker-settings"));
+    await click(button("Accept"));
+    expect(writesSent()).toEqual([]);
+    expect(text("proposals-stale")).toBe("That draft cannot be read now, so nothing was written. The drafts are read again below.");
+    expect(draftsRead).toBeGreaterThan(before);
+  });
+  test("the intro does not say that settings were found where no proposal is offered", async () => {
+    served[`/clusters/${CL}/proposals`] = { cluster: CL, fingerprint: FINGERPRINT, proposals: [], leftOut: [], notOffered: [{ name: "all", layer: "cluster", role: null, why: "nothing-common", leftOut: [] }] };
+    await mount();
+    expect(text("proposals-intro")).toBe("Bronzeward compared the imported configuration of 5 machines of lab-a. Nothing changes until you accept, publish and apply.");
+    expect(text("proposals-none")).toBeTruthy();
   });
   test("sends the machines of the read, never a set the page worked out", async () => {
     answers.push(made(), accepted());

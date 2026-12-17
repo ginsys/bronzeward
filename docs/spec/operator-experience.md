@@ -2129,7 +2129,7 @@ The page is titled "Settings your machines share". It says, in this order:
    configuration. Nothing changes until you accept, publish and apply."
 2. For each proposal: its name, which a person may change before accepting; whom it is for ("All
    machines" or "Control plane machines" or "Workers"); how many settings it moves, which the two clients
-   count alike from the proposal's text (each scalar value once, each item of a list once, an empty mapping
+   count alike from the proposal's text (each scalar value of every document of the text once, each item of a list once, an empty mapping
    or list none; both are tested on `web/src/setting-count-cases.json`, and the count decides nothing); the settings
    themselves, as parsed fields and, on **Show raw text**, as text, with the rules of
    [client contracts §11.4](client-contracts.md#114-web-review-and-document-input) item 1; and the
@@ -2205,9 +2205,11 @@ reason and, for `not-same`, "see `proposal show`". A pipe therefore holds no tex
 difference's document name and mapping keys can hold an unmarked value, compilation §6.2). `show` prints a proposal's text, its settings and its covered and left out machines through the
 in-process pager of `import review`
 ([client contracts §11.3](client-contracts.md#113-cli-review)), only when standard output is a terminal,
-with no `-o` form. `accept` reads the proposals again, shows each ticked one as `show` does, prints the
+with no `-o` form. `show` also takes the name of a group that `list` shows as not offered, and prints why and,
+for a machine that would get different settings, the places that differ. `accept` reads the proposals again, shows each ticked one as `show` does, prints the
 confirmation and asks `Accept them? [y/N]`; only `y` or `yes` sends, Enter, `n` and the end of input
-send nothing, there is no `--yes`, and `--no-input` refuses.
+send nothing, there is no `--yes`, and `--no-input` refuses. A `--draft` that is not an open draft of the
+cluster with no entry is refused before anything is shown, and a new draft is made under the same epoch as the read.
 
 ```text
 $ bronzewardctl proposal list --cluster lab-a                                # ops-ben; role: warden
