@@ -141,6 +141,13 @@ describe("the stylesheet", () => {
       expect(css, rule).toContain(rule);
     }
   });
+  // A browser lays the line out in one row only when each item is a row of its own: the "/" before a link and the link
+  // share a flex item, or the link, a block in the base stylesheet, drops under it (seen in the pictures of ginsys/bronzeward#1352).
+  test("the where-you-are line is one row: its list is a wrapping flex row and each item a flex row of its own", () => {
+    expect(css).toContain(".crumbs ol { display: flex; flex-wrap: wrap;");
+    expect(css).toContain(".crumbs li { display: flex; align-items: baseline; margin: 0; }");
+    expect(css).toContain('.crumbs li + li::before { content: "/";');
+  });
   test("the reading width is scoped to a page that has the page header, so no other page's text changes width (the advisory review of the first push)", () => {
     expect(css).not.toMatch(/^main p, main dd \{/m);
     expect(css).not.toMatch(/^main \.alert p/m);

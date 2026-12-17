@@ -150,7 +150,7 @@ pre.diff { overflow: auto; max-width: 100%; }
 .page-head .titles > p:has(> .state[data-tone]) { display: inline-block; vertical-align: middle; margin: 0 0 var(--s1); }
 .crumbs { margin: 0 0 var(--s1); font-size: 0.8125rem; }
 .crumbs ol { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
-.crumbs li { margin: 0; }
+.crumbs li { display: flex; align-items: baseline; margin: 0; }
 .crumbs li + li::before { content: "/"; padding: 0 var(--s2); color: var(--muted-foreground); }
 .next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); margin: 0 0 var(--s5); padding: var(--s3) var(--s4); background-color: #2a2310; border: 1px solid #f5c451; border-inline-start-width: 4px; border-radius: 0.375rem; }
 .next[data-done="true"] { background-color: var(--card); border-color: var(--border); }
