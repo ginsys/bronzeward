@@ -14,8 +14,11 @@ import (
 // ruleID is a standing approval rule's ID in the CLI's output.
 var ruleID = regexp.MustCompile(`\brul_[a-z2-7]{26}\b`)
 
-// repeatInput is the input an outcome-unknown block of rule create names for its repeat.
-var repeatInput = regexp.MustCompile(`give the same input, with (--cluster .*?) in place of`)
+// repeatCommand is the command line an outcome-unknown block ends with, less the program's name.
+var repeatCommand = regexp.MustCompile(`(?m)^\s+bronzewardctl (.* --idempotency-key .*)$`)
+
+// shellWord is a word of such a line: a quoted one may hold spaces.
+var shellWord = regexp.MustCompile(`'[^']*'|[^\s']+`)
 
 // workerRole rewrites an answer's control plane role to worker: the fixture's node is a control plane,
 // and a rule names workers only. A test-only shape: the server records a rule without judging the role
@@ -27,7 +30,7 @@ func workerRole(r *http.Response) {
 // shellWords are the words of line, which quotes with single quotes as the CLI prints them.
 func shellWords(line string) []string {
 	var words []string
-	for _, w := range strings.Fields(line) {
+	for _, w := range shellWord.FindAllString(line, -1) {
 		words = append(words, strings.Trim(w, "'"))
 	}
 	return words
@@ -162,14 +165,17 @@ func TestRules(t *testing.T) {
 		before := e.rules(t)
 		in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { in.commit(w, r) }), workerRole)
 		r := e.ctlIn("y\n", create("human")...)
-		f.want(r, 3, "outcome unknown", "rule list --cluster", "without --release and --composed-by", "--idempotency-key ")
-		m := repeatInput.FindStringSubmatch(r.err)
+		f.want(r, 3, "outcome unknown", "rule list --cluster", "To repeat exactly this request, run:")
+		m := repeatCommand.FindStringSubmatch(r.err)
 		if m == nil {
-			t.Fatalf("no input to repeat in:\n%s", r.err)
+			t.Fatalf("no command to repeat in:\n%s", r.err)
 		}
-		args := append([]string{"--context", "human", "rule", "create", "--operation", "apply-config", "--reason", "BWSYNTH labels"}, shellWords(m[1])...)
+		args := shellWords(m[1])
+		if slices.Contains(args, "--release") || slices.Contains(args, "--composed-by") {
+			t.Errorf("the repeat reads a release again: %q", args)
+		}
 		in.set(nil, nil)
-		again := e.ctlIn("y\n", append(args, repeatFlags(t, r.err)...)...)
+		again := e.ctlIn("y\n", args...)
 		f.want(again, 0, "already done earlier; showing that result", "Written: ")
 		if n := e.rules(t); n != before+1 {
 			t.Errorf("%d rules recorded, want 1", n-before)
