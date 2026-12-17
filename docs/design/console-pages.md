@@ -606,8 +606,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   ([1280 px](console-pages/built/config-review-1280.png), [1600 px](console-pages/built/config-review-1600.png)).
   Provenance names each source revision by what it belongs to and its number, read from the revision: "Fragment
   office-labels, revision 3", "Profile base, revision 2", "Assignment of cp1, revision 2", the same in an "overridden by"
-  entry ([ginsys/bronzeward#1409](https://github.com/ginsys/bronzeward/issues/1409)). A name not yet read says "(name not read)", an unsafe
-  one "(name not shown)", and an import-base source stays "imported <date>"; no identifier is shown. The other places that show
+  entry ([ginsys/bronzeward#1409](https://github.com/ginsys/bronzeward/issues/1409)). A fragment's or profile's name comes from its revision; an
+  assignment's machine comes from its revision and is named by a second read, as a machine is named everywhere (its name, else its
+  address, else "an unnamed machine", and "the machine" where that read fails). A name not read says "(name not read)", an unsafe one
+  "(name not shown)", and an import-base source stays "imported <date>" ("Imported configuration" until its read answers); no
+  identifier is shown. The other places that show
   "revision n" (a plan's assignment, a shared fragment's or profile's pages, an act's subjects) keep it: there the object is
   already named beside it, or the page is not about a source.
 
