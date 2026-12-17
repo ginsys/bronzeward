@@ -79,8 +79,9 @@ filtered to it. A page that holds no cluster names its section, and an object be
 change names the machine, applying a release or reading its rendered configuration names the release, an imported
 configuration names its machine. The rules list reads `Clusters / <cluster>`, and a rule or a new rule adds
 "Standing approval rules". The line never repeats the page's own title. **The top-level lists draw no line**: Clusters,
-Machines, Drafts and releases, Plans, Operations, Fragments and profiles, Dependencies, Audit, Grants and Recovery are
-placed by the sidebar; the Imports list is reached from the Drafts and releases page (§5.16), stays out of the sidebar and
+Machines, Drafts and releases, Plans, Operations, Fragments and profiles, Dependencies, Audit, Deleted clusters, Grants and
+Recovery are placed by the sidebar; one deletion's record names "Deleted clusters", because the cluster is gone and the
+record holds none to link; the Imports list is reached from the Drafts and releases page (§5.16), stays out of the sidebar and
 draws no line either. Entering recovery, which the shell shows at every address before recovery
 is entered, is the Recovery page itself and draws none. A fragment, profile or assignment page and its revision name "Fragments and
 profiles" only, because a revision does not carry the identifier of the object it belongs to. A page that opens
