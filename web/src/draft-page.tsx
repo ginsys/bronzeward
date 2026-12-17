@@ -52,20 +52,22 @@ export function usePlanRound(ids: readonly string[] | undefined, generation: str
   const read = useSettled();
   const wanted = ids === undefined ? "" : [...new Set(ids)].sort().join(" ");
   const [got, setGot] = useState<{ generation: string; by: Readonly<Record<string, S["PlanBody"] | null>> }>({ generation: "", by: {} });
-  const held = useRef(got);
-  held.current = got;
+  // The reads this generation has begun. A longer list begins only the new ones: a read still out is not dropped and begun
+  // again for it. A new generation, or the page leaving, ends them all.
+  const begun = useRef({ generation: "", ids: new Set<string>() });
   useEffect(() => {
     if (wanted === "") return;
-    let live = true;
-    const have = held.current.generation === generation ? held.current.by : {};
-    for (const id of wanted.split(" ").filter((x) => !(x in have))) {
-      void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live, () => false).then((r) => {
+    if (begun.current.generation !== generation) begun.current = { generation, ids: new Set() };
+    const mine = begun.current;
+    for (const id of wanted.split(" ").filter((x) => !mine.ids.has(x))) {
+      mine.ids.add(id);
+      void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => begun.current === mine, () => false).then((r) => {
         // A read the shell discarded gives no answer (undefined): it counts as failed, or the plans would never be complete.
-        if (live) setGot((was) => ({ generation, by: { ...(was.generation === generation ? was.by : {}), [id]: r?.kind === "ok" ? r.data : null } }));
+        if (begun.current === mine) setGot((was) => ({ generation, by: { ...(was.generation === generation ? was.by : {}), [id]: r?.kind === "ok" ? r.data : null } }));
       });
     }
-    return () => void (live = false);
   }, [read, wanted, generation]);
+  useEffect(() => () => void (begun.current = { generation: "", ids: new Set() }), []);
   return got.generation === generation ? got.by : {};
 }
 
