@@ -42,6 +42,8 @@ import { ReviewItem, reviewIds, reviewPath } from "./review.tsx";
 import { ruleListId, ruleNewId } from "./rule-paths.ts";
 import { RuleNew } from "./rule-new.tsx";
 import { RuleItem, RuleList } from "./rules.tsx";
+import { proposalsId } from "./proposal-paths.ts";
+import { ProposalsPage } from "./proposals.tsx";
 import { scopeWords, SharedClusters } from "./shared.tsx";
 import { Action } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
@@ -786,6 +788,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (writing !== undefined) return <RuleNew key={path} id={writing} />;
   const rules = ruleListId(path);
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
+  const sharing = proposalsId(path);
+  if (sharing !== undefined) return <ProposalsPage key={path} id={sharing} />;
   const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/clusters" : path) ?? [];
   const source = /^(fragment|profile|assignment)s$/.exec(kind ?? "")?.[1] as Kind | undefined;
   const revision = /^(fragment|profile|assignment)-revisions$/.exec(kind ?? "")?.[1] as Kind | undefined;

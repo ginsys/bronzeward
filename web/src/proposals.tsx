@@ -1,0 +1,284 @@
+// The page "Settings your machines share" (operator experience §5.11, ginsys/bronzeward#1385): the shared fragments Bronzeward proposes
+// for a cluster's machines, and one press that puts the ticked ones into a draft. The page computes no verdict, no projection and no
+// carve: it words what the server served (proposal-state.ts). The proposals hold the text of imported configurations, which can hold
+// a value nobody marked, so they are held in this page's memory only, shown read-only, and dropped on leaving the page, on pagehide
+// and on sign-out, as the protected import review's text is (client contracts §11.4 item 1; claim.tsx).
+
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { components } from "./api/v1";
+import { discardOn, newest } from "./claim.tsx";
+import { documentWords, placeWords } from "./compare.tsx";
+import { ConfigFields } from "./config-fields.tsx";
+import { createdId, keepOnDone } from "./drafts.tsx";
+import { NO_ASSIST, Result, startsNew, useSend, useWrites } from "./forms.tsx";
+import { PageHead, Panel } from "./layout.tsx";
+import { Ref, useList, usePending, useReads, useSettled } from "./list.tsx";
+import { type Machine, machineText, openDrafts, sharedAddresses } from "./machines.tsx";
+import { useClusterContract, useParsed } from "./parsed-document.ts";
+import { codeOf } from "./problems.tsx";
+import {
+  ACCEPTED, acceptBody, COMPARED, confirmation, draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, nameProblems, NOTHING_TICKED, nothingToPropose,
+  PROJECTED, PROJECTED_NOTE, refusedWords, SHARED_NOTE, settingCount, settingsWords, STALE_INPUT, TOO_MANY, whyNotOffered, type LeftOut, type Proposal,
+} from "./proposal-state.ts";
+import { safeText, safeWord } from "./safe.ts";
+import { Action } from "./shell.tsx";
+import { Status } from "./states.tsx";
+import { draftName } from "./titles.ts";
+import { useBody } from "./titles.tsx";
+import { inRules } from "./where.tsx";
+import { NAME_NOT_SHOWN } from "./words.ts";
+
+type S = components["schemas"];
+type Body = S["ProposalsBody"];
+type Draft = S["DraftBody"];
+const enc = encodeURIComponent;
+const NEW = "new";
+
+// A name from the server, shown where it is safe text.
+const shown = (s: string) => safeText(s) ?? NAME_NOT_SHOWN;
+
+// The proposals of the cluster, held in this page's memory only: read when the page opens and again on request, and gone with the page.
+function useHeld(cluster: string): { body: Body | undefined; read: number; why: ReactNode; again: () => void } {
+  const read = useSettled();
+  const { failure, view, again: round } = useReads();
+  const [held, setHeld] = useState<{ body: Body; read: number }>();
+  const [why, setWhy] = useState<ReactNode>();
+  const [reads] = useState(newest);
+  const [asked, setAsked] = useState(0);
+  const drop = useCallback(() => {
+    reads.drop();
+    setHeld(undefined);
+  }, [reads]);
+  useEffect(() => discardOn(window, drop), [drop]);
+  useEffect(() => {
+    const mine = reads.start();
+    setWhy(undefined);
+    setHeld(undefined);
+    void read<Body>(`/clusters/${enc(cluster)}/proposals`, () => reads.live(mine)).then((res) => {
+      if (!reads.live(mine) || res === undefined) return;
+      if (res.kind === "ok") setHeld({ body: res.data, read: mine });
+      else if (res.kind !== "loading" && res.kind !== "discarded") setWhy(failure(res));
+    });
+    return drop;
+  }, [reads, read, failure, drop, cluster, view, round, asked]);
+  return { body: held?.body, read: held?.read ?? 0, why, again: useCallback(() => setAsked((n) => n + 1), []) };
+}
+
+// One proposal's settings: the parsed fields, or on request the text as served, read-only.
+function Settings({ text, cluster, label }: { text: string; cluster: string; label: string }) {
+  const parsed = useParsed(text, useClusterContract(cluster), false);
+  const [raw, setRaw] = useState(false);
+  const fields = parsed?.state === "fields" && !raw;
+  return (
+    <div>
+      {parsed?.state === "reading" && <Status testid="fields-status">Reading the fields.</Status>}
+      {parsed?.state === "none" && <p data-testid="no-fields">{parsed.sentence}</p>}
+      {fields ? <ConfigFields docs={parsed.docs} label={label} />
+        : parsed?.state !== "reading" && <p><label>{label}<br /><textarea readOnly data-testid="proposal-text" value={text} rows={12} cols={100} {...NO_ASSIST} /></label></p>}
+      {parsed?.state === "fields" && <p><button type="button" className="outline" onClick={() => setRaw((r) => !r)}>{raw ? "Show parsed fields" : "Show raw text"}</button></p>}
+    </div>
+  );
+}
+
+function LeftOutList({ left, label, ofProposal }: { left: readonly LeftOut[]; label: (machine: string) => string; ofProposal?: boolean }) {
+  if (left.length === 0) return null;
+  return (
+    <ul data-testid={ofProposal === true ? "proposal-left-out" : "left-out"}>
+      {left.map((l) => {
+        const places = (l.differences ?? []).map((d) => safeWord(`${documentWords(d)}, ${placeWords(d.path)}`));
+        return <li key={`${l.machine}${l.with ?? ""}`}><strong>{label(l.machine)}</strong>: {leftOutWords(l, places)}</li>;
+      })}
+    </ul>
+  );
+}
+
+type Pick = { proposal: Proposal; name: string };
+
+function Form({ cluster, clusterName, body, machines, drafts, again, stale }: {
+  cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; again: () => void; stale: () => void;
+}) {
+  const writes = useWrites()!;
+  const read = useSettled();
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [named, setNamed] = useState<Readonly<Record<string, string>>>({});
+  const empty = openDrafts(drafts, cluster).filter((d) => d.entries.length === 0);
+  const [place, setPlace] = useState<string>();
+  // An empty open draft is offered as the place: the only one is chosen, of several the person picks; with none a new one is made.
+  const chosen = place ?? (empty.length === 0 ? NEW : empty.length === 1 ? empty[0]!.id : undefined);
+  const [cw, create] = useSend();
+  const [aw, accept] = useSend();
+  const sent = useRef<unknown>(undefined);
+
+  const shared = sharedAddresses(machines);
+  const byId = new Map(machines.map((m) => [m.id, m]));
+  const label = (id: string) => (byId.has(id) ? shown(machineText(byId.get(id)!, shared)) : "a machine");
+
+  const picked: Pick[] = body.proposals.filter((p) => ticked.has(p.name)).map((p) => ({ proposal: p, name: named[p.name] ?? p.name }));
+  const problems = nameProblems(picked.map((p) => ({ proposal: p.proposal.name, name: p.name })));
+  const covered = [...new Set(picked.flatMap((p) => p.proposal.covers.map((c) => c.machine)))].map(label).sort();
+  const draft = empty.find((d) => d.id === chosen);
+  const where = chosen === NEW ? `a new draft of ${clusterName}` : draft === undefined ? "" : `the empty draft "${shown(draftName(draft) ?? "")}" of ${clusterName}`;
+  const firstProblem = [...problems.entries()][0];
+  const missing = picked.length === 0 ? NOTHING_TICKED
+    : picked.length > MAX_ACCEPTED ? `${TOO_MANY} (${picked.length} are ticked)`
+    : firstProblem !== undefined ? `the name of ${shown(firstProblem[0])} is not valid or repeats. ${firstProblem[1]}`
+    : chosen === undefined ? "choose the draft"
+    : undefined;
+  const o = aw?.outcome;
+  const done = o?.kind === "done";
+  const busy = (aw !== undefined && !startsNew(writes, aw)) || (cw !== undefined && !startsNew(writes, cw)) || done;
+
+  // The acceptance into a draft, under the ETag the draft was read or made with. A refusal that says the machines changed reads the
+  // proposals again and ticks nothing; any other keeps the ticks.
+  const send = (id: string, etag: string, b: S["ProposalAcceptInput"]) => {
+    const keep = keepOnDone(id, () => writes.client?.currentEpoch);
+    accept({
+      method: "POST", path: `/drafts/${enc(id)}/proposal-acceptances`, body: b, ifMatch: etag, resource: `/drafts/${id}`,
+      settled: (out, w) => {
+        keep(out, w);
+        if (out.kind === "refused" && out.problem !== null && codeOf(out.problem) === "stale-input") stale();
+      },
+    });
+  };
+  const pending = useRef<S["ProposalAcceptInput"]>(undefined);
+  // The new draft is made first, and the acceptance goes into it once it is.
+  const made = cw?.outcome?.kind === "done" ? cw.outcome : undefined;
+  useEffect(() => {
+    if (made === undefined || sent.current === made || pending.current === undefined) return;
+    sent.current = made;
+    const id = createdId(made.data);
+    if (id === undefined || made.etag === undefined) return;
+    send(id, made.etag, pending.current);
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (missing !== undefined || busy || chosen === undefined) return;
+    const b = acceptBody(body.fingerprint, picked);
+    pending.current = b;
+    if (chosen === NEW) {
+      create({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster, title: draftTitle(clusterName) }, settled: keepOnDone((r) => createdId(r.kind === "done" ? r.data : null), () => writes.client?.currentEpoch) });
+      return;
+    }
+    // An open draft's ETag is the one its own read answers with.
+    void read<Draft>(`/drafts/${enc(chosen)}`).then((r) => {
+      if (r?.kind === "ok" && r.etag !== undefined) send(chosen, r.etag, b);
+    });
+  };
+  const toggle = (name: string) => setTicked((was) => {
+    const next = new Set(was);
+    if (!next.delete(name)) next.add(name);
+    return next;
+  });
+
+  if (done) {
+    return (
+      <Panel title="Accept" testid="proposals-accepted">
+        <Result w={aw} done={(data) => <>{ACCEPTED} <Ref to={`/drafts/${enc((data as S["ProposalAcceptUpdate"]).draft)}`}>Open the draft</Ref>.</>} />
+      </Panel>
+    );
+  }
+  // A refusal, or a 503 repeated until it was given up (the deadline), which committed nothing.
+  const problem = o?.kind === "refused" || o?.kind === "not-done" ? o.problem : null;
+  const refused = problem === null ? undefined : refusedWords(codeOf(problem), typeof problem.rule === "string" ? problem.rule : undefined);
+  return (
+    <form onSubmit={submit} aria-label="Accept shared settings">
+      {body.proposals.map((p) => {
+        const name = named[p.name] ?? p.name;
+        const bad = ticked.has(p.name) ? problems.get(p.name) : undefined;
+        const covers = p.covers.map((c) => c.machine);
+        const text = p.document;
+        return (
+          <Panel key={p.name} title={`Proposal ${shown(p.name)}`} testid="proposal">
+            <p>
+              <label><input type="checkbox" name="proposal" value={p.name} checked={ticked.has(p.name)} onChange={() => toggle(p.name)} disabled={busy} aria-label={`Accept proposal ${shown(p.name)}`} /> Accept this proposal</label>
+            </p>
+            <p>
+              <label>Fragment name{" "}
+                <input name={`name-${p.name}`} value={name} onChange={(e) => setNamed((n) => ({ ...n, [p.name]: e.target.value }))} disabled={busy} aria-invalid={bad !== undefined} {...NO_ASSIST} />
+              </label>
+              {bad !== undefined && <span role="alert"> {bad}</span>}
+            </p>
+            <p>For {forWhom(p.layer, p.role).toLowerCase()}. {settingsWords(settingCount(text))}.</p>
+            <p data-testid="shared-note">{SHARED_NOTE}</p>
+            <Settings text={text} cluster={cluster} label={`Settings of proposal ${shown(p.name)}`} />
+            <p>Machines it covers:</p>
+            <ul data-testid="proposal-covers">{covers.map((m) => <li key={m}><strong>{label(m)}</strong>: {PROJECTED}</li>)}</ul>
+            <p data-testid="projected-note">{PROJECTED_NOTE}</p>
+            {p.leftOut.length > 0 && <><p>Left out of this proposal, keeping their own settings:</p><LeftOutList left={p.leftOut} label={label} ofProposal /></>}
+          </Panel>
+        );
+      })}
+      <Panel title="Accept" label="Accept" testid="proposals-accept">
+        {empty.length > 1 && (
+          <fieldset>
+            <legend>Which draft</legend>
+            {empty.map((d) => <p key={d.id}><label><input type="radio" name="draft" value={d.id} checked={chosen === d.id} onChange={() => setPlace(d.id)} disabled={busy} /> The empty draft "{shown(draftName(d) ?? "")}"</label></p>)}
+            <p><label><input type="radio" name="draft" value={NEW} checked={chosen === NEW} onChange={() => setPlace(NEW)} disabled={busy} /> A new draft of {clusterName}</label></p>
+          </fieldset>
+        )}
+        {missing === undefined && where !== ""
+          ? <p data-testid="accept-sentence">{confirmation({ names: picked.map((p) => p.name), where, machines: covered })}</p>
+          : <p>When you tick proposals, this says what accepting them does.</p>}
+        <p><Action label="Accept" needs={["warden"]} scope={{ cluster }} submit busy={busy || missing !== undefined} /></p>
+        {missing !== undefined && <p data-testid="accept-off">To accept: {missing}.</p>}
+        <div data-testid="accept-answer">
+          <Result w={cw} done={() => "A new draft was made."} />
+          <Result w={aw} done={() => ACCEPTED} />
+          {refused !== undefined && <Status role="alert" testid="accept-refused">{refused}</Status>}
+        </div>
+        <p><button type="button" className="outline" onClick={again} disabled={busy}>Read the proposals again</button></p>
+      </Panel>
+    </form>
+  );
+}
+
+export function ProposalsPage({ id }: { id: string }) {
+  const cluster = useBody<S["ClusterBody"]>(`/clusters/${enc(id)}`);
+  const clusterName = cluster == null ? "this cluster" : shown(cluster.name);
+  const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
+  const [drafts] = useList<Draft>("/drafts", "", true);
+  const noMachines = usePending(machines, "the cluster's machines");
+  const noDrafts = usePending(drafts, "the drafts");
+  const held = useHeld(id);
+  const [note, setNote] = useState<string>();
+  const stale = useCallback(() => {
+    setNote(STALE_INPUT);
+    held.again();
+  }, [held]);
+  return (
+    <>
+      <PageHead heading="Settings your machines share" where={inRules(id, false)} />
+      {note !== undefined && <Status role="alert" testid="proposals-stale">{note}</Status>}
+      {machines.kind === "ok" && drafts.kind === "ok" ? (
+        held.body === undefined ? (held.why ?? <Status>Reading the proposals. This can take a minute.</Status>) : (
+          <>
+            <p data-testid="proposals-intro">{COMPARED(machines.data.items.length, clusterName)}</p>
+            {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
+            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} />
+            <NotOffered body={held.body} machines={machines.data.items} />
+          </>
+        )
+      ) : <>{noMachines}{noDrafts}</>}
+      <p><Ref to={`/clusters/${enc(id)}`}>Back to the cluster</Ref></p>
+    </>
+  );
+}
+
+// The groups that offer nothing, with their reasons, and the machines left out of every proposal.
+function NotOffered({ body, machines }: { body: Body; machines: readonly Machine[] }) {
+  const shared = sharedAddresses(machines);
+  const byId = new Map(machines.map((m) => [m.id, m]));
+  const label = (id: string) => (byId.has(id) ? shown(machineText(byId.get(id)!, shared)) : "a machine");
+  if (body.notOffered.length === 0 && body.leftOut.length === 0) return null;
+  return (
+    <Panel title="Not offered" testid="proposals-not-offered">
+      {body.notOffered.map((g) => (
+        <div key={g.name}>
+          <p><strong>{forWhom(g.layer, g.role)}</strong>: {whyNotOffered(g.why)}</p>
+          <LeftOutList left={g.leftOut} label={label} />
+        </div>
+      ))}
+      {body.leftOut.length > 0 && <><p>Left out of every proposal, keeping their own settings: {joined(body.leftOut.map((l) => label(l.machine)))}.</p><LeftOutList left={body.leftOut} label={label} /></>}
+    </Panel>
+  );
+}

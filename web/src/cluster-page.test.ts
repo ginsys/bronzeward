@@ -249,6 +249,28 @@ describe("the cluster page", () => {
     expect(bar.querySelector("a")).toBeNull();
   });
 
+  describe("the link that shares settings between machines (§5.11)", () => {
+    const link = () => [...box.querySelectorAll("a, button")].find((e) => e.textContent === "Share settings between machines");
+    test("is offered once two machines have a release applied, and opens the cluster's proposals", async () => {
+      serve(2);
+      await mount(h(ClusterItem, { id: CL }));
+      expect(link()?.getAttribute("href")).toBe(`/clusters/${CL}/proposals`);
+    });
+    test("is not offered with one applied machine, nor to a cluster whose machines have no release applied", async () => {
+      serve(2);
+      served["/machines/mch_1x/position"] = { ...position(1), machine: { ...machine(1), applied: null, desired: null } };
+      await mount(h(ClusterItem, { id: CL }));
+      expect(link()).toBeUndefined();
+    });
+    test("is off with its reason for a person without author, and is no link", async () => {
+      serve(2);
+      await mount(h(ClusterItem, { id: CL }), ["viewer"]);
+      expect(link()?.tagName).toBe("BUTTON");
+      expect((link() as HTMLButtonElement).disabled).toBe(true);
+      expect(box.textContent).toContain("needs author");
+    });
+  });
+
   test("a position the server did not give leaves that row unread and no cluster-wide claim", async () => {
     serve(2);
     delete served["/machines/mch_1x/position"];

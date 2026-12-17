@@ -12,6 +12,8 @@ import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } 
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { type Cluster, type Machine, machineAddress, machineText, openDrafts, Restarted, sharedAddresses } from "./machines.tsx";
 import type { Position } from "./nextstep.tsx";
+import { proposalsPath } from "./proposal-paths.ts";
+import { SHARE_LINK } from "./proposal-state.ts";
 import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
 import { Action, useGate } from "./shell.tsx";
@@ -43,6 +45,18 @@ function Gated({ action, cluster }: { action: BarAction; cluster: string }) {
     </span>
   );
 }
+// How many machines have a release applied: proposing shared settings compares those, so the link is offered from two on (§5.11).
+// The server judges the rest: a cluster whose machines share nothing says so on the page.
+const appliedCount = (facts: Facts): number => facts.machines.filter((m, i) => (facts.positions[i]?.position.machine ?? m).applied !== null).length;
+
+// The link to the page of settings the machines share. A person without author sees it off, with the reason.
+function ShareLink({ cluster }: { cluster: string }) {
+  const reason = useGate(["author"], { cluster });
+  const id = useId();
+  if (reason === undefined) return <Ref to={proposalsPath(cluster)} button="outline">{SHARE_LINK}</Ref>;
+  return <span><button type="button" className="outline" disabled aria-describedby={id}>{SHARE_LINK}</button><span id={id}> {reason.toLowerCase()}</span></span>;
+}
+
 const Open = ({ action }: { action: BarAction }) => <Ref to={action.to} button={action.filled ? "filled" : "outline"}>{action.label}</Ref>;
 
 // The one next step: a sentence and at most one button (§2.2 item 3). `cluster` is the cluster of the object the page shows,
@@ -231,7 +245,7 @@ export function ClusterItem({ id }: { id: string }) {
   const bar = facts && (lack === undefined ? clusterBar(facts) : listsNotRead(lack));
   return (
     <>
-      <PageHead heading={d.name} where={inSection("/clusters")} actions={<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<>{facts !== undefined && appliedCount(facts) >= 2 && <ShareLink cluster={d.id} />}<Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref></>}>
         {state !== undefined && <p data-testid="cluster-state"><StateBadge of={state} /></p>}
       </PageHead>
       {facts !== undefined && lack === undefined && facts.machines.length > 0 && showsStrip(facts.releases, d.id) && <PathStrip stage={bar?.stage} />}
