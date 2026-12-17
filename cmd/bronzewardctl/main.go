@@ -381,8 +381,12 @@ func (e *env) parse(name string, args []string, n int, extra func(*flag.FlagSet)
 	}
 	// Every value typed is read, not only the last of a flag: the repeat line holds them all. The refusal
 	// does not quote it.
-	for _, w := range typedWords(fs, given) {
-		if slices.Contains([]string{"endpoint", "talos-endpoint", "kubernetes-endpoint"}, w.flag) && strings.Contains(w.value(), "@") {
+	guarded := given
+	if n == -1 {
+		guarded = given[:len(given)-len(pos)] // the rest is the command's own, its values included
+	}
+	for _, w := range typedWords(fs, guarded) {
+		if slices.Contains([]string{"endpoint", "talos-endpoint", "kubernetes-endpoint", "iss"}, w.flag) && strings.Contains(w.value(), "@") {
 			return nil, usageError{fmt.Errorf("--%s takes no userinfo, the name or password before \"@\"", w.flag)}
 		}
 	}

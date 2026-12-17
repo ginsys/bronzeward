@@ -408,11 +408,16 @@ func TestEndpointUserinfoIsRefused(t *testing.T) {
 		{"cluster", "add", "--name", "a", "--endpoint=" + bad, "--endpoint", "https://k.example.invalid"},
 		{"machine", "add", "--cluster", "cl_1", "--talos-node-id", "n1", "--talos-endpoint", "u:BWSYNTH-password@10.0.0.9"},
 		{"cluster", "onboard", "--talosconfig", "t", "--name", "a", "--kubernetes-endpoint", bad},
+		{"grant", "create", "--iss", bad, "--iss", "https://idp.example.invalid"},
 	} {
 		code, out, errOut := runCtl(t, args...)
 		if code != 2 || len(d.took()) != 0 || !strings.Contains(errOut, "takes no userinfo") || strings.Contains(out+errOut, "BWSYNTH-password") {
 			t.Errorf("%q: exit %d:\n%s", args[:2], code, errOut)
 		}
+	}
+	// Another flag's value that reads like one of these flags is a value.
+	if _, _, errOut := runCtl(t, "machine", "freeze", "mch_b", "--reason", "--endpoint=a@b"); strings.Contains(errOut, "takes no userinfo") {
+		t.Errorf("a reason was read as a flag:\n%s", errOut)
 	}
 }
 
