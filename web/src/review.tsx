@@ -13,7 +13,7 @@ import { planFor, planPath } from "./plan.tsx";
 import { Action } from "./shell.tsx";
 import { type MachineLike, machineText } from "./machines.tsx";
 import { HIDDEN, Status, Withheld } from "./states.tsx";
-import { Named, RevisionNumber, useBody, useReleaseNames, useReleaseTitle } from "./titles.tsx";
+import { Named, NamedRevision, useBody, useReleaseNames, useReleaseTitle } from "./titles.tsx";
 import { type Applied, HostnameLines } from "./hostname.tsx";
 import { safeWord } from "./safe.ts";
 import { ConfigSections } from "./config-sections.tsx";
@@ -87,7 +87,7 @@ export const PROVENANCE_LIMIT = "Provenance covers secret references only; other
 export const NO_PROVENANCE = "No secret reference was rendered into this configuration.";
 
 const outcome = (r: Prov): ReactNode =>
-  r.overriddenBy == null ? (r.output == null ? "none" : <Marked text={r.output} />) : <>overridden by <RevisionNumber id={r.overriddenBy.revision} /></>;
+  r.overriddenBy == null ? (r.output == null ? "none" : <Marked text={r.output} />) : <>overridden by <NamedRevision id={r.overriddenBy.revision} /></>;
 
 const COLS = ["Reference", "Version", "Source revision", "Path in the source revision", "Output path or overriding revision"] as const;
 const keyOf = (r: Prov) => `${r.reference}@${r.version}:${r.member ?? ""}:${r.source.revision}:${r.source.occurrence}`;
@@ -103,7 +103,7 @@ function Provenance({ records }: { records: readonly Prov[] }) {
               <tr key={keyOf(r)}>
                 <th scope="row">{r.reference}{r.member == null ? "" : ` (member ${r.member})`}</th>
                 <td>{r.version}</td>
-                <td><RevisionNumber id={r.source.revision} /></td>
+                <td><NamedRevision id={r.source.revision} /></td>
                 <td><Marked text={r.source.path} /></td>
                 <td>{outcome(r)}</td>
               </tr>

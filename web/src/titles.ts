@@ -5,7 +5,7 @@
 import type { components } from "./api/v1";
 import { SAFE, safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
-import { ACT_WORDS, UNTITLED_DRAFT } from "./words.ts";
+import { ACT_WORDS, NAME_NOT_READ, NAME_NOT_SHOWN, revisionWords, UNTITLED_DRAFT } from "./words.ts";
 
 type S = components["schemas"];
 
@@ -47,6 +47,15 @@ export const distinct = (labels: readonly string[]): string[] => {
 
 // An assignment has no name: it is named by the machine it covers (a list row and a revision's heading both use this).
 export const assignmentName = (machine: string): string => `Assignment of ${machine}`;
+
+// A source revision named by what it belongs to, as a provenance row shows it (ginsys/bronzeward#1409): "Fragment office-labels,
+// revision 3", "Profile base, revision 2", "Assignment of cp1, revision 2". `name` is the fragment's or profile's name as its revision
+// body gives it, or, for an assignment, the machine's text; undefined where it was not read says "(name not read)", and a fragment's or
+// profile's name that is not safe text says "(name not shown)". The number reads "a revision" where it was not read.
+export function revisionSource(kind: "Fragment" | "Profile" | "Assignment", name: string | undefined, number: number | null | undefined): string {
+  const what = kind === "Assignment" ? (name === undefined ? `Assignment ${NAME_NOT_READ}` : assignmentName(name)) : `${kind} ${name === undefined ? NAME_NOT_READ : safeText(name) ?? NAME_NOT_SHOWN}`;
+  return `${what}, ${revisionWords(number)}`;
+}
 
 // A dependency by its object and version, in its page's heading and in its list row; an object that is not safe
 // text (A8 rule 3) leaves the kind alone: no identifier is shown (design console-pages §6).

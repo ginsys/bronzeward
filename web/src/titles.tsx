@@ -12,7 +12,7 @@ import { machineText } from "./machines.tsx";
 import { bodiesOf, genOf } from "./bodies.ts";
 import { SAFE, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
-import { draftName, draftText, importedConfiguration, operationFallback, operationTitle, planFallback, planTitle, releaseFallback, releaseTitle } from "./titles.ts";
+import { draftName, draftText, importedConfiguration, operationFallback, operationTitle, planFallback, planTitle, releaseFallback, releaseTitle, revisionSource } from "./titles.ts";
 import { DELETED_RECORD, deletedName, deletionOf, NAME_NOT_READ, revisionWords, THE_MACHINE, THIS_CLUSTER } from "./words.ts";
 
 type S = components["schemas"];
@@ -42,6 +42,22 @@ export function RevisionNumber({ id }: { id: string }) {
   if (view === "import-base-revisions") return <ImportBaseRef id={id} />;
   // An identifier that is no revision's has no view to link to: say "a revision" instead.
   return view === undefined ? <>{revisionWords(undefined)}</> : <Id id={id} text={revisionWords(body?.number)} />;
+}
+
+// A revision named by what it belongs to, for a place where that is not already beside it (a provenance row, ginsys/bronzeward#1409):
+// "Fragment office-labels, revision 3", "Profile base, revision 2", "Assignment of cp1, revision 2". The same read and the same link as
+// `RevisionNumber`; an import-base revision and an identifier of no revision read as there. A name that is not read or not safe says so.
+export function NamedRevision({ id }: { id: string }) {
+  const view = viewOf(id);
+  const body = useBody<{ number?: number; name?: string; machine?: string }>(view === "fragment-revisions" || view === "profile-revisions" || view === "assignment-revisions" ? `/${view}/${encodeURIComponent(id)}` : undefined);
+  const machine = useMachineText(view === "assignment-revisions" ? body?.machine : undefined);
+  if (view === "import-base-revisions") return <ImportBaseRef id={id} />;
+  if (view === undefined) return <>{revisionWords(undefined)}</>;
+  const text = view === "fragment-revisions" ? revisionSource("Fragment", body?.name, body?.number)
+    : view === "profile-revisions" ? revisionSource("Profile", body?.name, body?.number)
+    : view === "assignment-revisions" ? revisionSource("Assignment", machine, body?.number)
+    : revisionWords(undefined);
+  return <Id id={id} text={text} />;
 }
 
 const at = (kind: string, id: string | null | undefined) => (id == null ? undefined : `/${kind}/${encodeURIComponent(id)}`);

@@ -604,8 +604,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   fragments and revision numbers; next step Plan adopt or Plan apply as today.
 - **Built (row 8):** the sections and Text, each secret a badge, in the panel Rendered configuration
   ([1280 px](console-pages/built/config-review-1280.png), [1600 px](console-pages/built/config-review-1600.png)).
-  Provenance shows each source revision as "revision n" (read from the revision); naming the fragments it came from is
-  not built ([ginsys/bronzeward#1409](https://github.com/ginsys/bronzeward/issues/1409)).
+  Provenance names each source revision by what it belongs to and its number, read from the revision: "Fragment
+  office-labels, revision 3", "Profile base, revision 2", "Assignment of cp1, revision 2", the same in an "overridden by"
+  entry ([ginsys/bronzeward#1409](https://github.com/ginsys/bronzeward/issues/1409)). A name not yet read says "(name not read)", an unsafe
+  one "(name not shown)", and an import-base source stays "imported <date>"; no identifier is shown. The other places that show
+  "revision n" (a plan's assignment, a shared fragment's or profile's pages, an act's subjects) keep it: there the object is
+  already named beside it, or the page is not about a source.
 
 ### 5.13 Plans: `/plans`
 
@@ -870,7 +874,8 @@ route-and-place rows show an identifier as visible text, 146 as hover text and 1
 | Shown today | In its place |
 | --- | --- |
 | Identifier column (drafts, a cluster's drafts, alerts); "Identifier" detail row (release, dependency, fragment, profile, assignment) | nothing |
-| Current revision, Revision (lists, pages, profile documents and pins, release sources, provenance) | "revision n" |
+| Current revision, Revision (lists, pages, profile documents and pins, release sources) | "revision n" |
+| Revision of a provenance row's source and its "overridden by" entry | "Fragment name, revision n", "Profile name, revision n", "Assignment of machine, revision n" |
 | A draft entry's "base revision" (a `headRevision` value, not a revision's number) | nothing; section 5.9 says when the published text has moved |
 | Plan: Approval, Bound to, Committed operation, Baseline | "approved by x on <date>", "assignment revision n", the operation's result, "imported <date>" |
 | Machine: Import base, Observed, observations table | "imported <date>", "read <date> (purpose)" |
