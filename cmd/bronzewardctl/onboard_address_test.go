@@ -135,7 +135,7 @@ func TestOnboardMachineAddressTakesAMappedSpelling(t *testing.T) {
 // running it again chooses the same address.
 func TestOnboardRerunKeepsTheChoice(t *testing.T) {
 	a := onboardArgs{file: "t", name: "lab", kube: "https://k:6443", staging: "encrypted", machineAddr: []string{"node-1=10.0.0.1"}}
-	if got := a.rerun(&env{}, false); !strings.Contains(got, "--machine-address 'node-1=10.0.0.1'") {
+	if got := a.rerun("", false); !strings.Contains(got, "--machine-address 'node-1=10.0.0.1'") {
 		t.Errorf("rerun %q lacks the choice", got)
 	}
 }

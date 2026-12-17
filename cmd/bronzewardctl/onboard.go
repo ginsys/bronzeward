@@ -149,8 +149,12 @@ func httpsURL(s string) bool {
 
 // rerun is the command that carries on, from what the run settled: the flags given, with the
 // Kubernetes endpoint as it was resolved, and --skip-first-key once the first key is stored.
-func (a onboardArgs) rerun(e *env, skipFirstKey bool) string {
-	return "bronzewardctl " + strings.Join(a.rerunWords(e.context, skipFirstKey, client.ShellWord), " ")
+// It is "" where a value holds a character that would be printed escaped, and so as another value.
+func (a onboardArgs) rerun(context string, skipFirstKey bool) string {
+	if client.Unprintable(a.rerunWords(context, skipFirstKey, func(s string) string { return s })...) {
+		return ""
+	}
+	return "bronzewardctl " + strings.Join(a.rerunWords(context, skipFirstKey, client.ShellWord), " ")
 }
 
 // rerunWords are rerun's arguments, each value passed through quote; context "" is left out.
@@ -264,7 +268,9 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		return err
 	}
 	var id apitypes.IdentityBody
+	var used string // the context the run reaches, typed or not: a command it prints names it
 	if err := e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
+		used = c.Context.Name
 		r, err := c.Get("/identity")
 		if err != nil {
 			return err
@@ -329,12 +335,12 @@ func (e *env) clusterOnboard(args []string) (err error) {
 	skipFirstKey := func() bool {
 		return a.skipFirstKey || slices.Contains([]string{obStored, obReplaced, obSkipped}, obj.FirstKey.State)
 	}
-	rerun := func() string { return a.rerun(e, skipFirstKey()) }
+	rerun := func() string { return a.rerun(used, skipFirstKey()) }
 	obj.ctx = e.ctxPrefix()
 	// A rerun finds what exists, so an unknown step prints the run's command rather than the step's.
 	e.carryOn = func(c *client.Client) *client.CarryOn {
 		return &client.CarryOn{Why: "cluster onboard takes no repeat flags",
-			Args: a.rerunWords(cmp.Or(e.context, c.Context.Name), skipFirstKey(), func(s string) string { return s })}
+			Args: a.rerunWords(c.Context.Name, skipFirstKey(), func(s string) string { return s })}
 	}
 	defer func() {
 		obj.again = rerun()

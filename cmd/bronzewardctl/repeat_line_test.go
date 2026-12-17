@@ -346,11 +346,52 @@ func TestRepeatArgumentsReadFlagsNotTokens(t *testing.T) {
 	for _, c := range []struct{ typed, want []string }{
 		{[]string{"--token-file", "--context"}, []string{"--context", "lab", "--token-file", "--context", "x", "--", "-a"}},
 		{[]string{"--context", "--", "--"}, []string{"--context", "--", "x", "--", "-a"}},
+		{[]string{"--context="}, []string{"--context", "lab", "x", "--", "-a"}},
 	} {
 		cmd := &command{global: typedWords(fs, c.typed), name: []string{"x"}}
 		cmd.place("-a")
 		if got := cmd.args("lab"); !slices.Equal(got, c.want) {
 			t.Errorf("%q: %q, want %q", c.typed, got, c.want)
+		}
+	}
+}
+
+// A refused repeat keeps its block's lines: nothing is appended to it.
+func TestRefusedPlanRepeatKeepsItsLine(t *testing.T) {
+	d := &dropping{answers: inventory()}
+	var refuse bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !refuse || r.Method == http.MethodGet {
+			d.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Bronzeward-Epoch", r.Header.Get("Bronzeward-Expected-Epoch"))
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusConflict)
+		fmt.Fprint(w, `{"type":"urn:bronzeward:problem:conflict","title":"Conflict","status":409,"desired":"rel_b","detail":"BWSYNTH is for the machine's Desired release"}`)
+	}))
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	_, _, errOut := runCtl(t, "plan", "create", "--release", "rel_a", "--machine", "mch_b", "--operation", "adopt")
+	words := repeatWords(errOut)
+	if words == nil {
+		t.Fatalf("no line:\n%s", errOut)
+	}
+	refuse = true
+	if code, _, again := runCtl(t, words...); code != 3 || repeatWords(again) == nil {
+		t.Errorf("exit %d, want the refused repeat's block with its line:\n%s", code, again)
+	}
+}
+
+// An empty draft identifier takes no ETag, so no line could repeat it: it is refused before sending.
+func TestEmptyDraftIsRefused(t *testing.T) {
+	d := &dropping{}
+	srv := httptest.NewServer(d)
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	for _, args := range [][]string{{"publish", ""}, {"draft", "discard", ""}} {
+		if code, _, errOut := runCtl(t, args...); code != 2 || len(d.took()) != 0 || !strings.Contains(errOut, "needs a draft identifier") {
+			t.Errorf("%q: exit %d:\n%s", args, code, errOut)
 		}
 	}
 }

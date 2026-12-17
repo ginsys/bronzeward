@@ -50,7 +50,7 @@ func (e *env) apply(args []string) (err error) {
 	defer func() { err = joinStoredSave(err, c.Save()) }()
 	// apply takes no repeat flags, so an unknown step of it prints the command that carries on.
 	e.carryOn = func(c *client.Client) *client.CarryOn {
-		return &client.CarryOn{Why: "No command repeats only this request", Args: e.contextArgs(c)}
+		return &client.CarryOn{Why: "apply takes no repeat flags", Args: e.contextArgs(c)}
 	}
 	release := pos[0]
 	var rel apitypes.ReleaseBody

@@ -138,19 +138,26 @@ func (c *command) replaced(name string, words ...word) *command {
 // args are the arguments of the command without the flags the block writes, naming context when
 // none was typed, so that the line reaches the same server from anywhere.
 func (c *command) args(context string) []string {
-	var out []string
-	if !c.has("context") && !slices.ContainsFunc(c.global, func(w word) bool { return w.flag == "context" }) {
-		out = []string{"--context", context}
-	}
-	for _, w := range c.global {
-		out = append(out, w.tokens...)
-	}
-	out = append(out, c.name...)
-	for _, w := range c.words {
-		if !slices.Contains(repeatOnly, w.flag) {
-			out = append(out, w.tokens...)
+	var typed string
+	for _, w := range slices.Concat(c.global, c.words) { // the last typed stands
+		if w.flag == "context" {
+			typed = w.value()
 		}
 	}
+	var out []string
+	if typed == "" { // none, or empty: both leave the selection to the environment
+		out = []string{"--context", context}
+	}
+	add := func(words []word) {
+		for _, w := range words {
+			if !slices.Contains(repeatOnly, w.flag) && (typed != "" || w.flag != "context") {
+				out = append(out, w.tokens...)
+			}
+		}
+	}
+	add(c.global)
+	out = append(out, c.name...)
+	add(c.words)
 	return out
 }
 

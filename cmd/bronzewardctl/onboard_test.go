@@ -1033,7 +1033,7 @@ func TestOnboardUnreadableAssignmentHeadStopsTheStep(t *testing.T) {
 	e := newOnboard(t)
 	e.api.badHead = true
 	code, out, _ := e.run()
-	if code == 0 || !strings.Contains(out, "assignment failed") || !strings.Contains(out, "bronzewardctl cluster onboard") {
+	if code == 0 || !strings.Contains(out, "assignment failed") || !strings.Contains(out, "bronzewardctl --context 'lab' cluster onboard") {
 		t.Fatalf("exit %d, stdout %q; want a failed assignment step and the rerun command", code, out)
 	}
 	if got := putsOf(e.api); len(got) != 0 {
@@ -1154,7 +1154,7 @@ func TestOnboardAssignmentFailureStopsAndRerunWritesTheRest(t *testing.T) {
 	e := newOnboard(t)
 	e.api.failAssign = 2
 	code, out, _ := e.run()
-	if code == 0 || !strings.Contains(out, "assignment failed") || !strings.Contains(out, "bronzewardctl cluster onboard") {
+	if code == 0 || !strings.Contains(out, "assignment failed") || !strings.Contains(out, "bronzewardctl --context 'lab' cluster onboard") {
 		t.Fatalf("exit %d, stdout %q; want a failed assignment and the rerun command", code, out)
 	}
 	if got := putsOf(e.api); len(got) != 2 {
@@ -1166,5 +1166,19 @@ func TestOnboardAssignmentFailureStopsAndRerunWritesTheRest(t *testing.T) {
 	}
 	if len(e.api.assigned) != 2 {
 		t.Errorf("the draft holds %d assignments after the rerun; want 2", len(e.api.assigned))
+	}
+}
+
+// TestOnboardSummaryCommand: the summary's rerun command names the context used although none was
+// typed, and is not printed where a value would be printed escaped, and so as another value.
+func TestOnboardSummaryCommand(t *testing.T) {
+	const line = "bronzewardctl --context 'lab' cluster onboard "
+	for name, want := range map[string]bool{"orchard": true, "or\tchard": false} {
+		e := newOnboard(t)
+		e.api.keyAnswer = func(_ int, w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) }
+		code, out, errOut := e.run("--name", name)
+		if code != 3 || strings.Contains(out, line) != want || (!want && strings.Contains(out+errOut, " cluster onboard --talosconfig")) {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q; want the command: %v", name, code, out, errOut, want)
+		}
 	}
 }

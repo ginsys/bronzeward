@@ -278,7 +278,7 @@ func (e *env) planCreateOn(c *client.Client, req *planRequest, opts planOpts) er
 		}
 		return nil, nil
 	})
-	if next := createRefusalNext(err, in.ReleaseId, in.Machine); next != "" {
+	if next := createRefusalNext(err, in.ReleaseId, in.Machine); next != "" && !errors.As(err, new(*client.Unknown)) {
 		return fmt.Errorf("%w\n%s", err, next)
 	}
 	if view == nil {
