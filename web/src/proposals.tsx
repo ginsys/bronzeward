@@ -17,7 +17,7 @@ import { type Machine, machineText, openDrafts, sharedAddresses } from "./machin
 import { useClusterContract, useParsed } from "./parsed-document.ts";
 import { codeOf } from "./problems.tsx";
 import {
-  ACCEPTED, acceptBody, COMPARED, confirmation, coversCount, DRAFT_GONE, DRAFTS_OFF, DRAFTS_UNREAD, draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, machinesWords,
+  ACCEPTED, acceptBody, COMPARED, confirmation, coversCount, DRAFT_GONE, DRAFTS_OFF, DRAFTS_READING, DRAFTS_UNREAD,draftTitle, forWhom, joined, leftOutWords, MAX_ACCEPTED, machinesWords,
   nameProblems, NAMES_OFF, NAMES_UNREAD, NOTHING_TICKED, nothingToPropose,
   PROJECTED, PROJECTED_NOTE, refusedWords, SHARED_NOTE, settingCount, settingsWords, STALE_INPUT, TOO_MANY, whyNotOffered, type LeftOut, type Proposal,
 } from "./proposal-state.ts";
@@ -100,9 +100,10 @@ function LeftOutList({ left, label, ofProposal }: { left: readonly LeftOut[]; la
 type Pick = { proposal: Proposal; name: string };
 
 // `namesRead` and `draftsRead` say whether the machine list and the draft list were read: where one was not, `machines` or `drafts` is empty and the
-// form shows counts, or turns the draft choice off, and Accept is off with that reason.
-function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsRead, readDrafts, again, stale, made, onMade, gone, fresh }: {
-  cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; namesRead: boolean; draftsRead: boolean; readDrafts: () => void; again: () => void; stale: () => void;
+// form shows counts, or turns the draft choice off, and Accept is off with that reason. It is off too while the drafts are read again
+// (`draftsBusy`).
+function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsRead, draftsBusy, readDrafts, again, stale, made, onMade, gone, fresh }: {
+  cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; namesRead: boolean; draftsRead: boolean; draftsBusy: boolean; readDrafts: () => void; again: () => void; stale: () => void;
   made: string | undefined; onMade: (id: string | undefined) => void; gone: () => void; fresh: () => void;
 }) {
   const writes = useWrites()!;
@@ -133,6 +134,7 @@ function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsR
   const firstProblem = [...problems.entries()][0];
   const missing = !namesRead ? NAMES_OFF
     : !draftsRead ? DRAFTS_OFF
+    : draftsBusy ? DRAFTS_READING
     : picked.length === 0 ? NOTHING_TICKED
     : picked.length > MAX_ACCEPTED ? `${TOO_MANY} (${picked.length} are ticked)`
     : firstProblem !== undefined ? `the name of ${shown(firstProblem[0])} is not valid or repeats. ${firstProblem[1]}`
@@ -273,7 +275,7 @@ export function ProposalsPage({ id }: { id: string }) {
   const [namesAsked, setNamesAsked] = useState(0);
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true, undefined, namesAsked);
   const [listed, setListed] = useState(0);
-  const [drafts] = useList<Draft>("/drafts", "", true, undefined, listed);
+  const [drafts, , draftsBusy] = useList<Draft>("/drafts", "", true, undefined, listed);
   const noMachines = usePending(machines, "the cluster's machines");
   const noDrafts = usePending(drafts, "the drafts");
   // A read that failed does not hide the proposals: only a read still under way does. A machine list that could not be read leaves
@@ -311,7 +313,7 @@ export function ProposalsPage({ id }: { id: string }) {
             {draftsRead ? null : noDrafts}
             <p data-testid="proposals-intro">{COMPARED(machines.kind === "ok" ? machines.data.items.length : undefined, clusterName, held.body.proposals.length > 0)}</p>
             {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
-            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} drafts={drafts.kind === "ok" ? drafts.data.items : []} namesRead={namesRead} draftsRead={draftsRead}
+            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} drafts={drafts.kind === "ok" ? drafts.data.items : []} namesRead={namesRead} draftsRead={draftsRead} draftsBusy={draftsBusy}
               readDrafts={() => setListed((n) => n + 1)} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} fresh={() => setNote(undefined)} />
             <NotOffered body={held.body} machines={machines.kind === "ok" ? machines.data.items : []} namesRead={namesRead} />
           </>

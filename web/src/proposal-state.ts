@@ -134,6 +134,8 @@ export const NAMES_UNREAD = "The machine names could not be read, so no machine 
 export const NAMES_OFF = "the machine names could not be read; read them again";
 export const DRAFTS_UNREAD = "The draft choice is off: the drafts could not be read.";
 export const DRAFTS_OFF = "the drafts could not be read; read them again";
+// While the list is read again it still shows the old drafts, so a choice made from it could miss one.
+export const DRAFTS_READING = "the drafts are being read again";
 // What one proposal covers and leaves out, as counts.
 export const coversCount = (covers: number, leftOut: number): string =>
   `It covers ${machinesWords(covers)}${leftOut > 0 ? ` and leaves out ${machinesWords(leftOut)}` : ""}.`;
