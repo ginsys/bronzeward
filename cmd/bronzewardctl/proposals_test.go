@@ -16,14 +16,14 @@ import (
 // lab-a (cl_lab) of five machines, the proposals answer, the cluster's drafts, and the acceptance route. Every text is
 // synthetic; "BWSYNTH-" marks what a pipe must never carry.
 type proposalFake struct {
-	mu       sync.Mutex
-	revision int
-	body     string // the proposals answer
-	drafts   string // the items of GET /drafts
+	mu        sync.Mutex
+	revision  int
+	body      string // the proposals answer
+	drafts    string // the items of GET /drafts
 	listEpoch string // the epoch the answer to GET /drafts carries, when not empty
-	post     string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
-	reads    []string
-	writes   []string
+	post      string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
+	reads     []string
+	writes    []string
 }
 
 const (
