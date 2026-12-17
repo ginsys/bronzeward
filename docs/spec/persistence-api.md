@@ -7461,7 +7461,7 @@ Of thinning (§3.2.2), built at API revision 37 (the tests are in
   is not the machine's `applied.importBase`, or a machine with nothing applied,
   carries the notice before publishing, with controls for a parent that is the
   applied one, a `null` parent, an absent one and a draft that is no longer
-  open; a `stale-input` naming a moved parent says it in words, after the step
+  open; a `stale-input` naming a moved parent says it in words, with the step
   of another conflict in the same answer; the refusal of a path and of a
   machine with nothing applied are said in words; the command sends no write
   to a server older than revision 37.

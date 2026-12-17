@@ -203,6 +203,10 @@ func TestStaleInputThinned(t *testing.T) {
 			t.Errorf("both conflicts: %q lacks %q", both, want)
 		}
 	}
+	// The thinning is written again in the draft that is published, after the other conflict's plan, never before it.
+	if i, j := strings.Index(both, "another publication changed a source"), strings.Index(both, "in the draft you publish, write the thinning again"); i < 0 || j < i {
+		t.Errorf("the thinning step is not told for the published draft, after the other plan: %q", both)
+	}
 	// Control: a stale input that names no thinned configuration says nothing of one.
 	if got := client.SharedNext("stale-input", map[string]any{"conflicts": []any{map[string]any{"head": "frg_x", "expected": 1, "actual": 2}}}); strings.Contains(got, "thinned") {
 		t.Errorf("another conflict says %q", got)

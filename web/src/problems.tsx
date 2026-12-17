@@ -122,7 +122,7 @@ export function staleWords(p: { readonly [member: string]: unknown }): Words | u
   if (t !== undefined) {
     // The thinned conflict's step starts from the draft as it stands, so it is told after the others' (a changed source needs a new draft).
     const others = staleWords({ ...p, conflicts: (Array.isArray(p["conflicts"]) ? p["conflicts"] : []).filter((c: unknown) => !(typeof c === "object" && c !== null && "parent" in c && "root" in c)) });
-    return others === undefined ? t : { what: `${others.what} ${t.what}`, next: `${others.next} ${t.next}` };
+    return others === undefined ? t : { what: `${others.what} ${t.what}`, next: `${others.next} In the draft you publish, also thin the applied imported configuration again into it before you publish.` };
   }
   const a = staleAdoption(p);
   const s = staleSource(p);
