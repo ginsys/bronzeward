@@ -75,7 +75,7 @@ type env struct {
 	// typed is the command as typed, and global the global flags before its words; a write that an unknown
 	// outcome leaves takes its repeat line from them (command.go).
 	typed  *command
-	global []string
+	global []word
 	// carryOn is set by a composite that no command repeats a step of: the command that carries on.
 	carryOn func(*client.Client) *client.CarryOn
 
@@ -384,7 +384,7 @@ func (e *env) parse(name string, args []string, n int, extra func(*flag.FlagSet)
 	switch {
 	case e.typed != nil:
 	case n == -1:
-		e.global = append(e.global, slices.DeleteFunc(slices.Clone(given[:len(given)-len(pos)]), func(s string) bool { return s == "--" })...)
+		e.global = append(e.global, typedWords(fs, given[:len(given)-len(pos)])...)
 	default:
 		e.typed = &command{global: e.global, name: strings.Fields(name), words: typedWords(fs, given)}
 	}

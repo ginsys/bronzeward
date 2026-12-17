@@ -1265,9 +1265,10 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    that carries the run on, with no repeat flags: `apply`'s plan creation and cancellations, which
    no command repeats alone, and every step of `cluster onboard`, which takes no repeat flags and,
    run again, finds what already exists. After the creation of the draft `proposal accept` makes,
-   the block ends with that command as typed. Where an argument holds a control or direction
-   character, which is shown escaped and would then be another argument, no line is printed and the
-   block gives the flags.
+   the block ends with that command as typed. Where a value holds a control or direction character,
+   which is shown escaped and would then be another value, no line is printed: the block gives the
+   arguments, one per line, and the flags. A command that carries a run on, and the one `proposal
+   accept` repeats after its draft creation, are then left out.
 
    The operator supplies the input and the `If-Match` value
    again, and the client keeps nothing to check either against. Where the first attempt's record

@@ -29,11 +29,17 @@ func (w word) value() string {
 
 func flagWord(name, value string) word { return word{name, []string{"--" + name, value}} }
 
-func argWord(value string) word { return word{"", []string{value}} }
+// argWord is a positional argument, after "--" where it would otherwise be read as a flag.
+func argWord(value string) word {
+	if len(value) > 1 && value[0] == '-' {
+		return word{"", []string{"--", value}}
+	}
+	return word{"", []string{value}}
+}
 
 // command is one command line.
 type command struct {
-	global []string // the global flags typed before the command's last word
+	global []word   // the global flags typed before the command's last word
 	name   []string // the command's words
 	words  []word
 }
@@ -132,13 +138,12 @@ func (c *command) replaced(name string, words ...word) *command {
 // args are the arguments of the command without the flags the block writes, naming context when
 // none was typed, so that the line reaches the same server from anywhere.
 func (c *command) args(context string) []string {
-	out := slices.Clone(c.global)
-	named := c.has("context") || slices.ContainsFunc(c.global, func(s string) bool {
-		flag, _, _ := strings.Cut(s, "=")
-		return flag == "--context" || flag == "-context"
-	})
-	if !named {
-		out = append([]string{"--context", context}, out...)
+	var out []string
+	if !c.has("context") && !slices.ContainsFunc(c.global, func(w word) bool { return w.flag == "context" }) {
+		out = []string{"--context", context}
+	}
+	for _, w := range c.global {
+		out = append(out, w.tokens...)
 	}
 	out = append(out, c.name...)
 	for _, w := range c.words {
