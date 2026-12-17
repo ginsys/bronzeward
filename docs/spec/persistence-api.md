@@ -962,8 +962,9 @@ The route, the `hidden` members and the `copy-hidden` rule are API revision 26
 
 ### 3.2.2 Thinning an import base
 
-**Built: the server (API revision 37, §9.1); the command and the page are not
-yet** ([ginsys/bronzeward#1374](https://github.com/ginsys/bronzeward/issues/1374)).
+**Built: the server (API revision 37, §9.1), the command `import-base thin` and
+the thinning panel of the imported configuration's page**
+([ginsys/bronzeward#1374](https://github.com/ginsys/bronzeward/issues/1374)).
 A person who moves shared settings out of a machine's
 import base into fragments needs a thinner base beside them. The owner ordered
 the equivalence check (§3.2.3) first and an assisted proposal after it (§3.2.4), with no
@@ -1070,8 +1071,8 @@ read for this one.
 
 **Limits.** A secret cannot move into a shared fragment, because every reference
 stays. What Talos does on an apply of the configuration it already runs was not
-measured (execution and recovery). The tests of §13.7 cover the server; no
-client and no execution of a thinned base has been run.
+measured (execution and recovery). The tests of §13.7 cover the server and
+the two clients; no execution of a thinned base on a node has been run.
 
 ### 3.2.3 The equivalence check
 
@@ -1352,8 +1353,8 @@ that its texts compose the same as the applied release's, as far as §6.2's
 argument goes: a machine with a key in any fragment is never decided and is left
 out, and a secret held by a reference never moves, while an unmarked one in text
 does (compilation §6.3). Nothing here is built;
-the builds are the check's (ginsys/bronzeward#1373), thinning's
-(ginsys/bronzeward#1374) and the proposal's own.
+the builds are the check's (ginsys/bronzeward#1373) and the proposal's own;
+thinning's are built (ginsys/bronzeward#1374).
 
 ### 3.3 Talos access
 
@@ -7449,6 +7450,19 @@ Of thinning (§3.2.2), built at API revision 37 (the tests are in
   thinned `Desired` with the `Applied` digest, and **unchanged for an ordinary
   adoption and re-import**; an `adopt` plan refused; `formOnly` and
   `fromFormOnly` `false`; no standing rule approves the first apply.
+- **The clients** (`cmd/bronzewardctl/importbase_thin_test.go`,
+  `web/src/thin-tree.test.ts`, `web/src/thinning-clients.test.ts`): each sends
+  the chosen paths once, under the draft's revision, and nothing before the
+  press; a path is never printed with its key in an identifier, a title or a
+  notice (the command prints the place in words with the path once, the page
+  prints words only); a key holding a secret reference has no pick, with a
+  control for its siblings; a draft entry whose `parent` is not the machine's
+  `applied.importBase`, or a machine with nothing applied, carries the notice
+  before publishing, with controls for a parent that is the applied one, a
+  `null` parent and an absent one; a `stale-input` naming a moved parent says it
+  in words after another conflict's step; the refusals of a path and of a
+  machine with nothing applied are said in words; a server older than revision
+  37 is refused by the command before anything is sent.
 
 The fields a thinned revision leaves empty, and who reads them today (read at
 commit `9452b3af`, outside tests and fixture scripts): the baseline ciphertext,

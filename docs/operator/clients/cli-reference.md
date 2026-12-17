@@ -26,7 +26,7 @@ commands:
   assignment   show, history, set, rm
   draft        list, show, create, discard, impact
   import       start, status, review, mark, continue, takeover, abandon
-  import-base  document, hide
+  import-base  document, thin, hide
   publish      publish a draft as a release
   release      list, show, review, compare, provenance
   plan         list, show, create, cancel
@@ -1303,6 +1303,7 @@ usage: bronzewardctl [global flags] import-base <command> [arguments]
 the stored configuration an import started from
 
   import-base document        the stored document of an import base
+  import-base thin            write a thinner import base of a machine into a draft
   import-base hide            hide the stored copy of an import base
 
 Run bronzewardctl help import-base <command> for a command's flags, notes and roles.
@@ -1320,6 +1321,30 @@ review. Once the copy is hidden, the reader also needs the warden role. Only on 
 import review; no marks prompt.
 
 Roles: author. Needs a person signed in, not an automation token.
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### import-base thin
+
+```text
+usage: bronzewardctl import-base thin <machine> --draft <draft> [--cluster <cluster>] --remove <path>...
+
+write a thinner import base of a machine into a draft.
+
+<machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
+starts from the imported configuration of the machine's applied release and removes each --remove place, a whole document
+(doc[1]) or a key of a mapping (doc[0]/machine/network), one to 256 times, written as in compilation §2.2 with ~1 for a / in a key.
+A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this
+command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;
+if another configuration is applied first, publishing is refused and the thinning is written again. It needs API revision 37.
+A write to a draft sends the ETag of the last draft show or write of that draft, or --if-match <etag>; if the draft
+changed since, it saves nothing and says so. Draft writes take author; repeat one with the outcome-unknown block's flags,
+--if-match included.
+
+Roles: warden. Needs a person signed in, not an automation token.
+
+Flags: --cluster, --draft, --expect-epoch, --expect-principal, --idempotency-key, --if-match, --remove
 
 Global flags and exit codes: bronzewardctl help global.
 ```

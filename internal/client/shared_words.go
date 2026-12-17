@@ -29,9 +29,16 @@ func SharedNext(code string, doc map[string]any) string {
 		return staleAdoptionNext(s("head"), s("name"))
 	case code == "conflict" && s("rule") == "stale-base":
 		return staleBaseNext(s("head"))
+	case code == "validation-failed" && s("rule") == "import-base":
+		return "the path names no document or key of the applied imported configuration that can go: it names nothing there, lies inside a list, holds a secret reference, " +
+			"or is another path's own, or the removal would leave no document. Run import-base thin again without it."
 	}
 	return ""
 }
+
+// ThinnedMoved is the sentence for a thinned import base whose parent is no longer the one applied (persistence-api.md §3.2.2). No
+// identifier goes in it.
+const ThinnedMoved = "the configuration it was thinned from is no longer the one applied"
 
 // staleAdoptionNext is the next step after a draft write that did not name the revision the cluster's
 // adoption holds now (§3.1.1). The shared head's identifier says which adoptions command reads it; the
@@ -62,6 +69,8 @@ func staleBaseNext(head string) string {
 func staleInput(doc map[string]any) string {
 	moved := adoptionMoved(doc)
 	switch {
+	case thinnedMoved(doc):
+		return ThinnedMoved + ": write the thinning again with import-base thin, which starts from the applied configuration now, then publish again."
 	case moved != "" && sourceMoved(doc):
 		return "the shared name moved after the draft was read (" + moved + ") and another publication changed a source of this release: read the draft again with draft show and stage the adoption again in the draft you publish. Where this draft changes that source, make the change in a new draft, from the current revision (--base), and publish that draft. Where the draft only uses it, publish this draft."
 	case moved != "":
@@ -70,6 +79,20 @@ func staleInput(doc map[string]any) string {
 		return "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
 	}
 	return ""
+}
+
+// thinnedMoved reports a conflict that names a thinned import base: a machine, the parent the entry was thinned from and the root now.
+func thinnedMoved(doc map[string]any) bool {
+	cs, _ := doc["conflicts"].([]any)
+	for _, c := range cs {
+		m, _ := c.(map[string]any)
+		_, parent := m["parent"]
+		_, root := m["root"]
+		if parent && root {
+			return true
+		}
+	}
+	return false
 }
 
 // sourceMoved reports a conflict that names a source's head and no scope. The answer does not say whether

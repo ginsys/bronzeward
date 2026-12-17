@@ -10,6 +10,7 @@ import { ApplyForm } from "./apply.tsx";
 import { ApprovalRecord, ApproveControl, RevocationReason, RevokeControl } from "./approval.tsx";
 import { Change } from "./change.tsx";
 import { BaseDocument } from "./claim.tsx";
+import { ThinImport } from "./thin.tsx";
 import { CreateDraft, DraftItem, Drafts } from "./drafts.tsx";
 import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 
@@ -473,7 +474,7 @@ function ImportBaseHeading({ id, r }: { id: string; r: S["ImportBaseSummary"] | 
 export const ImportBaseItem = ({ id }: { id: string }) => (
   <ItemOf<S["ImportBaseSummary"]> path={`/import-base-revisions/${encodeURIComponent(id)}`} what="the imported configuration"
     head where={(r) => <MachineWhere machine={r.machine} below />} unread={inSection("/machines")} title={(r) => <ImportBaseHeading id={id} r={r} />}>
-    {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} /><HideCopy id={r.id} machine={r.machine} hidden={r.hidden} /></>}
+    {(r) => <><Note line={firstSentence(IMPORTED_NOTE)} parts={[IMPORTED_NOTE]} /><ImportBaseRows r={r} /><BaseDocument id={r.id} machine={r.machine} below={(text) => <ThinImport id={r.id} machine={r.machine} text={text} />} /><HideCopy id={r.id} machine={r.machine} hidden={r.hidden} /></>}
   </ItemOf>
 );
 

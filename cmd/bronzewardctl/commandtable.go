@@ -248,6 +248,13 @@ var cmdTable = []cmdEntry{
 			"review. Once the copy is hidden, the reader also needs the warden role. Only on a terminal, in the same pager as\n" +
 			"import review; no marks prompt."},
 
+	{path: "import-base thin", line: "write a thinner import base of a machine into a draft", roles: "warden", person: true, ifMatch: true,
+		synopsis: "import-base thin <machine> --draft <draft> [--cluster <cluster>] --remove <path>...",
+		notes: machineByNameNote + "\nstarts from the imported configuration of the machine's applied release and removes each --remove place, a whole document\n" +
+			"(doc[1]) or a key of a mapping (doc[0]/machine/network), one to 256 times, written as in compilation §2.2 with ~1 for a / in a key.\n" +
+			"A key that holds a secret reference, or a place inside a list, is refused. The paths are not stored or logged by the server or this\n" +
+			"command; a shell may keep them in its history. The thinned configuration takes effect when a release that carries it is applied;\n" +
+			"if another configuration is applied first, publishing is refused and the thinning is written again. It needs API revision 37.\n" + draftWrite},
 	{path: "import-base hide", line: "hide the stored copy of an import base", synopsis: "import-base hide <import base revision> --reason <text>",
 		roles: "warden", person: true,
 		notes: "for a stored copy in which a secret value was found: only a warden or an admin reads it afterwards, and the releases and\n" +
