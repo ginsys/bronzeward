@@ -56,8 +56,10 @@ export function usePlanRound(ids: readonly string[] | undefined, generation: str
   // again for it. A new generation, or the page leaving, ends them all.
   const begun = useRef({ generation: "", ids: new Set<string>() });
   useEffect(() => {
-    if (wanted === "") return;
+    // A new generation ends the reads of the old one even where it asks for none: the shell discards a read of a view left, so a
+    // plan marked begun there must be begun again when the view comes back.
     if (begun.current.generation !== generation) begun.current = { generation, ids: new Set() };
+    if (wanted === "") return;
     const mine = begun.current;
     for (const id of wanted.split(" ").filter((x) => !mine.ids.has(x))) {
       mine.ids.add(id);

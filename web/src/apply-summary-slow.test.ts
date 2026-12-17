@@ -27,7 +27,7 @@ const plan = (id: string, m: string) => ({ id, machine: m, release: REL, operati
 const release = { id: REL, sources: [], machines: [{ machine: A }, { machine: B }] };
 const SLOW = 7000;
 
-const setup = () => {
+const setup = (delay = SLOW) => {
   const served: Record<string, unknown> = {
     [`/machines/${A}`]: machine(A, "ash"), [`/machines/${B}`]: machine(B, "birch"),
     [`/machines/${A}/position`]: position(A, "ash", "pln_a", "awaiting-approval"), [`/machines/${B}/position`]: position(B, "birch", "pln_b", "awaiting-approval"),
@@ -42,7 +42,7 @@ const setup = () => {
           // The summary's own reads come from usePositions (cluster-page.tsx); the rows' come from the list reads.
           if (/cluster-page\.tsx/.test(new Error().stack ?? "")) {
             seen.held++;
-            await new Promise((r) => setTimeout(r, SLOW));
+            if (delay > 0) await new Promise((r) => setTimeout(r, delay));
           } else seen.rows++;
         }
         return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
@@ -113,5 +113,26 @@ describe("the apply summary with a slow position read", () => {
     for (let i = 0; i < 20; i++) await advance(1000);
     // Two more rounds at least: each reads the position of each of the two machines once.
     expect(s.seen.rows - at).toBeGreaterThanOrEqual(4);
+  });
+
+  // A round that is over is counted once: a change of the choice during the wait for the next poll does not start that wait again.
+  test("polls on its own schedule when the choice changes during the wait for the next poll", async () => {
+    const s = setup(0);
+    await start(s);
+    let t = 0;
+    let last = 0;
+    let seenRows = 0;
+    for (let i = 0; i < 30; i++) {
+      await advance(100);
+      t += 100;
+      if (s.seen.rows > seenRows) (seenRows = s.seen.rows), (last = t);
+    }
+    // The first round is over and the page waits five seconds from its last read; three seconds in, the choice changes.
+    expect(summary()).toBe("2 waiting (ash, birch).");
+    expect(last).toBeLessThan(1000);
+    await act(async () => void row(B).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    const at = s.seen.rows;
+    await advance(last + 5600 - t);
+    expect(s.seen.rows).toBeGreaterThan(at);
   });
 });
