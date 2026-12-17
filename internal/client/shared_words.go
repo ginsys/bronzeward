@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -30,10 +31,44 @@ func SharedNext(code string, doc map[string]any) string {
 	case code == "conflict" && s("rule") == "stale-base":
 		return staleBaseNext(s("head"))
 	case code == "validation-failed" && s("rule") == "import-base":
-		return "the path names no document or key of the applied imported configuration that can go: it names nothing there, lies inside a list, holds a secret reference, " +
-			"or is another path's own, or the removal would leave no document. Run import-base thin again without it."
+		at := ""
+		// The refusal line above names the path; this says the place in words, so the path is shown once.
+		if words, ok := thinWords(s("path")); ok {
+			at = "The place " + words + " cannot go. "
+		}
+		return at + "Either it names nothing in the applied imported configuration now (the configuration may have changed since you read it), or it lies inside a list, " +
+			"holds a secret reference, is held by another path of the same request, or removing it would leave no document. Run import-base thin again without it."
 	}
 	return ""
+}
+
+// ThinPlace says a path of compilation §2.2 (doc[n], then an RFC 6901 pointer) as a person reads it, with the path beside it once so
+// that it can be typed again: `machine > network in document 1 (doc[0]/machine/network)`. A path it cannot read as that is shown as it was
+// given.
+func ThinPlace(p string) string {
+	words, ok := thinWords(p)
+	if !ok {
+		return printable(p)
+	}
+	return words + " (" + printable(p) + ")"
+}
+
+// thinWords says the place of a path in words alone, or false where the path is not doc[n] with an optional pointer.
+func thinWords(p string) (string, bool) {
+	rest, ok := strings.CutPrefix(p, "doc[")
+	num, tail, closed := strings.Cut(rest, "]")
+	n, err := strconv.Atoi(num)
+	if !ok || !closed || err != nil || n < 0 || strings.Contains(tail, "|") || tail != "" && !strings.HasPrefix(tail, "/") {
+		return "", false
+	}
+	if tail == "" {
+		return fmt.Sprintf("document %d", n+1), true
+	}
+	tokens := strings.Split(strings.TrimPrefix(tail, "/"), "/")
+	for i, t := range tokens {
+		tokens[i] = strings.ReplaceAll(strings.ReplaceAll(t, "~1", "/"), "~0", "~") // RFC 6901: ~1 first, then ~0
+	}
+	return fmt.Sprintf("%s in document %d", printable(strings.Join(tokens, " > ")), n+1), true
 }
 
 // ThinnedMoved is the sentence for a thinned import base whose parent is no longer the one applied (persistence-api.md §3.2.2). No
@@ -67,18 +102,25 @@ func staleBaseNext(head string) string {
 // staleInput words a stale-input refusal. One that names both a moved adoption and a moved source gets
 // one plan: a changed source needs a new draft, and the adoption is staged in the draft that is published.
 func staleInput(doc map[string]any) string {
-	moved := adoptionMoved(doc)
-	switch {
-	case thinnedMoved(doc):
-		return ThinnedMoved + ": write the thinning again with import-base thin, which starts from the applied configuration now, then publish again."
-	case moved != "" && sourceMoved(doc):
-		return "the shared name moved after the draft was read (" + moved + ") and another publication changed a source of this release: read the draft again with draft show and stage the adoption again in the draft you publish. Where this draft changes that source, make the change in a new draft, from the current revision (--base), and publish that draft. Where the draft only uses it, publish this draft."
-	case moved != "":
-		return "the shared name moved after the draft was read (" + moved + "): read the draft again with draft show, stage the adoption again in a new draft and publish that."
-	case sourceMoved(doc):
-		return "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
+	thin := ""
+	if thinnedMoved(doc) {
+		thin = ThinnedMoved + ": write the thinning again with import-base thin, which starts from the applied configuration now, then publish again."
 	}
-	return ""
+	moved := adoptionMoved(doc)
+	var rest string
+	switch {
+	case moved != "" && sourceMoved(doc):
+		rest = "the shared name moved after the draft was read (" + moved + ") and another publication changed a source of this release: read the draft again with draft show and stage the adoption again in the draft you publish. Where this draft changes that source, make the change in a new draft, from the current revision (--base), and publish that draft. Where the draft only uses it, publish this draft."
+	case moved != "":
+		rest = "the shared name moved after the draft was read (" + moved + "): read the draft again with draft show, stage the adoption again in a new draft and publish that."
+	case sourceMoved(doc):
+		rest = "another publication changed a source of this release. Where this draft changes that source, publishing it again is refused again: make the change in a new draft, from the current revision (--base). Where the draft only uses it, publish again."
+	}
+	// A moved parent is told after the others: its step starts from the draft as it stands, and one plan must not hide another conflict.
+	if thin != "" && rest != "" {
+		return rest + " Also, " + thin
+	}
+	return thin + rest
 }
 
 // thinnedMoved reports a conflict that names a thinned import base: a machine, the parent the entry was thinned from and the root now.

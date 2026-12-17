@@ -175,7 +175,10 @@ func TestImportBaseThinRefusedPath(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
-	holds(t, "the refusal", errOut, "Refused: rule import-base, path doc[0]/machine/token.", "Next: ", "names no document or key", "holds a secret reference")
+	holds(t, "the refusal", errOut, "Refused: rule import-base, path doc[0]/machine/token.", "Next: ", "The place machine > token in document 1 cannot go", "names nothing in the applied imported configuration now", "holds a secret reference")
+	if n := strings.Count(errOut, "doc[0]/machine/token"); n != 1 {
+		t.Errorf("the path is shown %d times, want once:\n%s", n, errOut)
+	}
 }
 
 // A stale-input refusal of a publication names the thinned configuration, in words, and the way on.
@@ -189,6 +192,16 @@ func TestStaleInputThinned(t *testing.T) {
 	}
 	if strings.Contains(got, "ibr_") || strings.Contains(got, "mch_1") {
 		t.Errorf("an identifier is shown: %q", got)
+	}
+	// A moved source in the same answer is not hidden by the thinning's step: both are told.
+	both := client.SharedNext("stale-input", map[string]any{"conflicts": []any{
+		map[string]any{"head": "frg_x", "expected": 1, "actual": 2},
+		map[string]any{"machine": "mch_1", "parent": "ibr_old", "root": "ibr_new"},
+	}})
+	for _, want := range []string{"another publication changed a source", "no longer the one applied", "import-base thin"} {
+		if !strings.Contains(both, want) {
+			t.Errorf("both conflicts: %q lacks %q", both, want)
+		}
 	}
 	// Control: a stale input that names no thinned configuration says nothing of one.
 	if got := client.SharedNext("stale-input", map[string]any{"conflicts": []any{map[string]any{"head": "frg_x", "expected": 1, "actual": 2}}}); strings.Contains(got, "thinned") {
