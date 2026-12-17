@@ -799,7 +799,7 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	}
 	if draft == "" {
 		if draft, etag, err = e.newDraft(c, s); err != nil {
-			return draftUnknown(err, e.commandLine(c))
+			return draftUnknown(err, e.contextArgs(c))
 		}
 		title = "Share settings of " + s.cluster.Name
 	}
@@ -892,7 +892,7 @@ func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, er
 // the acceptance was sent.
 type draftUnknownError struct {
 	u       *client.Unknown
-	command string // proposal accept as typed
+	command []string // proposal accept as typed
 }
 
 func (d draftUnknownError) Unwrap() error { return d.u }
@@ -901,14 +901,18 @@ func (d draftUnknownError) Error() string { return strings.Join(d.Lines(), "\n")
 
 func (d draftUnknownError) Lines() []string {
 	ls := d.u.Lines()
+	line := "  " + client.CommandLine(d.command)
+	if client.Unprintable(d.command...) {
+		line = "No command line can be printed: a value holds a control or direction character."
+	}
 	return append(ls[:len(ls)-1],
 		"If the draft was made, run bronzewardctl proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
 		"If it was not made, the same command makes one, or offers the cluster's empty draft where there is one by then.",
-		"  "+d.command)
+		line)
 }
 
 // draftUnknown gives an unknown outcome of the draft's creation its own words; any other error is returned as it is.
-func draftUnknown(err error, command string) error {
+func draftUnknown(err error, command []string) error {
 	var u *client.Unknown
 	if errors.As(err, &u) {
 		return draftUnknownError{u, command}

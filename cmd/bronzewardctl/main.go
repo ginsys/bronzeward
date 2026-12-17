@@ -77,7 +77,7 @@ type env struct {
 	typed  *command
 	global []string
 	// carryOn is set by a composite that no command repeats a step of: the command that carries on.
-	carryOn func(*client.Client) string
+	carryOn func(*client.Client) *client.CarryOn
 
 	// where is the command path parse was last called with (machine add): the help a usage error prints.
 	// helped is the flag set of that command, read for the flags its help lists.
@@ -384,7 +384,7 @@ func (e *env) parse(name string, args []string, n int, extra func(*flag.FlagSet)
 	switch {
 	case e.typed != nil:
 	case n == -1:
-		e.global = append(e.global, given[:len(given)-len(pos)]...)
+		e.global = append(e.global, slices.DeleteFunc(slices.Clone(given[:len(given)-len(pos)]), func(s string) bool { return s == "--" })...)
 	default:
 		e.typed = &command{global: e.global, name: strings.Fields(name), words: typedWords(fs, given)}
 	}

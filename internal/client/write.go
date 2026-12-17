@@ -59,9 +59,9 @@ type Write struct {
 	Check string
 	// Command is the arguments of the command that repeats the write, without the repeat flags: the
 	// outcome-unknown block prints it with them. Again names what that command reads and its line
-	// cannot hold. CarryOn is for a step that no command repeats alone: the command that carries on.
+	// cannot hold. CarryOn is for a composite's step that is not repeated alone.
 	Command, Again []string
-	CarryOn        string
+	CarryOn        *CarryOn
 	// checked is the client whose CheckRepeat passed for the next Send of this write; that Send
 	// consumes it.
 	checked *Client
@@ -131,11 +131,19 @@ func (n NotSent) Unwrap() error { return n.error }
 // a write set aside without one is not repeated (§8.4 item 3), though none of it committed.
 // Entry says it is the recovery entry's, sent with no epoch, so its repeat takes none (item 4).
 type Unknown struct {
-	Why, Key, Route, Where, Principal, Epoch, IfMatch, Shows, Check, CarryOn string
-	Command, Again                                                           []string
-	SetAside, Ambiguous, Entry                                               bool
+	Why, Key, Route, Where, Principal, Epoch, IfMatch, Shows, Check string
+	Command, Again                                                  []string
+	CarryOn                                                         *CarryOn
+	SetAside, Ambiguous, Entry                                      bool
 	// Cause is the refusal a repeat got, kept so a command can read what the server named in it.
 	Cause error
+}
+
+// CarryOn is what the block of a composite's step prints in place of a repeat line: why the step is not
+// repeated alone, and the arguments of the command that carries the run on.
+type CarryOn struct {
+	Why  string
+	Args []string
 }
 
 // Unwrap gives the refusal the write was set aside after, if any.
@@ -168,15 +176,22 @@ func (u *Unknown) Lines() []string {
 		again = []string{"It asks for input again: give " + strings.Join(u.Again, " and ") + " again."}
 	}
 	switch {
-	case u.CarryOn != "":
-		return append(append(ls, again...), "No command repeats only this request; to carry on, run:", "  "+u.CarryOn)
+	case u.CarryOn != nil && Unprintable(u.CarryOn.Args...):
+		return append(ls, u.CarryOn.Why+", and no line that carries on can be printed: an argument holds a control or direction character.")
+	case u.CarryOn != nil:
+		return append(append(ls, again...), u.CarryOn.Why+"; to carry on, run:", "  "+CommandLine(u.CarryOn.Args))
 	case u.Command == nil:
 		return append(ls, give+repeat)
-	case slices.ContainsFunc(u.Command, func(s string) bool { return printable(s) != s }):
-		// A word written with its characters escaped is another word, so the line is not printed.
-		return append(ls, "No command line can be printed: an argument holds a control or direction character.", give+repeat)
+	case Unprintable(u.Command...) || Unprintable(u.Epoch, u.Principal, u.IfMatch):
+		return append(ls, "No command line can be printed: a value holds a control or direction character.", give+repeat)
 	}
 	return append(append(ls, again...), "To repeat exactly this request, run:", "  "+CommandLine(u.Command)+" "+repeat)
+}
+
+// Unprintable reports whether a word is written with characters escaped. Such a word, pasted, is another
+// word, so no command line is printed for it.
+func Unprintable(words ...string) bool {
+	return slices.ContainsFunc(words, func(s string) bool { return printable(s) != s })
 }
 
 // bareWord is a word of a command line that no shell reads as anything but itself.

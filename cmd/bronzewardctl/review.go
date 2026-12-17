@@ -85,6 +85,8 @@ func (e *env) importReview(args []string) (err error) {
 	if len(marks) == 0 {
 		return e.say(append([]string{"No marks given. Review again, continue or abandon it:"}, remedies(ing, "review", "continue", "abandon")...)...)
 	}
+	// import review takes no repeat flags: this write is import mark's.
+	e.typed = e.typed.replaced("import mark", argWord(ing))
 	return e.held(func() error { return e.sendMarks(c, ing, marks, nil, false) })
 }
 

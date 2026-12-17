@@ -15,6 +15,7 @@ import (
 // after the publication's operation was read (the /server read that opens the plan write's preflight)
 // moves the epoch to ep_BWSYNTH-2 for every answer from there on.
 type adoptChain struct {
+	rec              tapped // the writes, as the server got them
 	imp              *importFake
 	pub              *publishFake
 	plan             *planFake
@@ -145,7 +146,8 @@ func adoptChainServer(t *testing.T) *adoptChain {
 		fmt.Fprint(w, f.plan.plan())
 		f.plan.mu.Lock()
 	}
-	srv := httptest.NewServer(f)
+	f.rec.fake = f
+	srv := httptest.NewServer(&f.rec)
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)
 	saved := leaseMargin
@@ -284,6 +286,7 @@ func TestDriftAdoptNamesTheCommandToRepeat(t *testing.T) {
 			if code != 3 || !strings.Contains(errOut, c.want) {
 				t.Errorf("exit %d, stderr %q; want exit 3 and %q", code, errOut, c.want)
 			}
+			f.rec.again(t, errOut, "")
 		})
 	}
 }
