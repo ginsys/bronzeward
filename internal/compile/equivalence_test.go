@@ -205,6 +205,102 @@ func TestEquivalentUnsupported(t *testing.T) {
 	})
 }
 
+// persistence-api.md §3.2.3 lists unsupported-reference before not-composed, so a fragment that
+// writes a key's field is unsupported-reference whether or not it also holds a whole-number float.
+// Whichever the answer, a side that holds either is never decided: the invariant is that no
+// combination here gives same or not-same, and the control without any of them gives same.
+func TestEquivalentUnsupportedBeforeNotComposed(t *testing.T) {
+	const float = "      evictionSoftGracePeriod: 1.0\n"
+	const head = "version: v1alpha1\nmachine:\n"
+	const kubelet = "  kubelet:\n    extraConfig:\n"
+	ok := side(t, eqBase)
+	cases := []struct{ name, fragment, reason string }{
+		{"a write at the key and a float", head + "  token: abc\n" + kubelet + float, ReasonUnsupportedReference},
+		{"a float and a write at the key, in this order", head + kubelet + float + "  token: abc\n", ReasonUnsupportedReference},
+		{"a write at the key", head + "  token: abc\n", ReasonUnsupportedReference},
+		{"a float beside the key", head + kubelet + float, ReasonNotComposed},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := side(t, eqBase, c.fragment)
+			want(t, Equivalent(ok, s), VerdictCannotDecide, c.reason)
+			want(t, Equivalent(s, ok), VerdictCannotDecide, c.reason)
+			want(t, Equivalent(s, s), VerdictCannotDecide, c.reason)
+		})
+	}
+	// The control: with neither, the same fragments compare.
+	beside := side(t, eqBase, head+kubelet+"      evictionSoftGracePeriod: 0.5\n")
+	want(t, Equivalent(beside, beside), VerdictSame, "")
+	// The control for the reach test: with it skipped, the float is what is left.
+	both := side(t, eqBase, head+"  token: abc\n"+kubelet+float)
+	want(t, equivalent(ok, both, equivalenceRules{anyWrite: true}), VerdictCannotDecide, ReasonNotComposed)
+}
+
+// A key that is not a string is beside a field unless a token could name it: the machinery may load
+// such a key by its own text (.inf, a timestamp, yes), so every token that is not a plain name keeps
+// the answer "reaches" (compilation.md §6.2, the last bullet).
+func TestReachesNonStringKeys(t *testing.T) {
+	reach := func(t *testing.T, fragment string, at ...string) bool {
+		t.Helper()
+		r, err := ingest.StandIns(sanitized(t, fragment, nil), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := reaches(r, []keyField{{"", at}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	const head = "version: v1alpha1\nmachine:\n  env:\n"
+	cases := []struct {
+		name, fragment string
+		at             []string
+		reaches        bool
+	}{
+		{"an integer key beside a plain name", head + "    A: b\n    1: x\n", []string{"machine", "env", "KEY"}, false},
+		{"a boolean key beside a plain name", head + "    true: x\n", []string{"machine", "env", "KEY"}, false},
+		{"a null key beside a plain name", head + "    null: x\n    ~: y\n", []string{"machine", "env", "KEY"}, false},
+		{"a key of the document beside the path", "version: v1alpha1\n1: x\nmachine:\n  env:\n    A: b\n", []string{"machine", "env", "KEY"}, false},
+		{"the control: a string key is matched by name", head + "    KEY: x\n    1: y\n", []string{"machine", "env", "KEY"}, true},
+		{"a boolean key at the word true", head + "    true: x\n", []string{"machine", "env", "true"}, true},
+		{"a key .inf at the token .inf", head + "    .inf: x\n", []string{"machine", "env", ".inf"}, true},
+		{"a key yes at the token yes", head + "    yes: x\n", []string{"machine", "env", "yes"}, true},
+		{"a timestamp key at its token", head + "    2001-12-14: x\n", []string{"machine", "env", "2001-12-14"}, true},
+		{"a hexadecimal key at its token", head + "    0x10: x\n", []string{"machine", "env", "0x10"}, true},
+		{"an integer key at a token that is no plain name", head + "    1: x\n", []string{"machine", "env", "1"}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := reach(t, c.fragment, c.at...); got != c.reaches {
+				t.Fatalf("reaches %v, want %v", got, c.reaches)
+			}
+		})
+	}
+	for tok, plain := range map[string]bool{"KEY": true, "kube_proxy-1": true, "_x": true, "Yes": false, "NULL": false, "n": false,
+		"y": false, "On": false, "": false, "1a": false, ".inf": false, "a b": false} {
+		if plainName(tok) != plain {
+			t.Errorf("plainName(%q) = %v", tok, !plain)
+		}
+	}
+}
+
+// identifies reads a top-level key beside a key that is not a string.
+func TestIdentifiesBesideNonStringKey(t *testing.T) {
+	base := sanitized(t, "apiVersion: v1alpha1\n1: x\nkind: !bwref token\n", eqRefs)
+	var placed []string
+	r, err := ingest.StandIns(base, func(name string, ref ingest.Reference) string {
+		placed = append(placed, "STAND-IN-"+name)
+		return placed[len(placed)-1]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at, err := identifies(r, placed); err != nil || !at {
+		t.Fatalf("identifies %v %v", at, err)
+	}
+}
+
 func TestEquivalentSourceForms(t *testing.T) {
 	ok := side(t, eqBase)
 	// A key that is not a string is not matched by name: the write counts as reaching.
@@ -392,6 +488,16 @@ func TestComposedDocumentsRefuseKeysOfOneText(t *testing.T) {
 	if _, err := composedDocuments(m); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// compilation.md §6.2 "Normalisation": a composed mapping that holds two keys of one text is not
+// compared, so a base alone with a boolean true and a string "true" is not-composed, though it
+// composes and is equal to itself (ginsys/bronzeward#1427). The control gives one key of each text.
+func TestEquivalentKeysOfOneTextNotCompared(t *testing.T) {
+	const mixed = "version: v1alpha1\nmachine:\n  kubelet:\n    extraConfig:\n      evictionHard:\n        TRUE: 100Mi\n        \"true\": 200Mi\n"
+	want(t, Equivalent(plain(t, mixed), plain(t, mixed)), VerdictCannotDecide, ReasonNotComposed)
+	other := strings.Replace(mixed, "TRUE", "other", 1)
+	want(t, Equivalent(plain(t, other), plain(t, other)), VerdictSame, "")
 }
 
 func TestEquivalentNotComposed(t *testing.T) {

@@ -1590,8 +1590,14 @@ otherwise gives the reason `unsupported-reference`:
   `v1alpha1` document has no `kind`). Following the mapping keys that lead to the
   field, it reaches the field where it arrives at it or below it, meets a list or
   any other value that is not a mapping on the way, or finds a `$patch` directive
-  on the way, the document's root included. The hostname patch of §6 step 5a is
-  a fragment here.
+  on the way, the document's root included. A mapping key that is not a string (an
+  unquoted `true`, a number, a null, a timestamp) is read by the machinery under
+  its own text, which the check cannot recover from the decoded value (`.inf`,
+  `yes`). So such a key is beside the field only where the key it is held against
+  is a plain name: a letter or underscore, then letters, digits, underscores and
+  hyphens, and none of `true`, `false`, `yes`, `no`, `on`, `off`, `y`, `n`, `null`
+  in any case. Held against any other key, it counts as the field and the fragment
+  reaches it. The hostname patch of §6 step 5a is a fragment here.
 
 So a fragment may write beside a key, and never at it, above it other than as a
 plain mapping, or into any list on the way to it. A standard control-plane
@@ -1630,7 +1636,9 @@ are not applied. An identified or unidentified embedded document is one string
 value. The composed text is what is compared, and it writes a float that is a
 whole number (`1.0`, `2e3`) as an integer, so two such values could not be told
 apart in it: a source that holds one, or a float that is no number, is a side
-that does not compose (reason `not-composed`). A mapping key keeps its type: a
+that does not compose (reason `not-composed`), and that reason is given only when
+no condition above gives `unsupported-reference`: a fragment that writes a key's
+field and holds a whole-number float is `unsupported-reference`. A mapping key keeps its type: a
 boolean `true` and the string `"true"` are two keys, and a composed mapping that
 holds two keys of one text is not compared.
 

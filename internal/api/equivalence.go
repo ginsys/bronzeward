@@ -120,7 +120,7 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 			return refuse(http.StatusForbidden, "forbidden", "no role of this credential qualifies").with("roles", atLeast(auth.Author))
 		}
 		for _, rev := range []string{was.importBase, checked.importBase} {
-			if _, err := readImportBaseDocument(ctx, tx, q, rev); err != nil {
+			if err := checkImportBaseRead(ctx, tx, q, rev); err != nil {
 				return err
 			}
 		}
