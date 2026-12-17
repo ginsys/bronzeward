@@ -1270,8 +1270,8 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    gives the arguments, one per line, and the flags. A command that carries a run on, and the one
    `proposal accept` repeats after its draft creation, are then left out. What a command adds to the
    block of a refused repeat stands above it, so the line stays last. `--endpoint`,
-   `--talos-endpoint` and `--kubernetes-endpoint` take no userinfo: a value holding `@` is refused
-   before anything is sent, so no line holds a password typed in an address.
+   `--talos-endpoint`, `--kubernetes-endpoint` and `--iss` take no userinfo: a value holding `@` is
+   refused before anything is sent, so no line holds a password typed in an address.
 
    The operator supplies the input and the `If-Match` value
    again, and the client keeps nothing to check either against. Where the first attempt's record
