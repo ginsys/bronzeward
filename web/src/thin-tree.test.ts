@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { chosen, MAX_PATHS, pickProblem, placesOf, under, type Place } from "./thin-tree.ts";
+import { chosen, MAX_PATHS, pickProblem, pickWords, placesOf, under, type Place } from "./thin-tree.ts";
 
 const STREAM = [
   "machine:",
@@ -92,5 +92,16 @@ describe("chosen and pickProblem", () => {
     expect(pickProblem(places, ["doc[0]", "doc[1]"])).toContain("keep at least one");
     expect(pickProblem(places, ["doc[0]"])).toBeUndefined();
     expect(pickProblem(places, ["doc[0]/machine/network"])).toBeUndefined();
+  });
+});
+
+describe("pickWords", () => {
+  test("says a document, and a key by the keys down to it, with no path syntax", () => {
+    expect(pickWords("doc[1]")).toBe("Document 2");
+    expect(pickWords("doc[0]/machine/network")).toBe("machine › network in document 1");
+    expect(pickWords("doc[0]/machine/env/A~1B")).toBe("machine › env › A/B in document 1");
+    expect(pickWords("doc[0]/machine/network")).not.toMatch(/doc\[|~/);
+    // Control: a path that is not in the syntax says nothing of itself.
+    expect(pickWords("somewhere else")).toBe("a place");
   });
 });

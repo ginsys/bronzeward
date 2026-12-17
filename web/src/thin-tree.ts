@@ -8,6 +8,7 @@
 // No path goes into an attribute, an id or a title: a path can spell a key.
 
 import { isAlias, isMap, isScalar, type Document, type Node as YamlNode, parseAllDocuments } from "yaml";
+import { placeWords as keysInWords } from "./compare.tsx";
 import { markPath } from "./mark-follow.ts";
 
 /** One thing that can be taken out: a document or a key of a mapping. `holdsRef`: a secret reference is in it, so it is not offered. */
@@ -78,4 +79,12 @@ export function pickProblem(places: readonly Place[], paths: readonly string[]):
   if (paths.length > MAX_PATHS) return `Choose at most ${MAX_PATHS} places: this thinning takes ${paths.length}.`;
   if (places.length > 0 && places.every((d) => paths.includes(d.path))) return "Every document is chosen: keep at least one.";
   return undefined;
+}
+
+/** A chosen place in words for the list of picks: "Document 1", or the keys from the document down, `machine › network in document 1`. No value, no path. */
+export function pickWords(path: string): string {
+  const m = /^doc\[(\d+)\](?:(\/.*))?$/.exec(path);
+  if (m === null) return "a place";
+  const doc = `document ${Number(m[1]) + 1}`;
+  return m[2] === undefined ? `${doc[0]!.toUpperCase()}${doc.slice(1)}` : `${keysInWords(m[2])} in ${doc}`;
 }

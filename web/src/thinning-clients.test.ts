@@ -145,6 +145,9 @@ describe("the thinning panel on the imported configuration page", () => {
   test("one press sends the chosen places under the draft's ETag, to the draft chosen, and nothing before it", async () => {
     await show(ROOT);
     await click(boxFor("Document 2"));
+    // The picks are listed in words, never as a path.
+    expect(text(box.querySelector('[data-testid="thin-picks"]'))).toBe("Document 2");
+    expect(text(box.querySelector('[data-testid="thin-count"]'))).toBe("1 place chosen.");
     expect(submit).not.toHaveBeenCalled();
     const select = box.querySelector<HTMLSelectElement>('select[name="draft"]')!;
     // Only the open drafts of the machine's cluster are offered.

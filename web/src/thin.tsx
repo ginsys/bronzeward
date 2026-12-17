@@ -13,7 +13,7 @@ import { startETag, reviewFirst } from "./imports.tsx";
 import { Panel } from "./layout.tsx";
 import { Action, useRolesFor } from "./shell.tsx";
 import { Status } from "./states.tsx";
-import { chosen, MAX_PATHS, pickProblem, placesOf, type Place, under } from "./thin-tree.ts";
+import { chosen, MAX_PATHS, pickProblem, pickWords, placesOf, type Place, under } from "./thin-tree.ts";
 import { ImportBaseRef, useBody } from "./titles.tsx";
 import { distinct, draftName } from "./titles.ts";
 
@@ -130,6 +130,7 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
       <Form label="Thin this configuration" title="Thin this configuration" needs={["warden"]} scope={{ cluster }} onSubmit={(d) => void submit(d)} w={w}
         done={(data) => <>{data !== undefined && <>Thinned. The draft now holds the thinner configuration. <Ref to={`/drafts/${sentDraft.current ?? ""}`}>Open the draft</Ref>.</>}</>}>
         <p data-testid="thin-count">{picksWords(paths.length)}</p>
+        {paths.length > 0 && <ul data-testid="thin-picks">{paths.map((p) => <li key={p}>{pickWords(p)}</li>)}</ul>}
         <p>
           <label>Draft:{" "}
             <select name="draft" required defaultValue="" key={`${machine}:${open.length}`}>
