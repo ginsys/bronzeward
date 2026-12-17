@@ -13,6 +13,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,9 +57,11 @@ type Write struct {
 	Once  bool
 	Read  func(*Client) (string, error)
 	Check string
-	// Input is the input a repeat gives where the command resolved what the operator typed, so the
-	// outcome-unknown block names it instead of "the same input".
-	Input string
+	// Command is the arguments of the command that repeats the write, without the repeat flags: the
+	// outcome-unknown block prints it with them. Again names what that command reads and its line
+	// cannot hold. CarryOn is for a step that no command repeats alone: the command that carries on.
+	Command, Again []string
+	CarryOn        string
 	// checked is the client whose CheckRepeat passed for the next Send of this write; that Send
 	// consumes it.
 	checked *Client
@@ -128,8 +131,9 @@ func (n NotSent) Unwrap() error { return n.error }
 // a write set aside without one is not repeated (§8.4 item 3), though none of it committed.
 // Entry says it is the recovery entry's, sent with no epoch, so its repeat takes none (item 4).
 type Unknown struct {
-	Why, Key, Route, Where, Principal, Epoch, IfMatch, Shows, Check, Input string
-	SetAside, Ambiguous, Entry                                             bool
+	Why, Key, Route, Where, Principal, Epoch, IfMatch, Shows, Check, CarryOn string
+	Command, Again                                                           []string
+	SetAside, Ambiguous, Entry                                               bool
 	// Cause is the refusal a repeat got, kept so a command can read what the server named in it.
 	Cause error
 }
@@ -158,11 +162,36 @@ func (u *Unknown) Lines() []string {
 		repeat += " --if-match " + ShellWord(u.IfMatch)
 	}
 	ls = append(ls, "  read:      "+u.Shows+"; read it again with: "+printable(u.Check))
-	input := "the same input"
-	if u.Input != "" {
-		input = "the same input, with " + u.Input + ","
+	const give = "To repeat exactly this request, give the same input and: "
+	var again []string
+	if len(u.Again) > 0 {
+		again = []string{"It asks for input again: give " + strings.Join(u.Again, " and ") + " again."}
 	}
-	return append(ls, "To repeat exactly this request, give "+input+" and: "+repeat)
+	switch {
+	case u.CarryOn != "":
+		return append(append(ls, again...), "No command repeats only this request; to carry on, run:", "  "+u.CarryOn)
+	case u.Command == nil:
+		return append(ls, give+repeat)
+	case slices.ContainsFunc(u.Command, func(s string) bool { return printable(s) != s }):
+		// A word written with its characters escaped is another word, so the line is not printed.
+		return append(ls, "No command line can be printed: an argument holds a control or direction character.", give+repeat)
+	}
+	return append(append(ls, again...), "To repeat exactly this request, run:", "  "+CommandLine(u.Command)+" "+repeat)
+}
+
+// bareWord is a word of a command line that no shell reads as anything but itself.
+var bareWord = regexp.MustCompile(`^-{0,2}[a-z][a-z-]*$`)
+
+// CommandLine is bronzewardctl with args, as a POSIX shell reads it back.
+func CommandLine(args []string) string {
+	line := "bronzewardctl"
+	for _, a := range args {
+		if !bareWord.MatchString(a) {
+			a = ShellWord(a)
+		}
+		line += " " + a
+	}
+	return line
 }
 
 // ShellWord is s as one shell word, its unprintable characters escaped.
@@ -297,7 +326,7 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 			return nil, c.Context.fail(fmt.Errorf("%s not sent: GET /api/v1/identity showed no epoch to send it under", route))
 		}
 	}
-	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Input: w.Input, Entry: w.Entry,
+	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Command: w.Command, Again: w.Again, CarryOn: w.CarryOn, Entry: w.Entry,
 		Check: "bronzewardctl --context " + ShellWord(c.Context.Name) + " " + w.Check}
 	// A T10 repeat exists because an earlier process's attempt was ambiguous (§8.4 item 4).
 	ambiguous, renewed := w.Repeat != nil, false

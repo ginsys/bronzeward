@@ -1,0 +1,235 @@
+package main
+
+// The outcome-unknown block ends with one command line that repeats the request
+// (ginsys/bronzeward#1472; client-contracts.md §8.4 item 4). Each test reads that line back through a
+// POSIX shell, runs what it says and compares the request on the wire with the first one.
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// sentWrite is one write as the server got it.
+type sentWrite struct{ method, uri, body, key, epoch, ifMatch string }
+
+// dropping answers reads and redirects every write, which leaves its outcome unknown.
+type dropping struct {
+	mu      sync.Mutex
+	answers map[string]string // method and path without /api/v1
+	reads   http.Handler      // another test's fake, for the reads answers does not hold
+	writes  []sentWrite
+}
+
+func (d *dropping) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		b, _ := io.ReadAll(r.Body)
+		d.mu.Lock()
+		d.writes = append(d.writes, sentWrite{r.Method, r.URL.RequestURI(), string(b), r.Header.Get("Idempotency-Key"),
+			r.Header.Get("Bronzeward-Expected-Epoch"), r.Header.Get("If-Match")})
+		d.mu.Unlock()
+		w.Header().Set("Bronzeward-Epoch", "ep_BWSYNTH-1")
+		http.Redirect(w, r, "https://BWSYNTH.example.invalid/", http.StatusTemporaryRedirect)
+		return
+	}
+	a, ok := d.answers[strings.TrimPrefix(r.URL.Path, "/api/v1")]
+	if !ok && d.reads != nil {
+		d.reads.ServeHTTP(w, r)
+		return
+	}
+	w.Header().Set("Bronzeward-Epoch", "ep_BWSYNTH-1")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", `"r1"`)
+	switch {
+	case ok:
+		fmt.Fprint(w, a)
+	case r.URL.Path == "/api/v1/server":
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":99,"startMode":"normal","settleFloorSeconds":30,"maxTransportDeadlineSeconds":120}`)
+	case r.URL.Path == "/api/v1/identity":
+		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (d *dropping) took() []sentWrite {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	w := d.writes
+	d.writes = nil
+	return w
+}
+
+// repeatWords is the arguments of the command in the block's last line, as a POSIX shell reads them;
+// nil when the last line is no bronzewardctl command.
+func repeatWords(errOut string) []string {
+	lines := strings.Split(strings.TrimRight(errOut, "\n"), "\n")
+	words := shellWords(strings.TrimSpace(lines[len(lines)-1]))
+	if len(words) == 0 || words[0] != "bronzewardctl" {
+		return nil
+	}
+	return words[1:]
+}
+
+type repeatCase struct {
+	name    string
+	args    []string
+	stdin   string
+	answers map[string]string
+	reads   func() http.Handler
+	says    string // a sentence the block must hold
+	never   string // text the block must not hold
+}
+
+const (
+	twoClusters = `{"items":[{"id":"cl_1","name":"alpha"},{"id":"cl_2","name":"beta"}]}`
+	oneMachine  = `{"items":[{"id":"mch_b","name":"db-1","cluster":"cl_1"}]}`
+	openDraft   = `{"id":"drf_a","cluster":"cl_1","state":"open","revision":1,"title":"t","entries":[]}`
+	oneFragment = `{"items":[{"id":"frg_1","cluster":"cl_1","name":"base","revision":"frv_a"}]}`
+)
+
+func inventory() map[string]string {
+	return map[string]string{"/clusters": twoClusters, "/machines": oneMachine,
+		"/machines/mch_b": `{"id":"mch_b","name":"db-1","cluster":"cl_1"}`}
+}
+
+func drafted() map[string]string {
+	a := inventory()
+	a["/drafts/drf_a"], a["/fragments"], a["/profiles"] = openDraft, oneFragment, `{"items":[]}`
+	return a
+}
+
+func repeatCases(tokenFile, keyFile string) []repeatCase {
+	quoted := `it's "one" word`
+	add := []string{"cluster", "add", "--name", quoted, "--endpoint", "https://k.example.invalid:6443", "--contract", "v1.14", "--talos-cluster-id", "BWSYNTH"}
+	ifm := []string{"--if-match", `"r1"`}
+	with := func(a []string, more ...string) []string { return append(append([]string{}, a...), more...) }
+	return []repeatCase{
+		{name: "cluster add", args: add},
+		{name: "cluster add, token on standard input", args: with(add, "--token-stdin"), stdin: "bwt_BWSYNTH.piped-secret\n",
+			says: "give the token on standard input again", never: "piped-secret"},
+		{name: "cluster add, token file", args: with(add, "--token-file="+tokenFile), never: "filed-secret"},
+		{name: "cluster delete by name", args: []string{"cluster", "delete", "orchard"}, stdin: "y\n",
+			answers: map[string]string{"/clusters": `{"items":[{"id":"cl_BWSYNTH","name":"orchard"}]}`,
+				"/clusters/cl_BWSYNTH/deletion": deletePreview}},
+		{name: "cluster first-key", args: []string{"cluster", "first-key", "--cluster", "cl_1", "--kind", "secrets-bundle", "--endpoint", "10.0.0.9", "--file", keyFile},
+			never: "BWSYNTH: document"},
+		{name: "machine add", args: []string{"machine", "add", "--cluster", "cl_1", "--talos-node-id", "n1", "--talos-endpoint", "10.0.0.9"}},
+		{name: "machine rename by name", args: []string{"machine", "rename", "db-1", "--cluster", "alpha", "--name", "db-2"}, answers: inventory()},
+		{name: "machine set-endpoint by name", args: []string{"machine", "set-endpoint", "db-1", "--talos-endpoint", "10.0.0.9"}, answers: inventory()},
+		{name: "machine freeze by name", args: []string{"machine", "freeze", "--cluster=alpha", "db-1", "--reason", quoted}, answers: inventory()},
+		{name: "plan create by name", args: []string{"plan", "create", "--release", "rel_a", "--machine", "db-1", "--cluster", "alpha", "--operation", "adopt"}, answers: inventory()},
+		{name: "plan cancel", args: []string{"plan", "cancel", "pln_a", "--reason", "r"}},
+		{name: "approve", args: []string{"approve", "pln_BWSYNTH"}, stdin: "y\n", reads: func() http.Handler {
+			return &planFake{state: "proposed", op: "apply-config", evidence: diffEvidence, desired: "rel_BWSYNTH", assignment: "asr_BWSYNTH-1"}
+		}},
+		{name: "approval revoke", args: []string{"approval", "revoke", "apr_a", "--reason", "r"}},
+		{name: "draft create", args: []string{"draft", "create", "--cluster", "cl_1", "--title", "two words"}},
+		{name: "draft discard", args: with([]string{"draft", "discard", "drf_a"}, ifm...)},
+		{name: "publish", args: with([]string{"publish", "drf_a", "--no-wait"}, ifm...)},
+		{name: "fragment set", args: with([]string{"fragment", "set", "f", "--draft", "drf_a", "--layer", "role", "--file", "-"}, ifm...),
+			stdin: "machine:\n  nodeLabels:\n    a: b\n", answers: drafted(), says: "give the document on standard input again"},
+		{name: "fragment rm", args: with([]string{"fragment", "rm", "f", "--draft", "drf_a"}, ifm...), answers: drafted()},
+		{name: "fragment adopt, the head's revision", args: with([]string{"fragment", "adopt", "base", "--draft", "drf_a"}, ifm...),
+			answers: map[string]string{"/drafts/drf_a": openDraft, "/fragments": `{"items":[{"id":"frg_1","cluster":null,"name":"base","revision":"frv_a"}]}`,
+				"/fragments/frg_1/adoptions": `{"items":[]}`}},
+		{name: "fragment detach", args: with([]string{"fragment", "detach", "base", "--draft", "drf_a"}, ifm...)},
+		{name: "profile set by fragment name", args: with([]string{"profile", "set", "p", "--draft", "drf_a", "--fragments", "base"}, ifm...), answers: drafted()},
+		{name: "assignment set by name", args: with([]string{"assignment", "set", "db-1", "--cluster", "alpha", "--draft", "drf_a", "--profiles", "p1"}, ifm...), answers: drafted()},
+		{name: "import start by name", args: with([]string{"import", "start", "--machine", "db-1", "--cluster", "alpha", "--draft", "drf_a", "--no-wait"}, ifm...), answers: inventory()},
+		{name: "import continue", args: []string{"import", "continue", "ing_1", "--no-wait"}},
+		{name: "import abandon", args: []string{"import", "abandon", "ing_1"}},
+		{name: "import mark", args: []string{"import", "mark", "ing_1", "--no-wait"}, stdin: "/machine/token\n", says: "give the marks again", never: "/machine/token"},
+		{name: "import-base thin by name", args: with([]string{"import-base", "thin", "db-1", "--draft", "drf_a", "--remove", "/machine/network"}, ifm...), answers: inventory()},
+		{name: "import-base hide", args: []string{"import-base", "hide", "ibr_a", "--reason", "r"}},
+		{name: "rule create", args: createArgs("--composed-by", "all"), stdin: "y\n", reads: func() http.Handler { return newRuleFake() }},
+		{name: "rule revoke", args: []string{"rule", "revoke", "rul_a", "--reason", "r"}, stdin: "y\n", reads: func() http.Handler {
+			f := newRuleFake()
+			f.answers["/approval-rules/rul_a"] = ruleBody("rul_a", "active", "null", "null")
+			return f
+		}},
+		{name: "grant create by cluster name", args: []string{"grant", "create", "--iss", "https://idp.example.invalid", "--sub", "o'brien", "--role", "viewer", "--cluster", "alpha", "--reason", "r"},
+			stdin: "y\n", answers: map[string]string{"/clusters": `{"items":[{"id":"cl_aaaaaaaaaaaaaaaaaaaaaaaaaa","name":"alpha"}]}`,
+				"/clusters/cl_aaaaaaaaaaaaaaaaaaaaaaaaaa": `{"id":"cl_aaaaaaaaaaaaaaaaaaaaaaaaaa","name":"alpha"}`}},
+		{name: "grant revoke", args: []string{"grant", "revoke", "grn_a", "--reason", "r"}, stdin: "y\n",
+			answers: map[string]string{"/grants/grn_a": `{"id":"grn_a","state":"active","role":"viewer","subject":{"issuer":"https://idp.example.invalid","subject":"s"}}`}},
+		{name: "identity revoke", args: []string{"identity", "revoke", "--identity", "idn_a", "--reason", "r"}, stdin: "y\n"},
+		{name: "recovery enter", args: []string{"recovery", "enter", "--restored", "family=database,backup=b1,taken-at=2026-11-01T08:00:00Z",
+			"--stopped-at", "2026-11-01T08:30:00Z", "--reason", "r"}, stdin: "y\n"},
+		{name: "recovery exit", args: []string{"recovery", "exit", "--fact", "a=b c"}},
+		{name: "recovery mark by name", args: []string{"recovery", "mark", "db-1"}, answers: inventory()},
+		{name: "recovery release by name", args: []string{"recovery", "release", "db-1"}, answers: inventory()},
+		{name: "recovery resolve", args: []string{"recovery", "resolve", "op_a", "--reason", "r"},
+			answers: map[string]string{"/operations/op_a": `{"id":"op_a","kind":"apply-config","state":"unresolved","attempts":[]}`}},
+		{name: "recovery takeover", args: []string{"recovery", "takeover", "op_a", "--reason", "r"},
+			answers: map[string]string{"/operations/op_a": `{"id":"op_a","kind":"apply-config","state":"running","attempts":[]}`,
+				"/operations/op_a/events": `{"items":[]}`}},
+	}
+}
+
+func TestUnknownOutcomeRepeatLine(t *testing.T) {
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte("bwt_BWSYNTH.filed-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(t.TempDir(), "bundle")
+	if err := os.WriteFile(keyFile, []byte("BWSYNTH: document\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range repeatCases(tokenFile, keyFile) {
+		t.Run(c.name, func(t *testing.T) {
+			d := &dropping{answers: c.answers}
+			if c.reads != nil {
+				d.reads = c.reads()
+			}
+			srv := httptest.NewServer(d)
+			t.Cleanup(srv.Close)
+			automationContext(t, srv.URL)
+			run := func(args []string) (int, string) {
+				setStdin(t, c.stdin)
+				old := os.Stdin // the client reads a piped token from os.Stdin itself
+				os.Stdin = stdin
+				defer func() { os.Stdin = old }()
+				code, _, errOut := runCtl(t, args...)
+				return code, errOut
+			}
+			code, errOut := run(c.args)
+			first := d.took()
+			if code != 3 || len(first) != 1 {
+				t.Fatalf("exit %d with %d writes, want 3 with one:\n%s", code, len(first), errOut)
+			}
+			if c.says != "" && !strings.Contains(errOut, c.says) {
+				t.Errorf("the block does not say %q:\n%s", c.says, errOut)
+			}
+			if c.never != "" && strings.Contains(errOut, c.never) {
+				t.Errorf("the block holds %q:\n%s", c.never, errOut)
+			}
+			words := repeatWords(errOut)
+			if words == nil {
+				t.Fatalf("the block does not end with a bronzewardctl command:\n%s", errOut)
+			}
+			code, errOut = run(words)
+			if again := d.took(); code != 3 || len(again) != 1 || again[0] != first[0] {
+				t.Errorf("%q: exit %d, sent %+v, want %+v:\n%s", words, code, again, first[0], errOut)
+			}
+		})
+	}
+}
+
+// A word a terminal would not show as it is cannot be pasted back, so no command is printed for it.
+func TestNoRepeatLineForAWordThatCannotBePrinted(t *testing.T) {
+	d := &dropping{}
+	srv := httptest.NewServer(d)
+	t.Cleanup(srv.Close)
+	automationContext(t, srv.URL)
+	code, _, errOut := runCtl(t, "cluster", "add", "--name", "a\nb")
+	if code != 3 || !strings.Contains(errOut, "No command line can be printed") || !strings.Contains(errOut, "--idempotency-key ") || repeatWords(errOut) != nil {
+		t.Errorf("exit %d, want the flags and no command:\n%s", code, errOut)
+	}
+}

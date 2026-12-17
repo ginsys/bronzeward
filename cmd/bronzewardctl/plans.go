@@ -128,7 +128,6 @@ func (e *env) planCreate(args []string) error { return e.planCreateWith("plan cr
 // unbound, as plan create is.
 type planOpts struct {
 	extra func(*client.Client, *apitypes.PlanBody) []string
-	input string
 	bind  *epochBind
 }
 
@@ -180,7 +179,7 @@ func (e *env) planCreateWith(name string, args []string, extra func(*client.Clie
 	if id != req.in.Machine {
 		// A name: the plan is bound to the epoch of the machine list, and a repeat is told the identifier.
 		opts.bind = &at
-		opts.input = inPlaceOf(id, req.in.Machine, req.cluster)
+		e.typed.identify(id, req.in.Machine)
 	}
 	req.in.Machine = id
 	return e.planCreateOn(c, req, opts)
@@ -248,7 +247,7 @@ func (e *env) planCreateOn(c *client.Client, req *planRequest, opts planOpts) er
 	// The write layer escapes each line of its answer whole, tabs included, so the plan view, whose
 	// cells planView escaped, is printed here, after the write, in its columns.
 	var view []string
-	send := &client.Write{Method: http.MethodPost, Path: "/plans", Body: body, Repeat: req.rp, Input: opts.input,
+	send := &client.Write{Method: http.MethodPost, Path: "/plans", Body: body, Repeat: req.rp,
 		Check: "plan list --machine " + client.ShellWord(in.Machine),
 		Read: func(c *client.Client) (string, error) {
 			return find(c, "/plans?"+url.Values{"machine": {in.Machine}}.Encode(), "proposed plan for this release and operation", func(p apitypes.PlanBody) string {

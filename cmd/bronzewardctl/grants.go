@@ -264,13 +264,13 @@ func (e *env) grantCreate(args []string) error {
 			if ref == cl.Id { // given by identifier: named with it, so that two of one name are told apart
 				name += " (" + cl.Id + ")"
 			}
-			ids, names, again = append(ids, cl.Id), append(names, name), append(again, "--cluster "+client.ShellWord(cl.Id))
+			ids, names, again = append(ids, cl.Id), append(names, name), append(again, cl.Id)
 		}
 		if c.EpochMoves() != moves {
 			return notConfirmed{errors.New("the epoch changed while the clusters were read, so nothing is shown and nothing was sent; run the command again")}
 		}
 		if len(again) > 0 {
-			w.Input = strings.Join(again, " ") + " in place of the clusters you gave"
+			e.typed.set("cluster", again...)
 		}
 		in := apitypes.GrantInput{Subject: apitypes.GrantSubject{Issuer: iss, Subject: sub}, Role: apitypes.GrantInputRole(role), Reason: reason.v}
 		if installation {

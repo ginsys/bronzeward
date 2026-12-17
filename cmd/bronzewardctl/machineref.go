@@ -93,7 +93,7 @@ func (e *env) writeNamed(ref, cluster string, rp *client.Repeat, prep func(*clie
 	w := build(id)
 	if id != ref {
 		w.ReadsAt(at.epoch, at.moves)
-		w.Input = inPlaceOf(id, ref, cluster)
+		e.typed.identify(id, ref)
 	}
 	return e.writeWith(c, prep, w, say)
 }
@@ -116,16 +116,6 @@ func machineForWrite(c *client.Client, ref, cluster string) (string, epochBind, 
 		}
 	}
 	return machineByName(c, ref, cluster)
-}
-
-// inPlaceOf is what a repeat gives for a machine that was given by name: the identifier, and no --cluster, which an
-// identifier refuses.
-func inPlaceOf(id, ref, cluster string) string {
-	s := "machine " + client.ShellWord(id) + " in place of " + client.ShellWord(ref)
-	if cluster != "" {
-		s += " and without --cluster"
-	}
-	return s
 }
 
 // machineByName is the identifier of the machine ref names, on a client already open, which the caller saves, with the

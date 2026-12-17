@@ -338,7 +338,7 @@ func TestDriftRevertCannotRepeat(t *testing.T) {
 		}
 	})
 	code, _, errOut = runDrift(t, "drift", "revert", "mch_a")
-	const want = "give the same input, with the command bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation 'apply-config' in place of drift revert, and: --idempotency-key "
+	const want = "bronzewardctl --context lab plan create --release 'rel_BWSYNTH' --machine 'mch_a' --operation apply-config --idempotency-key "
 	if code != 3 || !strings.Contains(errOut, want) {
 		t.Errorf("exit %d, stderr %q; want exit 3 and %q", code, errOut, want)
 	}
@@ -432,8 +432,8 @@ func TestDriftAdoptByNameTellsARepeatTheIdentifier(t *testing.T) {
 	f.imp.startUnknown = true
 	f.machines = `{"items":[` + refMachine("mch_BWSYNTH", "db-1", "cl_1") + `]}`
 	code, _, errOut := runDrift(t, "drift", "adopt", "db-1", "--draft", "drf_BWSYNTH")
-	if code != 3 || !strings.Contains(errOut, "the same input, with machine 'mch_BWSYNTH' in place of 'db-1',") {
-		t.Errorf("exit %d, stderr %q; want the repeat to name machine 'mch_BWSYNTH' in place of 'db-1'", code, errOut)
+	if code != 3 || !strings.Contains(errOut, "bronzewardctl --context lab drift adopt 'mch_BWSYNTH' --draft 'drf_BWSYNTH' --idempotency-key ") {
+		t.Errorf("exit %d, stderr %q; want the repeat to name machine 'mch_BWSYNTH'", code, errOut)
 	}
 }
 

@@ -121,7 +121,7 @@ func (e *env) recoveryTakeover(args []string) error {
 	prep := func(c *client.Client) error {
 		if rp != nil {
 			w.Body, _ = json.Marshal(apitypes.TakeoverRequest{Generation: repeatGen, Reason: reason})
-			w.Input = "--generation " + strconv.Itoa(repeatGen)
+			e.typed.set("generation", strconv.Itoa(repeatGen))
 			tf(e.err, "Repeat of the takeover of operation %s in %s, at owner generation %d\n  reason: %s\n", operation, c.Context.Where(), repeatGen, client.Printable(reason))
 			return nil
 		}
@@ -138,7 +138,7 @@ func (e *env) recoveryTakeover(args []string) error {
 		}
 		body, _ := json.Marshal(apitypes.TakeoverRequest{Generation: gen, Reason: reason})
 		w.Body = body
-		w.Input = "--generation " + strconv.Itoa(gen)
+		e.typed.set("generation", strconv.Itoa(gen))
 		// The body is built from the operation answer and the events that follow it. The send is bound to the
 		// epoch and move count of the first answer, so an epoch that moved during the later reads, even
 		// one that came back, refuses it (§8.5, §8.6 item 3).

@@ -376,7 +376,7 @@ func TestProposalAcceptUnknownOutcome(t *testing.T) {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 	holds(t, "the block", errOut, "outcome unknown", "draft show 'drf_empty'", "--idempotency-key BWSYNTH-aaaaaaaaaaaaaaa", "--if-match '\"3-BWSYNTH\"'",
-		"'shared-settings@mch_1,mch_2' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' in place of the proposals, --cluster and --draft you gave")
+		"'shared-settings@mch_1,mch_2' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' --idempotency-key ")
 }
 
 // The number of settings is the same for the two clients: web/src/proposal-state.test.ts reads the same cases.

@@ -429,10 +429,21 @@ func TestApplyFaults(t *testing.T) {
 	if code != 3 || !strings.Contains(errOut, "outcome unknown") || strings.Contains(errOut, "nothing was approved for this machine") || !strings.Contains(out, "beta: approved") {
 		t.Errorf("unknown approval: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
+	// An approval is approve's own write, so its block repeats that one request.
+	// The line stands on its own: what apply says of the later plans does not run into it.
+	const approve = "To repeat exactly this request, run:\n  bronzewardctl --context lab approve 'pln_prepared' --idempotency-key "
+	if _, line, ok := strings.Cut(errOut, approve); !ok || !strings.HasSuffix(strings.SplitN(line, "\n", 2)[0], "--expect-principal 'svc_BWSYNTH'") {
+		t.Errorf("unknown approval: stderr %q; want a line of its own starting %q", errOut, approve)
+	}
 
 	f, code, out, errOut = run(func(f *applyFake) { f.createFails = http.StatusInternalServerError })
 	if code != 3 || !strings.Contains(errOut, "whether its plan was made is unknown") || !strings.Contains(out, "alpha: approved") || strings.Contains(sent(f), "pln_made") {
 		t.Errorf("a plan of unknown outcome: exit %d, stdout %q, stderr %q, sent %q", code, out, errOut, f.took())
+	}
+	// apply takes no repeat flags, so the block of its plan write names the command that carries on.
+	const carryOn = "No command repeats only this request; to carry on, run:\n  bronzewardctl --context lab apply 'rel_BWSYNTH' --all\n"
+	if !strings.Contains(errOut, carryOn) || strings.Contains(errOut, "--idempotency-key") {
+		t.Errorf("a plan of unknown outcome: stderr %q; want %q and no repeat flags", errOut, carryOn)
 	}
 
 	f, code, out, errOut = run(func(f *applyFake) { f.createFails = http.StatusConflict })
