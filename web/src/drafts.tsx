@@ -464,7 +464,7 @@ export function DraftItem({ id, start }: { id: string; start?: Target | undefine
           {open && <SharedNames draft={d} seeChange={seeChange} />}
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
           {adopt.length > 0 && listed.answered && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : listed.held ? PUBLICATION_UNFINISHED : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {open && <StalePins draft={d} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning ? PIN_WAITS_FOR_RUN : undefined} />}
+          {open && <StalePins draft={d} n={n} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning || !listed.answered || listed.held ? PIN_WAITS_FOR_RUN : undefined} />}
           {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : listed.held ? PUBLICATION_UNFINISHED : undefined}take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           <Note

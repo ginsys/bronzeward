@@ -5,7 +5,7 @@
 // refusals (publish.tsx pinSentence) and are not looked at here.
 
 /** The members of a draft entry, a head or a revision body that the rule reads. */
-export interface EntryLike { kind: string; name?: string | undefined; machine?: string | undefined; scope?: string | undefined; revision?: string | null | undefined; number?: number | null | undefined }
+export interface EntryLike { kind: string; of?: string | undefined; name?: string | undefined; machine?: string | undefined; scope?: string | undefined; revision?: string | null | undefined; number?: number | null | undefined }
 export interface Proposal { revision: string; number?: number }
 /** A profile revision the rule reads: the draft's own, or the head a machine selects (`base`, the revision a write names). */
 export interface Candidate { profile: string; revision: string; drafted: boolean; base?: string }
@@ -40,14 +40,16 @@ export function selectedAssignments(entries: readonly EntryLike[], heads: readon
   return out;
 }
 
-/** The profile revisions to read, as the draft leaves them: each cluster profile the draft saves, and each cluster head a machine selects that the draft does not name. */
+/** The profile revisions to read, as the draft leaves them: each cluster profile the draft saves, and each cluster head a machine selects that the draft does not name.
+ * A profile whose shared name the draft stops following is a detachment (its copy pins shared revisions): it keeps the refusal of its own and is not listed. */
 export function candidates(entries: readonly EntryLike[], heads: readonly { name: string; cluster: string | null; revision: string | null }[], cluster: string, selected: ReadonlySet<string>): Candidate[] {
   const out: Candidate[] = [];
   const named = new Set<string>();
+  const unfollowed = new Set(entries.filter((e) => e.kind === "adoption" && e.of === "profile" && e.revision === null && e.name !== undefined).map((e) => e.name));
   for (const e of entries) {
     if (e.kind !== "profile" || !own(e) || e.name === undefined) continue;
     named.add(e.name);
-    if (typeof e.revision === "string") out.push({ profile: e.name, revision: e.revision, drafted: true });
+    if (typeof e.revision === "string" && !unfollowed.has(e.name)) out.push({ profile: e.name, revision: e.revision, drafted: true });
   }
   for (const h of heads) {
     if (h.cluster === cluster && typeof h.revision === "string" && !named.has(h.name) && selected.has(h.name)) out.push({ profile: h.name, revision: h.revision, drafted: false, base: h.revision });
@@ -68,8 +70,8 @@ export function staleOf(c: Candidate, pins: readonly string[], read: (revision: 
   return { kind: "stale", entries };
 }
 
-/** The list one press sends: the pin at `index` replaced in its place, and a revision the list then holds twice kept once. */
-export function movedPins(pins: readonly string[], index: number, revision: string): string[] {
-  const next = pins.map((p, i) => (i === index ? revision : p));
+/** The list one press sends: each pin of `moves` replaced in its place (the server checks every pin of a profile, so a profile's stale pins move together), and a revision the list then holds twice kept once. */
+export function movedAll(pins: readonly string[], moves: readonly { index: number; revision: string }[]): string[] {
+  const next = pins.map((p, i) => moves.find((m) => m.index === i)?.revision ?? p);
   return next.filter((p, i) => next.indexOf(p) === i);
 }

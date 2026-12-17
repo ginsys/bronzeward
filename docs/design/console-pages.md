@@ -557,11 +557,15 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     it). The page cannot read which machines a publication covers (a machine is covered when it has an import base after
     the draft), so for the second kind the sentence ends "while a machine this release covers selects the profile". The
     reads are `GET /profiles`, `GET /assignments`, `GET /assignment-revisions/{id}`, `GET /profile-revisions/{id}` and
-    `GET /fragment-revisions/{id}`, made again with each read of the draft. A pin whose fragment name cannot be read is
-    said not to be checked, with a button to read again, never taken as clean. A profile that is shared or detached, a
-    fragment the draft removes and a pin that is older for a reason this draft did not cause keep what they have: the
-    refusal sentences of §5.10 and no entry here. The press asks for no typed value and is off while a publication or an
-    adoption of this draft runs or the entries are being read again.
+    `GET /fragment-revisions/{id}`, made again with each read of the draft and of the page. A pin whose fragment name cannot
+    be read, or a read that answers without its list, is said not to be checked, with a button to read again, never taken
+    as clean. A profile that is shared or detached (the draft's copy beside the removal of its shared name), a fragment
+    the draft removes and a pin that is older for a reason this draft did not cause keep what they have: the refusal
+    sentences of §5.10 and no entry here. The server checks every pin of the profile it is sent, so a profile with
+    several stale pins is one entry with one sentence per pin and one press, "Move the pins to revision m and revision
+    k", that moves them together. The press asks for no typed value. It is off while a publication or an adoption of
+    this draft runs or is not yet known not to run, and while the pins are being read again for the draft as it now
+    stands, so that a list read before another change to the draft is never sent.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
     has no title attribute, and a name that is not read says "name unavailable". The embedded editors show a pinned revision
     as "revision n" (the number the pin's own entry or head carries, else the revision read for its name), and one whose
