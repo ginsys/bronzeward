@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,58 +159,62 @@ func (s *standIns) prepare(side EquivalenceSide) (p prepared, reason string) {
 		return p, ReasonUnsupportedReference
 	}
 	p.base = base
+	// unsupported-reference comes before not-composed (persistence-api.md §3.2.3), so a source that
+	// cannot be compared is noted here and answered after the reach tests.
+	notComposed := false
 	if integral, err := hasIntegralFloat(base); err != nil || integral {
-		return p, ReasonNotComposed
+		notComposed = true
 	}
 	// sources is the fragments and, last, the hostname patch. A fragment with a reference gets
 	// stand-ins too: only a control reaches one.
 	for _, f := range sources {
 		r, err := ingest.StandIns(f, draw)
 		if err != nil {
-			return p, ReasonNotComposed
+			notComposed = true
+			continue
 		}
 		if integral, err := hasIntegralFloat(r); err != nil || integral {
-			return p, ReasonNotComposed
+			notComposed = true
 		}
 		p.fragments = append(p.fragments, r)
 	}
-	if len(placed) == 0 {
-		return p, ""
-	}
-	alone, err := Compose(base, nil)
-	if err != nil {
-		return p, ReasonNotComposed
-	}
-	docs, err := composedDocuments(alone)
-	if err != nil {
-		return p, ReasonNotComposed
-	}
-	var fields []keyField
-	found := map[string]bool{}
-	for _, d := range docs {
-		for _, v := range placed {
-			for _, at := range fieldsHolding(d.node, v, nil) {
-				found[v] = true
-				fields = append(fields, keyField{d.kind, at})
-			}
-		}
-	}
-	for _, v := range placed {
-		if !found[v] && !s.rules.hiddenStandIn {
-			return p, ReasonUnsupportedReference
-		}
-	}
-	if s.rules.anyWrite {
-		return p, ""
-	}
-	for _, f := range p.fragments {
-		reached, err := reaches(f, fields)
+	if len(placed) > 0 {
+		alone, err := Compose(base, nil)
 		if err != nil {
 			return p, ReasonNotComposed
 		}
-		if reached {
-			return p, ReasonUnsupportedReference
+		docs, err := composedDocuments(alone)
+		if err != nil {
+			return p, ReasonNotComposed
 		}
+		var fields []keyField
+		found := map[string]bool{}
+		for _, d := range docs {
+			for _, v := range placed {
+				for _, at := range fieldsHolding(d.node, v, nil) {
+					found[v] = true
+					fields = append(fields, keyField{d.kind, at})
+				}
+			}
+		}
+		for _, v := range placed {
+			if !found[v] && !s.rules.hiddenStandIn {
+				return p, ReasonUnsupportedReference
+			}
+		}
+		if !s.rules.anyWrite {
+			for _, f := range p.fragments {
+				reached, err := reaches(f, fields)
+				if err != nil {
+					notComposed = true
+				} else if reached {
+					return p, ReasonUnsupportedReference
+				}
+			}
+		}
+	}
+	if notComposed {
+		return p, ReasonNotComposed
 	}
 	return p, ""
 }
@@ -462,7 +467,7 @@ func negativeZero(s string) bool {
 func identifies(base ingest.Resolved, standIns []string) (bool, error) {
 	docs, err := expandedDocuments(base)
 	for _, doc := range docs {
-		top, _ := mapping(doc)
+		top, _, _ := mapping(doc)
 		for _, key := range []string{"apiVersion", "kind", "name"} {
 			v, _ := top[key].(string)
 			if slices.ContainsFunc(standIns, func(s string) bool { return strings.Contains(v, s) }) {
@@ -481,13 +486,13 @@ func reaches(f ingest.Resolved, fields []keyField) (bool, error) {
 		return false, err
 	}
 	for _, doc := range docs {
-		top, ok := mapping(doc)
+		top, _, ok := mapping(doc)
 		if !ok {
 			return true, nil
 		}
 		kind, _ := top["kind"].(string)
 		for _, field := range fields {
-			if field.kind == kind && walkReaches(top, field.at) {
+			if field.kind == kind && walkReaches(doc, field.at) {
 				return true, nil
 			}
 		}
@@ -495,28 +500,59 @@ func reaches(f ingest.Resolved, fields []keyField) (bool, error) {
 	return false, nil
 }
 
-func walkReaches(node map[string]any, at []string) bool {
+func walkReaches(node any, at []string) bool {
 	for _, tok := range at {
-		if _, ok := node["$patch"]; ok {
-			return true
-		}
-		next, ok := node[tok]
+		strs, others, ok := mapping(node)
 		if !ok {
-			return false
-		}
-		if node, ok = mapping(next); !ok {
 			return true
+		}
+		if _, ok := strs["$patch"]; ok {
+			return true
+		}
+		if len(others) > 0 && !plainName(tok) {
+			return true
+		}
+		if node, ok = strs[tok]; !ok {
+			return false
 		}
 	}
 	return true
 }
 
-// mapping is v as a mapping of string keys. One with any other key, such as an unquoted true,
-// decodes apart: the machinery may still load that key as a field's name, so it is not matched and
-// counts as no mapping, which reaches.
-func mapping(v any) (map[string]any, bool) {
-	m, ok := v.(map[string]any)
-	return m, ok
+// mapping is v as a mapping: its string keys, and its other keys, such as an unquoted true, which
+// decode apart. The machinery may load such a key as a field's name, by its own text, which this
+// package cannot recover from the decoded value (.inf, a timestamp, yes). So a key of that kind
+// counts as the field's name for any token that is not a plain name (plainName), and is beside it
+// for a plain one.
+func mapping(v any) (strs map[string]any, others []any, ok bool) {
+	switch m := v.(type) {
+	case map[string]any:
+		return m, nil, true
+	case map[any]any:
+		strs = map[string]any{}
+		for k, x := range m {
+			if s, isString := k.(string); isString {
+				strs[s] = x
+			} else {
+				others = append(others, k)
+			}
+		}
+		return strs, others, true
+	}
+	return nil, nil, false
+}
+
+var plainNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
+
+// plainName reports whether tok is a name no key that is not a string can be loaded as: it starts
+// with a letter or an underscore, holds only letters, digits, underscores and hyphens, and is none
+// of the words YAML 1.1 reads as a boolean or null.
+func plainName(tok string) bool {
+	switch strings.ToLower(tok) {
+	case "true", "false", "yes", "no", "on", "off", "y", "n", "null":
+		return false
+	}
+	return plainNameRE.MatchString(tok)
 }
 
 // comparison collects the differences of two compositions, and whether a differing node holds a
@@ -565,6 +601,7 @@ func (c *comparison) nodes(kind, name, path string, a, b *yaml.Node) {
 			}
 		}
 		slices.Sort(keys)
+		ta, tb := keyTags(a), keyTags(b)
 		for _, k := range keys {
 			at := path + "/" + pointerEscaper.Replace(k)
 			switch {
@@ -572,7 +609,7 @@ func (c *comparison) nodes(kind, name, path string, a, b *yaml.Node) {
 				c.differ(kind, name, at, y[k])
 			case y[k] == nil:
 				c.differ(kind, name, at, x[k])
-			case keyTags(a)[k] != keyTags(b)[k]:
+			case ta[k] != tb[k]:
 				c.differ(kind, name, at, x[k], y[k])
 			default:
 				c.nodes(kind, name, at, x[k], y[k])

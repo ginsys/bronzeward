@@ -7,13 +7,16 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/compile"
@@ -63,6 +66,51 @@ func (b *buildEnv) republish(k string, change func(), alter ...func(*releaseUnit
 		b.t.Fatal(ref, ref.extra)
 	}
 	return rel
+}
+
+// statementLog is the statements a pgx connection starts.
+type statementLog struct {
+	mu  sync.Mutex
+	sql []string
+}
+
+func (l *statementLog) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sql = append(l.sql, d.SQL)
+	return ctx
+}
+
+func (l *statementLog) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// statementsOf is every statement the API's own database handle starts while run runs.
+func statementsOf(t *testing.T, b *buildEnv, run func()) []string {
+	t.Helper()
+	conn, err := b.a.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg *pgx.ConnConfig
+	if err := conn.Raw(func(c any) error {
+		cfg = c.(*stdlib.Conn).Conn().Config().Copy()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	log := &statementLog{}
+	cfg.Tracer = log
+	traced := stdlib.OpenDB(*cfg)
+	defer func() { _ = traced.Close() }()
+	was := b.a.db
+	b.a.db = traced
+	defer func() { b.a.db = was }()
+	run()
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	return slices.Clone(log.sql)
 }
 
 func (b *buildEnv) equivalence(token, release string) (int, equivalenceBody, string) {
@@ -295,6 +343,25 @@ func TestEquivalenceCheck(t *testing.T) {
 	}
 	if after := b.dump(); !reflect.DeepEqual(after, before) {
 		t.Fatalf("the check wrote: %v, was %v", after, before)
+	}
+
+	// It reads only what its verdict uses (ginsys/bronzeward#1427): not the live library heads, and
+	// not an import base's text for the authority read, since composing reads each side's text itself.
+	// The control is the two compositions' own text reads, which the tracer must see.
+	var heads, authority, composed int
+	for _, s := range statementsOf(t, b, func() { b.equivalence(author, rel) }) {
+		switch {
+		case strings.Contains(s, "h.owner = 'library'"):
+			heads++
+		case strings.Contains(s, "SELECT document FROM import_base_revision"):
+			authority++
+		case strings.Contains(s, "FROM import_base_revision WHERE id = ANY"):
+			composed++
+		}
+	}
+	if composed != 2 || heads != 0 || authority != 0 {
+		t.Fatalf("statements of one check: %d text reads of a composition (control, want 2), %d live head reads, %d document reads of the authority check (want 0 of each)",
+			composed, heads, authority)
 	}
 
 	changed := b.republish("k-equivalence-changed-01", plainNetwork("wm5Tb2"))

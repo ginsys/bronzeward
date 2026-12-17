@@ -21,7 +21,13 @@ type importBaseDocumentBody struct {
 // selectImportBaseDocument reads the stored text of revision $1 for a caller who is ($2) or is not a
 // permitted reader. For a caller who is not, a hidden copy gives no row, so the text of a refused
 // request is never selected (§3.2.1).
-const selectImportBaseDocument = `SELECT document FROM import_base_revision
+const selectImportBaseDocument = `SELECT document ` + importBaseReadable
+
+// checkImportBaseReadable is the same read without the text, for a caller that needs only to know
+// the revision is not refused to it (the equivalence check composes the text itself, once).
+const checkImportBaseReadable = `SELECT true ` + importBaseReadable
+
+const importBaseReadable = `FROM import_base_revision
 	WHERE id = $1 AND ($2::boolean OR NOT import_base_hidden($1))`
 
 // importBaseOrigin is the ingestion-written ancestor of a revision, itself when it has no parent: a
@@ -36,6 +42,17 @@ const importBaseOrigin = `WITH RECURSIVE chain(id, parent) AS (
 // readImportBaseDocument is the document of revision rev, or the refusal of the caller's read of
 // it, past the author role its callers hold the caller to.
 func readImportBaseDocument(ctx context.Context, tx *sql.Tx, q *request, rev string) (importBaseDocumentBody, error) {
+	return readImportBase(ctx, tx, q, rev, true)
+}
+
+// checkImportBaseRead is readImportBaseDocument's refusals for revision rev, with no text selected.
+func checkImportBaseRead(ctx context.Context, tx *sql.Tx, q *request, rev string) error {
+	_, err := readImportBase(ctx, tx, q, rev, false)
+	return err
+}
+
+// readImportBase is readImportBaseDocument, selecting the text only where withText.
+func readImportBase(ctx context.Context, tx *sql.Tx, q *request, rev string, withText bool) (importBaseDocumentBody, error) {
 	var body importBaseDocumentBody
 	// The importer, and the claim that carried the import: its kind, its source, its review and who
 	// continued it. A revision with no ingest operation or claim, and a claim with no recorded source,
@@ -70,7 +87,12 @@ func readImportBaseDocument(ctx context.Context, tx *sql.Tx, q *request, rev str
 	}
 	body.ID = rev
 	// The hide only adds a refusal, after every check above (§3.2.1).
-	err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q, q.cluster)).Scan(&body.Document)
+	if withText {
+		err = tx.QueryRowContext(ctx, selectImportBaseDocument, rev, permittedReader(q, q.cluster)).Scan(&body.Document)
+	} else {
+		var readable bool
+		err = tx.QueryRowContext(ctx, checkImportBaseReadable, rev, permittedReader(q, q.cluster)).Scan(&readable)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return body, refuse(http.StatusForbidden, "forbidden", "a warden hid this stored copy").with("rule", "copy-hidden")
 	}

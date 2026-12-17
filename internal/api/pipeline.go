@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -317,6 +318,9 @@ type sharedHead struct{ id, revision string }
 // the heads (ruling R30).
 func (r *snapshotReader) readSelections(machines []snapshotMachine) (selections, *refusal, error) {
 	sel, profiles, err := r.loadSelections(machines)
+	if err == nil {
+		err = r.loadHeads(sel)
+	}
 	if err != nil {
 		return sel, nil, err
 	}
@@ -420,23 +424,36 @@ func (r *snapshotReader) loadSelections(machines []snapshotMachine) (selections,
 			}
 		}
 	}
-	err = r.query(`SELECT f.id, f.name, f.layer, f.cluster IS NULL, coalesce(h.id, ''), coalesce(h.head_revision_id, '')
-		FROM fragment_revision f
-		LEFT JOIN fragment h ON f.cluster IS NULL AND h.owner = 'library' AND h.name = f.name
-		WHERE f.id = ANY ($1)`, func(row *sql.Rows) error {
-		var frv, name, layer string
-		var shared bool
+	err = r.query(`SELECT f.id, f.name, f.layer, f.cluster IS NULL FROM fragment_revision f WHERE f.id = ANY ($1)`,
+		func(row *sql.Rows) error {
+			var frv, name, layer string
+			var shared bool
+			if err := row.Scan(&frv, &name, &layer, &shared); err != nil {
+				return err
+			}
+			sel.revisions[frv] = [2]string{name, layer}
+			if shared {
+				sel.shared[frv] = true
+			}
+			return nil
+		}, frvs)
+	return sel, profiles, err
+}
+
+// loadHeads reads the live shared head of each shared fragment revision loadSelections found, which
+// only a publication holds a pin against; a read of what composes where leaves it out.
+func (r *snapshotReader) loadHeads(sel selections) error {
+	return r.query(`SELECT f.id, h.id, coalesce(h.head_revision_id, '')
+		FROM fragment_revision f JOIN fragment h ON h.owner = 'library' AND h.name = f.name
+		WHERE f.cluster IS NULL AND f.id = ANY ($1)`, func(row *sql.Rows) error {
+		var frv string
 		var head sharedHead
-		if err := row.Scan(&frv, &name, &layer, &shared, &head.id, &head.revision); err != nil {
+		if err := row.Scan(&frv, &head.id, &head.revision); err != nil {
 			return err
 		}
-		sel.revisions[frv], sel.heads[frv] = [2]string{name, layer}, head
-		if shared {
-			sel.shared[frv] = true
-		}
+		sel.heads[frv] = head
 		return nil
-	}, frvs)
-	return sel, profiles, err
+	}, slices.Collect(maps.Keys(sel.revisions)))
 }
 
 // checkSelections is §3.1 again (ruling R30): every pin of a cluster profile is its fragment's
