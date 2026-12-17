@@ -311,7 +311,10 @@ func leftOutWords(l apitypes.ProposalLeftOut, proposal, cluster string, paths bo
 	switch {
 	case l.Verdict != nil && *l.Verdict == apitypes.ProposalLeftOutVerdictNotSame:
 		if !paths {
-			return "This machine would get different settings; see " + client.ShellWord("bronzewardctl proposal show "+proposal+" --cluster "+cluster) + "."
+			if proposal == "" {
+				return "This machine would get different settings."
+			}
+			return "This machine would get different settings; see bronzewardctl proposal show " + client.ShellWord(proposal) + " --cluster " + client.ShellWord(cluster) + "."
 		}
 		var places []string
 		if l.Differences != nil {
