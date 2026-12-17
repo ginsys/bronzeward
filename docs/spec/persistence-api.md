@@ -1203,13 +1203,15 @@ the verdict out of URLs, browser storage and logs.
 - Nothing here is built. The evidence is a probe of the method, with its limits
   in compilation §6.2.
 
-### 3.2.4 Proposing shared fragments (specified, not built)
+### 3.2.4 Proposing shared fragments
 
-**Specified, not built** (ginsys/bronzeward#919; choice §17.79). A person who
+**Built on the server since API revision 39** (ginsys/bronzeward#919,
+ginsys/bronzeward#1385; choice §17.79); the clients that show and accept
+proposals are specified, not built. A person who
 imported a cluster asks which settings its machines repeat, sees fragments that
 would carry them with the check's verdict for each machine, and accepts some of
 them into a draft. Which settings, what never moves and the projected verdict are
-[compilation §6.3](compilation.md#63-proposing-shared-settings-specified-not-built)'s
+[compilation §6.3](compilation.md#63-proposing-shared-settings)'s
 **(choice §16.44)**. **Everything here is decided by the campaign lead on
 2026-12-02; the owner may reverse it.** The owner's order (check, then an
 assisted proposal, no automatic split,
@@ -1225,8 +1227,14 @@ no act and writes none of its answer to a log; every answer, a refusal included,
 is `Cache-Control: no-store`. **It has a deadline of 20 s from the start of its
 handler**, below the 30 s both clients allow for response headers (client
 contracts §8.4 item 8), so a read that runs to its deadline is still answered
-and shown; the figure is not measured. A machine not decided by then is left out
-with the reason `not-composed`, which the deadline caused. An unknown cluster is `404 not-found`; while a
+and shown; the figure is not measured. **Only a verdict depends on the clock**: a
+machine whose verdict is not decided by then is left out with the reason
+`not-composed`, which the deadline caused. The groups and the fingerprint are of
+stored inputs alone (below), so a deadline that passes while they are being read
+is no partial answer: the read is `503 dependency-unavailable` with `rule:
+deadline`, retryable, and stores nothing. A machine whose `Applied` release was
+made by another machinery than the running one's is `cannot-decide` with the
+reason `not-composed` (compilation §6.3). An unknown cluster is `404 not-found`; while a
 machine's scope is pre-restore unaccounted the machine is left out with the
 reason `recovery-mode-active`.
 
@@ -1258,7 +1266,7 @@ the verdict of record, can answer differently (compilation §6.3).
 | Member | Content |
 | --- | --- |
 | `cluster`, `fingerprint` | the cluster's identifier, and the ordinary SHA-256 (§7.1) of **stored inputs only**, each read from a record or from the caller's own reads and none an outcome of composing or of a deadline: for every machine it read, included or left out, the identifier of its root and of its `Applied` release, its stored role, whether its `Desired` release is its `Applied` one, its scope's recovery state, whether the caller may read its root, and the count of names its assignment selects; and each **group's** default name, layer, role and machines (the ones its settings were classed over), whether or not a proposal is offered for the group. A reason that is a function of these (`not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`) is therefore in it by its inputs, and a group's text, whether it has a common leaf and whether it fits are functions of the roots and need no composing. **It holds no text and no digest of text**, since the roots fix the text, so a fingerprint a pipe keeps lets nobody test a guess about a base's content; and **it holds no verdict and no reason that composing decided**, `not-composed` for time included, so the same inputs give the same fingerprint however slow the read was. The acceptance names it |
-| `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them) |
+| `proposals` | each with `name` (the default one), `layer` (`cluster` or `role`), `role` (`controlplane`, `worker` or `null`), `document` (the fragment's whole text, which holds no reference and no field the machinery marks secret: compilation §6.3), `covers` (each machine with its projected `verdict`, always `same`), and `leftOut` (each machine of the group that is not covered, with `verdict`, `reason` and, for `not-same`, `differences` as §3.2.3 gives them; and `with`, the default name of the proposal for all, where the machine is covered by that one, covered by this role's alone, and left out because the pair of both is not `same`: the verdict, reason and differences are then the pair's, and the machine is in no other way left out of the proposal for all) |
 | `leftOut` | each machine in no group, with `reason`: `not-readable`, `release-waits`, `assignment-full`, `no-applied`, `recovery-mode-active`, `not-composed` |
 | `notOffered` | each group with no proposal, with `why`: `one-machine`, `nothing-common`, `too-large`, or `none-covered` (fewer than two machines were `same`), and, as a proposal's has, its `leftOut`: every machine of the group that was left out, with `verdict` and `reason`. So a machine left out of a proposal that is not offered is still told why |
 
@@ -1304,7 +1312,11 @@ a guess. In one transaction it:
    named proposal's group has no fragment that can be built (no common leaf, or
    too large: neither needs composing), or a machine named in the body is no
    longer `same` for its proposal (the rebuild composes exactly the named
-   machines): an
+   machines, **in the combination it names**: a machine in two accepted proposals
+   is composed with both fragments, and is `same` only for that pair), or the
+   head of a named machine's assignment is no longer the one its `Applied`
+   release records (a selection written since, which the fragment's position
+   would then be judged against): an
    adoption or a re-import (a new root or `Applied` release), a role change, a
    release, or a hide that narrows what this caller may read moved what was
    shown. A hide that this caller may read through changes nothing the answer
@@ -1327,7 +1339,8 @@ a guess. In one transaction it:
    thinned import base entry (§3.2.2), made from the union of the leaves of every
    accepted proposal that names it; and for each such machine one assignment
    entry, the selections of its current assignment plus the new fragments in
-   their layers.
+   their layers, each **first among the assignment's own fragments of its
+   layer** (compilation §6.3), which is the position the verdict was made for.
 
 A name that is not valid for a fragment or two equal names are `422
 validation-failed` with `rule: name`. The answer is `200` with `draft` and
@@ -1352,9 +1365,9 @@ machine's base on its own. It does not say that a proposal is a good split, only
 that its texts compose the same as the applied release's, as far as §6.2's
 argument goes: a machine with a key in any fragment is never decided and is left
 out, and a secret held by a reference never moves, while an unmarked one in text
-does (compilation §6.3). Nothing here is built;
-the builds are the check's (ginsys/bronzeward#1373) and the proposal's own;
-thinning's are built (ginsys/bronzeward#1374).
+does (compilation §6.3). The server's part is built (ginsys/bronzeward#1385),
+as are the check's (ginsys/bronzeward#1373) and thinning's
+(ginsys/bronzeward#1374); the clients are not.
 
 ### 3.3 Talos access
 
@@ -3765,6 +3778,7 @@ API revisions:
 | 36 | Reading past deletions (§3.6): `GET /cluster-deletions` and `GET /cluster-deletions/{id}`, the records `POST /clusters/{id}/deletions` wrote, for a `viewer` installation-wide. A client of an earlier revision is unaffected |
 | 37 | Thinning an import base (§3.2.2): `PUT /drafts/{id}/import-bases/{machine}`, for a `warden` who is a person; `parent` on `GET /import-base-revisions/{id}`; `pendingConvergence` also true for a thinned `Desired` import base; `POST /plans` refuses `adopt` for a thinned one. A client of an earlier revision is unaffected |
 | 38 | `withheldReason` on a withheld plan diff (§3.2.1, §9.3): `hidden`, `no-redacted-form`, `pending-convergence` or `unpairable`, left out for a shown diff and for a plan stored earlier (a plan stored earlier still reads `hidden` where a hide withholds it from the reader). A client of an earlier revision is unaffected |
+| 39 | Proposing shared fragments (§3.2.4): `GET /clusters/{id}/proposals`, for an `author` who is a person, and `POST /drafts/{id}/proposal-acceptances`, for a `warden` who is a person. A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -3830,6 +3844,8 @@ the first-key supply and the talos-access read name the two key permissions,
 | `PUT` or `DELETE /drafts/{id}/fragments/{name}`, `/profiles/{name}`, `/assignments/{machine}`. The body of a fragment or profile entry may carry `scope`: `cluster` (the default) or `library` (a library entry, §3.1.1; API revision 19); a `DELETE` of a fragment or profile takes no body and selects its scope by the query parameter `scope` (`cluster`, the default, or `library`, a removal of the library head; any other value is `400 invalid-request`), `404 not-found` where that scope holds no such name. A `PUT` body's `baseRevision`, and the `baseRevision` query of a `DELETE` of any of the three, name the revision the author read (§3.1; API revision 28): an identifier of the entry's revision kind, once, else `400 invalid-request`, a `null` or empty one included; where the write takes a base from the head and it is not the head's current revision, or is absent where the head holds one, `409 conflict` with `rule: stale-base`, naming `draft`, `name` or `machine`, and `head`. The `PUT` body of a library entry (`scope: library`) also takes `adoptedRevision` (§3.1.1; API revision 30): an identifier of the entry's revision kind, once, else `400 invalid-request`, as `baseRevision`, and on a library entry alone (`400` with any other scope, and on a `DELETE`); where it is not the revision the cluster's adoption of the name holds, or is absent where it holds one, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head` | 200, ETag | `author`; `If-Match` |
 | `PUT` or `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `kind` `fragments` or `profiles` (an adoption entry, §3.1.1; API revision 19): the `PUT` body names `revision`, any existing revision of that library name, and `adoptedRevision`, the library revision the cluster's adoption held when its author read it (absent: none; API revision 30; the entry's `base` is recorded by the server from that read, §3.1.1); a `DELETE` takes `adoptedRevision` as its one query parameter, with the same meaning; `adoptedRevision` is once, an identifier of the kind's revision, else `400 invalid-request`, a `null` or empty one included, and where it is not the revision the adoption holds, `409 conflict` with `rule: stale-base` and `scope: adoption`, naming `draft`, `name` and `head`, before any other refusal of the entry; `DELETE` removes the adoption (revision none, counter advanced, recording the entry's `base`), `404 not-found` where it holds no revision, an adoption this draft introduced is dropped (the checks of each case are the table in §3.1.1), refused `422` at publication when the cluster's view of the name is then none and a pin or selection needs it; a library revision with reference rows is `422 validation-failed` with rule `library-reference` when written; an entry that makes the name both adopted and cluster-scope is refused at publication with rule `name-in-two-scopes`; a name whose library head has no revision as published is refused with rule `library-removed`, whatever revision the entry names; an adoption entry, adoption removal or detachment replaces any other entry of that kind and name in the draft, and so does a library entry (§3.1.1, "One slot per name"; §3.1.1 lists which rules are update-time and which publication-only) | 200, ETag | `author`; `If-Match` |
 | `POST /drafts/{id}/adoptions/{kind}/{name}/detachments` (stop following a library name, §3.1.1; API revision 19; no body, and the query `adoptedRevision`, the library revision the cluster's adoption held when its author read it, as for an adoption removal, API revision 30): in one draft transaction writes a cluster-scope entry of that name from the adopted revision's text and the removal of the adoption; `404 not-found` where the cluster has no adoption of the name (a removed one is none; an adoption this draft introduced is dropped, §3.1.1 table); it replaces any other entry of the name in the draft (§3.1.1); `422 validation-failed` with rule `detach-pin-not-in-view` at publication, for a profile whose pins the cluster's view does not hold | 200, ETag | `author`; `If-Match` |
+| `GET /clusters/{id}/proposals` (which settings the cluster's machines repeat, the fragments that would carry them and each machine's projected verdict, §3.2.4; API revision 39; no query, no ETag, a deadline of 20 s): `cluster`, `fingerprint`, `proposals`, `leftOut`, `notOffered`. `404 not-found` for no such cluster; `503 dependency-unavailable` with `rule: deadline` where the stored inputs were not read in time | 200, `Cache-Control: no-store` | `author`, human only; each machine's root only where its document read passes |
+| `POST /drafts/{id}/proposal-acceptances` (accept one to three proposals into an empty draft, §3.2.4; API revision 39; body `fingerprint` and `accept`): `draft` and `entries`, a fragment entry without its `document`. `422 validation-failed` with `rule` `proposal`, `name` or `machines` and the `path`; `409 stale-input`; `409 conflict` with `rule` `draft-not-clean` or `name-taken`; `503 dependency-unavailable` with `rule: deadline`; a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds the fragment names and the machines and no path or text | 200, ETag | `warden`, human only; `If-Match` |
 | `PUT /drafts/{id}/import-bases/{machine}` (thin the machine's `Applied` import base, §3.2.2; API revision 37; body `remove`, 1 to 256 paths): `draft` and `entry` (`kind` `import-base`, `machine`, `revision`). `422 validation-failed` with `rule: import-base` and the `path`; `409 conflict` with `rule: no-applied`; the document read's refusal first (§3.2.2); a draft that is not open, a publication running and a stale `If-Match` as for the other entry routes. Records an act that holds no path | 200, ETag | `warden`, human only; `If-Match` |
 | `POST /drafts/{id}/discard` | 200 | `author`; `If-Match` |
 | `POST /drafts/{id}/publications` | 202, `publish`, created `queued` (§5.1), or the one already queued or running for the draft revision (§7.3); the body is the operation resource, with its `Location`. `503 dependency-unavailable` from a process without a provider | `publisher`; `If-Match` |
@@ -5708,12 +5724,14 @@ ladder, required; a route added since says that it did not exist.
 | `warden` | `approver`; the first three human only | `POST /plans/{id}/approvals`, `POST /approval-rules`, `POST /approval-rules/{id}/revocations`, `POST /machines/{id}/unfreezes` | 4 |
 | `warden`, human only | the route did not exist (API revision 26, §3.2.1) | `POST /import-base-revisions/{id}/hides` | 1 |
 | `warden`, human only | the route did not exist (API revision 37, §3.2.2) | `PUT /drafts/{id}/import-bases/{machine}` | 1 |
+| `author`, human only | the route did not exist (API revision 39, §3.2.4) | `GET /clusters/{id}/proposals` | 1 |
+| `warden`, human only | the route did not exist (API revision 39, §3.2.4) | `POST /drafts/{id}/proposal-acceptances` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
-| **All** | | | **103** |
+| **All** | | | **105** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5792,7 +5810,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 103 operations, from a table of floors written in the test and not
+1. For all 105 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6285,14 +6303,14 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 103 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 105 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
-| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access` | 3 |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals` | 4 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
-| the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}` | 14 |
+| the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
 | the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `POST /releases/{id}/machines/{m}/equivalence-checks` | 3 |
 | the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 5 |
@@ -6306,7 +6324,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **103** |
+| **All** | | **105** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -7535,8 +7553,9 @@ Of the equivalence check (§3.2.3):
   no write, with a control that stores the verdict; the answer is `no-store`, and
   pre-restore unaccounted is refused.
 
-Owed by the build of the proposal (§3.2.4, compilation §6.3), which is not
-built:
+Owed by the build of the proposal (§3.2.4, compilation §6.3). The server's part
+is built, with tests in `internal/propose`, `internal/ingest` and
+`internal/api`; the clients' bullet below is owed by the clients' build:
 
 - **No key is opened**: every answer and every acceptance with the provider
   unreachable and no provider request, with a control that resolves one value and
@@ -7555,7 +7574,11 @@ built:
   did not measure: every machine holds `m.x` and one holds a machine-specific
   `m.y` beside it, where `m.x` must stay in every base and no fragment may copy
   it, with a control that applies the rule per machine and must then move `m.x`
-  on the others.
+  on the others. An empty value never moves (null, `""` and a list with no
+  element), and a document with a kind that holds a list with no element stays
+  whole in every base, tested on a generated configuration (its
+  `KubeAuthenticationConfig` holds `jwt: []`) with a control that switches the
+  rule off and must then answer `not-same` for every machine.
 - **Classes**: common to all, common to a role and own, with a control that
   classes by path alone and must then move a leaf whose value differs; one machine
   alone moves nothing; a machine with no role is in no role group; a list equal in
@@ -7581,7 +7604,15 @@ built:
   `Desired` that is not the machine's `Applied` is `release-waits`; a machine
   whose assignment holds 256 or 255 names, in two groups, is `assignment-full`
   whether or not a proposal is offered for them, and one that holds 254 is not;
-  a machine in one group only is `assignment-full` from 256 names.
+  a machine in one group only is `assignment-full` from 256 names. **The
+  fragment stands first among the assignment's own fragments of its layer**: a
+  machine that selects, in the `cluster` layer, a fragment writing a moved leaf
+  differently is `same`, with a control that puts the fragment last and must then
+  answer `not-same`, and accepting writes the selection in that position. **A
+  machine in both the proposal for all and its role's is projected with the
+  pair**: where the pair is not `same` the machine stays in the proposal for all
+  and is left out of the role's alone, with `with`, and a control that projects
+  each proposal alone must then cover it.
 - **Who learns it**: an `author` person is answered, a `viewer`, a service and a
   caller with no `author` are refused; a machine whose root fails each check of
   the document read, a hidden one and another person's file import included, is
@@ -7606,8 +7637,11 @@ built:
   `409 stale-input`; the fingerprint holds no text and no digest
   of text, tested by changing a base's text without changing its root's identifier
   in a fixture and with a control that hashes the proposals' text and must then
-  differ; a read that runs to its 20 s deadline is answered with its
-  `not-composed` machines and arrives inside the clients' 30 s header bound; an
+  differ; a comparison that overruns the 20 s deadline is `not-composed` for
+  its machine, a read of stored inputs that overruns it is `503` with `rule:
+  deadline` and stores nothing, and either arrives inside the clients' 30 s
+  header bound; a machine whose `Applied` release was made by another machinery
+  is `cannot-decide` with `not-composed`; an
   acceptance whose rebuild overruns its 20 s is `503` with `rule: deadline`,
   writes no entry and no act, with a control that answers `409 stale-input` and
   must then fail; a machine the body names that is no longer `same` is `409
@@ -7617,7 +7651,8 @@ built:
   shown.
 - **Accepting**: only a `warden` person; a stale fingerprint after an adoption
   that changes only machine-specific settings of one machine's root, a re-import,
-  a role change and a release, each `409 stale-input`, with a control that
+  a role change, a release and an assignment written since the `Applied`
+  release, each `409 stale-input`, with a control that
   fingerprints the proposals alone and must then accept; a hide that narrows the
   caller's read is `409 stale-input` and a hide the caller reads through is not;
   a draft that holds any entry at all, one for a fragment a covered machine
@@ -8857,8 +8892,10 @@ design and evidence do not settle the question. Each is marked in place as
     reads stored texts only where the caller may, and is accepted in one
     request** (§3.2.4; compilation §6.3 and choice §16.44;
     [ginsys/bronzeward#919](https://github.com/ginsys/bronzeward/issues/919);
-    specified, not built). **Each point below was decided by the campaign lead on
-    2026-12-02; the owner may reverse it.** The owner's order (ginsys/bronzeward#861:
+    built on the server since API revision 39, as to the clients specified, not
+    built). **Points (a) to (d) were decided by the campaign lead on
+    2026-12-02, and (e) when the server was built; the owner may reverse
+    them.** The owner's order (ginsys/bronzeward#861:
     the check, then an assisted proposal, no automatic split) is kept, and the
     check's route and text (§3.2.3, choice §17.75) are unchanged. (a) **The
     verdict is projected, before accepting.** The check compares a published
@@ -8888,7 +8925,24 @@ design and evidence do not settle the question. Each is marked in place as
     secret in a field it does not mark can (compilation §8.4), and the accepter
     sees the whole text first. The lead reports this point to the owner. Not
     chosen: moving nothing that is not proven public, which proposes nothing;
-    showing the text only after accepting, which cannot be reviewed.
+    showing the text only after accepting, which cannot be reviewed. (e) **What
+    the verdict is made for is exactly what accepting writes.** Two things follow.
+    A machine that both the proposal for all and its role's would cover is
+    projected with each alone and with both in place, and only the pair decides
+    the role's proposal: a machine whose pair is not `same` is left out of the
+    role's proposal alone, naming the other (`with`), and accepting both rebuilds
+    that combination. Not chosen: judging each proposal alone, which offers a
+    pair that is not `same` as two `same` answers; and leaving the machine out of
+    both, which loses the proposal for all that was `same`. And the proposal's
+    fragment is written, and projected, **first among the assignment's own
+    fragments of its layer**, after the pins of the profiles in that layer. Not
+    chosen: last, which lets the shared value override the machine's own and
+    leaves out every machine that overrides a shared setting in that layer; and
+    before the profiles' pins, which changes what a pin wins. A pin in the same
+    layer or a fragment of an earlier layer that writes a moved leaf leaves the
+    machine out, which is the safe answer. The proposals are derived on the
+    server from stored roots, whose thinning has no cap on paths, where the
+    thinning route keeps its 256 (§3.2.2): no request chooses the paths.
 
     The same rule holds for the cluster's adoption (§3.1.1), where the base is
     the adoption's counter and the write names the library revision that
@@ -8924,7 +8978,7 @@ design and evidence do not settle the question. Each is marked in place as
 | §3.1.2 draft preview | §6.6, §11.1, §13.7 | none: choice §17.77; compilation §8.5 and its choice §16.43 |
 | §3.2.1 hiding a stored copy | §11.1, §13.7 | none: choice §17.67 |
 | §3.2.2 thinning, §3.2.3 equivalence check | §9.1, §13.7 | thinning: `internal/ingest/thin_test.go`, `internal/migrate/thinning_test.go`, `internal/api/thinning_test.go`; the check: `internal/compile/equivalence_test.go`, `internal/api/equivalence_test.go`; the level: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md); the stand-in method: the probe of compilation §6.2, not kept; choices §17.75, §17.76 |
-| §3.2.4 proposing shared fragments | §9.1, §13.7 | none for the behaviour, which is not built; the classes and the sizes: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; the fragment read by every role: choice §17.79 (d) and ginsys/bronzeward#974; choice §17.79 |
+| §3.2.4 proposing shared fragments | §9.1, §13.7 | `internal/propose/propose_test.go`, `internal/ingest/thin_test.go`, `internal/api/proposals_pure_test.go`, `internal/api/proposals_test.go`; the classes and the sizes: [import analysis and equivalence](../design/research/20261118-import-analysis-and-equivalence.md) §5.2, §5.3, §6; the fragment read by every role: choice §17.79 (d) and ginsys/bronzeward#974; choice §17.79 |
 | §3.3 Talos access | §7.1, §13.1, §13.2 | `os:admin` needed to read the machine configuration: the fixture's `internal/talos` `TestLiveRoleProbe` (Talos v1.14.5, the same result as on v1.13.6); signing from a control plane configuration or a secrets bundle, a key read through an `os:admin` talosconfig, and a node accepting the signed certificate: [signing locally](../design/research/20261118-local-talos-signing.md) and [the extraction](../design/research/20261118-local-talos-signing-extract.md), Talos v1.14.5 only; revocation, CA rotation and a held connection across a CA replacement not measured; the provider grants on `secret/data/access/talos-ca/*` not measured (choice §17.29); the presence read's answers for a never-written path and a path whose metadata was deleted (HTTP 404, no tombstone) and for a soft-deleted and a destroyed latest version are [RC §4.1](../design/research/20260924-retention-metadata-classification.md#41-openbao) rows 010, 024, 021 and 022 on OpenBao 2.6.1; the access-presence identity's policy (exactly `read` on the metadata path), its refusal of a data read, a list, a delete, a generation read and the Transit calls beside the same request with the grant added, and the classification of its read for a stored, a soft-deleted, an undeleted and a destroyed latest version are measured by `TestLivePresencePolicyExact` and `TestLivePresenceIdentity` against the fixture's OpenBao (choice §17.42); §16 names what they leave unmeasured |
 | §4 revisions, ETags | §7.2, §11.1 | [DB §4.1](../design/research/20260924-database-semantics.md#41-s1-stale-revision-rejection) rows 001–003; DB §4.7; bodies and bindings: choice §17.35 |
 | §4.2 stale input | §7.4 step 4 | [DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication) rows 010, 011; none for the name check: choice §17.45 |

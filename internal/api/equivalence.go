@@ -213,6 +213,13 @@ func recordOf(ctx context.Context, tx *sql.Tx, release, machine string) (release
 // releaseFragments is the fragment revisions r composes for machine, in composition order, as the
 // release's own names give them.
 func releaseFragments(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) ([]string, error) {
+	out, _, err := releaseComposition(ctx, tx, r, machine)
+	return out, err
+}
+
+// releaseComposition is releaseFragments, and for each layer where the assignment's own fragments of it
+// begin in that list (§3.2.4).
+func releaseComposition(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) ([]string, map[string]int, error) {
 	reader := &snapshotReader{ctx: ctx, tx: tx, states: map[string]map[string]sourceState{"fragment": {}, "profile": {}}}
 	// A release also names revisions only a pin reaches, under a name the assignment may select: the
 	// selected fragment is the row composedSQL takes.
@@ -230,28 +237,36 @@ func releaseFragments(ctx context.Context, tx *sql.Tx, r releaseRecord, machine 
 			return err
 		}, r.release, r.assignment)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sel, _, err := reader.loadSelections([]snapshotMachine{{machine: machine, assignment: r.assignment}})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return sel.compose(reader, r.assignment), nil
+	out, starts := sel.composeRuns(reader, r.assignment)
+	return out, starts, nil
 }
 
 // equivalenceSide is r's composition of machine, and the dependency each of the base's references
 // has on record.
 func equivalenceSide(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) (compile.EquivalenceSide, error) {
+	side, _, err := equivalenceSideOf(ctx, tx, r, machine)
+	return side, err
+}
+
+// equivalenceSideOf is equivalenceSide, and where the assignment's own fragments of each layer begin among
+// the side's fragments.
+func equivalenceSideOf(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) (compile.EquivalenceSide, map[string]int, error) {
 	side := compile.EquivalenceSide{Hostname: r.hostname, Keys: map[string]compile.KeyRecord{}}
-	fragments, err := releaseFragments(ctx, tx, r, machine)
+	fragments, starts, err := releaseComposition(ctx, tx, r, machine)
 	if err != nil {
-		return side, err
+		return side, nil, err
 	}
 	machines := []snapshotMachine{{machine: machine, importBase: r.importBase, assignment: r.assignment, fragments: fragments}}
 	reader := &snapshotReader{ctx: ctx, tx: tx}
 	sources, err := reader.readSources(machines)
 	if err != nil {
-		return side, err
+		return side, nil, err
 	}
 	text := func(revision string) (ingest.Sanitized, error) {
 		s, err := ingest.Stored(sources[revision].document, sources[revision].declarations)
@@ -261,12 +276,12 @@ func equivalenceSide(ctx context.Context, tx *sql.Tx, r releaseRecord, machine s
 		return s, nil
 	}
 	if side.Base, err = text(r.importBase); err != nil {
-		return side, err
+		return side, nil, err
 	}
 	for _, frv := range machines[0].fragments {
 		f, err := text(frv)
 		if err != nil {
-			return side, err
+			return side, nil, err
 		}
 		side.Fragments = append(side.Fragments, f)
 	}
@@ -279,5 +294,5 @@ func equivalenceSide(ctx context.Context, tx *sql.Tx, r releaseRecord, machine s
 			side.Keys[name] = k
 			return err
 		}, r.release, machine, r.importBase)
-	return side, err
+	return side, starts, err
 }

@@ -97,11 +97,11 @@ beforeAll(async () => {
   diagnostics([]);
 });
 
-test("all 139 nullable fields are found, each named", () => {
+test("all 141 nullable fields are found, each named", () => {
   const textCount = readFileSync(spec, "utf8").match(/type: \[[a-z]+, 'null'\]/g)?.length;
   expect(unnamed).toBe(0);
   expect(fields.length).toBe(textCount);
-  expect(fields.length).toBe(139);
+  expect(fields.length).toBe(141);
   expect(fields.every((f) => f.schema.startsWith("#/components/schemas/"))).toBe(true);
 });
 

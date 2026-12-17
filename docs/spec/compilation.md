@@ -1730,11 +1730,12 @@ written `false` and the same field omitted differ (research note §5.4). The
 note's evidence is of six synthetic machines at one Talos version (research note
 §5.5).
 
-### 6.3 Proposing shared settings (specified, not built)
+### 6.3 Proposing shared settings
 
-**Specified, not built** (ginsys/bronzeward#919; choice §16.44). Who may ask, the
-route and how a proposal is accepted into a draft are
-[persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments-specified-not-built);
+**Built on the server; the clients that show and accept it are specified, not
+built** (ginsys/bronzeward#919, ginsys/bronzeward#1385; choice §16.44). Who may
+ask, the route and how a proposal is accepted into a draft are
+[persistence and API §3.2.4](persistence-api.md#324-proposing-shared-fragments);
 this section defines which settings a proposal moves, what it never moves, and
 the verdict it shows before a person accepts. **It opens no key**: every
 reference stays in the base it stands in, and no secret value is read. The
@@ -1786,11 +1787,17 @@ its class.
 - a node that is a site of a reference, holds one, or lies inside one, aliases
   and merge keys read as the nodes they stand for (the thinning route refuses
   the same nodes, persistence and API §3.2.2);
-- a field the pinned machinery marks secret, and everything below it, whether a
-  reference covers it or not (the schema means of §8.3). This closes the case
-  that a proposal copies a secret nobody marked into a fragment, for every field
-  the machinery knows. A secret in a field it does not mark is §8.4's, and is
-  stated in the proposal's answer (persistence and API §3.2.4);
+- a field the pinned machinery marks secret, and everything below it. A stored
+  base already holds each non-empty one as a reference (ingestion replaces it,
+  §8.3), so it is the reference site of the first item and the proposal reads no
+  schema to find it; an empty one is the next item. This closes the case that a
+  proposal copies a secret nobody marked into a fragment, for every field the
+  machinery knows. A secret in a field it does not mark is §8.4's, and is stated
+  in the proposal's answer (persistence and API §3.2.4);
+- an empty value: a scalar that is null or `""`, and a list with no element. The
+  machinery redacts only a non-empty secret, so a reference never stands on an
+  empty value and which empty field is a marked one is not read. A zero number
+  or `false` is not empty in this sense, because the redaction is of text;
 - an element of a list, which never moves alone, because composition appends to
   lists (persistence and API §3.2.2); a list moves whole, as one leaf, unless it
   holds a node that is fixed for another reason in this list (a reference site,
@@ -1798,9 +1805,17 @@ its class.
   which case the whole list is fixed. A node inside a list fixes that list only
   when it is fixed for one of those other reasons;
 - anything inside an identified embedded document (§5.4), and that document;
-- a document's `apiVersion`, `kind` and `name`, and the document: the base keeps
-  every document, and one whose other keys all moved stays as a shell holding
-  only its identity;
+- a document's `apiVersion`, `kind` and `name` (and `version` in the document
+  that has no kind), and the document: the base keeps every document, and one
+  whose other keys all moved stays as a shell holding only its identity. These
+  identity keys are no setting, so they count in no class of rule R2 below;
+- every leaf of a document that uses an anchor, an alias or a merge key, or whose
+  identity (kind and name) another document of the stream has, because moving a
+  part of it would change what the rest reads;
+- every leaf of a document with a kind that holds a list with no element
+  anywhere. Merging into a document with a kind drops an empty list, so the
+  machine's result would no longer equal what it holds now. The document with
+  no kind keeps its empty lists through a merge and is not fixed by this;
 - **every direct leaf of a mapping, on every machine, where on any included
   machine that mapping's direct leaves hold more than one class, fixed counting
   as a class** (the research note's rule R2, §5.3). The test is made over the
@@ -1831,23 +1846,62 @@ from what it records, and the **proposed result**, which is the same record with
 two changes: the machine's import base is the root less the moved leaves, and
 the new fragments stand in the layers the machine's assignment selects them in,
 with the machine's own fragments and profiles as that release recorded them. So
-the proposal is judged on its own effect on that record. A machine whose
-assignment already selects so many names that one fragment for each group the
-machine belongs to (at most two) would take it past the 256 an assignment may
-hold (persistence and API §3.1) is left out the same way, whether or not a
-proposal is offered for those groups. Everything §6.2 says applies: the stand-ins, "Which compositions are
-decided", the normalisation, the result and its reasons. **One definition, two callers**: the check (§6.2) compares a
-published release with the applied one, and this projection compares a proposed
-result with the applied release; §6.2 is unchanged. The proposed result is not a
-release, so its verdict is labelled **projected** wherever it is shown, stores
-nothing, records no act and gates nothing. After publication the check's own
-answer, which compares the published release, is the verdict of record.
+the proposal is judged on its own effect on that record.
+
+**Where the fragment stands in its layer.** The proposal's fragment is the
+**first among the assignment's own fragments of its layer** (§6 step 1): after
+the fragments of the profiles the assignment pins in that layer, before the
+ones it selects itself. The machine's own selections then still have the last
+word in the layer, as they had over the base. So a machine that selects, in the
+`cluster` layer, a fragment that writes a moved leaf differently stays `same`:
+the proposed value comes first and the machine's own overrides it, as the base
+value did. Accepting writes the selection in this position, so the verdict
+judges what is written. Not chosen: last in the layer, which would let the
+proposal override the machine's own value and leave out every machine that
+overrides a shared setting in that layer, the case the proposal exists for; and
+first of all fragments in the layer, which would put it before a profile's pin
+and change what the pin wins. What remains: a profile the assignment pins in
+the same layer, and fragments of an earlier layer, that write a moved leaf stand
+before or after the proposal and change the result, so that machine is left out
+(`not-same`), which is the safe answer.
+
+**A machine in two proposals.** A machine that both the proposal for all and its
+role's proposal would cover is projected three times: with each alone, and with
+both in place. Only the pair decides the role's proposal. Where the pair is not
+`same`, the machine stays in the proposal for all, if that alone was `same`, and
+is left out of the role's proposal alone, with the pair's verdict, reason and
+differences and the default name of the proposal for all it was projected
+beside. Accepting two proposals for one machine rebuilds exactly that
+combination for it.
+
+A machine whose assignment already selects so many names that one fragment for
+each group the machine belongs to (at most two) would take it past the 256 an
+assignment may hold (persistence and API §3.1) is left out the same way,
+whether or not a proposal is offered for those groups.
+
+Everything §6.2 says applies: the stand-ins, "Which compositions are decided",
+the normalisation, the result and its reasons. **One definition, two callers**:
+the check (§6.2) compares a published release with the applied one, and this
+projection compares a proposed result with the applied release; §6.2 is
+unchanged. The proposed result is not a release, so its verdict is labelled
+**projected** wherever it is shown, stores nothing, records no act and gates
+nothing. After publication the check's own answer, which compares the published
+release, is the verdict of record.
+
+**What the projection cannot compose.** A machine whose `Applied` release was
+made by another machinery than this server's, or by a contract this one does not
+read, is in its groups with a base and no composition, so its verdict is
+`cannot-decide` with the reason `not-composed` and it is left out. A root that
+cannot be read as leaves puts its machine in no group, with the reason
+`not-composed`. A comparison that outlasts the answer's deadline is
+`not-composed` too; the groups, and so the fingerprint (persistence and API
+§3.2.4), are of stored inputs alone and never depend on time.
 
 **The cover.** A machine whose projected verdict is `same` is covered. A machine
 that is `not-same` or `cannot-decide` is **left out of that proposal** with its
 verdict and reason, keeps its own settings, and does not change another
 machine's verdict, because a verdict depends only on the machine's own base, the
-fragment and its own selections. The fragment is not re-made without it. A
+fragments of its combination and its own selections. The fragment is not re-made without it. A
 proposal left with fewer than two covered machines is not offered. So every
 proposal that is offered is `same` on every machine it covers, as projected.
 
@@ -1863,9 +1917,11 @@ research note §5.2); so a comparison of the machines' texts cannot propose a
 shared reference. A secret nobody marked, in a field the machinery does not
 mark, is text, and it moves like any other common leaf (§8.4).
 E3 can leave out a machine whose move is in fact equivalent (§6.2). Rule R2 was
-shown on six synthetic machines that classify alike, at one Talos version; the
-build owes a generated test over machines that do not (persistence and API
-§16).
+shown on six synthetic machines that classify alike, at one Talos version. The
+server's test is of four generated machines of two roles at one Talos version,
+which the check finds `same` after the accepted fragments are published; a
+generated test over machines that classify differently stays owed (persistence
+and API §16).
 
 ## 7. Validation stages
 

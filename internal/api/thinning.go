@@ -85,28 +85,36 @@ func thinImportBase(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 	} else if err != nil {
 		return result{}, err
 	}
-	emb, err := json.Marshal(append([]ingest.Embedded{}, thinned.Declarations().Embedded...))
+	ibr, err := writeThinned(ctx, tx, q, d, k.machine, root.String, role, thinned)
 	if err != nil {
 		return result{}, err
 	}
+	return d.respond(ctx, tx, thinAnswer{Draft: d.id, Entry: thinEntry{Kind: "import-base", Machine: k.machine, Revision: ibr}}, k.machine, ibr)
+}
+
+// writeThinned stores thinned as the draft's import base of machine, derived from root, and returns its
+// revision. The revision holds the document, the declarations of what remains, the parent's machine role and
+// the caller as author; no baseline, digest or removed-hostname record (§3.2.2).
+func writeThinned(ctx context.Context, tx *sql.Tx, q *request, d lockedDraft, machine, root string, role sql.NullString,
+	thinned ingest.Sanitized) (string, error) {
+	emb, err := json.Marshal(append([]ingest.Embedded{}, thinned.Declarations().Embedded...))
+	if err != nil {
+		return "", err
+	}
 	ibr := id.New(id.ImportBase)
-	// The thinned revision holds the document, the declarations of what remains, the parent's machine role
-	// and the warden as author; no baseline, digest or removed-hostname record (§3.2.2).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
-		VALUES ($1, $2, $3, $4, $5, $6, now(), $7)`, ibr, k.machine, root.String, string(thinned.Documents()), emb, role, q.principal.ID); err != nil {
-		return result{}, err
+		VALUES ($1, $2, $3, $4, $5, $6, now(), $7)`, ibr, machine, root, string(thinned.Documents()), emb, role, q.principal.ID); err != nil {
+		return "", err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
-		SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, ibr, root.String); err != nil {
-		return result{}, err
+		SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, ibr, root); err != nil {
+		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+	_, err = tx.ExecContext(ctx, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
 		VALUES ($1, $2, 'import-base', $3, $4)
 		ON CONFLICT (draft, machine) DO UPDATE SET import_base_revision = EXCLUDED.import_base_revision`,
-		d.id, d.cluster, k.machine, ibr); err != nil {
-		return result{}, err
-	}
-	return d.respond(ctx, tx, thinAnswer{Draft: d.id, Entry: thinEntry{Kind: "import-base", Machine: k.machine, Revision: ibr}}, k.machine, ibr)
+		d.id, d.cluster, machine, ibr)
+	return ibr, err
 }
 
 // rootOrAbsent is the root a stale-input conflict names: the revision, or "absent" for a machine with
