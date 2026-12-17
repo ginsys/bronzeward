@@ -238,7 +238,7 @@ func (s *proposalSet) fingerprint() string {
 // (compilation.md §6.3). A comparison that cannot be made, or outlasts ctx, is not-composed.
 func (s *proposalSet) verdict(ctx context.Context, m *proposalMachine, combo ...propose.Plan) compile.Equivalence {
 	undecided := compile.Equivalence{Verdict: compile.VerdictCannotDecide, Reason: compile.ReasonNotComposed}
-	if m.composed == nil {
+	if m.composed == nil || ctx.Err() != nil { // past the deadline no machine's verdict is made: thinning is not cheap either
 		return undecided
 	}
 	var paths []string
@@ -346,8 +346,8 @@ func getProposals(a *API, w http.ResponseWriter, q *request) {
 		set, err = loadProposals(ctx, tx, q, q.cluster, func(string) bool { return true })
 		return err
 	})
-	setEpoch(w, q) // the epoch the read held; a 401 drops it again
-	if err != nil && deadline.Err() != nil {
+	setEpoch(w, q)             // the epoch the read held; a 401 drops it again
+	if deadline.Err() != nil { // the reads and the classification outlasted it, whether or not a statement failed
 		err = deadlineRefusal()
 	}
 	if err != nil {

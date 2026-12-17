@@ -5,6 +5,7 @@ package propose
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -27,6 +28,17 @@ const (
 	WhyNothingCommon = "nothing-common"
 	WhyTooLarge      = "too-large"
 )
+
+// bodyBytes is the size of the ordinary request body that writes the fragment: JSON, so the document is
+// escaped as a string.
+func bodyBytes(layer, document string) int {
+	b, _ := json.Marshal(struct {
+		Layer    string   `json:"layer"`
+		Document string   `json:"document"`
+		Marks    []string `json:"marks"`
+	}{layer, document, []string{}})
+	return len(b)
+}
 
 // Machine is one included machine: its root, as stored, and the role its import bases record.
 type Machine struct {
@@ -112,7 +124,7 @@ func Classify(machines []Machine) (plans []Plan, failed []string, err error) {
 			if p.Fragment, err = ingest.Carve(ms[first].Base, p.Moves[ms[first].ID]); err != nil {
 				return nil, nil, err
 			}
-			if len(p.Fragment.Documents()) > MaxFragmentBytes {
+			if bodyBytes(p.Layer, string(p.Fragment.Documents())) > MaxFragmentBytes {
 				p.Why, p.Fragment = WhyTooLarge, ingest.Sanitized{}
 			}
 		}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -593,6 +594,28 @@ func TestProposalAcceptanceRefusals(t *testing.T) {
 	// A name the cluster's view already has, on the second proposal: nothing of the first is kept.
 	try("a name taken", http.StatusConflict, "conflict", "name-taken", p.warden, "k-proposal-taken-0000001", fp,
 		one[0], acceptItem{Proposal: "worker-settings", Name: "network", Machines: []string{p.ids["w1"], p.ids["w2"]}})
+	// A name a profile of the cluster pins to a revision of the library: a fragment of the name would make the
+	// release compose two revisions of it, which publication refuses.
+	var author string
+	if err := p.db.QueryRow(`SELECT id FROM principal ORDER BY id LIMIT 1`).Scan(&author); err != nil {
+		t.Fatal(err)
+	}
+	frv, prv := id.New(id.FragmentRevision), id.New(id.ProfileRevision)
+	mustExec(t, p.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+		VALUES ($1, NULL, 'pinned-x', 'cluster', 'machine: {}', $2, '[]', now())`, frv, author)
+	tx, err := p.db.Begin() // a revision and its rows are written together
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, 'pins-x', $3, now())`, prv, p.cluster, author)
+	mustExec(t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision, library) VALUES ($1, $2, 0, $3, true)`,
+		prv, p.cluster, frv)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	before = p.rows()
+	try("a name a profile pins", http.StatusConflict, "conflict", "name-taken", p.warden, "k-proposal-pinned-000001", fp,
+		acceptItem{Proposal: "shared-settings", Name: "pinned-x", Machines: p.all()})
 	// A draft that holds an entry.
 	other, otherETag := p.newDraft("k-proposal-draft-0000000002")
 	mustExec(t, p.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision) VALUES ($1, $2, 'import-base', $3, $4)`,
@@ -612,6 +635,37 @@ func TestProposalAcceptanceRefusals(t *testing.T) {
 	refusedWith(t, p.accept(p.warden, draft, etag, "k-proposal-late-00000001", fp, one...), http.StatusServiceUnavailable, "dependency-unavailable", "deadline")
 	if after := p.rows(); !reflect.DeepEqual(after, held) {
 		t.Fatalf("a deadline wrote: %v, was %v", after, held)
+	}
+}
+
+// A fragment of the chosen name published after the name was found free is not a base the new entry takes: the
+// entry records the absence the check found, so publishing the draft is refused as stale and never overwrites it.
+func TestProposalAcceptanceKeepsTheAbsenceItChecked(t *testing.T) {
+	p := newProposalEnv(t)
+	p.readable()
+	draft, etag := p.newDraft("k-proposal-race-draft-0001")
+	fp := p.proposals().Fingerprint
+	var author string
+	if err := p.db.QueryRow(`SELECT id FROM principal ORDER BY id LIMIT 1`).Scan(&author); err != nil {
+		t.Fatal(err)
+	}
+	p.a.o.afterNameChecks = func() {
+		frv := id.New(id.FragmentRevision)
+		mustExec(t, p.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+			VALUES ($1, $2, 'race-name', 'cluster', 'machine: {}', $3, '[]', now())`, frv, p.cluster, author)
+		mustExec(t, p.db, `INSERT INTO fragment (id, cluster, scope, name, layer, head_revision_id, head_revision, etag_token, created_at)
+			VALUES ($1, $2, 'cluster', 'race-name', 'cluster', $3, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Fragment), p.cluster, frv)
+	}
+	rec := p.accept(p.warden, draft, etag, "k-proposal-race-0000000001", fp, acceptItem{Proposal: "shared-settings", Name: "race-name", Machines: p.all()})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var base sql.NullInt64
+	if err := p.db.QueryRow(`SELECT base FROM draft_source_entry WHERE draft = $1 AND kind = 'fragment' AND name = 'race-name'`, draft).Scan(&base); err != nil {
+		t.Fatal(err)
+	}
+	if base.Valid {
+		t.Errorf("the entry takes the base %d from a head published since the name was checked", base.Int64)
 	}
 }
 

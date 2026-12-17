@@ -197,6 +197,121 @@ func TestAKindedDocumentWithAnEmptyListStaysWhole(t *testing.T) {
 	}
 }
 
+// A list that holds an empty value (a null, an empty text, an empty list or mapping, one of them the only trace
+// of a collection whose data is in its keys) moves with the list, so it stays whole. The control is a plain list.
+func TestAListHoldingAnEmptyValueStaysWhole(t *testing.T) {
+	// Each list stands alone in its mapping: a mapping that holds more than one class moves none of its leaves.
+	text := "version: v1alpha1\nmachine:\n  type: worker\n  env:\n    A: b\n  ctl:\n    list:\n      - one\n      - two\n" +
+		"  texts:\n    list:\n      - path: /a\n        secret: \"\"\n  nulls:\n    list:\n      - a\n      - null\n" +
+		"  lists:\n    list:\n      - x\n      - []\n  maps:\n    list:\n      - path: /b\n        keys:\n          k1: {}\n"
+	var ms []Machine
+	for _, id := range []string{"a", "b"} {
+		ms = append(ms, Machine{ID: id, Name: id, Role: "worker", Base: stored(t, text, nil)})
+	}
+	plans, _, err := Classify(ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := plan(t, plans, ClusterName).Moves["a"]
+	for _, want := range []string{"doc[0]/machine/env/A", "doc[0]/machine/ctl/list"} {
+		if !slices.Contains(moved, want) {
+			t.Errorf("the control %s does not move: %v", want, moved)
+		}
+	}
+	for _, empty := range []string{"texts", "nulls", "lists", "maps"} {
+		if slices.Contains(moved, "doc[0]/machine/"+empty+"/list") {
+			t.Errorf("a list of %s moves", empty)
+		}
+	}
+	if doc := string(plan(t, plans, ClusterName).Fragment.Documents()); strings.Contains(doc, "k1") || strings.Contains(doc, "secret") {
+		t.Errorf("the fragment carries what the lists hold:\n%s", doc)
+	}
+}
+
+// A document whose identity key is a reference stays whole: the fragment would copy the key and, with it, the
+// reference. The control is the same documents with literal names.
+func TestADocumentWhoseNameIsAReferenceStaysWhole(t *testing.T) {
+	doc := func(name string) string {
+		return pBase + "---\napiVersion: v1alpha1\nkind: KmsgLogConfig\nname: " + name + "\nurl: tcp://10.0.0.1:514\n"
+	}
+	build := func(t *testing.T, first string, refs map[string]ingest.Reference) []Machine {
+		t.Helper()
+		return []Machine{
+			{ID: "w1", Name: "w1", Role: "worker", Base: stored(t, doc(first), refs)},
+			{ID: "w2", Name: "w2", Role: "worker", Base: stored(t, doc("remote"), nil)},
+			{ID: "w3", Name: "w3", Role: "worker", Base: stored(t, doc("remote"), nil)},
+		}
+	}
+	const url = "doc[1]/url"
+	plans, _, err := Classify(build(t, "remote", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(plan(t, plans, ClusterName).Moves["w2"], url) {
+		t.Fatalf("the control does not move %s: %v", url, plan(t, plans, ClusterName).Moves["w2"])
+	}
+	plans, _, err = Classify(build(t, "!bwref remote", ref("remote")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range plans {
+		if doc := string(p.Fragment.Documents()); strings.Contains(doc, "bwref") {
+			t.Errorf("%s carries a reference:\n%s", p.Name, doc)
+		}
+		for m, paths := range p.Moves {
+			if slices.Contains(paths, url) {
+				t.Errorf("%s moves %s of %s although another machine's document is named by a reference", p.Name, url, m)
+			}
+		}
+	}
+}
+
+// A comment is one machine's note and no setting: the fragment carries none of them.
+func TestACommentNeverReachesAFragment(t *testing.T) {
+	text := "# the head of the stream\nversion: v1alpha1\nmachine:\n  type: worker\n  # private note about this machine\n  env:\n" +
+		"    A: b # trailing note\n    # foot note\ncluster:\n  clusterName: alpha\n"
+	var ms []Machine
+	for _, id := range []string{"a", "b"} {
+		ms = append(ms, Machine{ID: id, Name: id, Role: "worker", Base: stored(t, text, nil)})
+	}
+	plans, _, err := Classify(ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(plan(t, plans, ClusterName).Fragment.Documents())
+	if !strings.Contains(doc, "A: b") {
+		t.Fatalf("the control: the fragment does not carry the setting:\n%s", doc)
+	}
+	if strings.Contains(doc, "note") || strings.Contains(doc, "head of") {
+		t.Errorf("the fragment carries a comment:\n%s", doc)
+	}
+}
+
+// The size limit is the ordinary request body's, which holds the document as an escaped JSON string: a text just
+// under the limit in YAML is over it escaped. The control is a text of the same length that escapes to itself.
+func TestTooLargeIsMeasuredAsTheRequestBody(t *testing.T) {
+	big := func(c string) string {
+		return "version: v1alpha1\nmachine:\n  type: worker\n  blob: '" + strings.Repeat(c, 600_000) + "'\n"
+	}
+	run := func(text string) Plan {
+		var ms []Machine
+		for _, id := range []string{"a", "b"} {
+			ms = append(ms, Machine{ID: id, Name: id, Role: "worker", Base: stored(t, text, nil)})
+		}
+		plans, _, err := Classify(ms)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan(t, plans, ClusterName)
+	}
+	if p := run(big("a")); p.Why != "" || len(p.Fragment.Documents()) < 600_000 {
+		t.Fatalf("the control: why %q, %d bytes", p.Why, len(p.Fragment.Documents()))
+	}
+	if p := run(big(`"`)); p.Why != WhyTooLarge {
+		t.Errorf("a text of %d bytes that escapes to twice that is %q, not too-large", len(p.Fragment.Documents()), p.Why)
+	}
+}
+
 const (
 	pBase  = "version: v1alpha1\nmachine:\n  type: worker\ncluster:\n  clusterName: alpha\n"
 	pOwn   = "version: v1alpha1\ncluster:\n  clusterName: beta\n"

@@ -1328,13 +1328,17 @@ a guess. In one transaction it:
    because nothing moved;
 3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds **any
    entry at all**, and `409 conflict` with `rule: name-taken` when the cluster's
-   view of a chosen name has a head. A person starts from an empty draft, or
+   view of a chosen name has a head or a profile of that view pins a revision of
+   the name (the release would compose two revisions of it, which publication
+   refuses as `library-pin-conflict`). A person starts from an empty draft, or
    discards one. The rule is that wide because an entry the draft already holds
    for a fragment or profile a covered machine selects, for its assignment or
    for a library name changes what is published beyond the proposal, and a later
    write to a machine's one import base slot replaces an earlier one (§3.2.2);
 4. writes, all or nothing: each accepted fragment as a cluster-scope entry in its
-   layer with no base (its name is new), as an ordinary fragment write whose text
+   layer with no base (its name is new: the entry records the absence step 3
+   found, so a head published since is stale at publication and is never
+   overwritten), as an ordinary fragment write whose text
    holds nothing for extraction to move; for each machine the body names one
    thinned import base entry (§3.2.2), made from the union of the leaves of every
    accepted proposal that names it; and for each such machine one assignment
@@ -7575,7 +7579,11 @@ is built, with tests in `internal/propose`, `internal/ingest` and
   `m.y` beside it, where `m.x` must stay in every base and no fragment may copy
   it, with a control that applies the rule per machine and must then move `m.x`
   on the others. An empty value never moves (null, `""` and a list with no
-  element), and a document with a kind that holds a list with no element stays
+  element), a list that holds an empty value at any depth stays whole (the
+  empty mapping included), with a control of a plain list that moves, a document
+  whose identity key is a reference stays whole, a comment never reaches a
+  fragment, and a text under 1 MiB that escapes to more is `too-large`, each with
+  a control that switches the rule off and must then fail; and a document with a kind that holds a list with no element stays
   whole in every base, tested on a generated configuration (its
   `KubeAuthenticationConfig` holds `jwt: []`) with a control that switches the
   rule off and must then answer `not-same` for every machine.
