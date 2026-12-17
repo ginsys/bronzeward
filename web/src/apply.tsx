@@ -4,7 +4,7 @@
 
 import { Fragment, type ReactNode, useCallback,useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { type ApplyIo, applyPlans, cancelPlans, type Line, LINES, rowOf, showApply } from "./apply.ts";
+import { type ApplyIo, applyPlans, cancelPlans, type Line, LINES, rowOf, showApply, withheldLine } from "./apply.ts";
 import type { Assignment } from "./apply-shared.ts";
 import { usePositions } from "./cluster-page.tsx";
 import { SharedBlock } from "./apply-shared.tsx";
@@ -76,7 +76,7 @@ function PlanChange({ id, machine, firstApply, mine, onRead, onWithheld }: { id:
         {p.kind === "ok" && <p data-testid="apply-plan-by">{mine ? LINES.madeHere : <>{LINES.preparedBy} <Who id={p.data.createdBy?.principal} /> on {when(p.data.createdAt)}.</>} It expires {when(p.data.expiresAt)}.</p>}
         {p.kind === "ok" ? <Change p={p.data} /> : <p>Not read yet.</p>}
       </details>
-      {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" && p.data.evidence.diff?.hidden === true ? LINES.hidden : firstApply && p.kind === "ok" && p.data.driftRecord == null ? `${LINES.firstApply} ${LINES.handedOver}` : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
+      {seeing === "withheld" && <p data-testid="apply-withheld"><MachineById id={machine} />: the change of its plan {p.kind === "ok" ? withheldLine(p.data, firstApply) : LINES.withheld} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
       {seeing === "drift" && p.kind === "ok" && <p data-testid="apply-drift"><MachineById id={machine} />: its plan overwrites the drifted configuration of this machine, which no reviewer has seen. {LINES.handedOver} <Ref to={`/plans/${enc(id)}`}>Open the plan</Ref></p>}
     </>
   );

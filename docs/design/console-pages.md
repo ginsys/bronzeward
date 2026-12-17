@@ -92,7 +92,8 @@ outside the shell, and the Not found page, have no line.
 Publish at the end of the draft's entries. The next-step bar then says "Read the change below, then approve it" and
 carries no button. Where a plan's change cannot be shown, whatever the cause, nothing is left to read below: the bar says
 so, and that a warden decides whether to approve the plan without the change, or cancels it (§5.14), except a proposed
-first apply that meets the conditions of the first-apply words (§5.14), which keeps its own. This holds even when
+first apply that meets the conditions of the first-apply words (§5.14), which keeps its own. Where the server names the
+cause (`withheldReason`), the bar says that cause (§4). This holds even when
 the entries fit in view, so that there is one rule and not two. Adopt has no
 per-machine difference to read, and the sentence above its button is its confirmation
 ([client contracts A11](../spec/client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)). The press
@@ -300,7 +301,16 @@ Two things the apply step must say before the first press:
 - The apply step shows what the plan says: where `withheld` is true, that the difference cannot be shown; where
   `fromFormOnly` is true, the difference and the line that the apply removes the comments. The design promises neither
   in advance. When the server withholds a difference is in
-  [operator experience §5.3](../spec/operator-experience.md). For an adopted machine whose first apply has not converged
+  [operator experience §5.3](../spec/operator-experience.md). **From API revision 38 the server names the cause**
+  (`withheldReason`: `hidden`, `no-redacted-form`, `pending-convergence`, `unpairable`), and the apply step and the plan
+  page's next step say that cause and no other, from the plan alone: no machine or position read decides the words.
+  `no-redacted-form` says no redacted form exists of one of the two releases, `unpairable` that one of the two
+  configurations does not parse or holds an alias so they cannot be compared, `pending-convergence` that the machine still
+  runs the configuration read from the node and later differences may be shown once the first apply has converged, and
+  `hidden` that a warden hid a stored copy; the first two add that nothing will make the difference readable. A plan
+  bound to a drift record keeps the ordinary words for `pending-convergence`, since the machine drifted and "its first
+  apply" would misdescribe it. A plan that carries no reason (an older server, or a plan stored before revision 38) or a
+  value this client does not know keeps the words and the reads described next. For an adopted machine whose first apply has not converged
   (`applied.source` is `adoption`, `pendingConvergence` is true and no change on the machine is open), where the server
   withholds the difference of an apply plan that reverts no open change and has not hidden it from this reader
   (`hidden`), the page says the difference cannot be shown because the machine still runs the configuration read from
@@ -695,7 +705,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Shows:** "Apply “Add time servers” to oak"; state; next step ("Read the change below, then approve it", or, where the
   change cannot be shown, that nothing is left to read and that a warden decides whether to approve it without the change,
   or cancels the plan, except a proposed first apply that meets the conditions of the first-apply words below, which
-  keeps its own);
+  keeps its own; where the plan carries a `withheldReason`, the cause it names takes the place of those words, as
+  described in §4);
   **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
   history; limits, route and epoch under "Details"; Cancel or Revoke last.
 - **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to

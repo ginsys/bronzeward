@@ -4,13 +4,16 @@
 // plan that is ready and repeats no act whose result exists. A plan the page made and the person did not approve is
 // cancelled by the page. No React here: the page gives the reads and the writes.
 
+import type { components } from "./api/v1";
 import type { Load } from "./list.tsx";
 import type { Position } from "./nextstep.tsx";
 import { planBody } from "./plan.tsx";
+import { namesCause } from "./plan-state.ts";
 import { HOST_WAITS_SHORT } from "./words.ts";
 import type { Write, WriteSpec } from "./write.ts";
 
 const enc = encodeURIComponent;
+type S = components["schemas"];
 
 // /releases/<id>/apply: one release's apply page. The identifier is a release's own (`rel_…`) and one path segment.
 export const applyPath = (release: string) => `/releases/${enc(release)}/apply`;
@@ -47,6 +50,8 @@ export const LINES = {
   hidden: "is hidden from you. A warden hid a stored copy it was compiled from. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked. Apply stays off while this plan is listed: untick this machine, or ask a warden to apply it.",
   withheld: "cannot be shown: either the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied, so the two cannot be compared. Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine. The plan stays either way: cancel it on its own page if it is not wanted.",
   firstApply: "cannot be shown: this machine still runs the configuration read from the node, and later changes may be shown once its first apply has converged.",
+  noRedacted: "cannot be shown: no redacted form exists of one of the two releases. Nothing will make it readable.",
+  unpairable: "cannot be shown: one of the two configurations does not parse or holds an alias, so they cannot be compared. Nothing will make it readable.",
   handedOver: "Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine. The plan stays either way: cancel it on its own page if it is not wanted.",
   held: "A write of this page has an unknown outcome, so nothing new is sent. Repeat it or dismiss its notice at the top of the page first.",
   planning: "Creating the plan.",
@@ -59,6 +64,18 @@ export const LINES = {
   afterRefusal: "Nothing was approved for this machine. Press Show apply to read where it stands now: a plan that changed or expired is made again.",
   cancelReason: "Not approved: the apply page was left or its selection changed.",
 } as const;
+
+// What a withheld plan's line says after "the change of its plan": the cause the server named where it did and this client
+// knows it, else the cause read from the machine (`firstApply`, an adopted machine that has not converged) or both guesses.
+export function withheldLine(plan: S["PlanBody"], firstApply: boolean): string {
+  const d = plan.evidence.diff;
+  const cause = d?.hidden === true ? "hidden" : namesCause(plan);
+  if (cause === "hidden") return LINES.hidden;
+  if (cause === "no-redacted-form") return `${LINES.noRedacted} ${LINES.handedOver}`;
+  if (cause === "unpairable") return `${LINES.unpairable} ${LINES.handedOver}`;
+  if (cause === "pending-convergence" || (firstApply && plan.driftRecord == null)) return `${LINES.firstApply} ${LINES.handedOver}`;
+  return LINES.withheld;
+}
 
 // Where a machine stands for this release, in words. A plan that is another release's is not this release's plan.
 export function rowOf(p: Position, release: string): Row {

@@ -453,6 +453,53 @@ describe("the apply page's plans and approvals", () => {
     await p.stop();
   });
 
+  // The server names the cause of a withheld change (API revision 38, ginsys/bronzeward#1455): the page says that cause and no
+  // other, from the plan alone, so the same plan reads the same on a machine that is not adopted.
+  test.each([
+    ["no-redacted-form", "cannot be shown: no redacted form exists of one of the two releases. Nothing will make it readable."],
+    ["unpairable", "cannot be shown: one of the two configurations does not parse or holds an alias, so they cannot be compared. Nothing will make it readable."],
+    ["pending-convergence", "cannot be shown: this machine still runs the configuration read from the node, and later changes may be shown once its first apply has converged."],
+  ])("a withheld change the server names as %s says that cause, and Apply stays off", async (reason, words) => {
+    const withheld = { ...plan("pln_a", A), evidence: { diff: { withheld: true, withheldReason: reason, from: "rel_x", to: REL, unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    const p = mount(served2({ "/plans/pln_a": withheld }), () => done({ id: "apr_1" }));
+    await p.start();
+    await p.choose(A);
+    expect(p.off("Apply")).toBe(true);
+    const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
+    expect(note.textContent).toContain(`the change of its plan ${words} Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine.`);
+    // The other causes' words, and the guess that named two, are not said.
+    expect(note.textContent).not.toContain("could not be redacted");
+    expect(note.textContent).not.toContain("a warden hid");
+    for (const other of ["no redacted form exists", "does not parse", "first apply has converged"].filter((x) => !words.includes(x))) expect(note.textContent).not.toContain(other);
+    expect([...note.querySelectorAll("a")].find((a) => a.textContent === "Open the plan")?.getAttribute("href")).toContain("/plans/pln_a");
+    await p.stop();
+  });
+  test("a withheld change the server names as hidden keeps the hidden words", async () => {
+    const hidden = { ...plan("pln_a", A), evidence: { diff: { withheld: true, hidden: true, withheldReason: "hidden", from: "rel_x", to: REL, unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    const p = mount(served2({ "/plans/pln_a": hidden }), () => done({ id: "apr_1" }));
+    await p.start();
+    await p.choose(A);
+    const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
+    expect(note.textContent).toContain("A warden hid a stored copy it was compiled from.");
+    expect(note.textContent).not.toContain("no redacted form exists");
+    await p.stop();
+  });
+  // A drift-bound plan is pending convergence because the machine drifted, which "its first apply" would misdescribe; a value
+  // this client does not know claims nothing.
+  test.each([
+    ["pending-convergence", 7],
+    ["a-cause-from-a-later-server", null],
+  ])("a withheld change with reason %s that cannot name its cause keeps the general words", async (reason, driftRecord) => {
+    const withheld = { ...plan("pln_a", A), driftRecord, evidence: { diff: { withheld: true, withheldReason: reason, from: "rel_x", to: REL, unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
+    const p = mount(served2({ "/plans/pln_a": withheld }), () => done({ id: "apr_1" }));
+    await p.start();
+    await p.choose(A);
+    const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
+    expect(note.textContent).toContain("cannot be shown: either the configuration could not be redacted");
+    expect(note.textContent).not.toContain("first apply");
+    await p.stop();
+  });
+
   // A plan bound to a drift record overwrites a configuration no reviewer has seen: the plan page says so, and the
   // page never approves it in a batch. It is handed over to the plan page like a withheld one.
   test("Apply stays off for a plan that overwrites a drifted configuration, with the way to the plan", async () => {

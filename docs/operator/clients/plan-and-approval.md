@@ -135,7 +135,7 @@ The command leaves a machine out, with its reason, and never approves it unseen:
 | "stopped: the machine changed since Bronzeward last verified it; decide on the drift first" | Decide on it in [the drift journey](drift.md). |
 | "stopped: an operation on this machine is unresolved; open it with operation list" | Read the operation. After a restore, [recovery](recovery-after-restore.md) settles it. |
 | "stopped: the plan waiting for this machine is not an apply plan; open it with plan show <plan>" | Decide that plan on its own. |
-| "stopped: the change of its plan cannot be shown ... it is left out" | The configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied. A plan somebody else prepared stays: read it with `plan show` and approve it alone with `approve`, or leave the machine out. A plan this command made is cancelled: make a new one with `plan create` and approve that, or leave the machine out. |
+| "stopped: the change of its plan cannot be shown ... it is left out" | The command says why: "one of the two releases has no redacted form, and nothing will make it readable", "one of the two configurations does not parse or holds an alias, and nothing will make it readable", "the machine still runs the configuration read from the node, so there is nothing to compare; later changes may be shown once its first apply has converged", or that a warden hid a stored copy. A server that does not say (an older one) leaves the general words: the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied. A plan somebody else prepared stays: read it with `plan show` and approve it alone with `approve`, or leave the machine out. A plan this command made is cancelled: make a new one with `plan create` and approve that, or leave the machine out. |
 | "stopped: the change of its plan could not be read (<reason>), so it is left out" | Try again; read the plan with `plan show`. |
 | "stopped: its plan overwrites the drifted configuration of drift record <n>, which no reviewer has seen; it is left out." | The plan is bound to a drift record. A plan somebody else prepared stays: approve it alone with `approve`, or leave the machine out. A plan this command made is cancelled: make a new one with `plan create`, or leave the machine out. The drift record is in [the drift journey](drift.md). |
 | "not a machine of release <release>: <names>; nothing was sent" | A name you gave is not covered by this release. |
@@ -251,7 +251,9 @@ ran is when it was committed, not when it finished: no read serves that.
    pressing Apply records your approval of each plan shown, and what the controller does next.
    The page carries on past a machine the server refuses and says so on that machine's line.
 4. **Apply** stays off while any plan's change is unread, bound to a drift record, or withheld by
-   the server. The page names that plan and links to it. Open it, read it, and approve it there
+   the server. The page names that plan, says why the change cannot be shown (no redacted form of
+   a release, a configuration that does not parse or holds an alias, a machine that still runs the
+   configuration read from the node, or a copy a warden hid) and links to it. Open it, read it, and approve it there
    one plan at a time, or untick the machine. A plan the page made and you did not approve is
    cancelled when you untick its machine or leave the page, with one exception: a plan the page
    handed over to you because its change is withheld or bound to a drift record stays either way.
