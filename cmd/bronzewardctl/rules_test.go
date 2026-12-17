@@ -660,8 +660,8 @@ func TestRuleCreateUnknown(t *testing.T) {
 		t.Fatalf("exit %d, stdout %q: %s", code, out, errOut)
 	}
 	holds(t, "block", errOut, "outcome unknown", "rule list --cluster 'cl_lab'",
-		"--cluster 'cl_lab' --machine 'mch_1,mch_2' --profile 'prv_base' --fragment 'frv_ntp' --fragment 'frv_labels' --fragment 'frv_ntp2' --expires-in 168h0m0s",
-		"without --release and --composed-by", "--idempotency-key ")
+		"bronzewardctl --context lab rule create --cluster 'cl_lab' --operation apply-config --machine 'mch_1,mch_2' --reason 'NTP and labels, this week'"+
+			" --fragment 'frv_ntp' --fragment 'frv_labels' --fragment 'frv_ntp2' --profile 'prv_base' --expires-in '168h0m0s' --idempotency-key ")
 }
 
 func TestRuleList(t *testing.T) {

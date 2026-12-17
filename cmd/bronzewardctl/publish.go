@@ -33,7 +33,7 @@ func (e *env) publish(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	c, release, err := e.publishDraft(pos[0], rp, rf.ifMatch.v, "", noWait)
+	c, release, err := e.publishDraft(pos[0], rp, rf.ifMatch.v, noWait)
 	if c != nil {
 		defer func() { err = errors.Join(err, c.Save()) }()
 	}
@@ -49,25 +49,24 @@ func (e *env) publish(args []string) (err error) {
 }
 
 // publishDraft is publish's write and wait for draft d. It answers the client, which the caller
-// saves, and the release, "" with --no-wait. A caller that is not publish itself gives input, the
-// words that name the command to repeat this write with, as the outcome-unknown block prints it.
-func (e *env) publishDraft(d string, rp *client.Repeat, ifMatch, input string, noWait bool) (*client.Client, string, error) {
+// saves, and the release, "" with --no-wait.
+func (e *env) publishDraft(d string, rp *client.Repeat, ifMatch string, noWait bool) (*client.Client, string, error) {
 	c, err := e.open()
 	if err != nil {
 		return nil, "", err
 	}
 	// The caller saves the client, as it does for every answer of this function.
-	release, err := e.publishDraftOn(c, nil, d, rp, ifMatch, input, noWait)
+	release, err := e.publishDraftOn(c, nil, d, rp, ifMatch, noWait)
 	return c, release, err
 }
 
 // publishDraftOn is publishDraft on a client already open. A caller that read on the client passes
 // the bind of the read the publication follows (§8.5): the write is then refused, with nothing
 // sent, when the epoch changed since that read.
-func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *client.Repeat, ifMatch, input string, noWait bool) (string, error) {
+func (e *env) publishDraftOn(c *client.Client, bind *epochBind, d string, rp *client.Repeat, ifMatch string, noWait bool) (string, error) {
 	var op apitypes.OperationBody
 	send := &client.Write{Method: http.MethodPost,
-		Path: "/drafts/" + url.PathEscape(d) + "/publications", Body: []byte("{}"), Draft: d, IfMatch: ifMatch, Repeat: rp, Input: input,
+		Path: "/drafts/" + url.PathEscape(d) + "/publications", Body: []byte("{}"), Draft: d, IfMatch: ifMatch, Repeat: rp,
 		Check: "operation list --kind publish", Read: entryRead(d, "", "")}
 	if bind != nil {
 		send.ReadsAt(bind.epoch, bind.moves)

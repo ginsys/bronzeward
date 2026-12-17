@@ -276,7 +276,7 @@ func TestTakeoverBlockNamesTheGeneration(t *testing.T) {
 	a := repeatAnswers()
 	a[scTake] = problem("503", "unavailable", "BWSYNTH", "")
 	code, _, errb := scRun(t, a, "", "recovery", "takeover", "op_1", "--reason", "BWSYNTH")
-	if code != 3 || !strings.Contains(errb, "the same input, with --generation 3, and: --idempotency-key ") {
+	if code != 3 || !strings.Contains(errb, "recovery takeover 'op_1' --reason 'BWSYNTH' --generation '3' --idempotency-key ") {
 		t.Errorf("exit %d; want 3 and the generation in the repeat line\n%s", code, errb)
 	}
 }

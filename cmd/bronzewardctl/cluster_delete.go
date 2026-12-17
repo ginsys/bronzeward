@@ -154,6 +154,7 @@ func (e *env) clusterDelete(args []string) (err error) {
 			return err
 		}
 		cluster = cl.Id
+		e.typed.place(cluster)
 	}
 	path := "/clusters/" + url.PathEscape(cluster)
 	w := &client.Write{Method: http.MethodPost, Path: path + "/deletions", Repeat: rp, HumanOnly: true, Check: "cluster list",

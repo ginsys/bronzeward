@@ -56,6 +56,9 @@ global flags, before or after the command:
   --no-input            never prompt
   -v                    name a proxy a request goes through
 
+a write whose outcome is unknown (exit 3) prints the command line that repeats it, or that carries a
+composite on.
+
 lists, timeline, observations and history read one page: --limit <n>, --cursor <next>; --all reads every
 page, which -o json and yaml print as one {"items": [...]}; the draft and release filters apply to the items read.
 
@@ -372,9 +375,8 @@ delete a cluster and its records.
 
 <cluster> is an identifier or the name of one cluster. Shows what the deletion removes, what stays, the two places in the secret store it
 leaves for you to remove and what refuses it now, then asks [y/N]; there is no --yes and nothing is typed back. Bronzeward
-removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with
---idempotency-key, --expect-epoch and --expect-principal as printed, giving the identifier: the server then answers the
-record it stored.
+removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with the
+command line its block prints, which gives the identifier: the server then answers the record it stored.
 
 Roles: admin. Needs a person signed in, not an automation token.
 
@@ -512,7 +514,7 @@ use --smbios-uuid. If it reports none, as a container node does, use --talos-nod
 nodeidentity`). A machine recorded by node ID must report no SMBIOS UUID, so a node that reports one and is recorded by
 node ID is refused later with machine-identity-mismatch. `bronzewardctl cluster discover` prints the right flag for each
 machine it reads.
-A write repeats with --idempotency-key, --expect-epoch and --expect-principal exactly as printed when its outcome was unknown.
+When a write's outcome was unknown, repeat it with the command line its block prints.
 
 Roles: warden (an automation token needs author or publisher and the inventory permission).
 
@@ -529,7 +531,7 @@ usage: bronzewardctl machine set-endpoint <machine> --talos-endpoint <ip>[:<port
 change a machine's Talos endpoint.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
-repeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed.
+repeat a write whose outcome was unknown with the command line its block prints.
 
 Roles: warden (an automation token needs author or publisher and the inventory permission).
 
@@ -546,7 +548,7 @@ usage: bronzewardctl machine rename <machine> --name <name> [--cluster <cluster>
 name a machine.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
-repeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed.
+repeat a write whose outcome was unknown with the command line its block prints.
 
 Roles: warden (an automation token needs author or publisher and the inventory permission).
 
@@ -631,7 +633,7 @@ adopt the drift into a release.
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 imports the machine's configuration as a drift adoption (a warden, a person), publishes it, then creates an
 adopt plan. It stops at a pause and prints the rest; it never approves. Its repeat flags
-repeat the import; -o json and yaml print one object with the state of each step instead of the API resources.
+repeat the import, and an unknown later step prints the publish or plan create that repeats it; -o json and yaml print one object with the state of each step instead of the API resources.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
@@ -649,7 +651,7 @@ revert a machine to Desired.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 creates an apply-config plan of Desired, bound to the open drift record. It reads the machine first and takes no repeat
-flag; a machine with no Applied configuration is pointed at an adopt plan, and nothing is sent.
+flag: an unknown outcome prints the plan create that repeats it. A machine with no Applied configuration is pointed at an adopt plan, and nothing is sent.
 
 Roles: publisher.
 

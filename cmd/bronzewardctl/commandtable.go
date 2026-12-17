@@ -108,9 +108,8 @@ var cmdTable = []cmdEntry{
 	{path: "cluster delete", line: "delete a cluster and its records", synopsis: "cluster delete <cluster>", roles: "admin", person: true,
 		notes: "<cluster> is an identifier or the name of one cluster. Shows what the deletion removes, what stays, the two places in the secret store it\n" +
 			"leaves for you to remove and what refuses it now, then asks [y/N]; there is no --yes and nothing is typed back. Bronzeward\n" +
-			"removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with\n" +
-			"--idempotency-key, --expect-epoch and --expect-principal as printed, giving the identifier: the server then answers the\n" +
-			"record it stored."},
+			"removes nothing in the secret store and changes nothing on a machine. Repeat a write whose outcome was unknown exactly with the\n" +
+			"command line its block prints, which gives the identifier: the server then answers the record it stored."},
 	{path: "cluster deletions", line: "list the clusters that were deleted", synopsis: "cluster deletions [--limit <n>] [--cursor <cursor> | --all]", roles: "any",
 		notes: "Reads the record the server keeps of each deletion, in the order they were recorded: the cluster's name, who deleted it, when, its machines,\n" +
 			"the number of records that went with it and the places left in the secret store. Needs API revision 36 or later."},
@@ -134,12 +133,12 @@ var cmdTable = []cmdEntry{
 			"nodeidentity`). A machine recorded by node ID must report no SMBIOS UUID, so a node that reports one and is recorded by\n" +
 			"node ID is refused later with machine-identity-mismatch. `bronzewardctl cluster discover` prints the right flag for each\n" +
 			"machine it reads.\n" +
-			"A write repeats with --idempotency-key, --expect-epoch and --expect-principal exactly as printed when its outcome was unknown."},
+			"When a write's outcome was unknown, repeat it with the command line its block prints."},
 	{path: "machine set-endpoint", line: "change a machine's Talos endpoint", synopsis: "machine set-endpoint <machine> --talos-endpoint <ip>[:<port>] [--cluster <cluster>]",
 		roles: inventoryRoles,
-		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed."},
+		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown with the command line its block prints."},
 	{path: "machine rename", line: "name a machine", synopsis: "machine rename <machine> --name <name> [--cluster <cluster>]", roles: inventoryRoles,
-		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown exactly with --idempotency-key, --expect-epoch and --expect-principal as printed."},
+		notes: machineByNameNote + "\nrepeat a write whose outcome was unknown with the command line its block prints."},
 	{path: "machine freeze", line: "stop new commitments and attempts on a machine", synopsis: "machine freeze <machine> --reason <text> [--cluster <cluster>]",
 		roles: "author",
 		notes: machineByNameNote + "\na freeze stops new commitments and attempts, not an attempt already recorded, and an adoption can still be recorded."},
@@ -154,10 +153,10 @@ var cmdTable = []cmdEntry{
 		synopsis: "drift adopt <machine> --draft <draft> [--cluster <cluster>] [--review] [--staging encrypted|transient] [--marks]",
 		notes: machineByNameNote + "\nimports the machine's configuration as a drift adoption (a warden, a person), publishes it, then creates an\n" +
 			"adopt plan. It stops at a pause and prints the rest; it never approves. Its repeat flags\n" +
-			"repeat the import; -o json and yaml print one object with the state of each step instead of the API resources."},
+			"repeat the import, and an unknown later step prints the publish or plan create that repeats it; -o json and yaml print one object with the state of each step instead of the API resources."},
 	{path: "drift revert", line: "revert a machine to Desired", synopsis: "drift revert <machine> [--cluster <cluster>]", roles: "publisher", not: "idempotency-key expect-epoch expect-principal",
 		notes: machineByNameNote + "\ncreates an apply-config plan of Desired, bound to the open drift record. It reads the machine first and takes no repeat\n" +
-			"flag; a machine with no Applied configuration is pointed at an adopt plan, and nothing is sent."},
+			"flag: an unknown outcome prints the plan create that repeats it. A machine with no Applied configuration is pointed at an adopt plan, and nothing is sent."},
 
 	{path: "fragment", line: "configuration fragments"},
 	{path: "fragment show", line: "show a fragment head or revision", synopsis: "fragment show <head or revision ID>", roles: "any", not: "limit cursor all"},
@@ -443,6 +442,9 @@ const globalTopic = `global flags, before or after the command:
   --token-stdin         the automation token, from standard input
   --no-input            never prompt
   -v                    name a proxy a request goes through
+
+a write whose outcome is unknown (exit 3) prints the command line that repeats it, or that carries a
+composite on.
 
 lists, timeline, observations and history read one page: --limit <n>, --cursor <next>; --all reads every
 page, which -o json and yaml print as one {"items": [...]}; the draft and release filters apply to the items read.

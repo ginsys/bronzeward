@@ -1252,7 +1252,22 @@ Items 1 to 8 are built in the clients they name, except where marked **Proposed*
    entry). It
    never substitutes an ETag it reads now: `If-Match` is part
    of the fingerprint ([persistence and API §7.1](persistence-api.md#71-the-key)), so a new one
-   turns the repeat into another request. The operator supplies the input and the `If-Match` value
+   turns the repeat into another request.
+
+   The block ends with one command line that repeats the request: `bronzewardctl` with the arguments
+   as typed, each quoted for a POSIX shell where it needs it, then the flags above. Where the
+   command took a name, or built what it sent from what it read, the line holds the identifier or
+   value sent, as a repeat must give it; `--context` is added where none was typed. The line holds
+   no token: what was read from standard input or a prompt is named in a sentence above it, to be
+   given again, and a command that asks y/N asks again. Where a composite's step is another
+   command's write (`drift revert`, steps 2 and 3 of `drift adopt`, an approval `apply` sends), the
+   line is that command. A step no command repeats alone (`apply`'s plan creation and cancellations,
+   each step of `cluster onboard`) prints the command that carries the run on, with no repeat flags.
+   After the creation of the draft `proposal accept` makes, the block ends with that command as
+   typed. Where an argument holds a control or direction character, which is shown escaped and would
+   then be another argument, no line is printed and the block gives the flags.
+
+   The operator supplies the input and the `If-Match` value
    again, and the client keeps nothing to check either against. Where the first attempt's record
    exists, a changed input or `If-Match` is refused `422` and does nothing (AMB-04); where it does
    not, because the first attempt never committed or a restore removed it, the changed input

@@ -326,6 +326,8 @@ func (e *env) clusterOnboard(args []string) (err error) {
 		return a.rerun(e, a.skipFirstKey || slices.Contains([]string{obStored, obReplaced, obSkipped}, obj.FirstKey.State))
 	}
 	obj.ctx = e.ctxPrefix()
+	// No command repeats one step of the run: an unknown one prints the command that carries on.
+	e.carryOn = func(*client.Client) string { return rerun() }
 	defer func() {
 		obj.again = rerun()
 		parts := []*onboardPart{&obj.Cluster.onboardPart, &obj.FirstKey}

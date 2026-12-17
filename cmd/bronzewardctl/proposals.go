@@ -691,12 +691,12 @@ func (e *env) acceptRepeat(f acceptFlags, chosen []choice, rp *client.Repeat) er
 	if err != nil {
 		return err
 	}
-	return e.write(acceptWrite(f.draft, f.rf.ifMatch.v, body, rp, f.cluster, chosen, f.fingerprint),
+	return e.write(e.acceptWrite(f.draft, f.rf.ifMatch.v, body, rp, f.cluster, chosen, f.fingerprint),
 		func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, f.draft, "") })
 }
 
 // acceptWrite is the acceptance as a write to the draft.
-func acceptWrite(draft, ifMatch string, body []byte, rp *client.Repeat, cluster string, chosen []choice, fingerprint string) *client.Write {
+func (e *env) acceptWrite(draft, ifMatch string, body []byte, rp *client.Repeat, cluster string, chosen []choice, fingerprint string) *client.Write {
 	w := &client.Write{Method: http.MethodPost, Path: "/drafts/" + url.PathEscape(draft) + "/proposal-acceptances", Body: body, Draft: draft, IfMatch: ifMatch,
 		Repeat: rp, HumanOnly: true, Check: "draft show " + client.ShellWord(draft), Read: entryRead(draft, "", "")}
 	words := make([]string, len(chosen))
@@ -705,10 +705,12 @@ func acceptWrite(draft, ifMatch string, body []byte, rp *client.Repeat, cluster 
 		if c.name != c.proposal {
 			name += "=" + c.name
 		}
-		words[i] = client.ShellWord(name + "@" + strings.Join(c.machines, ","))
+		words[i] = name + "@" + strings.Join(c.machines, ",")
 	}
-	w.Input = strings.Join(words, " ") + " --cluster " + client.ShellWord(cluster) + " --draft " + client.ShellWord(draft) + " --fingerprint " + client.ShellWord(fingerprint) +
-		" in place of the proposals, --cluster and --draft you gave"
+	e.typed.place(words...)
+	e.typed.set("cluster", cluster)
+	e.typed.set("draft", draft)
+	e.typed.set("fingerprint", fingerprint)
 	return w
 }
 
@@ -797,7 +799,7 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	}
 	if draft == "" {
 		if draft, etag, err = e.newDraft(c, s); err != nil {
-			return draftUnknown(err)
+			return draftUnknown(err, e.commandLine(c))
 		}
 		title = "Share settings of " + s.cluster.Name
 	}
@@ -805,7 +807,7 @@ func (e *env) acceptFirst(f acceptFlags, chosen []choice) (err error) {
 	if err != nil {
 		return err
 	}
-	w := acceptWrite(draft, etag, body, nil, s.cluster.Id, chosen, s.body.Fingerprint)
+	w := e.acceptWrite(draft, etag, body, nil, s.cluster.Id, chosen, s.body.Fingerprint)
 	w.ReadsAt(s.epoch, s.moves)
 	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) { return e.accepted(c, r, draft, title) })
 	return proposalRefused(err, s, chosen)
@@ -888,7 +890,10 @@ func (e *env) newDraft(c *client.Client, s *proposalSet) (draft, etag string, er
 // draftUnknownError is the block of a draft creation whose outcome is unknown, with the recovery of proposal accept in
 // place of the line that tells to repeat the request: that line names flags proposal accept does not take, and nothing of
 // the acceptance was sent.
-type draftUnknownError struct{ u *client.Unknown }
+type draftUnknownError struct {
+	u       *client.Unknown
+	command string // proposal accept as typed
+}
 
 func (d draftUnknownError) Unwrap() error { return d.u }
 
@@ -898,14 +903,15 @@ func (d draftUnknownError) Lines() []string {
 	ls := d.u.Lines()
 	return append(ls[:len(ls)-1],
 		"If the draft was made, run bronzewardctl proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
-		"If it was not made, the same command makes one, or offers the cluster's empty draft where there is one by then.")
+		"If it was not made, the same command makes one, or offers the cluster's empty draft where there is one by then.",
+		"  "+d.command)
 }
 
 // draftUnknown gives an unknown outcome of the draft's creation its own words; any other error is returned as it is.
-func draftUnknown(err error) error {
+func draftUnknown(err error, command string) error {
 	var u *client.Unknown
 	if errors.As(err, &u) {
-		return draftUnknownError{u}
+		return draftUnknownError{u, command}
 	}
 	return err
 }

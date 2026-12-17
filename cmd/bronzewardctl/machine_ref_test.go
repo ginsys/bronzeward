@@ -186,7 +186,7 @@ func TestWriteByNameKeepsItsLookup(t *testing.T) {
 		answers["POST /api/v1/machines/mch_b/freezes"] = "500 " + problemHead + `internal","title":"BWSYNTH","status":500` + problemTail
 		recoveryServer(t, answers, "")
 		code, _, errOut := runDrift(t, "machine", "freeze", "db-1", "--reason", "r")
-		if code != 3 || !strings.Contains(errOut, "the same input, with machine 'mch_b' in place of 'db-1',") {
+		if code != 3 || !strings.Contains(errOut, "machine freeze 'mch_b' --reason r --idempotency-key ") {
 			t.Errorf("freeze by name, outcome unknown: exit %d, stderr %q; want the repeat to name machine 'mch_b'", code, errOut)
 		}
 	})

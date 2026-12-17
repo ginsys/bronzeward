@@ -72,6 +72,13 @@ type env struct {
 	// gone is the words for an act subject that no longer resolves, by identifier (cluster_deletions.go); held for this run only.
 	gone map[string]string
 
+	// typed is the command as typed, and global the global flags before its words; a write that an unknown
+	// outcome leaves takes its repeat line from them (command.go).
+	typed  *command
+	global []string
+	// carryOn is set by a composite that no command repeats a step of: the command that carries on.
+	carryOn func(*client.Client) string
+
 	// where is the command path parse was last called with (machine add): the help a usage error prints.
 	// helped is the flag set of that command, read for the flags its help lists.
 	where  string
@@ -351,6 +358,7 @@ func (e *env) parse(name string, args []string, n int, extra func(*flag.FlagSet)
 	}
 	e.helped = fs
 	var pos []string
+	given := args
 	for {
 		if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
 			return nil, err
@@ -370,6 +378,15 @@ func (e *env) parse(name string, args []string, n int, extra func(*flag.FlagSet)
 		return nil, usageError{errors.New("give --token-file or --token-stdin, not both")}
 	case n >= 0 && len(pos) != n:
 		return nil, usageError{fmt.Errorf("%s takes %d argument(s), got %d", name, n, len(pos))}
+	}
+	// What was typed, for the line that repeats a write: the global flags before each command word, then
+	// the words of the first command that is parsed. A composite's later parses are its own steps.
+	switch {
+	case e.typed != nil:
+	case n == -1:
+		e.global = append(e.global, given[:len(given)-len(pos)]...)
+	default:
+		e.typed = &command{global: e.global, name: strings.Fields(name), words: typedWords(fs, given)}
 	}
 	return pos, nil
 }

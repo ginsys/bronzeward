@@ -313,8 +313,9 @@ func (e *env) driftRevert(args []string) (err error) {
 		// plan, as in every write by name.
 		bind = &lookup
 	}
-	return e.planCreateOn(c, req, planOpts{extra: revertLines, bind: bind,
-		input: "the command " + createLine(*x.Desired, m, "apply-config") + " in place of drift revert"})
+	// drift revert has no repeat of its own: its write is plan create's.
+	e.typed = e.typed.replaced("plan create", flagWord("release", *x.Desired), flagWord("machine", m), flagWord("operation", "apply-config"))
+	return e.planCreateOn(c, req, planOpts{extra: revertLines, bind: bind})
 }
 
 // revertLines say what the created revert binds and what it needs before it can commit.
@@ -397,8 +398,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 	// deferred call, so it runs last, after the client was saved. Before the read, and when the read
 	// itself fails, nothing was run and nothing is printed.
 	co := newCollector(m, draft)
-	var named string // what a repeat of the import gives in place of a name, once one is resolved
-	label := m       // what a line calls the machine: its identifier with its name beside it, once a name is resolved
+	label := m // what a line calls the machine: its identifier with its name beside it, once a name is resolved
 	var id apitypes.IdentityBody
 	read := false
 	defer func() {
@@ -425,7 +425,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 			return err
 		}
 		if machineID != m {
-			named = inPlaceOf(machineID, m, cluster)
+			e.typed.identify(machineID, m)
 		}
 		label, m = givenLabel(m, machineID), machineID
 		co.obj.Machine = m
@@ -456,7 +456,7 @@ func (e *env) driftAdopt(args []string) (err error) {
 		return err
 	}
 	co.begin(1)
-	c, a, err := e.ingestAs("drift adopt", "drift-adoption", importArgs, named)
+	c, a, err := e.ingest("drift adopt", "drift-adoption", importArgs)
 	// A client that could not save its context after the import ended well or paused leaves the state of
 	// the import to be read: it is read here as after any follow, so a paused import stays paused. Only
 	// the object needs that state; the table output stays as it was and prints the later steps (§5.8).
@@ -511,7 +511,8 @@ func (e *env) driftAdopt(args []string) (err error) {
 	// An unknown outcome of this write names the publish command, never drift adopt: the repeat flags it
 	// prints are this publication's, and drift adopt would give them to the import of step 1.
 	co.begin(2)
-	release, err := e.publishDraftOn(c, bind, draft, nil, "", "the command bronzewardctl publish "+client.ShellWord(draft)+" in place of drift adopt", false)
+	e.typed = e.typed.replaced("publish", argWord(draft))
+	release, err := e.publishDraftOn(c, bind, draft, nil, "", false)
 	co.settle(2, err)
 	if err != nil {
 		// A refusal the client makes because the epoch moved or the draft's ETag is gone sends nothing, so
@@ -532,8 +533,8 @@ func (e *env) driftAdopt(args []string) (err error) {
 	// One client is also saved once, at the end, so no earlier client writes an older epoch over it.
 	req, err := e.planParse("drift adopt", []string{"--release", release, "--machine", m, "--operation", "adopt"})
 	if err == nil {
-		err = e.planCreateOn(c, req, planOpts{extra: adoptLines, bind: &epochBind{epoch: c.Context.LastEpoch, moves: c.EpochMoves()},
-			input: "the command " + createLine(release, m, "adopt") + " in place of drift adopt"})
+		e.typed = e.typed.replaced("plan create", flagWord("release", release), flagWord("machine", m), flagWord("operation", "adopt"))
+		err = e.planCreateOn(c, req, planOpts{extra: adoptLines, bind: &epochBind{epoch: c.Context.LastEpoch, moves: c.EpochMoves()}})
 	}
 	co.settle(3, err)
 	if err != nil {

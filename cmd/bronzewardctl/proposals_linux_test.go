@@ -111,7 +111,7 @@ func TestProposalDraftCreationOutcomeUnknownOnTerminal(t *testing.T) {
 		t.Fatalf("exit %d, sent %q, stderr %q", code, f.sent(), errOut)
 	}
 	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_lab'", "run bronzewardctl proposal accept again with the same choices",
-		"picks up the empty draft", "or offers the cluster's empty draft where there is one by then")
+		"picks up the empty draft", "or offers the cluster's empty draft where there is one by then", "\n  bronzewardctl --context lab proposal accept")
 	if strings.Contains(errOut, "To repeat exactly") {
 		t.Errorf("the generic repeat line is still there:\n%s", errOut)
 	}
@@ -276,5 +276,5 @@ func TestProposalAcceptOutcomeUnknownOnTerminal(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	holds(t, "the block", errOut, "outcome unknown", "read it again with: bronzewardctl --context 'lab' draft show 'drf_empty'", `--if-match '"3-BWSYNTH"'`,
-		"'shared-settings@mch_1,mch_2,mch_3,mch_4' 'worker-settings=workers@mch_3,mch_4' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' in place of the proposals, --cluster and --draft you gave")
+		"'shared-settings@mch_1,mch_2,mch_3,mch_4' 'worker-settings=workers@mch_3,mch_4' --cluster 'cl_lab' --draft 'drf_empty' --fingerprint '"+proposalFingerprint+"' --idempotency-key ")
 }

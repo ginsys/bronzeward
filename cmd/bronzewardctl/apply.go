@@ -48,6 +48,8 @@ func (e *env) apply(args []string) (err error) {
 		return err
 	}
 	defer func() { err = joinStoredSave(err, c.Save()) }()
+	// apply takes no repeat flags, so an unknown step of it prints the command that carries on.
+	e.carryOn = e.commandLine
 	release := pos[0]
 	var rel apitypes.ReleaseBody
 	if err := getJSON(c, "/releases/"+url.PathEscape(release), &rel); err != nil {
@@ -387,6 +389,8 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 				return sf("GET /api/v1/plans/%s shows state %s, approval %s", r.plan, now.State, or(now.Approval, "none")), err
 			}}
 		w.ReadsAt(epoch, moves)
+		// An approval is approve's own write, which that command repeats exactly.
+		w.Command = e.typed.replaced("approve", argWord(r.plan)).args(c.Context.Name)
 		approved := ""
 		err := e.writeWith(c, nil, w, func(_ *client.Client, resp *client.Response) ([]string, error) {
 			var a apitypes.ApprovalBody
@@ -397,10 +401,13 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 			return nil, nil
 		})
 		if err != nil {
-			if mayHaveCommitted(err) {
-				if unknownAt < 0 {
-					unknownAt = len(errs)
-				}
+			if mayHaveCommitted(err) && unknownAt < 0 {
+				unknownAt = len(errs)
+			}
+			// A block takes no text after it, which would flatten it and its command line into one; a set
+			// aside one says itself that nothing can have committed.
+			var u *client.Unknown
+			if errors.As(err, &u) {
 				errs = append(errs, fmt.Errorf("%s: %w", r.label(), err))
 			} else {
 				errs = append(errs, fmt.Errorf("%s: %w; nothing was approved for this machine", r.label(), err))
@@ -413,7 +420,8 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 	// holds: each approval is its own plan, and the person confirmed them all with one y. The first unknown line
 	// says that, in one sentence that classifies nothing: each plan's own line says what happened to it.
 	if unknownAt >= 0 && tried > 0 {
-		errs[unknownAt] = fmt.Errorf("%w; the plans after it were tried in order, and each plan's own line says what happened to it", errs[unknownAt])
+		// Its own line: text added to the error itself would flatten the block and its command line into one.
+		errs = slices.Insert(errs, unknownAt+1, errors.New("the plans after it were tried in order, and each plan's own line says what happened to it"))
 	}
 	return errors.Join(errs...)
 }

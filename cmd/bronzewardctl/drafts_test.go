@@ -244,7 +244,7 @@ func TestProfileSetRepeat(t *testing.T) {
 	f.lost = true
 	f.mu.Unlock()
 	step("a lost write names the revisions it pinned", []string{"profile", "set", "workers", "--draft", "drf_BWSYNTH", "--fragments", "worker-labels,worker-sysctls"},
-		3, "give the same input, with --fragments 'frv_BWSYNTH-proposed,frv_BWSYNTH-head', and: --idempotency-key ", nil, put)
+		3, "--fragments 'frv_BWSYNTH-proposed,frv_BWSYNTH-head' --idempotency-key ", nil, put)
 	f.mu.Lock()
 	f.lost = false
 	f.mu.Unlock()

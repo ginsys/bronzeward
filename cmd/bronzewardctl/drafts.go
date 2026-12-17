@@ -133,7 +133,7 @@ func (e *env) profileSet(args []string) error {
 		if library {
 			in.Scope = ptr(apitypes.ProfileInputScopeLibrary)
 		}
-		w.Input = "--fragments " + client.ShellWord(strings.Join(pinned, ","))
+		e.typed.set("fragments", strings.Join(pinned, ","))
 		w.Body, err = json.Marshal(in)
 		return err
 	}, w, func(c *client.Client, r *client.Response) ([]string, error) {

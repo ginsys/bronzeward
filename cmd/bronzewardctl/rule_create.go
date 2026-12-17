@@ -207,7 +207,7 @@ func (e *env) ruleCreate(args []string) (err error) {
 			return err
 		}
 		w.Check = "rule list --cluster " + client.ShellWord(d.cluster)
-		w.Input = ruleRepeatInput(ch, d)
+		ruleRepeat(e.typed, ch, d)
 		w.Read = func(c *client.Client) (string, error) {
 			return find(c, "/approval-rules?"+url.Values{"cluster": {d.cluster}}.Encode(), "rule of this operation with this reason", func(r apitypes.ApprovalRuleBody) string {
 				same := r.Reason == ch.reason && string(r.Operation) == ch.operation
@@ -239,24 +239,27 @@ func (e *env) ruleCreate(args []string) (err error) {
 	return ruleRefused(err, "create", names)
 }
 
-// ruleRepeatInput names the input an exact repeat gives in place of what was typed: every cluster,
+// ruleRepeat puts into the command what an exact repeat gives in place of what was typed: every cluster,
 // machine and revision by identifier and the expiry as sent (§5.10 "The command").
-func ruleRepeatInput(ch *ruleChoices, d *ruleDraft) string {
-	words := []string{"--cluster " + client.ShellWord(d.cluster)}
+func ruleRepeat(cmd *command, ch *ruleChoices, d *ruleDraft) {
+	cmd.drop("release", "composed-by")
+	cmd.set("cluster", d.cluster)
 	if ch.allWorkers {
-		words = append(words, "--all-workers")
+		cmd.drop("machine")
 	} else {
-		words = append(words, "--machine "+client.ShellWord(strings.Join(d.machines, ",")))
+		cmd.set("machine", strings.Join(d.machines, ","))
 	}
+	var fragments, profiles []string
 	for _, id := range d.content {
-		flagName := "--fragment "
 		if strings.HasPrefix(id, "prv_") {
-			flagName = "--profile "
+			profiles = append(profiles, id)
+		} else {
+			fragments = append(fragments, id)
 		}
-		words = append(words, flagName+client.ShellWord(id))
 	}
-	words = append(words, "--expires-in "+(time.Duration(ch.expires)*time.Second).String())
-	return strings.Join(words, " ") + " in place of the cluster, machines and content you gave, and without --release and --composed-by"
+	cmd.set("fragment", fragments...)
+	cmd.set("profile", profiles...)
+	cmd.set("expires-in", (time.Duration(ch.expires) * time.Second).String())
 }
 
 // ruleResolve turns the choices into identifiers, refusing before anything is written what the

@@ -267,9 +267,9 @@ func TestDriftAdoptNamesTheCommandToRepeat(t *testing.T) {
 		name, want string
 		set        func(*adoptChain)
 	}{
-		{"step 2, the publication", "give the same input, with the command bronzewardctl publish 'drf_BWSYNTH' in place of drift adopt, and: --idempotency-key ",
+		{"step 2, the publication", "bronzewardctl --context lab publish 'drf_BWSYNTH' --idempotency-key ",
 			func(f *adoptChain) { f.pubUnknown = true }},
-		{"step 3, the adopt plan", "give the same input, with the command bronzewardctl plan create --release 'rel_BWSYNTH' --machine 'mch_BWSYNTH' --operation 'adopt' in place of drift adopt, and: --idempotency-key ",
+		{"step 3, the adopt plan", "bronzewardctl --context lab plan create --release 'rel_BWSYNTH' --machine 'mch_BWSYNTH' --operation adopt --idempotency-key ",
 			func(f *adoptChain) {
 				f.plan.post = func(w http.ResponseWriter, _ string) {
 					w.Header().Set("Location", "/elsewhere")

@@ -514,6 +514,11 @@ func TestOnboardFirstKeyAnswers(t *testing.T) {
 			if len(e.api.keys) != 1 || e.api.draft.id != "" || len(e.api.ings) != 0 || len(e.api.clusters) != 1 || len(e.api.machines) != 2 {
 				t.Errorf("%d first keys, draft %q, %d imports, %d clusters, %d machines", len(e.api.keys), e.api.draft.id, len(e.api.ings), len(e.api.clusters), len(e.api.machines))
 			}
+			// No command repeats one step of the run, so an unknown one names the command that carries on.
+			const carryOn = "No command repeats only this request; to carry on, run:\n  bronzewardctl cluster onboard --talosconfig "
+			if c.state == "unknown" && !strings.Contains(errOut, carryOn) && !strings.Contains(errOut, strings.Replace(carryOn, "bronzewardctl ", "bronzewardctl --context 'lab' ", 1)) {
+				t.Errorf("stderr %q; want %q", errOut, carryOn)
+			}
 			for _, marker := range []string{b64(plantedKeyA), b64(plantedKeyB), fkPlanted} {
 				e.noneOf(marker, out, errOut)
 			}

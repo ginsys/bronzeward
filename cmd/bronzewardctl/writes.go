@@ -125,6 +125,8 @@ func (e *env) writeWith(c *client.Client, prep func(*client.Client) error, w *cl
 		// or once any answer of the run did (onboard.go).
 		p.bind(w, c)
 	}
+	// After prep, which may have put identifiers in place of what was typed.
+	e.repeatLine(c, w)
 	r, err := c.Send(w)
 	if err != nil {
 		return err

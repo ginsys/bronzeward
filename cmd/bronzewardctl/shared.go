@@ -295,7 +295,7 @@ func (e *env) sharedAdopt(k sharedKind, args []string) error {
 				revision = *h.Revision
 			}
 		}
-		w.Input = "--revision " + client.ShellWord(revision)
+		e.typed.set("revision", revision)
 		w.Body, err = json.Marshal(apitypes.AdoptionInput{Revision: revision, AdoptedRevision: baseOf(following)})
 		return err
 	}, w, func(c *client.Client, r *client.Response) ([]string, error) {
