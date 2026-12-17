@@ -17,12 +17,13 @@ import (
 // floor on that cluster and never an authentication refusal.
 
 // scopedOp is one operation above viewer whose cluster is read from the resource its path names. The
-// table is transcribed from §10.6's table of where each of the 103 operations finds its cluster and
+// table is transcribed from §10.6's table of where each of the 105 operations finds its cluster and
 // is never derived from routes(), so a route with a wrong source is a difference.
 type scopedOp struct{ op, kind string }
 
 var scopedPathOps = []scopedOp{
 	{"POST /clusters/{id}/first-keys", "cluster"}, {"GET /clusters/{id}/talos-access", "cluster"},
+	{"GET /clusters/{id}/proposals", "cluster"}, {"POST /drafts/{id}/proposal-acceptances", "draft"},
 	{"POST /machines/{id}/talos-endpoints", "machine"}, {"POST /machines/{id}/names", "machine"},
 	{"POST /machines/{id}/freezes", "machine"}, {"POST /machines/{id}/unfreezes", "machine"},
 	{"GET /import-base-revisions/{id}", "importBase"}, {"GET /import-base-revisions/{id}/document", "importBase"},

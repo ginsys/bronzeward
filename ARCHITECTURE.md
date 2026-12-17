@@ -26,6 +26,7 @@ Bronzeward is a server and a command-line client that keep the configuration of 
 | `internal/staging` | A staging claim: one import's hold on a draft. It is fenced: each write names the owner and its generation (a number raised at each takeover), and when a newer server instance takes over, the older one's writes are refused | Import another internal package |
 | `internal/ingest` | The pure part of an import: parse, find secrets, replace them by references | Import `api`, `staging` or `database` |
 | `internal/compile` | Builds one machine's configuration from resolved inputs | Import `api`, `staging` or `database` |
+| `internal/propose` | Proposals of shared settings: which leaves several machines repeat (classes, `classify.go`) and the result a proposal would give one machine, for the check to compare (`project.go`). It reads stored text and opens no key; the routes `GET /clusters/{id}/proposals` and `POST /drafts/{id}/proposal-acceptances` in `internal/api` derive it again on each request | Import `api`, `staging` or `database` |
 | `internal/provider` | The OpenBao client: one role type per identity | Import more than `classify` and `id` |
 | `internal/classify` | The one procedure that judges a dependency | Import another internal package |
 | `internal/monitor`, `internal/orphans` | The dependency monitor's passes; a report of provider values nothing refers to | |

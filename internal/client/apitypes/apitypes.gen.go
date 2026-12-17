@@ -1040,6 +1040,171 @@ func (e ProfileInputScope) Valid() bool {
 	}
 }
 
+// Defines values for ProposalCoversVerdict.
+const (
+	ProposalCoversVerdictSame ProposalCoversVerdict = "same"
+)
+
+// Valid indicates whether the value is a known member of the ProposalCoversVerdict enum.
+func (e ProposalCoversVerdict) Valid() bool {
+	switch e {
+	case ProposalCoversVerdictSame:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalLayer.
+const (
+	ProposalLayerCluster ProposalLayer = "cluster"
+	ProposalLayerRole    ProposalLayer = "role"
+)
+
+// Valid indicates whether the value is a known member of the ProposalLayer enum.
+func (e ProposalLayer) Valid() bool {
+	switch e {
+	case ProposalLayerCluster:
+		return true
+	case ProposalLayerRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalRole.
+const (
+	ProposalRoleControlplane ProposalRole = "controlplane"
+	ProposalRoleWorker       ProposalRole = "worker"
+)
+
+// Valid indicates whether the value is a known member of the ProposalRole enum.
+func (e ProposalRole) Valid() bool {
+	switch e {
+	case ProposalRoleControlplane:
+		return true
+	case ProposalRoleWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalLeftOutReason.
+const (
+	ProposalLeftOutReasonAssignmentFull       ProposalLeftOutReason = "assignment-full"
+	ProposalLeftOutReasonKeyDiffers           ProposalLeftOutReason = "key-differs"
+	ProposalLeftOutReasonNoApplied            ProposalLeftOutReason = "no-applied"
+	ProposalLeftOutReasonNotComposed          ProposalLeftOutReason = "not-composed"
+	ProposalLeftOutReasonNotReadable          ProposalLeftOutReason = "not-readable"
+	ProposalLeftOutReasonRecoveryModeActive   ProposalLeftOutReason = "recovery-mode-active"
+	ProposalLeftOutReasonReleaseWaits         ProposalLeftOutReason = "release-waits"
+	ProposalLeftOutReasonUnsupportedReference ProposalLeftOutReason = "unsupported-reference"
+)
+
+// Valid indicates whether the value is a known member of the ProposalLeftOutReason enum.
+func (e ProposalLeftOutReason) Valid() bool {
+	switch e {
+	case ProposalLeftOutReasonAssignmentFull:
+		return true
+	case ProposalLeftOutReasonKeyDiffers:
+		return true
+	case ProposalLeftOutReasonNoApplied:
+		return true
+	case ProposalLeftOutReasonNotComposed:
+		return true
+	case ProposalLeftOutReasonNotReadable:
+		return true
+	case ProposalLeftOutReasonRecoveryModeActive:
+		return true
+	case ProposalLeftOutReasonReleaseWaits:
+		return true
+	case ProposalLeftOutReasonUnsupportedReference:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalLeftOutVerdict.
+const (
+	ProposalLeftOutVerdictCannotDecide ProposalLeftOutVerdict = "cannot-decide"
+	ProposalLeftOutVerdictNotSame      ProposalLeftOutVerdict = "not-same"
+)
+
+// Valid indicates whether the value is a known member of the ProposalLeftOutVerdict enum.
+func (e ProposalLeftOutVerdict) Valid() bool {
+	switch e {
+	case ProposalLeftOutVerdictCannotDecide:
+		return true
+	case ProposalLeftOutVerdictNotSame:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalNotOfferedLayer.
+const (
+	ProposalNotOfferedLayerCluster ProposalNotOfferedLayer = "cluster"
+	ProposalNotOfferedLayerRole    ProposalNotOfferedLayer = "role"
+)
+
+// Valid indicates whether the value is a known member of the ProposalNotOfferedLayer enum.
+func (e ProposalNotOfferedLayer) Valid() bool {
+	switch e {
+	case ProposalNotOfferedLayerCluster:
+		return true
+	case ProposalNotOfferedLayerRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalNotOfferedRole.
+const (
+	ProposalNotOfferedRoleControlplane ProposalNotOfferedRole = "controlplane"
+	ProposalNotOfferedRoleWorker       ProposalNotOfferedRole = "worker"
+)
+
+// Valid indicates whether the value is a known member of the ProposalNotOfferedRole enum.
+func (e ProposalNotOfferedRole) Valid() bool {
+	switch e {
+	case ProposalNotOfferedRoleControlplane:
+		return true
+	case ProposalNotOfferedRoleWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposalNotOfferedWhy.
+const (
+	ProposalNotOfferedWhyNoneCovered   ProposalNotOfferedWhy = "none-covered"
+	ProposalNotOfferedWhyNothingCommon ProposalNotOfferedWhy = "nothing-common"
+	ProposalNotOfferedWhyOneMachine    ProposalNotOfferedWhy = "one-machine"
+	ProposalNotOfferedWhyTooLarge      ProposalNotOfferedWhy = "too-large"
+)
+
+// Valid indicates whether the value is a known member of the ProposalNotOfferedWhy enum.
+func (e ProposalNotOfferedWhy) Valid() bool {
+	switch e {
+	case ProposalNotOfferedWhyNoneCovered:
+		return true
+	case ProposalNotOfferedWhyNothingCommon:
+		return true
+	case ProposalNotOfferedWhyOneMachine:
+		return true
+	case ProposalNotOfferedWhyTooLarge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReferenceEncoding.
 const (
 	ReferenceEncodingBase64 ReferenceEncoding = "base64"
@@ -3311,6 +3476,109 @@ type ProfileRevisionBody struct {
 	Number int `json:"number"`
 }
 
+// Proposal defines model for Proposal.
+type Proposal struct {
+	Covers []struct {
+		Machine string `json:"machine"`
+
+		// Verdict The projected verdict; a machine that is not same is left out.
+		Verdict ProposalCoversVerdict `json:"verdict"`
+	} `json:"covers"`
+
+	// Document The fragment's whole text. It holds no reference and no field the machinery marks secret.
+	Document string            `json:"document"`
+	Layer    ProposalLayer     `json:"layer"`
+	LeftOut  []ProposalLeftOut `json:"leftOut"`
+
+	// Name The default name of the fragment, which the person may change.
+	Name string        `json:"name"`
+	Role *ProposalRole `json:"role"`
+}
+
+// ProposalCoversVerdict The projected verdict; a machine that is not same is left out.
+type ProposalCoversVerdict string
+
+// ProposalLayer defines model for Proposal.Layer.
+type ProposalLayer string
+
+// ProposalRole defines model for Proposal.Role.
+type ProposalRole string
+
+// ProposalAcceptInput The answer's fingerprint and one to three proposals taken, each once. It holds no configuration, no path and no value.
+type ProposalAcceptInput struct {
+	Accept []struct {
+		Machines []string `json:"machines"`
+
+		// Name The fragment's name: 1 to 63 lowercase letters, digits and inner hyphens.
+		Name string `json:"name"`
+
+		// Proposal The answer's default name of the proposal.
+		Proposal string `json:"proposal"`
+	} `json:"accept"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// ProposalAcceptUpdate The draft's entries after the acceptance, as GET /drafts/{id} shows them; a fragment entry has no document.
+type ProposalAcceptUpdate struct {
+	Draft   string                              `json:"draft"`
+	Entries []ProposalAcceptUpdate_Entries_Item `json:"entries"`
+}
+
+// ProposalAcceptUpdate_Entries_Item defines model for ProposalAcceptUpdate.entries.Item.
+type ProposalAcceptUpdate_Entries_Item struct {
+	union json.RawMessage
+}
+
+// ProposalLeftOut A machine not covered. In a proposal's or a group's list it has a verdict; at the top it has a reason only.
+type ProposalLeftOut struct {
+	Differences *[]DifferenceBody       `json:"differences,omitempty"`
+	Machine     string                  `json:"machine"`
+	Reason      *ProposalLeftOutReason  `json:"reason,omitempty"`
+	Verdict     *ProposalLeftOutVerdict `json:"verdict,omitempty"`
+
+	// With The default name of the group of all's proposal, when the machine was judged for this proposal beside that one and the pair was not the same.
+	With *string `json:"with,omitempty"`
+}
+
+// ProposalLeftOutReason defines model for ProposalLeftOut.Reason.
+type ProposalLeftOutReason string
+
+// ProposalLeftOutVerdict defines model for ProposalLeftOut.Verdict.
+type ProposalLeftOutVerdict string
+
+// ProposalNotOffered defines model for ProposalNotOffered.
+type ProposalNotOffered struct {
+	Layer   ProposalNotOfferedLayer `json:"layer"`
+	LeftOut []ProposalLeftOut       `json:"leftOut"`
+	Name    string                  `json:"name"`
+	Role    *ProposalNotOfferedRole `json:"role"`
+	Why     ProposalNotOfferedWhy   `json:"why"`
+}
+
+// ProposalNotOfferedLayer defines model for ProposalNotOffered.Layer.
+type ProposalNotOfferedLayer string
+
+// ProposalNotOfferedRole defines model for ProposalNotOffered.Role.
+type ProposalNotOfferedRole string
+
+// ProposalNotOfferedWhy defines model for ProposalNotOffered.Why.
+type ProposalNotOfferedWhy string
+
+// ProposalsBody The proposals of a cluster (persistence and API §3.2.4). Every verdict is projected.
+type ProposalsBody struct {
+	Cluster string `json:"cluster"`
+
+	// Fingerprint The SHA-256, as lowercase hexadecimal, of the stored inputs the answer rests on. It holds no text, no digest of text and no verdict. An acceptance names it.
+	Fingerprint string `json:"fingerprint"`
+
+	// LeftOut Each machine in no group, with its reason.
+	LeftOut []ProposalLeftOut `json:"leftOut"`
+
+	// NotOffered Each group with no proposal.
+	NotOffered []ProposalNotOffered `json:"notOffered"`
+	Proposals  []Proposal           `json:"proposals"`
+}
+
 // ProvenanceOrigin defines model for ProvenanceOrigin.
 type ProvenanceOrigin struct {
 	Digest   string `json:"digest"`
@@ -4164,6 +4432,18 @@ type PutDraftsIdProfilesNameParams struct {
 	IfMatch IfMatch `json:"If-Match"`
 }
 
+// PostDraftsIdProposalAcceptancesParams defines parameters for PostDraftsIdProposalAcceptances.
+type PostDraftsIdProposalAcceptancesParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+
+	// IfMatch The ETag last read (persistence and API §4.1).
+	IfMatch IfMatch `json:"If-Match"`
+}
+
 // PostDraftsIdPublicationsParams defines parameters for PostDraftsIdPublications.
 type PostDraftsIdPublicationsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
@@ -4636,6 +4916,9 @@ type PutDraftsIdImportBasesMachineJSONRequestBody = ThinInput
 
 // PutDraftsIdProfilesNameJSONRequestBody defines body for PutDraftsIdProfilesName for application/json ContentType.
 type PutDraftsIdProfilesNameJSONRequestBody = ProfileInput
+
+// PostDraftsIdProposalAcceptancesJSONRequestBody defines body for PostDraftsIdProposalAcceptances for application/json ContentType.
+type PostDraftsIdProposalAcceptancesJSONRequestBody = ProposalAcceptInput
 
 // PostDraftsIdPublicationsJSONRequestBody defines body for PostDraftsIdPublications for application/json ContentType.
 type PostDraftsIdPublicationsJSONRequestBody = PublicationInput
@@ -5166,6 +5449,68 @@ func (t OperationBody_Result) MarshalJSON() ([]byte, error) {
 }
 
 func (t *OperationBody_Result) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDraftEntry returns the union data inside the ProposalAcceptUpdate_Entries_Item as a DraftEntry
+func (t ProposalAcceptUpdate_Entries_Item) AsDraftEntry() (DraftEntry, error) {
+	var body DraftEntry
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDraftEntry overwrites any union data inside the ProposalAcceptUpdate_Entries_Item as the provided DraftEntry
+func (t *ProposalAcceptUpdate_Entries_Item) FromDraftEntry(v DraftEntry) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDraftEntry performs a merge with any union data inside the ProposalAcceptUpdate_Entries_Item, using the provided DraftEntry
+func (t *ProposalAcceptUpdate_Entries_Item) MergeDraftEntry(v DraftEntry) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsSourceEntry returns the union data inside the ProposalAcceptUpdate_Entries_Item as a SourceEntry
+func (t ProposalAcceptUpdate_Entries_Item) AsSourceEntry() (SourceEntry, error) {
+	var body SourceEntry
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSourceEntry overwrites any union data inside the ProposalAcceptUpdate_Entries_Item as the provided SourceEntry
+func (t *ProposalAcceptUpdate_Entries_Item) FromSourceEntry(v SourceEntry) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeSourceEntry performs a merge with any union data inside the ProposalAcceptUpdate_Entries_Item, using the provided SourceEntry
+func (t *ProposalAcceptUpdate_Entries_Item) MergeSourceEntry(v SourceEntry) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ProposalAcceptUpdate_Entries_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ProposalAcceptUpdate_Entries_Item) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

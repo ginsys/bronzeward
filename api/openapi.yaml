@@ -560,6 +560,37 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/FirstKeyBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/proposals:
+    get:
+      operationId: getClustersIdProposals
+      tags: [clusters]
+      description: >-
+        Which settings the machines of a cluster repeat, the fragments that would carry them and, for each machine, the
+        projected verdict of the check on the result (API revision 39; persistence and API §3.2.4, compilation §6.3). It
+        takes no query, stores nothing, records no act and opens no key. A person with `author` reads it, for the
+        machines whose Applied release's import base the person may read; a machine they may not is left out as
+        `not-readable`. It has a deadline of 20 seconds: a machine whose verdict was not decided by then is left out
+        as `not-composed`, and reads that outlast it are `503 dependency-unavailable` with `rule: deadline`. Every verdict
+        is projected: about texts, never what a machine receives or runs.
+      x-bronzeward-roles: [author, publisher, warden, admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProposalsBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/talos-access:
     get:
       operationId: getClustersIdTalosAccess
@@ -1007,6 +1038,48 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ThinUpdate'}
+        default: {$ref: '#/components/responses/Problem'}
+  /drafts/{id}/proposal-acceptances:
+    post:
+      operationId: postDraftsIdProposalAcceptances
+      tags: [drafts]
+      description: A warden accepts one to three of the proposals of GET /clusters/{id}/proposals into an empty draft (API
+        revision 39; persistence and API §3.2.4). The body names the answer's fingerprint and, for each proposal, the fragment's
+        name and the machines the answer showed as covered; it holds no configuration, so the server derives every entry again
+        from the roots the caller reads now. It writes each fragment, one thinned import base for each machine and its
+        assignment with the new fragments first in their layers, all or nothing. A change in what the proposals were made from,
+        or a machine no longer the same, is 409 stale-input; a draft with any entry is 409 conflict with rule draft-not-clean; a
+        name with a head in the cluster's view is 409 conflict with rule name-taken; a rebuild that does not finish in 20
+        seconds is 503 dependency-unavailable with rule deadline and writes nothing. The answer holds no fragment text.
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      x-bronzeward-if-match: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProposalAcceptInput'}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            ETag: {$ref: '#/components/headers/ETag'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProposalAcceptUpdate'}
         default: {$ref: '#/components/responses/Problem'}
   /drafts/{id}/assignments/{machine}:
     put:
@@ -3686,6 +3759,112 @@ components:
             machine: {type: string}
             revision: {type: string}
           additionalProperties: false
+      additionalProperties: false
+    ProposalsBody:
+      description: The proposals of a cluster (persistence and API §3.2.4). Every verdict is projected.
+      type: object
+      required: [cluster, fingerprint, proposals, leftOut, notOffered]
+      properties:
+        cluster: {type: string}
+        fingerprint:
+          type: string
+          description: The SHA-256, as lowercase hexadecimal, of the stored inputs the answer rests on. It holds no text, no digest of text and no verdict. An acceptance names it.
+        proposals:
+          type: array
+          items: {$ref: '#/components/schemas/Proposal'}
+        leftOut:
+          type: array
+          description: Each machine in no group, with its reason.
+          items: {$ref: '#/components/schemas/ProposalLeftOut'}
+        notOffered:
+          type: array
+          description: Each group with no proposal.
+          items: {$ref: '#/components/schemas/ProposalNotOffered'}
+      additionalProperties: false
+    Proposal:
+      type: object
+      required: [name, layer, role, document, covers, leftOut]
+      properties:
+        name: {type: string, description: 'The default name of the fragment, which the person may change.'}
+        layer: {type: string, enum: [cluster, role]}
+        role: {type: [string, 'null'], enum: [controlplane, worker, null]}
+        document: {type: string, description: The fragment's whole text. It holds no reference and no field the machinery marks secret.}
+        covers:
+          type: array
+          items:
+            type: object
+            required: [machine, verdict]
+            properties:
+              machine: {type: string}
+              verdict: {type: string, enum: [same], description: The projected verdict; a machine that is not same is left out.}
+            additionalProperties: false
+        leftOut:
+          type: array
+          items: {$ref: '#/components/schemas/ProposalLeftOut'}
+      additionalProperties: false
+    ProposalLeftOut:
+      description: A machine not covered. In a proposal's or a group's list it has a verdict; at the top it has a reason only.
+      type: object
+      required: [machine]
+      properties:
+        machine: {type: string}
+        verdict: {type: string, enum: [not-same, cannot-decide]}
+        reason:
+          type: string
+          enum: [not-readable, release-waits, assignment-full, no-applied, recovery-mode-active, not-composed, unsupported-reference, key-differs]
+        differences:
+          type: array
+          items: {$ref: '#/components/schemas/DifferenceBody'}
+        with:
+          type: string
+          description: The default name of the group of all's proposal, when the machine was judged for this proposal beside that one and the pair was not the same.
+      additionalProperties: false
+    ProposalNotOffered:
+      type: object
+      required: [name, layer, role, why, leftOut]
+      properties:
+        name: {type: string}
+        layer: {type: string, enum: [cluster, role]}
+        role: {type: [string, 'null'], enum: [controlplane, worker, null]}
+        why: {type: string, enum: [one-machine, nothing-common, too-large, none-covered]}
+        leftOut:
+          type: array
+          items: {$ref: '#/components/schemas/ProposalLeftOut'}
+      additionalProperties: false
+    ProposalAcceptInput:
+      description: The answer's fingerprint and one to three proposals taken, each once. It holds no configuration, no path and no value.
+      type: object
+      required: [fingerprint, accept]
+      properties:
+        fingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
+        accept:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: object
+            required: [proposal, name, machines]
+            properties:
+              proposal: {type: string, description: The answer's default name of the proposal.}
+              name: {type: string, description: 'The fragment''s name: 1 to 63 lowercase letters, digits and inner hyphens.'}
+              machines:
+                type: array
+                minItems: 2
+                items: {type: string}
+            additionalProperties: false
+      additionalProperties: false
+    ProposalAcceptUpdate:
+      description: The draft's entries after the acceptance, as GET /drafts/{id} shows them; a fragment entry has no document.
+      type: object
+      required: [draft, entries]
+      properties:
+        draft: {type: string}
+        entries:
+          type: array
+          items:
+            oneOf:
+            - {$ref: '#/components/schemas/DraftEntry'}
+            - {$ref: '#/components/schemas/SourceEntry'}
       additionalProperties: false
     AssignmentInput:
       description: Profiles, then fragments per layer by name; 0 to 256 selected in all, each profile once and each

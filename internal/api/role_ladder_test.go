@@ -62,7 +62,8 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 		"DELETE /drafts/{id}/assignments/{machine}", "PUT /drafts/{id}/adoptions/{kind}/{name}",
 		"DELETE /drafts/{id}/adoptions/{kind}/{name}", "POST /drafts/{id}/adoptions/{kind}/{name}/detachments",
 		"POST /machines/{id}/freezes")
-	add(ladderRow{floor: "author", humanOnly: true}, "GET /import-base-revisions/{id}", "GET /import-base-revisions/{id}/document")
+	add(ladderRow{floor: "author", humanOnly: true}, "GET /import-base-revisions/{id}", "GET /import-base-revisions/{id}/document",
+		"GET /clusters/{id}/proposals")
 	add(ladderRow{floor: "publisher"}, "POST /drafts/{id}/publications", "POST /plans",
 		"POST /plans/{id}/cancellations") // a publisher for its own plan only: the handler's check
 	add(ladderRow{floor: "warden", humanOnly: true},
@@ -75,7 +76,7 @@ func ladderFloors(t *testing.T) map[string]ladderRow {
 	add(ladderRow{floor: "warden"}, "POST /approvals/{id}/revocations", "POST /machines/{id}/unfreezes")
 	add(ladderRow{floor: "warden", humanOnly: true},
 		"POST /plans/{id}/approvals", "POST /approval-rules", "POST /approval-rules/{id}/revocations",
-		"POST /import-base-revisions/{id}/hides", "PUT /drafts/{id}/import-bases/{machine}")
+		"POST /import-base-revisions/{id}/hides", "PUT /drafts/{id}/import-bases/{machine}", "POST /drafts/{id}/proposal-acceptances")
 	add(ladderRow{floor: "admin", humanOnly: true},
 		"POST /recovery/entries", "POST /recovery/exits", "POST /recovery/scopes/{machine}/marks",
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
@@ -143,14 +144,14 @@ func (row ladderRow) want(c ladderCaller) (admitted bool, members map[string]str
 	return true, nil
 }
 
-// Test 1: all 103 operations, each human role and each service role with and without each
+// Test 1: all 105 operations, each human role and each service role with and without each
 // permission. A mutating request carries no Idempotency-Key, so an admitted one is refused after
 // the role check and writes nothing.
 func TestRoleLadderFloors(t *testing.T) {
 	e := newEnv(t, options{})
 	floors := ladderFloors(t)
-	if len(floors) != 103 {
-		t.Fatalf("%d operations listed; §10.3.4 has 103", len(floors))
+	if len(floors) != 105 {
+		t.Fatalf("%d operations listed; §10.3.4 has 105", len(floors))
 	}
 	var callers []ladderCaller
 	for _, r := range ladder {

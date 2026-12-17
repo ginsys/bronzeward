@@ -130,51 +130,53 @@ type deps struct {
 
 // options are nil or false in production; tests set them.
 type options struct {
-	logf           func(format string, args ...any)                                                     // the server log; log.Printf by default
-	extra          []*route                                                                             // routes beyond §9.2
-	noKeyLock      bool                                                                                 // the key-lock control (§7.2, §16)
-	noRevokerCheck bool                                                                                 // T5c's revoking-human lock control
-	shareExit      bool                                                                                 // the exit's installation-lock control: FOR SHARE in place of FOR UPDATE (T11, §16)
-	shareRevoke    bool                                                                                 // the identity revocation's installation-lock control: FOR SHARE in place of FOR UPDATE (T5c, §16)
-	shareDelete    bool                                                                                 // the cluster deletion's installation-lock control: FOR SHARE in place of FOR UPDATE (§3.6 test 6)
-	noActOrder     bool                                                                                 // the act-order lock control (GET /acts)
-	noDraftLock    bool                                                                                 // the draft read-lock control (GET /drafts)
-	noProcessEpoch bool                                                                                 // the process-epoch control: drops `$my_epoch = $current_epoch` at a job claim, a takeover, an ingestion start, a commitment and an attempt (§5.1, §16)
-	noEpochTerm    bool                                                                                 // the epoch-term control at an attempt: drops the owner token's epoch from its fence (§5.1, DB row 027)
-	noScopeGate    bool                                                                                 // the scope-gate control at commitment (execution-recovery.md §3.2 comparison 6, §7.5)
-	noMachineLock  bool                                                                                 // the machine-lock control at commitment (choice §10.24, §3.2 comparison 2)
-	noReadLock     string                                                                               // the named lock's control at commitment and attempt (§3.2, §9.2): "installation state", "assignment head", "plan state", "rollout", "other machines" (the share locks of the cluster's other machine rows, §3.2 comparison 6a) or, at an attempt, "machine"
-	readThenWrite  bool                                                                                 // the owner-token control at an attempt (§3.3 comparison 7, DS row 018)
-	noPlanCheck    bool                                                                                 // the in-transaction plan-check control at an attempt (§3.3 comparison 1, DS row 006)
-	recordOrder    bool                                                                                 // the ordering control at settlement: an observation ordered by its recorded revision, not its basis (ER §4.1, DS §7)
-	dispatchRoute  bool                                                                                 // the route control: a plan's observation dials the machine's current endpoint, resolved at dispatch, not the plan's route (PA §3.3, §16)
-	afterEffect    func()                                                                               // runs in the transaction, after the effect, act and record
-	deletionRead   func()                                                                               // runs in a cluster's deletion, after its refusals are read and before its deletes
-	beforeRead     func()                                                                               // runs when a read route starts, after routing
-	beforeCommit   func(attempt int) error                                                              // fails an attempt before COMMIT
-	beforeLostRole func() error                                                                         // runs in a lost role's transaction, before its locks (rules.go); an error fails it
-	inSnapshot     func(attempt int) error                                                              // fails a snapshot read's attempt after its first statement
-	inEquivalence  func(attempt int) error                                                              // runs in an equivalence check's attempt once the caller passed both document reads; an error fails it
-	equivalenceFor time.Duration                                                                        // the equivalence check's deadline, 60 s when zero
-	commit         func(*sql.Tx) error                                                                  // replaces (*sql.Tx).Commit
-	onRunner       func(job)                                                                            // takes each job instead of the runner
-	onPublish      func()                                                                               // runs instead of waking the publish worker
-	onIdle         func()                                                                               // runs when the publish worker found no job, before it waits
-	onAdoptIdle    func()                                                                               // runs after each pass of the adoption loop, before it waits
-	candidatesRead func()                                                                               // runs in the drift, adoption and executor passes, after the rows they work on are read and before the work
-	onDriftIdle    func()                                                                               // runs after each pass of the drift loop, before it waits
-	onExecIdle     func()                                                                               // runs after each pass of the executor loop, before it waits
-	dialApply      applyDialer                                                                          // talos.DialApplier by default (sender.go)
-	afterStage     func()                                                                               // runs when a job is staged, before T1
-	beforeT1       func()                                                                               // runs before T1 begins
-	stopAt         func(step string) bool                                                               // a draft update's ingestion stops at step, as a killed process would
-	fault          func(site string) error                                                              // a test's error at a publication build's typed site (a.fault); nil in production
-	dial           func(ctx context.Context, talosconfig []byte, endpoint string) (talos.Reader, error) // talos.Dial by default
-	resolve        func(ctx context.Context, endpoint string) (addr, name string, err error)            // discover.ResolveEndpoint by default: a discovery's endpoint name, resolved once
-	nodeTimeout    time.Duration                                                                        // bounds each node request; nodeTimeout by default
-	discoverWithin time.Duration                                                                        // bounds a whole discovery (POST /discoveries); discoverDeadline by default
-	quoteErrors    bool                                                                                 // the pass-through control (§16): a node read's failure logs its error text
-	keepAlive      func(time.Duration) idleTimer                                                        // an event stream's keep-alive timer, newIdleTimer if nil (§8.3)
+	logf               func(format string, args ...any)                                                     // the server log; log.Printf by default
+	extra              []*route                                                                             // routes beyond §9.2
+	noKeyLock          bool                                                                                 // the key-lock control (§7.2, §16)
+	noRevokerCheck     bool                                                                                 // T5c's revoking-human lock control
+	shareExit          bool                                                                                 // the exit's installation-lock control: FOR SHARE in place of FOR UPDATE (T11, §16)
+	shareRevoke        bool                                                                                 // the identity revocation's installation-lock control: FOR SHARE in place of FOR UPDATE (T5c, §16)
+	shareDelete        bool                                                                                 // the cluster deletion's installation-lock control: FOR SHARE in place of FOR UPDATE (§3.6 test 6)
+	noActOrder         bool                                                                                 // the act-order lock control (GET /acts)
+	noDraftLock        bool                                                                                 // the draft read-lock control (GET /drafts)
+	noProcessEpoch     bool                                                                                 // the process-epoch control: drops `$my_epoch = $current_epoch` at a job claim, a takeover, an ingestion start, a commitment and an attempt (§5.1, §16)
+	noEpochTerm        bool                                                                                 // the epoch-term control at an attempt: drops the owner token's epoch from its fence (§5.1, DB row 027)
+	noScopeGate        bool                                                                                 // the scope-gate control at commitment (execution-recovery.md §3.2 comparison 6, §7.5)
+	noMachineLock      bool                                                                                 // the machine-lock control at commitment (choice §10.24, §3.2 comparison 2)
+	noReadLock         string                                                                               // the named lock's control at commitment and attempt (§3.2, §9.2): "installation state", "assignment head", "plan state", "rollout", "other machines" (the share locks of the cluster's other machine rows, §3.2 comparison 6a) or, at an attempt, "machine"
+	readThenWrite      bool                                                                                 // the owner-token control at an attempt (§3.3 comparison 7, DS row 018)
+	noPlanCheck        bool                                                                                 // the in-transaction plan-check control at an attempt (§3.3 comparison 1, DS row 006)
+	recordOrder        bool                                                                                 // the ordering control at settlement: an observation ordered by its recorded revision, not its basis (ER §4.1, DS §7)
+	dispatchRoute      bool                                                                                 // the route control: a plan's observation dials the machine's current endpoint, resolved at dispatch, not the plan's route (PA §3.3, §16)
+	afterEffect        func()                                                                               // runs in the transaction, after the effect, act and record
+	deletionRead       func()                                                                               // runs in a cluster's deletion, after its refusals are read and before its deletes
+	beforeRead         func()                                                                               // runs when a read route starts, after routing
+	beforeCommit       func(attempt int) error                                                              // fails an attempt before COMMIT
+	beforeLostRole     func() error                                                                         // runs in a lost role's transaction, before its locks (rules.go); an error fails it
+	inSnapshot         func(attempt int) error                                                              // fails a snapshot read's attempt after its first statement
+	inEquivalence      func(attempt int) error                                                              // runs in an equivalence check's attempt once the caller passed both document reads; an error fails it
+	equivalenceFor     time.Duration                                                                        // the equivalence check's deadline, 60 s when zero
+	proposalsFor       time.Duration                                                                        // the proposals read's and the acceptance's deadline, 20 s when zero (§3.2.4)
+	afterProposalReads func()                                                                               // runs in a proposals read once its stored reads are done, before its verdicts are projected
+	commit             func(*sql.Tx) error                                                                  // replaces (*sql.Tx).Commit
+	onRunner           func(job)                                                                            // takes each job instead of the runner
+	onPublish          func()                                                                               // runs instead of waking the publish worker
+	onIdle             func()                                                                               // runs when the publish worker found no job, before it waits
+	onAdoptIdle        func()                                                                               // runs after each pass of the adoption loop, before it waits
+	candidatesRead     func()                                                                               // runs in the drift, adoption and executor passes, after the rows they work on are read and before the work
+	onDriftIdle        func()                                                                               // runs after each pass of the drift loop, before it waits
+	onExecIdle         func()                                                                               // runs after each pass of the executor loop, before it waits
+	dialApply          applyDialer                                                                          // talos.DialApplier by default (sender.go)
+	afterStage         func()                                                                               // runs when a job is staged, before T1
+	beforeT1           func()                                                                               // runs before T1 begins
+	stopAt             func(step string) bool                                                               // a draft update's ingestion stops at step, as a killed process would
+	fault              func(site string) error                                                              // a test's error at a publication build's typed site (a.fault); nil in production
+	dial               func(ctx context.Context, talosconfig []byte, endpoint string) (talos.Reader, error) // talos.Dial by default
+	resolve            func(ctx context.Context, endpoint string) (addr, name string, err error)            // discover.ResolveEndpoint by default: a discovery's endpoint name, resolved once
+	nodeTimeout        time.Duration                                                                        // bounds each node request; nodeTimeout by default
+	discoverWithin     time.Duration                                                                        // bounds a whole discovery (POST /discoveries); discoverDeadline by default
+	quoteErrors        bool                                                                                 // the pass-through control (§16): a node read's failure logs its error text
+	keepAlive          func(time.Duration) idleTimer                                                        // an event stream's keep-alive timer, newIdleTimer if nil (§8.3)
 }
 
 // request is one API request as it passes the checks.

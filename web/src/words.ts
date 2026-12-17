@@ -112,6 +112,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "draft.fragment.update": "Submitted a fragment to a draft",
   "draft.import-base.thin": "Thinned an imported configuration in a draft",
   "draft.profile.remove":"Removed a profile from a draft",
+  "draft.proposal.accept": "Accepted shared settings into a draft",
   "draft.profile.update": "Saved a profile in a draft",
   "draft.publish": "Requested publication of a draft",
   "grant.create": "Created a grant",

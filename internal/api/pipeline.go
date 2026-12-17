@@ -574,9 +574,18 @@ func (sel selections) walk(r *snapshotReader, asr string, fn func(frv, profile, 
 // of that layer by position; a revision selected twice composes once, at its first position
 // (choice §16.31).
 func (sel selections) compose(r *snapshotReader, asr string) []string {
+	out, _ := sel.composeRuns(r, asr)
+	return out
+}
+
+// composeRuns is compose and, for each layer, the index in its output where the assignment's own
+// fragments of that layer begin: after the layer's pins and before those fragments (persistence-api.md
+// §3.2.4).
+func (sel selections) composeRuns(r *snapshotReader, asr string) ([]string, map[string]int) {
 	if asr == "" {
-		return nil
+		return nil, nil
 	}
+	starts := map[string]int{}
 	out := []string{}
 	seen := map[string]bool{}
 	add := func(frv string) {
@@ -593,11 +602,12 @@ func (sel selections) compose(r *snapshotReader, asr string) []string {
 				}
 			}
 		}
+		starts[layer] = len(out)
 		for _, name := range sel.fragments[asr][layer] {
 			add(r.states["fragment"][name].revision)
 		}
 	}
-	return out
+	return out, starts
 }
 
 // unchanged is every source the release names without a draft entry: each covered machine's
