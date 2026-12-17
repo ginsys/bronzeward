@@ -200,7 +200,15 @@ withheld (`internal/api/plans.go:128-136`). **Proposed:** the plan view answers 
 the machine?" only from that diff: "Changes shown below", "No differences in the redacted
 configurations", or "Diff withheld: the change cannot be shown". It never infers "unchanged"
 from matching release IDs, names or sources. A diff a hide withholds (`hidden: true`) names the
-hide instead ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)).
+hide instead ([persistence and API §3.2.1](persistence-api.md#321-hiding-a-stored-copy)). Since
+API revision 38 a withheld diff carries `withheldReason`, and the clients say that cause and
+do not guess between the two the older words named (`pending-convergence`, `no-redacted-form`,
+`unpairable`, `hidden`: [persistence and API §9.3](persistence-api.md#93-examples)). `bronzewardctl plan show` prints it after
+"Diff withheld: the change cannot be shown:", and a batch `apply` that leaves a plan out says it in the
+same words. Where the field is absent (an older server, or a plan stored before the revision), or holds a
+value the client does not know, the clients keep the older words. A plan bound to a drift
+record keeps them too: its machine holds a drifted configuration, which "its first apply has not
+converged" would misdescribe.
 
 **Form only (API revision 13, [persistence and API](persistence-api.md) choice §17.48).** A
 node's text carries comments and the compilation never does, so a machine adopted from its own
@@ -1224,7 +1232,7 @@ through the page's list of the machine's plans. No route returns a change before
 exists, so showing it means making the plan.
 **Apply** stays off while any plan's change is unread, bound to a drift record (it overwrites a configuration no reviewer has seen), or withheld by the server (a configuration that could not be
 redacted, or a machine holding a configuration other than the one Bronzeward applied, so the two cannot be
-compared; for an adopted machine whose first apply has not converged and has no open change on it, where the server has not hidden the change from this reader (`hidden`) and the plan reverts no open change, the page says the machine still runs the configuration read from the node and later changes may be shown once that apply has converged; a hidden change keeps the words for a hidden copy, and any other keeps the two causes): the page names that plan and links to its plan page, where the person can read what it records and
+compared; for an adopted machine whose first apply has not converged and has no open change on it, where the server has not hidden the change from this reader (`hidden`) and the plan reverts no open change, the page says the machine still runs the configuration read from the node and later changes may be shown once that apply has converged; a hidden change keeps the words for a hidden copy, and any other keeps the two causes; where the plan's diff carries `withheldReason` (API revision 38), the page says that cause alone, from the plan and without reading the machine, and a plan with no reason or an unknown value keeps the words above): the page names that plan and links to its plan page, where the person can read what it records and
 approve it one plan at a time, a choice the plan page leaves to the person and the batch does not. That plan is
 handed to the person as its line is drawn: leaving the page, by any route, does not cancel it (the late answer of
 its own creation included), and the line says it stays and can be cancelled on its own page. Show apply and Apply send nothing new while a write of the page is

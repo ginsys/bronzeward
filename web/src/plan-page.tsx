@@ -13,7 +13,7 @@ import { EmptyList, Head, More, Ref, Scroll, useList, usePending, useReads, useS
 import { Panel } from "./layout.tsx";
 import type { Position } from "./nextstep.tsx";
 import { poll } from "./plan.tsx";
-import { awaitsFirstApply, barOf, ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
+import { awaitsFirstApply, barOf, ended, type Facts, GROUPS, type Group, namesCause, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { Status, when } from "./states.tsx";
@@ -183,11 +183,14 @@ export function PlanBadge({ p }: { p: Plan }) {
 export function PlanBar({ p }: { p: Plan }) {
   const f = usePlanFacts(p);
   const machine = useMachineText(p.state === "proposed" ? p.machine : undefined);
+  // Where the server names the cause of a withheld change, the words come from the plan and only the machine's name is read: the
+  // reads below say it from the machine's state, for a plan that names none (an older server, or one stored before revision 38).
+  const named = namesCause(p) !== undefined;
   // The same path the text above asks for: the titles' store reads it once.
-  const body = useBody<S["MachineBody"]>(p.state === "proposed" ? `/machines/${enc(p.machine)}` : undefined);
+  const body = useBody<S["MachineBody"]>(p.state === "proposed" && !named ? `/machines/${enc(p.machine)}` : undefined);
   // An apply operation that holds the machine's scope is performing the first apply: this plan is not that first apply, so it keeps the ordinary words.
   // The first-apply words need a position read that answered and names no operation: a pending read draws no bar (no sentence to take back), a failed one the ordinary words.
-  const held = useBody<Position>(p.state === "proposed" ? `/machines/${enc(p.machine)}/position` : undefined);
+  const held = useBody<Position>(p.state === "proposed" && !named ? `/machines/${enc(p.machine)}/position` : undefined);
   const first = awaitsFirstApply(body);
   const bar = p.state === "proposed" && (machine === undefined || (first && held === undefined)) ? undefined : barOf(f, machine ?? THE_MACHINE, first && held != null && held.operation == null);
   return bar === undefined ? null : <NextBar bar={bar} cluster={p.cluster} />;

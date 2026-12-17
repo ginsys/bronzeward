@@ -298,6 +298,36 @@ describe("a proposed plan's next step before an adopted machine's first apply", 
   });
 });
 
+// Where the server names the cause of a withheld change (API revision 38, ginsys/bronzeward#1455), the bar says that cause from the
+// plan alone: the machine's name is read for the sentence, and neither its record nor its position.
+describe("a proposed plan's next step where the server names why its change is withheld", () => {
+  const bar = () => box.querySelector('[data-testid="next-step-bar"]')?.textContent;
+  const withReason = (withheldReason: string) => ({ evidence: { diff: { withheld: true, withheldReason, from: "rel_x", to: "rel_one", unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } });
+  test.each([
+    ["no-redacted-form", "no redacted form exists of one of the two releases. Nothing will make it readable."],
+    ["unpairable", "one of the two configurations does not parse or holds an alias, so they cannot be compared. Nothing will make it readable."],
+    ["pending-convergence", "the machine still runs the configuration read from the node. Later changes may be shown once its first apply has converged."],
+  ])("%s says that cause with the machine's name, and reads neither the machine's record nor its position", async (reason, why) => {
+    // An adopted machine before its first apply would draw the first-apply words from a position read, whatever the cause.
+    served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
+    served["/machines/mch_a/position"] = { operation: null };
+    await mount(h(PlanBar, { p: plan(1, "proposed", withReason(reason)) as never }));
+    expect(bar()).toContain(`Waits for a warden. This change cannot be shown: ${why} A warden decides whether to approve this plan without the change, or cancels it. Nothing has been sent to oak.`);
+    expect(asked).not.toContain("/machines/mch_a/position");
+    expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(1); // the title's read, shared by the name
+  });
+  // The titles' store is one per client, so each plan gets a test of its own.
+  test.each([
+    ["names no cause (an older server)", { evidence: { diff: { withheld: true, from: "rel_x", to: "rel_one", unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } }],
+    ["names one this client does not know", withReason("a-cause-from-a-later-server")],
+  ])("a plan that %s still reads the machine and keeps today's words", async (_, over) => {
+    served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "operation", importBase: null }, pendingConvergence: false };
+    await mount(h(PlanBar, { p: plan(1, "proposed", over) as never }));
+    expect(bar()).toContain("Waits for a warden. This change cannot be shown, so there is nothing to read below.");
+    expect(asked).toContain("/machines/mch_a/position");
+  });
+});
+
 // The plan page of a committed plan follows its operation (ginsys/bronzeward#1352): one read, shared by the badge, the next step,
 // the result panel and the controls, and read again 5 s after each answer until the operation has ended.
 describe("a committed plan's page follows its operation", () => {

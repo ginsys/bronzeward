@@ -95,6 +95,30 @@ const say = (text: string, action?: BarAction): Bar => ({ stage: undefined, labe
 export const awaitsFirstApply = (m: Pick<S["MachineBody"], "applied" | "pendingConvergence" | "openDrift"> | null | undefined): boolean =>
   m != null && m.applied?.source === "adoption" && m.pendingConvergence && m.openDrift == null;
 
+// Why the server withheld a plan's change, when it says so and this client knows the value (API revision 38, persistence and
+// API §3.2.1). A reason that is absent (an older server, or a plan stored before the revision) or unknown claims nothing: the
+// page then reads the machine and says what it said before.
+export type Reason = NonNullable<S["PlanDiff"]["withheldReason"]>;
+const REASONS: readonly string[] = ["hidden", "no-redacted-form", "pending-convergence", "unpairable"] satisfies readonly Reason[];
+export function reasonOf(d: S["PlanDiff"] | null | undefined): Reason | undefined {
+  const r: unknown = d?.withheld === true ? d.withheldReason : undefined;
+  return typeof r === "string" && REASONS.includes(r) ? (r as Reason) : undefined;
+}
+// A revert of an open change is pending convergence because the machine drifted, which "its first apply" would misdescribe: it
+// keeps the ordinary sentence, and an adopt plan has its own words.
+export const namesCause = (p: Plan): Reason | undefined => {
+  const r = p.operation === "adopt" ? undefined : reasonOf(p.evidence.diff);
+  return r === "pending-convergence" && p.driftRecord != null ? undefined : r;
+};
+
+// The cause, in the sentence "This change cannot be shown<lead>: <why>. <then>". The `then` is what the cause means for what comes next.
+const CAUSES: Record<Reason, { lead: string; why: string; then: string }> = {
+  "pending-convergence": { lead: "", why: "the machine still runs the configuration read from the node", then: "Later changes may be shown once its first apply has converged." },
+  "no-redacted-form": { lead: "", why: "no redacted form exists of one of the two releases", then: "Nothing will make it readable." },
+  unpairable: { lead: "", why: "one of the two configurations does not parse or holds an alias, so they cannot be compared", then: "Nothing will make it readable." },
+  hidden: { lead: " to you", why: "a warden hid a stored copy it was compiled from", then: "A warden may read it." },
+};
+
 // The plan page's one next step. Approve stands after the change it approves (§2.2), so the bar for a plan that waits
 // carries no button. `firstApply`: the plan is an apply plan for a machine that awaits its first apply. Undefined while a
 // read has not answered.
@@ -107,6 +131,13 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
     // Only where the server withheld the change itself, no hide from this reader is the cause and the plan is no revert of an
     // open change: a change it shows, or a node that changed since, needs no such sentence.
     const d = p.evidence.diff;
+    // The server named the cause: say it, from the plan alone.
+    const cause = namesCause(p);
+    if (cause !== undefined) {
+      const c = CAUSES[cause], why = `This change cannot be shown${c.lead}: ${c.why}. ${c.then}`;
+      return say(p.state === "proposed" ? `Waits for a warden. ${why} A warden decides whether to approve this plan without the change, or cancels it. Nothing has been sent to ${machine}.`
+        : `Waits for a warden. Its approval is from an earlier epoch. ${why} A warden decides whether to approve it again without the change, or cancels the plan.`);
+    }
     if (p.state === "proposed" && firstApply && p.operation === "apply-config" && p.driftRecord == null && d?.withheld === true && d.hidden !== true) return say(`Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes may be shown once this first apply has converged. Nothing has been sent to ${machine}.`);
     // Whatever withheld the change, there is nothing to read below it: say what a warden can do instead (an adopt plan shows its own words).
     if (p.operation !== "adopt" && d?.withheld === true) {

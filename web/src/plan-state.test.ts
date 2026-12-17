@@ -120,6 +120,44 @@ describe("the plan page's next step", () => {
     expect(bar(facts(plan("approved", withheld), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch and this change cannot be shown, so there is nothing to read below. A warden decides whether to approve it again without the change, or cancels the plan.");
     expect(bar(facts(plan("approved", shown), undefined, false)).text).toBe("Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   });
+  // The server names why a change is withheld (API revision 38, ginsys/bronzeward#1455): the bar says that cause, from the plan
+  // alone, and no other.
+  describe("a withheld change whose cause the server names", () => {
+    const withReason = (withheldReason: unknown, over: Partial<S["PlanBody"]> = {}) =>
+      ({ evidence: { diff: { from: "rel_0", to: "rel_1", unified: "", fromFormOnly: false, withheld: true, withheldReason }, validation: null, dryRun: null, baseline: null }, ...over }) as unknown as Partial<S["PlanBody"]>;
+    const causes: [string, string, string][] = [
+      ["pending-convergence", "the machine still runs the configuration read from the node. Later changes may be shown once its first apply has converged.", ""],
+      ["no-redacted-form", "no redacted form exists of one of the two releases. Nothing will make it readable.", ""],
+      ["unpairable", "one of the two configurations does not parse or holds an alias, so they cannot be compared. Nothing will make it readable.", ""],
+      ["hidden", "a warden hid a stored copy it was compiled from. A warden may read it.", " to you"],
+    ];
+    const phrases = ["still runs the configuration", "no redacted form", "does not parse", "a warden hid"];
+    test.each(causes)("%s, on a proposed plan, with the machine's own name and no machine read", (reason, why, lead) => {
+      const b = barOf(facts(plan("proposed", withReason(reason))), "oak")!;
+      expect(b).toMatchObject({ label: "Next step", action: undefined });
+      expect(b.text).toBe(`Waits for a warden. This change cannot be shown${lead}: ${why} A warden decides whether to approve this plan without the change, or cancels it. Nothing has been sent to oak.`);
+      // The other causes' words are not said, and neither are the guesses the page made without a cause.
+      for (const other of phrases.filter((x) => !why.includes(x))) expect(b.text).not.toContain(other);
+      expect(b.text).not.toContain("so there is nothing to read below");
+    });
+    test.each(causes)("%s, on an approval from an earlier epoch", (reason, why, lead) => {
+      expect(bar(facts(plan("approved", withReason(reason)), undefined, false)).text).toBe(`Waits for a warden. Its approval is from an earlier epoch. This change cannot be shown${lead}: ${why} A warden decides whether to approve it again without the change, or cancels the plan.`);
+    });
+    test("a plan with no reason, an unknown one, or a reason on a change that is shown keeps today's words", () => {
+      expect(barOf(facts(plan("proposed", withReason(undefined))), "oak")!.text).toBe(cannot);
+      expect(barOf(facts(plan("proposed", withReason("a-cause-from-a-later-server"))), "oak")!.text).toBe(cannot);
+      expect(barOf(facts(plan("proposed", withReason("constructor"))), "oak")!.text).toBe(cannot);
+      const shown = { evidence: { diff: { from: "rel_0", to: "rel_1", unified: "-a\n+b\n", fromFormOnly: false, withheld: false, withheldReason: "unpairable" }, validation: null, dryRun: null, baseline: null } } as unknown as Partial<S["PlanBody"]>;
+      expect(barOf(facts(plan("proposed", shown)), "oak")!.text).toBe("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
+    });
+    // A revert of an open change is pending convergence because the machine drifted, which "its first apply" misdescribes.
+    test("pending convergence on a plan bound to a drift record keeps today's words", () => {
+      expect(barOf(facts(plan("proposed", withReason("pending-convergence", { driftRecord: 7 } as never))), "oak")!.text).toBe(cannot);
+    });
+    test("an adopt plan keeps its own words", () => {
+      expect(barOf(facts(plan("proposed", withReason("no-redacted-form", { operation: "adopt" }))), "oak")!.text).toBe("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
+    });
+  });
   test("an adopted machine awaits its first apply only while its applied configuration came from the adoption, has not converged and has no open change", () => {
     const m = (source: string, pendingConvergence: boolean, openDrift: unknown = null) => ({ applied: { release: "rel_1", source, importBase: null }, pendingConvergence, openDrift }) as Pick<S["MachineBody"], "applied" | "pendingConvergence" | "openDrift">;
     expect(awaitsFirstApply(m("adoption", true))).toBe(true);
