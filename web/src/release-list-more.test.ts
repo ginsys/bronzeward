@@ -100,6 +100,34 @@ describe("Show more on the release list", () => {
     expect(statesOf()[1]).toBe("reading");
   });
 
+  test("a plan read still out is not begun again when another release's machine names a plan", async () => {
+    const op = (plan: string) => ({ id: `op_${plan}`, kind: "apply-config", state: "sending", plan, createdAt: T0 });
+    const reading: string[] = [];
+    const served: Record<string, unknown> = {
+      "/releases": { items: [release("rel_1", "mch_1"), release("rel_2", "mch_2")] },
+      "/machines/mch_1/position": { ...position("mch_1"), operation: op("pln_p") },
+      "/machines/mch_2/position": { ...position("mch_2"), operation: op("pln_q") },
+    };
+    const reads = {
+      client: {
+        read: vi.fn(async (path: string) => {
+          reading.push(path);
+          // The second machine answers after the first plan's read was begun, and that read never answers.
+          if (path === "/machines/mch_2/position") await new Promise((r) => setTimeout(r, 20));
+          if (path === "/plans/pln_p") await new Promise(() => {});
+          return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
+        }),
+      },
+      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
+      undropped: () => () => true,
+      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+    } as unknown as Reads;
+    await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: reads }, h(ReleaseList)))));
+    await settledFor();
+    expect(reading).toContain("/plans/pln_q");
+    expect(reading.filter((p) => p === "/plans/pln_p")).toHaveLength(1);
+  });
+
   test("Show more keeps the answers of a round that is not complete, and reads only the machines with none", async () => {
     const reading: string[] = [];
     await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: stalled(reading) }, h(ReleaseList)))));

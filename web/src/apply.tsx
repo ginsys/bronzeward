@@ -196,7 +196,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   // effects have handed their positions to `latest`), so it is the answered round that says whether another follows.
   const until = useRef(0);
   const latest = useRef<Record<string, Seen>>({});
-  const round = useRef({ answered: 0, reads: 0 });
+  const round = useRef({ answered: 0, reads: 0, counted: false });
   // The machines chosen at the last press of Apply, and the first generation of reads begun after its approvals. The
   // summary under them reads every one of those machines' positions again for each round (the rows' reads are 2 per
   // machine), so a round is over only when the summary's reads have answered too: a slow one is never dropped by the next.
@@ -207,15 +207,17 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   // The ten minutes run from the press, and no read starts after them; a press's own batch is not a round to watch.
   const batch = useRef(false);
   const timer = useMemo(() => poll(() => Date.now() < until.current && setN((x) => x + 1), POLL_MS), []);
+  // A round is counted once: by the read that answered last, or by a change of the choice that dropped the summary and with
+  // it the reads it was still waiting for (nothing else would then say the round is over).
+  const over = useCallback(() => {
+    const c = round.current;
+    if (!c.counted && c.answered > 0 && c.answered >= c.reads && Date.now() < until.current) (c.counted = true), setRounds((x) => x + 1);
+  }, []);
   const rowSettled = useCallback(() => {
     round.current.answered++;
-    if (round.current.answered >= round.current.reads && Date.now() < until.current) setRounds((x) => x + 1);
-  }, []);
-  // A change of the choice drops the summary, and with it the reads it was still waiting for: where every read that is left
-  // has answered, that is the end of the round, and nothing else would say so.
-  useEffect(() => {
-    if (!summarised && round.current.answered >= round.current.reads && round.current.answered > 0 && !batch.current && Date.now() < until.current) setRounds((x) => x + 1);
-  }, [summarised]);
+    over();
+  }, [over]);
+  useEffect(over, [summarised, over]);
   useEffect(() => {
     if (rounds > 0 && !batch.current && Date.now() < until.current && Object.values(latest.current).some((s) => s.position !== undefined && ["waiting", "running"].includes(rowOf(s.position, release).state))) timer.settled();
   }, [rounds, timer, release]);
@@ -223,6 +225,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   // pending wait: the rows' effects run before this one, and their answers come after it.
   useEffect(() => {
     round.current.answered = 0;
+    round.current.counted = false;
     timer.stop();
   }, [timer, n, reads.again, reads.view]);
   useEffect(() => timer.stop, [timer]);

@@ -111,7 +111,7 @@ describe("the apply summary with a slow position read", () => {
     await act(async () => void row(B).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
     const at = s.seen.rows;
     for (let i = 0; i < 20; i++) await advance(1000);
-    // Two more rounds at least, of two reads for each of the two rows' machines (position reads: one each).
-    expect(s.seen.rows - at).toBeGreaterThanOrEqual(2);
+    // Two more rounds at least: each reads the position of each of the two machines once.
+    expect(s.seen.rows - at).toBeGreaterThanOrEqual(4);
   });
 });

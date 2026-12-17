@@ -412,9 +412,10 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   failure is shown above the table. A machines read that failed still shows no table.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
   as not read: no answer of an unfinished read is shown beside older ones. A list that shows more rows ("Show more")
-  reads only the positions of the new rows: the rows already shown keep what they say while the new ones are read. This
-  holds for the answers of a round not yet complete too. A release's state on its machines needs only its own machines'
-  positions, and the plans their operations name: a machine that has not answered holds back no other release.
+  keeps the answers it has and reads only the positions it has none for, those of the new rows and of any row whose read
+  is still out: the rows already shown keep what they say while the others are read. A release's state on its machines
+  needs only its own machines' positions, and the plans their operations name: a machine that has not answered holds
+  back no other release.
 
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
