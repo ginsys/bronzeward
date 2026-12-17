@@ -310,7 +310,9 @@ Two things the apply step must say before the first press:
   from this reader keeps the page's words for that cause in the change panel. One of a plan that reverts an open change
   (bound to a drift record) has no words of its own there: the panel says only that the change cannot be shown, and the
   apply step does not give it the first-apply sentence. Nor does a second proposed plan on a machine while an apply
-  operation holds the machine's scope: the first apply is then being performed, and that plan is not it. On the plan page
+  operation holds the machine's scope: the first apply is then being performed, and that plan is not it. The plan page
+  reads the machine's position to tell the two: it draws no next step for such a plan until that read has answered, and
+  where the read failed it gives the ordinary words, never the first-apply sentence. On the plan page
   every withheld difference that is not that first apply, whatever the cause, makes the next step
   say that nothing is left to read below and that a warden decides whether to approve the plan without the change, or
   cancels it; an approved plan that waits
@@ -410,7 +412,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   failure is shown above the table. A machines read that failed still shows no table.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
   as not read: no answer of an unfinished read is shown beside older ones. A list that shows more rows ("Show more")
-  reads only the positions of the new rows: the rows already shown keep what they say while the new ones are read.
+  reads only the positions of the new rows: the rows already shown keep what they say while the new ones are read. This
+  holds for the answers of a round not yet complete too. A release's state on its machines needs only its own machines'
+  positions, and the plans their operations name: a machine that has not answered holds back no other release.
 
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 

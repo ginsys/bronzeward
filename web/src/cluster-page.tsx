@@ -79,11 +79,14 @@ export function PathStrip({ stage }: { stage: number | undefined }) {
 // A caller whose list grows (Show more) reads only the machines it has no answer for under the same `generation`, view and
 // read again; the answers it has stay, as the same round's. `settled` is told each answered read, a failed one included,
 // so a caller that counts its reads (the apply page) counts these too.
-export function usePositionRound(ids: readonly string[] | undefined, generation = "", settled?: () => void): Readonly<Record<string, Seen>> | undefined {
+export function usePositionRound(ids: readonly string[] | undefined, generation = "", settled?: () => void, partial = false): Readonly<Record<string, Seen>> | undefined {
   const { client, settle, undropped, again, view } = useReads();
   const wanted = ids?.join(" ");
   const stamp = `${view} ${again}`;
-  const [read, setRead] = useState<{ generation: string; stamp: string; by: Readonly<Record<string, Load<Position>>> }>({ generation: "", stamp: "", by: {} });
+  type Answers = Readonly<Record<string, Load<Position>>>;
+  // `read` holds the answers of the round now being read, as they come; `done` the last round every machine of which answered.
+  const [read, setRead] = useState<{ generation: string; stamp: string; by: Answers }>({ generation: "", stamp: "", by: {} });
+  const [done, setDone] = useState<{ generation: string; by: Answers }>({ generation: "", by: {} });
   const held = useRef(read);
   held.current = read;
   const told = useRef(settled);
@@ -95,16 +98,19 @@ export function usePositionRound(ids: readonly string[] | undefined, generation 
     const ok = undropped();
     let live = true;
     // A round is taken whole, once every machine of it has answered, a failed read included: until then the last round
-    // read for the same `generation` stays, so no claim rests on old and new readings side by side.
+    // read for the same `generation` stays (`done`), so no claim rests on old and new readings side by side. A caller
+    // that asks for the answers as they come (`partial`, one that judges each of its own items) gets those instead.
     const all = wanted.split(" ").filter((x) => x !== "");
     const by: Record<string, Load<Position>> = {};
-    const same = held.current.generation === generation && held.current.stamp === stamp ? held.current.by : {};
-    for (const id of all) if (same[id] !== undefined) by[id] = same[id]!;
-    const complete = () => all.every((x) => by[x] !== undefined) && setRead({ generation, stamp, by: { ...by } });
+    const same = held.current.generation === generation && held.current.stamp === stamp;
+    if (!same) setRead({ generation, stamp, by: {} });
+    else for (const id of all) if (held.current.by[id] !== undefined) by[id] = held.current.by[id]!;
+    const complete = () => all.every((x) => by[x] !== undefined) && setDone({ generation, by: { ...by } });
     for (const id of all.filter((x) => by[x] === undefined)) {
       void client.read<Position>(`/machines/${encodeURIComponent(id)}/position`).then((res) => {
         const put = (r: Load<Position>) => {
           by[id] = r;
+          setRead({ generation, stamp, by: { ...by } });
           told.current?.();
           complete();
         };
@@ -117,9 +123,10 @@ export function usePositionRound(ids: readonly string[] | undefined, generation 
     return () => void (live = false);
   }, [client, settle, undropped, wanted, generation, stamp]);
   if (ids === undefined) return undefined;
-  if (read.generation !== generation) return {};
-  return Object.fromEntries(ids.filter((id) => read.by[id] !== undefined).map((id) => {
-    const r = read.by[id]!;
+  const shown = partial ? read : done;
+  if (shown.generation !== generation) return {};
+  return Object.fromEntries(ids.filter((id) => shown.by[id] !== undefined).map((id) => {
+    const r = shown.by[id]!;
     return [id, r.kind === "ok" ? { position: r.data, recovery: r.recoveryMode === true } : undefined] as const;
   }));
 }

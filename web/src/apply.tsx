@@ -211,6 +211,11 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     round.current.answered++;
     if (round.current.answered >= round.current.reads && Date.now() < until.current) setRounds((x) => x + 1);
   }, []);
+  // A change of the choice drops the summary, and with it the reads it was still waiting for: where every read that is left
+  // has answered, that is the end of the round, and nothing else would say so.
+  useEffect(() => {
+    if (!summarised && round.current.answered >= round.current.reads && round.current.answered > 0 && !batch.current && Date.now() < until.current) setRounds((x) => x + 1);
+  }, [summarised]);
   useEffect(() => {
     if (rounds > 0 && !batch.current && Date.now() < until.current && Object.values(latest.current).some((s) => s.position !== undefined && ["waiting", "running"].includes(rowOf(s.position, release).state))) timer.settled();
   }, [rounds, timer, release]);

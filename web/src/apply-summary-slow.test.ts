@@ -27,6 +27,42 @@ const plan = (id: string, m: string) => ({ id, machine: m, release: REL, operati
 const release = { id: REL, sources: [], machines: [{ machine: A }, { machine: B }] };
 const SLOW = 7000;
 
+const setup = () => {
+  const served: Record<string, unknown> = {
+    [`/machines/${A}`]: machine(A, "ash"), [`/machines/${B}`]: machine(B, "birch"),
+    [`/machines/${A}/position`]: position(A, "ash", "pln_a", "awaiting-approval"), [`/machines/${B}/position`]: position(B, "birch", "pln_b", "awaiting-approval"),
+    "/plans/pln_a": plan("pln_a", A), "/plans/pln_b": plan("pln_b", B),
+  };
+  // `held`: the summary's reads that were held back (the tests assert there were some, or they would prove nothing); `rows`: the rows' own position reads.
+  const seen = { slow: false, held: 0, rows: 0 };
+  const reads = {
+    client: {
+      read: vi.fn(async (path: string) => {
+        if (seen.slow && path.endsWith("/position")) {
+          // The summary's own reads come from usePositions (cluster-page.tsx); the rows' come from the list reads.
+          if (/cluster-page\.tsx/.test(new Error().stack ?? "")) {
+            seen.held++;
+            await new Promise((r) => setTimeout(r, SLOW));
+          } else seen.rows++;
+        }
+        return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
+      }),
+    },
+    settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
+    undropped: () => () => true,
+    view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+  } as unknown as Reads;
+  const writes = new Writes(() => "p");
+  vi.spyOn(writes, "submit").mockImplementation(async (w) => {
+    served[`/machines/${A}/position`] = position(A, "ash", "pln_a", "awaiting-dispatch");
+    served[`/machines/${B}/position`] = position(B, "birch", "pln_b", "awaiting-dispatch");
+    seen.slow = true;
+    w.outcome = { kind: "done", status: 201, data: { id: "apr_1" }, replayed: false };
+    return w.outcome;
+  });
+  return { reads, writes, seen };
+};
+
 describe("the apply summary with a slow position read", () => {
   let box: HTMLDivElement;
   let root: Root;
@@ -42,43 +78,40 @@ describe("the apply summary with a slow position read", () => {
     vi.useRealTimers();
   });
 
-  test("is drawn although its read takes longer than the wait between rounds", async () => {
-    const served: Record<string, unknown> = {
-      [`/machines/${A}`]: machine(A, "ash"), [`/machines/${B}`]: machine(B, "birch"),
-      [`/machines/${A}/position`]: position(A, "ash", "pln_a", "awaiting-approval"), [`/machines/${B}/position`]: position(B, "birch", "pln_b", "awaiting-approval"),
-      "/plans/pln_a": plan("pln_a", A), "/plans/pln_b": plan("pln_b", B),
-    };
-    let slow = false;
-    const reads = {
-      client: {
-        read: vi.fn(async (path: string) => {
-          // The summary's own reads come from usePositions (cluster-page.tsx); the rows' come from the list reads.
-          if (slow && path.endsWith("/position") && /cluster-page\.tsx/.test(new Error().stack ?? "")) await new Promise((r) => setTimeout(r, SLOW));
-          return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
-        }),
-      },
-      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
-      undropped: () => () => true,
-      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
-    } as unknown as Reads;
-    const writes = new Writes(() => "p");
-    vi.spyOn(writes, "submit").mockImplementation(async (w) => {
-      served[`/machines/${A}/position`] = position(A, "ash", "pln_a", "awaiting-dispatch");
-      served[`/machines/${B}/position`] = position(B, "birch", "pln_b", "awaiting-dispatch");
-      slow = true;
-      w.outcome = { kind: "done", status: 201, data: { id: "apr_1" }, replayed: false };
-      return w.outcome;
-    });
-    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const start = async (s: ReturnType<typeof setup>) => {
     await act(async () =>
-      root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: reads }, h(ApplyForm, { release: REL, r: release as never }))))),
+      root.render(h(WritesProvider, { value: s.writes }, h(ShellContext, { value: { roles: ["viewer", "author", "publisher", "warden"], offline: false } }, h(ReadsProvider, { value: s.reads }, h(ApplyForm, { release: REL, r: release as never }))))),
     );
     await advance(100);
-    const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
     for (const m of [A, B]) await act(async () => void row(m).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
     await advance(100);
     await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Apply")!.click());
+  };
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const row = (m: string) => box.querySelector(`[data-testid="apply-row"][data-machine="${m}"]`)!;
+  const summary = () => box.querySelector('[data-testid="apply-summary"]')?.textContent;
+
+  test("is drawn although its read takes longer than the wait between rounds", async () => {
+    const s = setup();
+    await start(s);
+    // The first summary reads take longer than the wait between rounds: they are held, and the summary is not drawn meanwhile.
+    await advance(3000);
+    expect(s.seen.held).toBeGreaterThan(0);
+    expect(summary()).toBeUndefined();
     for (let i = 0; i < 30; i++) await advance(1000);
-    expect(box.querySelector('[data-testid="apply-summary"]')?.textContent).toBe("2 waiting (ash, birch).");
+    expect(summary()).toBe("2 waiting (ash, birch).");
+  });
+
+  // Changing the choice drops the summary and the reads it was still waiting for: the page goes on reading its rows.
+  test("goes on reading the rows when the choice changes while a summary read is outstanding", async () => {
+    const s = setup();
+    await start(s);
+    await advance(3000);
+    expect(s.seen.held).toBeGreaterThan(0);
+    await act(async () => void row(B).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    const at = s.seen.rows;
+    for (let i = 0; i < 20; i++) await advance(1000);
+    // Two more rounds at least, of two reads for each of the two rows' machines (position reads: one each).
+    expect(s.seen.rows - at).toBeGreaterThanOrEqual(2);
   });
 });

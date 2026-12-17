@@ -67,4 +67,50 @@ describe("Show more on the release list", () => {
     await settled();
     expect(states()[2]).not.toBe("reading");
   });
+
+  // A machine that never answers: the release of it stays at "reading", and no other release waits for it.
+  const stalled = (reading: string[]) => {
+    const served: Record<string, unknown> = {
+      "/releases": { items: [release("rel_1", "mch_1"), release("rel_2", "mch_2")], next: "c1" },
+      "/releases?cursor=c1": { items: [release("rel_3", "mch_3")] },
+      "/machines/mch_1/position": position("mch_1"), "/machines/mch_3/position": position("mch_3"),
+    };
+    return {
+      client: {
+        read: vi.fn(async (path: string) => {
+          reading.push(path);
+          if (path === "/machines/mch_2/position") await new Promise(() => {});
+          return path in served ? { kind: "ok", data: structuredClone(served[path]), etag: '"1"' } : { kind: "refused", status: 404, problem: null };
+        }),
+      },
+      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
+      undropped: () => () => true,
+      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+    } as unknown as Reads;
+  };
+  const settledFor = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+  const statesOf = () => [...box.querySelectorAll("tbody tr")].map((tr) => tr.querySelectorAll("td")[3]?.textContent);
+
+  test("a release whose machine has answered stands although another release's machine has not", async () => {
+    const reading: string[] = [];
+    await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: stalled(reading) }, h(ReleaseList)))));
+    await settledFor();
+    expect(statesOf()).toHaveLength(2);
+    expect(statesOf()[0]).not.toBe("reading");
+    expect(statesOf()[1]).toBe("reading");
+  });
+
+  test("Show more keeps the answers of a round that is not complete, and reads only the machines with none", async () => {
+    const reading: string[] = [];
+    await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: stalled(reading) }, h(ReleaseList)))));
+    await settledFor();
+    const shown = statesOf()[0];
+    reading.length = 0;
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Show more")!.click());
+    await settledFor();
+    expect(statesOf()[0]).toBe(shown);
+    expect(statesOf()[2]).not.toBe("reading");
+    // The first release's machine answered before the press and is not read again; the stalled one is, as it has no answer.
+    expect(reading.filter((p) => p.startsWith("/machines/")).sort()).toEqual(["/machines/mch_2/position", "/machines/mch_3/position"]);
+  });
 });

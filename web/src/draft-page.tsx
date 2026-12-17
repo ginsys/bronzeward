@@ -87,9 +87,12 @@ export function usePublishedFacts(d: Draft | undefined, n: number): { release: R
 // rest on what was true before). `seen` is undefined until every position answered, `of` until the plans did too.
 export function useStandings(releases: readonly S["ReleaseBody"][] | undefined, generation: string) {
   const ids = releases === undefined ? undefined : [...new Set(releases.flatMap((r) => r.machines.map((m) => m.machine)))];
-  const round = usePositionRound(ids, generation);
+  // The positions as they answer: a release stands on its own machines, so one that stalls holds back no other release.
+  const round = usePositionRound(ids, generation, undefined, true);
+  const { view } = useReads();
   const planOf = (id: string) => round?.[id]?.position.operation?.plan;
-  const plans = usePlanRound(ids?.flatMap((id) => planOf(id) ?? []), generation);
+  // The plans are read again with the positions, for a view change as for a new generation (the positions' own stamp).
+  const plans = usePlanRound(ids?.flatMap((id) => planOf(id) ?? []), `${generation} ${view}`);
   const seen = ids === undefined || round === undefined || ids.some((id) => !(id in round)) ? undefined : new Map(ids.map((id) => [id, round[id]]));
   return {
     seen,
