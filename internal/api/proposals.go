@@ -344,10 +344,13 @@ func getProposals(a *API, w http.ResponseWriter, q *request) {
 		}
 		var err error
 		set, err = loadProposals(ctx, tx, q, q.cluster, func(string) bool { return true })
+		if err == nil && ctx.Err() != nil { // the reads and the classification outlasted it
+			return deadlineRefusal()
+		}
 		return err
 	})
-	setEpoch(w, q)             // the epoch the read held; a 401 drops it again
-	if deadline.Err() != nil { // the reads and the classification outlasted it, whether or not a statement failed
+	setEpoch(w, q) // the epoch the read held; a 401 drops it again
+	if err != nil && deadline.Err() != nil {
 		err = deadlineRefusal()
 	}
 	if err != nil {

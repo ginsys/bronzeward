@@ -613,6 +613,9 @@ func TestProposalAcceptanceRefusals(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	// Only a profile of the cluster's view reserves the name: this revision is the profile's head.
+	mustExec(t, p.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ($1, $2, 'cluster', 'pins-x', $3, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Profile), p.cluster, prv)
 	before = p.rows()
 	try("a name a profile pins", http.StatusConflict, "conflict", "name-taken", p.warden, "k-proposal-pinned-000001", fp,
 		acceptItem{Proposal: "shared-settings", Name: "pinned-x", Machines: p.all()})
@@ -635,6 +638,36 @@ func TestProposalAcceptanceRefusals(t *testing.T) {
 	refusedWith(t, p.accept(p.warden, draft, etag, "k-proposal-late-00000001", fp, one...), http.StatusServiceUnavailable, "dependency-unavailable", "deadline")
 	if after := p.rows(); !reflect.DeepEqual(after, held) {
 		t.Fatalf("a deadline wrote: %v, was %v", after, held)
+	}
+}
+
+// A profile revision that is no profile's head, and that no adoption holds, reserves no name: it is no part of the
+// cluster's view, so the refusal of a pinned name does not reach it.
+func TestProposalAcceptanceIgnoresAPinOfNoCurrentProfile(t *testing.T) {
+	p := newProposalEnv(t)
+	p.readable()
+	draft, etag := p.newDraft("k-proposal-hist-draft-0001")
+	fp := p.proposals().Fingerprint
+	var author string
+	if err := p.db.QueryRow(`SELECT id FROM principal ORDER BY id LIMIT 1`).Scan(&author); err != nil {
+		t.Fatal(err)
+	}
+	frv, prv := id.New(id.FragmentRevision), id.New(id.ProfileRevision)
+	mustExec(t, p.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+		VALUES ($1, NULL, 'pinned-x', 'cluster', 'machine: {}', $2, '[]', now())`, frv, author)
+	tx, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, 'old-pins', $3, now())`, prv, p.cluster, author)
+	mustExec(t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision, library) VALUES ($1, $2, 0, $3, true)`,
+		prv, p.cluster, frv)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	rec := p.accept(p.warden, draft, etag, "k-proposal-hist-0000000001", fp, acceptItem{Proposal: "shared-settings", Name: "pinned-x", Machines: p.all()})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
 

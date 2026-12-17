@@ -160,13 +160,16 @@ func acceptProposals(ctx context.Context, a *API, tx *sql.Tx, q *request) (resul
 			with("rule", "draft-not-clean").with("draft", d.id)
 	}
 	for _, it := range in.Accept {
-		// A name a profile of the cluster's view pins is taken too: the release would compose two revisions of it.
+		// A name that a current profile of the cluster's view (its own, or one it adopted) pins is taken too: the release
+		// would compose two revisions of it.
 		var taken bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fragment WHERE cluster = $1 AND name = $2)
 			OR EXISTS (SELECT 1 FROM library_adoption WHERE cluster = $1 AND kind = 'fragment' AND name = $2
 				AND fragment_revision IS NOT NULL)
 			OR EXISTS (SELECT 1 FROM profile_revision_fragment p JOIN fragment_revision f ON f.id = p.fragment_revision
-				WHERE f.name = $2 AND f.owner IN ($1, 'library'))`, d.cluster, it.Name).Scan(&taken); err != nil {
+				WHERE f.name = $2 AND p.revision IN (SELECT head_revision_id FROM profile WHERE cluster = $1
+					UNION SELECT profile_revision FROM library_adoption WHERE cluster = $1 AND kind = 'profile' AND profile_revision IS NOT NULL))`,
+			d.cluster, it.Name).Scan(&taken); err != nil {
 			return result{}, whenLate(ctx, err)
 		}
 		if taken {

@@ -1813,7 +1813,8 @@ its class.
   identity keys are no setting, so they count in no class of rule R2 below;
 - every leaf of a document that uses an anchor, an alias or a merge key, whose
   identity (kind and name) another document of the stream has, or whose identity
-  key is a reference or an alias (the fragment would copy that key), because
+  key is a reference, an alias or an identified embedded document (the fragment
+  would copy that key whole), because
   moving a part of it would change what the rest reads;
 - a comment: the fragment is the moved leaves alone, and a note an operator wrote
   beside a setting on one machine is read by every role once it is a fragment;

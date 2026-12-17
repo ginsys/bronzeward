@@ -266,6 +266,40 @@ func TestADocumentWhoseNameIsAReferenceStaysWhole(t *testing.T) {
 	}
 }
 
+// A document whose identity key is an identified embedded document stays whole too: the fragment would copy the
+// key's whole text, which can hold a reference of its own. The control declares nothing and the setting moves.
+func TestADocumentWhoseNameIsEmbeddedStaysWhole(t *testing.T) {
+	text := pBase + "---\napiVersion: v1alpha1\nkind: KmsgLogConfig\nname: \"inner: value\"\nurl: tcp://10.0.0.1:514\n"
+	run := func(decl ingest.Declarations) []Plan {
+		var ms []Machine
+		for _, id := range []string{"w1", "w2"} {
+			s, err := ingest.Stored(text, decl)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ms = append(ms, Machine{ID: id, Name: id, Role: "worker", Base: s})
+		}
+		plans, _, err := Classify(ms)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plans
+	}
+	const url = "doc[1]/url"
+	if moved := plan(t, run(ingest.Declarations{}), ClusterName).Moves["w1"]; !slices.Contains(moved, url) {
+		t.Fatalf("the control does not move %s: %v", url, moved)
+	}
+	embedded := ingest.Declarations{Embedded: []ingest.Embedded{{Path: "doc[1]/name", Format: "yaml"}}}
+	for _, p := range run(embedded) {
+		if doc := string(p.Fragment.Documents()); strings.Contains(doc, "inner") {
+			t.Errorf("%s carries the embedded name:\n%s", p.Name, doc)
+		}
+		if slices.Contains(p.Moves["w1"], url) {
+			t.Errorf("%s moves %s of a document whose name is an embedded document", p.Name, url)
+		}
+	}
+}
+
 // A comment is one machine's note and no setting: the fragment carries none of them.
 func TestACommentNeverReachesAFragment(t *testing.T) {
 	text := "# the head of the stream\nversion: v1alpha1\nmachine:\n  type: worker\n  # private note about this machine\n  env:\n" +
