@@ -79,8 +79,9 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     expect(page).toContain(EMPTY_NOTE);
     expect(page).toContain(PROVENANCE_LIMIT);
     expect(page).toContain("doc[0]/machine/registries/auth/password");
-    // The source revision is a link worded as a revision (its number once read), with no identifier in its text or title.
-    expect(page).toContain('>a revision</a>');
+    // The source revision is a link naming its fragment and revision number once read (not yet read here: the name says so), with no
+    // identifier in its text or title.
+    expect(page).toContain('>Fragment (name not read), a revision</a>');
     expect(page).not.toContain('title="frv_BWSYNTH');
     expect(page.replace(/href="[^"]*"/g, "")).not.toContain("frv_BWSYNTH");
     expect(page).not.toContain(WITHHELD);
@@ -112,7 +113,8 @@ describe("the rendered review page (ginsys/bronzeward#342, journeys §5.5, W6)",
     const page = html(h(ReviewBody, { r }));
     expect(page).toContain("app/map (member 1)");
     expect(page).toContain("overridden by");
-    expect(page).toContain('overridden by <a href="/fragment-revisions/frv_BWSYNTH-b">a revision</a>');
+    // With the revision not read yet, the entry still says what kind of source it is, and that its name is not read.
+    expect(page).toContain('overridden by <a href="/fragment-revisions/frv_BWSYNTH-b">Fragment (name not read), a revision</a>');
   });
 
   test("the next step comes from the machine's Desired and Applied, and sends nothing", () => {
