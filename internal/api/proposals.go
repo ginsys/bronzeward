@@ -332,6 +332,9 @@ func getProposals(a *API, w http.ResponseWriter, q *request) {
 		if err := reread(ctx, tx, q); err != nil {
 			return err
 		}
+		if a.o.inProposalRead != nil {
+			a.o.inProposalRead()
+		}
 		if q.r.URL.RawQuery != "" {
 			return refuse(http.StatusBadRequest, "invalid-request", "this request takes no query")
 		}
@@ -350,7 +353,8 @@ func getProposals(a *API, w http.ResponseWriter, q *request) {
 		return err
 	})
 	setEpoch(w, q) // the epoch the read held; a 401 drops it again
-	if err != nil && deadline.Err() != nil {
+	// A refusal the snapshot made stays its answer, however late; any other error after the deadline is the deadline's.
+	if err != nil && deadline.Err() != nil && !errors.As(err, new(*refusal)) {
 		err = deadlineRefusal()
 	}
 	if err != nil {

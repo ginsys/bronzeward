@@ -233,7 +233,57 @@ func (p *proposalEnv) accept(token, draft, etag, key, fingerprint string, items 
 	return p.do(p.a, call{method: "POST", path: prefix + "/drafts/" + draft + "/proposal-acceptances", token: token, key: key, ifMatch: etag, body: string(b)})
 }
 
-// everything is the three default proposals, the control planes' under a name of the person's own.
+// pinProfile makes a profile of the cluster's view (its head) with one pin: a revision of the library fragment of the given name.
+func (p *proposalEnv) pinProfile(fragment, profile string) {
+	p.t.Helper()
+	var author string
+	if err := p.db.QueryRow(`SELECT id FROM principal ORDER BY id LIMIT 1`).Scan(&author); err != nil {
+		p.t.Fatal(err)
+	}
+	frv, prv := id.New(id.FragmentRevision), id.New(id.ProfileRevision)
+	mustExec(p.t, p.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+		VALUES ($1, NULL, $2, 'cluster', 'machine: {}', $3, '[]', now())`, frv, fragment, author)
+	tx, err := p.db.Begin() // a revision and its rows are written together
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	mustExec(p.t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, $3, $4, now())`, prv, p.cluster, profile, author)
+	mustExec(p.t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision, library) VALUES ($1, $2, 0, $3, true)`,
+		prv, p.cluster, frv)
+	if err := tx.Commit(); err != nil {
+		p.t.Fatal(err)
+	}
+	// Only a profile of the cluster's view reserves a name: this revision is the profile's head.
+	mustExec(p.t, p.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ($1, $2, 'cluster', $3, $4, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Profile), p.cluster, profile, prv)
+}
+
+// selecting makes the head of the machine's assignment a revision that selects the profile, which the machine's
+// Applied release does not record. The returned function puts the head back.
+func (p *proposalEnv) selecting(machine, profile string) (restore func()) {
+	p.t.Helper()
+	asr := id.New(id.AssignmentRevision)
+	tx, err := p.db.Begin()
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	mustExec(p.t, tx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at) VALUES ($1, $2, $3, $4, now())`, asr, p.cluster, machine, p.seed)
+	mustExec(p.t, tx, `INSERT INTO assignment_revision_profile (revision, position, profile) VALUES ($1, 0, $2)`, asr, profile)
+	if err := tx.Commit(); err != nil {
+		p.t.Fatal(err)
+	}
+	var head sql.NullString
+	if err := p.db.QueryRow(`SELECT head_revision_id FROM assignment WHERE machine = $1`, machine).Scan(&head); err != nil {
+		p.t.Fatal(err)
+	}
+	move := func(to any) {
+		mustExec(p.t, p.db, `UPDATE assignment SET head_revision = head_revision + 1, head_revision_id = $2 WHERE machine = $1`, machine, to)
+	}
+	move(asr)
+	return func() { move(head) }
+}
+
+// everything is the three default proposals,the control planes' under a name of the person's own.
 func (p *proposalEnv) everything() []acceptItem {
 	return []acceptItem{
 		{Proposal: "shared-settings", Name: "shared-settings", Machines: p.all()},
@@ -407,6 +457,25 @@ func TestProposalsDeadlines(t *testing.T) {
 	}
 	if after := p.dump(); !reflect.DeepEqual(after, before) {
 		t.Fatalf("a deadline wrote: %v, was %v", after, before)
+	}
+}
+
+// A refusal the read made is its answer, however late it was made: only an error that came from the deadline is
+// the 503 that says nothing was read in time.
+func TestProposalsKeepARefusalPastTheDeadline(t *testing.T) {
+	p := newProposalEnv(t)
+	p.readable()
+	p.a.o.proposalsFor = 200 * time.Millisecond
+	p.a.o.inProposalRead = func() { time.Sleep(400 * time.Millisecond) }
+	refusedWith(t, p.get(p.author, "?x=1"), http.StatusBadRequest, "invalid-request", "")
+	// A read with no refusal to keep is the deadline's, whatever the same sleep did to it.
+	refusedWith(t, p.get(p.author, ""), http.StatusServiceUnavailable, "dependency-unavailable", "deadline")
+	// And with no sleep both are what they are.
+	p.a.o.inProposalRead = nil
+	p.a.o.proposalsFor = 0
+	refusedWith(t, p.get(p.author, "?x=1"), http.StatusBadRequest, "invalid-request", "")
+	if rec := p.get(p.author, ""); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -596,29 +665,15 @@ func TestProposalAcceptanceRefusals(t *testing.T) {
 		one[0], acceptItem{Proposal: "worker-settings", Name: "network", Machines: []string{p.ids["w1"], p.ids["w2"]}})
 	// A name a profile of the cluster pins to a revision of the library: a fragment of the name would make the
 	// release compose two revisions of it, which publication refuses.
-	var author string
-	if err := p.db.QueryRow(`SELECT id FROM principal ORDER BY id LIMIT 1`).Scan(&author); err != nil {
-		t.Fatal(err)
-	}
-	frv, prv := id.New(id.FragmentRevision), id.New(id.ProfileRevision)
-	mustExec(t, p.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
-		VALUES ($1, NULL, 'pinned-x', 'cluster', 'machine: {}', $2, '[]', now())`, frv, author)
-	tx, err := p.db.Begin() // a revision and its rows are written together
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustExec(t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, 'pins-x', $3, now())`, prv, p.cluster, author)
-	mustExec(t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision, library) VALUES ($1, $2, 0, $3, true)`,
-		prv, p.cluster, frv)
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	// Only a profile of the cluster's view reserves the name: this revision is the profile's head.
-	mustExec(t, p.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
-		VALUES ($1, $2, 'cluster', 'pins-x', $3, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Profile), p.cluster, prv)
+	p.pinProfile("pinned-x", "pins-x")
+	// A profile that no machine selects composes nothing, so it reserves no name (TestProposalAcceptanceIgnoresAProfileNoMachineSelects).
+	// One machine the acceptance does not name selects it: the release would compose two revisions of the name.
+	restore := p.selecting(p.ids["w1"], "pins-x")
 	before = p.rows()
-	try("a name a profile pins", http.StatusConflict, "conflict", "name-taken", p.warden, "k-proposal-pinned-000001", fp,
-		acceptItem{Proposal: "shared-settings", Name: "pinned-x", Machines: p.all()})
+	try("a name a selected profile pins", http.StatusConflict, "conflict", "name-taken", p.warden, "k-proposal-pinned-000001", fp,
+		acceptItem{Proposal: "controlplane-settings", Name: "pinned-x", Machines: []string{p.ids["c1"], p.ids["c2"]}})
+	restore()
+	before = p.rows()
 	// A draft that holds an entry.
 	other, otherETag := p.newDraft("k-proposal-draft-0000000002")
 	mustExec(t, p.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision) VALUES ($1, $2, 'import-base', $3, $4)`,
@@ -666,6 +721,20 @@ func TestProposalAcceptanceIgnoresAPinOfNoCurrentProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := p.accept(p.warden, draft, etag, "k-proposal-hist-0000000001", fp, acceptItem{Proposal: "shared-settings", Name: "pinned-x", Machines: p.all()})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// A profile of the cluster's view that no machine selects composes nothing, as publication's pin check reads it
+// (a release composes only what its machines select), so its pin reserves no name.
+func TestProposalAcceptanceIgnoresAProfileNoMachineSelects(t *testing.T) {
+	p := newProposalEnv(t)
+	p.readable()
+	draft, etag := p.newDraft("k-proposal-unsel-draft-001")
+	fp := p.proposals().Fingerprint
+	p.pinProfile("pinned-y", "pins-y")
+	rec := p.accept(p.warden, draft, etag, "k-proposal-unsel-00000001", fp, acceptItem{Proposal: "shared-settings", Name: "pinned-y", Machines: p.all()})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
