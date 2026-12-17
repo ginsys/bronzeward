@@ -530,7 +530,15 @@ func TestPublishCommitThinnedEntry(t *testing.T) {
 		mustExec(t, applied.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
 			VALUES ($1, $2, 'import-base', $3, $4)`, applied.job.draft, applied.cluster, applied.machine, rev)
 		applied.unit.machines[0].importBase = rev
-		applied.unit.machines[0].reproduction[0].source = rev
+		m := &applied.unit.machines[0]
+		for i := range m.reproduction {
+			m.reproduction[i].source = rev
+		}
+		for i := range m.provenance {
+			if m.provenance[i].Source.Revision == parent {
+				m.provenance[i].Source.Revision = rev
+			}
+		}
 		return rev
 	}
 	t.Run("the parent is the Applied import base", func(t *testing.T) {
@@ -621,4 +629,40 @@ func TestStandingRuleDoesNotApproveThinnedBase(t *testing.T) {
 	m.alter(t, "release_machine", `UPDATE release_machine SET import_base_revision = $1 WHERE release = $2 AND machine = $3`,
 		thin, m.target.rel, m.machine)
 	m.wantProposed(t, m.apply(t))
+}
+
+// PA §3.2.2 "The thinned revision": a release compiled on a thinned import base records form only false,
+// though its remaining configuration is the compiled one's in form. The control is the same release on
+// the import base it was thinned from, which records true.
+func TestReleaseOnAThinnedBaseIsNotFormOnly(t *testing.T) {
+	t.Parallel()
+	for _, thinned := range []bool{false, true} {
+		t.Run(fmt.Sprintf("thinned=%v", thinned), func(t *testing.T) {
+			t.Parallel()
+			b := newBuildEnv(t)
+			b.emptyAssignment()
+			if thinned {
+				rev := id.New(id.ImportBase)
+				tx, err := b.db.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				mustExec(t, tx, `INSERT INTO import_base_revision (id, machine, parent, document, embedded, machine_role, created_at, author)
+					SELECT $1, machine, id, document, embedded, machine_role, now(), author FROM import_base_revision WHERE id = $2`, rev, b.ibr)
+				mustExec(t, tx, `INSERT INTO import_base_reference (revision, name, kind, version, encoding, generation)
+					SELECT $1, name, kind, version, encoding, generation FROM import_base_reference WHERE revision = $2`, rev, b.ibr)
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+				mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1 AND machine = $2`, b.draft, b.machine)
+				mustExec(t, b.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+					VALUES ($1, $2, 'import-base', $3, $4)`, b.draft, b.cluster, b.machine, rev)
+				b.ibr = rev
+			}
+			b.published()
+			if got := b.releaseFormOnly(); got == thinned {
+				t.Errorf("form_only = %v on a base thinned = %v", got, thinned)
+			}
+		})
+	}
 }
