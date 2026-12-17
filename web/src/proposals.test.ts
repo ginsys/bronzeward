@@ -1,0 +1,294 @@
+// @vitest-environment happy-dom
+// The page "Settings your machines share" (ginsys/bronzeward#1385, operator experience §5.11): what it says before anything is
+// ticked, when Accept is off and why, what one press sends, what each refusal says, and that the text is dropped on leaving.
+
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { WritesProvider } from "./forms.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
+import { proposalsId, proposalsPath } from "./proposal-paths.ts";
+import { ProposalsPage } from "./proposals.tsx";
+import { Client } from "./request.ts";
+import { view } from "./resources.tsx";
+import { ShellContext, type Role } from "./shell.tsx";
+import { Writes } from "./write.ts";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const id = (prefix: string, c: string) => `${prefix}_${c.repeat(25)}a`;
+const CL = id("cl", "c");
+const [CP1, CP2, W1, W2, W3] = ["a", "b", "d", "e", "f"].map((c) => id("mch", c)) as [string, string, string, string, string];
+const DRF = id("drf", "k"), OLD = id("drf", "l");
+
+const machine = (mid: string, name: string, role: string) => ({ id: mid, cluster: CL, name, role, talosEndpoint: "192.0.2.9:50000", hardware: { talosNodeId: name, smbiosUuid: null }, platform: "metal", applied: null });
+const DOC = 'machine:\n  sysctls:\n    vm.max_map_count: "262144"\n    net.core.somaxconn: "1024"\n';
+const proposal = (name: string, layer: string, role: string | null, machines: string[], more: Record<string, unknown> = {}) =>
+  ({ name, layer, role, document: DOC, covers: machines.map((m) => ({ machine: m, verdict: "same" })), leftOut: [], ...more });
+const FINGERPRINT = "f".repeat(64);
+const answer = () => ({
+  cluster: CL, fingerprint: FINGERPRINT,
+  proposals: [
+    proposal("shared-settings", "cluster", null, [CP1, CP2, W1, W2], { leftOut: [{ machine: W3, verdict: "not-same", differences: [{ kind: "", name: "", path: "/machine/sysctls" }] }] }),
+    proposal("worker-settings", "role", "worker", [W1, W2]),
+  ],
+  leftOut: [{ machine: W3, reason: "no-applied" }],
+  notOffered: [{ name: "controlplane-settings", layer: "role", role: "controlplane", why: "nothing-common", leftOut: [] }],
+});
+
+let root: Root;
+let box: HTMLElement;
+let served: Record<string, unknown>;
+let etags: Record<string, string>;
+let sent: { method: string; path: string; body: unknown; headers: Record<string, string> }[];
+let answers: Response[];
+let writes: Writes;
+let reads: Reads;
+let reread: number;
+
+const read = async (path: string) => {
+  if (path === `/clusters/${CL}/proposals`) reread++;
+  return path in served ? { kind: "ok", data: served[path], ...(path in etags ? { etag: etags[path] } : {}) } : { kind: "refused", status: 404, problem: null };
+};
+const pageReads = () => ({ client: { read }, settle: (res: unknown, set: (r: unknown) => void) => (set(res), false), undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
+const settle = async () => {
+  for (let i = 0; i < 8; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+};
+const WARDEN: Role[] = ["viewer", "author", "publisher", "warden"];
+const mount = async (roles: Role[] = WARDEN) => {
+  await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode: "normal" } }, h(ReadsProvider, { value: reads }, h(ProposalsPage, { id: CL }))))));
+  await settle();
+};
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}, type = "application/json") =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": type, "Bronzeward-Epoch": "e1", ...headers } });
+const refusal = (status: number, code: string, extra: Record<string, unknown> = {}) => json(status, { type: `urn:bronzeward:problem:${code}`, title: code, status, ...extra }, {}, "application/problem+json");
+const made = () => json(201, { id: DRF, cluster: CL, title: "Share settings of lab-a", state: "open", entries: [] }, { ETag: '"d1"' });
+const accepted = () => json(200, { draft: DRF, entries: [] }, { ETag: '"d2"' });
+
+const box1 = (name: string) => box.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+const tick = (name: string) => box.querySelector<HTMLInputElement>(`input[type="checkbox"][value="${name}"]`)!;
+const click = async (el: HTMLElement) => {
+  await act(async () => el.click());
+  await settle();
+};
+const type = async (el: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+};
+const button = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label)!;
+const text = (testid: string) => box.querySelector(`[data-testid="${testid}"]`)?.textContent;
+const writesSent = () => sent.filter((s) => s.method !== "GET");
+
+beforeEach(() => {
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+  [sent, answers, etags, reread] = [[], [], {}, 0];
+  reads = pageReads();
+  served = {
+    [`/clusters/${CL}`]: { id: CL, name: "lab-a", endpoint: "https://10.5.0.1:6443", contract: "v1.14" },
+    [`/machines?cluster=${CL}`]: { items: [machine(CP1, "cp-1", "controlplane"), machine(CP2, "cp-2", "controlplane"), machine(W1, "worker-1", "worker"), machine(W2, "worker-2", "worker"), machine(W3, "worker-3", "worker")] },
+    "/drafts": { items: [{ id: OLD, cluster: CL, title: "kept", state: "open", entries: [{ kind: "fragment" }] }] },
+    [`/clusters/${CL}/proposals`]: answer(),
+  };
+  const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(url).replace("/api/v1", "");
+    if (path === "/identity") return json(200, { mode: "normal" });
+    sent.push({ method: init?.method ?? "GET", path, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)), headers: Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v])) });
+    return answers.shift()!;
+  });
+  writes = new Writes(() => "p", async () => {});
+  writes.client = new Client({ token: () => "SYNTH-token", fetch: fetchMock as unknown as typeof fetch });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+
+describe("the page as it opens", () => {
+  test("says what was compared and that nothing changes until accept, publish and apply", async () => {
+    await mount();
+    expect(text("proposals-intro")).toBe("Bronzeward compared the imported configuration of 5 machines of lab-a and found settings that repeat. Each proposal below moves them into a fragment and takes them out of those machines' imported configuration. Nothing changes until you accept, publish and apply.");
+  });
+  test("names each proposal, whom it is for, how many settings, the machines it covers and the two notes beside them", async () => {
+    await mount();
+    const panels = [...box.querySelectorAll('[data-testid="proposal"]')];
+    expect(panels).toHaveLength(2);
+    expect(panels[0]!.textContent).toContain("Proposal shared-settings");
+    expect(panels[0]!.textContent).toContain("For all machines. 2 settings.");
+    expect(panels[1]!.textContent).toContain("For workers. 2 settings.");
+    expect(panels[0]!.querySelector('[data-testid="proposal-covers"]')!.textContent).toBe(["cp-1", "cp-2", "worker-1", "worker-2"].map((n) => `${n}: Projected: the same configuration as the release applied to it.`).join(""));
+    expect(panels[0]!.querySelector('[data-testid="shared-note"]')!.textContent).toMatch(/^Accepting makes these settings a fragment, which everyone who can read fragments can read\./);
+    expect(panels[0]!.querySelector('[data-testid="projected-note"]')!.textContent).toMatch(/^Projected means Bronzeward compared the texts as the proposal would leave them/);
+  });
+  test("ticks nothing, and Accept is off with its reason", async () => {
+    await mount();
+    expect([...box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].filter((c) => c.checked)).toHaveLength(0);
+    expect(button("Accept").disabled).toBe(true);
+    expect(text("accept-off")).toBe("To accept: tick at least one proposal.");
+  });
+  test("says why a machine is left out, and the places a not-same machine differs at", async () => {
+    await mount();
+    const left = box.querySelector('[data-testid="proposal-left-out"]')!.textContent!;
+    expect(left).toBe("worker-3: This machine would get different settings: the machine configuration document, machine › sysctls.");
+    expect(text("proposals-not-offered")).toContain("Control plane machines: No setting is shared");
+    expect(text("proposals-not-offered")).toContain("This machine has no applied configuration yet.");
+  });
+  test("shows no identifier of a machine, a cluster or a draft", async () => {
+    await mount();
+    expect(box.textContent).not.toMatch(/\b(mch|cl|drf)_[a-z0-9]{20,}/);
+  });
+  test("keeps the text of a proposal off the page until asked, and drops it when the page ends", async () => {
+    await mount();
+    expect(box.querySelector('[data-testid="proposal-text"]')).toBeNull();
+    const raw = button("Show raw text");
+    await click(raw);
+    expect(box.querySelector<HTMLTextAreaElement>('[data-testid="proposal-text"]')!.readOnly).toBe(true);
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    expect(box.textContent).not.toContain("vm.max_map_count");
+  });
+  test("says that nothing can be proposed, or that no setting repeats", async () => {
+    served[`/clusters/${CL}/proposals`] = { cluster: CL, fingerprint: FINGERPRINT, proposals: [], leftOut: [], notOffered: [{ name: "n", layer: "cluster", role: null, why: "nothing-common", leftOut: [] }] };
+    await mount();
+    expect(text("proposals-none")).toBe("No setting repeats on enough machines.");
+    served[`/clusters/${CL}/proposals`] = { cluster: CL, fingerprint: FINGERPRINT, proposals: [], leftOut: [], notOffered: [{ name: "n", layer: "cluster", role: null, why: "too-large", leftOut: [] }] };
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await mount();
+    expect(text("proposals-none")).toBe("Nothing can be proposed now.");
+  });
+});
+
+describe("who may accept", () => {
+  test("an author sees Accept off, with the role it needs", async () => {
+    await mount(["viewer", "author"]);
+    await click(tick("shared-settings"));
+    expect(button("Accept").disabled).toBe(true);
+    expect(box.textContent).toMatch(/needs warden/i);
+  });
+});
+
+describe("what accepting needs", () => {
+  test("a name that is not valid, or that another ticked proposal has, turns Accept off", async () => {
+    await mount();
+    await click(tick("shared-settings"));
+    await click(tick("worker-settings"));
+    expect(button("Accept").disabled).toBe(false);
+    await type(box1("name-shared-settings"), "Bad_Name");
+    expect(button("Accept").disabled).toBe(true);
+    expect(text("accept-off")).toMatch(/^To accept: the name of shared-settings is not valid or repeats\. A name is 1 to 63 lowercase letters/);
+    await type(box1("name-shared-settings"), "worker-settings");
+    expect(text("accept-off")).toMatch(/Another ticked proposal has this name/);
+    await type(box1("name-shared-settings"), "mine");
+    expect(button("Accept").disabled).toBe(false);
+  });
+  test("one sentence group says what accepting does, with nothing typed back", async () => {
+    await mount();
+    await click(tick("shared-settings"));
+    await click(tick("worker-settings"));
+    expect(text("accept-sentence")).toBe(
+      "This puts the 2 ticked fragments, shared-settings and worker-settings, into a new draft of lab-a, takes the same settings out of the imported configuration of cp-1, cp-2, worker-1 and worker-2, and adds the fragments to each machine's assignment. "
+      + "Nothing is published and nothing reaches a machine until you publish the draft and a plan is approved. The settings become readable to everyone who can read fragments. "
+      + "Bronzeward projected that each of the 4 machines gets the same configuration; that compares texts only.");
+    expect(box.querySelectorAll('input[type="text"], input:not([type])').length).toBe(2);
+  });
+});
+
+describe("one press", () => {
+  test("makes a new draft where no empty one is open, then accepts into it under its ETag", async () => {
+    answers.push(made(), accepted());
+    await mount();
+    await click(tick("shared-settings"));
+    await type(box1("name-shared-settings"), "mine");
+    await click(button("Accept"));
+    expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual(["POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`]);
+    expect(writesSent()[0]!.body).toEqual({ cluster: CL, title: "Share settings of lab-a" });
+    const second = writesSent()[1]!;
+    expect(second.body).toEqual({ fingerprint: FINGERPRINT, accept: [{ proposal: "shared-settings", name: "mine", machines: [CP1, CP2, W1, W2] }] });
+    expect(second.headers["if-match"]).toBe('"d1"');
+    expect(second.headers["idempotency-key"]).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+    expect(text("proposals-accepted")).toContain("Accepted. Publish the draft to continue.");
+    expect(box.querySelector<HTMLAnchorElement>(`a[href="/drafts/${DRF}"]`)).not.toBeNull();
+  });
+  test("uses the empty open draft, read for its ETag, and makes none", async () => {
+    served["/drafts"] = { items: [{ id: OLD, cluster: CL, title: "empty one", state: "open", entries: [] }, { id: DRF, cluster: CL, title: "kept", state: "open", entries: [{ kind: "fragment" }] }] };
+    served[`/drafts/${OLD}`] = { id: OLD, cluster: CL, title: "empty one", state: "open", entries: [] };
+    etags[`/drafts/${OLD}`] = '"e9"';
+    answers.push(accepted());
+    await mount();
+    await click(tick("worker-settings"));
+    expect(text("accept-sentence")).toContain('into the empty draft "empty one" of lab-a');
+    await click(button("Accept"));
+    expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual([`POST /drafts/${OLD}/proposal-acceptances`]);
+    expect(writesSent()[0]!.headers["if-match"]).toBe('"e9"');
+  });
+  test("sends the machines of the read, never a set the page worked out", async () => {
+    answers.push(made(), accepted());
+    await mount();
+    await click(tick("worker-settings"));
+    await click(button("Accept"));
+    expect((writesSent()[1]!.body as { accept: { machines: string[] }[] }).accept[0]!.machines).toEqual([W1, W2]);
+  });
+});
+
+describe("a refusal", () => {
+  const pressed = async () => {
+    await mount();
+    await click(tick("shared-settings"));
+    await click(tick("worker-settings"));
+    await type(box1("name-worker-settings"), "mine");
+    await click(button("Accept"));
+  };
+  test("stale input reads the proposals again, says so, and ticks nothing", async () => {
+    answers.push(made(), refusal(409, "stale-input"));
+    await pressed();
+    expect(text("proposals-stale")).toMatch(/^These machines changed since you read the proposals, so nothing was written\./);
+    expect(reread).toBe(2);
+    expect([...box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].filter((c) => c.checked)).toHaveLength(0);
+    expect(box1("name-worker-settings").value).toBe("worker-settings");
+  });
+  test("a deadline keeps what was ticked and the names, and reads nothing again", async () => {
+    answers.push(made(), refusal(503, "dependency-unavailable", { rule: "deadline" }), refusal(503, "dependency-unavailable", { rule: "deadline" }), refusal(503, "dependency-unavailable", { rule: "deadline" }), refusal(503, "dependency-unavailable", { rule: "deadline" }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount();
+      await click(tick("shared-settings"));
+      await type(box1("name-shared-settings"), "mine");
+      await click(button("Accept"));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(8000)));
+      await settle();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(text("accept-refused")).toBe("Bronzeward could not finish checking in time, so nothing was written. Try again.");
+    expect(tick("shared-settings").checked).toBe(true);
+    expect(box1("name-shared-settings").value).toBe("mine");
+    expect(reread).toBe(1);
+  });
+  test.each([
+    ["conflict", "draft-not-clean", "That draft already holds changes. Use an empty draft, or discard it."],
+    ["conflict", "name-taken", "A fragment with that name exists in this cluster. Choose another name."],
+    ["validation-failed", "name", "Not written: the name is not valid or is used twice."],
+    ["validation-failed", "machines", "Not written: a proposal needs at least two of its own machines."],
+  ])("%s, rule %s, says its words", async (code, rule, words) => {
+    answers.push(made(), refusal(code === "conflict" ? 409 : 422, code, { rule }));
+    await pressed();
+    expect(text("accept-refused")).toBe(words);
+    expect(tick("shared-settings").checked).toBe(true);
+  });
+});
+
+describe("the path", () => {
+  test("is the cluster's, and only that", () => {
+    expect(proposalsPath(CL)).toBe(`/clusters/${CL}/proposals`);
+    expect(proposalsId(`/clusters/${CL}/proposals`)).toBe(CL);
+    expect(proposalsId(`/clusters/${CL}/proposals/`)).toBeUndefined();
+    expect(proposalsId(`/clusters/${CL}/rules`)).toBeUndefined();
+    expect(proposalsId("/clusters/not-an-id/proposals")).toBeUndefined();
+    expect(view(`/clusters/${CL}/proposals`, "", () => {})).toBeDefined();
+  });
+});
