@@ -46,10 +46,15 @@ let writes: Writes;
 let reads: Reads;
 let reread: number;
 let draftsRead: number;
+// While set, a read of the draft list waits for it.
+let draftsGate: Promise<void> | undefined;
 
 const read = async (path: string) => {
   if (path === `/clusters/${CL}/proposals`) reread++;
-  if (path === "/drafts" || path.startsWith("/drafts?")) draftsRead++;
+  if (path === "/drafts" || path.startsWith("/drafts?")) {
+    draftsRead++;
+    await draftsGate;
+  }
   return path in served ? { kind: "ok", data: served[path], ...(path in etags ? { etag: etags[path] } : {}) } : { kind: "refused", status: 404, problem: null };
 };
 const pageReads = () => ({ client: { read }, settle: (res: unknown, set: (r: unknown) => void) => (set(res), false), undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED" }) as unknown as Reads;
@@ -90,6 +95,7 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   [sent, answers, etags, reread, draftsRead] = [[], [], {}, 0, 0];
+  draftsGate = undefined;
   reads = pageReads();
   served = {
     [`/clusters/${CL}`]: { id: CL, name: "lab-a", endpoint: "https://10.5.0.1:6443", contract: "v1.14" },
@@ -397,6 +403,24 @@ describe("a refusal", () => {
     await click(button("Accept"));
     expect(writesSent().map((s) => `${s.method} ${s.path}`)).toEqual(["POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`, "POST /drafts", `POST /drafts/${DRF}/proposal-acceptances`]);
     expect(text("proposals-accepted")).toContain("Accepted.");
+  });
+  test("Accept is off while the drafts are read again, so no second draft is made beside one not yet seen", async () => {
+    answers.push(made(), refusal(409, "conflict", { rule: "name-taken" }));
+    await mount();
+    await click(tick("shared-settings"));
+    await click(button("Accept"));
+    let open!: () => void;
+    draftsGate = new Promise<void>((r) => { open = r; });
+    await type(box1("name-shared-settings"), "other");
+    await click(button("Accept"));
+    expect(button("Accept").disabled).toBe(true);
+    expect(text("accept-off")).toBe("To accept: the drafts are being read again.");
+    await click(button("Accept"));
+    expect(writesSent()).toHaveLength(2);
+    served["/drafts"] = { items: [{ id: OLD, cluster: CL, title: "another", state: "open", entries: [] }] };
+    await act(async () => open());
+    await settle();
+    expect(text("accept-sentence")).toContain('into the empty draft "another" of lab-a');
   });
   test("the same holds after the proposals were read again", async () => {
     served[`/drafts/${DRF}`] = madeDraft();

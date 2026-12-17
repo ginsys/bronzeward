@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,6 +27,7 @@ type proposalFake struct {
 	listEpoch  string // the epoch the answer to GET /drafts carries, when not empty
 	post       string // the answer of the acceptance; a leading three-digit status is the status, "redirect" an unknown outcome
 	noMachines bool   // GET /machines is refused, as in a short outage of that route
+	lostCreate bool   // the answer to POST /drafts leaves its outcome unknown
 	reads      []string
 	writes     []string
 }
@@ -87,6 +87,8 @@ func (f *proposalFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Bronzeward-Epoch", f.listEpoch)
 		}
 		fmt.Fprint(w, `{"items":[`+f.drafts+`]}`)
+	case path == "/drafts" && r.Method == http.MethodPost && f.lostCreate:
+		http.Redirect(w, r, "https://BWSYNTH.example.invalid/", http.StatusTemporaryRedirect)
 	case path == "/drafts" && r.Method == http.MethodPost:
 		w.Header().Set("ETag", `"1-BWSYNTH"`)
 		w.WriteHeader(http.StatusCreated)
@@ -482,7 +484,7 @@ func TestLeftOutPointerToShowIsPasteable(t *testing.T) {
 // Both pointers of list and the retry after a stale read name the cluster by its identifier, which no other cluster shares,
 // where a name can repeat: asked by name or by identifier, the pasted command is the same.
 func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
-	startProposals(t)
+	f := startProposals(t)
 	for _, ref := range []string{"lab-a", "cl_lab"} {
 		_, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", ref)
 		var line string
@@ -495,6 +497,20 @@ func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 			t.Errorf("--cluster %s: the list points to %q, want %q\n%s\n%s", ref, got, want, out, errOut)
 		}
 	}
+	// A group that offers no proposal points to show too.
+	f.body = `{"cluster":"cl_lab","fingerprint":"` + proposalFingerprint + `","proposals":[],"leftOut":[],"notOffered":[` +
+		`{"name":"workers-group","layer":"role","role":"worker","why":"none-covered","leftOut":[` +
+		`{"machine":"mch_3","verdict":"not-same","differences":[{"kind":"","name":"","path":"/machine/sysctls"}]}]}]}`
+	_, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
+	var line string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "see ") {
+			line = l
+		}
+	}
+	if got, want := pointerAfter(t, line, "see "), []string{"bronzewardctl", "proposal", "show", "workers-group", "--cluster", "cl_lab"}; !slices.Equal(got, want) {
+		t.Errorf("a group with no proposal: the list points to %q, want %q\n%s\n%s", got, want, out, errOut)
+	}
 	p := &client.Problem{Status: 409, Doc: map[string]any{"type": "urn:bronzeward:problem:stale-input"}}
 	s := &proposalSet{cluster: apitypes.ClusterBody{Id: "cl_lab", Name: "lab-a"}}
 	err := proposalRefused(p, s, nil)
@@ -503,9 +519,19 @@ func TestProposalPointersNameTheClusterByIdentifier(t *testing.T) {
 	}
 }
 
+// A machine the proposals name and a machine list that was read does not hold is "a machine", never its identifier.
+func TestProposalListWithAMachineTheListDoesNotHold(t *testing.T) {
+	f := startProposals(t)
+	f.body = strings.ReplaceAll(proposalsAnswer, "mch_2", "mch_7")
+	code, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
+	if code != 0 || !strings.Contains(out, "a machine") || strings.Contains(out+errOut, "mch_") {
+		t.Errorf("%d\n%s\n%s", code, out, errOut)
+	}
+}
+
 // With the machine list refused, list still shows the proposals, each with the count of machines it covers and not one
-// identifier, says that names could not be read, and exits 0; accept refuses and sends nothing. With the list read, the same
-// command shows names, so the fixture does reach the code.
+// identifier, says that names could not be read, and exits 0. With the list read, the same command shows names, so the
+// fixture does reach the code.
 func TestProposalListWithoutMachineNames(t *testing.T) {
 	f := startProposals(t)
 	code, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
@@ -521,30 +547,5 @@ func TestProposalListWithoutMachineNames(t *testing.T) {
 	holds(t, "the notice", errOut, "Machine names could not be read", "Run this again to show them.")
 	if strings.Contains(out+errOut, "mch_") {
 		t.Errorf("a machine identifier is shown:\n%s\n%s", out, errOut)
-	}
-	code, out, errOut = ruleRun(t, "", "proposal", "accept", "shared-settings", "--cluster", "lab-a")
-	if code == 0 || len(f.sent()) != 0 {
-		t.Errorf("accept: %d, sent %v\n%s\n%s", code, f.sent(), out, errOut)
-	}
-}
-
-// A draft creation whose outcome is unknown keeps the block's facts and exit 3, and drops the line that tells to repeat the
-// request with flags proposal accept does not take; it names the check and what running proposal accept again does.
-func TestDraftCreationUnknownOutcomeHasItsOwnWords(t *testing.T) {
-	u := &client.Unknown{Why: "no answer", Key: "BWSYNTH-aaaaaaaaaaaaaaa", Route: "POST /drafts", Where: "ctx", Principal: "idn_w", Epoch: "ep_BWSYNTH-1",
-		Shows: "the open draft with this title", Check: "draft list --cluster 'cl_lab'"}
-	err := draftUnknown(u)
-	var got *client.Unknown
-	if !errors.As(err, &got) || got != u {
-		t.Fatalf("the error no longer is the unknown outcome: %v", err)
-	}
-	text := err.Error()
-	holds(t, "the block", text, "outcome unknown: no answer", "key:       BWSYNTH-aaaaaaaaaaaaaaa", "draft list --cluster 'cl_lab'",
-		"run bronzewardctl proposal accept again with the same choices", "picks up the empty draft")
-	if strings.Contains(text, "To repeat exactly") {
-		t.Errorf("the generic repeat line is still there:\n%s", text)
-	}
-	if other := errors.New("refused"); draftUnknown(other) != other {
-		t.Error("an error that is no unknown outcome was changed")
 	}
 }

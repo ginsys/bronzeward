@@ -94,6 +94,27 @@ func TestProposalShowWithoutMachineNames(t *testing.T) {
 	if strings.Contains(screen+errOut, "mch_") {
 		t.Errorf("a machine identifier is shown:\n%s\n%s", screen, errOut)
 	}
+	// Accepting needs the names: accept says so, shows nothing and sends nothing.
+	code, screen, errOut = onProposalPty(t, acceptArgs, "y\r")
+	if code == 0 || screen != "" || len(f.sent()) != 0 || !strings.Contains(errOut, "the names of the machines could not be read, and proposal accept needs them; nothing was sent") {
+		t.Errorf("accept: exit %d, sent %q, screen %q, stderr %q", code, f.sent(), screen, errOut)
+	}
+}
+
+// A draft creation whose answer is lost leaves the outcome unknown: exit 3, the block names the read, says what running
+// accept again does, and has no line that tells to repeat the request with flags proposal accept does not take.
+func TestProposalDraftCreationOutcomeUnknownOnTerminal(t *testing.T) {
+	f := startProposals(t)
+	f.drafts, f.lostCreate = usedDraft, true
+	code, _, errOut := onProposalPty(t, acceptArgs, "y\r")
+	if code != 3 || len(f.sent()) != 1 {
+		t.Fatalf("exit %d, sent %q, stderr %q", code, f.sent(), errOut)
+	}
+	holds(t, "the block", errOut, "outcome unknown", "draft list --cluster 'cl_lab'", "run bronzewardctl proposal accept again with the same choices",
+		"picks up the empty draft", "or offers the cluster's empty draft where there is one by then")
+	if strings.Contains(errOut, "To repeat exactly") {
+		t.Errorf("the generic repeat line is still there:\n%s", errOut)
+	}
 }
 
 // A group that offers no proposal, where list says a machine would get different settings and points to show, can be shown:

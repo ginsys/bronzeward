@@ -3184,7 +3184,7 @@ gives stay, only where nothing else tells two things apart: the identity provide
 name (A7), which an audit needs, and a few characters of a node's own identity for two machines that would otherwise
 read alike in one list or choice (A9). Neither is a Bronzeward identifier. The CLI still prints
 identifiers: its commands take them as arguments, and only some commands also take a name (a machine's, a fragment's
-or profile's path, a cluster in the rule commands). One view shows none in either client: where the machine list
+or profile's path, a cluster in the rule commands). One view shows no machine identifier in either client: where the machine list
 cannot be read, the proposals for shared settings count their machines instead of naming them
 ([operator experience §5.11](operator-experience.md#511-sharing-settings-between-machines)). The web client is built to this rule: no page of it shows a
 Bronzeward identifier in its text, a `title` or an `aria-label`, and a message names no act, attempt or observation

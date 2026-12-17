@@ -2167,9 +2167,9 @@ page lists those reasons by group and says "Nothing can be proposed now."; only 
 to a person: a proposal is its name, a machine its name or hostname.
 
 Where the machine list cannot be read, the page, `list` and `show` still show the proposals, with no
-machine named and no identifier in a machine's place: a proposal says how many machines it covers and
-leaves out ("It covers 4 machines and leaves out 1 machine.", `covers 4 machines`), and a left out machine
-is "a machine". The page says "The machine names could not be read, so no machine is named below." and
+machine named and no identifier in a machine's place: a proposal says how many machines it covers
+(`covers 4 machines`; the page also says how many it leaves out, "It covers 4 machines and leaves out 1
+machine."), and a left out machine is "a machine", as is a machine a list that was read does not hold. The page says "The machine names could not be read, so no machine is named below." and
 offers to read them again; the command says on standard error that they could not be read and to run it
 again, and exits 0. Accepting needs the names: **Accept** is off with that reason, and `accept` sends
 nothing. Where the drafts cannot be read, the page shows the proposals with their machines, turns off the
@@ -2196,9 +2196,11 @@ one. A new draft is titled "Share settings of <cluster>", and the command makes 
 only after the person said `y`.
 Where an acceptance into the new draft was refused, the draft stays and the next press goes into it. The
 page reads it again first, as it does a chosen one: where it is no longer an open draft with no entry,
-nothing is sent, the page says so, and the press after makes a new draft. Where the outcome of making the
-draft is unknown, the command's block names `draft list` for the cluster as the read and says that running
-`accept` again picks up the empty draft if it was made, and makes it if not.
+nothing is sent, the page says so and reads the drafts again, and the press after goes into an empty draft
+of the cluster or makes a new one. **Accept** is off while the drafts are being read again. Where the
+outcome of making the draft is unknown, the command's block names `draft list` for the cluster as the read
+and says that running `accept` again picks up the empty draft if it was made, and if not makes one, or
+offers the cluster's empty draft where there is one by then.
 
 After the answer the page says "Accepted. Publish the draft to continue." and links the draft, where the
 next step is the one every draft shows ([console pages §5.9](../design/console-pages.md)). Asking the

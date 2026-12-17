@@ -61,15 +61,13 @@ type proposalSet struct {
 	namesErr error
 }
 
-// machine is a machine's name, or its address where it has none, or "a machine" where the machine list was not read.
+// machine is a machine's name, or its address where it has none, or "a machine" where the machine list gave neither: it was
+// not read, or it does not hold the machine.
 func (s *proposalSet) machine(id string) string {
-	if s.namesErr != nil {
-		return "a machine"
-	}
 	if n := s.names[id]; n != "" {
 		return n
 	}
-	return id
+	return "a machine"
 }
 
 // machinesWords is a count of machines: "1 machine", "4 machines".
@@ -900,7 +898,7 @@ func (d draftUnknownError) Lines() []string {
 	ls := d.u.Lines()
 	return append(ls[:len(ls)-1],
 		"If the draft was made, run bronzewardctl proposal accept again with the same choices: it picks up the empty draft (with several empty drafts, give one with --draft).",
-		"If it was not made, the same command makes it.")
+		"If it was not made, the same command makes one, or offers the cluster's empty draft where there is one by then.")
 }
 
 // draftUnknown gives an unknown outcome of the draft's creation its own words; any other error is returned as it is.
