@@ -58,10 +58,10 @@ export function StalePins({ draft, seeChange, waiting, n = 0 }: { draft: Draft; 
       setFound({ groups: [], unchecked: false, key });
       return;
     }
-    // A read of a list or a body: every page, or the one body; undefined where it did not answer with data.
+    // A read of a list or a body: every page, or the one body; undefined where it did not answer with an object (a `null` body is none).
     const one = async <T,>(path: string): Promise<T | undefined> => {
       const r = await read<T>(path, () => live);
-      return r?.kind === "ok" ? r.data : undefined;
+      return r?.kind === "ok" && typeof r.data === "object" && r.data !== null ? r.data : undefined;
     };
     const all = async <T,>(path: string): Promise<T[] | undefined> => {
       const items: T[] = [];

@@ -143,9 +143,14 @@ describe("the pins this draft leaves behind", () => {
     expect(moveButton()).toBeNull();
   });
 
-  test("a read that answers without its list is unread, never clean: a list without items, an assignment revision without profiles, a profile revision without pins", async () => {
+  test("a read that answers without its list is unread, never clean: a list without items, an assignment revision without profiles, a profile revision without pins, and a body of null in each place", async () => {
     let again = 0;
-    for (const [path, body] of [["/profiles", {}], ["/assignment-revisions/asr_1", { id: "asr_1" }], ["/profile-revisions/prv_w", { id: "prv_w" }]] as const) {
+    for (const [path, body] of [["/profiles", {}], ["/assignment-revisions/asr_1", { id: "asr_1" }], ["/profile-revisions/prv_w", { id: "prv_w" }], ["/profiles", null], ["/assignment-revisions/asr_1", null], ["/profile-revisions/prv_w", null], ["/fragment-revisions/frv_3", null]] as const) {
+      // Each body starts from a clean reading that lists the profile, so the notice below can only come from this body.
+      await mount(draftOf(), undefined, ++again);
+      await settled();
+      expect(moveButton(), path).not.toBeNull();
+      expect(box.textContent, path).not.toContain(PINS_UNCHECKED);
       const was = answers[path];
       answers[path] = body;
       await mount(draftOf(), undefined, ++again);
