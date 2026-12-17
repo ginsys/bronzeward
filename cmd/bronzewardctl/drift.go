@@ -537,6 +537,9 @@ func (e *env) driftAdopt(args []string) (err error) {
 		err = e.planCreateOn(c, req, planOpts{extra: adoptLines, bind: &epochBind{epoch: c.Context.LastEpoch, moves: c.EpochMoves()}})
 	}
 	co.settle(3, err)
+	if errors.As(err, new(*client.Unknown)) {
+		return err // its block repeats step 3 with its key; the command without one would send a second plan
+	}
 	if err != nil {
 		return errors.Join(err, e.say(append([]string{"Step 3 again:"}, from(3, release)...)...))
 	}

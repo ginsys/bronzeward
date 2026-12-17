@@ -810,11 +810,13 @@ func TestRefusedExitRepeatNamesTheScope(t *testing.T) {
 	}, "")
 	var out, errb bytes.Buffer
 	rc := run([]string{"recovery", "exit", "--idempotency-key", "BWSYNTH-aaaaaaaaaaaaaaa", "--expect-epoch", "ep_BWSYNTH-1", "--expect-principal", "svc_BWSYNTH"}, &out, &errb)
-	if rc != 3 || !strings.Contains(errb.String(), "\nThe first scope not released: machine 'mch_BWSYNTH', 'config'") {
-		t.Errorf("rc %d, want 3 naming the scope on a line of its own:\n%s", rc, errb.String())
-	}
-	if strings.Contains(errb.String(), `\x0aThe first scope`) {
-		t.Errorf("the scope line was flattened into the error line:\n%s", errb.String())
+	// The scope is named on a line of its own, above the block, which ends with the repeat command.
+	lines := strings.Split(strings.TrimRight(errb.String(), "\n"), "\n")
+	named := slices.IndexFunc(lines, func(l string) bool {
+		return strings.HasPrefix(l, "bronzewardctl: The first scope not released: machine 'mch_BWSYNTH', 'config'")
+	})
+	if rc != 3 || named < 0 || !strings.Contains(lines[len(lines)-1], "recovery exit --idempotency-key BWSYNTH-aaaaaaaaaaaaaaa") {
+		t.Errorf("rc %d, want 3 naming the scope on a line of its own and ending with the command:\n%s", rc, errb.String())
 	}
 }
 

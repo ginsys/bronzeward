@@ -1127,3 +1127,12 @@ func TestInteractiveWriteNamesTheContextBeforeItSends(t *testing.T) {
 		})
 	}
 }
+
+// What a command adds to a refused repeat stands above the block, which ends with the line.
+func TestBlockedUnknownEndsWithItsLine(t *testing.T) {
+	err := &Blocked{Err: &Unknown{Command: []string{"recovery", "exit"}}, More: []string{"BWSYNTH next step"}}
+	lines := strings.Split(Shown(err), "\n")
+	if lines[0] != "BWSYNTH next step" || !strings.Contains(lines[len(lines)-1], "bronzewardctl recovery exit --idempotency-key") {
+		t.Errorf("%q", lines)
+	}
+}
