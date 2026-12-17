@@ -773,7 +773,7 @@ func (e *env) acceptDraft(c *client.Client, s *proposalSet, f acceptFlags) (draf
 		}
 		// One --draft names may be another cluster's, closed or not empty: the person is not asked to confirm what the server refuses.
 		if d.Cluster != s.cluster.Id || d.State != "open" || len(d.Entries) != 0 {
-			return "", "", "", usageError{ef("%s is not an open draft of %s with no entry; give another with --draft, or none for a new one; nothing was sent", d.Id, s.cluster.Name)}
+			return "", "", "", usageError{ef("%s is not an open draft of %s with no entry; give another open draft with no entry; nothing was sent", d.Id, s.cluster.Name)}
 		}
 		return d.Id, r.Header.Get("ETag"), d.Title, nil
 	}

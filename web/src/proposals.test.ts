@@ -248,8 +248,29 @@ describe("one press", () => {
     await click(tick("worker-settings"));
     await click(button("Accept"));
     expect(writesSent()).toEqual([]);
-    expect(text("proposals-stale")).toBe("That draft cannot be read now, so nothing was written. The drafts are read again below.");
+    expect(text("proposals-stale")).toBe("That draft cannot be used now, so nothing was written. The drafts are read again below.");
     expect(draftsRead).toBeGreaterThan(before);
+  });
+  test("a chosen draft that gained an entry is not used, its choice is dropped, and the alert goes with the next press", async () => {
+    const empty = (d: string, entries: unknown[]) => ({ id: d, cluster: CL, title: `draft ${d.slice(4, 6)}`, state: "open", entries });
+    served["/drafts"] = { items: [empty(OLD, []), empty(DRF, [])] };
+    served[`/drafts/${OLD}`] = empty(OLD, [{ kind: "fragment" }]);
+    served[`/drafts/${DRF}`] = empty(DRF, []);
+    etags[`/drafts/${DRF}`] = '"e1"';
+    answers.push(accepted());
+    await mount();
+    await click(tick("worker-settings"));
+    await click(box.querySelector<HTMLInputElement>(`input[type="radio"][value="${OLD}"]`)!);
+    await click(button("Accept"));
+    expect(writesSent()).toEqual([]);
+    expect(text("proposals-stale")).toMatch(/^That draft cannot be used now, so nothing was written/);
+    // It is empty again in the list: the old choice does not come back by itself.
+    served[`/drafts/${OLD}`] = empty(OLD, []);
+    expect(box.querySelector<HTMLInputElement>(`input[type="radio"][value="${OLD}"]`)!.checked).toBe(false);
+    await click(box.querySelector<HTMLInputElement>(`input[type="radio"][value="${DRF}"]`)!);
+    await click(button("Accept"));
+    expect(writesSent().map((w) => w.path)).toEqual([`/drafts/${DRF}/proposal-acceptances`]);
+    expect(text("proposals-stale")).toBeUndefined();
   });
   test("the intro does not say that settings were found where no proposal is offered", async () => {
     served[`/clusters/${CL}/proposals`] = { cluster: CL, fingerprint: FINGERPRINT, proposals: [], leftOut: [], notOffered: [{ name: "all", layer: "cluster", role: null, why: "nothing-common", leftOut: [] }] };

@@ -101,9 +101,9 @@ type Pick = { proposal: Proposal; name: string };
 // The draft a press made, with the ETag it was made under: the page keeps it past a read of the proposals again.
 type Made = { id: string; etag: string };
 
-function Form({ cluster, clusterName, body, machines, drafts, again, stale, made, onMade, gone }: {
+function Form({ cluster, clusterName, body, machines, drafts, again, stale, made, onMade, gone, fresh }: {
   cluster: string; clusterName: string; body: Body; machines: readonly Machine[]; drafts: readonly Draft[]; again: () => void; stale: () => void;
-  made: Made | undefined; onMade: (m: Made) => void; gone: () => void;
+  made: Made | undefined; onMade: (m: Made) => void; gone: () => void; fresh: () => void;
 }) {
   const writes = useWrites()!;
   const read = useSettled();
@@ -167,6 +167,7 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (missing !== undefined || busy || chosen === undefined) return;
+    fresh();
     const b = acceptBody(body.fingerprint, picked);
     pending.current = b;
     if (chosen === NEW && made !== undefined) return send(made.id, made.etag, b);
@@ -174,11 +175,15 @@ function Form({ cluster, clusterName, body, machines, drafts, again, stale, made
       create({ method: "POST", path: "/drafts", resource: "/changes", body: { cluster, title: draftTitle(clusterName) }, settled: keepOnDone((r) => createdId(r.kind === "done" ? r.data : null), () => writes.client?.currentEpoch) });
       return;
     }
-    // An open draft's ETag is the one its own read answers with.
+    // An open draft's ETag is the one its own read answers with, and the read says whether it is still an open draft with no entry.
     void read<Draft>(`/drafts/${enc(chosen)}`).then((r) => {
-      if (r?.kind === "ok" && r.etag !== undefined) send(chosen, r.etag, b);
-      // The draft was removed or changed since the list: nothing was sent, and the drafts are read again.
-      else if (r !== undefined && r.kind !== "loading" && r.kind !== "discarded") gone();
+      if (r?.kind === "loading" || r?.kind === "discarded") return;
+      if (r?.kind === "ok" && r.etag !== undefined && r.data.cluster === cluster && r.data.state === "open" && r.data.entries.length === 0) send(chosen, r.etag, b);
+      // The draft was removed, changed or not read since the list: nothing was sent, the choice is dropped and the drafts are read again.
+      else {
+        setPlace(undefined);
+        gone();
+      }
     });
   };
   const toggle = (name: string) => setTicked((was) => {
@@ -278,7 +283,7 @@ export function ProposalsPage({ id }: { id: string }) {
           <>
             <p data-testid="proposals-intro">{COMPARED(machines.data.items.length, clusterName, held.body.proposals.length > 0)}</p>
             {held.body.proposals.length === 0 && <Status testid="proposals-none">{nothingToPropose(held.body.notOffered)}</Status>}
-            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} />
+            <Form key={held.read} cluster={id} clusterName={clusterName} body={held.body} machines={machines.data.items} drafts={drafts.data.items} again={held.again} stale={stale} made={made} onMade={setMade} gone={gone} fresh={() => setNote(undefined)} />
             <NotOffered body={held.body} machines={machines.data.items} />
           </>
         )

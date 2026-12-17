@@ -163,9 +163,21 @@ func TestProposalAcceptDraftChoice(t *testing.T) {
 	for _, id := range []string{"drf_used", "drf_other_cluster"} {
 		f3 := startProposals(t)
 		code, screen, errOut = onProposalPty(t, append(acceptArgs[:len(acceptArgs):len(acceptArgs)], "--draft", id), "y\r")
-		if code != 2 || len(f3.sent()) != 0 || screen != "" || !strings.Contains(errOut, id+" is not an open draft of lab-a with no entry; give another with --draft, or none for a new one; nothing was sent") {
+		if code != 2 || len(f3.sent()) != 0 || screen != "" || !strings.Contains(errOut, id+" is not an open draft of lab-a with no entry; give another open draft with no entry; nothing was sent") {
 			t.Errorf("--draft %s: exit %d, sent %q, screen %q, stderr %q", id, code, f3.sent(), screen, errOut)
 		}
+	}
+}
+
+// The new draft is made under the epoch the proposals were read in: where the epoch moved while the person read the pager, the
+// draft is not made, so none is left behind for the acceptance to refuse.
+func TestProposalNewDraftRefusedAfterAnEpochChange(t *testing.T) {
+	f := startProposals(t)
+	f.drafts = usedDraft
+	f.listEpoch = "ep_BWSYNTH-2" // the list of drafts is read after the proposals, and answers in another epoch
+	code, _, errOut := onProposalPty(t, acceptArgs, "y\r")
+	if code == 0 || len(f.sent()) != 0 || !strings.Contains(errOut, "the epoch changed") {
+		t.Errorf("exit %d, sent %q, stderr %q; want a refusal and nothing sent", code, f.sent(), errOut)
 	}
 }
 
