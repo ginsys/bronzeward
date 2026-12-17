@@ -694,6 +694,22 @@ describe("the draft editor (#339)", () => {
       // once: the refusal and its path are drawn in one render (web/src/drafts.tsx:720-721), so the text awaited above is the whole text.
       expect(await refused.getText()).not.toContain(seed.revision);
     });
+
+    it("a profile pinning the older revision of a fragment the draft saves is listed before Publish, and one press moves the pin [#1444]", async () => {
+      const a = `ps-${hex()}`;
+      const p = `profs-${hex()}`;
+      const seed = await seeded(a);
+      const saved = await api("h-author", "PUT", `/drafts/${seed.id}/profiles/${p}`, { fragments: [seed.revision] }, seed.etag);
+      expect(saved.status).toBe(200);
+      const second = await putFragment(seed.id, a, saved.etag, "h-author", "-2");
+      await openDraft(seed.id);
+      const panel = $('[data-testid="stale-pins"]');
+      await expect(panel).toHaveText(expect.stringContaining(`Profile ${p} pins revision 1 of the fragment ${a}. This draft saves revision 2, so Publish is refused until the pin moves.`), { wait: 30_000 });
+      await panel.$("button=Move the pin to revision 2").click();
+      await expect(panel).toHaveText(expect.stringContaining(`Moved the pin of profile ${p} to revision 2.`), { wait: 30_000 });
+      expect(await profileRevisions(seed.id, p)).toEqual([second.revision]);
+      await expect(panel).not.toHaveText(expect.stringContaining("Publish is refused"), { wait: 30_000 });
+    });
   };
   profileCases();
 

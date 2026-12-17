@@ -473,8 +473,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Who:** an author collecting a change; a publisher; anyone asking "is this done?"
 - **Open:** state "Open, not published"; the draft's four steps; the next step, "Read what this draft changes, then
   publish it at the end of the list"; Entries, each with its name, kind, which machines it reaches and **its
-  difference against the published text** (an imported configuration's only as below); **Publish this draft**
-  (publisher) after the last entry; Shared names;
+  difference against the published text** (an imported configuration's only as below); **Pins this draft leaves
+  behind**, only where a fragment the draft saves is pinned at an older revision by a cluster profile; **Publish this
+  draft** (publisher) after the last entry; Shared names;
   Discard last. An entry another publication changed since says so
   ([ginsys/bronzeward#1355](https://github.com/ginsys/bronzeward/issues/1355)).
 - **The difference** is made by the client, which holds both sides. The draft's side is the entry's `revision`, read
@@ -544,6 +545,23 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     A write of an adoption without a known outcome still keeps Publish off
     ([ginsys/bronzeward#1402](https://github.com/ginsys/bronzeward/issues/1402)). The server's own refusals are what
     protect the draft.
+  - **Pins this draft leaves behind** ([ginsys/bronzeward#1444](https://github.com/ginsys/bronzeward/issues/1444)). A
+    cluster profile pins fragment revisions, so saving a fragment does not move any pin, and the server refuses the
+    publication after its 202 ("not the revision the draft leaves", §5.10). The issue leaves two ways open, and this is
+    one design for both: before Publish the page lists each such profile and offers the move in one press, so one panel says
+    which pin stops the publication and fixes it. Each entry reads "Profile <name> pins revision n of the fragment <name>.
+    This draft saves revision m, so Publish is refused …", with one button, "Move the pin to revision m", whose press saves
+    that profile into this draft with only that pin changed, in its place in the list. The profiles looked at are the ones
+    the server checks (`checkSelections`): the cluster profiles this draft saves, which end the sentence "until the pin
+    moves", and the cluster heads that an assignment of a machine of the cluster selects (the assignment as the draft leaves
+    it). The page cannot read which machines a publication covers (a machine is covered when it has an import base after
+    the draft), so for the second kind the sentence ends "while a machine this release covers selects the profile". The
+    reads are `GET /profiles`, `GET /assignments`, `GET /assignment-revisions/{id}`, `GET /profile-revisions/{id}` and
+    `GET /fragment-revisions/{id}`, made again with each read of the draft. A pin whose fragment name cannot be read is
+    said not to be checked, with a button to read again, never taken as clean. A profile that is shared or detached, a
+    fragment the draft removes and a pin that is older for a reason this draft did not cause keep what they have: the
+    refusal sentences of §5.10 and no entry here. The press asks for no typed value and is off while a publication or an
+    adoption of this draft runs or the entries are being read again.
   - The page's own parts and every link under it show no identifier, also as hover text or where a name is not read: a link
     has no title attribute, and a name that is not read says "name unavailable". The embedded editors show a pinned revision
     as "revision n" (the number the pin's own entry or head carries, else the revision read for its name), and one whose
