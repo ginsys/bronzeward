@@ -1328,8 +1328,8 @@ a guess. In one transaction it:
    because nothing moved;
 3. refuses `409 conflict` with `rule: draft-not-clean` when the draft holds **any
    entry at all**, and `409 conflict` with `rule: name-taken` when the cluster's
-   view of a chosen name has a head or a profile of that view pins a revision of
-   the name (the release would compose two revisions of it, which publication
+   view of a chosen name has a head or a current profile of that view (its own
+   head, or one it adopted) pins a revision of the name (the release would compose two revisions of it, which publication
    refuses as `library-pin-conflict`). A person starts from an empty draft, or
    discards one. The rule is that wide because an entry the draft already holds
    for a fragment or profile a covered machine selects, for its assignment or

@@ -62,7 +62,7 @@ func Leaves(s Sanitized) ([]Leaf, error) {
 			continue
 		}
 		w := &leafWalker{kind: idents[i].kind, name: idents[i].name, host: host, out: &out,
-			fixed: count[idents[i]] > 1 || usesAnchors(top) || identityHoldsReference(top) || idents[i].kind != "" && holdsEmptyList(top)}
+			fixed: count[idents[i]] > 1 || usesAnchors(top) || identityHoldsReference(top, i, host) || idents[i].kind != "" && holdsEmptyList(top)}
 		w.mapping(top, Path{Doc: i}, true)
 	}
 	return out, nil
@@ -166,14 +166,16 @@ func emptyNode(n *yaml.Node) bool {
 	return false
 }
 
-// identityHoldsReference reports whether a key that names the document holds a reference or an alias: the
-// fragment would copy that key, so the document stays whole.
-func identityHoldsReference(top *yaml.Node) bool {
+// identityHoldsReference reports whether a key that names the document holds a reference, an alias or an
+// identified embedded document: the fragment would copy that key, so the document stays whole.
+func identityHoldsReference(top *yaml.Node, doc int, host map[string]bool) bool {
 	for i := 0; i+1 < len(top.Content); i += 2 {
-		if v := top.Content[i+1]; v.Tag == refTag || v.Kind == yaml.AliasNode {
-			if identityKey(top, keyToken(top.Content[i])) {
-				return true
-			}
+		k := keyToken(top.Content[i])
+		if !identityKey(top, k) {
+			continue
+		}
+		if v := top.Content[i+1]; v.Tag == refTag || v.Kind == yaml.AliasNode || host[Path{Doc: doc}.child(k).String()] {
+			return true
 		}
 	}
 	return false
