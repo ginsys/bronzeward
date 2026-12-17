@@ -3763,7 +3763,7 @@ API revisions:
 | 35 | Deleting a cluster (§3.6): `GET /clusters/{id}/deletion`, what it would delete, leave and refuse, and `POST /clusters/{id}/deletions`, both for an `admin` who is a person. A client of an earlier revision is unaffected |
 | 36 | Reading past deletions (§3.6): `GET /cluster-deletions` and `GET /cluster-deletions/{id}`, the records `POST /clusters/{id}/deletions` wrote, for a `viewer` installation-wide. A client of an earlier revision is unaffected |
 | 37 | Thinning an import base (§3.2.2): `PUT /drafts/{id}/import-bases/{machine}`, for a `warden` who is a person; `parent` on `GET /import-base-revisions/{id}`; `pendingConvergence` also true for a thinned `Desired` import base; `POST /plans` refuses `adopt` for a thinned one. A client of an earlier revision is unaffected |
-| 38 | `withheldReason` on a withheld plan diff (§3.2.1, §9.3): `hidden`, `no-redacted-form`, `pending-convergence` or `unpairable`, left out for a shown diff and for a plan stored earlier. A client of an earlier revision is unaffected |
+| 38 | `withheldReason` on a withheld plan diff (§3.2.1, §9.3): `hidden`, `no-redacted-form`, `pending-convergence` or `unpairable`, left out for a shown diff and for a plan stored earlier (a plan stored earlier still reads `hidden` where a hide withholds it from the reader). A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -4131,8 +4131,10 @@ recovery, plan binding), which every plan body carries:
   `hidden`. Where more than one holds, the first of `hidden`, `no-redacted-form`,
   `pending-convergence`, `unpairable` is sent. It names no secret and no path. A shown diff carries
   none, and a plan stored before revision 38 is answered as stored, with no reason: a client then
-  keeps its general words. The hide is read when the plan is read, as `hidden` is, so it outranks a
-  stored reason. For an `adopt`
+  keeps its general words, except where a hide withholds it from the reader, which reads `hidden`.
+  The hide is read when the plan is read, as `hidden` is, so it outranks a stored reason. `hidden`
+  also names the plan of a machine a cluster's deletion removed (§3.6), whose hide records went
+  with it: it says the diff is withheld by the hide rule, not that the machine ever had a hide. For an `adopt`
   plan, `baseline`, the `importBaseRevision` the release was compiled from,
   `pendingConvergence`, whether the release's artifact differs from it, which
   leaves the machine pending convergence (execution and recovery §6.3), and

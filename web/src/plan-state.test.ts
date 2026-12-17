@@ -132,7 +132,7 @@ describe("the plan page's next step", () => {
       ["hidden", "a warden hid a stored copy it was compiled from. A warden may read it.", " to you"],
     ];
     const phrases = ["still runs the configuration", "no redacted form", "does not parse", "a warden hid"];
-    test.each(causes)("%s, on a proposed plan, with the machine's own name and no machine read", (reason, why, lead) => {
+    test.each(causes)("%s, on a proposed plan, with the machine's own name",(reason, why, lead) => {
       const b = barOf(facts(plan("proposed", withReason(reason))), "oak")!;
       expect(b).toMatchObject({ label: "Next step", action: undefined });
       expect(b.text).toBe(`Waits for a warden. This change cannot be shown${lead}: ${why} A warden decides whether to approve this plan without the change, or cancels it. Nothing has been sent to oak.`);

@@ -3073,11 +3073,11 @@ type PlanDiff struct {
 	Unified  string `json:"unified"`
 	Withheld bool   `json:"withheld"`
 
-	// WithheldReason Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38 (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: a hide withholds a stored copy from this caller. no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine's Applied digest is not the from release's artifact. unpairable: the two redacted configurations cannot be paired.
+	// WithheldReason Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38, unless a hide withholds it from this caller, which reads hidden (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: the hide rule withholds the diff from this caller (a hide on a stored copy, or the deletion of the machine's cluster, which took the hide records). no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine's Applied digest is not the from release's artifact. unpairable: the two redacted configurations cannot be paired.
 	WithheldReason *PlanDiffWithheldReason `json:"withheldReason,omitempty"`
 }
 
-// PlanDiffWithheldReason Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38 (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: a hide withholds a stored copy from this caller. no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine's Applied digest is not the from release's artifact. unpairable: the two redacted configurations cannot be paired.
+// PlanDiffWithheldReason Why the diff is withheld, left out when it is shown and for a plan stored before API revision 38, unless a hide withholds it from this caller, which reads hidden (persistence and API §3.2.1). A fixed set; no value names a secret or a path. hidden: the hide rule withholds the diff from this caller (a hide on a stored copy, or the deletion of the machine's cluster, which took the hide records). no-redacted-form: one of the two releases has no redacted form. pending-convergence: the machine's Applied digest is not the from release's artifact. unpairable: the two redacted configurations cannot be paired.
 type PlanDiffWithheldReason string
 
 // PlanDryRun defines model for PlanDryRun.

@@ -131,17 +131,20 @@ func TestFormOnlyDiff(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT redacted FROM release_machine WHERE release = $1 AND machine = $2`, rel, b.machine).Scan(&redacted); err != nil {
 		t.Fatal(err)
 	}
-	diff := func(applied []byte, target string, drifted bool) *planDiff {
+	diffOf := func(applied []byte, target sql.NullString, drifted bool) *planDiff {
 		tx, err := b.db.BeginTx(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		d, err := planDiffFrom(t.Context(), tx, b.machine, rel, rel, applied, sql.NullString{String: target, Valid: true}, drifted)
+		d, err := planDiffFrom(t.Context(), tx, b.machine, rel, rel, applied, target, drifted)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d
+	}
+	diff := func(applied []byte, target string, drifted bool) *planDiff {
+		return diffOf(applied, sql.NullString{String: target, Valid: true}, drifted)
 	}
 	if d := diff(base, redacted, false); d.Withheld || d.Unified != "" || !d.FromFormOnly {
 		t.Fatalf("the release itself: %+v", d)
@@ -152,11 +155,15 @@ func TestFormOnlyDiff(t *testing.T) {
 	for name, d := range map[string]*planDiff{
 		"an open drift":     diff(base, redacted, true),
 		"another digest":    diff(bytes.Repeat([]byte{9}, 32), redacted, false),
-		"a withheld target": diff(base, "", false),
+		"a withheld target": diffOf(base, sql.NullString{}, false),
 	} {
 		if !d.Withheld || d.FromFormOnly || d.WithheldReason == "" {
 			t.Errorf("%s: %+v", name, d)
 		}
+	}
+	// A target with no redacted form is withheld for that, never shown as a form-only difference.
+	if d := diffOf(base, sql.NullString{}, false); d.WithheldReason != "no-redacted-form" {
+		t.Errorf("a target with no redacted form: %+v", d)
 	}
 	// The two that differ in the machine's digest, not in a redacted form, are pending convergence.
 	for name, d := range map[string]*planDiff{
