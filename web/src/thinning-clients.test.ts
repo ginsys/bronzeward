@@ -113,6 +113,14 @@ describe("the draft page, before the press", () => {
     expect(text(box)).toContain(THINNED_ENTRY);
   });
 
+  test("a revision the caller may not read says nothing on its row: an ordinary draft carries no note", async () => {
+    served[`/machines/${MCH}`] = machine(ROOT);
+    await open();
+    expect(text(row())).toContain("nothing");
+    expect(text(row())).not.toContain(THINNED_NOT_READ);
+    expect(row().querySelector('[data-testid="thinned-moved"]')).toBeNull();
+  });
+
   test("a machine that could not be read is not read as current", async () => {
     served[`/import-base-revisions/${THIN}`] = summary(THIN, ROOT);
     await open();

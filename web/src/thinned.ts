@@ -18,13 +18,15 @@ export const THINNED_NOT_READ = "Whether it was thinned from the applied configu
 /**
  * What an import base entry of a draft is: undefined while its reads are pending, "plain" for a revision an import wrote (or a caller
  * who may not read the parent's document, whose summary has no parent), "current" for a thinned one whose parent is the machine's
- * applied import base, "moved" for one whose parent is not, and "unread" where the machine could not be read.
+ * applied import base, "moved" for one whose parent is not, and "unread" for a thinned one whose machine could not be read.
  */
 export function useThinned(machine: string, revision: string): "plain" | "current" | "moved" | "unread" | undefined {
   const b = useBody<S["ImportBaseSummary"]>(`/import-base-revisions/${enc(revision)}`);
   const m = useBody<S["MachineBody"]>(`/machines/${enc(machine)}`);
   if (b === undefined || m === undefined) return undefined;
-  if (b === null) return "unread";
+  // A revision the caller may not read says nothing: every ordinary entry would carry a note otherwise. Only a thinned one whose machine
+  // cannot be read is "unread".
+  if (b === null) return "plain";
   if (b.parent === undefined || b.parent === null) return "plain";
   if (m === null) return "unread";
   return m.applied?.importBase === b.parent ? "current" : "moved";

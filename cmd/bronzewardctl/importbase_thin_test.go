@@ -15,14 +15,15 @@ import (
 // thinFake serves what import-base thin and draft show read and write: a server of the given API revision, a warden who is a
 // person, machine cp1 (mch_1) in cluster cl_lab, a draft with one import base entry, and the thinning route.
 type thinFake struct {
-	mu       sync.Mutex
-	revision int
-	put      string // the answer of the thinning; a leading three-digit status is the status
-	entry    string // the draft's import base entry revision
-	parent   string // the entry's parent in the summary, "" for null, "-" for absent
-	applied  string // the machine's applied import base, "" for none
-	writes   []string
-	reads    []string
+	mu          sync.Mutex
+	revision    int
+	put         string // the answer of the thinning; a leading three-digit status is the status
+	entry       string // the draft's import base entry revision
+	parent      string // the entry's parent in the summary, "" for null, "-" for absent, "!" for a revision the caller may not read
+	machineDown bool   // the machine read is refused
+	applied     string // the machine's applied import base, "" for none
+	writes      []string
+	reads       []string
 }
 
 func (f *thinFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +45,10 @@ func (f *thinFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"kind":"human","principal":"idn_w","roles":["warden"]}`)
 	case path == "/machines":
 		fmt.Fprint(w, `{"items":[{"id":"mch_1","name":"cp1","role":"controlplane","cluster":"cl_lab","talosEndpoint":"10.0.0.9"}]}`)
+	case path == "/machines/mch_1" && f.machineDown:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"type":"urn:bronzeward:problem:forbidden","title":"Forbidden","status":403}`)
 	case path == "/machines/mch_1":
 		applied := "null"
 		if f.applied != "" {
@@ -53,6 +58,10 @@ func (f *thinFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/drafts/drf_BWSYNTH":
 		w.Header().Set("ETag", `"3-BWSYNTH"`)
 		fmt.Fprintf(w, `{"id":"drf_BWSYNTH","cluster":"cl_lab","title":"BWSYNTH","state":"open","revision":3,"entries":[{"kind":"import-base","machine":"mch_1","revision":%q}]}`, f.entry)
+	case strings.HasPrefix(path, "/import-base-revisions/") && f.parent == "!":
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"type":"urn:bronzeward:problem:forbidden","title":"Forbidden","status":403}`)
 	case strings.HasPrefix(path, "/import-base-revisions/"):
 		parent := ""
 		switch f.parent {
@@ -218,23 +227,30 @@ func TestDraftShowThinnedEntry(t *testing.T) {
 	const notice = "the configuration it was thinned from is no longer the one applied; write the thinning again before publishing"
 	for _, c := range []struct {
 		name, parent, applied string
-		says                  bool
+		says, unread, down    bool
 	}{
-		{"parent is the applied one", "ibr_BWSYNTH-root", "ibr_BWSYNTH-root", false},
-		{"parent is not the applied one", "ibr_BWSYNTH-old", "ibr_BWSYNTH-root", true},
-		{"nothing applied now", "ibr_BWSYNTH-old", "", true},
-		{"not a thinned revision", "", "ibr_BWSYNTH-root", false},
-		{"the parent is not shown to this caller", "-", "ibr_BWSYNTH-root", false},
+		{"parent is the applied one", "ibr_BWSYNTH-root", "ibr_BWSYNTH-root", false, false, false},
+		{"parent is not the applied one", "ibr_BWSYNTH-old", "ibr_BWSYNTH-root", true, false, false},
+		{"nothing applied now", "ibr_BWSYNTH-old", "", true, false, false},
+		{"not a thinned revision", "", "ibr_BWSYNTH-root", false, false, false},
+		{"the parent is not shown to this caller", "-", "ibr_BWSYNTH-root", false, false, false},
+		// An ordinary draft read by a caller who may not read the revision carries no note on its row.
+		{"the revision is not served to this caller", "!", "ibr_BWSYNTH-root", false, false, false},
+		// An entry known to be thinned whose machine cannot be read says that it could not be compared.
+		{"a thinned entry whose machine is not read", "ibr_BWSYNTH-old", "ibr_BWSYNTH-root", false, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := startThin(t, 37, thinned)
-			f.parent, f.applied = c.parent, c.applied
+			f.parent, f.applied, f.machineDown = c.parent, c.applied, c.down
 			code, out, errOut := ruleRun(t, "", "draft", "show", "drf_BWSYNTH")
 			if code != 0 {
 				t.Fatalf("%d\n%s\n%s", code, out, errOut)
 			}
 			if got := strings.Contains(out, notice); got != c.says {
 				t.Errorf("notice shown %t, want %t:\n%s", got, c.says, out)
+			}
+			if got := strings.Contains(out, "was not read"); got != c.unread {
+				t.Errorf("not-read note shown %t, want %t:\n%s", got, c.unread, out)
 			}
 		})
 	}

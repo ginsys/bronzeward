@@ -16,8 +16,8 @@ const (
 )
 
 // thinnedEntries is the note of each such entry, by its place among the entries. An entry whose revision was written by an import has
-// no parent and gets none; the summary of a caller who may not read the parent's document has no parent member, so such a caller gets
-// none either.
+// no parent and gets none; the summary of a caller who may not read the parent's document has no parent member, and a revision that
+// cannot be read at all gives no answer: such a caller gets none either.
 func thinnedEntries(c *client.Client, d *apitypes.DraftBody) map[int]string {
 	notes := map[int]string{}
 	for i, item := range d.Entries {
@@ -26,8 +26,9 @@ func thinnedEntries(c *client.Client, d *apitypes.DraftBody) map[int]string {
 			continue
 		}
 		var b apitypes.ImportBaseSummary
+		// A revision the caller may not read says nothing: an ordinary entry would then carry a note on every draft, which tells a person
+		// nothing about a thinning. The note is for an entry known to be thinned whose machine cannot be compared.
 		if err := getJSON(c, "/import-base-revisions/"+url.PathEscape(*x.Revision), &b); err != nil {
-			notes[i] = thinnedNotReadNote
 			continue
 		}
 		if b.Parent == nil {
