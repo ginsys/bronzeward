@@ -186,8 +186,10 @@ export function PlanBar({ p }: { p: Plan }) {
   // The same path the text above asks for: the titles' store reads it once.
   const body = useBody<S["MachineBody"]>(p.state === "proposed" ? `/machines/${enc(p.machine)}` : undefined);
   // An apply operation that holds the machine's scope is performing the first apply: this plan is not that first apply, so it keeps the ordinary words.
+  // The first-apply words need a position read that answered and names no operation: a pending read draws no bar (no sentence to take back), a failed one the ordinary words.
   const held = useBody<Position>(p.state === "proposed" ? `/machines/${enc(p.machine)}/position` : undefined);
-  const bar = p.state === "proposed" && machine === undefined ? undefined : barOf(f, machine ?? THE_MACHINE, awaitsFirstApply(body) && held?.operation == null);
+  const first = awaitsFirstApply(body);
+  const bar = p.state === "proposed" && (machine === undefined || (first && held === undefined)) ? undefined : barOf(f, machine ?? THE_MACHINE, first && held != null && held.operation == null);
   return bar === undefined ? null : <NextBar bar={bar} cluster={p.cluster} />;
 }
 

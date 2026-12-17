@@ -252,6 +252,7 @@ describe("a proposed plan's next step before an adopted machine's first apply", 
   const withheld = { evidence: { diff: { withheld: true, from: "rel_x", to: "rel_one", unified: "", fromFormOnly: false }, validation: null, dryRun: null, baseline: null } };
   test("says this change cannot be shown and later ones can once the first apply has converged, and reads the machine once", async () => {
     served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
+    served["/machines/mch_a/position"] = { operation: null };
     await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
     expect(bar()).toContain("Waits for a warden. This change cannot be shown: the machine still runs the configuration read from the node, and later changes may be shown once this first apply has converged. Nothing has been sent to oak.");
     expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(1);
@@ -270,6 +271,21 @@ describe("a proposed plan's next step before an adopted machine's first apply", 
     served["/machines/mch_a/position"] = { operation: null };
     await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
     expect(bar()).toContain("once this first apply has converged");
+  });
+  // The position read decides which words: until it answers no next step is drawn (so no sentence is taken back), and where it
+  // failed the ordinary words stand, since nothing says that no operation holds the machine (ginsys/bronzeward#1352).
+  test("draws no next step while the machine's position has not answered", async () => {
+    served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => (path === "/machines/mch_a/position" ? new Promise(() => {}) : read(path))) as typeof read;
+    await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
+    expect(bar()).toBeUndefined();
+  });
+  test("keeps the ordinary words where the machine's position could not be read", async () => {
+    served["/machines/mch_a"] = { id: "mch_a", name: "oak", applied: { release: "rel_x", source: "adoption", importBase: null }, pendingConvergence: true };
+    await mount(h(PlanBar, { p: plan(1, "proposed", withheld) as never }));
+    expect(bar()).toContain("Waits for a warden. This change cannot be shown, so there is nothing to read below.");
+    expect(bar()).not.toContain("once this first apply has converged");
   });
   // The same withheld change as above, so only the source of the applied configuration tells the two apart.
   test("says there is nothing to read for a machine whose applied configuration came from an operation, and keeps the ordinary words for a change that is shown", async () => {
