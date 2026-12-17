@@ -556,8 +556,7 @@ export function sendStart(send: (spec: WriteSpec) => void, clear: () => void, i:
     settled: (out, w) => {
       const a = out.kind === "done" ? (out.data as { ingestion?: string } | null) : null;
       if (typeof a?.ingestion === "string") started.set(a.ingestion, { draft, epoch: w.epoch });
-      // A write set aside by an epoch change settles late: its refusal counts only while its tag is still the kept one.
-      if (out.kind === "refused" && out.status === 412 && keptETag(draft, w.epoch) === ifMatch) refusedTags.set(draft, { tag: ifMatch, epoch: w.epoch });
+      refuseStale(out, draft, ifMatch, w.epoch);
     },
   });
 }
@@ -567,6 +566,11 @@ export function sendStart(send: (spec: WriteSpec) => void, clear: () => void, i:
 // as a kept ETag does (§8.5). In this page's memory only.
 const refusedTags = new Map<string, { tag: string; epoch: string | undefined }>();
 export const forgetRefused = (draft: string) => void refusedTags.delete(draft);
+// A 412 on a write under the draft's kept ETag holds that tag back until the draft's page reads another. A write set aside by an
+// epoch change settles late: its refusal counts only while its tag is still the kept one.
+export const refuseStale = (out: Outcome, draft: string, ifMatch: string, epoch: string | undefined): void => {
+  if (out.kind === "refused" && out.status === 412 && keptETag(draft, epoch) === ifMatch) refusedTags.set(draft, { tag: ifMatch, epoch });
+};
 export const REVIEW_FIRST = "Not sent: the draft changed since this ETag was read. Review the draft first; its page reads the ETag again.";
 // What a refused start offers: the draft the 412 is about, to read before starting again.
 export const reviewFirst = (o: Outcome | undefined, draft: string | undefined): ReactNode =>

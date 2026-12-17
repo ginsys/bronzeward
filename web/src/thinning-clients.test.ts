@@ -8,10 +8,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DraftItem, forgetETag, keepETag } from "./drafts.tsx";
 import { WritesProvider } from "./forms.tsx";
+import { REVIEW_FIRST } from "./imports.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { sentence, staleWords, wordsOfCode } from "./problems.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
-import { ThinImport, THIN_NOTHING_APPLIED, THIN_ONLY_APPLIED } from "./thin.tsx";
+import { ThinImport, THIN_NOT_SERVED, THIN_NOTHING_APPLIED, THIN_ONLY_APPLIED } from "./thin.tsx";
 import { THINNED_ENTRY, THINNED_MOVED, THINNED_NOT_READ } from "./thinned.ts";
 import { Writes } from "./write.ts";
 
@@ -132,7 +133,8 @@ describe("the draft page, before the press", () => {
 describe("the thinning panel on the imported configuration page", () => {
   const TEXT = "machine:\n  token: !bwref talos/token\n  network:\n    hostname: cp1\n  time: {}\ncluster:\n  name: orchard\n---\nkind: Extra\nname: example\n";
   let submit: ReturnType<typeof vi.spyOn>;
-  const show = async (applied: string | null, roles?: Role[], id = ROOT) => {
+  const show = async (applied: string | null, roles?: Role[], id = ROOT, revision: number | null = 37) => {
+    if (revision !== null) served["/server"] = { version: "t", apiRevision: revision, startMode: "normal" };
     served[`/machines/${MCH}`] = machine(applied);
     served["/drafts"] = { items: [{ id: DRF, title: "t", state: "open", revision: 3, cluster: "cl_a", entries: [] }, { id: "drf_other", title: "o", state: "open", revision: 1, cluster: "cl_other", entries: [] }] };
     served[`/drafts/${DRF}`] = { id: DRF, title: "t", state: "open", revision: 3, cluster: "cl_a", entries: [] };
@@ -198,6 +200,46 @@ describe("the thinning panel on the imported configuration page", () => {
     await show(null);
     expect(text(box.querySelector('[data-testid="thin-not-applied"]'))).toContain(THIN_NOTHING_APPLIED);
     expect(box.querySelector('[data-testid="thin-unread"]')).toBeNull();
+  });
+
+  test("a server below revision 37 does not serve thinning: the panel says so and offers no write (control: 37 offers it)", async () => {
+    await show(ROOT, undefined, ROOT, 36);
+    expect(text(box.querySelector('[data-testid="thin-not-served"]'))).toBe(THIN_NOT_SERVED);
+    expect(box.querySelector("form")).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await show(ROOT, undefined, ROOT, 37);
+    expect(box.querySelector('[data-testid="thin-not-served"]')).toBeNull();
+    expect(box.querySelector("form")).not.toBeNull();
+  });
+
+  test("a server that was not read shows no panel", async () => {
+    await show(ROOT, undefined, ROOT, null);
+    expect(panel()).toBeNull();
+  });
+
+  test("after a 412 the next press sends nothing and says to review the draft first; another tag read releases it", async () => {
+    await show(ROOT);
+    await click(boxFor("Document 2"));
+    const press = async () => {
+      const select = box.querySelector<HTMLSelectElement>('select[name="draft"]')!;
+      await act(async () => void ((select.value = DRF), select.dispatchEvent(new Event("change", { bubbles: true }))));
+      await act(async () => void box.querySelector("form")!.requestSubmit());
+      await settled();
+    };
+    await press();
+    expect(submit).toHaveBeenCalledTimes(1);
+    const sent = submit.mock.calls[0]![0] as { spec: { ifMatch: string; settled: (o: unknown, w: unknown) => void } };
+    // The server answers that the draft moved on: the tag that was sent is refused.
+    sent.spec.settled({ kind: "refused", status: 412, problem: null }, { epoch: undefined });
+    await press();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(text(box.querySelector('[data-testid="thin-note"]'))).toBe(REVIEW_FIRST);
+    // The draft's page reads it again and keeps another tag: the next press is sent under it.
+    keepETag(DRF, '"4-t"', undefined);
+    await press();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect((submit.mock.calls[1]![0] as { spec: { ifMatch: string } }).spec.ifMatch).toBe('"4-t"');
   });
 
   test("nobody below warden is shown the panel", async () => {
