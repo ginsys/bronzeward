@@ -2,9 +2,9 @@
 // needs (its release, then where each machine of that release stands) and the badge line, the steps and "What it did". What
 // each says is draft-state.ts's; drafts.tsx composes them and draws the entries and the writes.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { components } from "./api/v1";
-import { StateBadge, usePositions } from "./cluster-page.tsx";
+import { StateBadge, usePositionRound } from "./cluster-page.tsx";
 import { DISCARDED_LINE, draftBadge, groups, NO_RELEASE, READING_WORDS, readingWords, type ReleaseRead, RELEASE_NOT_READ, stateOf, type Standing, standingOf, type Step } from "./draft-state.ts";
 import { Ref, useReads, useSettled } from "./list.tsx";
 import { Status, when } from "./states.tsx";
@@ -47,25 +47,26 @@ export function useRelease(draft: string, wanted: boolean, n: number): ReleaseRe
 
 // The plans the machines' operations name, one read each; undefined until every read answered under this `generation`
 // (the page's re-read count and the shell's refresh), null for one that failed. An answer of an earlier generation is not one.
-export function usePlans(ids: readonly string[] | undefined, generation: string): Readonly<Record<string, S["PlanBody"] | null>> | undefined {
+// A longer list reads only the plans it has no answer for under the same `generation`; the answers it has stay.
+export function usePlanRound(ids: readonly string[] | undefined, generation: string): Readonly<Record<string, S["PlanBody"] | null>> {
   const read = useSettled();
-  const wanted = ids === undefined ? undefined : [...new Set(ids)].sort().join(" ");
-  const key = `${wanted} ${generation}`;
-  const [got, setGot] = useState<{ of: string; by: Readonly<Record<string, S["PlanBody"] | null>> }>();
+  const wanted = ids === undefined ? "" : [...new Set(ids)].sort().join(" ");
+  const [got, setGot] = useState<{ generation: string; by: Readonly<Record<string, S["PlanBody"] | null>> }>({ generation: "", by: {} });
+  const held = useRef(got);
+  held.current = got;
   useEffect(() => {
-    if (wanted === undefined || wanted === "") return;
+    if (wanted === "") return;
     let live = true;
-    for (const id of wanted.split(" ")) {
+    const have = held.current.generation === generation ? held.current.by : {};
+    for (const id of wanted.split(" ").filter((x) => !(x in have))) {
       void read<S["PlanBody"]>(`/plans/${enc(id)}`, () => live, () => false).then((r) => {
         // A read the shell discarded gives no answer (undefined): it counts as failed, or the plans would never be complete.
-        if (live) setGot((was) => ({ of: key, by: { ...(was?.of === key ? was.by : {}), [id]: r?.kind === "ok" ? r.data : null } }));
+        if (live) setGot((was) => ({ generation, by: { ...(was.generation === generation ? was.by : {}), [id]: r?.kind === "ok" ? r.data : null } }));
       });
     }
     return () => void (live = false);
-  }, [read, wanted, key]);
-  if (wanted === undefined) return undefined;
-  if (wanted === "") return {};
-  return got?.of === key && wanted.split(" ").every((id) => id in got.by) ? got.by : undefined;
+  }, [read, wanted, generation]);
+  return got.generation === generation ? got.by : {};
 }
 
 // A published draft's facts: its release and where each machine of it stands. `unadopted` are the machines read to record no
@@ -86,12 +87,14 @@ export function usePublishedFacts(d: Draft | undefined, n: number): { release: R
 // rest on what was true before). `seen` is undefined until every position answered, `of` until the plans did too.
 export function useStandings(releases: readonly S["ReleaseBody"][] | undefined, generation: string) {
   const ids = releases === undefined ? undefined : [...new Set(releases.flatMap((r) => r.machines.map((m) => m.machine)))];
-  const positions = usePositions(ids, generation);
-  const plans = usePlans(positions?.flatMap((s) => (s?.position.operation == null ? [] : [s.position.operation.plan])), generation);
-  const seen = ids === undefined || positions === undefined ? undefined : new Map(ids.map((id, i) => [id, positions[i]]));
+  const round = usePositionRound(ids, generation);
+  const planOf = (id: string) => round?.[id]?.position.operation?.plan;
+  const plans = usePlanRound(ids?.flatMap((id) => planOf(id) ?? []), generation);
+  const seen = ids === undefined || round === undefined || ids.some((id) => !(id in round)) ? undefined : new Map(ids.map((id) => [id, round[id]]));
   return {
     seen,
-    of: (r: S["ReleaseBody"]): readonly Standing[] | undefined => (seen === undefined || plans === undefined ? undefined : r.machines.map((m) => standingOf(m.machine, seen.get(m.machine), r.id, plans))),
+    // A release stands as soon as its own machines and their plans answered: a longer list never takes that back.
+    of: (r: S["ReleaseBody"]): readonly Standing[] | undefined => (round === undefined || r.machines.some((m) => !(m.machine in round) || ((p) => p !== undefined && !(p in plans))(planOf(m.machine))) ? undefined : r.machines.map((m) => standingOf(m.machine, round[m.machine], r.id, plans))),
   };
 }
 

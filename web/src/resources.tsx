@@ -3,7 +3,7 @@
 // resource has its path (B3) and every identifier links to its view where it has one. An operation's
 // timeline is operation.tsx, a machine's drift page is drift.tsx.
 
-import { Fragment as Group, type ReactNode, useCallback, useRef, useState } from "react";
+import { Fragment as Group, type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { applyId, applyPath } from "./apply.ts";
 import { ApplyForm } from "./apply.tsx";
@@ -491,6 +491,12 @@ export function Imports({ query, go }: { query: string; go: (to: string) => void
   // once read; an unfiltered list, or a read not answered yet, has no cluster.
   const pinned = q.get("machine");
   const cluster = useBody<S["MachineBody"]>(pinned === null || pinned === "" ? undefined : `/machines/${encodeURIComponent(pinned)}`)?.cluster ?? "";
+  // The Next step cells read the clock when drawn: a lease or review time that passes moves a sentence, so the rows are drawn again.
+  const [, tick] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    const t = setInterval(tick, 15_000);
+    return () => clearInterval(t);
+  }, []);
   return (
     <>
       <ListHead heading="Imports" note={IMPORTS_NOTE}

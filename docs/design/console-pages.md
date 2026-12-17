@@ -82,7 +82,8 @@ configuration names its machine. The rules list reads `Clusters / <cluster>`, an
 Machines, Drafts and releases, Plans, Operations, Fragments and profiles, Dependencies, Audit, Deleted clusters, Grants and
 Recovery are placed by the sidebar; one deletion's record names "Deleted clusters", because the cluster is gone and the
 record holds none to link; the Imports list is reached from the Drafts and releases page (§5.16), stays out of the sidebar and
-draws no line either. Entering recovery, which the shell shows at every address before recovery
+draws no line either. The machine page's "Imports of this machine" link opens the Imports list filtered to that machine.
+Entering recovery, which the shell shows at every address before recovery
 is entered, is the Recovery page itself and draws none. A fragment, profile or assignment page and its revision name "Fragments and
 profiles" only, because a revision does not carry the identifier of the object it belongs to. A page that opens
 outside the shell, and the Not found page, have no line.
@@ -306,8 +307,11 @@ Two things the apply step must say before the first press:
   the node, and that later differences may be shown once the first apply has converged; the plan page's next step says
   the same for a proposed plan. Convergence does not promise it: a first apply of a release with no redacted form
   leaves later differences withheld too. A difference the server shows (in form only, say) is drawn as it is. One hidden
-  from this reader, or one of a plan that reverts an open change, keeps the page's words for those causes in the change
-  panel. On the plan page every withheld difference that is not that first apply, whatever the cause, makes the next step
+  from this reader keeps the page's words for that cause in the change panel. One of a plan that reverts an open change
+  (bound to a drift record) has no words of its own there: the panel says only that the change cannot be shown, and the
+  apply step does not give it the first-apply sentence. Nor does a second proposed plan on a machine while an apply
+  operation holds the machine's scope: the first apply is then being performed, and that plan is not it. On the plan page
+  every withheld difference that is not that first apply, whatever the cause, makes the next step
   say that nothing is left to read below and that a warden decides whether to approve the plan without the change, or
   cancels it; an approved plan that waits
   for approval again says the same in its own words and never the first-apply sentence, which is for a proposed plan.
@@ -405,7 +409,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   step is named for the cluster."), the strip is not drawn, a release applied that the releases read did not return is named "a release not read", and the
   failure is shown above the table. A machines read that failed still shows no table.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting
-  as not read: no answer of an unfinished read is shown beside older ones.
+  as not read: no answer of an unfinished read is shown beside older ones. A list that shows more rows ("Show more")
+  reads only the positions of the new rows: the rows already shown keep what they say while the new ones are read.
 
 ### 5.3 Add a cluster: `/clusters/new`, `/clusters/onboard`
 
@@ -754,7 +759,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   heading **Nothing to do** on the page. The sentence is built from the rule that draws the Claim panel's buttons, so it
   tells the operator to do exactly what that panel offers now (continue, take over, abandon); a held import also says,
   as guidance and not as an instruction, that a takeover becomes possible once its lease lapses, and only where the
-  lease ends before the import's own expiry. The bar replaces the page's old state sentence, so the page says it once, and
+  lease ends before the import's own expiry. That guidance is for encrypted staging only: a transient import says
+  instead that transient staging cannot be taken over. The bar replaces the page's old state sentence, so the page says it once, and
   the bar is announced as that sentence was. It has no button for a claim's action, which stays in the Claim panel; an
   import that ended has **Import again** in the bar. The state (in the heading and Details) and the draft by title stay open.
 
