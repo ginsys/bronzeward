@@ -369,6 +369,18 @@ func TestEquivalenceCheck(t *testing.T) {
 	if code, got, raw = b.equivalence(author, thinned); code != http.StatusOK || got.Reason == "import-base" || got.Verdict != "same" {
 		t.Fatalf("a thinned import base of the Applied one: %d %s", code, raw)
 	}
+	// The thinned release records form only false (§3.2.2), though its document is the Applied one's; the
+	// control is the release of that same document on the ordinary import base, which records true.
+	var formOnly, thinFormOnly bool
+	if err := b.db.QueryRow(`SELECT form_only FROM release_machine WHERE release = $1 AND machine = $2`, rel, b.machine).Scan(&formOnly); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.db.QueryRow(`SELECT form_only FROM release_machine WHERE release = $1 AND machine = $2`, thinned, b.machine).Scan(&thinFormOnly); err != nil {
+		t.Fatal(err)
+	}
+	if !formOnly || thinFormOnly {
+		t.Fatalf("form only: the ordinary release %v (want true), the thinned release %v (want false)", formOnly, thinFormOnly)
+	}
 
 	mustExec(t, b.db, `UPDATE machine SET scope_state = 'pre-restore-unaccounted' WHERE id = $1`, b.machine)
 	if code, _, raw := b.equivalence(author, rel); code != http.StatusConflict || !strings.Contains(raw, "recovery-mode-active") {

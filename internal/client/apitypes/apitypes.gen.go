@@ -2849,7 +2849,7 @@ type MachineBody struct {
 	Observed  *ObservedBody  `json:"observed"`
 	OpenDrift *OpenDriftBody `json:"openDrift"`
 
-	// PendingConvergence Whether the Desired release's artifact differs from the Applied one; true for a machine with a Desired release and no Applied state (persistence and API §9.3).
+	// PendingConvergence Whether the Desired release's artifact differs from the Applied one, or its import base is a thinned revision other than the Applied release's (API revision 37), whatever the artifacts; true for a machine with a Desired release and no Applied state (persistence and API §9.3).
 	PendingConvergence bool   `json:"pendingConvergence"`
 	Platform           string `json:"platform"`
 
