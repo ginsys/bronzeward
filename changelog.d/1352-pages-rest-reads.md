@@ -1,0 +1,2 @@
+Fixed
+- The web console's apply summary no longer stays out of sight when its position reads take longer than the page's five-second wait between rounds. "Show more" on the release list reads only the new releases' machines, so the rows already shown keep their state. A second proposed plan on a machine whose first apply is being performed no longer says it is the first apply. The Imports list's Next step moves when a lease lapses, without a read of the list. Refs ginsys/bronzeward#1352.

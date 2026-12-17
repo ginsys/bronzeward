@@ -86,8 +86,8 @@ function PlanChange({ id, machine, firstApply, mine, onRead, onWithheld }: { id:
 // approvals, so no count rests on a reading from before them; a read that gave no answer counts as not read. They are read
 // again with the rows, and the last complete round stays while a new one is out.
 const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["ready", "not approved"], ["not-applied", "not applied"], ["stopped", "stopped"], [undefined, "not read"]] as const;
-function AfterApply({ release, machines, generation }: { release: string; machines: readonly string[]; generation: number }) {
-  const positions = usePositions(machines, String(generation));
+function AfterApply({ release, machines, generation, settled }: { release: string; machines: readonly string[]; generation: number; settled: () => void }) {
+  const positions = usePositions(machines, String(generation), settled);
   const last = useRef(positions);
   if (positions !== undefined) last.current = positions;
   const shown = last.current;
@@ -197,7 +197,12 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   const until = useRef(0);
   const latest = useRef<Record<string, Seen>>({});
   const round = useRef({ answered: 0, reads: 0 });
-  round.current.reads = 2 * r.machines.length;
+  // The machines chosen at the last press of Apply, and the first generation of reads begun after its approvals. The
+  // summary under them reads every one of those machines' positions again for each round (the rows' reads are 2 per
+  // machine), so a round is over only when the summary's reads have answered too: a slow one is never dropped by the next.
+  const [after, setAfter] = useState<{ machines: readonly string[]; generation: number }>();
+  const summarised = !busy && after !== undefined && n >= after.generation;
+  round.current.reads = 2 * r.machines.length + (summarised ? after!.machines.length : 0);
   const [rounds, setRounds] = useState(0);
   // The ten minutes run from the press, and no read starts after them; a press's own batch is not a round to watch.
   const batch = useRef(false);
@@ -255,8 +260,6 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     batch.current = false;
     if (live.current) (setBusy(false), setN((x) => x + 1));
   };
-  // The machines chosen at the last press of Apply, and the first generation of reads begun after its approvals.
-  const [after, setAfter] = useState<{ machines: readonly string[]; generation: number }>();
   const generation = useRef(n);
   generation.current = n;
   const apply = async () => {
@@ -286,7 +289,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
           {picked.length === 0 && <span data-testid="apply-none"> Choose at least one machine.</span>}
         </p>
         {held && <p data-testid="apply-held">{LINES.held}</p>}
-        {!busy && after !== undefined && n >= after.generation && <AfterApply release={release} machines={after.machines} generation={n} />}
+        {summarised && <AfterApply release={release} machines={after!.machines} generation={n} settled={rowSettled} />}
         {picked.length > 0 && plans.size < picked.length && <p data-testid="apply-needs-publisher">{APPLY_NEEDS_PUBLISHER}</p>}
       </Panel>
       {plans.size > 0 && (

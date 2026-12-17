@@ -11,6 +11,7 @@ import { bodiesOf, genOf } from "./bodies.ts";
 import { NextBar, StateBadge } from "./cluster-page.tsx";
 import { EmptyList, Head, More, Ref, Scroll, useList, usePending, useReads, useSettled } from "./list.tsx";
 import { Panel } from "./layout.tsx";
+import type { Position } from "./nextstep.tsx";
 import { poll } from "./plan.tsx";
 import { awaitsFirstApply, barOf, ended, type Facts, GROUPS, type Group, needsApproval, needsOperation, type Read, resultOf, stateOf, whenOf } from "./plan-state.ts";
 import { Who } from "./principals.tsx";
@@ -184,7 +185,9 @@ export function PlanBar({ p }: { p: Plan }) {
   const machine = useMachineText(p.state === "proposed" ? p.machine : undefined);
   // The same path the text above asks for: the titles' store reads it once.
   const body = useBody<S["MachineBody"]>(p.state === "proposed" ? `/machines/${enc(p.machine)}` : undefined);
-  const bar = p.state === "proposed" && machine === undefined ? undefined : barOf(f, machine ?? THE_MACHINE, awaitsFirstApply(body));
+  // An apply operation that holds the machine's scope is performing the first apply: this plan is not that first apply, so it keeps the ordinary words.
+  const held = useBody<Position>(p.state === "proposed" ? `/machines/${enc(p.machine)}/position` : undefined);
+  const bar = p.state === "proposed" && machine === undefined ? undefined : barOf(f, machine ?? THE_MACHINE, awaitsFirstApply(body) && held?.operation == null);
   return bar === undefined ? null : <NextBar bar={bar} cluster={p.cluster} />;
 }
 

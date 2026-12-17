@@ -3,7 +3,7 @@
 // drafts and the cluster's facts. It shows no identifier. What each part says is cluster-state.ts's;
 // this file reads and draws.
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { DeleteCluster } from "./cluster-delete.tsx";
 import { badgeOf, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
@@ -76,11 +76,18 @@ export function PathStrip({ stage }: { stage: number | undefined }) {
 // entry per machine, itself undefined where its read gave no position.
 // `generation` names the caller's own re-read count: an answer read under another generation is not one, so a caller that
 // reads again (the draft page) never rests on what was true before. The cluster page passes none and keeps its answers.
-export function usePositions(ids: readonly string[] | undefined, generation = ""): readonly Seen[] | undefined {
+// A caller whose list grows (Show more) reads only the machines it has no answer for under the same `generation`, view and
+// read again; the answers it has stay, as the same round's. `settled` is told each answered read, a failed one included,
+// so a caller that counts its reads (the apply page) counts these too.
+export function usePositionRound(ids: readonly string[] | undefined, generation = "", settled?: () => void): Readonly<Record<string, Seen>> | undefined {
   const { client, settle, undropped, again, view } = useReads();
   const wanted = ids?.join(" ");
-  const key = `${wanted} ${generation}`;
-  const [read, setRead] = useState<{ of: string; by: Readonly<Record<string, Load<Position>>> }>({ of: "", by: {} });
+  const stamp = `${view} ${again}`;
+  const [read, setRead] = useState<{ generation: string; stamp: string; by: Readonly<Record<string, Load<Position>>> }>({ generation: "", stamp: "", by: {} });
+  const held = useRef(read);
+  held.current = read;
+  const told = useRef(settled);
+  told.current = settled;
   // A read again that finds no answer keeps nothing: an old position could still say that nothing is left to do
   // (as the machine page's own position read keeps nothing).
   useEffect(() => {
@@ -88,29 +95,40 @@ export function usePositions(ids: readonly string[] | undefined, generation = ""
     const ok = undropped();
     let live = true;
     // A round is taken whole, once every machine of it has answered, a failed read included: until then the last round
-    // read for the same machines and `generation` stays, so no claim rests on old and new readings side by side.
+    // read for the same `generation` stays, so no claim rests on old and new readings side by side.
     const all = wanted.split(" ").filter((x) => x !== "");
     const by: Record<string, Load<Position>> = {};
-    for (const id of all) {
+    const same = held.current.generation === generation && held.current.stamp === stamp ? held.current.by : {};
+    for (const id of all) if (same[id] !== undefined) by[id] = same[id]!;
+    const complete = () => all.every((x) => by[x] !== undefined) && setRead({ generation, stamp, by: { ...by } });
+    for (const id of all.filter((x) => by[x] === undefined)) {
       void client.read<Position>(`/machines/${encodeURIComponent(id)}/position`).then((res) => {
         const put = (r: Load<Position>) => {
           by[id] = r;
-          if (all.every((x) => by[x] !== undefined)) setRead({ of: key, by: { ...by } });
+          told.current?.();
+          complete();
         };
         // The shell hands a discarded answer to nobody: the round counts it as not read, or it would never complete.
         if (res.kind === "discarded") return void (live && put(res as unknown as Load<Position>));
         settle(res, put, () => live && ok(), () => false);
       });
     }
+    complete();
     return () => void (live = false);
-  }, [client, settle, undropped, wanted, key, view, again]);
+  }, [client, settle, undropped, wanted, generation, stamp]);
   if (ids === undefined) return undefined;
-  if (ids.length === 0) return [];
-  if (read.of !== key || ids.some((id) => read.by[id] === undefined)) return undefined;
-  return ids.map((id) => {
+  if (read.generation !== generation) return {};
+  return Object.fromEntries(ids.filter((id) => read.by[id] !== undefined).map((id) => {
     const r = read.by[id]!;
-    return r.kind === "ok" ? { position: r.data, recovery: r.recoveryMode === true } : undefined;
-  });
+    return [id, r.kind === "ok" ? { position: r.data, recovery: r.recoveryMode === true } : undefined] as const;
+  }));
+}
+
+export function usePositions(ids: readonly string[] | undefined, generation = "", settled?: () => void): readonly Seen[] | undefined {
+  const round = usePositionRound(ids, generation, settled);
+  if (ids === undefined || round === undefined) return undefined;
+  if (ids.length === 0) return [];
+  return ids.some((id) => !(id in round)) ? undefined : ids.map((id) => round[id]);
 }
 
 export function MachineTable({ facts }: { facts: Facts }) {
