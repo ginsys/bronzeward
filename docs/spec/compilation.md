@@ -2597,8 +2597,9 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   to merge automatically with CI green, and no ordinary minor or major. A patch
   still needs a person's commit, because the CLI's recorded transcripts name
   the library version and CI compares them exactly. The configuration also
-  lets a security fix merge automatically, once this test and the transcripts
-  pass, because only a repository-wide setting of the bot stops that.
+  lets a security fix merge automatically with CI green, this test and the
+  transcripts included, because only a repository-wide setting of the bot
+  stops that.
 - **Refuse a document the contract's nodes cannot decode** **(choice
   §16.33)**. The compiler checks what it composed, after patches, the
   hostname and the machinery's own encoding, because that stream is what a
