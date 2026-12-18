@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+
 	"github.com/ginsys/bronzeward/internal/contract"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -211,5 +213,43 @@ func TestDecodeRefusalRedactsValues(t *testing.T) {
 		if !strings.Contains(e.Message, want) {
 			t.Errorf("message %q lacks %q", e.Message, want)
 		}
+	}
+}
+
+// A value can be spelled by a kind, the words between and a path together, none of which holds it.
+func TestDecodeRefusalRedactsAValueAcrossItsParts(t *testing.T) {
+	const spanning = "SysctlConfig at doc["
+	red := newRedactor([]Source{{Values: map[string]provider.Value{"app/v": value(t, provider.KindString, spanning)}}})
+	e := decodeError("v1.14", []place{{kind: "SysctlConfig", path: ingest.Path{Doc: 1}, unknownKind: true}}, red)
+	if e.Rule != RuleDecode || strings.Contains(e.Message, spanning) || e.Message == "" {
+		t.Fatalf("the refusal quotes a value or says nothing: %q", e.Message)
+	}
+	if !slices.Equal(e.Paths, []string{"doc[1]"}) {
+		t.Errorf("paths %q", e.Paths)
+	}
+}
+
+// The check reads a document's kind and version as the pinned machinery does, from every node of
+// its top level, values included: the two give one verdict.
+func TestUndecodableReadsKindAndVersionAsTheMachinery(t *testing.T) {
+	for name, doc := range map[string]string{
+		"a value selects the legacy version":  "kind: KernelModuleConfig\nname: debug\n",
+		"a value spelling a key names a kind": "apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: kind\n",
+		"a value spelling the version key":    "apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: apiVersion\n",
+		"a value that takes the next key":     "apiVersion: v1alpha1\nhostname: kind\nkind: HostnameConfig\n",
+		"the legacy kind without a version":   "kind: v1alpha1\n",
+		"control: a known document":           "apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: node-a\n",
+		"control: an unknown field":           "apiVersion: v1alpha1\nkind: HostnameConfig\nzz: 1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, loaded := configloader.NewFromBytes([]byte(doc))
+			places, err := undecodable(DecodeData[testContract], []byte(doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (loaded == nil) != (len(places) == 0) {
+				t.Errorf("the machinery: %v; the check: %q", loaded, shown(places))
+			}
+		})
 	}
 }
