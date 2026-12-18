@@ -163,7 +163,7 @@ Three accepted rules bound this specification and stay as they are:
 - **When the version is not known** (no contract, a contract not on the list, a missing asset, a
   document the schema cannot place): the page shows the text editor and one sentence that says why there
   is no form. It never guesses a nearby version, because a field can move between minors
-  ([compilation §10.2](compilation.md#102-pinning-and-refusals), "paths are versioned with the contract").
+  ([compilation §10.2](compilation.md#102-pinning-and-refusals), "a fragment revision records no contract").
 - **A fragment revision records no contract.** The stored revision has a layer, text and declarations, and
   nothing else. The form uses the contract of the draft's cluster when the person edits. A shared fragment
   is edited inside a draft of one cluster, so that cluster's contract applies
