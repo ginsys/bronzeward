@@ -210,7 +210,7 @@ func maskValues(t *testing.T, out string, values map[string]string) string {
 		}
 		for name, v := range values {
 			for _, part := range strings.Split(v, "\n") {
-				if part == "" || strings.HasPrefix(part, "-----") {
+				if part == "" {
 					continue
 				}
 				size := min(piece, len(part))
@@ -229,16 +229,24 @@ func maskValues(t *testing.T, out string, values map[string]string) string {
 // scalar, so it is put back only where every line has the first line's indentation: a line written
 // deeper changes the bytes a machine receives.
 func maskValue(out, name, value string) string {
-	lines := strings.Split(strings.TrimRight(value, "\n"), "\n")
+	want := strings.Split(strings.TrimRight(value, "\n"), "\n")
 	mask := "<" + name + ">"
-	if len(lines) == 1 {
-		return strings.ReplaceAll(out, lines[0], mask)
+	if len(want) == 1 {
+		return strings.ReplaceAll(out, want[0], mask)
 	}
-	first := regexp.MustCompile(`(?m)^( *)` + regexp.QuoteMeta(lines[0]) + `$`)
-	for _, m := range first.FindAllStringSubmatch(out, -1) {
-		out = strings.ReplaceAll(out, m[1]+strings.Join(lines, "\n"+m[1])+"\n", m[1]+mask+"\n")
+	lines := strings.Split(out, "\n")
+	var masked []string
+	for i := 0; i < len(lines); i++ {
+		indent, ok := strings.CutSuffix(lines[i], want[0])
+		if ok && strings.Trim(indent, " ") == "" && i+len(want) <= len(lines) &&
+			slices.EqualFunc(lines[i:i+len(want)], want, func(got, w string) bool { return got == indent+w }) {
+			masked = append(masked, indent+mask)
+			i += len(want) - 1
+			continue
+		}
+		masked = append(masked, lines[i])
 	}
-	return out
+	return strings.Join(masked, "\n")
 }
 
 // The mask must not make two different byte streams compare equal.
@@ -251,6 +259,9 @@ func TestMaskValue(t *testing.T) {
 		{"two blocks at two indentations", block + "  j: |\n    -----BEGIN X-----\n    abc\n    -----END X-----\n",
 			"k: |\n  <v>\n  j: |\n    <v>\n"},
 		{"a line indented deeper than the first", deeper, deeper},
+		{"a first line indented deeper than the rest, beside a whole block",
+			block + "  j: |\n    -----BEGIN X-----\n  abc\n  -----END X-----\n",
+			"k: |\n  <v>\n  j: |\n    -----BEGIN X-----\n  abc\n  -----END X-----\n"},
 	} {
 		if got := maskValue(c.in, "v", value); got != c.want {
 			t.Errorf("%s: masked to %q, want %q", c.name, got, c.want)
