@@ -58,7 +58,8 @@ const (
 // trace pass's message of the same step, or a notice that it is withheld. The message as the
 // machinery wrote it quotes values and is never kept. A native rejection is a correct result,
 // not a compiler fault (compilation.md §7). The renderer record's refusals (RuleContract,
-// RuleKubernetes) carry a fixed text naming the check instead, never the input.
+// RuleKubernetes) carry a fixed text naming the check instead, never the input; a decode refusal
+// (RuleDecode) names document kinds and paths, redacted.
 type Error struct {
 	Rule    Rule
 	Input   string

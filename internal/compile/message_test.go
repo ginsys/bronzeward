@@ -250,7 +250,7 @@ func TestCompileMessages(t *testing.T) {
 			RuleRejected, "fragment[0]", withheldNotice("composition")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := Compile(Input{Base: base, Fragments: c.frags, Mode: ModeMetal})
+			_, err := Compile(Input{Base: base, Fragments: c.frags, Mode: ModeMetal, Contract: "v1.14"})
 			var e *Error
 			if !errors.As(err, &e) || e.Rule != c.rule || e.Input != c.input {
 				t.Fatalf("got %v, want a %s refusal at %q", err, c.rule, c.input)

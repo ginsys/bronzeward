@@ -39,6 +39,9 @@ type Input struct {
 	// Imported is what the import removed from the stored base (compilation.md §2.3 step 2a), the zero
 	// value when it removed nothing.
 	Imported ImportedHostname
+	// Contract is the cluster's Talos contract, required: the composed output is refused where a
+	// node of that contract cannot decode it.
+	Contract string
 }
 
 // ImportedHostname is the record of an import's step 2a: Name is the machine name whose HostnameConfig
@@ -160,6 +163,12 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 	if _, err := ParseMode(string(in.Mode)); err != nil {
 		return Compiled{}, err
 	}
+	// A contract with no decode data is refused, an empty one with it: the output of no compile goes
+	// unchecked.
+	decodes, ok := DecodeData[in.Contract]
+	if !ok {
+		return Compiled{}, &Error{Rule: RuleContract, Message: "the cluster's contract is not one this build renders"}
+	}
 	// Each source revision is composed once (compilation.md §6 step 1): composed twice, it would be
 	// recorded as overridden by itself, its occurrences numbered twice.
 	composed := map[string]bool{}
@@ -275,6 +284,15 @@ func compile(in Input, sources []Source, decide bool) (Compiled, error) {
 		// The message of the restored trace pass is the template: only its text redacts the
 		// real message, and its own text never leaves (compilation.md §8.3).
 		return Compiled{}, explain("validation", err, cause, sources, rts, nil, func() (string, error) { return checked[0].validate(in.Mode) })
+	}
+	// The composed output is what a node gets: patches, the hostname and the library's own encoding
+	// included. A library newer than the cluster's contract loads what such a node does not.
+	places, err := undecodable(decodes, m.bytes())
+	if err != nil {
+		return Compiled{}, err
+	}
+	if len(places) > 0 {
+		return Compiled{}, decodeError(in.Contract, places, newRedactor(sources))
 	}
 	for _, p := range checked {
 		if err := p.Validate(in.Mode); err != nil {

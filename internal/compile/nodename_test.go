@@ -254,7 +254,7 @@ func TestNodeInputsKubeNodeConfigWins(t *testing.T) {
 func TestCompileKubeletFQDNBesideKubeNodeConfig(t *testing.T) {
 	base := source(t, string(generatedStream(t)), ingest.Declarations{}, nil)
 	in := func(frag string) Input {
-		return Input{Base: base, Fragments: []Source{source(t, frag, ingest.Declarations{}, nil)}, Mode: ModeMetal, Name: "a.x.org"}
+		return Input{Base: base, Fragments: []Source{source(t, frag, ingest.Declarations{}, nil)}, Mode: ModeMetal, Name: "a.x.org", Contract: "v1.14"}
 	}
 	_, err := Compile(in("machine:\n  kubelet:\n    registerWithFQDN: true\n"))
 	var e *Error

@@ -33,7 +33,7 @@ func TestCompileRefusesAnUntraceableFragment(t *testing.T) {
 				if err := real.Validate(ModeMetal); err != nil {
 					t.Fatalf("control: real configuration invalid: %v", err)
 				}
-				got, err := Compile(Input{Base: base, Fragments: fragments, Mode: ModeMetal})
+				got, err := Compile(Input{Base: base, Fragments: fragments, Mode: ModeMetal, Contract: "v1.14"})
 				if text == "x-0" {
 					var refusal *ingest.Refusal
 					if !errors.As(err, &refusal) || refusal.Rule != ingest.RuleTraceIndistinct || len(got.Materialized().bytes()) != 0 {

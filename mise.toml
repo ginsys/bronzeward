@@ -485,6 +485,12 @@ description = "Generate web/src/talos-secret-fields/<contract>.json, the list of
 # The hand-kept <contract>.addendum.json beside it is never written by this task.
 run = "go run ./internal/compile/secretgen/websecretfields web/src/talos-schema web/src/talos-secret-fields"
 
+[tasks.decode-data]
+description = "Generate internal/compile/decodeschema/<contract>.json, what a node of the pinned Talos machinery module's minor decodes (TestDecodeDataIsGenerated in internal/compile/decodegen fails when it differs)"
+# Run it after a bump of the pinned module, and commit the result. A minor's file is frozen once the
+# module moves past it: the module holds the types of its own minor only.
+run = "go run ./internal/compile/decodegen/decodedata internal/compile/decodeschema"
+
 [tasks.browser]
 description = "The real-browser cases against the test static host (BW_BROWSERS, default chrome,firefox), then the artifact scan"
 # Needs no server, database or identity provider: the host answers every API request with a

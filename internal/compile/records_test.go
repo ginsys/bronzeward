@@ -35,7 +35,7 @@ func TestProvenanceRecords(t *testing.T) {
 			"app/map":  value(t, provider.KindMapping, map[string]any{"key-one-7c": "first-" + compileSecret, "key-two-7c": "second-" + compileSecret}),
 			"app/enc":  value(t, provider.KindString, compileSecret),
 		})
-	c := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal})
+	c := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
 	var got []Record
 	for _, r := range c.Provenance() {
 		if r.Source.Base {
@@ -87,7 +87,7 @@ func TestProvenanceRedactsSourcePaths(t *testing.T) {
 	frag := source(t, "machine:\n  nodeLabels:\n    "+six+": !bwref app/six\n", strRef("app/six"),
 		map[string]provider.Value{"app/six": value(t, provider.KindString, six)})
 	del := source(t, unlabel, ingest.Declarations{}, nil)
-	c := compiled(t, Input{Base: base, Fragments: []Source{frag, del}, Mode: ModeMetal})
+	c := compiled(t, Input{Base: base, Fragments: []Source{frag, del}, Mode: ModeMetal, Contract: "v1.14"})
 	const at = "doc[0]/machine/nodeLabels/<redacted>"
 	found := 0
 	for _, r := range c.Provenance() {
@@ -132,7 +132,7 @@ func TestProvenanceRedactsRenderedPaths(t *testing.T) {
 	} {
 		frag := source(t, c.text, strRef("app/s"),
 			map[string]provider.Value{"app/s": value(t, provider.KindString, c.value)})
-		out := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal})
+		out := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
 		s := fmt.Sprintf("%+v %+v", out.Provenance(), out.Reproduction())
 		if plain := strings.NewReplacer("~1", "/", "~0", "~").Replace(s); strings.Contains(s, c.value) || strings.Contains(plain, c.value) {
 			t.Errorf("%s: the records hold the value", c.name)
@@ -150,7 +150,7 @@ func TestProvenanceRedactsShortSpanningValues(t *testing.T) {
 			Embedded:   []ingest.Embedded{{Path: "doc[0]/cluster/inlineManifests/0/contents", Format: "yaml"}},
 		},
 		map[string]provider.Value{"app/s": value(t, provider.KindString, "a/b")})
-	out := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal})
+	out := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
 	if s := fmt.Sprintf("%+v %+v", out.Provenance(), out.Reproduction()); strings.Contains(s, "a/b") {
 		t.Error("the records hold the value")
 	}
@@ -162,7 +162,7 @@ func TestReproductionKeepsRedactedOccurrences(t *testing.T) {
 	frag := source(t, "machine:\n  nodeLabels:\n    sensitive-a: !bwref app/s\n    sensitive-b: !bwref app/s\n",
 		strRef("app/s"), map[string]provider.Value{"app/s": value(t, provider.KindString, "sensitive")})
 	del := source(t, unlabel, ingest.Declarations{}, nil)
-	c := compiled(t, Input{Base: base, Fragments: []Source{frag, del}, Mode: ModeMetal})
+	c := compiled(t, Input{Base: base, Fragments: []Source{frag, del}, Mode: ModeMetal, Contract: "v1.14"})
 	var got []string
 	var numbered []int
 	for _, o := range c.Reproduction() {
@@ -205,7 +205,7 @@ func TestCompileRefusesRevisionComposedTwice(t *testing.T) {
 		"fragment then base": {sameAsBase},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Compile(Input{Base: base, Fragments: fragments, Mode: ModeMetal})
+			_, err := Compile(Input{Base: base, Fragments: fragments, Mode: ModeMetal, Contract: "v1.14"})
 			if err == nil || !strings.Contains(err.Error(), "composed twice") {
 				t.Fatalf("Compile = %v, want a revision composed twice refused", err)
 			}
@@ -234,7 +234,7 @@ func TestProvenanceOverrides(t *testing.T) {
 		"  features:\n    rbac: false\n", strRef("app/other"),
 		map[string]provider.Value{"app/other": value(t, provider.KindString, "other-"+compileSecret)})
 	f2 := source(t, "machine:\n  nodeLabels:\n    unrelated: plain\n", ingest.Declarations{}, nil)
-	c := compiled(t, Input{Base: base, Fragments: []Source{f0, f1, f2}, Mode: ModeMetal})
+	c := compiled(t, Input{Base: base, Fragments: []Source{f0, f1, f2}, Mode: ModeMetal, Contract: "v1.14"})
 	by := origin(f1, 1)
 	var got []Record
 	for _, r := range c.Provenance() {
@@ -291,7 +291,7 @@ func TestProvenanceListAppendAndDuplicate(t *testing.T) {
 	values := map[string]provider.Value{"san": value(t, provider.KindString, "san.compile.test")}
 	f0 := source(t, "machine:\n  certSANs:\n    - !bwref san\n", strRef("san"), values)
 	f1 := source(t, "machine:\n  certSANs:\n    - !bwref san\n  nodeLabels:\n    second: x\n", strRef("san"), values)
-	c := compiled(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal})
+	c := compiled(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"})
 	var outputs []string
 	for _, r := range c.Provenance() {
 		if r.Reference == "san" {

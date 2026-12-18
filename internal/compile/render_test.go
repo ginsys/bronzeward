@@ -103,7 +103,7 @@ func redactedFixture(t *testing.T, base Source, version int64, secret string) (C
 			"app/yaml": value(t, provider.KindString, "yaml-"+compileSecret),
 		})
 	frags := []Source{labels, manifests}
-	return compiled(t, Input{Base: base, Fragments: frags, Mode: ModeMetal}), append([]Source{base}, frags...)
+	return compiled(t, Input{Base: base, Fragments: frags, Mode: ModeMetal, Contract: "v1.14"}), append([]Source{base}, frags...)
 }
 
 // The redacted configuration is the real composition with compilation.md §8.3's three means
@@ -158,7 +158,7 @@ func TestRedactedAliases(t *testing.T) {
 			Embedded:   []ingest.Embedded{{Path: "doc[0]/cluster/inlineManifests/0/contents", Format: "yaml"}},
 		},
 		map[string]provider.Value{"app/short": value(t, provider.KindString, "abc"), "app/pin": value(t, provider.KindInteger, 39157)})
-	out, err := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal}).Redacted()
+	out, err := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"}).Redacted()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestRedactedTextGuards(t *testing.T) {
 	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
 	frag := source(t, "machine:\n  nodeLabels:\n    s: !bwref abcde\n", strRef("abcde"),
 		map[string]provider.Value{"abcde": value(t, provider.KindString, "abcde")})
-	if out, err := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal}).Redacted(); err == nil {
+	if out, err := compiled(t, Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"}).Redacted(); err == nil {
 		t.Errorf("a token naming a five-byte value rendered: holds it %v", strings.Contains(out, "abcde"))
 	}
 }
