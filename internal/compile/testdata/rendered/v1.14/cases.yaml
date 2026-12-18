@@ -1,0 +1,27 @@
+# The cases TestRendered renders under contract v1.14; expected/<name>.yaml is each one's output.
+# controlplane.yaml and worker.yaml are `talosctl gen config --talos-version v1.14` output
+# (talosctl v1.14.6) with each generated value replaced by a <name> placeholder, which the test
+# fills with fresh synthetic material, and with comment and blank lines dropped. No file here holds
+# a key or a certificate.
+cases:
+  - name: controlplane
+    base: controlplane.yaml
+    machineName: render-controlplane
+  # Unnamed: the compiler fills no hostname.
+  - name: worker
+    base: worker.yaml
+  - name: composed
+    base: controlplane.yaml
+    machineName: render-composed
+    fragments:
+      - file: fragments/merge.yaml
+      - file: fragments/append.yaml
+      - file: fragments/delete.yaml
+      - file: fragments/reference.yaml
+        declarations:
+          references:
+            app/token: {kind: string, version: 1}
+          embedded:
+            - {path: "doc[0]/cluster/inlineManifests/0/contents", format: yaml}
+    values:
+      app/token: synthetic-app-token
