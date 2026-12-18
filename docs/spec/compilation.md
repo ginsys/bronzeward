@@ -2586,17 +2586,33 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   window, while the library is newer. A contract joins the list only with
   all three of: evidence from a live node of that minor, as E3 gives for
   v1.13; its Kubernetes window; and a check that refuses a document the
-  contract's nodes cannot decode. The check is needed because a newer
-  validator accepts what an older node refuses (E3 §4.2), and it is not
-  built while the list holds the library's own contract, whose validator is
-  the contract's. It must exist before the library moves past a listed
-  contract, so the module bump of ginsys/bronzeward#1212 does not merge
-  without it. A minor or major bump of the module is deliberate work and
+  contract's nodes cannot decode (the next point). The check is needed
+  because a newer validator accepts what an older node refuses (E3 §4.2).
+  A minor or major bump of the module is deliberate work and
   not dependency upkeep: it changes what the validator accepts. Until a test
   in CI compares rendered configuration, no ordinary update of the module
   merges automatically, patch and digest included **(choice §16.41)**. A
   security fix still merges automatically, because only a repository-wide
   setting of the dependency bot stops that.
+- **Refuse a document the contract's nodes cannot decode** **(choice
+  §16.33)**. The compiler checks what it composed, after patches, the
+  hostname and the machinery's own encoding, because that stream is what a
+  node gets. It refuses a document kind or apiVersion that the contract's
+  machinery does not register, and a field that the document's type does not
+  declare. The refusal is publication's `422` with rule `contract-decode`; it
+  names the contract's minor, each document kind and each path, redacted as
+  §8.3 requires, and no value. A contract with no decode data is refused. The
+  data is per contract minor, generated from the machinery module of that
+  minor and held in the repository; a test compares the pinned minor's file
+  with the module, so a patch bump that changes what a node decodes fails
+  until the file is generated again, and the file of an older minor stays as
+  its module wrote it. The check reads which keys decode. It does not check
+  that a value a type reads by itself (a duration, an address, an expression)
+  has a form the older machinery reads, nor a changed meaning, default or
+  validation rule of a field both minors have. Fields that a later patch of
+  the contract's minor adds are taken from the pinned patch, so a node on an
+  older patch can still refuse one. A saved draft is not checked: publication
+  is where the configuration is composed for a node.
 - **Paths are versioned with the contract.** The v1.14 layout moves many
   v1alpha1 paths into separate documents (E3 §4.1), so marks, declarations and
   embedded identifications hold for the contract their fragment revision was
@@ -3244,7 +3260,13 @@ in place as
     support to the library; accept every older contract the machinery can
     still render (E3 §4.3 accepted v1.12), which the PoC does not test and
     whose documents the newer validator would not hold to the node's
-    decoding.
+    decoding. The decoding check is Bronzeward's own walk of the composed
+    documents against data generated from the contract's machinery
+    (ginsys/bronzeward#1212). Alternatives: the machinery's published JSON
+    schema, which is not what its decoder reads (the v1.14.7 schema lists
+    four fields of the v1alpha1 cluster section, where the type has many
+    more, and omits a registered kind); one renderer per contract minor,
+    which needs two versions of one Go module in the server.
 34. **The machinery version and checksum come from the build** (§10.2):
     the module's version and go.sum `h1:` checksum as the server binary's build
     information records them. A build that records neither, or holds a replaced
