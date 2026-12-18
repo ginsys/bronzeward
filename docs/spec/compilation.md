@@ -2620,14 +2620,28 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   the contract's minor adds are taken from the pinned patch, so a node on an
   older patch can still refuse one. A saved draft is not checked: publication
   is where the configuration is composed for a node.
-- **Paths are versioned with the contract.** The v1.14 layout moves many
-  v1alpha1 paths into separate documents (E3 §4.1), so marks, declarations and
-  embedded identifications hold for the contract their fragment revision was
-  written for. A contract change is a new fragment revision that passes stage 1
-  again; paths are never translated automatically. A fragment that sets a
+- **A fragment revision records no contract; the cluster that composes it
+  supplies one** **(choice §16.46)**. The v1.14 layout moves many v1alpha1
+  paths into separate documents (E3 §4.1), but a revision's marks,
+  declarations and embedded identifications are paths into its own immutable
+  text, so they mean the same whichever contract reads it. The contract is
+  applied where the revision is read: when a person edits, the draft's
+  cluster's (a shared revision is edited inside one cluster's draft), and at
+  publication, the composing cluster's, which refuses what that contract's
+  nodes cannot decode, as the bullet above says. A shared revision that
+  clusters of different minors adopt is therefore judged once per adopting
+  cluster, at its publication: it can publish for one and be refused for
+  another, the refusal naming document kind and path. Nothing is rewritten and
+  paths are never translated automatically; a revision a contract refuses is
+  replaced by a new revision that passes stage 1 again. The rule counts no
+  minors, so it holds for every contract on the list. A fragment that sets a
   v1alpha1 field that a v1.14 document in the composition now owns is refused
   by validation, and so is a v1alpha1 document that holds a WireGuard
-  interface the v1.14 schema no longer loads.
+  interface the v1.14 schema no longer loads. The fields the machinery marks
+  secret are the pinned library's, one set for every contract: at save they
+  decide which leaves are taken out of the text as secret references, and in
+  the redacted review they are shown as `<redacted:schema>`. The lab comparison of choice §16.46 found
+  no field that v1.14.7 marks and v1.15.0-rc.0 does not.
 
 Publication establishes the running minor using a fresh read-only executor
 observation for every covered machine, before resolving compiler inputs. The
@@ -3494,6 +3508,33 @@ in place as
     The research note records more signals than the owner was asked with. Not
     chosen: a minimum length for an imported secret, and no longer marking a
     short equal value; the note states their costs.
+46. **A fragment revision records no Talos contract** (§10.2;
+    [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
+    The cluster composing a revision supplies the contract, at edit and at
+    publication, so one shared revision is judged separately for each adopter.
+    The owner's direction of 18 December 2026, 18:57 CET: "previous (starting
+    with 1.14) releases remain supported for at least a while ( I expect to be
+    able to at least support the last 3-4 releases)". Nothing reads a stored
+    contract: every reader takes the cluster's, and no route changes a
+    cluster's contract. Not chosen: a contract column on the revision, written
+    when the draft is saved. For a shared revision it would record the
+    contract of whichever cluster's draft saved it, which no reader asks for,
+    and a value nobody reads records and guards nothing; the schema is edited
+    in place until the first release, so a column stays possible later, but a
+    value not written at save cannot be recovered for a shared revision then.
+    Also not chosen: refusing adoption across minors, which needs that column.
+    The cost of this choice is that a refusal comes at publication and not at
+    adoption. Lab result, not a test of the repository: the committed
+    secret-field list of v1.14.7 (`web/src/talos-secret-fields/v1.14.json`)
+    was regenerated unchanged on a copy of the repository, and on a second
+    copy with `github.com/siderolabs/talos/pkg/machinery` at v1.15.0-rc.0 the
+    same generator (`go run ./internal/compile/secretgen/websecretfields
+    web/src/talos-schema <directory>`) gave 45 marked fields against 37: none
+    that v1.14.7 marks is missing, and 8 are added, on 3 kinds the v1.14 list
+    holds and 4 it does not. The save path and the review display read the same
+    library redaction as the generator, so the list is their set by inference;
+    they were not run on v1.15.0-rc.0, and a field the generator cannot fill
+    is not covered.
 
 ## 17. Traceability
 
