@@ -34,7 +34,7 @@ func TestCompileRefusesADraftUpdatedCAKey(t *testing.T) {
 	typed, _, pem, encoded := caBases(t)
 	refused := func(t *testing.T, fragment Source) {
 		t.Helper()
-		_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal})
+		_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: "v1.14"})
 		var e *Error
 		if !errors.As(err, &e) || e.Rule != RuleBaseOverride || !slices.Equal(e.Paths, []string{"doc[0]/machine/ca/key"}) {
 			t.Fatalf("got %v, want %s at machine.ca.key", err, RuleBaseOverride)
@@ -50,6 +50,6 @@ func TestCompileRefusesADraftUpdatedCAKey(t *testing.T) {
 	// Control: a draft update that leaves the key out publishes.
 	t.Run("without the key", func(t *testing.T) {
 		other := source(t, "machine:\n  nodeLabels:\n    team: draft\n", ingest.Declarations{}, nil)
-		compiled(t, Input{Base: typed, Fragments: []Source{other}, Mode: ModeMetal})
+		compiled(t, Input{Base: typed, Fragments: []Source{other}, Mode: ModeMetal, Contract: "v1.14"})
 	})
 }

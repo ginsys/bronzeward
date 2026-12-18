@@ -1,0 +1,6791 @@
+{
+ "BGPInstanceConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "advertise": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "importRoutes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "bgpInstance": {
+        "kind": "scalar"
+       },
+       "prefixes": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    },
+    "installRoutes": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "localASN": {
+     "kind": "scalar"
+    },
+    "maxPaths": {
+     "kind": "scalar"
+    },
+    "multipath": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "neighbors": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "bfd": {
+        "kind": "struct",
+        "fields": {
+         "detectMultiplier": {
+          "kind": "scalar"
+         },
+         "receiveInterval": {
+          "kind": "scalar"
+         },
+         "transmitInterval": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "holdTime": {
+        "kind": "scalar"
+       },
+       "link": {
+        "kind": "scalar"
+       },
+       "localASN": {
+        "kind": "scalar"
+       },
+       "passive": {
+        "kind": "scalar"
+       },
+       "peerASN": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "routeSource": {
+     "kind": "scalar"
+    },
+    "routerID": {
+     "kind": "scalar"
+    },
+    "vrf": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "BlackholeRouteConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "metric": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "BondConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "adActorSysPrio": {
+     "kind": "scalar"
+    },
+    "adLACPActive": {
+     "kind": "scalar"
+    },
+    "adSelect": {
+     "kind": "scalar"
+    },
+    "adUserPortKey": {
+     "kind": "scalar"
+    },
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "allSlavesActive": {
+     "kind": "scalar"
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "arpAllTargets": {
+     "kind": "scalar"
+    },
+    "arpInterval": {
+     "kind": "scalar"
+    },
+    "arpIpTargets": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "arpValidate": {
+     "kind": "scalar"
+    },
+    "bondMode": {
+     "kind": "scalar"
+    },
+    "downdelay": {
+     "kind": "scalar"
+    },
+    "failOverMac": {
+     "kind": "scalar"
+    },
+    "hardwareAddr": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "lacpRate": {
+     "kind": "scalar"
+    },
+    "links": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "lpInterval": {
+     "kind": "scalar"
+    },
+    "miimon": {
+     "kind": "scalar"
+    },
+    "minLinks": {
+     "kind": "scalar"
+    },
+    "missedMax": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "nsIp6Targets": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "numPeerNotif": {
+     "kind": "scalar"
+    },
+    "packetsPerSlave": {
+     "kind": "scalar"
+    },
+    "peerNotifDelay": {
+     "kind": "scalar"
+    },
+    "primaryReselect": {
+     "kind": "scalar"
+    },
+    "resendIGMP": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "tlbLogicalLb": {
+     "kind": "scalar"
+    },
+    "up": {
+     "kind": "scalar"
+    },
+    "updelay": {
+     "kind": "scalar"
+    },
+    "useCarrier": {
+     "kind": "scalar"
+    },
+    "xmitHashPolicy": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "BridgeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "hardwareAddr": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "links": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "stp": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "up": {
+     "kind": "scalar"
+    },
+    "vlan": {
+     "kind": "struct",
+     "fields": {
+      "filtering": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "CRIBaseRuntimeSpecConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "overrides": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    }
+   }
+  }
+ },
+ "CRICustomizationConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "content": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "ContainerConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "args": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "dependsOn": {
+     "kind": "struct",
+     "fields": {
+      "containers": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "networks": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "paths": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "time": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "entrypoint": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "environment": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mounts": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "hostPath": {
+        "kind": "struct",
+        "fields": {
+         "destination": {
+          "kind": "scalar"
+         },
+         "options": {
+          "kind": "list",
+          "elem": {
+           "kind": "scalar"
+          }
+         },
+         "source": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "tmpfs": {
+        "kind": "struct",
+        "fields": {
+         "destination": {
+          "kind": "scalar"
+         },
+         "options": {
+          "kind": "list",
+          "elem": {
+           "kind": "scalar"
+          }
+         },
+         "size": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "userVolume": {
+        "kind": "struct",
+        "fields": {
+         "destination": {
+          "kind": "scalar"
+         },
+         "name": {
+          "kind": "scalar"
+         },
+         "options": {
+          "kind": "list",
+          "elem": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "network": {
+     "kind": "struct",
+     "fields": {
+      "mode": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "resources": {
+     "kind": "struct",
+     "fields": {
+      "limits": {
+       "kind": "struct",
+       "fields": {
+        "cpu": {
+         "kind": "scalar"
+        },
+        "memory": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    },
+    "runAs": {
+     "kind": "struct",
+     "fields": {
+      "gid": {
+       "kind": "scalar"
+      },
+      "uid": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "security": {
+     "kind": "struct",
+     "fields": {
+      "capabilities": {
+       "kind": "struct",
+       "fields": {
+        "add": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "drop": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "machinedAccess": {
+       "kind": "scalar"
+      },
+      "profile": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "workingDir": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "DHCPv4Config": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "clientIdentifier": {
+     "kind": "scalar"
+    },
+    "duidRaw": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "ignoreHostname": {
+     "kind": "scalar"
+    },
+    "ignoreRoutes": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "routeMetric": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "DHCPv6Config": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "clientIdentifier": {
+     "kind": "scalar"
+    },
+    "duidRaw": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "ignoreHostname": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "routeMetric": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "DiscoveryIdentityConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "clusterID": {
+     "kind": "scalar"
+    },
+    "clusterSecret": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "DiscoveryServiceConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "endpoint": {
+     "kind": "struct",
+     "fields": {
+      "forcequery": {
+       "kind": "scalar"
+      },
+      "fragment": {
+       "kind": "scalar"
+      },
+      "host": {
+       "kind": "scalar"
+      },
+      "omithost": {
+       "kind": "scalar"
+      },
+      "opaque": {
+       "kind": "scalar"
+      },
+      "path": {
+       "kind": "scalar"
+      },
+      "rawfragment": {
+       "kind": "scalar"
+      },
+      "rawpath": {
+       "kind": "scalar"
+      },
+      "rawquery": {
+       "kind": "scalar"
+      },
+      "scheme": {
+       "kind": "scalar"
+      },
+      "url": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "user": {
+       "kind": "struct",
+       "fields": {
+        "password": {
+         "kind": "scalar"
+        },
+        "passwordset": {
+         "kind": "scalar"
+        },
+        "username": {
+         "kind": "scalar"
+        }
+       }
+      }
+     },
+     "custom": true
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "DummyLinkConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "hardwareAddr": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "up": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "EnvironmentConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "variables": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "EtcFileConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "contents": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mode": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "EthernetConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "channels": {
+     "kind": "struct",
+     "fields": {
+      "combined": {
+       "kind": "scalar"
+      },
+      "other": {
+       "kind": "scalar"
+      },
+      "rx": {
+       "kind": "scalar"
+      },
+      "tx": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "features": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "rings": {
+     "kind": "struct",
+     "fields": {
+      "cqe-size": {
+       "kind": "scalar"
+      },
+      "rx": {
+       "kind": "scalar"
+      },
+      "rx-buf-len": {
+       "kind": "scalar"
+      },
+      "rx-jumbo": {
+       "kind": "scalar"
+      },
+      "rx-mini": {
+       "kind": "scalar"
+      },
+      "rx-push": {
+       "kind": "scalar"
+      },
+      "tcp-data-split": {
+       "kind": "scalar"
+      },
+      "tx": {
+       "kind": "scalar"
+      },
+      "tx-push": {
+       "kind": "scalar"
+      },
+      "tx-push-buf-len": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "wakeOnLan": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "EventSinkConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "endpoint": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "ExistingVolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "discovery": {
+     "kind": "struct",
+     "fields": {
+      "volumeSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mount": {
+     "kind": "struct",
+     "fields": {
+      "disableAccessTime": {
+       "kind": "scalar"
+      },
+      "readOnly": {
+       "kind": "scalar"
+      },
+      "secure": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "scrub": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "interval": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "trim": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "interval": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "ExtensionServiceConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "configFiles": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "content": {
+        "kind": "scalar"
+       },
+       "mountPath": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "environment": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "ExternalVolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "filesystemType": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mount": {
+     "kind": "struct",
+     "fields": {
+      "disableAccessTime": {
+       "kind": "scalar"
+      },
+      "readOnly": {
+       "kind": "scalar"
+      },
+      "secure": {
+       "kind": "scalar"
+      },
+      "virtiofs": {
+       "kind": "struct",
+       "fields": {
+        "tag": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "FilesystemScrubConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "interval": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "FilesystemTrimConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "interval": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "HCloudVIPConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiToken": {
+     "kind": "scalar"
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "link": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "HTTPProbeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "failureThreshold": {
+     "kind": "scalar"
+    },
+    "interval": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "timeout": {
+     "kind": "scalar"
+    },
+    "url": {
+     "kind": "struct",
+     "fields": {
+      "forcequery": {
+       "kind": "scalar"
+      },
+      "fragment": {
+       "kind": "scalar"
+      },
+      "host": {
+       "kind": "scalar"
+      },
+      "omithost": {
+       "kind": "scalar"
+      },
+      "opaque": {
+       "kind": "scalar"
+      },
+      "path": {
+       "kind": "scalar"
+      },
+      "rawfragment": {
+       "kind": "scalar"
+      },
+      "rawpath": {
+       "kind": "scalar"
+      },
+      "rawquery": {
+       "kind": "scalar"
+      },
+      "scheme": {
+       "kind": "scalar"
+      },
+      "url": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "user": {
+       "kind": "struct",
+       "fields": {
+        "password": {
+         "kind": "scalar"
+        },
+        "passwordset": {
+         "kind": "scalar"
+        },
+        "username": {
+         "kind": "scalar"
+        }
+       }
+      }
+     },
+     "custom": true
+    }
+   }
+  }
+ },
+ "HostnameConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "auto": {
+     "kind": "scalar"
+    },
+    "hostname": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "ImageCacheConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "local": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "ImageVerificationConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "rules": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "deny": {
+        "kind": "scalar"
+       },
+       "image": {
+        "kind": "scalar"
+       },
+       "keyless": {
+        "kind": "struct",
+        "fields": {
+         "issuer": {
+          "kind": "scalar"
+         },
+         "subject": {
+          "kind": "scalar"
+         },
+         "subjectRegex": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "publicKey": {
+        "kind": "struct",
+        "fields": {
+         "certificate": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "skip": {
+        "kind": "scalar"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "KernelModuleConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "parameters": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "KmsgLogConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "url": {
+     "kind": "struct",
+     "fields": {
+      "forcequery": {
+       "kind": "scalar"
+      },
+      "fragment": {
+       "kind": "scalar"
+      },
+      "host": {
+       "kind": "scalar"
+      },
+      "omithost": {
+       "kind": "scalar"
+      },
+      "opaque": {
+       "kind": "scalar"
+      },
+      "path": {
+       "kind": "scalar"
+      },
+      "rawfragment": {
+       "kind": "scalar"
+      },
+      "rawpath": {
+       "kind": "scalar"
+      },
+      "rawquery": {
+       "kind": "scalar"
+      },
+      "scheme": {
+       "kind": "scalar"
+      },
+      "url": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "user": {
+       "kind": "struct",
+       "fields": {
+        "password": {
+         "kind": "scalar"
+        },
+        "passwordset": {
+         "kind": "scalar"
+        },
+        "username": {
+         "kind": "scalar"
+        }
+       }
+      }
+     },
+     "custom": true
+    }
+   }
+  }
+ },
+ "KubeAPIServerCAConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "acceptedCAs": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "issuingCA": {
+     "kind": "struct",
+     "fields": {
+      "cert": {
+       "kind": "scalar"
+      },
+      "key": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeAPIServerConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiPort": {
+     "kind": "scalar"
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "certExtraSANs": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "env": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "extraArgs": {
+     "kind": "map",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "listvalue": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       },
+       "strvalue": {
+        "kind": "scalar"
+       }
+      },
+      "custom": true
+     }
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "resources": {
+     "kind": "struct",
+     "fields": {
+      "limits": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      },
+      "requests": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      }
+     }
+    },
+    "startupProbes": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeAdmissionControlConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "configuration": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeAggregatorCAConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "acceptedCAs": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "issuingCA": {
+     "kind": "struct",
+     "fields": {
+      "cert": {
+       "kind": "scalar"
+      },
+      "key": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeAuditPolicyConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "configuration": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeAuthenticationConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "configuration": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeAuthorizerConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "type": {
+     "kind": "scalar"
+    },
+    "webhook": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    }
+   }
+  }
+ },
+ "KubeClusterConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "clusterName": {
+     "kind": "scalar"
+    },
+    "endpoint": {
+     "kind": "struct",
+     "fields": {
+      "forcequery": {
+       "kind": "scalar"
+      },
+      "fragment": {
+       "kind": "scalar"
+      },
+      "host": {
+       "kind": "scalar"
+      },
+      "omithost": {
+       "kind": "scalar"
+      },
+      "opaque": {
+       "kind": "scalar"
+      },
+      "path": {
+       "kind": "scalar"
+      },
+      "rawfragment": {
+       "kind": "scalar"
+      },
+      "rawpath": {
+       "kind": "scalar"
+      },
+      "rawquery": {
+       "kind": "scalar"
+      },
+      "scheme": {
+       "kind": "scalar"
+      },
+      "url": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "user": {
+       "kind": "struct",
+       "fields": {
+        "password": {
+         "kind": "scalar"
+        },
+        "passwordset": {
+         "kind": "scalar"
+        },
+        "username": {
+         "kind": "scalar"
+        }
+       }
+      }
+     },
+     "custom": true
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeControllerManagerConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "enabled": {
+     "kind": "scalar"
+    },
+    "env": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "extraArgs": {
+     "kind": "map",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "listvalue": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       },
+       "strvalue": {
+        "kind": "scalar"
+       }
+      },
+      "custom": true
+     }
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "resources": {
+     "kind": "struct",
+     "fields": {
+      "limits": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      },
+      "requests": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "KubeCoreDNSConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "enabled": {
+     "kind": "scalar"
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeCredentialProviderConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "configuration": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeEtcdEncryptionConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "config": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeExternalManifestConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "headers": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "url": {
+     "kind": "struct",
+     "fields": {
+      "forcequery": {
+       "kind": "scalar"
+      },
+      "fragment": {
+       "kind": "scalar"
+      },
+      "host": {
+       "kind": "scalar"
+      },
+      "omithost": {
+       "kind": "scalar"
+      },
+      "opaque": {
+       "kind": "scalar"
+      },
+      "path": {
+       "kind": "scalar"
+      },
+      "rawfragment": {
+       "kind": "scalar"
+      },
+      "rawpath": {
+       "kind": "scalar"
+      },
+      "rawquery": {
+       "kind": "scalar"
+      },
+      "scheme": {
+       "kind": "scalar"
+      },
+      "url": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "user": {
+       "kind": "struct",
+       "fields": {
+        "password": {
+         "kind": "scalar"
+        },
+        "passwordset": {
+         "kind": "scalar"
+        },
+        "username": {
+         "kind": "scalar"
+        }
+       }
+      }
+     },
+     "custom": true
+    }
+   }
+  }
+ },
+ "KubeFlannelCNIConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "backendExtraConfig": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "backendMTU": {
+     "kind": "scalar"
+    },
+    "backendPort": {
+     "kind": "scalar"
+    },
+    "backendType": {
+     "kind": "scalar"
+    },
+    "extraArgs": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "kubeNetworkPoliciesEnabled": {
+     "kind": "scalar"
+    },
+    "resources": {
+     "kind": "struct",
+     "fields": {
+      "limits": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      },
+      "requests": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "KubeInlineManifestConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "manifest": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeNetworkConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "dnsDomain": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "nodeCIDRMaskSizeIPv4": {
+     "kind": "scalar"
+    },
+    "nodeCIDRMaskSizeIPv6": {
+     "kind": "scalar"
+    },
+    "podSubnets": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "serviceSubnets": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "KubeNodeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "annotations": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "labels": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "nodeIP": {
+     "kind": "struct",
+     "fields": {
+      "validSubnets": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "registerWithFQDN": {
+     "kind": "scalar"
+    },
+    "skipNodeRegistration": {
+     "kind": "scalar"
+    },
+    "taints": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "KubePrismConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "port": {
+     "kind": "scalar"
+    },
+    "tlsServerName": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeProxyConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "config": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "enabled": {
+     "kind": "scalar"
+    },
+    "extraArgs": {
+     "kind": "map",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "listvalue": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       },
+       "strvalue": {
+        "kind": "scalar"
+       }
+      },
+      "custom": true
+     }
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mode": {
+     "kind": "scalar"
+    },
+    "resources": {
+     "kind": "struct",
+     "fields": {
+      "limits": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      },
+      "requests": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "KubeSchedulerConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "config": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "enabled": {
+     "kind": "scalar"
+    },
+    "env": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "extraArgs": {
+     "kind": "map",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "listvalue": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       },
+       "strvalue": {
+        "kind": "scalar"
+       }
+      },
+      "custom": true
+     }
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "resources": {
+     "kind": "struct",
+     "fields": {
+      "limits": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      },
+      "requests": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "KubeServiceAccountConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "accepted": {
+     "kind": "struct",
+     "fields": {
+      "audiences": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "issuers": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "forcequery": {
+          "kind": "scalar"
+         },
+         "fragment": {
+          "kind": "scalar"
+         },
+         "host": {
+          "kind": "scalar"
+         },
+         "omithost": {
+          "kind": "scalar"
+         },
+         "opaque": {
+          "kind": "scalar"
+         },
+         "path": {
+          "kind": "scalar"
+         },
+         "rawfragment": {
+          "kind": "scalar"
+         },
+         "rawpath": {
+          "kind": "scalar"
+         },
+         "rawquery": {
+          "kind": "scalar"
+         },
+         "scheme": {
+          "kind": "scalar"
+         },
+         "url": {
+          "kind": "struct",
+          "fields": {
+           "forcequery": {
+            "kind": "scalar"
+           },
+           "fragment": {
+            "kind": "scalar"
+           },
+           "host": {
+            "kind": "scalar"
+           },
+           "omithost": {
+            "kind": "scalar"
+           },
+           "opaque": {
+            "kind": "scalar"
+           },
+           "path": {
+            "kind": "scalar"
+           },
+           "rawfragment": {
+            "kind": "scalar"
+           },
+           "rawpath": {
+            "kind": "scalar"
+           },
+           "rawquery": {
+            "kind": "scalar"
+           },
+           "scheme": {
+            "kind": "scalar"
+           },
+           "user": {
+            "kind": "struct",
+            "fields": {
+             "password": {
+              "kind": "scalar"
+             },
+             "passwordset": {
+              "kind": "scalar"
+             },
+             "username": {
+              "kind": "scalar"
+             }
+            }
+           }
+          }
+         },
+         "user": {
+          "kind": "struct",
+          "fields": {
+           "password": {
+            "kind": "scalar"
+           },
+           "passwordset": {
+            "kind": "scalar"
+           },
+           "username": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "custom": true
+       }
+      },
+      "publicKeys": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "issuer": {
+     "kind": "struct",
+     "fields": {
+      "issuerURL": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "url": {
+         "kind": "struct",
+         "fields": {
+          "forcequery": {
+           "kind": "scalar"
+          },
+          "fragment": {
+           "kind": "scalar"
+          },
+          "host": {
+           "kind": "scalar"
+          },
+          "omithost": {
+           "kind": "scalar"
+          },
+          "opaque": {
+           "kind": "scalar"
+          },
+          "path": {
+           "kind": "scalar"
+          },
+          "rawfragment": {
+           "kind": "scalar"
+          },
+          "rawpath": {
+           "kind": "scalar"
+          },
+          "rawquery": {
+           "kind": "scalar"
+          },
+          "scheme": {
+           "kind": "scalar"
+          },
+          "user": {
+           "kind": "struct",
+           "fields": {
+            "password": {
+             "kind": "scalar"
+            },
+            "passwordset": {
+             "kind": "scalar"
+            },
+            "username": {
+             "kind": "scalar"
+            }
+           }
+          }
+         }
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       },
+       "custom": true
+      },
+      "privateKey": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeSpanConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "advertiseKubernetesNetworks": {
+     "kind": "scalar"
+    },
+    "allowDownPeerBypass": {
+     "kind": "scalar"
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "enabled": {
+     "kind": "scalar"
+    },
+    "filters": {
+     "kind": "struct",
+     "fields": {
+      "endpoints": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "excludeAdvertisedNetworks": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "harvestExtraEndpoints": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeSpanEndpointsConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "extraAnnouncedEndpoints": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeStaticPodConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "pod": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    }
+   }
+  }
+ },
+ "KubeTalosAPIAccessConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "allowedKubernetesNamespaces": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "allowedRoles": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "KubeletConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "clusterDNS": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "config": {
+     "kind": "map",
+     "elem": {
+      "kind": "any"
+     }
+    },
+    "defaultRuntimeSeccompProfileEnabled": {
+     "kind": "scalar"
+    },
+    "extraArgs": {
+     "kind": "map",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "listvalue": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       },
+       "strvalue": {
+        "kind": "scalar"
+       }
+      },
+      "custom": true
+     }
+    },
+    "image": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "LVMLogicalVolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mirrors": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "maxSize": {
+       "kind": "scalar"
+      },
+      "minSize": {
+       "kind": "scalar"
+      },
+      "volumeGroup": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "stripes": {
+     "kind": "scalar"
+    },
+    "type": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "LVMVolumeGroupConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "volumeSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "Layer2VIPConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "link": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "LinkAliasConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "selector": {
+     "kind": "struct",
+     "fields": {
+      "match": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "LinkConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "up": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "NetworkDefaultActionConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "ingress": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "NetworkRuleConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "ingress": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "except": {
+        "kind": "scalar"
+       },
+       "subnet": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "portSelector": {
+     "kind": "struct",
+     "fields": {
+      "ports": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "hi": {
+          "kind": "scalar"
+         },
+         "lo": {
+          "kind": "scalar"
+         }
+        },
+        "custom": true
+       }
+      },
+      "protocol": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "OOMConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "cgroupRankingExpression": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "sampleInterval": {
+     "kind": "scalar"
+    },
+    "strictCgroupClassOrdering": {
+     "kind": "scalar"
+    },
+    "triggerExpression": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "PCIDriverRebindConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "targetDriver": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "RAIDArrayConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "level": {
+     "kind": "scalar"
+    },
+    "metadata": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "volumeSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "RawVolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "encryption": {
+     "kind": "struct",
+     "fields": {
+      "allowDiscards": {
+       "kind": "scalar"
+      },
+      "blockSize": {
+       "kind": "scalar"
+      },
+      "cipher": {
+       "kind": "scalar"
+      },
+      "keySize": {
+       "kind": "scalar"
+      },
+      "keys": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "kms": {
+          "kind": "struct",
+          "fields": {
+           "endpoint": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "lockToState": {
+          "kind": "scalar"
+         },
+         "nodeID": {
+          "kind": "struct"
+         },
+         "slot": {
+          "kind": "scalar"
+         },
+         "static": {
+          "kind": "struct",
+          "fields": {
+           "passphrase": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "tpm": {
+          "kind": "struct",
+          "fields": {
+           "checkSecurebootStatusOnEnroll": {
+            "kind": "scalar"
+           },
+           "options": {
+            "kind": "struct",
+            "fields": {
+             "pcrs": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "options": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "provider": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "diskSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "grow": {
+       "kind": "scalar"
+      },
+      "maxSize": {
+       "kind": "scalar"
+      },
+      "minSize": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "RegistryAuthConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "auth": {
+     "kind": "scalar"
+    },
+    "identityToken": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "password": {
+     "kind": "scalar"
+    },
+    "username": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "RegistryMirrorConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "endpoints": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "overridePath": {
+        "kind": "scalar"
+       },
+       "url": {
+        "kind": "struct",
+        "fields": {
+         "forcequery": {
+          "kind": "scalar"
+         },
+         "fragment": {
+          "kind": "scalar"
+         },
+         "host": {
+          "kind": "scalar"
+         },
+         "omithost": {
+          "kind": "scalar"
+         },
+         "opaque": {
+          "kind": "scalar"
+         },
+         "path": {
+          "kind": "scalar"
+         },
+         "rawfragment": {
+          "kind": "scalar"
+         },
+         "rawpath": {
+          "kind": "scalar"
+         },
+         "rawquery": {
+          "kind": "scalar"
+         },
+         "scheme": {
+          "kind": "scalar"
+         },
+         "url": {
+          "kind": "struct",
+          "fields": {
+           "forcequery": {
+            "kind": "scalar"
+           },
+           "fragment": {
+            "kind": "scalar"
+           },
+           "host": {
+            "kind": "scalar"
+           },
+           "omithost": {
+            "kind": "scalar"
+           },
+           "opaque": {
+            "kind": "scalar"
+           },
+           "path": {
+            "kind": "scalar"
+           },
+           "rawfragment": {
+            "kind": "scalar"
+           },
+           "rawpath": {
+            "kind": "scalar"
+           },
+           "rawquery": {
+            "kind": "scalar"
+           },
+           "scheme": {
+            "kind": "scalar"
+           },
+           "user": {
+            "kind": "struct",
+            "fields": {
+             "password": {
+              "kind": "scalar"
+             },
+             "passwordset": {
+              "kind": "scalar"
+             },
+             "username": {
+              "kind": "scalar"
+             }
+            }
+           }
+          }
+         },
+         "user": {
+          "kind": "struct",
+          "fields": {
+           "password": {
+            "kind": "scalar"
+           },
+           "passwordset": {
+            "kind": "scalar"
+           },
+           "username": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "custom": true
+       }
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "skipFallback": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "RegistryTLSConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "ca": {
+     "kind": "scalar"
+    },
+    "clientIdentity": {
+     "kind": "struct",
+     "fields": {
+      "cert": {
+       "kind": "scalar"
+      },
+      "key": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "insecureSkipVerify": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "ResolverConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "hostDNS": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "forwardKubeDNSToHost": {
+       "kind": "scalar"
+      },
+      "resolveMemberNames": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "nameservers": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "protocol": {
+        "kind": "scalar"
+       },
+       "tlsServerName": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "searchDomains": {
+     "kind": "struct",
+     "fields": {
+      "disableDefault": {
+       "kind": "scalar"
+      },
+      "domains": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "RoutingRuleConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "action": {
+     "kind": "scalar"
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "dst": {
+     "kind": "scalar"
+    },
+    "fwMark": {
+     "kind": "scalar"
+    },
+    "fwMask": {
+     "kind": "scalar"
+    },
+    "iifName": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "oifName": {
+     "kind": "scalar"
+    },
+    "src": {
+     "kind": "scalar"
+    },
+    "table": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "SecurityProfileConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "workloadIsolation": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "SideroLinkConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiUrl": {
+     "kind": "struct",
+     "fields": {
+      "forcequery": {
+       "kind": "scalar"
+      },
+      "fragment": {
+       "kind": "scalar"
+      },
+      "host": {
+       "kind": "scalar"
+      },
+      "omithost": {
+       "kind": "scalar"
+      },
+      "opaque": {
+       "kind": "scalar"
+      },
+      "path": {
+       "kind": "scalar"
+      },
+      "rawfragment": {
+       "kind": "scalar"
+      },
+      "rawpath": {
+       "kind": "scalar"
+      },
+      "rawquery": {
+       "kind": "scalar"
+      },
+      "scheme": {
+       "kind": "scalar"
+      },
+      "url": {
+       "kind": "struct",
+       "fields": {
+        "forcequery": {
+         "kind": "scalar"
+        },
+        "fragment": {
+         "kind": "scalar"
+        },
+        "host": {
+         "kind": "scalar"
+        },
+        "omithost": {
+         "kind": "scalar"
+        },
+        "opaque": {
+         "kind": "scalar"
+        },
+        "path": {
+         "kind": "scalar"
+        },
+        "rawfragment": {
+         "kind": "scalar"
+        },
+        "rawpath": {
+         "kind": "scalar"
+        },
+        "rawquery": {
+         "kind": "scalar"
+        },
+        "scheme": {
+         "kind": "scalar"
+        },
+        "user": {
+         "kind": "struct",
+         "fields": {
+          "password": {
+           "kind": "scalar"
+          },
+          "passwordset": {
+           "kind": "scalar"
+          },
+          "username": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "user": {
+       "kind": "struct",
+       "fields": {
+        "password": {
+         "kind": "scalar"
+        },
+        "passwordset": {
+         "kind": "scalar"
+        },
+        "username": {
+         "kind": "scalar"
+        }
+       }
+      }
+     },
+     "custom": true
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "uniqueToken": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "StaticHostConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "hostnames": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "SwapVolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "encryption": {
+     "kind": "struct",
+     "fields": {
+      "allowDiscards": {
+       "kind": "scalar"
+      },
+      "blockSize": {
+       "kind": "scalar"
+      },
+      "cipher": {
+       "kind": "scalar"
+      },
+      "keySize": {
+       "kind": "scalar"
+      },
+      "keys": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "kms": {
+          "kind": "struct",
+          "fields": {
+           "endpoint": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "lockToState": {
+          "kind": "scalar"
+         },
+         "nodeID": {
+          "kind": "struct"
+         },
+         "slot": {
+          "kind": "scalar"
+         },
+         "static": {
+          "kind": "struct",
+          "fields": {
+           "passphrase": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "tpm": {
+          "kind": "struct",
+          "fields": {
+           "checkSecurebootStatusOnEnroll": {
+            "kind": "scalar"
+           },
+           "options": {
+            "kind": "struct",
+            "fields": {
+             "pcrs": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "options": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "provider": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "diskSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "grow": {
+       "kind": "scalar"
+      },
+      "maxSize": {
+       "kind": "scalar"
+      },
+      "minSize": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "SysctlConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "params": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "SysfsConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "params": {
+     "kind": "map",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "TCPProbeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "endpoint": {
+     "kind": "scalar"
+    },
+    "failureThreshold": {
+     "kind": "scalar"
+    },
+    "interval": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "timeout": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "TimeSyncConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "bootTimeout": {
+     "kind": "scalar"
+    },
+    "enabled": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "ntp": {
+     "kind": "struct",
+     "fields": {
+      "servers": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "useNTS": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "ptp": {
+     "kind": "struct",
+     "fields": {
+      "devices": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "TrustedRootsConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "certificates": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "UdevRulesConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "rules": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    }
+   }
+  }
+ },
+ "UnattendedInstallConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "installer": {
+     "kind": "struct",
+     "fields": {
+      "image": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "diskSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "wipe": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "reboot": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "UserVolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "encryption": {
+     "kind": "struct",
+     "fields": {
+      "allowDiscards": {
+       "kind": "scalar"
+      },
+      "blockSize": {
+       "kind": "scalar"
+      },
+      "cipher": {
+       "kind": "scalar"
+      },
+      "keySize": {
+       "kind": "scalar"
+      },
+      "keys": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "kms": {
+          "kind": "struct",
+          "fields": {
+           "endpoint": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "lockToState": {
+          "kind": "scalar"
+         },
+         "nodeID": {
+          "kind": "struct"
+         },
+         "slot": {
+          "kind": "scalar"
+         },
+         "static": {
+          "kind": "struct",
+          "fields": {
+           "passphrase": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "tpm": {
+          "kind": "struct",
+          "fields": {
+           "checkSecurebootStatusOnEnroll": {
+            "kind": "scalar"
+           },
+           "options": {
+            "kind": "struct",
+            "fields": {
+             "pcrs": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "options": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "provider": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "filesystem": {
+     "kind": "struct",
+     "fields": {
+      "projectQuotaSupport": {
+       "kind": "scalar"
+      },
+      "type": {
+       "kind": "scalar"
+      },
+      "xfs": {
+       "kind": "struct",
+       "fields": {
+        "minAllocationGroupSize": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mount": {
+     "kind": "struct",
+     "fields": {
+      "disableAccessTime": {
+       "kind": "scalar"
+      },
+      "secure": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "diskSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "grow": {
+       "kind": "scalar"
+      },
+      "maxSize": {
+       "kind": "scalar"
+      },
+      "minSize": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "scrub": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "interval": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "trim": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "interval": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "volumeType": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "VLANConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "parent": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "up": {
+     "kind": "scalar"
+    },
+    "vlanID": {
+     "kind": "scalar"
+    },
+    "vlanMode": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "VRFConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "hardwareAddr": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "links": {
+     "kind": "list",
+     "elem": {
+      "kind": "scalar"
+     }
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "table": {
+     "kind": "scalar"
+    },
+    "up": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "VethConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "peer": {
+     "kind": "struct",
+     "fields": {
+      "addresses": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "address": {
+          "kind": "scalar"
+         },
+         "routePriority": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "mtu": {
+       "kind": "scalar"
+      },
+      "multicast": {
+       "kind": "scalar"
+      },
+      "name": {
+       "kind": "scalar"
+      },
+      "routes": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "destination": {
+          "kind": "scalar"
+         },
+         "gateway": {
+          "kind": "scalar"
+         },
+         "metric": {
+          "kind": "scalar"
+         },
+         "mtu": {
+          "kind": "scalar"
+         },
+         "source": {
+          "kind": "scalar"
+         },
+         "table": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "up": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "up": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "VolumeConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "encryption": {
+     "kind": "struct",
+     "fields": {
+      "allowDiscards": {
+       "kind": "scalar"
+      },
+      "blockSize": {
+       "kind": "scalar"
+      },
+      "cipher": {
+       "kind": "scalar"
+      },
+      "keySize": {
+       "kind": "scalar"
+      },
+      "keys": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "kms": {
+          "kind": "struct",
+          "fields": {
+           "endpoint": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "lockToState": {
+          "kind": "scalar"
+         },
+         "nodeID": {
+          "kind": "struct"
+         },
+         "slot": {
+          "kind": "scalar"
+         },
+         "static": {
+          "kind": "struct",
+          "fields": {
+           "passphrase": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "tpm": {
+          "kind": "struct",
+          "fields": {
+           "checkSecurebootStatusOnEnroll": {
+            "kind": "scalar"
+           },
+           "options": {
+            "kind": "struct",
+            "fields": {
+             "pcrs": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "options": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "provider": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "filesystem": {
+     "kind": "struct",
+     "fields": {
+      "xfs": {
+       "kind": "struct",
+       "fields": {
+        "minAllocationGroupSize": {
+         "kind": "scalar"
+        }
+       }
+      }
+     }
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "mount": {
+     "kind": "struct",
+     "fields": {
+      "disableAccessTime": {
+       "kind": "scalar"
+      },
+      "secure": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "provisioning": {
+     "kind": "struct",
+     "fields": {
+      "diskSelector": {
+       "kind": "struct",
+       "fields": {
+        "match": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "grow": {
+       "kind": "scalar"
+      },
+      "maxSize": {
+       "kind": "scalar"
+      },
+      "minSize": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "scrub": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "interval": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "trim": {
+     "kind": "struct",
+     "fields": {
+      "enabled": {
+       "kind": "scalar"
+      },
+      "interval": {
+       "kind": "scalar"
+      }
+     }
+    }
+   }
+  }
+ },
+ "WatchdogTimerConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "device": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "timeout": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "WireguardConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "addresses": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "address": {
+        "kind": "scalar"
+       },
+       "routePriority": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "firewallMark": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "listenPort": {
+     "kind": "scalar"
+    },
+    "mtu": {
+     "kind": "scalar"
+    },
+    "multicast": {
+     "kind": "scalar"
+    },
+    "name": {
+     "kind": "scalar"
+    },
+    "peers": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "allowedIPs": {
+        "kind": "list",
+        "elem": {
+         "kind": "scalar"
+        }
+       },
+       "endpoint": {
+        "kind": "scalar"
+       },
+       "persistentKeepaliveInterval": {
+        "kind": "scalar"
+       },
+       "presharedKey": {
+        "kind": "scalar"
+       },
+       "publicKey": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "privateKey": {
+     "kind": "scalar"
+    },
+    "routes": {
+     "kind": "list",
+     "elem": {
+      "kind": "struct",
+      "fields": {
+       "destination": {
+        "kind": "scalar"
+       },
+       "gateway": {
+        "kind": "scalar"
+       },
+       "metric": {
+        "kind": "scalar"
+       },
+       "mtu": {
+        "kind": "scalar"
+       },
+       "source": {
+        "kind": "scalar"
+       },
+       "table": {
+        "kind": "scalar"
+       }
+      }
+     }
+    },
+    "up": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "ZswapConfig": {
+  "v1alpha1": {
+   "kind": "struct",
+   "fields": {
+    "apiVersion": {
+     "kind": "scalar"
+    },
+    "kind": {
+     "kind": "scalar"
+    },
+    "maxPoolPercent": {
+     "kind": "scalar"
+    },
+    "shrinkerEnabled": {
+     "kind": "scalar"
+    }
+   }
+  }
+ },
+ "v1alpha1": {
+  "": {
+   "kind": "struct",
+   "fields": {
+    "cluster": {
+     "kind": "struct",
+     "fields": {
+      "acceptedCAs": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "crt": {
+          "kind": "list",
+          "elem": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "custom": true
+       }
+      },
+      "adminKubeconfig": {
+       "kind": "struct",
+       "fields": {
+        "certLifetime": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "aescbcEncryptionSecret": {
+       "kind": "scalar"
+      },
+      "aggregatorCA": {
+       "kind": "struct",
+       "fields": {
+        "crt": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "key": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "custom": true
+      },
+      "allowSchedulingOnControlPlanes": {
+       "kind": "scalar"
+      },
+      "allowSchedulingOnMasters": {
+       "kind": "scalar"
+      },
+      "apiServer": {
+       "kind": "struct",
+       "fields": {
+        "admissionControl": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "configuration": {
+            "kind": "map",
+            "elem": {
+             "kind": "any"
+            }
+           },
+           "name": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "auditPolicy": {
+         "kind": "map",
+         "elem": {
+          "kind": "any"
+         }
+        },
+        "authorizationConfig": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "name": {
+            "kind": "scalar"
+           },
+           "type": {
+            "kind": "scalar"
+           },
+           "webhook": {
+            "kind": "map",
+            "elem": {
+             "kind": "any"
+            }
+           }
+          }
+         }
+        },
+        "certSANs": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "disablePodSecurityPolicy": {
+         "kind": "scalar"
+        },
+        "env": {
+         "kind": "map",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "extraArgs": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "listvalue": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "strvalue": {
+            "kind": "scalar"
+           }
+          },
+          "custom": true
+         }
+        },
+        "extraVolumes": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "hostPath": {
+            "kind": "scalar"
+           },
+           "mountPath": {
+            "kind": "scalar"
+           },
+           "readonly": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "resources": {
+         "kind": "struct",
+         "fields": {
+          "limits": {
+           "kind": "map",
+           "elem": {
+            "kind": "any"
+           }
+          },
+          "requests": {
+           "kind": "map",
+           "elem": {
+            "kind": "any"
+           }
+          }
+         }
+        }
+       }
+      },
+      "ca": {
+       "kind": "struct",
+       "fields": {
+        "crt": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "key": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "custom": true
+      },
+      "clusterName": {
+       "kind": "scalar"
+      },
+      "controlPlane": {
+       "kind": "struct",
+       "fields": {
+        "endpoint": {
+         "kind": "struct",
+         "fields": {
+          "forcequery": {
+           "kind": "scalar"
+          },
+          "fragment": {
+           "kind": "scalar"
+          },
+          "host": {
+           "kind": "scalar"
+          },
+          "omithost": {
+           "kind": "scalar"
+          },
+          "opaque": {
+           "kind": "scalar"
+          },
+          "path": {
+           "kind": "scalar"
+          },
+          "rawfragment": {
+           "kind": "scalar"
+          },
+          "rawpath": {
+           "kind": "scalar"
+          },
+          "rawquery": {
+           "kind": "scalar"
+          },
+          "scheme": {
+           "kind": "scalar"
+          },
+          "url": {
+           "kind": "struct",
+           "fields": {
+            "forcequery": {
+             "kind": "scalar"
+            },
+            "fragment": {
+             "kind": "scalar"
+            },
+            "host": {
+             "kind": "scalar"
+            },
+            "omithost": {
+             "kind": "scalar"
+            },
+            "opaque": {
+             "kind": "scalar"
+            },
+            "path": {
+             "kind": "scalar"
+            },
+            "rawfragment": {
+             "kind": "scalar"
+            },
+            "rawpath": {
+             "kind": "scalar"
+            },
+            "rawquery": {
+             "kind": "scalar"
+            },
+            "scheme": {
+             "kind": "scalar"
+            },
+            "user": {
+             "kind": "struct",
+             "fields": {
+              "password": {
+               "kind": "scalar"
+              },
+              "passwordset": {
+               "kind": "scalar"
+              },
+              "username": {
+               "kind": "scalar"
+              }
+             }
+            }
+           }
+          },
+          "user": {
+           "kind": "struct",
+           "fields": {
+            "password": {
+             "kind": "scalar"
+            },
+            "passwordset": {
+             "kind": "scalar"
+            },
+            "username": {
+             "kind": "scalar"
+            }
+           }
+          }
+         },
+         "custom": true
+        },
+        "localAPIServerPort": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "controllerManager": {
+       "kind": "struct",
+       "fields": {
+        "env": {
+         "kind": "map",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "extraArgs": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "listvalue": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "strvalue": {
+            "kind": "scalar"
+           }
+          },
+          "custom": true
+         }
+        },
+        "extraVolumes": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "hostPath": {
+            "kind": "scalar"
+           },
+           "mountPath": {
+            "kind": "scalar"
+           },
+           "readonly": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "resources": {
+         "kind": "struct",
+         "fields": {
+          "limits": {
+           "kind": "map",
+           "elem": {
+            "kind": "any"
+           }
+          },
+          "requests": {
+           "kind": "map",
+           "elem": {
+            "kind": "any"
+           }
+          }
+         }
+        }
+       }
+      },
+      "coreDNS": {
+       "kind": "struct",
+       "fields": {
+        "disabled": {
+         "kind": "scalar"
+        },
+        "image": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "discovery": {
+       "kind": "struct",
+       "fields": {
+        "enabled": {
+         "kind": "scalar"
+        },
+        "registries": {
+         "kind": "struct",
+         "fields": {
+          "kubernetes": {
+           "kind": "struct",
+           "fields": {
+            "disabled": {
+             "kind": "scalar"
+            }
+           }
+          },
+          "service": {
+           "kind": "struct",
+           "fields": {
+            "disabled": {
+             "kind": "scalar"
+            },
+            "endpoint": {
+             "kind": "scalar"
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "etcd": {
+       "kind": "struct",
+       "fields": {
+        "advertisedSubnets": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "ca": {
+         "kind": "struct",
+         "fields": {
+          "crt": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          },
+          "key": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          }
+         },
+         "custom": true
+        },
+        "extraArgs": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "listvalue": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "strvalue": {
+            "kind": "scalar"
+           }
+          },
+          "custom": true
+         }
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "listenSubnets": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "subnet": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "externalCloudProvider": {
+       "kind": "struct",
+       "fields": {
+        "enabled": {
+         "kind": "scalar"
+        },
+        "manifests": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "extraManifestHeaders": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "extraManifests": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "id": {
+       "kind": "scalar"
+      },
+      "inlineManifests": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "contents": {
+          "kind": "scalar"
+         },
+         "name": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "custom": true
+      },
+      "network": {
+       "kind": "struct",
+       "fields": {
+        "cni": {
+         "kind": "struct",
+         "fields": {
+          "flannel": {
+           "kind": "struct",
+           "fields": {
+            "extraArgs": {
+             "kind": "list",
+             "elem": {
+              "kind": "scalar"
+             }
+            },
+            "kubeNetworkPoliciesEnabled": {
+             "kind": "scalar"
+            }
+           }
+          },
+          "name": {
+           "kind": "scalar"
+          },
+          "urls": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "dnsDomain": {
+         "kind": "scalar"
+        },
+        "podSubnets": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "serviceSubnets": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "proxy": {
+       "kind": "struct",
+       "fields": {
+        "disabled": {
+         "kind": "scalar"
+        },
+        "extraArgs": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "listvalue": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "strvalue": {
+            "kind": "scalar"
+           }
+          },
+          "custom": true
+         }
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "mode": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "scheduler": {
+       "kind": "struct",
+       "fields": {
+        "config": {
+         "kind": "map",
+         "elem": {
+          "kind": "any"
+         }
+        },
+        "env": {
+         "kind": "map",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "extraArgs": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "listvalue": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "strvalue": {
+            "kind": "scalar"
+           }
+          },
+          "custom": true
+         }
+        },
+        "extraVolumes": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "hostPath": {
+            "kind": "scalar"
+           },
+           "mountPath": {
+            "kind": "scalar"
+           },
+           "readonly": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "resources": {
+         "kind": "struct",
+         "fields": {
+          "limits": {
+           "kind": "map",
+           "elem": {
+            "kind": "any"
+           }
+          },
+          "requests": {
+           "kind": "map",
+           "elem": {
+            "kind": "any"
+           }
+          }
+         }
+        }
+       }
+      },
+      "secret": {
+       "kind": "scalar"
+      },
+      "secretboxEncryptionSecret": {
+       "kind": "scalar"
+      },
+      "serviceAccount": {
+       "kind": "struct",
+       "fields": {
+        "key": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "custom": true
+      },
+      "token": {
+       "kind": "scalar"
+      }
+     }
+    },
+    "debug": {
+     "kind": "scalar"
+    },
+    "machine": {
+     "kind": "struct",
+     "fields": {
+      "acceptedCAs": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "crt": {
+          "kind": "list",
+          "elem": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "custom": true
+       }
+      },
+      "baseRuntimeSpecOverrides": {
+       "kind": "map",
+       "elem": {
+        "kind": "any"
+       }
+      },
+      "ca": {
+       "kind": "struct",
+       "fields": {
+        "crt": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "key": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       },
+       "custom": true
+      },
+      "certSANs": {
+       "kind": "list",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "controlPlane": {
+       "kind": "struct",
+       "fields": {
+        "controllerManager": {
+         "kind": "struct",
+         "fields": {
+          "disabled": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "scheduler": {
+         "kind": "struct",
+         "fields": {
+          "disabled": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "disks": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "device": {
+          "kind": "scalar"
+         },
+         "partitions": {
+          "kind": "list",
+          "elem": {
+           "kind": "struct",
+           "fields": {
+            "mountpoint": {
+             "kind": "scalar"
+            },
+            "size": {
+             "kind": "scalar",
+             "custom": true
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "env": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "features": {
+       "kind": "struct",
+       "fields": {
+        "apidCheckExtKeyUsage": {
+         "kind": "scalar"
+        },
+        "diskQuotaSupport": {
+         "kind": "scalar"
+        },
+        "hostDNS": {
+         "kind": "struct",
+         "fields": {
+          "enabled": {
+           "kind": "scalar"
+          },
+          "forwardKubeDNSToHost": {
+           "kind": "scalar"
+          },
+          "resolveMemberNames": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "imageCache": {
+         "kind": "struct",
+         "fields": {
+          "localEnabled": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "kubePrism": {
+         "kind": "struct",
+         "fields": {
+          "enabled": {
+           "kind": "scalar"
+          },
+          "port": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "kubernetesTalosAPIAccess": {
+         "kind": "struct",
+         "fields": {
+          "allowedKubernetesNamespaces": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          },
+          "allowedRoles": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          },
+          "enabled": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "nodeAddressSortAlgorithm": {
+         "kind": "scalar"
+        },
+        "rbac": {
+         "kind": "scalar"
+        },
+        "stableHostname": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "files": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "content": {
+          "kind": "scalar"
+         },
+         "op": {
+          "kind": "scalar"
+         },
+         "path": {
+          "kind": "scalar"
+         },
+         "permissions": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "install": {
+       "kind": "struct",
+       "fields": {
+        "bootloader": {
+         "kind": "scalar"
+        },
+        "disk": {
+         "kind": "scalar"
+        },
+        "diskSelector": {
+         "kind": "struct",
+         "fields": {
+          "busPath": {
+           "kind": "scalar"
+          },
+          "modalias": {
+           "kind": "scalar"
+          },
+          "model": {
+           "kind": "scalar"
+          },
+          "name": {
+           "kind": "scalar"
+          },
+          "serial": {
+           "kind": "scalar"
+          },
+          "size": {
+           "kind": "struct",
+           "fields": {
+            "condition": {
+             "kind": "scalar"
+            },
+            "matchdata": {
+             "kind": "struct",
+             "fields": {
+              "op": {
+               "kind": "scalar"
+              },
+              "size": {
+               "kind": "scalar"
+              }
+             }
+            }
+           },
+           "custom": true
+          },
+          "type": {
+           "kind": "scalar"
+          },
+          "uuid": {
+           "kind": "scalar"
+          },
+          "wwid": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "extensions": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "image": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "extraKernelArgs": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "grubUseUKICmdline": {
+         "kind": "scalar"
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "legacyBIOSSupport": {
+         "kind": "scalar"
+        },
+        "wipe": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "kernel": {
+       "kind": "struct",
+       "fields": {
+        "modules": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "name": {
+            "kind": "scalar"
+           },
+           "parameters": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "kubelet": {
+       "kind": "struct",
+       "fields": {
+        "clusterDNS": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "credentialProviderConfig": {
+         "kind": "map",
+         "elem": {
+          "kind": "any"
+         }
+        },
+        "defaultRuntimeSeccompProfileEnabled": {
+         "kind": "scalar"
+        },
+        "disableManifestsDirectory": {
+         "kind": "scalar"
+        },
+        "extraArgs": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "listvalue": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "strvalue": {
+            "kind": "scalar"
+           }
+          },
+          "custom": true
+         }
+        },
+        "extraConfig": {
+         "kind": "map",
+         "elem": {
+          "kind": "any"
+         }
+        },
+        "extraMounts": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "destination": {
+            "kind": "scalar"
+           },
+           "gidMappings": {
+            "kind": "list",
+            "elem": {
+             "kind": "struct",
+             "fields": {
+              "containerID": {
+               "kind": "scalar"
+              },
+              "hostID": {
+               "kind": "scalar"
+              },
+              "size": {
+               "kind": "scalar"
+              }
+             }
+            }
+           },
+           "options": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "source": {
+            "kind": "scalar"
+           },
+           "type": {
+            "kind": "scalar"
+           },
+           "uidMappings": {
+            "kind": "list",
+            "elem": {
+             "kind": "struct",
+             "fields": {
+              "containerID": {
+               "kind": "scalar"
+              },
+              "hostID": {
+               "kind": "scalar"
+              },
+              "size": {
+               "kind": "scalar"
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "image": {
+         "kind": "scalar"
+        },
+        "nodeIP": {
+         "kind": "struct",
+         "fields": {
+          "validSubnets": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "registerWithFQDN": {
+         "kind": "scalar"
+        },
+        "skipNodeRegistration": {
+         "kind": "scalar"
+        }
+       }
+      },
+      "logging": {
+       "kind": "struct",
+       "fields": {
+        "destinations": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "endpoint": {
+            "kind": "struct",
+            "fields": {
+             "forcequery": {
+              "kind": "scalar"
+             },
+             "fragment": {
+              "kind": "scalar"
+             },
+             "host": {
+              "kind": "scalar"
+             },
+             "omithost": {
+              "kind": "scalar"
+             },
+             "opaque": {
+              "kind": "scalar"
+             },
+             "path": {
+              "kind": "scalar"
+             },
+             "rawfragment": {
+              "kind": "scalar"
+             },
+             "rawpath": {
+              "kind": "scalar"
+             },
+             "rawquery": {
+              "kind": "scalar"
+             },
+             "scheme": {
+              "kind": "scalar"
+             },
+             "url": {
+              "kind": "struct",
+              "fields": {
+               "forcequery": {
+                "kind": "scalar"
+               },
+               "fragment": {
+                "kind": "scalar"
+               },
+               "host": {
+                "kind": "scalar"
+               },
+               "omithost": {
+                "kind": "scalar"
+               },
+               "opaque": {
+                "kind": "scalar"
+               },
+               "path": {
+                "kind": "scalar"
+               },
+               "rawfragment": {
+                "kind": "scalar"
+               },
+               "rawpath": {
+                "kind": "scalar"
+               },
+               "rawquery": {
+                "kind": "scalar"
+               },
+               "scheme": {
+                "kind": "scalar"
+               },
+               "user": {
+                "kind": "struct",
+                "fields": {
+                 "password": {
+                  "kind": "scalar"
+                 },
+                 "passwordset": {
+                  "kind": "scalar"
+                 },
+                 "username": {
+                  "kind": "scalar"
+                 }
+                }
+               }
+              }
+             },
+             "user": {
+              "kind": "struct",
+              "fields": {
+               "password": {
+                "kind": "scalar"
+               },
+               "passwordset": {
+                "kind": "scalar"
+               },
+               "username": {
+                "kind": "scalar"
+               }
+              }
+             }
+            },
+            "custom": true
+           },
+           "extraTags": {
+            "kind": "map",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "format": {
+            "kind": "scalar"
+           }
+          }
+         }
+        }
+       }
+      },
+      "network": {
+       "kind": "struct",
+       "fields": {
+        "disableSearchDomain": {
+         "kind": "scalar"
+        },
+        "extraHostEntries": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "aliases": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "ip": {
+            "kind": "scalar"
+           }
+          }
+         }
+        },
+        "hostname": {
+         "kind": "scalar"
+        },
+        "interfaces": {
+         "kind": "list",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "addresses": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "bond": {
+            "kind": "struct",
+            "fields": {
+             "adActorSysPrio": {
+              "kind": "scalar"
+             },
+             "adActorSystem": {
+              "kind": "scalar"
+             },
+             "adSelect": {
+              "kind": "scalar"
+             },
+             "adUserPortKey": {
+              "kind": "scalar"
+             },
+             "allSlavesActive": {
+              "kind": "scalar"
+             },
+             "arpAllTargets": {
+              "kind": "scalar"
+             },
+             "arpIPTarget": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             },
+             "arpInterval": {
+              "kind": "scalar"
+             },
+             "arpValidate": {
+              "kind": "scalar"
+             },
+             "deviceSelectors": {
+              "kind": "list",
+              "elem": {
+               "kind": "struct",
+               "fields": {
+                "busPath": {
+                 "kind": "scalar"
+                },
+                "driver": {
+                 "kind": "scalar"
+                },
+                "hardwareAddr": {
+                 "kind": "scalar"
+                },
+                "pciID": {
+                 "kind": "scalar"
+                },
+                "permanentAddr": {
+                 "kind": "scalar"
+                },
+                "physical": {
+                 "kind": "scalar"
+                }
+               }
+              }
+             },
+             "downdelay": {
+              "kind": "scalar"
+             },
+             "failOverMac": {
+              "kind": "scalar"
+             },
+             "interfaces": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             },
+             "lacpRate": {
+              "kind": "scalar"
+             },
+             "lpInterval": {
+              "kind": "scalar"
+             },
+             "miimon": {
+              "kind": "scalar"
+             },
+             "minLinks": {
+              "kind": "scalar"
+             },
+             "mode": {
+              "kind": "scalar"
+             },
+             "numPeerNotif": {
+              "kind": "scalar"
+             },
+             "packetsPerSlave": {
+              "kind": "scalar"
+             },
+             "peerNotifyDelay": {
+              "kind": "scalar"
+             },
+             "primary": {
+              "kind": "scalar"
+             },
+             "primaryReselect": {
+              "kind": "scalar"
+             },
+             "resendIgmp": {
+              "kind": "scalar"
+             },
+             "tlbDynamicLb": {
+              "kind": "scalar"
+             },
+             "updelay": {
+              "kind": "scalar"
+             },
+             "useCarrier": {
+              "kind": "scalar"
+             },
+             "xmitHashPolicy": {
+              "kind": "scalar"
+             }
+            }
+           },
+           "bridge": {
+            "kind": "struct",
+            "fields": {
+             "interfaces": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              }
+             },
+             "stp": {
+              "kind": "struct",
+              "fields": {
+               "enabled": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "vlan": {
+              "kind": "struct",
+              "fields": {
+               "vlanFiltering": {
+                "kind": "scalar"
+               }
+              }
+             }
+            }
+           },
+           "bridgePort": {
+            "kind": "struct",
+            "fields": {
+             "master": {
+              "kind": "scalar"
+             }
+            }
+           },
+           "cidr": {
+            "kind": "scalar"
+           },
+           "deviceSelector": {
+            "kind": "struct",
+            "fields": {
+             "busPath": {
+              "kind": "scalar"
+             },
+             "driver": {
+              "kind": "scalar"
+             },
+             "hardwareAddr": {
+              "kind": "scalar"
+             },
+             "pciID": {
+              "kind": "scalar"
+             },
+             "permanentAddr": {
+              "kind": "scalar"
+             },
+             "physical": {
+              "kind": "scalar"
+             }
+            }
+           },
+           "dhcp": {
+            "kind": "scalar"
+           },
+           "dhcpOptions": {
+            "kind": "struct",
+            "fields": {
+             "duidv6": {
+              "kind": "scalar"
+             },
+             "ipv4": {
+              "kind": "scalar"
+             },
+             "ipv6": {
+              "kind": "scalar"
+             },
+             "routeMetric": {
+              "kind": "scalar"
+             }
+            }
+           },
+           "dummy": {
+            "kind": "scalar"
+           },
+           "ignore": {
+            "kind": "scalar"
+           },
+           "interface": {
+            "kind": "scalar"
+           },
+           "mtu": {
+            "kind": "scalar"
+           },
+           "routes": {
+            "kind": "list",
+            "elem": {
+             "kind": "struct",
+             "fields": {
+              "gateway": {
+               "kind": "scalar"
+              },
+              "metric": {
+               "kind": "scalar"
+              },
+              "mtu": {
+               "kind": "scalar"
+              },
+              "network": {
+               "kind": "scalar"
+              },
+              "source": {
+               "kind": "scalar"
+              }
+             }
+            }
+           },
+           "vip": {
+            "kind": "struct",
+            "fields": {
+             "equinixMetal": {
+              "kind": "struct",
+              "fields": {
+               "apiToken": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "hcloud": {
+              "kind": "struct",
+              "fields": {
+               "apiToken": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "ip": {
+              "kind": "scalar"
+             }
+            }
+           },
+           "vlans": {
+            "kind": "list",
+            "elem": {
+             "kind": "struct",
+             "fields": {
+              "addresses": {
+               "kind": "list",
+               "elem": {
+                "kind": "scalar"
+               }
+              },
+              "cidr": {
+               "kind": "scalar"
+              },
+              "dhcp": {
+               "kind": "scalar"
+              },
+              "dhcpOptions": {
+               "kind": "struct",
+               "fields": {
+                "duidv6": {
+                 "kind": "scalar"
+                },
+                "ipv4": {
+                 "kind": "scalar"
+                },
+                "ipv6": {
+                 "kind": "scalar"
+                },
+                "routeMetric": {
+                 "kind": "scalar"
+                }
+               }
+              },
+              "mtu": {
+               "kind": "scalar"
+              },
+              "routes": {
+               "kind": "list",
+               "elem": {
+                "kind": "struct",
+                "fields": {
+                 "gateway": {
+                  "kind": "scalar"
+                 },
+                 "metric": {
+                  "kind": "scalar"
+                 },
+                 "mtu": {
+                  "kind": "scalar"
+                 },
+                 "network": {
+                  "kind": "scalar"
+                 },
+                 "source": {
+                  "kind": "scalar"
+                 }
+                }
+               }
+              },
+              "vip": {
+               "kind": "struct",
+               "fields": {
+                "equinixMetal": {
+                 "kind": "struct",
+                 "fields": {
+                  "apiToken": {
+                   "kind": "scalar"
+                  }
+                 }
+                },
+                "hcloud": {
+                 "kind": "struct",
+                 "fields": {
+                  "apiToken": {
+                   "kind": "scalar"
+                  }
+                 }
+                },
+                "ip": {
+                 "kind": "scalar"
+                }
+               }
+              },
+              "vlanId": {
+               "kind": "scalar"
+              }
+             }
+            }
+           },
+           "wireguard": {
+            "kind": "struct",
+            "fields": {
+             "firewallMark": {
+              "kind": "scalar"
+             },
+             "listenPort": {
+              "kind": "scalar"
+             },
+             "peers": {
+              "kind": "list",
+              "elem": {
+               "kind": "struct",
+               "fields": {
+                "allowedIPs": {
+                 "kind": "list",
+                 "elem": {
+                  "kind": "scalar"
+                 }
+                },
+                "endpoint": {
+                 "kind": "scalar"
+                },
+                "persistentKeepaliveInterval": {
+                 "kind": "scalar"
+                },
+                "publicKey": {
+                 "kind": "scalar"
+                }
+               }
+              }
+             },
+             "privateKey": {
+              "kind": "scalar"
+             }
+            }
+           }
+          }
+         }
+        },
+        "kubespan": {
+         "kind": "struct",
+         "fields": {
+          "advertiseKubernetesNetworks": {
+           "kind": "scalar"
+          },
+          "allowDownPeerBypass": {
+           "kind": "scalar"
+          },
+          "enabled": {
+           "kind": "scalar"
+          },
+          "filters": {
+           "kind": "struct",
+           "fields": {
+            "endpoints": {
+             "kind": "list",
+             "elem": {
+              "kind": "scalar"
+             }
+            },
+            "excludeAdvertisedNetworks": {
+             "kind": "list",
+             "elem": {
+              "kind": "scalar"
+             }
+            }
+           }
+          },
+          "harvestExtraEndpoints": {
+           "kind": "scalar"
+          },
+          "mtu": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "nameservers": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        },
+        "searchDomains": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "nodeAnnotations": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "nodeLabels": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "nodeTaints": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "pods": {
+       "kind": "list",
+       "elem": {
+        "kind": "map",
+        "elem": {
+         "kind": "any"
+        }
+       }
+      },
+      "registries": {
+       "kind": "struct",
+       "fields": {
+        "config": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "auth": {
+            "kind": "struct",
+            "fields": {
+             "auth": {
+              "kind": "scalar"
+             },
+             "identityToken": {
+              "kind": "scalar"
+             },
+             "password": {
+              "kind": "scalar"
+             },
+             "username": {
+              "kind": "scalar"
+             }
+            }
+           },
+           "tls": {
+            "kind": "struct",
+            "fields": {
+             "ca": {
+              "kind": "list",
+              "elem": {
+               "kind": "scalar"
+              },
+              "custom": true
+             },
+             "clientIdentity": {
+              "kind": "struct",
+              "fields": {
+               "crt": {
+                "kind": "list",
+                "elem": {
+                 "kind": "scalar"
+                }
+               },
+               "key": {
+                "kind": "list",
+                "elem": {
+                 "kind": "scalar"
+                }
+               }
+              },
+              "custom": true
+             },
+             "insecureSkipVerify": {
+              "kind": "scalar"
+             }
+            }
+           }
+          }
+         }
+        },
+        "mirrors": {
+         "kind": "map",
+         "elem": {
+          "kind": "struct",
+          "fields": {
+           "endpoints": {
+            "kind": "list",
+            "elem": {
+             "kind": "scalar"
+            }
+           },
+           "overridePath": {
+            "kind": "scalar"
+           },
+           "skipFallback": {
+            "kind": "scalar"
+           }
+          }
+         }
+        }
+       }
+      },
+      "seccompProfiles": {
+       "kind": "list",
+       "elem": {
+        "kind": "struct",
+        "fields": {
+         "name": {
+          "kind": "scalar"
+         },
+         "value": {
+          "kind": "map",
+          "elem": {
+           "kind": "any"
+          }
+         }
+        }
+       }
+      },
+      "sysctls": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "sysfs": {
+       "kind": "map",
+       "elem": {
+        "kind": "scalar"
+       }
+      },
+      "systemDiskEncryption": {
+       "kind": "struct",
+       "fields": {
+        "ephemeral": {
+         "kind": "struct",
+         "fields": {
+          "blockSize": {
+           "kind": "scalar"
+          },
+          "cipher": {
+           "kind": "scalar"
+          },
+          "keySize": {
+           "kind": "scalar"
+          },
+          "keys": {
+           "kind": "list",
+           "elem": {
+            "kind": "struct",
+            "fields": {
+             "kms": {
+              "kind": "struct",
+              "fields": {
+               "endpoint": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "nodeID": {
+              "kind": "struct"
+             },
+             "slot": {
+              "kind": "scalar"
+             },
+             "static": {
+              "kind": "struct",
+              "fields": {
+               "passphrase": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "tpm": {
+              "kind": "struct",
+              "fields": {
+               "checkSecurebootStatusOnEnroll": {
+                "kind": "scalar"
+               }
+              }
+             }
+            }
+           }
+          },
+          "options": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          },
+          "provider": {
+           "kind": "scalar"
+          }
+         }
+        },
+        "state": {
+         "kind": "struct",
+         "fields": {
+          "blockSize": {
+           "kind": "scalar"
+          },
+          "cipher": {
+           "kind": "scalar"
+          },
+          "keySize": {
+           "kind": "scalar"
+          },
+          "keys": {
+           "kind": "list",
+           "elem": {
+            "kind": "struct",
+            "fields": {
+             "kms": {
+              "kind": "struct",
+              "fields": {
+               "endpoint": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "nodeID": {
+              "kind": "struct"
+             },
+             "slot": {
+              "kind": "scalar"
+             },
+             "static": {
+              "kind": "struct",
+              "fields": {
+               "passphrase": {
+                "kind": "scalar"
+               }
+              }
+             },
+             "tpm": {
+              "kind": "struct",
+              "fields": {
+               "checkSecurebootStatusOnEnroll": {
+                "kind": "scalar"
+               }
+              }
+             }
+            }
+           }
+          },
+          "options": {
+           "kind": "list",
+           "elem": {
+            "kind": "scalar"
+           }
+          },
+          "provider": {
+           "kind": "scalar"
+          }
+         }
+        }
+       }
+      },
+      "time": {
+       "kind": "struct",
+       "fields": {
+        "bootTimeout": {
+         "kind": "scalar"
+        },
+        "disabled": {
+         "kind": "scalar"
+        },
+        "servers": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       }
+      },
+      "token": {
+       "kind": "scalar"
+      },
+      "type": {
+       "kind": "scalar"
+      },
+      "udev": {
+       "kind": "struct",
+       "fields": {
+        "rules": {
+         "kind": "list",
+         "elem": {
+          "kind": "scalar"
+         }
+        }
+       }
+      }
+     }
+    },
+    "persist": {
+     "kind": "scalar"
+    },
+    "version": {
+     "kind": "scalar"
+    }
+   }
+  }
+ }
+}

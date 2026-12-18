@@ -91,7 +91,7 @@ func composedHostname(t *testing.T, c Compiled) (string, bool) {
 }
 
 func hostIn(base Source, name string, mode Mode, frags ...Source) Input {
-	return Input{Base: base, Fragments: frags, Mode: mode, Name: name}
+	return Input{Base: base, Fragments: frags, Mode: mode, Name: name, Contract: "v1.14"}
 }
 
 // wantHost asserts the decision, the hostname the composition ends up with, and that the patch left
