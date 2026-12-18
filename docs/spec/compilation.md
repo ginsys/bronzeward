@@ -2596,9 +2596,9 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   bot's configuration therefore allows a patch or digest update of the module
   to merge automatically with CI green, and no ordinary minor or major. A patch
   still needs a person's commit, because the CLI's recorded transcripts name
-  the library version and CI compares them exactly. The configuration lets a
-  security fix merge automatically with CI green, under the same two checks,
-  because only a repository-wide setting of the bot stops that.
+  the library version and CI compares them exactly. The configuration also
+  lets a security fix merge automatically, once this test and the transcripts
+  pass, because only a repository-wide setting of the bot stops that.
 - **Refuse a document the contract's nodes cannot decode** **(choice
   §16.33)**. The compiler checks what it composed, after patches, the
   hostname and the machinery's own encoding, because that stream is what a
@@ -3391,8 +3391,8 @@ in place as
     to stopping patch automerge until that test exists; it exists, so the stop
     ends. The repository's `renovate.json` holds the module in a group of its
     own, leaves patch and digest updates to the shared preset, which
-    automerges them with CI green, and opens a minor or major only when ticked
-    on the dependency bot's dashboard, without automerge. A patch still needs a
+    automerges them with CI green, and opens an ordinary minor or major only
+    when ticked on the dependency bot's dashboard, without automerge. A patch still needs a
     person's commit, because the CLI's recorded transcripts name the library
     version and CI compares them exactly. A patch leaves the other pins
     behind: the fixture's versions, the list of Talos API methods and the
@@ -3410,8 +3410,9 @@ in place as
     those settings. A bump of another module that raises the machinery as its
     own requirement is outside the bot's rules and inside the test, which runs
     on every pull request. Alternative: keep patch automerge off, so that a
-    person reads each update, and patches and their security fixes wait for
-    that person's time.
+    person reads each ordinary patch before it merges, at the cost of that
+    person's time for every one; security fixes would merge as they do under
+    this choice.
 42. **A refactoring is judged on typed documents (E3), composed with stand-ins
     for keys** (§6.2, specified, not built;
     [ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918);

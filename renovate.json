@@ -21,7 +21,7 @@
       "groupName": "talos-machinery"
     },
     {
-      "description": "A machinery minor or major is deliberate work (compilation.md §10.2): opened only when ticked on the Dependency Dashboard, and no ordinary one merges automatically.",
+      "description": "A machinery minor or major is deliberate work (compilation.md §10.2): an ordinary one is opened only when ticked on the Dependency Dashboard and does not merge automatically. A security fix follows the shared preset's vulnerabilityAlerts settings instead.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/siderolabs/talos/pkg/machinery"],
       "matchUpdateTypes": ["minor", "major"],
