@@ -1,7 +1,6 @@
 package compile
 
 import (
-	"bytes"
 	"encoding/base64"
 	"flag"
 	"fmt"
@@ -43,8 +42,8 @@ type renderedCase struct {
 
 // What the pinned machinery module renders from fixed inputs, byte for byte, so that an update of
 // the module that changes what a machine would receive fails here and shows the change
-// (compilation.md §10.2). The compared form is the materialized one, which publication stores, with
-// every filled value put back as its placeholder.
+// (compilation.md §10.2). The compared form is the materialized one, which publication stores,
+// against the expected file with its placeholders filled by the run's values.
 func TestRendered(t *testing.T) {
 	entries, err := os.ReadDir(renderedDir)
 	if err != nil {
@@ -96,35 +95,32 @@ func renderedContract(t *testing.T, contract string) {
 		t.Run(c.Name, func(t *testing.T) {
 			in := Input{Mode: ModeMetal, Name: c.MachineName, Contract: contract,
 				Base: source(t, fillPlaceholders(t, read(c.Base), material), ingest.Declarations{}, nil)}
-			masks := map[string]string{}
-			for name, v := range material {
-				masks[name] = v
-			}
+			filled := maps.Clone(material)
 			for _, f := range c.Fragments {
 				values := map[string]provider.Value{}
 				for name, ref := range f.Declarations.References {
-					// A reference's mask must not replace a generated value's, and it covers
-					// the value as written only, not an encoding of it.
+					// A reference must not take a generated value's placeholder, and the
+					// placeholder stands for the value as written only, not an encoding of it.
 					if _, taken := material[name]; taken || ref.Encoding != "" {
 						t.Fatalf("cases.yaml: the reference %s takes a placeholder's name or declares an encoding", name)
 					}
-					// An empty value would mask every position of the output.
+					// The mask of an empty value would take every position of the output.
 					if c.Values[name] == "" {
 						t.Fatalf("cases.yaml gives the reference %s no value", name)
 					}
 					values[name] = value(t, ref.Kind, c.Values[name])
-					masks[name] = c.Values[name]
+					filled[name] = c.Values[name]
 				}
 				in.Fragments = append(in.Fragments, source(t, read(f.File), f.Declarations, values))
 			}
-			got := maskValues(t, string(compiled(t, in).m.bytes()), masks)
+			got := string(compiled(t, in).m.bytes())
 
 			path := filepath.Join(dir, "expected", c.Name+".yaml")
 			if *updateRendered {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+				if err := os.WriteFile(path, []byte(maskValues(t, got, filled)), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -132,10 +128,10 @@ func renderedContract(t *testing.T, contract string) {
 			if err != nil {
 				t.Fatalf("%v: write it with `mise run rendered-data`", err)
 			}
-			if !bytes.Equal(want, []byte(got)) {
+			if !sameRendered(t, string(want), got, filled) {
 				t.Errorf("case %s: the rendered configuration differs from internal/compile/%s\n%s"+
 					"If the change is wanted, run `mise run rendered-data` and commit the difference.",
-					c.Name, path, lineDiff(string(want), got))
+					c.Name, path, difference(t, string(want), got, filled))
 			}
 		})
 	}
@@ -176,20 +172,25 @@ func renderedMaterial(t *testing.T, contract string) map[string]string {
 	}
 }
 
-var placeholder = regexp.MustCompile(`(?m)^( *)(.*?)<([a-z0-9-]+)>`)
+// A placeholder is a generated value's name, or a reference's (the grammar of §5.1), in brackets.
+var placeholder = regexp.MustCompile(`<([a-z0-9/-]+)>`)
 
-// fillPlaceholders replaces each <name> of a base template by its value, the further lines of a
-// multi-line value indented as the placeholder's line is.
-func fillPlaceholders(t *testing.T, text string, material map[string]string) string {
+// fillPlaceholders replaces each <name> of a base template or an expected file by its value, the
+// further lines of a multi-line value indented as the placeholder's line is.
+func fillPlaceholders(t *testing.T, text string, values map[string]string) string {
 	t.Helper()
-	return placeholder.ReplaceAllStringFunc(text, func(s string) string {
-		g := placeholder.FindStringSubmatch(s)
-		v, ok := material[g[3]]
-		if !ok {
-			t.Fatalf("no value for the placeholder <%s>", g[3])
-		}
-		return g[1] + g[2] + strings.ReplaceAll(strings.TrimRight(v, "\n"), "\n", "\n"+g[1])
-	})
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
+		lines[i] = placeholder.ReplaceAllStringFunc(line, func(s string) string {
+			v, ok := values[s[1:len(s)-1]]
+			if !ok {
+				t.Fatalf("no value for the placeholder %s", s)
+			}
+			return strings.ReplaceAll(strings.TrimRight(v, "\n"), "\n", "\n"+indent)
+		})
+	}
+	return strings.Join(lines, "\n")
 }
 
 // maskValues puts every filled value of the output back as <name>, at whatever indentation it was
@@ -266,6 +267,52 @@ func TestMaskValue(t *testing.T) {
 		if got := maskValue(c.in, "v", value); got != c.want {
 			t.Errorf("%s: masked to %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// sameRendered reports whether got is, byte for byte, the expected file with its placeholders
+// filled by the run's values. It reads no mask, so no fault of the mask can hide a change.
+func sameRendered(t *testing.T, want, got string, values map[string]string) bool {
+	t.Helper()
+	return got == fillPlaceholders(t, want, values)
+}
+
+// difference says how two outputs that sameRendered denied differ: the changed lines of the masked
+// texts, or, where those agree, only the line at which the bytes part.
+func difference(t *testing.T, want, got string, values map[string]string) string {
+	t.Helper()
+	if d := lineDiff(want, maskValues(t, got, values)); d != "" {
+		return d
+	}
+	a, b := strings.Split(fillPlaceholders(t, want, values), "\n"), strings.Split(got, "\n")
+	n := 0
+	for n < min(len(a), len(b)) && a[n] == b[n] {
+		n++
+	}
+	return fmt.Sprintf("  differs only in how a filled value is written, at rendered line %d\n", n+1)
+}
+
+// The compared bytes are the output's own: what a mask would take for the same is not the same.
+func TestSameRendered(t *testing.T) {
+	values := map[string]string{"v": "one\ntwo\n", "app/token": "synthetic"}
+	const want = "k: |\n  <v>\nt: <app/token> <app/token>\n"
+	for _, c := range []struct {
+		name, got string
+		same      bool
+	}{
+		{"the values as written", "k: |\n  one\n  two\nt: synthetic synthetic\n", true},
+		{"a literal placeholder where a value stood", "k: |\n  one\n  two\nt: <app/token> synthetic\n", false},
+		{"a line indented deeper than the first", "k: |\n  one\n   two\nt: synthetic synthetic\n", false},
+		{"a first line indented deeper than the rest", "k: |\n    one\n  two\nt: synthetic synthetic\n", false},
+	} {
+		if same := sameRendered(t, want, c.got, values); same != c.same {
+			t.Errorf("%s: same %v, want %v", c.name, same, c.same)
+		}
+	}
+	// Masked texts that agree give no changed line, and the failure still prints no value.
+	got := difference(t, want, "k: |\n  one\n  two\nt: <app/token> synthetic\n", values)
+	if got != "  differs only in how a filled value is written, at rendered line 4\n" {
+		t.Errorf("a difference the mask removes is described as %q", got)
 	}
 }
 
