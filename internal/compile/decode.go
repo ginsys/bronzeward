@@ -116,21 +116,30 @@ func undecodable(d Documents, stream []byte) ([]place, error) {
 	}
 }
 
-// documentType is a document's kind and version as the machinery's decoder takes them: a key of the
-// legacy configuration makes the version v1alpha1, and a document of that version with no kind is
-// that configuration. A document with no kind or no version has neither shape.
+// documentType is a document's kind and version as the machinery's decoder takes them: it looks at
+// every node of the top level, values included, and takes the node after one that reads "kind" or
+// "apiVersion"; one that reads as a key of the legacy configuration makes the version v1alpha1. A
+// document of that version with no kind is that configuration. A document with no kind or no
+// version has neither shape, and so has one the decoder cannot read them from.
 func documentType(n *yaml.Node) (kind, version string) {
 	if n.Kind != yaml.MappingNode {
 		return "", ""
 	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		switch n.Content[i].Value {
+	for i, node := range n.Content {
+		var into *string
+		switch node.Value {
 		case "kind":
-			kind = n.Content[i+1].Value
+			into = &kind
 		case "apiVersion":
-			version = n.Content[i+1].Value
+			into = &version
 		case "machine", "cluster", "debug", "persist":
 			version = "v1alpha1"
+		}
+		if into == nil {
+			continue
+		}
+		if i+1 == len(n.Content) || n.Content[i+1].Decode(into) != nil {
+			return "", ""
 		}
 	}
 	if kind == "" && version == "v1alpha1" {
@@ -201,7 +210,8 @@ func (w *walker) walk(s *Shape, n *yaml.Node, at []string) {
 }
 
 // decodeError is the refusal of places for contract c: each named by its document's kind and its
-// path, a token that holds a resolved value redacted (§8.3).
+// path, a token that holds a resolved value redacted (§8.3). Where the assembled message spells a
+// value across its parts, it names no place: the redacted paths still do.
 func decodeError(c string, places []place, red redactor) *Error {
 	e := &Error{Rule: RuleDecode}
 	var said []string
@@ -224,6 +234,10 @@ func decodeError(c string, places []place, red redactor) *Error {
 			said = append(said, fmt.Sprintf("unknown field in %s at %s", kind, path))
 		}
 	}
-	e.Message = fmt.Sprintf("a Talos %s node cannot decode this configuration: %s", c, strings.Join(said, "; "))
+	fixed := fmt.Sprintf("a Talos %s node cannot decode this configuration", c)
+	e.Message = fixed + ": " + strings.Join(said, "; ")
+	if red.renders(e.Message) {
+		e.Message = fixed
+	}
 	return e
 }
