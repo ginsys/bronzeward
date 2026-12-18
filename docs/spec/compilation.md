@@ -2591,8 +2591,9 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   A minor or major bump of the module is deliberate work and
   not dependency upkeep: it changes what the validator accepts. A test in CI
   renders committed inputs for each supported contract, compares the stored
-  form byte for byte with committed expected output, secret values put back as
-  placeholders, and fails on any difference **(choice §16.41)**. The dependency
+  form byte for byte with committed expected output, in which placeholders
+  stand for the secret values the run filled in, and fails on any difference
+  **(choice §16.41)**. The dependency
   bot's configuration therefore allows a patch or digest update of the module
   to merge automatically with CI green, and no ordinary minor or major. A patch
   still needs a person's commit, because the CLI's recorded transcripts name
