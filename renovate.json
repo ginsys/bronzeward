@@ -15,18 +15,17 @@
       "allowedVersions": "<6"
     },
     {
-      "description": "The Talos machinery module sets the rendered configuration and the supported contract: no ordinary update merges automatically until a CI test compares rendered output (docs/spec/compilation.md §10.2, ginsys/bronzeward#1212). Its own group, so it does not stop automerge for the rest of go-patch. This does not reach a security fix: Renovate applies the vulnerabilityAlerts settings after every package rule, so a security fix still merges automatically unless those are changed for the whole repository.",
+      "description": "The Talos machinery module sets the rendered configuration and the supported contract (docs/spec/compilation.md §10.2). A CI test compares rendered output, so the shared preset's automerge of patch and digest updates applies with CI green. A patch still needs a person's commit: the CLI transcripts in internal/clitest/testdata/journeys name the library version. Its own group, so its failure does not hold the rest of go-patch.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/siderolabs/talos/pkg/machinery"],
-      "groupName": "talos-machinery",
-      "automerge": false,
-      "labels": ["dependencies", "needs-human"]
+      "groupName": "talos-machinery"
     },
     {
-      "description": "A machinery minor or major is deliberate work (compilation.md §10.2): opened only when ticked on the Dependency Dashboard.",
+      "description": "A machinery minor or major is deliberate work (compilation.md §10.2): opened only when ticked on the Dependency Dashboard, and no ordinary one merges automatically.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/siderolabs/talos/pkg/machinery"],
       "matchUpdateTypes": ["minor", "major"],
+      "automerge": false,
       "dependencyDashboardApproval": true
     }
   ]

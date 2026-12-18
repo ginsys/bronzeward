@@ -2589,11 +2589,16 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   contract's nodes cannot decode (the next point). The check is needed
   because a newer validator accepts what an older node refuses (E3 §4.2).
   A minor or major bump of the module is deliberate work and
-  not dependency upkeep: it changes what the validator accepts. Until a test
-  in CI compares rendered configuration, no ordinary update of the module
-  merges automatically, patch and digest included **(choice §16.41)**. A
-  security fix still merges automatically, because only a repository-wide
-  setting of the dependency bot stops that.
+  not dependency upkeep: it changes what the validator accepts. A test in CI
+  renders committed inputs for each supported contract, compares the stored
+  form byte for byte with committed expected output, secret values put back as
+  placeholders, and fails on any difference **(choice §16.41)**. The dependency
+  bot's configuration therefore allows a patch or digest update of the module
+  to merge automatically with CI green, and no ordinary minor or major. A patch
+  still needs a person's commit, because the CLI's recorded transcripts name
+  the library version and CI compares them exactly. The configuration lets a
+  security fix merge automatically with CI green, under the same two checks,
+  because only a repository-wide setting of the bot stops that.
 - **Refuse a document the contract's nodes cannot decode** **(choice
   §16.33)**. The compiler checks what it composed, after patches, the
   hostname and the machinery's own encoding, because that stream is what a
@@ -3380,23 +3385,33 @@ in place as
     configuration, which adoption needs as its exact baseline. Not removed by
     this choice: the encrypted baseline of §2.3 step 8 still holds the imported
     value, decryptable by no identity (choice §16.4).
-41. **No ordinary update of the machinery module merges automatically until a
-    CI test compares rendered configuration** (§10.2; ginsys/bronzeward#1212).
-    Owner decision, 2026-11-26 23:35 CET, answer "A" to stopping patch
-    automerge until that test exists. The repository's `renovate.json` holds
-    the module in a group of its own with automerge off for every update type,
-    and opens a minor or major only when ticked on the dependency bot's
-    dashboard. A person reads each update; reading it may still miss a change
-    in rendered output. Not the most conservative option, because a security
-    fix of the module, minor and major included, still merges automatically
-    and opens without that tick: Renovate applies its `vulnerabilityAlerts`
-    settings after every package rule, so only a change of those settings,
-    which holds for every package of the repository, stops it. This choice
-    does not change them. The rules match the module by name, so a bump of
-    another module that raises the machinery as its own requirement is outside
-    them. Alternative: keep patch automerge, so that patches and their
-    security fixes arrive without anyone's time and a change in rendered
-    configuration could merge unseen.
+41. **A patch or digest update of the machinery module may merge automatically,
+    because a CI test compares rendered configuration** (§10.2;
+    ginsys/bronzeward#1212). Owner decision, 2026-11-26 23:35 CET, answer "A"
+    to stopping patch automerge until that test exists; it exists, so the stop
+    ends. The repository's `renovate.json` holds the module in a group of its
+    own, leaves patch and digest updates to the shared preset, which
+    automerges them with CI green, and opens a minor or major only when ticked
+    on the dependency bot's dashboard, without automerge. A patch still needs a
+    person's commit, because the CLI's recorded transcripts name the library
+    version and CI compares them exactly. A patch leaves the other pins
+    behind: the fixture's versions, the list of Talos API methods and the
+    documents that name the baseline. The test does not catch a difference
+    that only an input shape no case has would show (among others a
+    single-document configuration, VM mode, the CA key's typed reference),
+    what only other secret values would show, a change in what the library
+    generates, which Bronzeward does not render, or a change in the redacted
+    review text or the provenance records. A security fix of the module, minor
+    and major included, may merge automatically with CI green and opens without
+    the tick: Renovate applies its `vulnerabilityAlerts` settings after every
+    package rule, so only a change of those settings, which holds for every
+    package of the repository, stops it; a patch-level one also fails on the
+    transcripts until a person rewrites them. This choice does not change
+    those settings. A bump of another module that raises the machinery as its
+    own requirement is outside the bot's rules and inside the test, which runs
+    on every pull request. Alternative: keep patch automerge off, so that a
+    person reads each update, and patches and their security fixes wait for
+    that person's time.
 42. **A refactoring is judged on typed documents (E3), composed with stand-ins
     for keys** (§6.2, specified, not built;
     [ginsys/bronzeward#918](https://github.com/ginsys/bronzeward/issues/918);
@@ -3513,7 +3528,7 @@ in place as
 | §9 dependency records | §6.9, §7.5, §7.8 | SR §6.2; SP §6.3; FR §8 C2; [KL §5.2](../design/research/20260924-key-loss-restoration.md#52-criterion-2-applying-is-not-regenerating-and-ciphertext-is-not-executability), [KL §7](../design/research/20260924-key-loss-restoration.md#7-recommendation) item 1 |
 | §10.1 renderer selection | §6.5 | E3 §6.2, E3 §7, [E3 §8](../design/research/20260925-talos-compatibility.md#8-recommendation); FR §8 C4; [E1 §3](../design/research/20260922-secret-ingress-extraction-before-persistence.md#3-what-was-built) |
 | §10.2 pinning, refusals | §6.5 | [E3 §4.1](../design/research/20260925-talos-compatibility.md#41-generation-capability), [E3 §4.2](../design/research/20260925-talos-compatibility.md#42-validation), [E3 §4.3](../design/research/20260925-talos-compatibility.md#43-operationrpc-compatibility-against-v1136), [E3 §4.4](../design/research/20260925-talos-compatibility.md#44-upstream-support-policy), E3 §8 |
-| §10.2 updates of the machinery module | §6.5 | none: choice §16.41 (owner decision of 2026-11-26) |
+| §10.2 updates of the machinery module | §6.5 | none: choice §16.41 (owner decision of 2026-11-26); `TestRendered` in `internal/compile` |
 | §10.3 limits, deferral | §6.5, §18.1 E3 | [E3 §6.3](../design/research/20260925-talos-compatibility.md#63-criterion-3-unsupported-combinations-and-the-deferred-lifecycle-tests), E3 §7; [FR §2](../design/research/20260925-feasibility-evidence-review.md#2-what-binds-every-conclusion-here) |
 | §11 publication hand-off | §6.6, §7.4 | PC §2; [DB §4.2](../design/research/20260924-database-semantics.md#42-s2-all-or-nothing-publication) |
 | §15 gaps | §18.1, §18.2 | [FR §9](../design/research/20260925-feasibility-evidence-review.md#9-gaps), [FR §10](../design/research/20260925-feasibility-evidence-review.md#10-recommendations) |
