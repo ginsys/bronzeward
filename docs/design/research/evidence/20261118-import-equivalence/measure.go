@@ -35,6 +35,9 @@ import (
 	"github.com/ginsys/bronzeward/internal/talos"
 )
 
+// contract is the version contract of the configurations gen.sh writes (talosctl v1.14).
+const contract = "v1.14"
+
 type machine struct {
 	name string
 	node []byte // the configuration as talosctl wrote it (stands in for the bytes read from a node)
@@ -59,7 +62,7 @@ func main() {
 	case "placeholder":
 		// the redacted form carries no secret: print the lines that show what a reference becomes
 		b, _, _ := importBase("ph", ms[3].node)
-		_, red, err := render(compile.Input{Base: b, Mode: compile.ModeMetal})
+		_, red, err := render(compile.Input{Base: b, Mode: compile.ModeMetal, Contract: contract})
 		if err != nil {
 			fatal(err)
 		}
@@ -119,7 +122,7 @@ func hostname(ms []machine) {
 			other, otherFilled := importNamed("b3", node, "not-"+m.name)
 			named, filled := importNamed("b3", node, m.name)
 			compiled, err := compile.Compile(compile.Input{Base: named, Mode: compile.ModeMetal, Name: m.name,
-				Imported: compile.ImportedHostname{Name: filled.Name, Equal: filled.Equal}})
+				Imported: compile.ImportedHostname{Name: filled.Name, Equal: filled.Equal}, Contract: contract})
 			if err != nil {
 				fmt.Printf("%-7s  %-10s  refused: %v\n", m.name, c.label, err)
 				refused = true
@@ -706,7 +709,7 @@ func run(m *minfo, node []byte, thinSan, thinPlain []byte, frags [][]byte, vals 
 	if err != nil {
 		return outcome{note: err.Error()}
 	}
-	in := compile.Input{Base: base, Mode: compile.ModeMetal}
+	in := compile.Input{Base: base, Mode: compile.ModeMetal, Contract: contract}
 	for i, f := range frags {
 		s, err := asSource(fmt.Sprintf("frag-%s-%d", m.name, i), f, ingest.Declarations{}, nil)
 		if err != nil {
@@ -719,7 +722,7 @@ func run(m *minfo, node []byte, thinSan, thinPlain []byte, frags [][]byte, vals 
 		return outcome{note: err.Error()}
 	}
 	refBase, _, _ := importBase("ref-"+m.name, node)
-	refD, refRed, err := render(compile.Input{Base: refBase, Mode: compile.ModeMetal})
+	refD, refRed, err := render(compile.Input{Base: refBase, Mode: compile.ModeMetal, Contract: contract})
 	if err != nil {
 		fatal(err)
 	}
@@ -941,7 +944,7 @@ func baseline(ms []machine) {
 	for _, m := range ms {
 		src, san, vals := importBase("base-"+m.name, m.node)
 		values[m.name] = vals
-		d, red, err := render(compile.Input{Base: src, Mode: compile.ModeMetal})
+		d, red, err := render(compile.Input{Base: src, Mode: compile.ModeMetal, Contract: contract})
 		if err != nil {
 			fmt.Printf("%-7s  refused: %v\n", m.name, err)
 			continue
