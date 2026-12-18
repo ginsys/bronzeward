@@ -47,7 +47,7 @@ func pathsOf(c Compiled, name string) []string {
 // again canonically, which only the canonical base64 match attributes (the probe case).
 func TestCompileAttributesTheGeneratedBase(t *testing.T) {
 	text := string(generatedBase(t))
-	c := compiled(t, Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: "v1.14"})
+	c := compiled(t, Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
 	if len(c.outcomes) < 9 {
 		t.Fatalf("%d occurrences, want the generated base's schema secrets", len(c.outcomes))
 	}
@@ -103,7 +103,7 @@ func TestCompileAttributesEachKind(t *testing.T) {
 			"app/json": value(t, provider.KindString, "json-"+compileSecret+"&<>\""),
 			"app/yaml": value(t, provider.KindString, "yaml-"+compileSecret),
 		})
-	c := compiled(t, Input{Base: base, Fragments: []Source{labels, manifests}, Mode: ModeMetal, Contract: "v1.14"})
+	c := compiled(t, Input{Base: base, Fragments: []Source{labels, manifests}, Mode: ModeMetal, Contract: testContract})
 	for name, want := range map[string][]string{
 		"app/str":  {"doc[0]/machine/nodeLabels/s", "doc[0]/machine/nodeLabels/t"},
 		"app/enc":  {"doc[0]/machine/nodeLabels/e"},
@@ -155,7 +155,7 @@ func TestCompileTellsEqualHostsApartOrRefuses(t *testing.T) {
 			"app/fj": value(t, provider.KindBoolean, true),
 			"app/fy": value(t, provider.KindBoolean, true),
 		})
-	c, err := Compile(Input{Base: base, Fragments: []Source{manifests}, Mode: ModeMetal, Contract: "v1.14"})
+	c, err := Compile(Input{Base: base, Fragments: []Source{manifests}, Mode: ModeMetal, Contract: testContract})
 	if err != nil {
 		var e *Error
 		if !errors.As(err, &e) || e.Rule != RuleFidelity {
@@ -179,20 +179,20 @@ func TestCompileReturnsTheRealVerdict(t *testing.T) {
 	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
 	port := source(t, "machine:\n  features:\n    kubePrism:\n      port: !bwref port\n", strRef("port"),
 		map[string]provider.Value{"port": value(t, provider.KindString, compileSecret)})
-	_, err := Compile(Input{Base: base, Fragments: []Source{port}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: base, Fragments: []Source{port}, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleRejected || e.Input != "fragment[0]" {
 		t.Fatalf("got %v, want a rejection of fragment[0]", err)
 	}
 	domain := source(t, "cluster:\n  network:\n    dnsDomain: !bwref domain\n", strRef("domain"),
 		map[string]provider.Value{"domain": value(t, provider.KindString, "compile not a domain 7a3c")})
-	if _, err := Compile(Input{Base: base, Fragments: []Source{domain}, Mode: ModeMetal, Contract: "v1.14"}); !errors.As(err, &e) || e.Rule != RuleInvalid {
+	if _, err := Compile(Input{Base: base, Fragments: []Source{domain}, Mode: ModeMetal, Contract: testContract}); !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
 	}
 	unresolved := source(t, "machine:\n  nodeLabels:\n    a: !bwref gone\n", strRef("gone"), nil)
 	unresolved.Values = nil
 	var r *ingest.Refusal
-	if _, err := Compile(Input{Base: base, Fragments: []Source{unresolved}, Mode: ModeMetal, Contract: "v1.14"}); !errors.As(err, &r) || r.Rule != ingest.RuleUnresolved {
+	if _, err := Compile(Input{Base: base, Fragments: []Source{unresolved}, Mode: ModeMetal, Contract: testContract}); !errors.As(err, &r) || r.Rule != ingest.RuleUnresolved {
 		t.Fatalf("got %v, want the unresolved refusal", err)
 	}
 	if _, err := Compile(Input{Base: base, Mode: Mode("docker")}); err == nil {
@@ -213,7 +213,7 @@ func TestCompileTraceInvalidIsFidelity(t *testing.T) {
 	if err := real.Validate(ModeMetal); err != nil {
 		t.Fatalf("control: the real configuration is invalid: %v", err)
 	}
-	_, err = Compile(Input{Base: base, Fragments: []Source{addr}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err = Compile(Input{Base: base, Fragments: []Source{addr}, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleFidelity {
 		t.Fatalf("got %v, want a fidelity refusal", err)
@@ -357,7 +357,7 @@ func TestFidelityFailsOnAnInjectedChange(t *testing.T) {
 func TestCompiledNeverRendersValues(t *testing.T) {
 	frag := source(t, "machine:\n  nodeLabels:\n    team: !bwref team\n", strRef("team"),
 		map[string]provider.Value{"team": value(t, provider.KindString, compileSecret)})
-	c := compiled(t, Input{Base: source(t, string(generatedBase(t)), ingest.Declarations{}, nil), Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
+	c := compiled(t, Input{Base: source(t, string(generatedBase(t)), ingest.Declarations{}, nil), Fragments: []Source{frag}, Mode: ModeMetal, Contract: testContract})
 	encoded := base64.StdEncoding.EncodeToString([]byte(compileSecret))
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
 		for _, x := range []any{c, &c} {

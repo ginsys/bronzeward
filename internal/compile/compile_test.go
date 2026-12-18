@@ -32,6 +32,10 @@ import (
 // compileSecret is a synthetic value, used nowhere else.
 const compileSecret = "compile-test-secret-7a3c"
 
+// testContract is the Talos contract the tests compile for and generate their fixtures with, so a
+// library newer than it writes no fixture that its nodes could not decode.
+const testContract = "v1.14"
+
 // shows is whether a rendering holds s as text, as hex or as the decimal bytes fmt prints for a
 // []byte it reaches by reflection.
 func shows(rendered, s string) bool {
@@ -47,12 +51,16 @@ func shows(rendered, s string) bool {
 func generatedConfig(t *testing.T) coreconfig.Provider {
 	t.Helper()
 	cryptotest.SetGlobalRandom(t, 1)
-	bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), nil)
+	vc, err := coreconfig.ParseContractFromVersion(testContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), vc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	in, err := generate.NewInput("compile-test", "https://192.0.2.20:6443", constants.DefaultKubernetesVersion,
-		generate.WithInstallDisk("/dev/sda"), generate.WithSecretsBundle(bundle))
+		generate.WithInstallDisk("/dev/sda"), generate.WithSecretsBundle(bundle), generate.WithVersionContract(vc))
 	if err != nil {
 		t.Fatal(err)
 	}

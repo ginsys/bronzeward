@@ -29,7 +29,7 @@ func TestCompileValidatesPassesWithSchemaSecretsRestored(t *testing.T) {
 	if err := tm.Validate(ModeMetal); !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("control: the stand-in composition: got %v, want an invalid verdict", err)
 	}
-	if _, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: "v1.14"}); err != nil {
+	if _, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: testContract}); err != nil {
 		t.Fatalf("the generated base: %v", err)
 	}
 }
@@ -45,7 +45,7 @@ func TestCompileTheFullGeneratedStream(t *testing.T) {
 			t.Fatalf("control: the generated stream holds no %s document", kind)
 		}
 	}
-	c, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: "v1.14"})
+	c, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
 	if err != nil {
 		t.Fatalf("the full generated stream: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestCompileTheFullGeneratedStream(t *testing.T) {
 func TestCompileNodeLabelsGoThroughKubeNodeConfig(t *testing.T) {
 	base := source(t, string(generatedStream(t)), ingest.Declarations{}, nil)
 	in := func(frag string) Input {
-		return Input{Base: base, Fragments: []Source{source(t, frag, ingest.Declarations{}, nil)}, Mode: ModeMetal, Contract: "v1.14"}
+		return Input{Base: base, Fragments: []Source{source(t, frag, ingest.Declarations{}, nil)}, Mode: ModeMetal, Contract: testContract}
 	}
 	_, err := Compile(in("machine:\n  nodeLabels:\n    node.example.test/pool: workers\n"))
 	var e *Error
@@ -78,7 +78,7 @@ func TestCompileNodeLabelsGoThroughKubeNodeConfig(t *testing.T) {
 func TestCompileStillRefusesAMarkedLeafWhoseStandInIsInvalid(t *testing.T) {
 	text := string(generatedBase(t))
 	in := func(f Source) Input {
-		return Input{Base: source(t, text, ingest.Declarations{}, nil), Fragments: []Source{f}, Mode: ModeMetal, Contract: "v1.14"}
+		return Input{Base: source(t, text, ingest.Declarations{}, nil), Fragments: []Source{f}, Mode: ModeMetal, Contract: testContract}
 	}
 	literal := source(t, "cluster:\n  etcd:\n    advertisedSubnets:\n      - 10.0.0.0/8\n", ingest.Declarations{}, nil)
 	if _, err := Compile(in(literal)); err != nil {
@@ -98,7 +98,7 @@ func TestCompileStillRefusesAMarkedLeafWhoseStandInIsInvalid(t *testing.T) {
 // message the compiler returns is redacted like any other, and no rendering of the error holds it.
 func TestCompileRestoredPassesNeverEchoASecret(t *testing.T) {
 	text := regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(string(generatedBase(t)), "${1}"+compileSecret)
-	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
@@ -122,7 +122,7 @@ func TestCompileRestoredPassesNeverEchoASecret(t *testing.T) {
 func TestCompileRestoredShortSecretWithholdsTheMessage(t *testing.T) {
 	const short = "qz9!"
 	text := regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(string(generatedBase(t)), "${1}"+short)
-	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
@@ -150,7 +150,7 @@ func TestCompileRestoredShortSecretAtAnAliasWithholdsTheMessage(t *testing.T) {
 	text = regexp.MustCompile(`(?m)^(\s*clusterID: )\S+`).ReplaceAllString(text, "${1}&s !bwref app/s")
 	text = regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(text, "${1}*s")
 	base := source(t, text, strRef("app/s"), map[string]provider.Value{"app/s": value(t, provider.KindString, short)})
-	_, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
@@ -178,7 +178,7 @@ func TestCompileRestoredIntegerAtAnAliasWithholdsTheMessage(t *testing.T) {
 	text = regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(text, "${1}*s")
 	decl := ingest.Declarations{References: map[string]ingest.Reference{"app/s": {Kind: provider.KindInteger, Version: 1}}}
 	base := source(t, text, decl, map[string]provider.Value{"app/s": value(t, provider.KindInteger, 12345678)})
-	_, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: base, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)
@@ -202,7 +202,7 @@ func TestCompileRestoredIntegerAtAnAliasWithholdsTheMessage(t *testing.T) {
 func TestCompileRestoredLongMultilineSecretKeepsTheRedactedMessage(t *testing.T) {
 	const multi = "ab\ncd\nef"
 	text := regexp.MustCompile(`(?m)^(\s*clusterSecret: )\S+`).ReplaceAllString(string(generatedBase(t)), `${1}"ab\ncd\nef"`)
-	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: source(t, text, ingest.Declarations{}, nil), Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleInvalid {
 		t.Fatalf("got %v, want an invalid verdict", err)

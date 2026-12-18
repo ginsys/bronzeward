@@ -59,7 +59,7 @@ func TestCompileRefusesAnExactCopy(t *testing.T) {
 		{placed, true},
 	} {
 		f1 := source(t, "machine:\n  nodeAnnotations:\n    copy: \""+c.literal+"\"\n", ingest.Declarations{}, nil)
-		in := Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}
+		in := Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}
 		if !c.refused {
 			if _, err := Compile(in); err != nil {
 				t.Errorf("a %d-byte copy: %v, want no refusal", len(c.literal), err)
@@ -93,7 +93,7 @@ func TestCompileRefusesABaseOverride(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := source(t, c.text, c.decl, c.values)
-			e := refusal(t, Input{Base: base, Fragments: []Source{other, f}, Mode: ModeMetal, Contract: "v1.14"}, RuleBaseOverride, "abcdef.0123456789abcdef", "zyxwvu")
+			e := refusal(t, Input{Base: base, Fragments: []Source{other, f}, Mode: ModeMetal, Contract: testContract}, RuleBaseOverride, "abcdef.0123456789abcdef", "zyxwvu")
 			if e.Input != "fragment[1]" || !slices.Equal(e.Paths, []string{c.path}) {
 				t.Errorf("refused %s at %v, want fragment[1] at %s", e.Input, e.Paths, c.path)
 			}
@@ -109,7 +109,7 @@ func TestCompileRefusalRedactsValueTokens(t *testing.T) {
 	f0 := source(t, "machine:\n  nodeAnnotations:\n    s: !bwref app/six\n", strRef("app/six"),
 		map[string]provider.Value{"app/six": value(t, provider.KindString, six)})
 	f1 := source(t, "machine:\n  nodeAnnotations:\n    "+six+": "+six+"\n", ingest.Declarations{}, nil)
-	e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, six)
+	e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}, RuleCopy, six)
 	if !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/<redacted>"}) {
 		t.Errorf("refused at %v, want the redacted copy path", e.Paths)
 	}
@@ -123,7 +123,7 @@ func TestCompileRefusalRedactsWrappedMessage(t *testing.T) {
 	f := source(t, "machine:\n  nodeAnnotations:\n    s: !bwref app/six\n    "+six+"-k: !bwref app/gone\n",
 		refs(map[string]ingest.Reference{"app/six": ref(provider.KindString), "app/gone": ref(provider.KindString)}),
 		map[string]provider.Value{"app/six": value(t, provider.KindString, six)})
-	_, err := Compile(Input{Base: base, Fragments: []Source{f}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: base, Fragments: []Source{f}, Mode: ModeMetal, Contract: testContract})
 	var r *ingest.Refusal
 	if !errors.As(err, &r) || !slices.Equal(r.Paths, []string{"doc[0]/machine/nodeAnnotations/<redacted>"}) {
 		t.Fatalf("got %v, want a refusal at the redacted path", err)
@@ -182,13 +182,13 @@ func TestCompileShortStandIns(t *testing.T) {
 	})
 	base := source(t, string(text), ingest.Declarations{}, nil, "doc[0]/machine/nodeAnnotations/a")
 	override := source(t, "machine:\n  nodeAnnotations:\n    a: literal-text\n", ingest.Declarations{}, nil)
-	e := refusal(t, Input{Base: base, Fragments: []Source{override}, Mode: ModeMetal, Contract: "v1.14"}, RuleBaseOverride, "abc")
+	e := refusal(t, Input{Base: base, Fragments: []Source{override}, Mode: ModeMetal, Contract: testContract}, RuleBaseOverride, "abc")
 	if e.Input != "fragment[0]" || !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/a"}) {
 		t.Errorf("refused %s at %v, want fragment[0] at the annotation", e.Input, e.Paths)
 	}
 	same := source(t, "machine:\n  nodeLabels:\n    d: !bwref app/def\n", strRef("app/def"),
 		map[string]provider.Value{"app/def": value(t, provider.KindString, "def")})
-	_, err := Compile(Input{Base: base, Fragments: []Source{same}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: base, Fragments: []Source{same}, Mode: ModeMetal, Contract: testContract})
 	var ref *ingest.Refusal
 	if !errors.As(err, &ref) || ref.Rule != ingest.RuleTraceIndistinct {
 		t.Errorf("two three-letter stand-ins: %v, want trace-indistinct", err)
@@ -219,7 +219,7 @@ func TestCompileCopyChecksEveryLeaf(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f1 := source(t, c.text, c.decl, nil)
-			e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, quoted, member)
+			e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}, RuleCopy, quoted, member)
 			if !slices.Equal(e.Paths, []string{c.path}) {
 				t.Errorf("refused at %v, want %s", e.Paths, c.path)
 			}
@@ -242,11 +242,11 @@ func TestCompileRefusesAnAliasOverride(t *testing.T) {
 	})
 	base := source(t, string(text), strRef("app/ann"), map[string]provider.Value{"app/ann": value(t, provider.KindString, tok)})
 	other := source(t, "machine:\n  nodeLabels:\n    unrelated: plain\n", ingest.Declarations{}, nil)
-	if _, err := Compile(Input{Base: base, Fragments: []Source{other}, Mode: ModeMetal, Contract: "v1.14"}); err != nil {
+	if _, err := Compile(Input{Base: base, Fragments: []Source{other}, Mode: ModeMetal, Contract: testContract}); err != nil {
 		t.Fatalf("no override: %v", err)
 	}
 	override := source(t, "machine:\n  nodeAnnotations:\n    b: literal-text\n", ingest.Declarations{}, nil)
-	e := refusal(t, Input{Base: base, Fragments: []Source{other, override}, Mode: ModeMetal, Contract: "v1.14"}, RuleBaseOverride, tok)
+	e := refusal(t, Input{Base: base, Fragments: []Source{other, override}, Mode: ModeMetal, Contract: testContract}, RuleBaseOverride, tok)
 	if e.Input != "fragment[1]" || !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/a"}) {
 		t.Errorf("refused %s at %v, want fragment[1] at the reference", e.Input, e.Paths)
 	}
@@ -264,7 +264,7 @@ func TestCompileStandInLiteralIsNotAnOverride(t *testing.T) {
 	})
 	base := source(t, string(text), ingest.Declarations{}, nil, "doc[0]/machine/nodeAnnotations/a")
 	f := source(t, "machine:\n  nodeAnnotations:\n    b: plain\n", ingest.Declarations{}, nil)
-	if _, err := Compile(Input{Base: base, Fragments: []Source{f}, Mode: ModeMetal, Contract: "v1.14"}); err != nil {
+	if _, err := Compile(Input{Base: base, Fragments: []Source{f}, Mode: ModeMetal, Contract: testContract}); err != nil {
 		t.Errorf("replacing a literal shaped like a stand-in: %v", err)
 	}
 }
@@ -277,7 +277,7 @@ func TestCompileRefusesAMappingKeyCopy(t *testing.T) {
 	f0 := source(t, "machine:\n  nodeAnnotations: !bwref app/m\n", refs(map[string]ingest.Reference{"app/m": ref(provider.KindMapping)}),
 		map[string]provider.Value{"app/m": value(t, provider.KindMapping, map[string]any{key: "v"})})
 	f1 := source(t, "machine:\n  nodeLabels:\n    copy: "+key+"\n", ingest.Declarations{}, nil)
-	if e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, key); !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeLabels/copy"}) {
+	if e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}, RuleCopy, key); !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeLabels/copy"}) {
 		t.Errorf("refused at %v, want the copy's path", e.Paths)
 	}
 }
@@ -291,7 +291,7 @@ func TestCompileMappingKeyCopyIsAWholeToken(t *testing.T) {
 		map[string]any{"username": compileSecret + "-user", "password": compileSecret})}
 	f0 := source(t, "machine:\n  registries:\n    config:\n      registry.example.test:\n        auth: !bwref app/auth\n",
 		refs(map[string]ingest.Reference{"app/auth": ref(provider.KindMapping)}), auth)
-	if _, err := Compile(Input{Base: base, Fragments: []Source{f0}, Mode: ModeMetal, Contract: "v1.14"}); err != nil {
+	if _, err := Compile(Input{Base: base, Fragments: []Source{f0}, Mode: ModeMetal, Contract: testContract}); err != nil {
 		t.Fatalf("a mapping reference whose key is part of a longer base key: %v", err)
 	}
 	for name, tc := range map[string]struct {
@@ -305,7 +305,7 @@ func TestCompileMappingKeyCopyIsAWholeToken(t *testing.T) {
 		"at the end":  {"login=password", true},
 	} {
 		f1 := source(t, "machine:\n  nodeLabels:\n    copy: "+tc.leaf+"\n", ingest.Declarations{}, nil)
-		in := Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}
+		in := Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}
 		if !tc.copy {
 			if _, err := Compile(in); err != nil {
 				t.Errorf("%s: %v", name, err)
@@ -331,7 +331,7 @@ func TestCompileRefusesAKeyCopy(t *testing.T) {
 		"reference value": source(t, "machine:\n  nodeLabels:\n    "+compileSecret+": !bwref app/v\n", strRef("app/v"), v),
 		"contained":       source(t, "machine:\n  nodeLabels:\n    x-"+compileSecret+": v\n", ingest.Declarations{}, nil),
 	} {
-		e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, compileSecret)
+		e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}, RuleCopy, compileSecret)
 		if !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeLabels/<redacted>"}) {
 			t.Errorf("%s: refused at %v, want the key's path", name, e.Paths)
 		}
@@ -347,20 +347,20 @@ func TestCompileRefusesACanonicalCopy(t *testing.T) {
 	f0 := source(t, "machine:\n  acceptedCAs:\n    - crt: !bwref app/c\n", strRef("app/c"),
 		map[string]provider.Value{"app/c": value(t, provider.KindString, stored)})
 	f1 := source(t, "machine:\n  nodeAnnotations:\n    copy: "+canonical+"\n", ingest.Declarations{}, nil)
-	e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, stored, canonical)
+	e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}, RuleCopy, stored, canonical)
 	if !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/copy"}) {
 		t.Errorf("refused at %v, want the copy's path", e.Paths)
 	}
 	// The canonical spelling written as a key is refused, and its path token is redacted.
 	key := source(t, "machine:\n  nodeAnnotations:\n    "+canonical+": v\n", ingest.Declarations{}, nil)
-	e = refusal(t, Input{Base: base, Fragments: []Source{f0, key}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, stored, canonical)
+	e = refusal(t, Input{Base: base, Fragments: []Source{f0, key}, Mode: ModeMetal, Contract: testContract}, RuleCopy, stored, canonical)
 	if !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/<redacted>"}) {
 		t.Errorf("refused at %v, want the key's redacted path", e.Paths)
 	}
 	// A mapping reference's key is a value too: its canonical spelling is a copy.
 	m := source(t, "machine:\n  nodeLabels: !bwref app/m\n", refs(map[string]ingest.Reference{"app/m": ref(provider.KindMapping)}),
 		map[string]provider.Value{"app/m": value(t, provider.KindMapping, map[string]any{stored: "v"})})
-	e = refusal(t, Input{Base: base, Fragments: []Source{m, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, stored, canonical)
+	e = refusal(t, Input{Base: base, Fragments: []Source{m, f1}, Mode: ModeMetal, Contract: testContract}, RuleCopy, stored, canonical)
 	if !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/copy"}) {
 		t.Errorf("refused at %v, want the copy's path", e.Paths)
 	}
@@ -375,7 +375,7 @@ func TestCompileRefusesALongPlacedFormOfAShortValue(t *testing.T) {
 		refs(map[string]ingest.Reference{"app/e": {Kind: provider.KindString, Version: 1, Encoding: "base64"}}),
 		map[string]provider.Value{"app/e": value(t, provider.KindString, stored)})
 	lit := source(t, "machine:\n  nodeAnnotations:\n    copy: "+placed+"\n", ingest.Declarations{}, nil)
-	e := refusal(t, Input{Base: base, Fragments: []Source{enc, lit}, Mode: ModeMetal, Contract: "v1.14"}, RuleCopy, stored, placed)
+	e := refusal(t, Input{Base: base, Fragments: []Source{enc, lit}, Mode: ModeMetal, Contract: testContract}, RuleCopy, stored, placed)
 	if !slices.Equal(e.Paths, []string{"doc[0]/machine/nodeAnnotations/copy"}) {
 		t.Errorf("refused at %v, want the copy's path", e.Paths)
 	}
@@ -392,7 +392,7 @@ func TestCompileCopyFormsKeepTheFloor(t *testing.T) {
 		map[string]provider.Value{"app/m": value(t, provider.KindMapping, map[string]any{"\n\n\n\n\n\n": "v"})})
 	lit := source(t, "machine:\n  nodeLabels:\n    x-YQ--y: x-YQ==-y\n", ingest.Declarations{}, nil)
 	for name, f := range map[string]Source{"short canonical": short, "empty canonical": empty} {
-		_, err := Compile(Input{Base: base, Fragments: []Source{f, lit}, Mode: ModeMetal, Contract: "v1.14"})
+		_, err := Compile(Input{Base: base, Fragments: []Source{f, lit}, Mode: ModeMetal, Contract: testContract})
 		var e *Error
 		if errors.As(err, &e) && e.Rule == RuleCopy {
 			t.Errorf("%s: refused as a copy at %v", name, e.Paths)
@@ -407,7 +407,7 @@ func TestCompileMultibyteValue(t *testing.T) {
 	for _, v := range []string{"秘密", "abcd秘密", "é-secret"} {
 		f := source(t, "machine:\n  nodeAnnotations:\n    m: !bwref app/m\n", strRef("app/m"),
 			map[string]provider.Value{"app/m": value(t, provider.KindString, v)})
-		if _, err := Compile(Input{Base: base, Fragments: []Source{f}, Mode: ModeMetal, Contract: "v1.14"}); err != nil {
+		if _, err := Compile(Input{Base: base, Fragments: []Source{f}, Mode: ModeMetal, Contract: testContract}); err != nil {
 			t.Errorf("a %d-byte multibyte value: %v", len(v), err)
 		}
 	}
@@ -418,7 +418,7 @@ func TestCompileBaseOverrideNamesOneFragment(t *testing.T) {
 	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
 	f0 := source(t, "cluster:\n  token: abcdef.0123456789abcdef\n", ingest.Declarations{}, nil)
 	f1 := source(t, "machine:\n  token: fedcba.9876543210fedcba\n", ingest.Declarations{}, nil)
-	e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: "v1.14"}, RuleBaseOverride)
+	e := refusal(t, Input{Base: base, Fragments: []Source{f0, f1}, Mode: ModeMetal, Contract: testContract}, RuleBaseOverride)
 	if e.Input != "fragment[0]" || !slices.Equal(e.Paths, []string{"doc[0]/cluster/token"}) {
 		t.Errorf("refused %s at %v, want fragment[0] at doc[0]/cluster/token only", e.Input, e.Paths)
 	}

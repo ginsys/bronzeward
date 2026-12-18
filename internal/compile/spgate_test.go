@@ -374,7 +374,7 @@ func spRun(t *testing.T, out, baseName string, mode Mode, base []byte, baseSrc S
 	}
 
 	secrets := spSecrets(t, name, bundle)
-	compiled, err := Compile(Input{Base: baseSrc, Fragments: frags, Mode: mode, Contract: "v1.14"})
+	compiled, err := Compile(Input{Base: baseSrc, Fragments: frags, Mode: mode, Contract: testContract})
 	fc.classify(compiled, err, talosOut, nativePatch, nativeValidate)
 	fc.findings = spFindings(secrets, public, spTexts(t, compiled, err))
 	if err == nil {
@@ -491,7 +491,7 @@ func spBaseRef(t *testing.T, bc, fc spCell, real srCase, mode Mode, baseSrc Sour
 			overrides++
 		}
 	}
-	prefix, err := Compile(Input{Base: baseSrc, Fragments: frags[:k+1], Mode: mode, Contract: "v1.14"})
+	prefix, err := Compile(Input{Base: baseSrc, Fragments: frags[:k+1], Mode: mode, Contract: testContract})
 	if err != nil {
 		bc.notApplicable, bc.naUnexpected, bc.note = true, true, "the moved fragments alone do not compile: "+errorRule(err)
 		bc.findings = spFindings(secrets, public, spTexts(t, prefix, err))
@@ -539,7 +539,7 @@ func spBaseRef(t *testing.T, bc, fc spCell, real srCase, mode Mode, baseSrc Sour
 		return bc
 	}
 	bc.note = fmt.Sprintf("%d fragments moved, %d marks", k+1, len(marks))
-	compiled, err := Compile(Input{Base: gateSource("base+"+frags[k].Revision, moved, text, values), Fragments: frags[k+1:], Mode: mode, Contract: "v1.14"})
+	compiled, err := Compile(Input{Base: gateSource("base+"+frags[k].Revision, moved, text, values), Fragments: frags[k+1:], Mode: mode, Contract: testContract})
 	bc.expected = "parity"
 	if overrides > 0 {
 		bc.expected, bc.wantStage, bc.wantRule = "refused", "output", string(RuleBaseOverride)

@@ -23,7 +23,7 @@ func TestRedactionOracle(t *testing.T) {
 		t.Helper()
 		frag := source(t, fragment, strRef("app/str"),
 			map[string]provider.Value{"app/str": value(t, provider.KindString, secret)})
-		return Compile(Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
+		return Compile(Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: testContract})
 	}
 	// try writes the author's literals beside the reference, one annotation each.
 	try := func(t *testing.T, secret string, literals ...string) (Compiled, error) {
@@ -227,7 +227,7 @@ func TestRedactionOracle(t *testing.T) {
 			frag := source(t, "machine:\n  features:\n    kubePrism:\n      port: !bwref app/int\n",
 				refs(map[string]ingest.Reference{"app/int": ref(provider.KindInteger)}),
 				map[string]provider.Value{"app/int": value(t, provider.KindInteger, n)})
-			_, err := Compile(Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: "v1.14"})
+			_, err := Compile(Input{Base: base, Fragments: []Source{frag}, Mode: ModeMetal, Contract: testContract})
 			if err != nil {
 				ownStandIn(t, err)
 				refused = append(refused, n)
