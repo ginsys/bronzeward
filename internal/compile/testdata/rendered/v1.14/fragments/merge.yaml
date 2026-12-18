@@ -1,0 +1,16 @@
+machine:
+  certSANs:
+    - first.example.org
+  features:
+    diskQuotaSupport: false
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+labels:
+  example.org/pool: blue
+---
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+dnsDomain: example.internal
+podSubnets:
+  - fd00:10:244::/56

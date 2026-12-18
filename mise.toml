@@ -491,6 +491,11 @@ description = "Generate internal/compile/decodeschema/<contract>.json, what a no
 # module moves past it: the module holds the types of its own minor only.
 run = "go run ./internal/compile/decodegen/decodedata internal/compile/decodeschema"
 
+[tasks.rendered-data]
+description = "Rewrite internal/compile/testdata/rendered/<contract>/expected, what the pinned Talos machinery module renders from the committed inputs (TestRendered in internal/compile fails when it differs)"
+# Run it after a bump of the module or a deliberate change of rendering, and read the difference before committing it.
+run = "go test -count=1 -run '^TestRendered$' ./internal/compile -args -update"
+
 [tasks.browser]
 description = "The real-browser cases against the test static host (BW_BROWSERS, default chrome,firefox), then the artifact scan"
 # Needs no server, database or identity provider: the host answers every API request with a
