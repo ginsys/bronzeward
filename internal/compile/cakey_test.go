@@ -113,7 +113,7 @@ func noKey(t *testing.T, what, s, pem, encoded string) {
 
 func TestCompileRendersTheCAKey(t *testing.T) {
 	typed, _, pem, encoded := caBases(t)
-	c := compiled(t, Input{Base: typed, Mode: ModeMetal, Contract: "v1.14"})
+	c := compiled(t, Input{Base: typed, Mode: ModeMetal, Contract: testContract})
 	if !strings.Contains(string(c.Materialized().bytes()), "key: "+encoded) {
 		t.Fatal("the rendered configuration does not hold the key's base64 form at its place")
 	}
@@ -146,7 +146,7 @@ func TestCompileRendersTheCAKey(t *testing.T) {
 // must resolve the reference.
 func TestControlPlaneWithoutCAKeyFailsValidation(t *testing.T) {
 	typed, _, _, encoded := caBases(t)
-	c := compiled(t, Input{Base: typed, Mode: ModeMetal, Contract: "v1.14"})
+	c := compiled(t, Input{Base: typed, Mode: ModeMetal, Contract: testContract})
 	text := string(c.Materialized().bytes())
 	without := strings.Replace(text, "key: "+encoded, `key: ""`, 1)
 	if without == text {
@@ -164,7 +164,7 @@ func TestCompileRefusesACopyOfTheCAKey(t *testing.T) {
 	for form, copied := range map[string]string{"base64": encoded, "PEM": pem} {
 		t.Run(form, func(t *testing.T) {
 			fragment := stored(t, "machine:\n  env:\n    COPY: "+strconv.Quote(copied)+"\n")
-			_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: "v1.14"})
+			_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: testContract})
 			var e *Error
 			if !errors.As(err, &e) || e.Rule != RuleCopy || !slices.Equal(e.Paths, []string{"doc[0]/machine/env/COPY"}) {
 				t.Fatalf("got %v, want %s at the copy's path", err, RuleCopy)
@@ -173,7 +173,7 @@ func TestCompileRefusesACopyOfTheCAKey(t *testing.T) {
 		})
 	}
 	fragment := stored(t, "machine:\n  env:\n    COPY: "+strconv.Quote(encoded)+"\n")
-	c := compiled(t, Input{Base: literal, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: "v1.14"})
+	c := compiled(t, Input{Base: literal, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: testContract})
 	if redacted, err := c.Redacted(); err != nil || !strings.Contains(redacted, encoded) {
 		t.Fatalf("control: without the reference the redacted configuration did not show the copy: %v", err)
 	}
@@ -184,13 +184,13 @@ func TestCompileRefusesACopyOfTheCAKey(t *testing.T) {
 func TestCompileRedactsTheCAKeyInAMessage(t *testing.T) {
 	typed, literal, pem, encoded := caBases(t)
 	fragment := stored(t, "machine:\n  notAField: "+encoded+"\n")
-	_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleRejected || e.Message == "" {
 		t.Fatalf("got %v, want a rejection with a message", err)
 	}
 	noKey(t, "the message", err.Error(), pem, encoded)
-	_, err = Compile(Input{Base: literal, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err = Compile(Input{Base: literal, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: testContract})
 	if err == nil || !strings.Contains(err.Error(), encoded) {
 		t.Fatal("control: without the reference the message did not quote the copy")
 	}
@@ -202,7 +202,7 @@ func TestCompileRefusesAnOverrideOfTheCAKey(t *testing.T) {
 	// Another synthetic value of the same shape, as an operator's own key would be.
 	encoded = base64.StdEncoding.EncodeToString([]byte("another synthetic key, not the base's: " + encoded[:8]))
 	fragment := stored(t, "machine:\n  ca:\n    key: "+encoded+"\n")
-	_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: "v1.14"})
+	_, err := Compile(Input{Base: typed, Fragments: []Source{fragment}, Mode: ModeMetal, Contract: testContract})
 	var e *Error
 	if !errors.As(err, &e) || e.Rule != RuleBaseOverride {
 		t.Fatalf("got %v, want %s", err, RuleBaseOverride)

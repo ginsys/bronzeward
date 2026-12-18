@@ -23,7 +23,7 @@ func TestMachineRoleReferenceRefused(t *testing.T) {
 	vals := map[string]provider.Value{"app/type": value(t, provider.KindString, "controlplane")}
 	for _, mode := range []Mode{ModeMetal, ModeCloud} {
 		// Control: the same type written as a literal compiles and is read.
-		c := compiled(t, Input{Base: base, Fragments: []Source{frag(t, "machine:\n  type: controlplane\n")}, Mode: mode, Contract: "v1.14"})
+		c := compiled(t, Input{Base: base, Fragments: []Source{frag(t, "machine:\n  type: controlplane\n")}, Mode: mode, Contract: testContract})
 		if got := c.MachineRole(); got != "controlplane" {
 			t.Errorf("%s: literal type: role %q, want controlplane", mode, got)
 		}
@@ -36,7 +36,7 @@ func TestMachineRoleReferenceRefused(t *testing.T) {
 				source(t, "machine:\n  type: !bwref app/type\n", strRef("app/type"), vals)}}},
 			{"in a mapping reference", Input{Base: base, Fragments: []Source{mappingType(t)}}},
 		} {
-			tc.in.Mode, tc.in.Contract = mode, "v1.14"
+			tc.in.Mode, tc.in.Contract = mode, testContract
 			_, err := Compile(tc.in)
 			var e *Error
 			if !errors.As(err, &e) || e.Rule != RuleFidelity {

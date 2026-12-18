@@ -129,7 +129,7 @@ func TestKubernetesVersion(t *testing.T) {
 		"an explicitly empty one": {[]Source{kubelet(t, `""`)}, "v1.37.1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := compiled(t, Input{Base: base, Fragments: c.frags, Mode: ModeMetal, Contract: "v1.14"}).KubernetesVersion("v1.14")
+			got, err := compiled(t, Input{Base: base, Fragments: c.frags, Mode: ModeMetal, Contract: testContract}).KubernetesVersion("v1.14")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -150,7 +150,7 @@ func TestKubernetesVersion(t *testing.T) {
 		t.Fatalf("the build's machinery %s renders no listed contract", version)
 	}
 	for _, c := range listed {
-		if _, err := compiled(t, Input{Base: base, Mode: ModeMetal, Contract: "v1.14"}).KubernetesVersion(c); err != nil {
+		if _, err := compiled(t, Input{Base: base, Mode: ModeMetal, Contract: testContract}).KubernetesVersion(c); err != nil {
 			t.Errorf("contract %s with the build's machinery %s: %v", c, version, err)
 		}
 	}
@@ -178,7 +178,7 @@ func TestKubernetesVersionRefuses(t *testing.T) {
 		"a library version":             {kubelet(t, "ghcr.io/siderolabs/kubelet:v1.36.2"), "v1.14.5"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := compiled(t, Input{Base: base, Fragments: []Source{c.frag}, Mode: ModeMetal, Contract: "v1.14"}).KubernetesVersion(c.contract)
+			got, err := compiled(t, Input{Base: base, Fragments: []Source{c.frag}, Mode: ModeMetal, Contract: testContract}).KubernetesVersion(c.contract)
 			var e *Error
 			if !errors.As(err, &e) || e.Rule != RuleKubernetes {
 				t.Fatalf("got %q, %v; want a %s refusal", got, err, RuleKubernetes)
@@ -222,7 +222,7 @@ func TestKubernetesVersionWithheldReview(t *testing.T) {
 		"an image placed by a reference keeps its own text": {placed, "the kubelet image holds a value"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c0 := compiled(t, Input{Base: base, Fragments: []Source{c.frag}, Mode: ModeMetal, Contract: "v1.14"})
+			c0 := compiled(t, Input{Base: base, Fragments: []Source{c.frag}, Mode: ModeMetal, Contract: testContract})
 			got, err := c0.KubernetesVersion("v1.14")
 			if c.want == "" {
 				if err != nil || got != "v1.37.1" {

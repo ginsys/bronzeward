@@ -151,7 +151,7 @@ func TestCompileRequiresAContractWithData(t *testing.T) {
 func TestCompileRefusesWhatTheContractCannotDecode(t *testing.T) {
 	base := source(t, string(generatedBase(t)), ingest.Declarations{}, nil)
 	sysctls := source(t, "apiVersion: v1alpha1\nkind: SysctlConfig\nparams:\n  net.ipv4.ip_forward: \"1\"\n", ingest.Declarations{}, nil)
-	in := Input{Base: base, Fragments: []Source{sysctls}, Mode: ModeMetal, Contract: "v1.14"}
+	in := Input{Base: base, Fragments: []Source{sysctls}, Mode: ModeMetal, Contract: testContract}
 	if _, err := Compile(in); err != nil {
 		t.Fatalf("control, the whole data: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestCompileRefusesWhatTheContractCannotDecode(t *testing.T) {
 	})
 	t.Run("patch delete leaves nothing to refuse", func(t *testing.T) {
 		narrow(t, "v1.14", func(d Documents) { delete(d, "HostnameConfig") })
-		kept := Input{Base: base, Mode: ModeMetal, Contract: "v1.14"}
+		kept := Input{Base: base, Mode: ModeMetal, Contract: testContract}
 		refusal(t, kept, RuleDecode)
 		kept.Fragments = []Source{source(t, hostDelete, ingest.Declarations{}, nil)}
 		if _, err := Compile(kept); err != nil {
