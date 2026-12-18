@@ -103,6 +103,11 @@ func renderedContract(t *testing.T, contract string) {
 			for _, f := range c.Fragments {
 				values := map[string]provider.Value{}
 				for name, ref := range f.Declarations.References {
+					// A reference's mask must not replace a generated value's, and it covers
+					// the value as written only, not an encoding of it.
+					if _, taken := material[name]; taken || ref.Encoding != "" {
+						t.Fatalf("cases.yaml: the reference %s takes a placeholder's name or declares an encoding", name)
+					}
 					// An empty value would mask every position of the output.
 					if c.Values[name] == "" {
 						t.Fatalf("cases.yaml gives the reference %s no value", name)
@@ -196,11 +201,7 @@ func maskValues(t *testing.T, out string, values map[string]string) string {
 	// Longest first, so that a value inside another does not break the longer one.
 	slices.SortStableFunc(names, func(a, b string) int { return len(values[b]) - len(values[a]) })
 	for _, name := range names {
-		lines := strings.Split(strings.TrimRight(values[name], "\n"), "\n")
-		for i := range lines {
-			lines[i] = regexp.QuoteMeta(lines[i])
-		}
-		out = regexp.MustCompile(strings.Join(lines, `\n *`)).ReplaceAllLiteralString(out, "<"+name+">")
+		out = maskValue(out, name, values[name])
 	}
 	const piece = 16
 	for n, line := range strings.Split(out, "\n") {
@@ -222,6 +223,39 @@ func maskValues(t *testing.T, out string, values map[string]string) string {
 		}
 	}
 	return out
+}
+
+// maskValue puts one filled value back as <name>. A multi-line value is the content of a block
+// scalar, so it is put back only where every line has the first line's indentation: a line written
+// deeper changes the bytes a machine receives.
+func maskValue(out, name, value string) string {
+	lines := strings.Split(strings.TrimRight(value, "\n"), "\n")
+	mask := "<" + name + ">"
+	if len(lines) == 1 {
+		return strings.ReplaceAll(out, lines[0], mask)
+	}
+	first := regexp.MustCompile(`(?m)^( *)` + regexp.QuoteMeta(lines[0]) + `$`)
+	for _, m := range first.FindAllStringSubmatch(out, -1) {
+		out = strings.ReplaceAll(out, m[1]+strings.Join(lines, "\n"+m[1])+"\n", m[1]+mask+"\n")
+	}
+	return out
+}
+
+// The mask must not make two different byte streams compare equal.
+func TestMaskValue(t *testing.T) {
+	const value = "-----BEGIN X-----\nabc\n-----END X-----\n"
+	const block = "k: |\n  -----BEGIN X-----\n  abc\n  -----END X-----\n"
+	const deeper = "k: |\n  -----BEGIN X-----\n   abc\n  -----END X-----\n"
+	for _, c := range []struct{ name, in, want string }{
+		{"a block scalar", block, "k: |\n  <v>\n"},
+		{"two blocks at two indentations", block + "  j: |\n    -----BEGIN X-----\n    abc\n    -----END X-----\n",
+			"k: |\n  <v>\n  j: |\n    <v>\n"},
+		{"a line indented deeper than the first", deeper, deeper},
+	} {
+		if got := maskValue(c.in, "v", value); got != c.want {
+			t.Errorf("%s: masked to %q, want %q", c.name, got, c.want)
+		}
+	}
 }
 
 // lineDiff lists the lines that differ, by a longest common subsequence: "expected n" is line n of
