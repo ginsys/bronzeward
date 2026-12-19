@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/auth"
 	"github.com/ginsys/bronzeward/internal/id"
@@ -54,8 +55,12 @@ type route struct {
 	// prepare runs after the key's lookup and before the transaction; it may write its own
 	// short transaction, as §10's first-use insert does.
 	prepare func(ctx context.Context, a *API, q *request) error
-	effect  effectFunc // a mutating route's transaction body
-	read    readFunc   // a read route
+	// replayGuard judges, before a stored answer is returned, the role the route's transaction judges per
+	// resource of its body, which clusterCheck cannot (§10.6): a person who lost the role on one of them is
+	// refused, not answered the stored 201.
+	replayGuard func(ctx context.Context, db rowsQuerier, q *request) error
+	effect      effectFunc // a mutating route's transaction body
+	read        readFunc   // a read route
 }
 
 func (rt *route) mutating() bool { return rt.method != http.MethodGet && !rt.readOnly }
@@ -77,6 +82,9 @@ type result struct {
 	body           any
 	subjects       []string // the act's subject identifiers
 	operation      string   // a 202's operation, recorded with the idempotency record (§7.1)
+	// actAt, when set, is the time the act row records, read after the act-order lock, in place of the
+	// transaction's start: a route whose answer carries a time of its own (T5k) has the audit trail agree with it.
+	actAt *time.Time
 	// stored, when set, is the status and body the idempotency record keeps and a repeat answers,
 	// in place of status and body: for an answer that carries a secret, which no record may hold
 	// (§15 item 10). Only the committing request answers with status and body.

@@ -94,6 +94,12 @@ func (a *API) mutate(w http.ResponseWriter, q *request) {
 		a.fail(w, q, fmt.Errorf("%w: %w", errUnavailable, err))
 		return
 	}
+	if rec != nil && q.route.replayGuard != nil {
+		if err := q.route.replayGuard(ctx, a.db, q); err != nil {
+			a.fail(w, q, err)
+			return
+		}
+	}
 	if rec != nil {
 		setEpoch(w, q) // the epoch the replay was decided in
 		a.answer(w, q, rec, true)
@@ -273,6 +279,9 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 	exclusive := q.route.exclusive && !(a.o.shareExit && q.route.pattern == exitPattern) &&
 		!(a.o.shareRevoke && q.route.action == "identity.revoke") && !(a.o.shareDelete && q.route.action == "cluster.delete")
 	if rec, err := lookup(ctx, tx, q, exclusive); err != nil || rec != nil {
+		if err == nil && q.route.replayGuard != nil {
+			err = q.route.replayGuard(ctx, tx, q)
+		}
 		return rec, false, err
 	}
 	res, err := q.route.effect(ctx, a, tx, q)
@@ -294,9 +303,9 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 		return nil, false, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO act (id, principal, principal_kind, via, role, action, subjects, idempotency_key, request_id, epoch, at)
-		VALUES ($1, $2, $3, 'api', $4, $5, string_to_array($6, ','), $7, $8, $9, now())`,
+		VALUES ($1, $2, $3, 'api', $4, $5, string_to_array($6, ','), $7, $8, $9, coalesce($10, now()))`,
 		q.actID, q.principal.ID, string(q.principal.Kind), string(q.role), q.route.action, strings.Join(res.subjects, ","),
-		q.key, q.id, q.epoch); err != nil {
+		q.key, q.id, q.epoch, res.actAt); err != nil {
 		return nil, false, err
 	}
 	rec := &record{fingerprint: q.fingerprint, fpKey: q.fpKey, current: true, epoch: q.epoch, requestID: q.id, status: res.status,

@@ -498,3 +498,55 @@ func TestApprovalsMayShareAnAct(t *testing.T) {
 		t.Fatalf("approval_by_person_or_rule no longer ties act to the approver: %s", constraint)
 	}
 }
+
+// A replay of an act by a person who lost `warden` on one of its clusters is refused, not answered the stored 201
+// (§10.6): the check before the idempotency lookup admits a role on any cluster, so the per-plan role is judged for a
+// replay too. A person who still holds the role on every plan the act approved gets the stored answer.
+func TestApproveTogetherReplayAfterRoleLost(t *testing.T) {
+	t.Parallel()
+	m := newManyEnv(t)
+	planA, planB := m.a.newPlan(t, "k-plan-a-0123456789abc"), m.b.newPlan(t, "k-plan-b-0123456789abc")
+	person := m.a.human("h-viewer")
+	m.a.grant("h-viewer", auth.Warden, m.a.cluster)
+	grantB := m.a.grant("h-viewer", auth.Warden, m.b.cluster)
+	first := decode[togetherBody](t, m.a.approveTogether(person, "k-together-replay-012", planA, planB), http.StatusCreated)
+
+	again := decode[togetherBody](t, m.a.approveTogether(person, "k-together-replay-012", planA, planB), http.StatusCreated)
+	if !reflect.DeepEqual(first, again) {
+		t.Fatalf("a replay by a person who holds both roles answered %+v, want %+v", again, first)
+	}
+	m.a.endGrant(grantB)
+	doc := wantProblem(t, m.a.approveTogether(person, "k-together-replay-012", planA, planB), http.StatusForbidden, "forbidden")
+	if got, want := failures(t, doc), map[string]string{planB: "forbidden/"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("refused plans %v, want %v", got, want)
+	}
+	if a, n := count(t, m.a.db, `SELECT count(*) FROM approval`), count(t, m.a.db, `SELECT count(*) FROM act WHERE action = 'plan.approve-many'`); a != 2 || n != 1 {
+		t.Fatalf("%d approvals and %d approve-many acts after the refused replay, want 2 and 1", a, n)
+	}
+}
+
+// The act, every approval, every machine entry and the answer carry one time, read after the act-order wait: the audit
+// trail's `at` is not the start of a transaction that waited for the lock.
+func TestApproveTogetherOneTimeAfterActOrderWait(t *testing.T) {
+	t.Parallel()
+	m := newManyEnv(t)
+	planA, planB := m.a.newPlan(t, "k-plan-a-0123456789abc"), m.b.newPlan(t, "k-plan-b-0123456789abc")
+	lock := holdActOrder(t, m.a.db)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- m.a.approveTogether(m.a.human("h-approver"), "k-together-time-012345", planA, planB) }()
+	dbtest.WaitForLockWait(t, m.a.db)
+	time.Sleep(1500 * time.Millisecond)
+	if err := lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[togetherBody](t, <-done, http.StatusCreated)
+	if n := count(t, m.a.db, `SELECT count(*) FROM act WHERE id = $1 AND at = $2`, got.Act, got.At); n != 1 {
+		t.Errorf("%d acts at the answer's time, want 1", n)
+	}
+	if n := count(t, m.a.db, `SELECT count(*) FROM approval WHERE act = $1 AND at = $2`, got.Act, got.At); n != 2 {
+		t.Errorf("%d approvals at the answer's time, want 2", n)
+	}
+	if n := count(t, m.a.db, `SELECT count(*) FROM machine_event WHERE kind = 'approval' AND at = $1`, got.At); n != 2 {
+		t.Errorf("%d machine entries at the answer's time, want 2", n)
+	}
+}
