@@ -1,0 +1,139 @@
+// The approvals page (ginsys/bronzeward#1509): /approvals. The proposed plans of every cluster the person reads, grouped by
+// cluster, each ticked or not; one press records one approval for each plan ticked, all in one act (POST /approvals), and
+// where the person wants it the same press then starts each approved plan's apply (POST /plans/{id}/apply-starts). Only the
+// plans listed here are sent: a plan made, replaced or changed afterwards is not among them. The logic is approvals.ts.
+
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { components } from "./api/v1";
+import { approvable, grouped, refusedPlans, startable, STRINGS } from "./approvals.ts";
+import { Result, startsNew, useWrites } from "./forms.tsx";
+import { ListHead, Panel } from "./layout.tsx";
+import { Ref, useList, usePending } from "./list.tsx";
+import { recordedReasons } from "./approval.tsx";
+import { safeWord } from "./safe.ts";
+import { Action, useHoldsOn } from "./shell.tsx";
+import { when } from "./states.tsx";
+import { ClusterLink, MachineById } from "./titles.tsx";
+import { Write } from "./write.ts";
+
+type S = components["schemas"];
+type Plan = S["PlanBody"];
+const enc = encodeURIComponent;
+
+export const APPROVALS_NOTE = "Approve the proposed plans of several clusters in one press. Each plan shows what it changes before you tick it, and one approval is recorded for each plan ticked, all together or none. Only the plans listed here are approved: a plan made or changed after this list was read is not.";
+
+function Row({ p, chosen, choose, locked, may, now }: { p: Plan; chosen: boolean; choose: (on: boolean) => void; locked: boolean; may: boolean; now: number }) {
+  const why = approvable(p, may, now);
+  const overwrite = p.operation === "apply-config" && p.driftRecord != null;
+  return (
+    <li data-testid="approval-row" data-plan={p.id} data-ticked={chosen}>
+      <label>
+        <input type="checkbox" checked={chosen} disabled={locked || why !== undefined} onChange={(e) => choose(e.target.checked)} />{" "}
+        <MachineById id={p.machine} /> {safeWord(p.operation)}, expires {when(p.expiresAt)}
+      </label>{" "}
+      <Ref to={`/plans/${enc(p.id)}`}>Open the plan</Ref>
+      {why !== undefined && <p data-testid="approval-left-out">{why}</p>}
+      {overwrite && <p data-testid="approval-overwrite">{STRINGS.overwrites}</p>}
+    </li>
+  );
+}
+
+// What the act answered: one approval for each plan, with the reasons recorded, then what each start did.
+function Answer({ approval, starts }: { approval: Write | undefined; starts: readonly { plan: string; w: Write }[] }) {
+  const refused = approval?.outcome?.kind === "refused" ? refusedPlans(approval.outcome.problem) : [];
+  return (
+    <div data-testid="approvals-answer" tabIndex={-1}>
+      <Result w={approval} done={(data) => {
+        const b = data as S["ApprovedTogetherBody"];
+        return (
+          <>
+            Approved {b.approvals.length} plan{b.approvals.length === 1 ? "" : "s"} in one act, {when(b.at)}.
+            <ul>{b.approvals.map((a) => <li key={a.id} data-testid="approval-given"><Ref to={`/plans/${enc(a.plan)}`}>Plan</Ref>: {recordedReasons(a)}{a.unseenOverwrite && ` ${STRINGS.overwritesRecorded}`}</li>)}</ul>
+          </>
+        );
+      }} />
+      {refused.length > 0 && (
+        <ul data-testid="approval-refused">
+          {refused.map((r) => <li key={r.plan}><Ref to={`/plans/${enc(r.plan)}`}>Plan</Ref>{r.cluster !== undefined && <> of <ClusterLink id={r.cluster} /></>}: {r.text}</li>)}
+          <li>{STRINGS.noneApproved}</li>
+        </ul>
+      )}
+      {starts.length > 0 && (
+        <ul data-testid="approval-starts">
+          {starts.map(({ plan, w }) => <li key={plan}><Ref to={`/plans/${enc(plan)}`}>Plan</Ref>: <Result w={w} done={() => STRINGS.started} /></li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function Approvals(): ReactNode {
+  const writes = useWrites()!;
+  const holds = useHoldsOn("warden");
+  const [list] = useList<Plan>("/plans", "state=proposed", true);
+  const pending = usePending(list, "plans");
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [start, setStart] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState<Write>();
+  const [starts, setStarts] = useState<readonly { plan: string; w: Write }[]>([]);
+  // The epoch of the reads the list was drawn from: the act is sent under it, so a recovery between the read and the
+  // press refuses the act instead of approving plans nobody looked at under the new epoch.
+  const shownAt = useRef<string | undefined>(undefined);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
+  const items = list.kind === "ok" ? list.data.items : undefined;
+  useEffect(() => {
+    if (items !== undefined) shownAt.current = writes.client?.currentEpoch;
+  }, [items, writes]);
+  if (list.kind !== "ok" || items === undefined) return <><ListHead heading="Approve plans" note={APPROVALS_NOTE} />{pending}</>;
+
+  const now = Date.now();
+  const byId = new Map(items.map((p) => [p.id, p]));
+  const picked = items.filter((p) => chosen.has(p.id) && approvable(p, holds(p.cluster), now) === undefined);
+  const held = approval !== undefined && !startsNew(writes, approval);
+  const choose = (id: string, on: boolean) => setChosen((was) => new Set(on ? [...was, id] : [...was].filter((x) => x !== id)));
+  const press = async () => {
+    const ids = picked.map((p) => p.id);
+    setBusy(true);
+    setStarts([]);
+    const w = new Write({ method: "POST", path: "/approvals", body: { plans: ids }, resource: "/plans", ...(shownAt.current !== undefined && { epoch: shownAt.current }) });
+    setApproval(w);
+    await writes.submit(w);
+    if (live.current && w.outcome?.kind === "done" && start) {
+      for (const id of ids.filter((x) => startable(byId.get(x)!))) {
+        const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: {}, resource: `/plans/${id}` });
+        if (live.current) setStarts((was) => [...was, { plan: id, w: s }]);
+        await writes.submit(s);
+        if (!live.current) break;
+      }
+    }
+    if (live.current) setBusy(false);
+  };
+  const groups = grouped(items);
+  return (
+    <>
+      <ListHead heading="Approve plans" note={APPROVALS_NOTE} />
+      {items.length === 0 && <p data-testid="approvals-none">{STRINGS.none}</p>}
+      {groups.map((g) => (
+        <Panel key={g.cluster} title={<ClusterLink id={g.cluster} />} label={`Plans of cluster ${g.cluster}`}>
+          <ul aria-label="Proposed plans">
+            {g.plans.map((p) => <Row key={p.id} p={p} chosen={chosen.has(p.id)} choose={(on) => choose(p.id, on)} locked={busy || held} may={holds(p.cluster)} now={now} />)}
+          </ul>
+        </Panel>
+      ))}
+      {items.length > 0 && (
+        <Panel title="Approve">
+          <p><label><input type="checkbox" checked={start} disabled={busy || held} onChange={(e) => setStart(e.target.checked)} /> {STRINGS.alsoStart}</label></p>
+          <p>{STRINGS.sentence(picked.length)}</p>
+          <p><Action label={picked.length === 1 ? "Approve 1 plan" : `Approve ${picked.length} plans`} needs={["warden"]} scope="anywhere" onClick={() => void press()} busy={busy || held || picked.length === 0} /></p>
+          {picked.length === 0 && <p data-testid="approvals-choose">{STRINGS.choose}</p>}
+        </Panel>
+      )}
+      <Answer approval={approval} starts={starts} />
+    </>
+  );
+}

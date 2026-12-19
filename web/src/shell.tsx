@@ -37,9 +37,10 @@ export type Role = Identity["roles"][number];
 // person to choose; revision 30 an adoption write's adoptedRevision, which the adoption page and the shared editors
 // send (§3.1.1); revision 33 the number of a revision on the heads, release sources and draft entries that name one,
 // which the pages show as "revision n" (§3.1); revision 43 the start of an approved plan's apply, which the pages send and
-// read on plans and positions (§9.2). The minimum is the highest revision of any route or request field the
+// read on plans and positions (§9.2); revision 44 the approval of several plans in one act, which the approvals page
+// sends (§9.2). The minimum is the highest revision of any route or request field the
 // client uses, raised in the same pull request that adds such a use.
-export const MIN_API_REVISION = 43;
+export const MIN_API_REVISION = 44;
 
 declare const __BW_VERSION__: string;
 export const clientVersion = () => __BW_VERSION__;
@@ -65,6 +66,11 @@ export const useRoles = () => useContext(Shell).roles;
 export const useRolesFor = (scope: Scope): readonly Role[] => {
   const { roles, held = roles, clusters } = useContext(Shell);
   return rolesFor(scope, roles, held, clusters);
+};
+// Whether the signed-in person holds role on a cluster, for a page that judges many clusters at once (the approvals page).
+export const useHoldsOn = (role: Role): ((cluster: string) => boolean) => {
+  const { roles, held = roles, clusters } = useContext(Shell);
+  return (cluster) => rolesFor({ cluster }, roles, held, clusters).includes(role);
 };
 // The signed-in principal's identifier (GET /identity): null for a human with no row yet, and until it is read.
 export const usePrincipal = () => useContext(Shell).principal ?? null;

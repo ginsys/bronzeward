@@ -25,6 +25,7 @@ import { PublishDraft } from "./publish.tsx";
 import { AddCluster, RecordMachine } from "./forms.tsx";
 import { OnboardCluster } from "./onboard.tsx";
 import { HideCopy } from "./hidden.tsx";
+import { Approvals } from "./approvals.tsx";
 import { DeletionItem, DeletionList } from "./deletions.tsx";
 import { GrantItem, GrantList, GrantNew } from "./grants.tsx";
 import { IngestionItem, StartImport } from "./imports.tsx";
@@ -813,7 +814,7 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
       machines: () => <Machines query={query} go={go} />, clusters: () => <Clusters />,
       // /drafts and /releases open the page that lists both.
       changes: () => <Changes />, drafts: () => <Changes />, releases: () => <Changes />,
-      plans: () => <Plans query={query} go={go} />, operations: () => <Operations query={query} go={go} />,
+      plans: () => <Plans query={query} go={go} />, approvals: () => <Approvals />, operations: () => <Operations query={query} go={go} />,
       sources, fragments: sources, profiles: sources, assignments: sources, dependencies: () => <Dependencies query={query} go={go} />, audit: () => <Audit />, deletions: () => <DeletionList />, recovery: () => <RecoveryConsole />,
       ingestions: () => <Imports query={query} go={go} />, grants: () => <GrantList query={query} go={go} />,
     };

@@ -235,21 +235,22 @@ describe("the shell", () => {
     expect(incompatible(1)).toBe(`This server serves API revision 1; this client needs API revision ${MIN_API_REVISION} or later.`);
   });
 
-  test("ginsys/bronzeward#1080: the client's minimum is revision 43, the highest revision of a route, request field or role name it uses", () => {
+  test("ginsys/bronzeward#1080: the client's minimum is revision 44, the highest revision of a route, request field or role name it uses", () => {
     // The numbers are written out: a case that reads the constant passes at any value. What the client uses, and the
     // revision each is served from: position 6 (machine and release review pages), base document 7 (imported-configuration
     // page), discoveries 11 (Connect page), Talos access 12 (cluster page), skipStandingRules 24 (apply page), the role
     // ladder's names and effective roles 25 (every gated control), the hide of a stored copy 26, a draft write's
     // baseRevision 28 (the editors), the uncertain address of a discovered member 29 (ginsys/bronzeward#1356), an adoption
     // write's adoptedRevision 30 (the adoption page and the shared editors), a revision's number 33 (every place the console
-    // says "revision n", ginsys/bronzeward#1353), the start of an apply 43 (the plan and apply pages, ginsys/bronzeward#1487).
-    expect(MIN_API_REVISION).toBe(43);
+    // says "revision n", ginsys/bronzeward#1353), the start of an apply 43 (the plan and apply pages, ginsys/bronzeward#1487), the approval of several plans in one act 44
+    // (the approvals page, ginsys/bronzeward#1509).
+    expect(MIN_API_REVISION).toBe(44);
     const loading = { kind: "loading" } as const;
     const served = (apiRevision: number) => ({ kind: "ok", data: { version: "v", apiRevision } }) as unknown as Parameters<typeof keepsPage>[1];
-    // keepsPage keeps a page only for a server the client accepts: one at 42 is refused, one at 43 is not.
-    expect(keepsPage(true, served(42), loading)).toBe(false);
-    expect(keepsPage(true, served(43), loading)).toBe(true);
-    expect(incompatible(42)).toBe("This server serves API revision 42; this client needs API revision 43 or later.");
+    // keepsPage keeps a page only for a server the client accepts: one at 43 is refused, one at 44 is not.
+    expect(keepsPage(true, served(43), loading)).toBe(false);
+    expect(keepsPage(true, served(44), loading)).toBe(true);
+    expect(incompatible(43)).toBe("This server serves API revision 43; this client needs API revision 44 or later.");
   });
 
   test("ginsys/bronzeward#517 H10: a page holding unsaved text stays shown while a new epoch's server and identity are read", () => {

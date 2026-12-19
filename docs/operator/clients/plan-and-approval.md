@@ -168,6 +168,59 @@ Applying to a control plane machine was not covered by this version's acceptance
 does not refuse it, machines are applied one at a time, and you decide." The controller applies
 one machine of a cluster at a time, in an order it does not promise.
 
+## Approve the plans of several clusters in one act
+
+**You want** to read the proposed plans of more than one cluster together and approve them with one
+answer. **You need** `warden` on each cluster the plans belong to, or `admin`, and a person's
+sign-in. This is for plans that exist already: `apply` above makes plans for one release, and this
+approves plans that anybody made.
+
+**Command line.** `approve` takes several plans, the clusters you choose, or every cluster where you
+hold `warden`:
+
+```text
+bronzewardctl approve <plan> <plan> <plan>
+bronzewardctl approve --cluster <cluster>,<cluster>
+bronzewardctl approve --all
+bronzewardctl approve --all --start
+```
+
+A cluster is named by name or ID. With `--cluster` or `--all` the command lists the proposed plans of
+those clusters. It shows each plan on standard error as `approve` shows one plan: what it changes, the
+predicted self-approval and, for a plan that overwrites a drifted configuration, the line that says so.
+Then it asks one question:
+
+```text
+Answering y records your approval of these 3 plans as you, in one act. Approve them? [y/N]:
+```
+
+Only `y` or `yes` sends. Enter, `n` and the end of input send nothing. One approval is recorded for
+each plan, all in one act, so the audit trail (`act list`, action `plan.approve-many`) shows that
+they were given together. Only the plans shown are sent: a plan made or changed after the list was
+read is not approved, and a plan that can no longer be approved is named in the refusal.
+
+**All or none.** If one plan cannot be approved (it expired, was cancelled, was approved already, is
+from another epoch, or you lack `warden` on its cluster), the server approves none of them and
+answers with each plan it refused, with its cluster and the reason. Nothing is half done. Run the
+command again after you read that plan.
+
+**A change you cannot see is left out.** A plan whose change is hidden or cannot be shown is listed
+as left out, with its reason, and is not sent. This is the command's rule, not the server's: the
+server accepts an approval of such a plan, so a client that is not this one can send it. Read the
+plan with `plan show` and approve it alone with `approve <plan>`.
+
+**Also start the apply.** `--start` sends one `plan apply` request for each approved apply plan
+after the act, so the same answer both approves and starts. An adoption sends nothing, so it has no
+start. If the answer to the act is lost, nothing is started: `plan show <plan>` reads each plan's
+state, and `plan apply <plan>` starts one that is approved.
+
+**Web client.** The page **Approve plans**, under Work, lists the proposed plans of the clusters you
+read, grouped by cluster, each unticked. A plan you cannot approve, or whose change cannot be shown,
+is listed and cannot be ticked, with the reason beside it. A plan that overwrites a drifted
+configuration says so. Tick the plans, tick **Also start each apply** if you want the start, and press
+**Approve N plans**. The page then lists each approval with its recorded self-approval reasons, or,
+when the server refused, each plan it refused and that none was approved.
+
 ## Standing approval rules, command line
 
 A **standing approval rule** approves a fitting plan as it is made, with no person looking at it.
@@ -338,6 +391,9 @@ names; the header now lists `viewer`, `author`, `publisher` and `warden` for suc
 | "stopped: the answer is not y or yes; nothing was sent" | You answered something else. Nothing happened; run the command again. |
 | "approve asks for your y, which --no-input forbids; nothing was sent" | Run it without `--no-input`. |
 | "the epoch changed while the plans were read, so nothing was approved; run apply again" | The installation was restored while `apply` read. Run it again. |
+| "approve takes plans, or --cluster <a,b>, or --all, one of them; nothing was sent" | Give plans, or `--cluster`, or `--all`. |
+| "no plan can be approved in this act; nothing was sent" | Every plan listed was left out. Read each reason. |
+| The server refuses the act and names plans with `forbidden`, `not-found` or `conflict` | None was approved. Read the plans named, then run the command again without them. |
 | "Not approved: the apply page was left or its selection changed." | The web page cancelled a plan it made and you did not approve. |
 | "Nothing was approved for this machine. Press Show apply to read where it stands now: a plan that changed or expired is made again." | The server refused that machine. Press Show apply again. |
 
