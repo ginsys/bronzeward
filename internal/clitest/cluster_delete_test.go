@@ -25,9 +25,10 @@ func TestClusterDelete(t *testing.T) {
 		return n
 	}
 	gen, ca := "secret/data/gen/"+a.cluster+"/", "secret/data/access/talos-ca/"+a.cluster
+	set := "secret/data/access/talos-secrets/" + a.cluster
 
 	in.set(nil, nil)
-	f.want(ctl("n\n", "cluster", "delete", "lab-a"), 2, "Delete cluster lab-a and its records? [y/N]", gen, ca, "the shared library, whole", "nothing was sent")
+	f.want(ctl("n\n", "cluster", "delete", "lab-a"), 2, "Delete cluster lab-a and its records? [y/N]", gen, ca, set, "the shared library, whole", "nothing was sent")
 	if n := clusters(); n != 1 {
 		t.Fatalf("%d clusters after an n", n)
 	}
@@ -50,7 +51,7 @@ func TestClusterDelete(t *testing.T) {
 		t.Fatalf("%d clusters after a viewer's y", n)
 	}
 
-	f.want(ctl("y\n", "cluster", "delete", "lab-a"), 0, "Cluster lab-a ("+a.cluster+") deleted", gen, ca, "can still sign an administrator's certificate")
+	f.want(ctl("y\n", "cluster", "delete", "lab-a"), 0, "Cluster lab-a ("+a.cluster+") deleted", gen, ca, set, "can still sign an administrator's certificate")
 	if n := clusters(); n != 0 {
 		t.Fatalf("%d clusters after a y", n)
 	}
@@ -69,11 +70,11 @@ func TestClusterDelete(t *testing.T) {
 	list := ctl("", "cluster", "deletions")
 	f.want(list, 0, "lab-a", deletion)
 	one := ctl("", "cluster", "deletion", deletion)
-	f.want(one, 0, "Cluster lab-a was deleted", gen, ca)
+	f.want(one, 0, "Cluster lab-a was deleted", gen, ca, set)
 	acts := ctl("", "act", "list")
 	f.want(acts, 0, "lab-a (deleted)")
 	for name, r := range map[string]result{"cluster deletions": list, "cluster deletion": one, "act list": acts} {
-		if rest := strings.ReplaceAll(strings.ReplaceAll(r.out, gen, ""), ca, ""); strings.Contains(rest, a.cluster) {
+		if rest := strings.NewReplacer(gen, "", ca, "", set, "").Replace(r.out); strings.Contains(rest, a.cluster) {
 			t.Errorf("%s prints the deleted cluster's identifier:\n%s", name, r.out)
 		}
 	}
