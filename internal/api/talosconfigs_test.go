@@ -263,7 +263,8 @@ func TestTalosconfigHandoutLifetimes(t *testing.T) {
 		}
 	}
 	for _, body := range []string{`{"lifetimeSeconds":0}`, `{"lifetimeSeconds":-1}`, `{"lifetimeSeconds":31536001}`,
-		`{"lifetimeSeconds":9223372036854775807}`, `{"lifetimeSeconds":"60"}`, `{"lifetimeSeconds":1.5}`, `{"lifetime":60}`} {
+		`{"lifetimeSeconds":9223372036854775807}`, `{"lifetimeSeconds":"60"}`, `{"lifetimeSeconds":1.5}`, `{"lifetime":60}`,
+		`{"lifetimeSeconds":null}`} {
 		wantProblem(t, h.ask(long, h.warden, body), http.StatusBadRequest, "invalid-request")
 	}
 	if got := h.recorded(t); got != held || len(h.keys.kv.readVersions()) != reads {

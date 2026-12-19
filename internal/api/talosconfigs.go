@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,14 +30,25 @@ func talosconfigHandout() effectRoute {
 }
 
 type talosconfigInput struct {
-	LifetimeSeconds *int64 `json:"lifetimeSeconds"`
+	LifetimeSeconds askedSeconds `json:"lifetimeSeconds"`
+}
+
+// askedSeconds is lifetimeSeconds as sent: nil when the body has no such member. A null is not an
+// absent one, so it does not select the default.
+type askedSeconds struct{ n *int64 }
+
+func (a *askedSeconds) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return errors.New("lifetimeSeconds must be a number")
+	}
+	return json.Unmarshal(b, &a.n)
 }
 
 // check holds the bound no deployment can raise; the deployment's own maximum is prepare's, so that
 // a repeat of an accepted request is answered as one after the maximum was lowered.
 func (in *talosconfigInput) check(*API) error {
 	const most = int64(config.MaxHandoutLifetime / time.Second)
-	if s := in.LifetimeSeconds; s != nil && (*s < 1 || *s > most) {
+	if s := in.LifetimeSeconds.n; s != nil && (*s < 1 || *s > most) {
 		return fmt.Errorf("lifetimeSeconds must be from 1 to %d", most)
 	}
 	return nil
@@ -86,8 +98,8 @@ func prepareTalosconfig(ctx context.Context, a *API, q *request) error {
 	}
 	longest := a.d.handoutMax
 	var asked time.Duration
-	if in.LifetimeSeconds != nil {
-		if asked = time.Duration(*in.LifetimeSeconds) * time.Second; asked > longest {
+	if s := in.LifetimeSeconds.n; s != nil {
+		if asked = time.Duration(*s) * time.Second; asked > longest {
 			return lifetimeRefusal("handout-lifetime-above-maximum", "lifetimeSeconds is above handouts.maxLifetime", longest)
 		}
 	}
@@ -128,7 +140,7 @@ func prepareTalosconfig(ctx context.Context, a *API, q *request) error {
 		return unavailable("authority-expired", "the cluster's Talos CA certificate has expired; rotate the Talos CA and "+supplyFirstKey)
 	}
 	life := asked
-	if in.LifetimeSeconds == nil {
+	if in.LifetimeSeconds.n == nil {
 		life = min(config.DefaultHandoutLifetime, longest, remaining)
 	} else if asked > remaining {
 		return lifetimeRefusal("handout-lifetime-outlasts-authority", "lifetimeSeconds would outlast the cluster's Talos CA certificate", remaining)
