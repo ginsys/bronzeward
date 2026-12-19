@@ -49,6 +49,10 @@ var scopedPathOps = []scopedOp{
 var (
 	scopedBodyOps = []string{"POST /drafts", "POST /machines", "POST /approval-rules", "POST /plans", "POST /ingestions"}
 
+	// scopedEachOps judge the role on the cluster of each resource the body names, in the transaction
+	// (TestApproveTogetherRoles); the check before it admits a role on any cluster.
+	scopedEachOps = []string{"POST /approvals"}
+
 	scopedInstallOps = []string{"POST /clusters", "POST /discoveries",
 		"POST /recovery/entries", "POST /recovery/exits", "POST /recovery/scopes/{machine}/marks",
 		"POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
@@ -154,7 +158,7 @@ func TestScopedRolesCoverEveryRouteAboveViewer(t *testing.T) {
 	for _, so := range scopedPathOps {
 		known[so.op] = true
 	}
-	for _, op := range append(append([]string{}, scopedBodyOps...), scopedInstallOps...) {
+	for _, op := range slices.Concat(scopedBodyOps, scopedEachOps, scopedInstallOps) {
 		known[op] = true
 	}
 	routed := map[string]bool{}

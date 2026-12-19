@@ -405,7 +405,7 @@ func TestKeyRightsOpenNothingElse(t *testing.T) {
 		check(name, "permission", string(auth.Inventory))
 	}
 	for _, name := range []string{"POST /ingestions", "GET /ingestions/{id}/review", "GET /import-base-revisions/{id}",
-		"GET /import-base-revisions/{id}/document", "POST /plans/{id}/approvals", "POST /plans/{id}/apply-starts"} {
+		"GET /import-base-revisions/{id}/document", "POST /plans/{id}/approvals", "POST /approvals", "POST /plans/{id}/apply-starts"} {
 		check(name, "humanOnly", true)
 	}
 	wantSameState(t, e.db, before, "the refused requests")
