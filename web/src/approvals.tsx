@@ -128,7 +128,7 @@ export function Approvals(): ReactNode {
       {items.length > 0 && (
         <Panel title="Approve">
           <p><label><input type="checkbox" checked={start} disabled={busy || held} onChange={(e) => setStart(e.target.checked)} /> {STRINGS.alsoStart}</label></p>
-          <p>{STRINGS.sentence(picked.length)}</p>
+          <p data-testid="approvals-sentence">{STRINGS.sentence(picked.length)}</p>
           <p><Action label={picked.length === 1 ? "Approve 1 plan" : `Approve ${picked.length} plans`} needs={["warden"]} scope="anywhere" onClick={() => void press()} busy={busy || held || picked.length === 0} /></p>
           {picked.length === 0 && <p data-testid="approvals-choose">{STRINGS.choose}</p>}
         </Panel>
