@@ -32,7 +32,7 @@ commands:
   release      list, show, review, compare, provenance
   plan         list, show, create, cancel, apply
   apply        apply a release to the machines you choose
-  approve      approve a plan
+  approve      approve a plan, or the plans of several clusters in one act
   approval     show, revoke
   rule         list, show, create, revoke
   operation    list, show, watch
@@ -1723,18 +1723,22 @@ Global flags and exit codes: bronzewardctl help global.
 ## approve
 
 ```text
-usage: bronzewardctl approve <plan>
+usage: bronzewardctl approve (<plan>... | --cluster <a,b> | --all) [--start]
 
-approve a plan.
+approve a plan, or the plans of several clusters in one act.
 
 prints the plan and the predicted self-approval on standard error, then asks Approve it? [y/N] and sends only on y or yes,
 on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and
 --no-input refuses. An approval starts no operation, so approve does not wait. A plan for a machine's configuration is
 sent only once a warden also starts its apply, with plan apply.
+Several plans, --cluster (the proposed plans of those clusters, by name or ID) or --all (those of every cluster where you hold warden)
+are shown together, each with its self-approval prediction, then approved in one act with one approval each: all or none. A plan whose
+change is hidden or withheld is left out with its reason. Only the plans shown are approved; one that can no longer be approved is named in the refusal and none is approved.
+--start also starts each approved plan's apply, one request each, after the approval.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
-Flags: --expect-epoch, --expect-principal, --idempotency-key
+Flags: --all, --cluster, --expect-epoch, --expect-principal, --idempotency-key, --start
 
 Global flags and exit codes: bronzewardctl help global.
 ```

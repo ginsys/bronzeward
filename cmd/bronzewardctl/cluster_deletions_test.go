@@ -26,7 +26,7 @@ func pastAnswers() map[string]string {
 }
 
 func TestClusterDeletionsList(t *testing.T) {
-	setServerFacts(t, 43, nil)
+	setServerFacts(t, 44, nil)
 	recoveryServer(t, pastAnswers(), "")
 	code, out, errOut := runCtl(t, "cluster", "deletions")
 	if code != 0 {
@@ -49,7 +49,7 @@ func TestClusterDeletionsList(t *testing.T) {
 }
 
 func TestClusterDeletionsJSONIsTheServersBody(t *testing.T) {
-	setServerFacts(t, 43, nil)
+	setServerFacts(t, 44, nil)
 	seen := recoveryServer(t, pastAnswers(), "")
 	code, out, errOut := runCtl(t, "cluster", "deletions", "-o", "json")
 	if code != 0 || !strings.Contains(out, `"cl_BWSYNTH"`) || !strings.Contains(out, `"idn_k2pq3rstuvwxyz234567abcdea"`) {
@@ -61,7 +61,7 @@ func TestClusterDeletionsJSONIsTheServersBody(t *testing.T) {
 }
 
 func TestClusterDeletionReadsOne(t *testing.T) {
-	setServerFacts(t, 43, nil)
+	setServerFacts(t, 44, nil)
 	recoveryServer(t, pastAnswers(), "")
 	code, out, errOut := runCtl(t, "cluster", "deletion", "cdl_BWSYNTH")
 	if code != 0 {
@@ -83,7 +83,7 @@ func TestClusterDeletionReadsOne(t *testing.T) {
 }
 
 func TestClusterDeletionNotFound(t *testing.T) {
-	setServerFacts(t, 43, nil)
+	setServerFacts(t, 44, nil)
 	recoveryServer(t, pastAnswers(), "")
 	if code, _, errOut := runCtl(t, "cluster", "deletion", "cdl_NOSUCH"); code == 0 || !strings.Contains(errOut, "404") {
 		t.Errorf("exit %d; want a failure that says 404\n%s", code, errOut)
@@ -93,7 +93,7 @@ func TestClusterDeletionNotFound(t *testing.T) {
 // An act names the identifiers it named when it was recorded, and they no longer resolve once their cluster is deleted. The table says a deleted
 // cluster or machine by the name its deletion kept, and any other missing record as a deleted record; it reads the deletions only for those.
 func TestActListNamesDeletedSubjects(t *testing.T) {
-	setServerFacts(t, 43, nil)
+	setServerFacts(t, 44, nil)
 	answers := pastAnswers()
 	answers["GET /api/v1/acts"] = `{"items":[{"id":"act_BWSYNTH","principal":"idn_k2pq3rstuvwxyz234567abcdea","principalKind":"human","via":"api","role":"admin","action":"cluster.delete",` +
 		`"subjects":["cl_BWSYNTH","mch_BWSYNTH","mch_BWSYNTH2","drf_BWSYNTH","apr_BWSYNTH","rel_BWSYNTH"],"requestId":"req_BWSYNTH","epoch":"ep_BWSYNTH","at":"2026-12-16T15:00:00Z"}]}`
@@ -132,7 +132,7 @@ func TestActListNamesDeletedSubjects(t *testing.T) {
 func TestActListKeepsItsWordsWhileNoDeletionWasRecorded(t *testing.T) {
 	for name, deletions := range map[string]string{"none recorded": `{"items":[]}`, "route missing": ""} {
 		t.Run(name, func(t *testing.T) {
-			setServerFacts(t, 43, nil)
+			setServerFacts(t, 44, nil)
 			answers := pastAnswers()
 			if deletions == "" {
 				delete(answers, "GET /api/v1/cluster-deletions")
@@ -152,7 +152,7 @@ func TestActListKeepsItsWordsWhileNoDeletionWasRecorded(t *testing.T) {
 
 // A deletion on a later page names its cluster as well as one on the first.
 func TestActListFollowsTheDeletionPages(t *testing.T) {
-	setServerFacts(t, 43, nil)
+	setServerFacts(t, 44, nil)
 	answers := pastAnswers()
 	answers["GET /api/v1/cluster-deletions"] = `{"items":[` + pastRecord2 + `],"next":"page2"}`
 	answers["GET /api/v1/cluster-deletions?cursor=page2"] = `{"items":[` + pastRecord + `]}`

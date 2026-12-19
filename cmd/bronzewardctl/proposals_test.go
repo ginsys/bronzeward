@@ -148,7 +148,7 @@ func (f *proposalFake) proposalsRead() int {
 
 func startProposals(t *testing.T) *proposalFake {
 	t.Helper()
-	f := &proposalFake{revision: 43, body: proposalsAnswer, drafts: emptyDraft, post: acceptedAnswer}
+	f := &proposalFake{revision: 44, body: proposalsAnswer, drafts: emptyDraft, post: acceptedAnswer}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)

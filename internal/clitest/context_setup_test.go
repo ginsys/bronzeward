@@ -81,8 +81,8 @@ func TestContextAddStoresScopesAndNeedsAnAudience(t *testing.T) {
 		"give --server, --issuer, --client-id and --audience by hand instead of --from")
 }
 
-// TestMinimumRevision: the CLI declares its minimum revision, 43, the one that added the start of an apply
-// (persistence-api.md §9.2); 33 added the number of a revision on the heads, release sources and draft
+// TestMinimumRevision: the CLI declares its minimum revision, 44, the one that added the approval of several
+// plans in one act (persistence-api.md §9.2); 43 added the start of an apply; 33 added the number of a revision on the heads, release sources and draft
 // entries (§3.1); 30 added an adoption write's adoptedRevision (§3.1.1); 29 added the uncertain address of a discovered
 // member (§9.2) and 25 changed the role values in place (§10.3.4, choice §17.66). It refuses a server below it with both revisions named before the
 // command's own request (§7 items 1 and 3).
@@ -98,12 +98,12 @@ func TestMinimumRevision(t *testing.T) {
 		})
 	}
 	serve(24)
-	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 24", "needs revision 43 or later")
+	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 24", "needs revision 44 or later")
 	if slices.Contains(in.requests(), "GET /api/v1/identity") {
 		t.Error("the identity read was sent after the refusal")
 	}
-	serve(42) // one below the minimum: the last revision a server served that sent a person's approval at once
-	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 42", "needs revision 43 or later")
-	serve(43)
+	serve(43) // one below the minimum: the last revision a server served that approved one plan per request
+	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 1, "API revision 43", "needs revision 44 or later")
+	serve(44)
 	f.want(f.ctl(nil, "", "--context", "inj", "whoami"), 0)
 }

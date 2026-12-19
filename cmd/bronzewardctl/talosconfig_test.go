@@ -94,7 +94,7 @@ func (f *tcFake) sent() []tcPost {
 
 func newTalosconfig(t *testing.T) (*tcFake, string) {
 	t.Helper()
-	f := &tcFake{revision: 43, endpoints: `["10.0.0.2:50000"]`}
+	f := &tcFake{revision: 44, endpoints: `["10.0.0.2:50000"]`}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)

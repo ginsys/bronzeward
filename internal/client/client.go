@@ -26,8 +26,9 @@ import (
 // revision 33 the number of a revision on the heads, release sources and draft entries that name
 // one, which show, history and the release and draft reads print beside the identifier (§3.1), and
 // revision 43 the start of an approved plan's apply: an earlier server sends the plan on the approval
-// alone (§9.2).
-const MinRevision = 43
+// alone (§9.2), and revision 44 the approval of several plans in one act, which approve sends for
+// several plans, --cluster and --all (§9.2).
+const MinRevision = 44
 
 const problemPrefix = "urn:bronzeward:problem:"
 
