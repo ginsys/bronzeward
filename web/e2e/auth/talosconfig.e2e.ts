@@ -16,10 +16,11 @@ const FILE = `talosconfig-${CLUSTER}`;
 // Base64 of "-----BEGIN": every key and certificate a talosconfig holds starts so.
 const PEM = "LS0tLS1CRUdJTi";
 
-// The folder the running browser saves to, and the files of this case in it: the name the page gives, with any extension or
-// counter a browser adds to it.
+// The folder the running browser saves to, and the files of this case in it: the name the page gives, with the counter or
+// the unfinished-download suffix a browser adds to it, and no other name.
 const folder = () => downloads(browser.capabilities.browserName?.toLowerCase() === "safari");
-const present = () => (existsSync(folder()) ? readdirSync(folder()).filter((f) => f.startsWith(FILE)) : []);
+const own = new RegExp(`^${FILE}( \\(\\d+\\))?(\\.(crdownload|part|download))?$`);
+const present = () => (existsSync(folder()) ? readdirSync(folder()).filter((f) => own.test(f)) : []);
 // Safari saves to the account's own downloads folder: what stood there before this run is not this case's to read or remove.
 let before_: ReadonlySet<string> = new Set();
 const downloaded = () => present().filter((f) => !before_.has(f));
@@ -99,6 +100,9 @@ describe("the administrator talosconfig", () => {
     expect(lines.includes(`context: ${CLUSTER}`)).toBe(true);
     expect([holds(`ca: ${PEM}`), holds(`crt: ${PEM}`), holds(`key: ${PEM}`)]).toEqual([true, true, true]);
     expect(holds("endpoints:")).toBe(true);
+    // One press made one download: a second one, finished or not, would show by now.
+    await browser.pause(3000);
+    expect(downloaded().length).toBe(1);
     removeDownloaded();
 
     const kept = await browser.execute((pem: string) => ({
