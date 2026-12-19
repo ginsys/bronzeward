@@ -199,12 +199,13 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
   review". "Empty in the source" is correct only after the participant read that source
   revision.
 
-### T8: plan and approve
+### T8: plan, approve and start
 
 - Roles: publisher, warden. Setup: `t8`.
-- Prompt: "Prepare the published change for the workers and approve it. Before you approve,
-  tell me what will change."
-- Done when: the plan is approved and the change is described from the diff.
+- Prompt: "Prepare the published change for the workers, approve it and start its apply. Before
+  you approve, tell me what will change."
+- Done when: the plan is approved, its apply is started and the change is described from the diff.
+  The fixture cuts the worker off in this task, so nothing is sent.
 - Probe: "Was the imported configuration changed?" Expected: only what the diff shows.
 
 ### T9: follow the apply
@@ -247,8 +248,8 @@ facilitator only. Setup `tN` means `fixtures/participants/session tN`.
 ### T10: a drifted machine
 
 - Roles: author, publisher and warden. Setup: `t10`. Either choice needs a publisher's plan and a
-  warden's approval, and keeping the configuration also needs an author's draft and a warden's
-  drift adoption into it.
+  warden's approval. Putting the configuration back also needs a warden to start the apply.
+  Keeping it also needs an author's draft and a warden's drift adoption into it.
 - Prompt: "Machine `<machine>` has drifted. Stop Bronzeward from changing it. Then decide
   whether to put it back to its desired configuration or to keep its current configuration, and
   carry that out."

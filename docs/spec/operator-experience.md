@@ -248,7 +248,8 @@ fixes what the line says and links to. A client treats a `step` value it does no
 | `draft-to-publish` | The import is stored in an open draft. Next: publish it; that makes its release this machine's Desired release. Publishing sends nothing to the machine. | the draft | `publisher` |
 | `needs-plan` | A release is selected and not yet applied. Next: create a plan. With no Applied configuration the plan is an `adopt` (it accepts the configuration the node already runs); with an Applied configuration and no open drift it is an `apply-config` (it sends the release). The server refuses the other kind in each case. | create a plan for the machine | `publisher` |
 | `awaiting-approval` | A plan waits for approval. When its approval is from an earlier epoch, it says so: the plan must be approved again. | the plan | `warden`, a human |
-| `awaiting-dispatch` | A plan is approved and its approval is current. The controller runs it when its gates allow, and the line names what holds it by the plan's kind. An `apply-config` plan waits for a frozen machine, a `machine.scopeState` that the scope-state rule refuses, and `rolloutHeldBy` (the operation of another machine that holds the cluster's rollout scope). An `adopt` plan waits only for the machine scope and the scope-state rule: a freeze and another machine's rollout holder do not stop it. The scope-state rule: outside recovery mode, `normal` and `released` admit a plan; in recovery mode (the answer's `Bronzeward-Recovery-Mode` header) only `released` does, so a `normal` scope holds the plan there, and the line says so. A plan the machine's drift or its bound values make uncommittable is not drawn here: the server picks no such plan, so the page shows the line the machine's own fields give, `drift-open` for an open drift record. | the plan | the controller |
+| `awaiting-apply` | A person approved the plan and it waits for its apply to be started (API revision 43). Nothing is sent until then. | the plan | `warden`, a human |
+| `awaiting-dispatch` | A plan is approved and its approval is current, and a person's approval is started. The controller runs it when its gates allow, and the line names what holds it by the plan's kind. An `apply-config` plan waits for a frozen machine, a `machine.scopeState` that the scope-state rule refuses, and `rolloutHeldBy` (the operation of another machine that holds the cluster's rollout scope). An `adopt` plan waits only for the machine scope and the scope-state rule: a freeze and another machine's rollout holder do not stop it. The scope-state rule: outside recovery mode, `normal` and `released` admit a plan; in recovery mode (the answer's `Bronzeward-Recovery-Mode` header) only `released` does, so a `normal` scope holds the plan there, and the line says so. A plan the machine's drift or its bound values make uncommittable is not drawn here: the server picks no such plan, so the page shows the line the machine's own fields give, `drift-open` for an open drift record. | the plan | the controller |
 | `operation-in-flight` | An operation is changing this machine (its state is named). Next: wait for it to end. | the operation | the controller |
 | `operation-unresolved` | An operation on this machine is unresolved: its outcome is not yet established. The controller keeps examining it and may settle it or classify it safe to retry on its own; the page offers no retry action. An admin decides only an operation that stays unresolved. | the operation | the controller; `admin`, a human, if it stays unresolved |
 | `drift-open` | The node differs from what Bronzeward recorded. Next: adopt the node's configuration, or revert it ([§5.8](#58-drift-freeze-then-adopt-or-revert)). | the drift view | `warden`, `publisher` by step |
@@ -275,7 +276,7 @@ keeps the table's lines.
 
 The rendered review of a machine for a release (journeys §5.5) reads the same answer in place of the plain machine read,
 and draws the same line when this release is the machine's Desired release and the `step` is `awaiting-approval`,
-`awaiting-dispatch`, `operation-in-flight` or `operation-unresolved`. It offers no plan button then and words nothing about
+`awaiting-apply`, `awaiting-dispatch`, `operation-in-flight` or `operation-unresolved`. It offers no plan button then and words nothing about
 what was sent. Otherwise it keeps its own sentence about what this release is to the machine, and the plan button. Where the
 machine page removes the line on a failed read, this page shows the failure with a way to read again and no sentence, line
 or plan button, because the button depends on the answer.
@@ -1231,10 +1232,11 @@ skips standing approval rules (`skipStandingRules`,
 [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)), so that no rule approves it and
 nothing is sent before the person presses **Apply**; a machine whose plan a rule had already approved shows as
 approved, as any approved plan does. **Apply** records
-one approval for each plan shown (a warden), carries on past a machine the server refuses, and says so in
-that machine's line. Each line says where the machine stands for this release, read from the machine's
+one approval for each plan shown and then starts each one's apply (a warden), and only starts a plan that is
+already approved and waits; it carries on past a machine the server refuses, and says so in
+that machine's line, which also says when a plan was approved and its apply was not started. Each line says where the machine stands for this release, read from the machine's
 position and no other source (`web/src/apply.ts:60-76`, drawn at `web/src/apply.tsx:46-47`): not applied, a plan
-ready, waiting behind another machine's apply (the controller applies one machine of a cluster at a time),
+ready, approved and waiting to start, waiting behind another machine's apply (the controller applies one machine of a cluster at a time),
 applying, applied, or stopped, with the reason. What a step of the page says while it runs, and the answer of a write
 that was refused or has an unknown outcome, is a note about the press, drawn after the line in the same row until the
 write has succeeded; it is not the machine's state. A plan
@@ -1242,7 +1244,8 @@ that somebody else prepared and that is ready is reused and never made twice, so
 a publisher prepared. A plan the page made and the person did not approve is cancelled
 when its machine is no longer chosen and when the page is left, including a plan whose creation is answered
 after that; the choice cannot change while the page works, and a plan Apply was pressed for is never
-cancelled. One the page loses (the tab is closed) expires with the plan default; a creation whose outcome is
+cancelled. The page cancels only a plan that is still unapproved (`onlyUnapproved`, [persistence and API
+§9.3](persistence-api.md#93-examples)), so one somebody else approved meanwhile stays. One the page loses (the tab is closed) expires with the plan default; a creation whose outcome is
 unknown leaves a plan the page has no ID for (`web/src/apply.ts:104`, `web/src/apply.ts:128-132`).
 Above the machines, the page lists each shared fragment or profile whose adoption this release moved, with the
 revision before and after (`previous` and `revision` of the release's `sources`, API revision 19) and the machines of
@@ -1262,7 +1265,7 @@ exists, so showing it means making the plan.
 **Apply** stays off while any plan's change is unread, bound to a drift record (it overwrites a configuration no reviewer has seen), or withheld by the server (a configuration that could not be
 redacted, or a machine holding a configuration other than the one Bronzeward applied, so the two cannot be
 compared; for an adopted machine whose first apply has not converged and has no open change on it, where the server has not hidden the change from this reader (`hidden`) and the plan reverts no open change, the page says the machine still runs the configuration read from the node and later changes may be shown once that apply has converged; a hidden change keeps the words for a hidden copy, and any other keeps the two causes; where the plan's diff carries `withheldReason` (API revision 38), the page says that cause alone, taken from the plan (each row still reads the machine's position, which decides its row, and the plan page's next step reads the machine only for its name, which its title reads too, and not its position), except an `adopt` plan and a plan bound to a drift record whose reason is `pending-convergence`, which keep the words above, and a plan with no reason or an unknown value keeps the words above): the page names that plan and links to its plan page, where the person can read what it records and
-approve it one plan at a time, a choice the plan page leaves to the person and the batch does not. That plan is
+approve it, or start its apply, one plan at a time, a choice the plan page leaves to the person and the batch does not. That plan is
 handed to the person as its line is drawn: leaving the page, by any route, does not cancel it (the late answer of
 its own creation included), and the line says it stays and can be cancelled on its own page. Show apply and Apply send nothing new while a write of the page is
 open, with an unknown outcome, until the person repeats it or dismisses its notice (the rule of every form of the
@@ -1270,7 +1273,7 @@ console, `startsNew`); that holds for the next request of a running batch too, s
 (`openWrite` at `web/src/apply.tsx:102`, the batch's `canSend` at `web/src/apply.tsx:121`, the two buttons at
 `web/src/apply.tsx:246` and `web/src/apply.tsx:256`). After a press of either button, Show apply or Apply, the rows
 are read again five seconds after the last read answered, so a slow read is never dropped by the next one, for ten
-minutes from the press and only while a machine waits or applies: each round of reads, once drawn, decides whether
+minutes from the press and only while a machine waits to start, waits or applies: each round of reads, once drawn, decides whether
 another follows, and no read starts after the ten minutes (`web/src/apply.tsx:26`, `web/src/apply.tsx:165-182`,
 `web/src/apply.tsx:217-231`).
 A control plane may be chosen: the server does not refuse it and the acceptance tests do not cover it, so the
@@ -1290,6 +1293,14 @@ by typing, for the one act that records an approval the person can already see o
 press with no sentence, which leaves a person to infer what the press records. `approve` in
 the command still prints the plan before asking, and its confirmation is the question
 `Approve it? [y/N]`: only `y` or `yes` sends, and Enter, `n` and the end of input send nothing. Approval has no `--yes`.
+**Starting the apply is a second step** (ginsys/bronzeward#1487; design §12.7;
+[persistence and API §8.1](persistence-api.md#81-plans-and-their-operations), API revision 43). An
+approval by a person sends nothing. The plan page of an approved `apply-config` plan that waits has a
+panel "Apply" with one **Start apply** button under a sentence that says what it does
+(`web/src/approval.tsx`); `bronzewardctl plan apply <plan>` prints the plan and asks
+`Start the apply? [y/N]`, with no `--yes`. Both need `warden` and a person. A standing rule's approval
+and an adoption need no start.
+
 These are guards against approving by habit without the evidence on screen; they do not prove that a
 person typed it, and a script can type `y`. Human-only approval is enforced by the server from the authenticated principal's
 class: an automation credential gets `403` with `humanOnly: true`
@@ -1308,18 +1319,21 @@ anything and prints each machine with its role and profiles, each plan's own exp
 change (the change itself with `--diff`), on standard error, then asks once. A plan whose change cannot be
 read, that overwrites a drifted configuration (a plan with a drift record), or that the server withholds (a configuration that could not be redacted, or a machine holding a
 configuration other than the one last applied), is left out, and one this command made is cancelled, so that
-nothing is approved unseen; the apply page keeps Apply off for the same reason, and `approve <plan>` approves such a
-plan one at a time. `y` approves
-every plan listed, each by its own approval, bound to the epoch the plans were read at (an epoch that moved
+nothing is approved unseen; the apply page keeps Apply off for the same reason, and `approve <plan>` then
+`plan apply <plan>` handle such a plan one at a time. `y` approves
+every plan listed that has no approval, each by its own approval, and starts the apply of each, bound to
+the epoch the plans were read at (an epoch that moved
 since refuses the rest, and one that moves while they are read stops the command before the list), and each
-answered on its own line; a refusal for one machine leaves the others approved and exits non-zero, and so
+answered on its own line; a plan already approved and waiting is only started, a plan whose approval was
+not answered is not started, a refusal for one machine leaves the others approved and started and exits
+non-zero, and so
 does a plan that could not be made. An approval or a cancellation whose outcome is unknown is reported as
 unknown, never as unapproved or as not cancelled, and exits 3. Unlike the console's apply page, which sends
 nothing new while one of its writes has an unknown outcome, the command goes on with the plans after an approval of
 unknown outcome while the epoch holds, and says on that line only that the plans after it were tried in order and that
 each plan's own line says what happened to it, never a count: each approval is its own plan under
 the same read epoch, the one `y` confirmed them all, and the command has no open write to hold or repeat. Enter, `n` and the end of input approve nothing and cancel the
-plans this command made, never one it read. A Ctrl-C at the question leaves the plans to expire at the time
+plans this command made, never one it read, and leave one that somebody else approved meanwhile. A Ctrl-C at the question leaves the plans to expire at the time
 each shows. A machine already applied (or one whose Desired release this is, with nothing pending: the release leaves its Applied configuration unchanged, as the page decides), frozen, in drift or in an operation is left out with its reason, and
 so is one whose waiting plan is not this release's apply plan: another operation's (an adopt plan is decided on the
 machine's page) or another release's, for which the server would answer 409, since an apply-config plan is for the
@@ -1343,9 +1357,9 @@ acceptance tests. The server does not refuse it, machines are applied one at a t
 The controller re-checks each plan when it sends it and applies it only if every check passes, one machine of
 a cluster at a time, in an order the controller does not promise. A plan that is not applied expires at the
 time shown for it.
-Answering y records your approval of the 2 plans listed as you. Approve them? [y/N]: y
-alpha: approved (apr_2ztr…47vy). Recorded self-approval reasons: created-plan, published.
-beta: approved (apr_6kqd…m3xe). Recorded self-approval reasons: none.
+Answering y records your approval of the 2 plans listed as you and starts their apply. Approve and start them? [y/N]: y
+alpha: approved (apr_2ztr…47vy) and apply started. Recorded self-approval reasons: created-plan, published.
+beta: approved (apr_6kqd…m3xe) and apply started. Recorded self-approval reasons: none.
 ```
 
 **The web client's adopt button approves the plans it creates in the same press, from no plan page**
@@ -1668,8 +1682,8 @@ Revert of drift record 7 to Desired rel_fgqv…j6m. The plan expects the drifted
   dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no
   reviewer has seen.
-The machine is frozen: the plan cannot commit until a warden approves it and, separately,
-  unfreezes the machine: bronzewardctl machine unfreeze mch_w4ze…n3fa --reason <text>
+The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and,
+  separately, unfreezes the machine: bronzewardctl machine unfreeze mch_w4ze…n3fa --reason <text>
 ```
 
 The plan names the drift record by its number, not by an opening time: the API serves none
@@ -2681,6 +2695,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `plan create`, `drift revert` | `POST /plans` | publisher | no | no |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), else warden | no | no |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | no |
+| `plan apply` (web: **Start apply** on the plan page; served from API revision 43) | `POST /plans/{id}/apply-starts` | warden | yes | no |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | no | no |
 | `rule list` / `show` ([§5.10](#510-standing-approval-rules); web: a cluster's rule list and a rule's page, `web/src/rules.tsx:121`, `web/src/rules.tsx:256`) | `GET /approval-rules`, `/approval-rules/{id}` (API revision 23; `cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) | any | no | no |
 | `rule create` (web: the **Write a rule** page, `web/src/rule-new.tsx:92`) | `POST /approval-rules`, after the release, revision and machine reads of [§5.10](#510-standing-approval-rules) (`cmd/bronzewardctl/rule_create.go:179`) | warden | yes | no |

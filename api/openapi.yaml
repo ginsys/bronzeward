@@ -2806,6 +2806,38 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ApprovalBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /plans/{id}/apply-starts:
+    post:
+      operationId: postPlansIdApplyStarts
+      tags: [plans]
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      x-bronzeward-normal-start-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApplyStartInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplyStartBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /plans/{id}/cancellations:
     post:
       operationId: postPlansIdCancellations
@@ -2822,7 +2854,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ReasonInput'}
+            schema: {$ref: '#/components/schemas/PlanCancellationInput'}
       responses:
         '200':
           description: OK.
@@ -3706,6 +3738,24 @@ components:
         author: {type: string}
       additionalProperties: false
     ApprovalInput: {type: object, additionalProperties: false}
+    ApplyStartBody:
+      type: object
+      required: [plan, approval, startedBy, epoch, at]
+      properties:
+        plan: {type: string}
+        approval: {type: string}
+        startedBy: {$ref: '#/components/schemas/ApprovalBy'}
+        epoch: {type: string}
+        at: {type: string, format: date-time}
+      additionalProperties: false
+    ApplyStartInput: {type: object, additionalProperties: false}
+    PlanApplyStarted:
+      type: object
+      required: [startedBy, at]
+      properties:
+        startedBy: {$ref: '#/components/schemas/ApprovalBy'}
+        at: {type: string, format: date-time}
+      additionalProperties: false
     ApprovalRevocationBody:
       type: object
       required: [approval, plan, machine, revokedBy, role, reason, act, epoch, at]
@@ -5210,6 +5260,8 @@ components:
       - state
       - committedOperation
       - approval
+      - applyStart
+      - awaitsApplyStart
       - cluster
       - machine
       - release
@@ -5239,6 +5291,14 @@ components:
         state: {type: string}
         committedOperation: {type: [string, 'null']}
         approval: {type: [string, 'null']}
+        applyStart:
+          description: The start of the plan's apply under its approval; null while there is none (API revision 43).
+          oneOf:
+          - {$ref: '#/components/schemas/PlanApplyStarted'}
+          - {type: 'null'}
+        awaitsApplyStart:
+          type: boolean
+          description: True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
         cluster: {type: string}
         machine: {type: string}
         release: {type: string}
@@ -5382,7 +5442,7 @@ components:
           description: 'The first row of the position table whose facts hold. A client treats a value it does not know as
             no-step: a later revision may add one.'
           type: string
-          enum: [operation-unresolved, operation-in-flight, awaiting-dispatch, awaiting-approval, import-paused, import-stalled,
+          enum: [operation-unresolved, operation-in-flight, awaiting-apply, awaiting-dispatch, awaiting-approval, import-paused, import-stalled,
             import-running, draft-to-publish, drift-open, needs-plan, not-handed-over, no-step]
       additionalProperties: false
     PositionDraft:
@@ -5419,7 +5479,7 @@ components:
       additionalProperties: false
     PositionPlan:
       type: object
-      required: [id, state, operation, release, approvalCurrent, createdAt, expiresAt]
+      required: [id, state, operation, release, approvalCurrent, awaitsApplyStart, createdAt, expiresAt]
       properties:
         id: {type: string}
         state: {type: string, enum: [proposed, approved]}
@@ -5429,6 +5489,9 @@ components:
           description: true when the plan's approval was recorded in the current epoch, false when in an earlier one; null
             while the plan has no approval.
           type: [boolean, 'null']
+        awaitsApplyStart:
+          type: boolean
+          description: True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
         createdAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}
       additionalProperties: false
@@ -5541,6 +5604,13 @@ components:
       required: [release]
       properties:
         release: {type: string}
+      additionalProperties: false
+    PlanCancellationInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, description: '1 to 1024 bytes, not blank.'}
+        onlyUnapproved: {type: boolean, description: 'True cancels only a proposed plan: any other state answers 409 conflict naming it (API revision 43). Absent means false.'}
       additionalProperties: false
     ReasonInput:
       type: object

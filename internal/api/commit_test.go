@@ -48,10 +48,18 @@ func (ce *commitEnv) expireIn(t *testing.T, d time.Duration) {
 	ce.expires = ce.expirePlan(t, ce.pid, d)
 }
 
-// approveIt approves the plan through T5a.
+// approveIt approves the plan through T5a and starts its apply through T5j.
 func (ce *commitEnv) approveIt(t *testing.T) {
 	t.Helper()
-	ce.approval = decode[approvalBody](t, ce.approve(ce.human("h-approver"), ce.key(), ce.pid), http.StatusCreated).ID
+	ce.approval = ce.approveAndStart(t, ce.pid)
+}
+
+// approveAndStart approves an apply-config plan and starts its apply, answering the approval.
+func (ce *commitEnv) approveAndStart(t *testing.T, plan string) string {
+	t.Helper()
+	approval := decode[approvalBody](t, ce.approve(ce.human("h-approver"), ce.key(), plan), http.StatusCreated).ID
+	decode[applyStartBody](t, ce.startApply(ce.human("h-approver"), ce.key(), plan), http.StatusCreated)
+	return approval
 }
 
 // second gives the target release's second machine an Applied and Desired of the target release
@@ -63,7 +71,7 @@ func (ce *commitEnv) second(t *testing.T) {
 		baseline_revision = 1 WHERE machine = $1`, ce.machine2, ce.target.rel, bytes.Repeat([]byte{8}, 32))
 	ce.plan2 = decode[planBody](t, ce.plan(ce.robot, "k-apply2-0123456789ab", applyBody(ce.target.rel, ce.machine2, "")),
 		http.StatusCreated).ID
-	ce.approval2 = decode[approvalBody](t, ce.approve(ce.human("h-approver"), ce.key(), ce.plan2), http.StatusCreated).ID
+	ce.approval2 = ce.approveAndStart(t, ce.plan2)
 }
 
 // evSeed is one observation of a plan's machine as an observer records it: its start entry, begun

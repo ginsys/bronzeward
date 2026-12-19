@@ -54,9 +54,9 @@ export const REVIEW_NOTE = "This is the configuration this machine would receive
 export const PLANS_NOTE = "A plan is one proposed action on one machine: apply a release to it, or adopt it as it is. This lists plans with their state. To make one,";
 export const OPEN_A_MACHINE = "open a machine";
 export const PLANS_NOTE_END = "and follow its next step.";
-export const CREATE_PLAN_NOTE = "Choose what to do with this machine and release: apply-config sends the release to the machine; adopt records what the machine runs and sends nothing to it. Nothing runs until the plan is approved. A standing approval rule can approve a plan as it is made.";
+export const CREATE_PLAN_NOTE = "Choose what to do with this machine and release: apply-config sends the release to the machine; adopt records what the machine runs and sends nothing to it. Nothing runs until the plan is approved, and an apply-config plan a person approves is sent only once its apply is started. A standing approval rule can approve a plan as it is made.";
 export const PLAN_NOTE = "This plan proposes one action on one machine, with one release. What it does, the evidence for it and its state are above.";
-export const PLAN_NOTE_APPROVE = "To approve it, read the plan on this page, then press Approve. You can approve a plan you made yourself; Bronzeward records that you did. Approving does not run the plan: Bronzeward commits it later, after its own checks, and can refuse.";
+export const PLAN_NOTE_APPROVE = "To approve it, read the plan on this page, then press Approve. You can approve a plan you made yourself; Bronzeward records that you did. Approving does not run the plan: an apply-config plan then waits until Start apply is pressed, and Bronzeward commits a plan only after its own checks, which can refuse it.";
 export const OPERATIONS_NOTE = "An operation is one run of work: publishing a draft, importing a machine's configuration, applying a release to a machine, or adopting a machine. This lists operations with their state; open one to follow its progress.";
 export const OPERATION_NOTE = "This is one run of work: what it is doing, its state, its timeline and each attempt it made.";
 /** The sentences of the pages off the path from a draft to an operation (ginsys/bronzeward#1055, pull request B). */
@@ -134,6 +134,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "plan.approve": "Approved a plan",
   "plan.cancel": "Cancelled a plan",
   "plan.create": "Created a plan",
+  "plan.start-apply": "Started an apply",
   "recovery.account": "Accounted for a recovery step",
   "recovery.enter": "Entered recovery mode",
   "recovery.exit": "Left recovery mode",
@@ -201,7 +202,7 @@ export const notAName = (typed: string) => `Not sent: "${typed}" is not a name t
 // When a rename reaches the machine (client contracts A9 item 6), word for word; the command line prints the same
 // sentences. The restart sentence is the "not yet confirmed" form until ginsys/bronzeward#1040's measurement picks one.
 export const RENAME_REACHES = [
-  "If this machine's hostname comes from its name, the new name reaches the machine only after the next release is published and a plan for it is approved. Until then the machine keeps its current hostname.",
+  "If this machine's hostname comes from its name, the new name reaches the machine only after the next release is published and a plan for it is approved and applied. Until then the machine keeps its current hostname.",
   "Whether the machine needs a restart to take the new name is not yet confirmed.",
   "On the node, the Kubernetes node name normally follows the hostname.",
 ] as const;
@@ -254,7 +255,7 @@ export const DRIFT_NOT_SHOWN = "What changed is not shown: Bronzeward can show i
 export const DRIFT_NONE = "No change made on the machine is open. Only a configuration read that differs from what Bronzeward last verified opens one; a read that matches it, or one that could not be read, opens none. There is nothing to adopt or revert.";
 export const DRIFT_FREEZE = "Freeze the machine while you decide. It gets no new commitment or attempt until a warden unfreezes it. An attempt already recorded is not stopped, and an adoption can still be recorded. Freezing needs an author; unfreezing needs a warden.";
 export const DRIFT_ADOPT = "Adopt the change: import the machine's own configuration for adoption (a warden), review it, publish it as a release (a publisher), then make and approve an adopt plan (a publisher makes it, a warden approves it). Its compiled configuration may differ from the node's bytes. Starting the import sends nothing to the machine, and this page stops at its review.";
-export const DRIFT_REVERT = "Revert the machine to its Desired release: make an apply-config plan (a publisher), approve it (a warden), and unfreeze the machine first if it is frozen (a warden). Approving overwrites a change nobody has reviewed. The plan records which change it was made on.";
+export const DRIFT_REVERT = "Revert the machine to its Desired release: make an apply-config plan (a publisher), approve it (a warden), start the apply (a warden), and unfreeze the machine first if it is frozen (a warden). Approving records that you accept overwriting a change nobody has reviewed; the machine is changed only when a warden starts the apply and the controller's checks pass. The plan records which change it was made on.";
 /** The machine page's standing link to the drift page: its words follow the machine's state. */
 export const DECIDE_ON_THE_CHANGE = "Decide on the change made on the machine";
 export const UNFREEZE_OR_DECIDE = "Unfreeze the machine or decide on the change";
@@ -264,8 +265,8 @@ export const FREEZE_THIS_MACHINE = "Freeze this machine";
 export const roleWords = (role: string): string => (role === "controlplane" ? "control plane" : role);
 
 /** The apply page (ginsys/bronzeward#1096): /releases/<id>/apply. */
-export const APPLY_NOTE = "Choose the machines of this release to change, then press Show apply: it makes one plan for each machine and shows what each plan changes. Apply then records your approval of those plans. A machine you leave out stays as it is and can be applied later from this page.";
-export const APPLY_SENTENCE = "Pressing Apply records your approval of each plan shown above. The controller re-checks each plan when it sends it and applies it only if every check passes, one machine of a cluster at a time, in an order the controller does not promise. A plan that is not applied expires at the time shown for it. Approval is for a human sign-in only.";
+export const APPLY_NOTE = "Choose the machines of this release to change, then press Show apply: it makes one plan for each machine and shows what each plan changes. Apply then records your approval of those plans and starts their apply. A machine you leave out stays as it is and can be applied later from this page.";
+export const APPLY_SENTENCE = "Pressing Apply records your approval of each plan shown above and starts its apply; a plan already approved is only started. The controller re-checks each plan when it sends it and applies it only if every check passes, one machine of a cluster at a time, in an order the controller does not promise. A plan that is not applied expires at the time shown for it. Approval is for a human sign-in only.";
 export const CONTROL_PLANE_NOTE = "A control plane machine is chosen. Applying to a control plane machine was not covered by this version's acceptance tests. The server does not refuse it, machines are applied one at a time, and you decide.";
 export const NO_ROLE_NOTE = "A machine imported before its role was stored shows none until it is imported again.";
 /** Shared fragments and profiles (ginsys/bronzeward#1193): the draft page's reach block and the shared page. */

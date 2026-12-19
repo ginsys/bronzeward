@@ -2,12 +2,14 @@
 
 **You want** to send a published release to one machine, or to several, and to have a person
 approve it first. A **plan** is one proposed action on one machine: apply a release to it, or
-adopt it as it is. A warden reads the plan and approves it. Only then can the controller send
-anything. The one other approval is a **standing approval rule** a warden wrote in advance: a
-plan that fits one is approved as it is made (see "Command line, one machine" below).
+adopt it as it is. A warden reads the plan and approves it. For an apply plan a warden then
+**starts the apply**, at once or later: until then the plan is approved and waits, and nothing
+is sent. An adopt plan needs no start. The one other approval is a **standing approval rule** a
+warden wrote in advance: a plan that fits one is approved as it is made and needs no start (see
+"Command line, one machine" below).
 
 **You need** the `publisher` role to create a plan and a person with the `warden` role to
-approve it. One operator who holds `warden`, which includes `publisher`, can do every step. An automation token can create a plan
+approve it and to start it. One operator who holds `warden`, which includes `publisher`, can do every step. An automation token can create a plan
 but cannot approve one: an approval is for a human sign-in only. The release comes from
 [publication](publication.md). What happens after the approval is in
 [operation tracking](operation-tracking.md). Words such as plan, approval, evidence and
@@ -16,9 +18,9 @@ self-approval are in [the word list](terms.md).
 The `text` blocks on this page show the shape of the output, read from the source. This page does
 not claim that a run printed them.
 
-**Nothing here sends a configuration to a machine.** Creating a plan sends nothing. Approving a
-plan starts no operation. After an approval, a rule's included, the controller checks the plan
-again when it is time to send it and applies it only if every check passes.
+**Creating or approving a plan sends nothing to a machine.** A person's approval of an apply plan
+waits until a warden starts the apply. After the start, or after a rule's approval, the controller
+checks the plan again when it is time to send it and applies it only if every check passes.
 
 ## Command line, one machine
 
@@ -42,7 +44,8 @@ the **evidence**. The evidence is the validation result, a dry run (the proof of
 lines marked. Where a warden [hid a stored copy](protected-import.md#a-secret-found-after-the-import-hide-the-stored-copy)
 behind either side of the change, only a warden or an admin sees the diff; a publisher who is
 neither, the plan's creator included, is told of the hide instead, here, on the web and in `apply`.
-A new plan reads "It is not approved and nothing runs until a warden approves."
+A new apply plan reads "It is not approved and nothing runs until a warden approves, then starts
+the apply." (an adopt plan's line ends at "approves").
 Read it with `plan show <plan>`, list plans with `plan list`, and stop an unwanted one with
 `plan cancel <plan> --reason "<why>"`.
 
@@ -81,9 +84,25 @@ enforces the human-only rule: an automation token is refused, and the client say
 sends.
 
 After `y` the command prints "Approved (<approval>). Recorded self-approval reasons: <reasons>."
-and, for an apply plan, "The controller re-checks the plan at use time; it applies it only if
-every check passes." For an adopt plan it says the controller records the adoption without
-sending anything.
+and, for an apply plan, "Nothing is sent until a warden starts the apply: bronzewardctl plan
+apply <plan>". For an adopt plan it says the controller records the adoption without sending
+anything.
+
+**Start the apply** when you want the release sent:
+
+```bash {.bw-run .bw-db}
+bronzewardctl plan apply <plan>
+```
+
+`plan apply` prints the plan and asks:
+
+```text
+Answering y starts the apply of this plan as you. Start the apply? [y/N]:
+```
+
+It takes `y` on the same terms as `approve`, needs `warden` and a person signed in, and prints
+"Apply started (approval <approval>)." A plan that waits shows "Not applied: it waits for a warden
+to start the apply." and keeps its expiry: start it before then, or make a new plan.
 
 **Self-approval is allowed and marked.** If you created the plan, published the release, or wrote
 a fragment, profile or assignment revision in it, the approval records that reason (`created-plan`,
@@ -112,15 +131,19 @@ bronzewardctl apply <release> --all --diff
 Each machine is named by name or ID. `--diff` prints each plan's change. The command prints, for
 each machine, its role, its profiles, its plan with its expiry, and whether this command made the
 plan or somebody else prepared it. A plan somebody prepared and that is ready is reused, never
-made twice. It then asks:
+made twice. A plan already approved that waits for its start is marked "(approved, waits to
+start)". It then asks:
 
 ```text
-Answering y records your approval of the 2 plans listed as you. Approve them? [y/N]:
+Answering y records your approval of the 2 plans listed as you and starts their apply. Approve and start them? [y/N]:
 ```
 
-`y` approves every plan listed, each by its own approval, and prints one line per machine. A
-refusal for one machine leaves the others approved and the command exits non-zero. Enter, `n` and
-the end of input approve nothing, and the plans this command made are cancelled. `-o json` and
+`y` approves every plan listed, each by its own approval, starts the apply of each, and prints one
+line per machine. A plan already approved and waiting for its start is listed as such and is only
+started. A refusal for one machine leaves the others approved and started, and the command exits
+non-zero; where a plan was approved and its start refused, the line says that the
+approval was recorded and names `plan show <plan>`, which reads where the plan stands. Enter, `n` and the end of input approve and start nothing, and the plans this
+command made are cancelled, except one somebody else approved meanwhile. `-o json` and
 `-o yaml` are not offered, since the command asks a person a question.
 
 The command leaves a machine out, with its reason, and never approves it unseen:
@@ -135,7 +158,7 @@ The command leaves a machine out, with its reason, and never approves it unseen:
 | "stopped: the machine changed since Bronzeward last verified it; decide on the drift first" | Decide on it in [the drift journey](drift.md). |
 | "stopped: an operation on this machine is unresolved; open it with operation list" | Read the operation. After a restore, [recovery](recovery-after-restore.md) settles it. |
 | "stopped: the plan waiting for this machine is not an apply plan; open it with plan show <plan>" | Decide that plan on its own. |
-| "stopped: the change of its plan cannot be shown ... it is left out" | The command says why: "one of the two releases has no redacted form, and nothing will make it readable", "one of the two configurations does not parse or holds an alias, and nothing will make it readable", "the machine still runs the configuration read from the node, so there is nothing to compare; later changes may be shown once its first apply has converged", or that a warden hid a stored copy. A server that does not say (an older one) leaves the general words: the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied. A plan somebody else prepared stays: read it with `plan show` and approve it alone with `approve`, or leave the machine out. A plan this command made is cancelled: make a new one with `plan create` and approve that, or leave the machine out. |
+| "stopped: the change of its plan cannot be shown ... it is left out" | The command says why: "one of the two releases has no redacted form, and nothing will make it readable", "one of the two configurations does not parse or holds an alias, and nothing will make it readable", "the machine still runs the configuration read from the node, so there is nothing to compare; later changes may be shown once its first apply has converged", or that a warden hid a stored copy. A server that does not say (an older one) leaves the general words: the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied. A plan somebody else prepared stays: read it with `plan show` and approve it alone with `approve` (and start it with `plan apply`), or leave the machine out. A plan this command made is cancelled: make a new one with `plan create`, approve it and start it, or leave the machine out. |
 | "stopped: the change of its plan could not be read (<reason>), so it is left out" | Try again; read the plan with `plan show`. |
 | "stopped: its plan overwrites the drifted configuration of drift record <n>, which no reviewer has seen; it is left out." | The plan is bound to a drift record. A plan somebody else prepared stays: approve it alone with `approve`, or leave the machine out. A plan this command made is cancelled: make a new one with `plan create`, or leave the machine out. The drift record is in [the drift journey](drift.md). |
 | "not a machine of release <release>: <names>; nothing was sent" | A name you gave is not covered by this release. |
@@ -219,11 +242,16 @@ sends nothing.
 3. As a warden, read the plan page. Above the one **Approve** button it says: "Pressing
    Approve records your approval of this plan." and what the controller does next, and "Approval is
    for a human sign-in only." No field asks you to type anything back. Press **Approve**.
-4. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
+4. An approved apply plan waits and sends nothing. Its page has a panel with one **Start apply**
+   button under "This plan is approved. Pressing Start apply tells Bronzeward to apply it now."
+   It needs `warden` and a person signed in. After the press the page's details name who started
+   the apply, and when.
+5. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
    cancelling ends the operation only while no attempt is recorded.
 
-**Where a plan stands.** The **Plans** list groups plans as **Needs you** (proposed, or approved
-in an earlier epoch and so to be approved again), **Waiting for Bronzeward** (approved, or
+**Where a plan stands.** The **Plans** list groups plans as **Needs you** (proposed, approved and
+waiting for its start, or approved in an earlier epoch and so to be approved again),
+**Waiting for Bronzeward** (approved and started, or
 committed with an operation still running or unresolved), **Ran** (committed with an operation that
 ended, with its result) and **Will not run** (revoked, cancelled or expired). The counts above the
 table filter the groups, and count the plans shown. A plan whose state could not be read is under
@@ -239,7 +267,8 @@ ran is when it was committed, not when it finished: no read serves that.
 
 1. Tick the machines to change. None is chosen for you. Each line shows the machine's name, its
    role and its profiles, and where it stands for this release: "Not applied yet.", "A plan is
-   ready. It is not approved.", "Approved. It waits behind another machine's apply", "This plan waits for another machine's
+   ready. It is not approved.", "Approved. It waits for a warden to start the apply.", "Approved. It waits behind another
+   machine's apply", "This plan waits for another machine's
    hostname.", "Applying:
    the operation is in progress.", "Applied: this release is what the machine runs." or a
    "Stopped:" line with its reason.
@@ -248,7 +277,8 @@ ran is when it was committed, not when it finished: no read serves that.
    is not a warden. A publisher can prepare the plans, and a warden, whose roles
    include publisher, then presses Apply on the same plans.
 3. Read the changes, then press **Apply**. It needs `warden`. The sentence above it says that
-   pressing Apply records your approval of each plan shown, and what the controller does next.
+   pressing Apply records your approval of each plan shown and starts its apply (a plan already
+   approved is only started), and what the controller does next.
    The page carries on past a machine the server refuses and says so on that machine's line.
 4. **Apply** stays off while any plan's change is unread, bound to a drift record, or withheld by
    the server. The page names that plan, says why the change cannot be shown (no redacted form of
@@ -258,7 +288,7 @@ ran is when it was committed, not when it finished: no read serves that.
    cancelled when you untick its machine or leave the page, with one exception: a plan the page
    handed over to you because its change is withheld or bound to a drift record stays either way.
    Cancel it on its own page with **Cancel plan** if you do not want it. A plan you pressed Apply
-   for is never cancelled.
+   for is never cancelled, and neither is one somebody else approved meanwhile.
 
 **A release that moved a shared name.** Above the machines, the page lists each shared fragment or
 profile whose adoption the release moved, from the revision before to the one after, and the

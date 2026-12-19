@@ -28,7 +28,7 @@ export interface Facts {
 
 export type Tone = "green" | "amber" | "blue" | "red" | "grey";
 type Key =
-  | "unknown" | "waits" | "drift" | "recovery" | "import-stalled" | "import-paused" | "not-imported" | "imported" | "reimported" | "not-applied"
+  | "unknown" | "waits" | "to-start" | "drift" | "recovery" | "import-stalled" | "import-paused" | "not-imported" | "imported" | "reimported" | "not-applied"
   | "approved" | "applying" | "importing" | "adopted" | "up-to-date" | "frozen" | "other" | "unread";
 export interface Badge { key: Key; word: string; tone: Tone }
 
@@ -39,6 +39,7 @@ const KINDS: readonly { key: Key; word: string; tone: Tone; one: string; many: s
   { key: "drift", word: "Changed on the machine", tone: "red", one: "changed on the machine", many: "changed on the machine" },
   { key: "import-stalled", word: "Importing", tone: "red", one: "import stalled", many: "imports stalled" },
   { key: "waits", word: "Waits for approval", tone: "amber", one: "waits for approval", many: "wait for approval" },
+  { key: "to-start", word: "Waits to start", tone: "amber", one: "waits to start", many: "wait to start" },
   { key: "import-paused", word: "Importing", tone: "amber", one: "import waits for review", many: "imports wait for review" },
   { key: "imported", word: "Imported", tone: "amber", one: "imported", many: "imported" },
   { key: "reimported", word: "Imported again", tone: "amber", one: "with a new import to publish", many: "with a new import to publish" },
@@ -68,7 +69,7 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
   if (p.operation !== null) return "applying";
   // Work under way comes before an open change and a freeze, in the position's own order (persistence and API §9.3):
   // a revert's or a drift adoption's plan and import are drawn while the change is still open.
-  if (p.plan !== null) return p.plan.state === "approved" && p.plan.approvalCurrent === true ? "approved" : "waits";
+  if (p.plan !== null) return p.plan.state !== "approved" || p.plan.approvalCurrent !== true ? "waits" : p.plan.awaitsApplyStart ? "to-start" : "approved";
   if (p.step === "import-running") return "importing";
   if (p.step === "import-paused" || p.step === "import-stalled") return p.step;
   if (p.step === "draft-to-publish") return m.applied === null ? "imported" : "reimported";
@@ -189,6 +190,13 @@ export function clusterBar(f: Facts): Bar | undefined {
     if (waiting.length > 1) return say(atStage(p), `${waiting.length} plans wait for approval by a warden.`, go(`/plans/${p.plan!.id}`, "Read the first plan"));
     return say(atStage(p), waitsFor(p, name(p)), go(`/plans/${p.plan!.id}`, "Read the plan"));
   }
+  const toStart = of("to-start");
+  if (toStart.length > 0) {
+    const p = toStart[0]!;
+    if (toStart.length > 1) return say(atStage(p), `${toStart.length} approved plans wait for a warden to start the apply.`, go(`/plans/${p.plan!.id}`, "Open the first plan"));
+    const why = held(p);
+    return say(atStage(p), `A plan for ${name(p)} is approved and waits for a warden to start the apply. This plan has sent nothing to ${name(p)}.${why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`}`, go(`/plans/${p.plan!.id}`, "Open the plan"));
+  }
   if (importing.length > 0) {
     if (unstarted.length === 0) return say(1, `${stored(ready, imports)} The rest are still reading.`);
     return say(1, `${stored(ready, imports)} ${counted(importing.length, "is", "are")} still reading. ${notImported(unstarted.length)}`, importIt((missing[0] ?? unstarted[0]!).machine.id));
@@ -274,6 +282,11 @@ export function machineBar(seen: Seen, name: string): Bar | undefined {
   const p = seen.position;
   switch (badgeOf(seen).key) {
     case "waits": return say(undefined, waitsFor(p, name), go(`/plans/${p.plan!.id}`, "Read the plan"));
+    case "to-start": {
+      const waiting = nextStep(p, seen.recovery);
+      if (waiting === undefined) break; // a step a later API revision added claims nothing (§2.3)
+      return say(undefined, waiting.text, go(`/plans/${p.plan!.id}`, "Open the plan"));
+    }
     case "adopted": {
       if (p.step !== "no-step" && p.step !== "needs-plan") break;
       const plan = nextStep(p, seen.recovery)?.links[0];
@@ -299,6 +312,7 @@ export function rowStep(seen: Seen): { text: string; to?: string } {
     case "import-stalled":
     case "import-paused": return p!.ingestion === null ? { text: "Open the machine" } : { text: "Open the import", to: `/ingestions/${p!.ingestion.id}` };
     case "waits": return { text: "Approve the plan", to: `/plans/${p!.plan!.id}` };
+    case "to-start": return { text: "Start the apply", to: `/plans/${p!.plan!.id}` };
     case "imported": return { text: "Adopt it" };
     case "reimported": return p!.draft === null ? { text: "Publish its draft" } : { text: "Publish its draft", to: `/drafts/${p!.draft.id}` };
     case "not-applied": return { text: "Apply the release", to: applyPath(m!.desired!) };

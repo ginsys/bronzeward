@@ -18,6 +18,7 @@ import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { Status, when } from "./states.tsx";
 import { importedConfigurationTitle } from "./titles.ts";
+import { machineText } from "./machines.tsx";
 import { Named, PlanRef, useBody, useMachineText } from "./titles.tsx";
 import { THE_MACHINE } from "./words.ts";
 
@@ -178,11 +179,14 @@ export function PlanBadge({ p }: { p: Plan }) {
   return s === undefined ? null : <p data-testid="plan-state-badge"><StateBadge of={s} /></p>;
 }
 
-// The plan page's one next step. Only a proposed plan's names its machine, so only it reads the machine: an approved plan's page
-// reads it already (A8 rule 2), and the other states ask the titles' store for nothing.
-export function PlanBar({ p }: { p: Plan }) {
+// The plan page's one next step. A proposed plan's and a plan's that waits to start name the machine. A proposed plan's bar reads
+// it; an approved plan's page reads it already and passes what it read in `machine` (A8 rule 2: undefined while pending, null for
+// a read that gave no body). The other states ask the titles' store for nothing.
+export function PlanBar({ p, machine: approved }: { p: Plan; machine?: S["MachineBody"] | null | undefined }) {
   const f = usePlanFacts(p);
-  const machine = useMachineText(p.state === "proposed" ? p.machine : undefined);
+  const names = p.state === "proposed" || p.awaitsApplyStart;
+  const proposed = useMachineText(p.state === "proposed" ? p.machine : undefined);
+  const machine = p.state === "proposed" ? proposed : approved === undefined ? undefined : approved === null ? THE_MACHINE : machineText(approved);
   // Where the server names the cause of a withheld change, the words come from the plan and only the machine's name is read: the
   // reads below say it from the machine's state, for a plan that names none (an older server, or one stored before revision 38).
   const named = namesCause(p) !== undefined;
@@ -192,7 +196,7 @@ export function PlanBar({ p }: { p: Plan }) {
   // The first-apply words need a position read that answered and names no operation: a pending read draws no bar (no sentence to take back), a failed one the ordinary words.
   const held = useBody<Position>(p.state === "proposed" && !named ? `/machines/${enc(p.machine)}/position` : undefined);
   const first = awaitsFirstApply(body);
-  const bar = p.state === "proposed" && (machine === undefined || (first && held === undefined)) ? undefined : barOf(f, machine ?? THE_MACHINE, first && held != null && held.operation == null);
+  const bar = names && (machine === undefined || (first && held === undefined)) ? undefined : barOf(f, machine ?? THE_MACHINE, first && held != null && held.operation == null);
   return bar === undefined ? null : <NextBar bar={bar} cluster={p.cluster} />;
 }
 

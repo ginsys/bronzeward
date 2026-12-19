@@ -335,10 +335,10 @@ func setOperationState(t *testing.T, db execer, op, state string) {
 	mustExec(t, db, `ALTER TABLE operation ENABLE TRIGGER attempted`)
 }
 
-// approveIt2 approves plan through T5a.
+// approveIt2 approves plan and starts its apply.
 func (ce *commitEnv) approveIt2(t *testing.T, plan string) {
 	t.Helper()
-	decode[approvalBody](t, ce.approve(ce.human("h-approver"), ce.key(), plan), http.StatusCreated)
+	ce.approveAndStart(t, plan)
 }
 
 // A plan that expired, or whose approval was revoked, is not picked, though its stored state still

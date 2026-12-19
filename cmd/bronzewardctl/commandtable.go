@@ -315,24 +315,32 @@ var cmdTable = []cmdEntry{
 			"            [--transport-deadline <d>] [--verification-deadline <d>] [--max-attempts <n>]",
 		notes: machineByNameNote + "\n" +
 			"a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no\n" +
-			"mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves, unless a\n" +
-			"standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow.\n" +
+			"mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves it and, for\n" +
+			"apply-config, starts its apply, unless a standing approval rule fits it: the rule then approves it as it is made, and\n" +
+			"the controller acts on it when its gates allow.\n" +
 			hiddenDiffNote},
 	{path: "plan cancel", line: "cancel a plan", synopsis: "plan cancel <plan> --reason <text>", roles: "publisher (its own plan), else warden",
 		notes: "a cancelled plan cannot be committed; a committed plan's operation ends only while no attempt is recorded, and an attempt\n" +
 			"already recorded is not stopped."},
+	{path: "plan apply", line: "start the apply of an approved plan", synopsis: "plan apply <plan>", roles: "warden", person: true,
+		notes: "prints the plan on standard error, then asks Start the apply? [y/N] and sends only on y or yes, on the terminal or as one\n" +
+			"line of standard input. Enter, n and the end of input send nothing. There is no --yes, and --no-input refuses. A plan a\n" +
+			"person approved is sent only once its apply is started; a standing rule's approval and an adopt plan need no start. It\n" +
+			"does not wait for the operation."},
 	{path: "apply", line: "apply a release to the machines you choose", synopsis: "apply <release> (--machine <a,b> | --all) [--diff]", roles: "warden", person: true,
 		notes: "makes one apply-config plan for each machine chosen, by name or ID, or --all of the release's machines, prints each machine with\n" +
-			"its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve them? [y/N] and approves\n" +
-			"every plan listed only on y or yes. A plan whose change cannot be read, that is withheld, or that overwrites a drifted configuration is left out. Enter, n and the end of input send no approval\n" +
-			"and cancel the plans this command made; a plan somebody else prepared is approved as it stands and never cancelled here. A Ctrl-C at\n" +
+			"its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve and start them? [y/N]\n" +
+			"and approves and starts every plan listed only on y or yes; a plan approved already that waits for its start is only started.\n" +
+			"A plan whose change cannot be read, that is withheld, or that overwrites a drifted configuration is left out. Enter, n and the\n" +
+			"end of input send no approval and no apply start, and cancel the plans this command made and nobody approved meanwhile; a plan somebody else prepared is never cancelled here. A Ctrl-C at\n" +
 			"the question leaves the plans to expire at the time each shows. A machine already applied, frozen, in drift, in an operation or with\n" +
 			"another operation's plan waiting is left out with its reason.\n" +
 			"There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations."},
 	{path: "approve", line: "approve a plan", synopsis: "approve <plan>", roles: "warden", person: true,
 		notes: "prints the plan and the predicted self-approval on standard error, then asks Approve it? [y/N] and sends only on y or yes,\n" +
 			"on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and\n" +
-			"--no-input refuses. An approval starts no operation, so approve does not wait."},
+			"--no-input refuses. An approval starts no operation, so approve does not wait. A plan for a machine's configuration is\n" +
+			"sent only once a warden also starts its apply, with plan apply."},
 	{path: "approval", line: "approvals of plans"},
 	{path: "approval show", line: "show an approval", synopsis: "approval show <approval>", roles: "any"},
 	{path: "approval revoke", line: "revoke an approval", synopsis: "approval revoke <approval> --reason <text>", roles: "warden",

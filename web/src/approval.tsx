@@ -32,7 +32,8 @@ export const UNPREDICTED = "Import-base authorship and automation you own are no
 export const REVOKE_LIMIT = "Revoking after the controller commits does not stop an attempt already recorded.";
 export const afterApproval = (p: Plan, name: (release: string) => string = () => NAME_NOT_READ) => p.operation === "adopt"
   ? `The controller records the adoption without sending anything; Applied becomes release ${name(p.release)} (adoption) once it does.`
-  : "The controller re-checks the plan at use time; it applies it only if every check passes.";
+  : "Nothing is sent until a warden starts the apply.";
+export const AFTER_START = "Bronzeward checks the plan again and applies it only if every check passes.";
 // An apply-config plan bound to a drift record overwrites a configuration no reviewer has seen.
 export const overwrites = (p: Plan) => p.operation === "apply-config" && p.driftRecord !== null
   ? "Overwrites the drifted configuration of this machine, which no reviewer has seen. Approving records that you approve overwriting it."
@@ -167,6 +168,35 @@ export function ApproveControl({ p, reread }: { p: Plan; reread: () => void }) {
   // The answer keeps one place in the tree, so the reread that replaces the form leaves it mounted. The
   // Approve button is disabled once the write is accepted, which drops focus; the answer takes it.
   return <>{shown}<div ref={answer} tabIndex={-1} data-testid="approval-answer"><Result w={w} done={recorded} /></div></>;
+}
+
+// [Start apply] (ginsys/bronzeward#1487): warden or admin, for a plan a person approved that waits for its start.
+// One press under the sentence that says what it does; the answer keeps one place in the tree, as ApproveControl's.
+export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
+  const writes = useWrites()!;
+  const [w, send] = useSend();
+  const answer = useRef<HTMLDivElement>(null);
+  useFocusOn(w?.outcome, answer);
+  const done = w?.outcome?.kind === "done";
+  useEffect(() => {
+    if (done) reread();
+  }, [done, reread]);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!done) send({ method: "POST", path: `/plans/${enc(p.id)}/apply-starts`, body: {}, resource: `/plans/${enc(p.id)}` });
+  };
+  const busy = (w !== undefined && !startsNew(writes, w)) || done;
+  return <>
+    {p.awaitsApplyStart && (
+      <Panel title="Apply">
+        <form onSubmit={submit} aria-label="Start apply">
+          <p>This plan is approved. Pressing Start apply tells Bronzeward to apply it now. {AFTER_START}</p>
+          <p><Action label="Start apply" needs={["warden"]} scope={{ cluster: p.cluster }} submit busy={busy} /></p>
+        </form>
+      </Panel>
+    )}
+    <div ref={answer} tabIndex={-1} data-testid="start-answer"><Result w={w} done={() => <>Apply started. {AFTER_START}</>} /></div>
+  </>;
 }
 
 // Whether an approval was recorded in an epoch before the current one; false until both reads answer.

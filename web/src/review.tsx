@@ -58,7 +58,7 @@ export { type Part, parts, tokenLabel };
 // release the page draws the position's own line then (operator experience §2.3) and nothing from `releaseNote`:
 // one function words a machine with a plan or an operation open, the other words the rest. A plan or an operation
 // open for a machine whose Desired is another release is not about this release, so that page keeps its sentence.
-const OPEN_STEPS = ["operation-in-flight", "operation-unresolved", "awaiting-approval", "awaiting-dispatch"];
+const OPEN_STEPS = ["operation-in-flight", "operation-unresolved", "awaiting-approval", "awaiting-apply", "awaiting-dispatch"];
 export const positionOwns = (p: Position, release: string): boolean => p.machine.desired === release && OPEN_STEPS.includes(p.step);
 
 // What this release is to the machine (B18), from its Desired, Applied and pendingConvergence. It says nothing of

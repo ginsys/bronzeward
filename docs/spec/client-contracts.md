@@ -228,6 +228,7 @@ no role included (`internal/api/api.go:339`).
 | `plan create`, `drift revert` | `POST /plans` | publisher | | | 201 | | normal |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), else warden | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | | 201 | | normal |
+| `plan apply`; **Start apply** on the plan page (`web/src/approval.tsx`) | `POST /plans/{id}/apply-starts` | warden | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | | | 201 | | |
 | `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:92`) | `POST /approval-rules` | warden | yes | | 201 | | normal |
 | `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` | warden | yes | | 201 | | |
@@ -255,11 +256,11 @@ ETag (`internal/api/ingestions.go:153-154`).
 **Standing approval rules** (API revision 24,
 [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)). A rule can approve
 a plan as `POST /plans` creates it, and the plan is then answered `approved`: the controller sends it
-when its gates allow, with no person's approval. The web apply page and `bronzewardctl apply` make
+when its gates allow, with no person's approval and no start of its apply. The web apply page and `bronzewardctl apply` make
 their plans to show them before they ask the person, and the web "Adopt these machines" button
 ([A11](#14-proposed-api-gap-issues-and-downstream-refinement)) approves its plans as the person, so
 all three send `skipStandingRules` `true`: neither an interactive apply nor that press ever uses a
-rule. `bronzewardctl apply` always sends it: each client's minimum revision, 30, is above the
+rule. `bronzewardctl apply` always sends it: each client's minimum revision, 43, is above the
 revision that took the field ([§7](#7-compatibility-and-versioning) item 1). No other client sends it: a plan made by `plan create`,
 the web creation page or a script is matched. Where a rule approved a plan, `plan show`, `approval
 show`, the timeline and the web plan and machine pages say "approved by rule …, written by …"; the
@@ -276,7 +277,7 @@ release, `cmd/bronzewardctl/rule_create.go:438`; the write and its repeat,
 from a release, `web/src/rule-compose.ts:30`; the write, whose repeat is the write layer's own held
 request, `web/src/rule-new.tsx:147`; the revocation, `web/src/rules.tsx:209`.
 
-1. The rule routes need API revision 23. Each client's minimum (the CLI's 33, the web client's 30)
+1. The rule routes need API revision 23. Each client's minimum (43 for both)
    ([§7](#7-compatibility-and-versioning) item 3), covers them and the approval by rule, so neither
    the `rule` verbs nor the pages have a gate or a note of their own.
 2. A rule's content and machines are identifiers. A client shows each by the name its own read gives
@@ -740,9 +741,9 @@ Built in both clients; item 2's rule over every other enumeration was not traced
 1. A client sends only fields the server it talks to is known to accept. Because the server
    refuses unknown request fields, a newer client sending a field an older server lacks fails with
    `400 invalid-request`, which is safe but useless; the client feature-gates such fields on the
-   served API revision. (Built in both clients: the CLI declares the minimum 33, which adds the number
-   of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
-   the web client declares 30 until its change that shows those numbers lands. 30 added an adoption
+   served API revision. (Built in both clients, which declare the minimum 43, for the start of an apply
+   (item 3 of the list above). 33 added the number
+   of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption
    write's `adoptedRevision` ([persistence and API §3.1.1](persistence-api.md#311-shared-fragments-and-profiles-the-library-scope));
    29 added the uncertain address of a discovered member ([persistence and API §3.3](persistence-api.md#33-talos-access));
    28 added a draft write's `baseRevision` ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads));
@@ -771,7 +772,11 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use; the CLI's is 33, for the revision numbers it prints beside identifiers, and the web client's is 33, for the same numbers in the console and, before them, 30 for an adoption write's `adoptedRevision`. (Built in the CLI: the declared minimum, the read on context use and the refusal
+   such a use. Both clients' minimum is 43, for the start of an apply (`POST /plans/{id}/apply-starts`,
+   [persistence and API §9.2](persistence-api.md#92-resources-and-routes)): below revision 43 an approval sends the
+   plan at once, so what both clients say about approving would be false against such a server. A
+   client of this version therefore needs a server of this version, and no command or page checks a
+   lower revision of its own. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;
    before a write, `internal/client/write.go:252-253`; the recovery-start exception,
    `internal/client/write.go:253`. Built in the web client: `web/src/shell.tsx:36-42`,
@@ -1757,7 +1762,7 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    from `tail` in oldest order every 5 s, and the one read again at a time, which for the web
    covers the machine, its observations and its position, and waits for all three before it
    starts another (`web/src/machine.tsx:96-132`, `web/src/machine.tsx:160-172`,
-   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 30
+   `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 43
    as its minimum, which includes revision 3 (`web/src/shell.tsx:36`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
    then polls forward from `tail` every 5 s; the CLI's minimum, 33, includes revision 3, so a
@@ -3351,8 +3356,9 @@ one. The rule is one for both clients:
    either.
 8. **The web client's plan list and plan page say where a plan stands**
    ([ginsys/bronzeward#1352](https://github.com/ginsys/bronzeward/issues/1352), [console pages §5.13 and §5.14](../design/console-pages.md)).
-   A plan is in one group. **Needs you**: `proposed`, or `approved` with an approval of an earlier epoch. **Waiting for
-   Bronzeward**: `approved` with a current approval; `committed` with an operation `committed`, `sending` or `verifying`
+   A plan is in one group. **Needs you**: `proposed`; `approved` with an approval of an earlier epoch; or `approved` with
+   `awaitsApplyStart` (badged "Waits to start"). **Waiting for
+   Bronzeward**: `approved` with a current approval that waits for no start; `committed` with an operation `committed`, `sending` or `verifying`
    (Running), or `unresolved` (Outcome unknown). **Ran**: `committed` with an operation `completed` (Done), `rejected`,
    `failed` or `cancelled`. **Will not run**: `revoked`, `cancelled` or `expired`. A plan whose needed read gave no body, a
    committed plan with no operation, and a plan or operation state the client does not know are in a fifth group, **Not
@@ -3448,7 +3454,7 @@ not part of this rule.
 6. **A rename says when it reaches the machine** (compilation §6.1, [persistence and API §3.5](persistence-api.md)).
    Where a client offers the rename (`machine rename`, the web rename form) it says, in words and with no field
    name: "If this machine's hostname comes from its name, the new name reaches the machine only after the next
-   release is published and a plan for it is approved. Until then the machine keeps its current hostname." Two
+   release is published and a plan for it is approved and applied. Until then the machine keeps its current hostname." Two
    more sentences depend on a measurement the compiler issue (ginsys/bronzeward#1040) makes, and the client
    carries the one the measurement picks. A restart: "The machine takes the new name when it next restarts." or
    "The machine takes the new name when the plan is applied." Until measured: "Whether the machine needs a restart

@@ -1,7 +1,8 @@
 // The apply page's logic (ginsys/bronzeward#1096; operator experience §5.6): a release's machines, chosen by the
-// person, each get one apply-config plan ("Show apply"), then one approval each ("Apply"). Every step is decided
-// from what the server says now: the machine's position (GET /machines/{id}/position), so a second press reuses a
-// plan that is ready and repeats no act whose result exists. A plan the page made and the person did not approve is
+// person, each get one apply-config plan ("Show apply"), then one approval and one start of its apply each
+// ("Apply"). Every step is decided from what the server says now: the machine's position
+// (GET /machines/{id}/position), so a second press reuses a plan that is ready, only starts one that is approved
+// already, and repeats no act whose result exists. A plan the page made and the person did not approve is
 // cancelled by the page. No React here: the page gives the reads and the writes.
 
 import type { components } from "./api/v1";
@@ -28,7 +29,7 @@ export function applyId(path: string): string | undefined {
   }
 }
 
-export type RowState = "not-applied" | "ready" | "waiting" | "running" | "stopped" | "applied";
+export type RowState = "not-applied" | "ready" | "to-start" | "waiting" | "running" | "stopped" | "applied";
 export type Line = { state: RowState | "working" | "done"; text: string; write?: Write };
 export type Row = { state: RowState; text: string };
 
@@ -36,6 +37,8 @@ export type Row = { state: RowState; text: string };
 export const LINES = {
   notApplied: "Not applied yet.",
   ready: "A plan is ready. It is not approved.",
+  reapprove: "A plan is ready. Its approval is from an earlier epoch: Apply records a new one.",
+  toStart: "Approved. It waits for a warden to start the apply.",
   approved: "Approved. The controller sends it when its gates allow.",
   behind: "Approved. It waits behind another machine's apply: the controller applies one machine of a cluster at a time.",
   hostWaits: HOST_WAITS_SHORT,
@@ -48,15 +51,21 @@ export const LINES = {
   otherRelease: "Stopped: the plan waiting for this machine is for another release. Open the machine to decide on it.",
   unreadPlan: "The change of a plan could not be read, so Apply stays off until it can be: reload the page.",
   hidden: "is hidden from you. A warden hid a stored copy it was compiled from. The value is still stored: rotate it. To keep it out of new releases, import the machine again with its path marked. Apply stays off while this plan is listed: untick this machine, or ask a warden to apply it.",
-  withheld: "cannot be shown: either the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied, so the two cannot be compared. Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine. The plan stays either way: cancel it on its own page if it is not wanted.",
+  withheld: "cannot be shown: either the configuration could not be redacted, or the machine holds a configuration other than the one Bronzeward last applied, so the two cannot be compared. Apply stays off while this plan is listed. Open the plan to read what it records and approve or start it there, or untick this machine. The plan stays either way: cancel it on its own page if it is not wanted.",
   firstApply: "cannot be shown: this machine still runs the configuration read from the node, and later changes may be shown once its first apply has converged.",
   noRedacted: "cannot be shown: no redacted form exists of one of the two releases. Nothing will make it readable.",
   unpairable: "cannot be shown: one of the two configurations does not parse or holds an alias, so they cannot be compared. Nothing will make it readable.",
-  handedOver: "Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine. The plan stays either way: cancel it on its own page if it is not wanted.",
+  handedOver: "Apply stays off while this plan is listed. Open the plan to read what it records and approve or start it there, or untick this machine. The plan stays either way: cancel it on its own page if it is not wanted.",
   held: "A write of this page has an unknown outcome, so nothing new is sent. Repeat it or dismiss its notice at the top of the page first.",
   planning: "Creating the plan.",
   approving: "Approving the plan as you.",
-  approvedNow: "Approved. The controller sends it when its gates allow; you can leave this page, it continues without it.",
+  starting: "Starting the apply as you.",
+  startedNow: "Apply started. The controller sends it when its gates allow; you can leave this page, it continues without it.",
+  afterStartRefusal: "The plan is approved and its apply was not started. Press Show apply to read where it stands now.",
+  // The start was refused after this press approved: the row says both.
+  approvedStartRefused: "Your approval was recorded, and this request did not start the apply. Press Show apply to read where the plan stands now.",
+  // The start was refused: another warden may have started it, or the plan may have expired, been revoked or cancelled meanwhile.
+  startRefused: "This request did not start the apply. Press Show apply to read where the plan stands now.",
   noRead: "Not read: the server did not answer. Press the button again.",
   noPlan: "The plan was created, but the answer named no plan. Open the machine to find it.",
   preparedBy: "Prepared by",
@@ -85,7 +94,7 @@ export function rowOf(p: Position, release: string): Row {
   // of another operation of this release (an adoption, say) and the plan of another release stop the row alike, and the
   // server would refuse a plan for the latter (an apply-config plan is for the machine's Desired release). The
   // command's applyStanding (cmd/bronzewardctl/apply.go) decides the same cases the same way.
-  if (p.plan !== null && !mine && (p.step === "awaiting-approval" || p.step === "awaiting-dispatch")) return { state: "stopped", text: p.plan.release === release ? LINES.otherPlan : LINES.otherRelease };
+  if (p.plan !== null && !mine && (p.step === "awaiting-approval" || p.step === "awaiting-apply" || p.step === "awaiting-dispatch")) return { state: "stopped", text: p.plan.release === release ? LINES.otherPlan : LINES.otherRelease };
   if (p.step === "operation-unresolved") return { state: "stopped", text: LINES.unresolved };
   if (p.step === "operation-in-flight") return { state: "running", text: LINES.running };
   if (p.step === "awaiting-dispatch" && mine) {
@@ -94,7 +103,8 @@ export function rowOf(p: Position, release: string): Row {
   }
   if (m.openDrift != null) return { state: "stopped", text: LINES.drift };
   if (m.frozen) return { state: "stopped", text: LINES.frozen };
-  if (p.step === "awaiting-approval" && mine) return { state: "ready", text: LINES.ready };
+  if (p.step === "awaiting-approval" && mine) return { state: "ready", text: p.plan!.approvalCurrent === false ? LINES.reapprove : LINES.ready };
+  if (p.step === "awaiting-apply" && mine) return { state: "to-start", text: LINES.toStart };
   // Applied for this release: what the machine runs is this release's, or this release is the Desired one and leaves
   // the Applied configuration unchanged (planFor in plan.tsx offers no plan there either).
   if (m.applied != null && !m.pendingConvergence && (m.applied.release === release || m.desired === release)) return { state: "applied", text: LINES.applied };
@@ -137,7 +147,7 @@ export async function showApply(release: string, machines: readonly string[], io
     }
     // A machine's line is its position's (the page draws it with rowOf): only what the press itself does is said here.
     const row = rowOf(p.data, release);
-    if (row.state === "ready") {
+    if (row.state === "ready" || row.state === "to-start") {
       plans.set(m, p.data.plan!.id);
       continue;
     }
@@ -171,22 +181,36 @@ export async function showApply(release: string, machines: readonly string[], io
   return { plans, made };
 }
 
-// "Apply": one approval for each plan shown. A refusal stops that machine and no other. The answer is the plans
-// that were approved, which the page must not cancel.
-export async function applyPlans(plans: ReadonlyMap<string, string>, io: ApplyIo): Promise<Set<string>> {
+// "Apply": for each plan shown, one approval and then one start of its apply; a plan in `waiting` is approved
+// already and is only started. A refusal stops that machine and no other, and a plan whose approval was not
+// answered is not started. The answer is the plans that have their approval, which the page must not cancel.
+export async function applyPlans(plans: ReadonlyMap<string, string>, io: ApplyIo, waiting: ReadonlySet<string> = new Set()): Promise<Set<string>> {
   const approved = new Set<string>();
+  const post = (id: string, what: "approvals" | "apply-starts") => io.send({ method: "POST", path: `/plans/${enc(id)}/${what}`, body: {}, resource: `/plans/${id}` });
   for (const [m, id] of plans) {
     if (!io.canSend()) break;
-    io.say(m, { state: "working", text: LINES.approving });
-    const w = await io.send({ method: "POST", path: `/plans/${enc(id)}/approvals`, body: {}, resource: `/plans/${id}` });
-    if (done(w)) approved.add(id);
-    io.say(m, done(w) ? { state: "done", text: LINES.approvedNow } : { state: "stopped", text: "", write: w });
+    if (!waiting.has(id)) {
+      io.say(m, { state: "working", text: LINES.approving });
+      const w = await post(id, "approvals");
+      if (!done(w)) {
+        io.say(m, { state: "stopped", text: "", write: w });
+        continue;
+      }
+    }
+    approved.add(id);
+    if (!io.canSend()) {
+      io.say(m, { state: "stopped", text: LINES.afterStartRefusal }); // the page keeps a working line, and this one's work is over
+      break;
+    }
+    io.say(m, { state: "working", text: LINES.starting });
+    const w = await post(id, "apply-starts");
+    io.say(m, done(w) ? { state: "done", text: LINES.startedNow } : { state: "stopped", text: waiting.has(id) ? LINES.startRefused : LINES.approvedStartRefused, write: w });
   }
   return approved;
 }
 
-// The plans this page made and the person did not approve. A refusal is ignored: a plan that cannot be cancelled
-// expires by itself, and the page has left.
+// The plans this page made and the person did not approve. Each is cancelled only while unapproved, so one somebody
+// else approved meanwhile stays. A refusal is ignored: that plan, or one that cannot be cancelled, expires by itself.
 export async function cancelPlans(ids: Iterable<string>, io: Pick<ApplyIo, "send">): Promise<void> {
-  for (const id of ids) await io.send({ method: "POST", path: `/plans/${enc(id)}/cancellations`, body: { reason: LINES.cancelReason }, resource: `/plans/${id}` });
+  for (const id of ids) await io.send({ method: "POST", path: `/plans/${enc(id)}/cancellations`, body: { reason: LINES.cancelReason, onlyUnapproved: true }, resource: `/plans/${id}` });
 }

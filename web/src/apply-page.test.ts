@@ -71,7 +71,7 @@ describe("the apply page's refused approval", () => {
     const before = row(B).textContent;
     await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === "Apply")!.click());
     await settled();
-    expect(sent).toEqual(["/plans/pln_a/approvals", "/plans/pln_b/approvals"]);
+    expect(sent).toEqual(["/plans/pln_a/approvals", "/plans/pln_b/approvals", "/plans/pln_b/apply-starts"]);
     expect(row(A).textContent).toContain("This is in a state that does not allow the change.");
     expect(row(A).textContent).toContain(LINES.afterRefusal);
     expect(row(A).textContent).toContain("Press Show apply");
@@ -381,9 +381,21 @@ describe("the apply page's plans and approvals", () => {
     await p.choose(A);
     await p.choose(B);
     await p.press("Apply");
-    expect(p.sent).toEqual(["/plans/pln_a/approvals", "/plans/pln_b/approvals"]);
+    expect(p.sent).toEqual(["/plans/pln_a/approvals", "/plans/pln_a/apply-starts", "/plans/pln_b/approvals", "/plans/pln_b/apply-starts"]);
     await p.stop();
     expect(p.sent.filter((s) => s.endsWith("/cancellations"))).toEqual([]);
+  });
+
+  test("a plan approved and not started is only started by Apply", async () => {
+    const toStart = { ...position(A, "pln_a"), step: "awaiting-apply" };
+    const p = mount(served2({ [`/machines/${A}/position`]: toStart }), () => done({ id: "apr_1" }));
+    await p.start();
+    await p.choose(A);
+    expect(p.row(A).getAttribute("data-state")).toBe("to-start");
+    expect(p.row(A).textContent).toContain(LINES.toStart);
+    await p.press("Apply");
+    expect(p.sent).toEqual(["/plans/pln_a/apply-starts"]);
+    await p.stop();
   });
 
   // A diff a hide withholds (persistence and API §3.2.1) names the hide, not redaction, and keeps Apply off.
@@ -434,7 +446,7 @@ describe("the apply page's plans and approvals", () => {
     const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
     expect(note.textContent).toContain("the change of its plan cannot be shown: this machine still runs the configuration read from the node, and later changes may be shown once its first apply has converged.");
     expect(note.textContent).not.toContain("could not be redacted");
-    expect(note.textContent).toContain("Open the plan to read what it records and approve it there, or untick this machine.");
+    expect(note.textContent).toContain("Open the plan to read what it records and approve or start it there, or untick this machine.");
     expect([...note.querySelectorAll("a")].find((a) => a.textContent === "Open the plan")?.getAttribute("href")).toContain("/plans/pln_a");
     await p.stop();
   });
@@ -466,7 +478,7 @@ describe("the apply page's plans and approvals", () => {
     await p.choose(A);
     expect(p.off("Apply")).toBe(true);
     const note = p.box.querySelector('[data-testid="apply-withheld"]')!;
-    expect(note.textContent).toContain(`the change of its plan ${words} Apply stays off while this plan is listed. Open the plan to read what it records and approve it there, or untick this machine.`);
+    expect(note.textContent).toContain(`the change of its plan ${words} Apply stays off while this plan is listed. Open the plan to read what it records and approve or start it there, or untick this machine.`);
     // The other causes' words, and the guess that named two, are not said.
     expect(note.textContent).not.toContain("could not be redacted");
     expect(note.textContent).not.toContain("a warden hid");
@@ -593,10 +605,10 @@ describe("the apply page's plans and approvals", () => {
     await p.stop();
   });
 
-  // The positions are re-read only while a machine waits or applies, for ten minutes after a press of either button
+  // The positions are re-read only while a machine waits to start, waits or applies, for ten minutes after a press of either button
   // (ginsys/bronzeward#1159, item 3). The decision is made on the round that has just answered, so a row that was
   // ready before the press and waits after it keeps the watch going.
-  describe("the rows are read again only while a machine waits or applies", () => {
+  describe("the rows are read again only while a machine waits to start, waits or applies", () => {
     const path = `/machines/${A}/position`;
     const afterApproval = (served: Record<string, unknown>) => (p: string) => {
       if (p.endsWith("/approvals")) served[path] = waiting(A, "pln_a");
@@ -653,6 +665,18 @@ describe("the apply page's plans and approvals", () => {
         const last = p.calls[path]!;
         await p.elapse(60 * 1000);
         expect(p.calls[path]).toBe(last);
+        await p.stop();
+      }));
+    test("a row that still waits to start is read again: another warden's start or the plan's expiry shows without a press", () =>
+      withTimers(async () => {
+        const toStart = { ...position(A, "pln_a"), step: "awaiting-apply" };
+        const p = mount(served2({ [path]: toStart }), () => done({ id: "apr_1" }), true);
+        await p.start();
+        await p.choose(A);
+        await p.press("Apply");
+        const first = p.calls[path]!;
+        await p.elapse(5000);
+        expect(p.calls[path]).toBe(first + 2);
         await p.stop();
       }));
     test("rows that neither wait nor apply are not read again after Apply", () =>

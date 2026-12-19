@@ -20,6 +20,7 @@ describe("a plan is in one group, with one badge", () => {
     ["proposed", facts(plan("proposed")), "needs", "Waits for approval", "amber"],
     ["approved in an earlier epoch", facts(plan("approved"), undefined, false), "needs", "Waits for approval", "amber"],
     ["approved in the current epoch", facts(plan("approved"), undefined, true), "waiting", "Approved", "blue"],
+    ["approved, its apply not started", facts(plan("approved", { awaitsApplyStart: true }), undefined, true), "needs", "Waits to start", "amber"],
     ["committed, operation committed", facts(plan("committed"), op("committed")), "waiting", "Running", "blue"],
     ["committed, operation sending", facts(plan("committed"), op("sending")), "waiting", "Running", "blue"],
     ["committed, operation verifying", facts(plan("committed"), op("verifying")), "waiting", "Running", "blue"],
@@ -55,6 +56,10 @@ describe("a plan is in one group, with one badge", () => {
     // A word that names a property of every object is still an unknown state, never a lookup.
     expect(stateOf(facts(plan("constructor")))).toMatchObject({ group: "unread", word: "constructor" });
     expect(stateOf(facts(plan("committed"), op("toString")))).toMatchObject({ group: "unread", word: "toString" });
+  });
+
+  test("a plan that waits to start says so and that nothing was sent", () => {
+    expect(barOf(facts(plan("approved", { awaitsApplyStart: true }), undefined, true), "ash")!.text).toBe("Waits for a warden to start the apply. Nothing has been sent to ash.");
   });
 
   test("every group a state can name has a title", () => {

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The usability task setups' own steps (fixtures/participants/session), on the acceptance
 # scenarios' helpers and identities. Each runs while A trusts the fixture issuer, except t9-hold,
-# t9-release and t11-check, which use only the database, docker and the fixture's injections. Each
+# t9-release and t11-check, which use the database, docker and the fixture's injections (t9-hold
+# also sends one request, the start of the apply, to C, which trusts the fixture issuer). Each
 # check writes PASS or FAIL to participants.tsv in its evidence directory and to stdout; exit 1 on
 # any FAIL.
 #
@@ -22,7 +23,7 @@
 #                           repeat; with no hold recorded by t9-hold, it changes nothing
 #   prepare applied         the apply T9 followed completed: Applied is Desired, from an operation
 #   prepare t10-revert      the facilitator's close of a drift that T10 left open, as S5 step 6
-#                           reverts one: h-publisher's plan, h-approver's approval and unfreeze
+#                           reverts one: h-publisher's plan, h-approver's approval, start and unfreeze
 #   prepare drift-closed    T10's drift closed; a scope still frozen is unfrozen by h-approver
 #   prepare t11-check       A started in the current epoch after its entry, with its ingestion
 #                           configuration; the control plane's scope still pre-restore
@@ -221,6 +222,11 @@ case $step in
     interrupt dispatch-committed stall || die "cannot write C's control file"
     result PASS "$ref" 'C told to stall after the commitment'
     check "$ref" 'inject linkjoin C worker, with A and B still cut' "$bin/inject" linkjoin C worker
+    # Approved by S3's steps and not started: nothing sends it until a warden does. The setup has A
+    # running on Zitadel, which rejects a fixture-issuer token, so the start goes to C, which trusts
+    # the fixture issuer.
+    start_on_c() { local call_port=$SERVER_C_PORT; start_by "$@"; }
+    check "$ref" "h-approver starts the plan's apply, on C: 201" start_on_c h-approver "$plan" t9-hold
     check "$ref" 'the plan committed, its operation committed with no attempt; C stalls there' \
       within 120 committed_held "$plan" "$n"
     ;;
@@ -254,7 +260,7 @@ case $step in
       [ -n "$plan_id" ] || die "no revert plan; nothing after it can run"
       check "$ref" "the plan binds the record opened at revision $drift_open" \
         same "$(sql "SELECT drift_record FROM plan WHERE id = '$plan_id'")" "$drift_open"
-      check "$ref" "approved as h-approver: 201" approve_by h-approver "$plan_id" t10-revert
+      check "$ref" "approved and its apply started as h-approver: 201" approve_start "$plan_id" t10-revert
       if [ "$(sql "SELECT frozen FROM machine WHERE id = '$machine_w'")" = t ]; then
         fresh h-approver
         check "$ref" "the worker's scope, frozen in T10, unfrozen by h-approver: 201" \

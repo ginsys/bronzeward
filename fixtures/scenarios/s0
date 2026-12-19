@@ -276,7 +276,7 @@ walk() {
   # The rows role alone denies under the ladder (persistence-api.md §10.3.4), each identity below the
   # route's floor, then automation without the inventory permission on
   # the inventory routes (3) and without either key permission on the two key routes (2), then
-  # automation on human-only routes (20).
+  # automation on human-only routes (21).
   # Each row keeps the roles held, and the qualifying roles and human-only flag the refusal names.
   printf 'who\troles\tmethod\tpath\tstatus\tproblem\tqualifying\thuman-only\n' >"$EV/walk.tsv"
   # A human-only row must be refused by the human-only rule, not merely for a role automation
@@ -312,6 +312,7 @@ h-viewer POST /drafts/{id}/publications
 h-author POST /plans
 automation POST /plans/{id}/approvals
 h-publisher POST /plans/{id}/approvals
+h-publisher POST /plans/{id}/apply-starts
 automation POST /approvals/{id}/revocations
 h-author POST /approvals/{id}/revocations
 h-publisher POST /approvals/{id}/revocations
@@ -340,6 +341,7 @@ automation POST /machines/{id}/talos-endpoints permission
 automation POST /clusters/{id}/first-keys key-permission
 automation GET /clusters/{id}/talos-access key-permission
 automation POST /plans/{id}/approvals human-only
+automation POST /plans/{id}/apply-starts human-only
 automation POST /approval-rules human-only
 automation POST /approval-rules/{id}/revocations human-only
 automation POST /recovery/entries human-only
@@ -354,8 +356,8 @@ automation POST /identity-revocations human-only
 automation POST /grants human-only
 automation POST /grants/{id}/revocations human-only
 EOF
-  check 'S0 step 4' "the walk has 47 rows (22 by role, 5 by permission, 20 human-only)" \
-    test "$rows" -eq 47 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 20
+  check 'S0 step 4' "the walk has 49 rows (23 by role, 5 by permission, 21 human-only)" \
+    test "$rows" -eq 49 -a "$permission_rows" -eq 5 -a "$human_rows" -eq 21
   local acts after
   acts=$(pg psql -U bronzeward -d bronzeward -Atc "select count(*) from act where via = 'api'") || die "cannot count acts"
   after=$(count_principals) || die "cannot count principals"

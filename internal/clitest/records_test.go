@@ -197,7 +197,7 @@ func TestRecordReads(t *testing.T) {
 		{[]string{"plan", "show", "pln_test"}, []string{"Plan pln_test  proposed", "apply-config, mode no-reboot", "machine Desired: rel_test at plan creation",
 			"baseline revision 4, drift record none", "transport 60s, verification 600s, observation age 300s, check validity 60s, attempts 3",
 			"Dry run     not available: the PoC has none", "rel_old -> rel_test", "\n    +  team: storage\n",
-			"nothing runs until a warden approves: bronzewardctl approve 'pln_test'"}},
+			"nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_test'"}},
 		{[]string{"plan", "show", "pln_adopt"}, []string{"adopt: records Applied from the node's own bytes and sends nothing to the machine",
 			"transport -, verification -, observation age 300s, check validity 60s, attempts -"}},
 		{[]string{"release", "list", "--draft", "drf_y", "--limit", "1"}, []string{"None on this page.", "Next page: --cursor c2"}},

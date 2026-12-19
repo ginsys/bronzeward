@@ -269,7 +269,8 @@ call GET /plans/$plan "$viewer" | jq '{state, evidence}'   # proposed
 call POST /plans/$plan/approvals "$approver" '{}' walkthrough-approval-apply
 ```
 
-The approval names the plan, the approver, the role and the installation epoch. `selfApproval`
+A person's approval sends nothing: the plan waits until a `warden` starts its apply (S4). The
+approval names the plan, the approver, the role and the installation epoch. `selfApproval`
 marks an approver who contributed to the release, with the reasons. Until the controller commits
 the plan, the `publisher` who created it or a `warden` can cancel it
 (`POST /plans/<id>/cancellations`), and a `warden` can revoke the approval
@@ -278,11 +279,12 @@ instance's link to the worker; this walkthrough lets it run.
 
 ## S4: the safe apply
 
-Nothing more is sent by hand. The controller checks the plan again at use time, takes a fresh
+Start the apply. The controller then checks the plan again at use time, takes a fresh
 evidence observation of the worker, commits the operation, sends `ApplyConfiguration` and
 verifies the result by observing the node again:
 
 ```sh
+call POST /plans/$plan/apply-starts "$approver" '{}' walkthrough-start-apply
 call GET /machines/$machine_w "$viewer" | jq '{desired, applied, observed}'
 ```
 
@@ -385,6 +387,7 @@ plan=$(call POST /plans "$publisher" "$(jq -nc --arg r "$release" --arg m "$mach
     verificationDeadlineSeconds: 300, maxAttempts: 2}')" walkthrough-plan-revert | jq -r .id)
 call POST /plans/$plan/approvals "$approver" '{}' walkthrough-approval-revert | jq .unseenOverwrite
 call POST /machines/$machine_w/unfreezes "$approver" '{"reason": "S5 revert"}' walkthrough-unfreeze
+call POST /plans/$plan/apply-starts "$approver" '{}' walkthrough-start-revert
 ```
 
 *On your deployment:* a real drift is whatever changed the node. Decide from the timeline whether

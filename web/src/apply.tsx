@@ -1,6 +1,6 @@
 // The apply page (ginsys/bronzeward#1096): /releases/<id>/apply. The release's machines with their role and profiles,
 // none chosen; "Show apply" makes one plan for each machine chosen and shows what each changes; "Apply" records the
-// approval of those plans. The logic is apply.ts; every step is decided from the machine's position.
+// approval of those plans and starts their apply. The logic is apply.ts; every step is decided from the machine's position.
 
 import { Fragment, type ReactNode, useCallback,useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "./api/v1";
@@ -25,7 +25,7 @@ import { APPLY_NEEDS_PUBLISHER, APPLY_NOTE, APPLY_SENTENCE, CONTROL_PLANE_NOTE, 
 
 type S = components["schemas"];
 const enc = encodeURIComponent;
-const STATES: Record<Line["state"], string> = { "not-applied": "Not applied", ready: "Plan ready", waiting: "Waiting", running: "Applying", stopped: "Stopped", applied: "Applied", working: "Working", done: "Approved" };
+const STATES: Record<Line["state"], string> = { "not-applied": "Not applied", ready: "Plan ready", "to-start": "Waits to start", waiting: "Waiting", running: "Applying", stopped: "Stopped", applied: "Applied", working: "Working", done: "Started" };
 const POLL_MS = 5000;
 const POLL_FOR_MS = 10 * 60 * 1000;
 
@@ -48,7 +48,7 @@ function Row({ release, machine, chosen, choose, locked, line, n, profiles, seen
       {role != null && <> <span data-testid="apply-role">{safeWord(roleWords(role))}</span></>}
       {profiles?.map((x) => <span key={x} className="label" data-testid="apply-profile"> {safeWord(x)}</span>)}
       {shown !== undefined && <>: {STATES[shown.state]}. {shown.text}</>}
-      {note !== undefined && <span data-testid="apply-note"> {note.write === undefined ? note.text : <><Result w={note.write} done={() => null} />{note.write.outcome?.kind === "refused" && <> {LINES.afterRefusal}</>}</>}</span>}
+      {note !== undefined && <span data-testid="apply-note"> {note.write === undefined ? note.text : <><Result w={note.write} done={() => null} />{note.write.outcome?.kind === "refused" && <> {note.text || LINES.afterRefusal}</>}</>}</span>}
       {" "}<Ref to={`/machines/${enc(machine)}`}>Open the machine</Ref>
     </li>
   );
@@ -85,7 +85,7 @@ function PlanChange({ id, machine, firstApply, mine, onRead, onWithheld }: { id:
 // How the chosen machines stand after Apply (design §5.12). The summary reads their positions itself, begun after the
 // approvals, so no count rests on a reading from before them; a read that gave no answer counts as not read. They are read
 // again with the rows, and the last complete round stays while a new one is out.
-const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["ready", "not approved"], ["not-applied", "not applied"], ["stopped", "stopped"], [undefined, "not read"]] as const;
+const AFTER = [["applied", "applied"], ["waiting", "waiting"], ["running", "applying"], ["to-start", "waiting to start"], ["ready", "not approved"], ["not-applied", "not applied"], ["stopped", "stopped"], [undefined, "not read"]] as const;
 function AfterApply({ release, machines, generation, settled }: { release: string; machines: readonly string[]; generation: number; settled: () => void }) {
   const positions = usePositions(machines, String(generation), settled);
   const last = useRef(positions);
@@ -189,7 +189,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     return () => void (on = false);
   }, [r.sources, read]);
 
-  // The rows are read again for ten minutes after a press of either button, and only while a machine waits or applies:
+  // The rows are read again for ten minutes after a press of either button, and only while a machine waits to start, waits or applies:
   // five seconds after the last read settled, never on a clock, so a slow read is not dropped by the next one (list.tsx
   // drops a read whose effect re-ran). Each row reads its machine and its position, so a round is over when 2 x the
   // machines' reads have answered. A round is judged once it is drawn (the effect on `rounds` runs after the rows'
@@ -219,7 +219,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   }, [over]);
   useEffect(over, [summarised, over]);
   useEffect(() => {
-    if (rounds > 0 && !batch.current && Date.now() < until.current && Object.values(latest.current).some((s) => s.position !== undefined && ["waiting", "running"].includes(rowOf(s.position, release).state))) timer.settled();
+    if (rounds > 0 && !batch.current && Date.now() < until.current && Object.values(latest.current).some((s) => s.position !== undefined && ["to-start", "waiting", "running"].includes(rowOf(s.position, release).state))) timer.settled();
   }, [rounds, timer, release]);
   // A new round of reads (the page's own, or the shell's refresh or view change) starts the count again and drops a
   // pending wait: the rows' effects run before this one, and their answers come after it.
@@ -238,12 +238,16 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
   const picked = machines.filter((m) => chosen.has(m));
   // The plans of the chosen machines as the server holds them now: the ones just made and those a publisher prepared.
   const plans = new Map<string, string>();
+  // Of those, the plans that have their approval and only wait to be started.
+  const waiting = new Set<string>();
   for (const m of picked) {
     const p = seen[m]?.position;
     // A machine whose position cannot be read now still shows the plan this page made for it.
     const own = [...made.current].find(([, mm]) => mm === m)?.[0];
-    if (p !== undefined && rowOf(p, release).state === "ready") plans.set(m, p.plan!.id);
+    const state = p === undefined ? undefined : rowOf(p, release).state;
+    if (state === "ready" || state === "to-start") plans.set(m, p!.plan!.id);
     else if (p === undefined && own !== undefined) plans.set(m, own);
+    if (state === "to-start") waiting.add(p!.plan!.id);
   }
   const roles = Object.values(seen).map((s) => s.role);
   // Apply needs every plan's change shown: a person never approves a change they could not see. A plan whose change the
@@ -275,7 +279,7 @@ export function ApplyForm({ release, r }: { release: string; r: S["ReleaseBody"]
     setAfter(undefined);
     for (const id of plans.values()) pressed.current.add(id);
     (batch.current = true), (until.current = Date.now() + POLL_FOR_MS);
-    await applyPlans(plans, io());
+    await applyPlans(plans, io(), waiting);
     batch.current = false;
     if (live.current) (setBusy(false), setAfter({ machines: picked, generation: generation.current + 1 }), setN((x) => x + 1));
   };

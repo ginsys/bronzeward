@@ -24,8 +24,10 @@ import (
 // read: against an older server they would record a shared address as a machine's own without knowing it,
 // revision 30 the adoptedRevision of an adoption write, which --following sends (§3.1.1), and
 // revision 33 the number of a revision on the heads, release sources and draft entries that name
-// one, which show, history and the release and draft reads print beside the identifier (§3.1).
-const MinRevision = 33
+// one, which show, history and the release and draft reads print beside the identifier (§3.1), and
+// revision 43 the start of an approved plan's apply: an earlier server sends the plan on the approval
+// alone (§9.2).
+const MinRevision = 43
 
 const problemPrefix = "urn:bronzeward:problem:"
 

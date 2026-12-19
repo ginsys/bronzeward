@@ -237,7 +237,7 @@ func (e *env) timelineText(kind string, entry any) string {
 			by = "approved by rule " + rule + ", written by " + field(d, "author")
 		}
 		return join(fields(d, "approval ", "approval", "plan ", "plan"), by, self, overwrite)
-	case "approval-revocation":
+	case "apply-start", "approval-revocation":
 		return join(fields(d, "approval ", "approval", "plan ", "plan"), by, fields(d, "reason ", "reason"))
 	case "plan-cancellation":
 		return join(fields(d, "plan ", "plan"), by, fields(d, "reason ", "reason"))

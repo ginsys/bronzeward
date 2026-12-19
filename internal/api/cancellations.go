@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -13,8 +14,27 @@ import (
 )
 
 func planCancellation() effectRoute {
-	return effectRoute{action: "plan.cancel", input: func() input { return &reasonInput{} }, effect: cancelPlan}
+	return effectRoute{action: "plan.cancel", input: func() input { return &cancellationInput{} }, effect: cancelPlan}
 }
+
+// cancellationInput is a plan cancellation's body: the reason, and onlyUnapproved, which a client sends
+// when it cancels its own unwanted plans, so that it never takes back a plan somebody approved meanwhile.
+type cancellationInput struct {
+	Reason         string     `json:"reason"`
+	OnlyUnapproved strictBool `json:"onlyUnapproved"`
+}
+
+// strictBool is a boolean member that refuses an explicit null, which encoding/json would read as false.
+type strictBool bool
+
+func (b *strictBool) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return errors.New("null is no boolean")
+	}
+	return json.Unmarshal(data, (*bool)(b))
+}
+
+func (in *cancellationInput) check(a *API) error { return (&reasonInput{Reason: in.Reason}).check(a) }
 
 // cancellationBody is §9.3's plan cancellation.
 type cancellationBody struct {
@@ -33,9 +53,9 @@ type cancellationBody struct {
 // UPDATE, reading proposed, approved or committed once the act-order lock is held (rule 4). The
 // cancellation is one plan-cancellation entry on the machine's timeline; a proposed or approved
 // plan becomes cancelled, and a committed one keeps its state, the cancellation reaching its
-// operation through execution-recovery §3.3.
+// operation through execution-recovery §3.3. With onlyUnapproved only a proposed plan is cancelled.
 func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, error) {
-	in := q.input.(*reasonInput)
+	in := q.input.(*cancellationInput)
 	plan := q.r.PathValue("id")
 	if id.MustHave(plan, id.Plan) != nil {
 		return result{}, refuse(http.StatusNotFound, "not-found", "no such plan")
@@ -79,8 +99,9 @@ func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	if err != nil {
 		return result{}, err
 	}
-	// cancellable reads the plan's state, refusing one that reads revoked, cancelled or expired, or a
-	// committed plan whose cancellation is already recorded, and the time it was read at.
+	// cancellable reads the plan's state, refusing one that reads revoked, cancelled or expired, one that
+	// is no longer proposed where onlyUnapproved asks for that, or a committed plan whose cancellation is
+	// already recorded, and the time it was read at.
 	cancellable := func(ctx context.Context, tx *sql.Tx) (string, time.Time, error) {
 		var state, ended string
 		var at time.Time
@@ -89,6 +110,10 @@ func cancelPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 		}
 		if state != "proposed" && state != "approved" && state != "committed" {
 			return "", at, refuse(http.StatusConflict, "conflict", "the plan is already "+state).with("plan", plan).with("state", state)
+		}
+		if bool(in.OnlyUnapproved) && state != "proposed" {
+			return "", at, refuse(http.StatusConflict, "conflict", "the plan is "+state+" and is left as it is: onlyUnapproved cancels only a proposed plan").
+				with("plan", plan).with("state", state)
 		}
 		var recorded bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM plan_cancellation WHERE plan = $1)`, plan).Scan(&recorded); err != nil {

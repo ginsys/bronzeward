@@ -56,6 +56,7 @@ var deletedRecords = []deletedRecord{
 	{kind: "adoption-record", table: "adoption_record", where: ofCluster},
 	{kind: "plan-cancellation", table: "plan_cancellation", where: ofMachines},
 	{kind: "approval-revocation", table: "approval_revocation", where: ofMachines},
+	{kind: "apply-start", table: "apply_start", where: ofMachines},
 	{kind: "approval", table: "approval", where: ofMachines},
 	{kind: "plan", table: "plan", where: ofCluster},
 	{kind: "scope-accounting", table: "scope_accounting", where: ofMachines},

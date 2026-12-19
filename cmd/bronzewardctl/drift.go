@@ -333,7 +333,7 @@ func revertLines(c *client.Client, p *apitypes.PlanBody) []string {
 		return append(lines, "Whether the machine is frozen cannot be read: "+pr(err.Error()))
 	}
 	if m.Frozen {
-		lines = append(lines, "The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze "+
+		lines = append(lines, "The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze "+
 			client.ShellWord(p.Machine)+" --reason <text>")
 	}
 	return lines

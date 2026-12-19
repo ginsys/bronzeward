@@ -151,6 +151,12 @@ describe("the next step", () => {
     expect(both.action).toBeUndefined();
     expect(draftSteps("published", found, [st("unadopted")]).map((x) => x.mark)).toEqual(["done", "done", "current", "later"]);
   });
+  // Approval is done for a plan that waits for a warden to start it: the step in hand is the apply, unless another machine
+  // still waits for its approval.
+  test("a plan approved and not started leaves the Approve step done, and a machine still to approve keeps it current", () => {
+    expect(draftSteps("published", found, [st("to-start")]).map((x) => x.mark)).toEqual(["done", "done", "done", "current"]);
+    expect(draftSteps("published", found, [st("to-start"), st("waits", "mch_b")]).map((x) => x.mark)).toEqual(["done", "done", "current", "later"]);
+  });
   test("a finished draft says nothing is left to do, and a machine a later release replaced is counted", () => {
     expect(draftBar(d("published"), found, [st("applied")])).toMatchObject({ label: "Up to date", action: undefined });
     expect(draftBar(d("published"), found, [st("applied")]).text).toMatch(new RegExp(`${NOTHING_LEFT}$`));

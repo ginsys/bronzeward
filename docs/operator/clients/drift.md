@@ -113,13 +113,16 @@ Plan <plan>  proposed  expires <time> (in <duration> by this client's clock)
   ... (the plan, as `plan show` prints it, with its evidence)
 Revert of drift record <n> to Desired <release>. The plan expects the drifted digest before dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no reviewer has seen.
-The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze <machine> --reason <text>
+The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze <machine> --reason <text>
 ```
 
 The command makes an `apply-config` plan of the machine's Desired release, bound to the open drift
 record. It needs a `publisher`. When a warden runs `approve`, the plan view has the line "Overwrites the
 drifted configuration of drift record <n>, which no reviewer has seen", and approving records that
 you approve overwriting it. The last line appears only while the machine is frozen.
+
+A revert is an apply plan, so its approval waits until a warden starts it with
+`plan apply <plan>` (see [plans and approval](plan-and-approval.md)).
 
 ## Web client
 
@@ -175,8 +178,9 @@ unfreezing a warden.
   attempt that is already recorded, and it does not resolve the drift.
 - An approved adopt plan makes Bronzeward record the adoption without sending anything to the
   machine, even while it is frozen. An approved revert is a plan to overwrite what nobody has
-  reviewed: the approval records that you approve it, starts no operation, and the controller applies
-  the plan only if its own checks pass when it sends it (see [plan and approval](plan-and-approval.md)).
+  reviewed: the approval records that you approve it and starts no operation. A warden then starts the
+  apply, and the controller applies the plan only if its own checks pass when it sends it (see
+  [plan and approval](plan-and-approval.md)).
 - If the machine drifts again before a revert commits, the plan fails and must be made again.
 
 Next: [plan and approval](plan-and-approval.md) for approving what you made here, and

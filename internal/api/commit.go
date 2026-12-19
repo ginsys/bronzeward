@@ -237,6 +237,17 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 		if !worker {
 			return r, machine, refuseCommitment("1", causeNotWorker)
 		}
+	} else {
+		// A person's approval is committed only once its apply is started (T5j). A start holds the
+		// machine FOR UPDATE, so this reads one that preceded this commitment.
+		var started bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM apply_start WHERE approval = $1)`, approval.String).
+			Scan(&started); err != nil {
+			return r, machine, err
+		}
+		if !started {
+			return r, machine, fmt.Errorf("commitment of plan %s: %w", plan, errApplyNotStarted)
+		}
 	}
 	// 2: the assignment head, the baseline revision and Desired are the bound ones. The plan row
 	// fixes the artifact, operation, mode and parameters, and keeps its route through an endpoint

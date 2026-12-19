@@ -626,7 +626,7 @@ function synthetic(cl: string, machine: string) {
     machines: [{ machine, mode: "metal", review: "redacted", publicationObservation: sid("obs", "o"), hostname: { source: "none" } }],
   };
   const plan: S["PlanBody"] = {
-    id: sid("pln", "q"), revision: 1, state: "proposed", committedOperation: null, approval: null, cluster: cl, machine, release: rel.id, operation: "apply-config",
+    id: sid("pln", "q"), revision: 1, state: "proposed", committedOperation: null, approval: null, applyStart: null, awaitsApplyStart: false, cluster: cl, machine, release: rel.id, operation: "apply-config",
     mode: "no-reboot", assignmentRevision: sid("asr", "s"), desiredRelease: rel.id, baselineRevision: 4, driftRecord: null, route: "192.0.2.1:50000",
     maxObservationAgeSeconds: 300, checkValiditySeconds: 120, transportDeadlineSeconds: 60, verificationDeadlineSeconds: 600, maxAttempts: 3, rolloutLimit: 1,
     approvalPolicy: "one-approver", createdBy: { principal: author, role: "publisher" }, epoch: "ep_synthetic", timelineRevision: 7, createdAt: T0, expiresAt: "2026-10-27T08:30:00Z",

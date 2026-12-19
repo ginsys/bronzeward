@@ -16,7 +16,7 @@ func approvalRevocation() effectRoute {
 	return effectRoute{action: "approval.revoke", input: func() input { return &reasonInput{} }, effect: revokeApproval}
 }
 
-// reasonInput is the body of an approval revocation and of a plan cancellation (§9.3): the reason
+// reasonInput is the body of an approval revocation and of the other acts that take only a reason (§9.3): the reason
 // the act records.
 type reasonInput struct {
 	Reason string `json:"reason"`

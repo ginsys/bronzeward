@@ -90,14 +90,16 @@ stored_text() {
 
 # The structure every answer rests on: entries in commit order, the events the operation's own
 # timeline entries, the resource's attempts the timeline's field by field, no response text served;
-# its commitment names a served approval of its plan, by a principal under a role; every observation
-# its entries name is served, each served one its timeline entry, each with a reading or the values
+# its commitment names a served approval of its plan, by a principal under a role, and a served start
+# of the apply under it, by a warden; every observation its entries name is served, each served one its timeline entry, each with a reading or the values
 # it could not read.
 # shellcheck disable=SC2016  # a jq program
 linked='.ordered and .eventsAreTimeline and .attemptsLinked and (.textServed | not)
   and .commitmentApproved
   and (.commitment[-1].approval as $a | any(.approved[]; .approval == $a
     and (.by | type == "string" and . != "") and (.role | type == "string" and . != "")))
+  and (.commitment[-1].approval as $a | any(.started[]; .approval == $a
+    and (.by | type == "string" and . != "") and .role == "warden"))
   and .observationsResolve and .observedIsTimeline and .observedRead'
 # A safe apply's answers: its commitment's approval by a warden; every attempt carries its route,
 # observation and both deadlines, recorded at a time, its sending known; the last one answered
@@ -255,7 +257,7 @@ run_steps() {
   ds_plan s8
   n=$(b_stalls_at dispatch-committed)
   must "$ref" 'B told to stall after the commitment' interrupt_of b dispatch-committed stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" s8
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" s8
   must "$ref" 'the plan committed, its operation committed with no attempt; B stalls there' within 120 b_committed_held "$plan" "$n"
   s8_op=$held
   must "$ref" "a token for h-viewer minted now, its exp read" viewer_token

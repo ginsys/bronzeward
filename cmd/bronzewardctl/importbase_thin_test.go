@@ -115,7 +115,7 @@ func startThin(t *testing.T, revision int, put string) *thinFake {
 // import-base thin sends the paths as given, in the order given, with the draft's ETag, and says what went in words with the path
 // beside it once, and never an identifier.
 func TestImportBaseThin(t *testing.T) {
-	f := startThin(t, 37, thinned)
+	f := startThin(t, 43, thinned)
 	code, out, errOut := ruleRun(t, "", "import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`,
 		"--remove", "doc[0]/machine/network", "--remove", "doc[1]", "--remove", "doc[0]/machine/env/A~1B")
 	if code != 0 {
@@ -136,21 +136,9 @@ func TestImportBaseThin(t *testing.T) {
 	}
 }
 
-// A server below the revision that serves the route is refused before anything is sent.
-func TestImportBaseThinNeedsRevision37(t *testing.T) {
-	f := startThin(t, 36, thinned)
-	code, out, errOut := ruleRun(t, "", "import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`, "--remove", "doc[1]")
-	if code == 0 || !strings.Contains(out+errOut, "the server serves API revision 36; import-base thin needs revision 37 or later; nothing was sent") {
-		t.Fatalf("%d\n%s\n%s", code, out, errOut)
-	}
-	if got := f.sent(); len(got) != 0 {
-		t.Errorf("sent %q", got)
-	}
-}
-
 // The count and the presence of the paths are checked before anything is sent: one to 256.
 func TestImportBaseThinUsage(t *testing.T) {
-	f := startThin(t, 37, thinned)
+	f := startThin(t, 43, thinned)
 	many := []string{"import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`}
 	for i := 0; i < 257; i++ {
 		many = append(many, "--remove", fmt.Sprintf("doc[0]/k%d", i))
@@ -178,7 +166,7 @@ func TestImportBaseThinUsage(t *testing.T) {
 
 // A refused path is said in words with the path beside it, and the next step is named.
 func TestImportBaseThinRefusedPath(t *testing.T) {
-	startThin(t, 37, `422 {"type":"urn:bronzeward:problem:validation-failed","title":"Validation failed","status":422,"instance":"req_BWSYNTH",`+
+	startThin(t, 43, `422 {"type":"urn:bronzeward:problem:validation-failed","title":"Validation failed","status":422,"instance":"req_BWSYNTH",`+
 		`"detail":"a path cannot be removed from this import base","rule":"import-base","path":"doc[0]/machine/token"}`)
 	code, out, errOut := ruleRun(t, "", "import-base", "thin", "cp1", "--draft", "drf_BWSYNTH", "--if-match", `"3-BWSYNTH"`, "--remove", "doc[0]/machine/token")
 	if code == 0 {
@@ -240,7 +228,7 @@ func TestDraftShowThinnedEntry(t *testing.T) {
 		{"a thinned entry whose machine is not read", "ibr_BWSYNTH-old", "ibr_BWSYNTH-root", false, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := startThin(t, 37, thinned)
+			f := startThin(t, 43, thinned)
 			f.parent, f.applied, f.machineDown = c.parent, c.applied, c.down
 			code, out, errOut := ruleRun(t, "", "draft", "show", "drf_BWSYNTH")
 			if code != 0 {

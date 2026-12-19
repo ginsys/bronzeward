@@ -147,7 +147,7 @@ func TestInventoryPermissionOpensNothingElse(t *testing.T) {
 		"POST /ingestions", "GET /ingestions/{id}/review", "POST /ingestions/{id}/marks", "POST /ingestions/{id}/continuations",
 		"POST /ingestions/{id}/takeovers", "POST /ingestions/{id}/abandonments",
 		"GET /import-base-revisions/{id}", "GET /import-base-revisions/{id}/document",
-		"POST /plans/{id}/approvals", "POST /recovery/entries", "POST /recovery/exits",
+		"POST /plans/{id}/approvals", "POST /plans/{id}/apply-starts", "POST /recovery/entries", "POST /recovery/exits",
 		"POST /recovery/scopes/{machine}/marks", "POST /recovery/scopes/{machine}/releases", "POST /recovery/accountings",
 		"POST /operations/{id}/attempts/{attempt}/accountings", "POST /operations/{id}/takeovers", "POST /operations/{id}/resolutions",
 		"POST /identity-revocations",

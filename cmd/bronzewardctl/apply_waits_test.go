@@ -36,6 +36,30 @@ func TestPlanShowWaitsForAnotherMachinesHostname(t *testing.T) {
 	}
 }
 
+// TestPlanShowWaitsToStartWhenTheApprovalCannotBeRead: the plan's own answer says it waits for a warden to start the
+// apply, so plan show gives that sentence and the command beside the error of the approval read, and gives
+// neither for a plan that does not wait.
+func TestPlanShowWaitsToStartWhenTheApprovalCannotBeRead(t *testing.T) {
+	for _, c := range []struct {
+		awaits bool
+	}{{true}, {false}} {
+		f := planServer(t)
+		f.set(func(f *planFake) {
+			f.state, f.approval, f.approvalEpoch, f.awaits = "approved", "apr_BWSYNTH", "ep_BWSYNTH-2", c.awaits
+			f.fail = map[string]string{"/approvals/apr_BWSYNTH": "BWSYNTH no approval"}
+		})
+		code, out, errOut := runCtl(t, "plan", "show", "pln_BWSYNTH")
+		if code != 0 || !strings.Contains(out, "Approved by apr_BWSYNTH, which cannot be read") {
+			t.Fatalf("awaits %v: exit %d, stdout %q, stderr %q", c.awaits, code, out, errOut)
+		}
+		for _, want := range []string{"it waits for a warden to start the apply", "bronzewardctl plan apply 'pln_BWSYNTH'"} {
+			if has := strings.Contains(out, want); has != c.awaits {
+				t.Errorf("awaits %v: %q present %v in\n%s", c.awaits, want, has, out)
+			}
+		}
+	}
+}
+
 // TestPlanShowHeldIsNotRead: a plan that is not approved shows no waiting sentence even where the position names a holder.
 func TestPlanShowHeldIsNotRead(t *testing.T) {
 	f := planServer(t)

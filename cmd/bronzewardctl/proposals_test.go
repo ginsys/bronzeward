@@ -148,7 +148,7 @@ func (f *proposalFake) proposalsRead() int {
 
 func startProposals(t *testing.T) *proposalFake {
 	t.Helper()
-	f := &proposalFake{revision: 39, body: proposalsAnswer, drafts: emptyDraft, post: acceptedAnswer}
+	f := &proposalFake{revision: 43, body: proposalsAnswer, drafts: emptyDraft, post: acceptedAnswer}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)
@@ -281,19 +281,6 @@ func TestProposalLeftOutWords(t *testing.T) {
 		if code != 0 || !strings.Contains(out, "Left out: worker-1  ") || !strings.Contains(out, want) {
 			t.Errorf("%s: %d\n%s\n%s; want %q", reason, code, out, errOut, want)
 		}
-	}
-}
-
-// A server below revision 39 is refused by each command before any proposal is read or anything is sent.
-func TestProposalNeedsRevision39(t *testing.T) {
-	f := startProposals(t)
-	f.revision = 38
-	code, out, errOut := ruleRun(t, "", "proposal", "list", "--cluster", "lab-a")
-	if code == 0 || !strings.Contains(out+errOut, "the server serves API revision 38; proposal list needs revision 39 or later; nothing was sent") {
-		t.Errorf("%d\n%s\n%s", code, out, errOut)
-	}
-	if f.proposalsRead() != 0 || len(f.sent()) != 0 {
-		t.Errorf("read %d times, sent %v", f.proposalsRead(), f.sent())
 	}
 }
 

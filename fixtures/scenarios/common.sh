@@ -598,6 +598,24 @@ approve_by() {
   approval_id=$(jq -er '.id' "$EV/last.body") || return 1
   approval_reasons=$(jq -ce '.selfApproval.reasons' "$EV/last.body")
 }
+# start_by <who> <plan> <name>: the apply of an approved apply-config plan started: 201 naming the
+# plan and who started it, in the current epoch. Without it the controller does not send the plan
+# (ginsys/bronzeward#1487); an adopt plan takes none.
+start_by() {
+  local by epoch
+  fresh "$1"
+  answers 201 - POST "/api/v1/plans/$2/apply-starts" "$tok" '{}' "$(key "start-$3")" || return 1
+  by=$(who_id "$1") && [ -n "$by" ] || return 1
+  epoch=$(sql "SELECT epoch FROM installation_state") && [ -n "$epoch" ] || return 1
+  jq -e --arg p "$2" --arg a "$by" --arg e "$epoch" \
+    '.plan == $p and .startedBy.principal == $a and .startedBy.role == "warden" and .epoch == $e' "$EV/last.body" >/dev/null || {
+    echo "$scenario: $2: the start answered does not name the plan, who started it, the role and the current epoch" >&2
+    return 1
+  }
+}
+# approve_start <plan> <name>: h-approver approves an apply-config plan and starts its apply, the two
+# acts that let the controller send it; the approval's values as approve_by leaves them.
+approve_start() { approve_by h-approver "$1" "$2" && start_by h-approver "$1" "$2"; }
 # approved_unseen <plan>: the approval answered last, and its timeline entry, mark it as approving an
 # unseen overwrite.
 approved_unseen() {

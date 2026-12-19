@@ -129,6 +129,11 @@ func (p plans) cancellationRow(planID string, rev int, actID string) record {
 		"epoch", p.epoch, "at", time.Now())
 }
 
+func (p plans) applyStartRow(approvalID, planID string, rev int, actID string) record {
+	return newRecord("apply_start", "approval", approvalID, "plan", planID, "machine", p.machine, "revision", rev,
+		"started_by", p.human, "role", "warden", "act", actID, "epoch", p.epoch, "at", time.Now())
+}
+
 func (p plans) startRow(rev int, purpose string, planID, operation any) record {
 	return newRecord("observation_start", "machine", p.machine, "revision", rev, "purpose", purpose, "plan", planID,
 		"operation", operation, "endpoint", "10.55.0.3:50000", "controller", owner)
@@ -663,7 +668,10 @@ func TestPlanImmutableTables(t *testing.T) {
 		p.act(act, p.human, "publisher"))
 	commitRows(t, db, p.entry(p.machine, 6, "observation-started"), p.startRow(6, "drift", nil, nil).stmt(),
 		p.entry(p.machine, 7, "observation"), p.observationRow(id.New(id.Observation), 6, 7).stmt())
-	tables := []string{"plan", "approval", "approval_revocation", "plan_cancellation", "observation_start", "observation"}
+	act = id.New(id.Act)
+	commitRows(t, db, p.entry(p.machine, 8, "apply-start"), p.applyStartRow(p.approval, p.apply, 8, act).stmt(),
+		p.act(act, p.human, "warden"))
+	tables := []string{"plan", "approval", "approval_revocation", "apply_start", "plan_cancellation", "observation_start", "observation"}
 	for _, table := range tables {
 		for _, q := range []string{"UPDATE " + table + " SET machine = machine", "DELETE FROM " + table, "TRUNCATE " + table + " CASCADE"} {
 			if _, err := db.Exec(q); sqlState(err) != ImmutableSQLState {
@@ -794,7 +802,7 @@ func TestPlanEntriesUnique(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The query found the tables it is about, so a renamed column cannot make it pass empty.
-	want := []string{"adoption_record", "approval", "approval_revocation", "attempt", "attempt_accounting", "attempt_response",
+	want := []string{"adoption_record", "apply_start", "approval", "approval_revocation", "attempt", "attempt_accounting", "attempt_response",
 		"machine_freeze", "observation", "observation_start", "operation_classification", "plan", "plan_cancellation",
 		"scope_accounting", "scope_release"}
 	if !slices.Equal(tables, want) {

@@ -7,7 +7,7 @@ import { Fragment as Group, type ReactNode, useCallback, useEffect, useReducer, 
 import type { components } from "./api/v1";
 import { applyId, applyPath } from "./apply.ts";
 import { ApplyForm } from "./apply.tsx";
-import { ApprovalRecord, ApproveControl, RevocationReason, RevokeControl } from "./approval.tsx";
+import { ApprovalRecord, ApproveControl, RevocationReason, RevokeControl, StartControl } from "./approval.tsx";
 import { Change } from "./change.tsx";
 import { BaseDocument } from "./claim.tsx";
 import { ThinImport } from "./thin.tsx";
@@ -601,13 +601,14 @@ export function PlanItem({ id }: { id: string }) {
         return (
           <>
             <FollowOperation p={p} />
-            <PlanBar p={p} />
+            <PlanBar p={p} machine={held(p)?.body} />
             {proposed && p.state === "proposed" && <Status testid="plan-proposed">{PROPOSED}</Status>}
             <PlanState p={p} reread={reread} answers={answers} onMachine={onMachine} />
             <FrozenLine p={p} machine={held(p)?.body} />
             <WhatHappened p={p} />
             <Panel title="What changes"><Change p={p} /></Panel>
             <ApproveControl p={p} reread={reread} />
+            <StartControl p={p} reread={reread} />
             <Panel title="Checks">
               <Fields rows={[
                 ["Validation", `${safeWord(v.result)} at ${v.at} (contract ${v.contract}, machinery ${v.machineryVersion}, Kubernetes ${v.kubernetesVersion}, ${safeWord(v.platformMode)})`],
@@ -626,6 +627,8 @@ export function PlanItem({ id }: { id: string }) {
                 ["Release", <><Named id={p.release} /> (the machine's Desired when planned: <Named id={p.desiredRelease} />)</>],
                 ["Limits", `transport ${seconds(p.transportDeadlineSeconds)}, verification ${seconds(p.verificationDeadlineSeconds)}, observation age ${seconds(p.maxObservationAgeSeconds)}, check validity ${seconds(p.checkValiditySeconds)}, attempts ${p.maxAttempts ?? "none"}, rollout limit ${p.rolloutLimit}`],
                 ["Approval", <>policy {p.approvalPolicy}; <ApprovedBy p={p} /></>],
+                // From the record, so that it reads the same after a reload and to another person (ginsys/bronzeward#1487).
+                ...(p.applyStart != null ? [["Apply", <>started by <Who id={p.applyStart.startedBy.principal} /> ({safeWord(p.applyStart.startedBy.role)}), {when(p.applyStart.at)}</>] as const] : []),
                 ["Created", <>{when(p.createdAt)} by {by(p.createdBy)}</>],
               ]} />
             </Panel>

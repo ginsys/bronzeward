@@ -86,6 +86,7 @@ type applyFake struct {
 	moveAt                string // the epoch moves after this path is served
 	cancelFails, moved    bool
 	cancelRefused         bool // a cancellation answers 409, as for a plan somebody cancelled meanwhile
+	cancelApproved        bool // a cancellation answers 409 naming the plan approved, as for one approved meanwhile
 	unreadPrepared        bool
 	withheld              string // the plan whose change the server withholds
 	hidden                bool   // and withholds because of a hide
@@ -93,8 +94,11 @@ type applyFake struct {
 	lockAt                string // a POST to this path answers another epoch and makes the configuration directory read-only
 	held                  string // alpha's plan is approved and waits for beta's hostname: "" it is not approved, "+" approved and no holder, "-" its node name is not recorded, else that name
 	lock                  func()
-	revision              int    // the API revision served, 14 when 0
+	revision              int    // the API revision served, 43 when 0
 	reason                string // the withheldReason of the withheld plan's diff, none when empty
+	waits                 bool   // alpha's plan is approved by a person and waits for the start of its apply
+	noStart               string // a plan whose apply start answers 409
+	garbled               string // a plan whose approval answers 201 with a body that is not JSON
 }
 
 func (f *applyFake) took() []string {
@@ -137,6 +141,10 @@ func (f *applyFake) position(machine string) string {
 		}
 		plan = `{"id":"pln_prepared","state":"proposed","operation":"` + op + `","release":"` + rel + `","approvalCurrent":null,"createdAt":"2026-11-22T08:00:00Z","expiresAt":"2026-11-23T08:00:00Z"}`
 	}
+	if machine == "mch_alpha" && f.waits {
+		step = "awaiting-apply"
+		plan = strings.Replace(plan, `"state":"proposed"`, `"state":"approved"`, 1)
+	}
 	holder := "null"
 	if machine == "mch_alpha" && f.held != "" {
 		step = "awaiting-dispatch"
@@ -176,6 +184,10 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.posts = append(f.posts, path+" "+string(b))
 		f.mu.Unlock()
 		switch {
+		case strings.HasSuffix(path, "/cancellations") && f.cancelApproved:
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:conflict","title":"Conflict","status":409,"detail":"BWSYNTH","state":"approved"}`)
 		case path == "/plans" && f.createFails == http.StatusConflict, strings.HasSuffix(path, "/cancellations") && f.cancelRefused:
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusConflict)
@@ -192,9 +204,19 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusConflict)
 			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:conflict","title":"Conflict","status":409,"detail":"BWSYNTH the plan changed"}`)
+		case strings.HasSuffix(path, "/approvals") && f.garbled != "" && strings.Contains(path, f.garbled):
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, "BWSYNTH not an approval")
 		case strings.HasSuffix(path, "/approvals"):
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprintf(w, approvalJSON, false)
+		case strings.HasSuffix(path, "/apply-starts") && f.noStart != "" && strings.Contains(path, f.noStart):
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:conflict","title":"Conflict","status":409,"detail":"BWSYNTH the start was refused"}`)
+		case strings.HasSuffix(path, "/apply-starts"):
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"plan":"pln_prepared","approval":"apr_BWSYNTH","at":"2026-11-22T08:00:00Z","epoch":"ep_BWSYNTH-2","startedBy":{"principal":"usr_BWSYNTH","role":"warden"}}`)
 		default:
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprint(w, f.plan("pln_made", "mch_beta"))
@@ -203,7 +225,7 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch path {
 	case "/server":
-		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 33))
+		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 43))
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/releases/rel_BWSYNTH":
@@ -290,7 +312,7 @@ func TestApply(t *testing.T) {
 		"one machine of a cluster at a time, in an order the controller does not promise. A plan that is not applied expires at the time shown for it.",
 		"plan pln_prepared (prepared by somebody else), expires 2026-11-24 09:15:00 UTC",
 		"plan pln_made (made by this command), expires 2026-11-24 10:30:00 UTC",
-		"Answering y records your approval of the 2 plans listed as you. Approve them? [y/N]: ",
+		"Answering y records your approval of the 2 plans listed as you and starts their apply. Approve and start them? [y/N]: ",
 	} {
 		if !strings.Contains(errOut, w) {
 			t.Errorf("stderr has no %q:\n%s", w, errOut)
@@ -301,9 +323,53 @@ func TestApply(t *testing.T) {
 	}
 	got := f.took()
 	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`,
-		"/plans/pln_prepared/approvals {}", "/plans/pln_made/approvals {}"}
+		"/plans/pln_prepared/approvals {}", "/plans/pln_prepared/apply-starts {}", "/plans/pln_made/approvals {}", "/plans/pln_made/apply-starts {}"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sent %q; want %q", got, want)
+	}
+}
+
+// TestApplyStartsWhatWaits checks that a plan a person approved earlier is only started, that a
+// machine whose approval is recorded and whose start is refused is said so with the command that
+// finishes it, and that a refused approval starts nothing.
+func TestApplyStartsWhatWaits(t *testing.T) {
+	f := applyServer(t)
+	f.waits = true
+	setStdin(t, "y\n")
+	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	if code != 0 || !strings.Contains(out, "alpha: apply started (approved earlier).") || !strings.Contains(out, "beta: approved (apr_BWSYNTH) and apply started.") ||
+		!strings.Contains(errOut, "plan pln_prepared (approved, waits to start)") ||
+		!strings.Contains(errOut, "Answering y records your approval of the 1 plan listed that has no current approval, and starts the apply of all 2 as you. Approve and start them? [y/N]: ") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	want := []string{"/plans/pln_prepared/apply-starts {}", "/plans/pln_made/approvals {}", "/plans/pln_made/apply-starts {}"}
+	if got := f.took(); len(got) != 4 || strings.Join(got[1:], "\n") != strings.Join(want, "\n") {
+		t.Errorf("sent %q; want beta's plan and then %q", got, want)
+	}
+
+	f = applyServer(t)
+	f.noStart = "pln_prepared"
+	setStdin(t, "y\n")
+	code, out, errOut = runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	if code == 0 || !strings.Contains(out, "alpha: approved (apr_BWSYNTH).") || strings.Contains(out, "alpha: approved (apr_BWSYNTH) and apply started") ||
+		!strings.Contains(errOut, "its approval was recorded, and this command did not start its apply; read where the plan stands: bronzewardctl plan show 'pln_prepared'") || !strings.Contains(out, "beta: approved (apr_BWSYNTH) and apply started.") {
+		t.Errorf("a refused start: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+
+	f = applyServer(t)
+	f.garbled = "pln_prepared"
+	setStdin(t, "y\n")
+	code, out, errOut = runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	if code != 0 || !strings.Contains(out, "alpha: approved and apply started. The approval's answer could not be read, so its ID and self-approval reasons are not shown.") || strings.Contains(out, "approved ()") {
+		t.Errorf("an unreadable approval answer: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+
+	f = applyServer(t)
+	f.refuse = "pln_prepared"
+	setStdin(t, "y\n")
+	runCtl(t, "apply", "rel_BWSYNTH", "--all")
+	if sent := strings.Join(f.took(), "\n"); strings.Contains(sent, "pln_prepared/apply-starts") || !strings.Contains(sent, "pln_made/apply-starts") {
+		t.Errorf("a refused approval: sent %q; want no start of the refused plan", sent)
 	}
 }
 
@@ -334,7 +400,7 @@ func TestApplyStops(t *testing.T) {
 	setStdin(t, "n\n")
 	if code, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--machine", "alpha"); code != 2 || strings.Contains(errOut, "Cancellation recorded") {
 		t.Errorf("prepared plan, n: exit %d, stderr %q", code, errOut)
-	} else if !strings.Contains(errOut, "Answering y records your approval of the 1 plan listed as you. Approve it? [y/N]: ") || strings.Contains(errOut, "1 plans") {
+	} else if !strings.Contains(errOut, "Answering y records your approval of the 1 plan listed as you and starts its apply. Approve and start it? [y/N]: ") || strings.Contains(errOut, "1 plans") {
 		// The question agrees with its count (ginsys/bronzeward#1055, part 9b).
 		t.Errorf("one plan: the question reads %q; want the 1 plan, singular", errOut)
 	}
@@ -516,6 +582,9 @@ func TestApplySentences(t *testing.T) {
 		{"made, cancellation refused", func(f *applyFake) { f.cancelRefused = true }, "n\n", 2,
 			[]string{"the request to cancel plan pln_made was refused (", "plan show 'pln_made' reads its state"},
 			[]string{"Cancellation recorded", "was not cancelled", "stays until it expires"}, []string{"pln_made/cancellations"}, []string{"/approvals"}},
+		{"made, approved by somebody else meanwhile", func(f *applyFake) { f.cancelApproved = true }, "n\n", 2,
+			[]string{"plan pln_made was approved meanwhile and is left as it is; plan show 'pln_made' reads it"},
+			[]string{"Cancellation recorded", "was refused", "was not cancelled"}, []string{`pln_made/cancellations {"onlyUnapproved":true,`}, []string{"/approvals"}},
 		{"made, withheld", func(f *applyFake) { f.withheld = "pln_made" }, "y\n", 0,
 			[]string{"beta  worker  worker-base,storage  stopped: the change of its plan cannot be shown", "make a plan with plan create", cancelled + cancelLimits, "alpha: approved"},
 			[]string{"approve 'pln_made'", "beta: approved"}, []string{"pln_made/cancellations"}, []string{"pln_made/approvals"}},
@@ -591,12 +660,12 @@ func TestApplyLeavesOutWhatIsDone(t *testing.T) {
 	setStdin(t, "y\n")
 	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
 	if code != 0 || !strings.Contains(errOut, "beta  worker  worker-base,storage  applied: this release is what the machine runs") ||
-		!strings.Contains(out, "beta: applied: this release is what the machine runs") || !strings.Contains(errOut, "the 1 plan listed as you. Approve it? [y/N]") ||
+		!strings.Contains(out, "beta: applied: this release is what the machine runs") || !strings.Contains(errOut, "the 1 plan listed as you and starts its apply. Approve and start it? [y/N]") ||
 		!strings.Contains(errOut, "  the plan's change is 3 lines; --diff shows it\n") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	if b := f.took(); len(b) != 1 || b[0] != "/plans/pln_prepared/approvals {}" {
-		t.Errorf("sent %q; want only alpha's approval", b)
+	if b := f.took(); strings.Join(b, "\n") != "/plans/pln_prepared/approvals {}\n/plans/pln_prepared/apply-starts {}" {
+		t.Errorf("sent %q; want only alpha's approval and its start", b)
 	}
 }
 
@@ -619,6 +688,8 @@ func TestApplyStandingLeavesOutAnotherWaitingPlan(t *testing.T) {
 		line string // a fragment of the reason, "" when it is not left out
 	}{
 		{"apply of this release, awaiting approval", waiting(rel, apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApproval), "pln_w", ""},
+		{"apply of this release, approved and waiting for its start", waiting(rel, apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApply), "pln_w", ""},
+		{"apply of another release, waiting for its start", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApply), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
 		{"adopt of this release", waiting(rel, apitypes.PositionPlanOperationAdopt, apitypes.PositionBodyStepAwaitingApproval), "", "is not an apply plan; open it with plan show 'pln_w'"},
 		{"apply of another release, awaiting approval", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingApproval), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
 		{"apply of another release, awaiting dispatch", waiting("rel_other", apitypes.PositionPlanOperationApplyConfig, apitypes.PositionBodyStepAwaitingDispatch), "", "is for another release (rel_other); open it with plan show 'pln_w'"},
@@ -643,9 +714,9 @@ func TestApplyLeavesOutAnotherReleasesWaitingPlan(t *testing.T) {
 		strings.Contains(errOut, "not planned") || !strings.Contains(out, "beta: approved") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`, "/plans/pln_made/approvals {}"}
+	want := []string{`/plans {"machine":"mch_beta","mode":"no-reboot","operation":"apply-config","releaseId":"rel_BWSYNTH","skipStandingRules":true}`, "/plans/pln_made/approvals {}", "/plans/pln_made/apply-starts {}"}
 	if got := f.took(); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("sent %q; want a plan for beta and its approval only", got)
+		t.Errorf("sent %q; want a plan for beta, its approval and its start only", got)
 	}
 }
 
@@ -661,11 +732,12 @@ func TestApplyPlansSkipStandingRules(t *testing.T) {
 		t.Errorf("sent %q, stderr %q; want first %q", got, errOut, want)
 	}
 	old := applyServer(t)
-	old.revision = 24
+	old.revision = client.MinRevision - 1
 	setStdin(t, "y\n")
 	code, _, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all")
-	if got := old.took(); code == 0 || len(got) != 0 || !strings.Contains(errOut, "needs revision 33 or later") {
-		t.Errorf("revision 24: exit %d, sent %q, stderr %q; want the revision refusal and no write", code, got, errOut)
+	refusal := fmt.Sprintf("serves API revision %d; this bronzewardctl needs revision %d or later", old.revision, client.MinRevision)
+	if got := old.took(); code == 0 || len(got) != 0 || !strings.Contains(errOut, refusal) {
+		t.Errorf("revision %d: exit %d, sent %q, stderr %q; want the revision refusal and no write", old.revision, code, got, errOut)
 	}
 }
 

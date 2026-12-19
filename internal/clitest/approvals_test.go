@@ -226,8 +226,10 @@ func TestApprovals(t *testing.T) {
 		defer release()
 		p := planID.FindString(e.ctl(e.create("apply-config", "--transport-deadline", "1m", "--verification-deadline", "1m", "--max-attempts", "1")...).out)
 		r := e.approveYes("human", p)
-		f.want(r, 0, "The controller re-checks the plan at use time; it applies it only if every check passes.")
+		f.want(r, 0, "Nothing is sent until a warden starts the apply: bronzewardctl plan apply '"+p+"'")
 		a := aprID.FindString(r.out)
+		f.want(e.ctlIn("y\n", append(h, "plan", "apply", p)...), 0, "Apply started (approval "+a+").",
+			"The controller re-checks the plan at use time; it applies it only if every check passes.")
 		select {
 		case <-arrived:
 		case <-time.After(2 * time.Minute):
@@ -290,6 +292,7 @@ func (e *planEnv) t8(t *testing.T) {
 	r = step("y\n", "--context", "approver", "approve", p)
 	f.want(r, 0, "Self-approval  predicted: you did not create this plan or publish this release, "+
 		"and authored no fragment, profile or assignment revision in it.", "Recorded self-approval reasons: none.")
+	f.want(step("y\n", "--context", "approver", "plan", "apply", p), 0, "Apply started (approval apr_")
 	// The prompt ends in a space, which the repository's whitespace check refuses in a kept file.
 	kept := regexp.MustCompile(`(?m)[ \t]+$`).ReplaceAllString(localTimes.ReplaceAllString(out.String(), "<local time>"), "")
 	keepJourney(t, "t8", kept, dir)

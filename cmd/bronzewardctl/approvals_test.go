@@ -92,7 +92,7 @@ func TestApprove(t *testing.T) {
 		}
 	}
 	if code != 0 || out != "Approved (apr_BWSYNTH). Recorded self-approval reasons: created-plan, published, authored-change.\n"+
-		"The controller re-checks the plan at use time; it applies it only if every check passes.\n" || strings.Contains(errOut, "Overwrites") ||
+		"Nothing is sent until a warden starts the apply: bronzewardctl plan apply 'pln_BWSYNTH'\n" || strings.Contains(errOut, "Overwrites") ||
 		strings.Contains(errOut, "until a warden approves") {
 		t.Errorf("approved: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}

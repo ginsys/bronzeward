@@ -678,8 +678,8 @@ approval_part() {
     worker_has_only_the_handover
   check 'S3 precondition' "the S2 release holds a revision the automation identity authored: owned-automation holds for h-all on every plan of this part" \
     release_holds_automation_revision
-  # The controller dispatches an approved plan: with every instance cut from the worker, its
-  # evidence observation fails and nothing commits. Step 4 briefly joins them while all its plans
+  # The controller dispatches an approved plan once its apply is started: with every instance cut
+  # from the worker, its evidence observation fails and nothing commits. Step 4 briefly joins them while all its plans
   # are still proposed, to permit publication observations; S4 joins them again for execution.
   check 'S3 precondition' 'inject linksplit A, B and C from the worker: no approved plan of this part commits' worker_links linksplit
   # With a link left open, an approved plan of this part would commit and apply.
@@ -822,6 +822,9 @@ approval_part() {
 # Called from approval_part, whose locals (p2, pcancel, pu) it uses, with the global ops0.
 approval_controls() {
   ref='S3 negative controls'
+  # P2's apply is started here, after the step-3 snapshot (the run ends restored to it, P2 approved
+  # and not started): the controller now takes P2 up at each pass, which the last control reads.
+  check "$ref" "h-approver starts the apply of step 3's plan: 201" start_by h-approver "$p2" step3
   plan_by h-publisher approval-controls || die "s3: no plan for the approval controls"
   pcancel=$plan_id
   check "$ref" 'the automation identity approving: 403, no approval, the plan proposed' refused_approval robot "$pcancel" robot
@@ -866,7 +869,7 @@ approval_controls() {
   check "$ref" 'the monitors classify every dependency retained' within 240 deps_classified
   check "$ref" 'every dependency retained, none stale, as served' deps_retained
   # With the links cut no plan reaches an operation, approved or not: what tells the unapproved plan
-  # apart is that dispatch never begins for it. Step 3's approved plan is retried every lease, each
+  # apart is that dispatch never begins for it. Step 3's started plan is retried every lease, each
   # time with a use-time check; once one is recorded after this point, the unapproved plan has none.
   local rev_u
   rev_u=$(sql "SELECT coalesce(max(revision), 0) FROM machine_event WHERE machine = '$machine_w'") || die "s3: cannot read the worker's timeline"

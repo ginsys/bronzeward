@@ -555,6 +555,7 @@ func TestRuleControlPlaneCommitment(t *testing.T) {
 		b := m.apply(t)
 		m.wantProposed(t, b)
 		decode[approvalBody](t, m.approve(m.human("h-approver"), m.key(), b.ID), http.StatusCreated)
+		decode[applyStartBody](t, m.startApply(m.human("h-approver"), m.key(), b.ID), http.StatusCreated)
 		if _, err := m.commit(t, b); err != nil {
 			t.Fatal(err)
 		}

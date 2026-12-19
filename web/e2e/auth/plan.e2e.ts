@@ -141,7 +141,7 @@ describe("the plan pages on a seeded deployment (#822)", () => {
     expect(await writes()).toEqual([]);
   });
 
-  it("an approved plan: a reason is required, and [Cancel plan] sends one cancellation the server records [step plan-and-approval-1.4]", async function () {
+  it("an approved plan: a reason is required, and [Cancel plan] sends one cancellation the server records [step plan-and-approval-1.5]", async function () {
     this.timeout(120_000);
     const route = `/plans/${seed.plans.approved}/cancellations`;
     // The automation identity made the seeded plan, and a publisher cancels only its own plans.
