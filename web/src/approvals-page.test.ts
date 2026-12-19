@@ -99,6 +99,8 @@ describe("the approvals page", () => {
     expect(sent).toEqual([{ path: "/approvals", body: { plans: ["pln_a1", "pln_b1", "pln_c1"] } }]);
     expect(box.querySelectorAll('[data-testid="approval-given"]').length).toBe(3);
     expect(box.textContent).toContain("Approved 3 plans in one act");
+    // Each approval names the machine and cluster of its plan, read from the list that showed it.
+    expect(box.querySelector('[data-testid="approval-given"]')!.textContent).toMatch(/^Plan for .+ of .+: /);
     expect(box.textContent).toContain(STRINGS.overwritesRecorded);
   });
 

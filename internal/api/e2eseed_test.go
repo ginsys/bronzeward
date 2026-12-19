@@ -139,6 +139,9 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 func seedApprovals(t *testing.T) seeded {
 	t.Helper()
 	m := newManyEnv(t)
+	// The two clusters read apart in the page: the test helpers name both "office".
+	mustExec(t, m.a.db, `UPDATE cluster SET name = 'office' WHERE id = $1`, m.a.cluster)
+	mustExec(t, m.a.db, `UPDATE cluster SET name = 'lab' WHERE id = $1`, m.b.cluster)
 	s := seeded{Cluster: m.a.cluster, Release: m.a.target.rel, Machine: m.a.machine, Machine2: m.b.machine}
 	s.Plans.Proposed = m.a.newPlan(t, "k-seed-approvals-a-0123456789")
 	m.b.newPlan(t, "k-seed-approvals-b1-0123456789")
