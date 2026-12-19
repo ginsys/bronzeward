@@ -209,10 +209,10 @@ func (e *env) do(h http.Handler, c call) *httptest.ResponseRecorder {
 }
 
 // handedFile is the answer member that holds a handed-out file.
-var handedFile = regexp.MustCompile(`"talosconfig"\s*:`)
+var handedFile = regexp.MustCompile(`"(talosconfig|kubeconfig)"\s*:`)
 
-// printable is rec's body for a failure message. A handed-out talosconfig holds a private key and
-// is not printed.
+// printable is rec's body for a failure message. A handed-out talosconfig or kubeconfig holds a
+// private key and is not printed.
 func printable(rec *httptest.ResponseRecorder) string {
 	if b := rec.Body.String(); !handedFile.MatchString(b) {
 		return b

@@ -17,10 +17,10 @@ it needs before doing anything. The user must be able to run `docker` without `s
 of free memory and 1.5 GiB of image downloads on first run. The host ports `fixtures/versions.env`
 publishes on 127.0.0.1 (25432, 28200, 28080-28082) must be free, and stay below the kernel's ephemeral
 range (`/proc/sys/net/ipv4/ip_local_port_range`): scenarios restart these services, and a port inside
-that range can be taken by any outbound connection while its service is stopped. No other tool is taken from the host: `talosctl`, `sops`
+that range can be taken by any outbound connection while its service is stopped. No other tool is taken from the host: `talosctl`, `kubectl`, `sops`
 and `age` are downloaded into `fixtures/.cache/` and refused on a checksum mismatch; since the cache is
 writable, each is checked against the manifest's digest again before use (`talosctl` before its first
-run in any command, bounded calls included, all four by `evidence` before it runs any and by `up` once
+run in any command, bounded calls included, `kubectl` before each run, all five by `evidence` before it runs any and by `up` once
 they are installed), so a binary replaced or damaged since the download is refused, not run as the
 pinned one.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/role"
@@ -23,12 +24,15 @@ const noFirstKeyDetail = "no first key is recorded for the cluster; supply one w
 // path and version name other bytes than the supply the act records.
 var errKeyChanged = errors.New("the CA key version was written again since its act")
 
-// firstKeyAct is the CA key version a cluster's latest first-key act names: its path, its version
-// and that version's created_time as the database holds it.
+// firstKeyAct is what a cluster's latest first-key act names: the CA key version and the secrets
+// set version, each with its path and the created_time the database holds, and the parts the set
+// lacks.
 type firstKeyAct struct {
 	path    string
 	version int
 	created time.Time
+	set     provider.SecretsSetVersion
+	missing []string
 }
 
 // latestFirstKey reads cluster's latest first-key act; sql.ErrNoRows when it has none. The latest is
@@ -38,8 +42,12 @@ func latestFirstKey(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, cluster string) (firstKeyAct, error) {
 	var a firstKeyAct
-	err := q.QueryRowContext(ctx, `SELECT k.key_path, k.key_version, k.key_created_time FROM first_key_act k
-		JOIN act a ON a.id = k.act WHERE k.cluster = $1 ORDER BY a.seq DESC LIMIT 1`, cluster).Scan(&a.path, &a.version, &a.created)
+	var missing string
+	err := q.QueryRowContext(ctx, `SELECT k.key_path, k.key_version, k.key_created_time, k.secrets_path, k.secrets_version,
+		k.secrets_created_time, array_to_string(k.secrets_missing, ',') FROM first_key_act k
+		JOIN act a ON a.id = k.act WHERE k.cluster = $1 ORDER BY a.seq DESC LIMIT 1`, cluster).Scan(&a.path, &a.version, &a.created,
+		&a.set.Path, &a.set.Version, &a.set.CreatedTime, &missing)
+	a.missing = strings.Split(missing, ",")
 	return a, err
 }
 

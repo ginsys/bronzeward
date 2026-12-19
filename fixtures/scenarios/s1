@@ -1112,6 +1112,56 @@ handout_talosctl() {
   return "$rc"
 }
 
+# kube_audited <user>: the control plane's API server audit log names user. The log is read to a
+# file outside the evidence directory; one matching line of it goes into the evidence.
+kube_audited() {
+  local log=$STATE/$scenario-kube-audit.log try rc=1
+  for try in 1 2 3 4 5; do
+    (umask 077 && talosctl_timed 30 -n "$TALOS_CONTROLPLANE_IP" read /var/log/audit/kube/kube-apiserver.log >"$log") || break
+    if grep --max-count=1 --fixed-strings -- "\"username\":\"$1\"" "$log" >"$EV/handout-kube-audit-line.json"; then
+      rc=0
+      break
+    fi
+    sleep "$try"
+  done
+  rm -f -- "$log"
+  return "$rc"
+}
+
+# handout_kubectl (persistence-api.md §3.4): a kubeconfig the API hands out to h-importer, a warden,
+# is accepted by the cluster's API server as written: whoami answers the file's user in
+# system:masters, a read that needs rights succeeds, and the audit log names that user, which holds
+# the handout's act. The file is handled as handout_talosctl handles its own.
+handout_kubectl() {
+  local file=$STATE/$scenario-handout-kubeconfig call_body=$STATE/$scenario-handout-kube-answer status canary user rc=1
+  fresh_author
+  (umask 077 && : >"$call_body") || return 1
+  status=$(call POST "/api/v1/clusters/$cluster/kubeconfigs" "$importer" '{}' "$(key handout-kube)")
+  if [ "$status" != 201 ]; then
+    say "$scenario: POST kubeconfigs: $status, want 201"
+  elif (umask 077 && jq -er '.kubeconfig' "$call_body" >"$file") &&
+    canary=$(awk '$1 == "client-key-data:" {print $2; exit}' "$file") && [ -n "$canary" ] &&
+    user=bronzeward:$(jq -er '.act' "$call_body"); then
+    keep_secret "$canary"
+    if ! kubectl_timed 30 --kubeconfig "$file" auth whoami -o json >"$EV/handout-kubectl-whoami.json" 2>&1; then
+      say "$scenario: kubectl auth whoami through the handed-out file failed"
+    elif ! jq -e --arg u "$user" '.status.userInfo | .username == $u and (.groups | index("system:masters") != null)' \
+      "$EV/handout-kubectl-whoami.json" >/dev/null; then
+      say "$scenario: the API server does not see the file's user as $user of system:masters"
+    elif ! kubectl_timed 30 --kubeconfig "$file" get clusterrolebindings >"$EV/handout-kubectl-clusterrolebindings.txt" 2>&1; then
+      say "$scenario: kubectl could not list the cluster role bindings through the handed-out file"
+    elif ! kube_audited "$user"; then
+      say "$scenario: the API server's audit log does not name $user"
+    elif grep --recursive --quiet --fixed-strings --file=<(printf '%s\n' "$canary") -- "$EV"; then
+      say "$scenario: the handed-out key is in the evidence directory"
+    else
+      rc=0
+    fi
+  fi
+  rm -f -- "$file" "$call_body"
+  return "$rc"
+}
+
 run() {
   # Preconditions, then the pre-state.
   preconditions
@@ -1182,6 +1232,8 @@ run() {
   # The control plane's role is known from its import, so the handout names its endpoint.
   check 'S1 talosconfig handout, PA §3.4' 'the handed-out talosconfig reads the control plane version with talosctl, over its own endpoints, and its key is in no evidence file' \
     handout_talosctl
+  check 'S1 kubeconfig handout, PA §3.4' "the handed-out kubeconfig is accepted by the cluster's API server with kubectl, its user is in the audit log, and its key is in no evidence file" \
+    handout_kubectl
   check 'S1 steps 3-4' 'worker ingested with its file content marked: claim released, operation succeeded, ETag moved' \
     ingest "$machine_w" "$(jq -nc --arg p "$WORKER_MARK" '[$p]')"
   outcome_bundle 'S1 steps 3-4' success-worker

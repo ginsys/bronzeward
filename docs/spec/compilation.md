@@ -80,8 +80,9 @@ to that work:
 
 The Talos CA key is the one management credential Bronzeward uses from the provider. Beside it
 the signer keeps the rest of the cluster's Talos secrets set at
-`secret/data/access/talos-secrets/<cluster id>`, which no other identity reads and nothing uses
-yet (persistence and API §3.4). Each
+`secret/data/access/talos-secrets/<cluster id>`, which no other identity reads and of which the
+signer uses the Kubernetes CA pair alone, to sign a handed-out kubeconfig (persistence and API
+§3.4). Each
 cluster's `os` CA key at `secret/data/access/talos-ca/<cluster id>`, held by the
 signer identity and supplied by a `warden`, or a permitted service, through a first key, never written by
 the operator with the provider's tooling ([persistence and API

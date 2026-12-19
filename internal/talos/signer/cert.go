@@ -53,6 +53,20 @@ const RoundingSlack = 2 * time.Second
 // is not read, and the value is chosen, not measured.
 const notBeforeBackdate = 300 * time.Second
 
+// signedUntil is the NotAfter a certificate signed at now for life states: the next whole second at
+// or after now+life. life must be above zero and at most max less RoundingSlack.
+func signedUntil(now time.Time, life, max time.Duration) (time.Time, error) {
+	// max is compared before the subtraction: a maximum at the bottom of a time.Duration would wrap.
+	if life <= 0 || max <= RoundingSlack || life > max-RoundingSlack {
+		return time.Time{}, ErrLifetime
+	}
+	end := now.Add(life)
+	if !end.Equal(end.Truncate(time.Second)) {
+		end = end.Truncate(time.Second).Add(time.Second)
+	}
+	return end, nil
+}
+
 // Sign signs a client certificate from k for r, valid from now for life. max bounds how far past now
 // the certificate reaches, NotAfter minus now, which can exceed life by under RoundingSlack: so a
 // life above max minus RoundingSlack is refused up front, at any now, and never shortened. The
@@ -67,13 +81,9 @@ func Sign(k provider.CAKey, r role.Role, now time.Time, life, max time.Duration)
 	if r != role.Reader && r != role.Admin {
 		return Cert{}, ErrRole
 	}
-	// max is compared before the subtraction: a maximum at the bottom of a time.Duration would wrap.
-	if life <= 0 || max <= RoundingSlack || life > max-RoundingSlack {
-		return Cert{}, ErrLifetime
-	}
-	end := now.Add(life)
-	if !end.Equal(end.Truncate(time.Second)) {
-		end = end.Truncate(time.Second).Add(time.Second)
+	end, err := signedUntil(now, life, max)
+	if err != nil {
+		return Cert{}, err
 	}
 	pair, err := secrets.NewAdminCertificateAndKey(now.Add(-notBeforeBackdate), &cryptox509.PEMEncodedCertificateAndKey{Crt: k.Crt(), Key: k.Key()},
 		role.MakeSet(r), end.Sub(now)+notBeforeBackdate)

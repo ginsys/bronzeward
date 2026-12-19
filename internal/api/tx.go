@@ -99,6 +99,9 @@ func (a *API) mutate(w http.ResponseWriter, q *request) {
 		a.answer(w, q, rec, true)
 		return
 	}
+	// The act the request records, named before prepare: a certificate's user name carries it. A
+	// transaction retried after a deadlock rolled back, and takes it again.
+	q.actID = id.New(id.Act)
 	if q.route.prepare != nil {
 		if err := q.route.prepare(ctx, a, q); err != nil {
 			q.endIngest()
@@ -272,7 +275,6 @@ func (a *API) attempt(ctx context.Context, q *request, n int) (*record, bool, er
 	if rec, err := lookup(ctx, tx, q, exclusive); err != nil || rec != nil {
 		return rec, false, err
 	}
-	q.actID = id.New(id.Act)
 	res, err := q.route.effect(ctx, a, tx, q)
 	if err != nil {
 		return nil, false, err

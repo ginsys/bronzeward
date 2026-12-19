@@ -63,7 +63,7 @@ versions_env=$(cat -- "$FIXTURES/versions.env") || {
 # Every value the manifest must set, cleared before the file is read and required after: a
 # value exported by the caller's shell would otherwise stand in for one the file omits, used by
 # every command and recorded nowhere, since the record is the file's bytes.
-versions_keys=(TALOS_VERSION TALOSCTL_URL TALOSCTL_SHA256 TALOS_IMAGE KUBERNETES_VERSION OPENBAO_IMAGE
+versions_keys=(TALOS_VERSION TALOSCTL_URL TALOSCTL_SHA256 TALOS_IMAGE KUBERNETES_VERSION KUBECTL_URL KUBECTL_SHA256 OPENBAO_IMAGE
   CURL_IMAGE POSTGRES_IMAGE ZITADEL_IMAGE ZITADEL_LOGIN_IMAGE SOPS_VERSION SOPS_URL SOPS_SHA256 AGE_VERSION AGE_URL AGE_SHA256 AGE_BINARY_SHA256
   AGE_KEYGEN_SHA256 FIXTURE_NAME TALOS_SUBNET TALOS_CONTROLPLANE_IP TALOS_WORKER_IP BW_A_TALOS_IP BW_B_TALOS_IP
   BW_C_TALOS_IP BW_B_RECOVERY_TALOS_IP POSTGRES_PORT OPENBAO_PORT SERVER_A_PORT SERVER_B_PORT SERVER_C_PORT)
@@ -782,7 +782,7 @@ compose_volume_names() {
 # manifest pins. The cache is writable, and fetch checked the download once: a binary replaced or
 # damaged since would be run as the pinned one, and could report the pinned version, while every
 # bundle cites the manifest. Checked by every command before its first use of the tool (a tenth
-# of a second for talosctl), by evidence for all four, and by up once they are installed.
+# of a second for talosctl), by evidence for all five, and by up once they are installed.
 tool_verify() {
   local digest
   [ -f "$CACHE/$1" ] && [ ! -L "$CACHE/$1" ] || die "$CACHE/$1 is not a regular file; run fixtures/bin/down --purge, then up"
@@ -797,6 +797,12 @@ tools_verify() {
   tool_verify sops "$SOPS_SHA256"
   tool_verify age "$AGE_BINARY_SHA256"
   tool_verify age-keygen "$AGE_KEYGEN_SHA256"
+  tool_verify kubectl "$KUBECTL_SHA256"
+}
+# kubectl_timed <seconds> <args...>: the pinned kubectl, checked before each use and bounded.
+kubectl_timed() {
+  tool_verify kubectl "$KUBECTL_SHA256"
+  timeout "$1" "$CACHE/kubectl" "${@:2}"
 }
 talosctl() {
   if [ "$talosctl_verified" -eq 0 ]; then
@@ -1265,6 +1271,8 @@ fetch_tools() {
   local file
   file=$(fetch talosctl "$TALOSCTL_URL" "$TALOSCTL_SHA256")
   install -m 0755 "$file" "$CACHE/talosctl"
+  file=$(fetch kubectl "$KUBECTL_URL" "$KUBECTL_SHA256")
+  install -m 0755 "$file" "$CACHE/kubectl"
   file=$(fetch sops "$SOPS_URL" "$SOPS_SHA256")
   install -m 0755 "$file" "$CACHE/sops"
   file=$(fetch age "$AGE_URL" "$AGE_SHA256")

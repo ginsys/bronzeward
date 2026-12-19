@@ -215,6 +215,8 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 		act(), cluster, strings.Repeat("a", 64))
 	exec(`INSERT INTO talosconfig_handout (act, cluster, key_path, key_version, key_created_time, serial, not_after, lifetime_seconds)
 		VALUES ($1, $2, 'access/talos-ca/' || $2, 1, now(), '1a', now() + interval '1 day', 86400)`, act(), cluster)
+	exec(`INSERT INTO kubeconfig_handout (act, cluster, secrets_path, secrets_version, secrets_created_time, serial, not_after, lifetime_seconds)
+		VALUES ($1, $2, 'access/talos-secrets/' || $2, 1, now(), '1b', now() + interval '1 day', 86400)`, act(), cluster)
 	exec(`INSERT INTO import_copy_hide (revision, reason, principal, principal_kind, role, act, epoch, at)
 		VALUES ($1, 'test', $2, 'human', 'warden', $3, $4, now())`, ce.target.ibr, seed, act(), epoch)
 

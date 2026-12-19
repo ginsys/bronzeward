@@ -3021,6 +3021,34 @@ type IngestionReviewBody struct {
 	Ingestion    string               `json:"ingestion"`
 }
 
+// KubeconfigBody defines model for KubeconfigBody.
+type KubeconfigBody struct {
+	Act     string `json:"act"`
+	Cluster string `json:"cluster"`
+
+	// Context The kubeconfig's context, the cluster's name.
+	Context string `json:"context"`
+	Epoch   string `json:"epoch"`
+
+	// Kubeconfig The file's YAML, with its private key. Shown once.
+	Kubeconfig string `json:"kubeconfig"`
+
+	// NotAfter When the certificate ends.
+	NotAfter time.Time `json:"notAfter"`
+
+	// Serial The certificate's serial number, in hex.
+	Serial string `json:"serial"`
+
+	// Server The Kubernetes API address, the cluster record's endpoint.
+	Server string `json:"server"`
+}
+
+// KubeconfigInput defines model for KubeconfigInput.
+type KubeconfigInput struct {
+	// LifetimeSeconds How long the certificate lasts; at most the deployment's `handouts.maxLifetime` (24 hours unless set) and never past the Kubernetes CA certificate's end.
+	LifetimeSeconds *int `json:"lifetimeSeconds,omitempty"`
+}
+
 // LayerFragments The fragments one layer selects, by name.
 type LayerFragments = []SourceName
 
@@ -4245,6 +4273,15 @@ type PostClustersIdFirstKeysParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// PostClustersIdKubeconfigsParams defines parameters for PostClustersIdKubeconfigs.
+type PostClustersIdKubeconfigsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // PostClustersIdTalosconfigsParams defines parameters for PostClustersIdTalosconfigs.
 type PostClustersIdTalosconfigsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
@@ -4938,6 +4975,9 @@ type PostClustersJSONRequestBody = ClusterInput
 
 // PostClustersIdFirstKeysJSONRequestBody defines body for PostClustersIdFirstKeys for application/json ContentType.
 type PostClustersIdFirstKeysJSONRequestBody = FirstKeyInput
+
+// PostClustersIdKubeconfigsJSONRequestBody defines body for PostClustersIdKubeconfigs for application/json ContentType.
+type PostClustersIdKubeconfigsJSONRequestBody = KubeconfigInput
 
 // PostClustersIdTalosconfigsJSONRequestBody defines body for PostClustersIdTalosconfigs for application/json ContentType.
 type PostClustersIdTalosconfigsJSONRequestBody = TalosconfigInput

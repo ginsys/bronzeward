@@ -826,6 +826,21 @@ CREATE TABLE talosconfig_handout (
 );
 CALL make_immutable('talosconfig_handout');
 
+-- An admin kubeconfig handed to a person (§3.4), as talosconfig_handout records its file: the version
+-- identity is that of the secrets set whose Kubernetes CA signed the certificate, whose user name
+-- carries the act's id. It holds no certificate and no key.
+CREATE TABLE kubeconfig_handout (
+  act                  text NOT NULL PRIMARY KEY REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  cluster              text NOT NULL REFERENCES cluster (id),
+  secrets_path         text NOT NULL CHECK (secrets_path = 'access/talos-secrets/' || cluster),
+  secrets_version      integer NOT NULL CHECK (secrets_version >= 1),
+  secrets_created_time timestamptz NOT NULL,
+  serial               text NOT NULL CHECK (serial ~ '^[0-9a-f]+$' AND octet_length(serial) <= 64),
+  not_after            timestamptz NOT NULL,
+  lifetime_seconds     integer NOT NULL CHECK (lifetime_seconds BETWEEN 1 AND 31536000)
+);
+CALL make_immutable('kubeconfig_handout');
+
 -- A freeze or an unfreeze of a machine scope (execution and recovery §6.2; §3): who, in which role,
 -- why, and the act. It is exactly one freeze or unfreeze entry on the machine's timeline, keyed by
 -- that entry's revision; the machine's frozen column projects the latest one.
@@ -2452,7 +2467,7 @@ END
 $$;
 
 CALL admit_deletion('($1).cluster',
-  'first_key_act', 'talosconfig_handout', 'fragment_revision', 'profile_revision', 'assignment_revision', 'release',
+  'first_key_act', 'talosconfig_handout', 'kubeconfig_handout', 'fragment_revision', 'profile_revision', 'assignment_revision', 'release',
   'release_source', 'release_machine', 'plan', 'approval_rule', 'adoption_record');
 CALL admit_deletion('(SELECT cluster FROM machine WHERE id = ($1).machine)',
   'import_base_revision', 'machine_event', 'machine_endpoint_change', 'machine_freeze', 'approval',

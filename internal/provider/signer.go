@@ -87,7 +87,7 @@ func (CAKey) MarshalYAML() (any, error)    { return nil, errCAKeyRender }
 // Signer is the signer identity's provider client (persistence-api.md §3.4): `read`, `create` and
 // `update` on secret/data/access/talos-ca/* and secret/data/access/talos-secrets/* and nothing else.
 // TestSignerMethodSet holds its whole method set: no list, no delete, no metadata read, no Transit,
-// and no method that returns a stored secrets set.
+// and no method that returns a stored secrets set: ReadKubernetesCA answers its Kubernetes CA pair alone.
 type Signer struct{ c *client }
 
 // NewSigner builds the client without contacting the provider.

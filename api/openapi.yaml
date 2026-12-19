@@ -677,6 +677,46 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/TalosconfigBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/kubeconfigs:
+    post:
+      operationId: postClustersIdKubeconfigs
+      tags: [clusters]
+      description: >-
+        Hands out an admin kubeconfig of the cluster (persistence and API §3.4, API revision 42):
+        a client certificate of the group `system:masters`, with the user name `bronzeward:` and
+        the act's id, signed from the Kubernetes CA in the secrets set the latest first-key act
+        names. Its context is the cluster's name; its server is the cluster record's `endpoint`.
+        That the cluster trusts the stored CA is not checked. The answer is the only place the
+        private key is shown: a repeat under the same key answers `409 conflict`. The lifetime
+        rules are those of the talosconfig, with the Kubernetes CA certificate's end. `503
+        talos-access-unavailable` names a `cause` where no usable CA is stored, `no-kubernetes-ca`
+        among them. A person with `warden`, which `admin` includes; no service.
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KubeconfigInput'}
+      responses:
+        '201':
+          description: Created. The kubeconfig is in this answer and no other.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KubeconfigBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /dependencies:
     get:
       operationId: getDependencies
@@ -4549,6 +4589,32 @@ components:
         talosconfig:
           type: string
           description: The file's YAML, with its private key. Shown once.
+      additionalProperties: false
+    KubeconfigInput:
+      type: object
+      properties:
+        lifetimeSeconds:
+          type: integer
+          minimum: 1
+          maximum: 31536000
+          description: >-
+            How long the certificate lasts; at most the deployment's `handouts.maxLifetime` (24 hours
+            unless set) and never past the Kubernetes CA certificate's end.
+      additionalProperties: false
+    KubeconfigBody:
+      type: object
+      required: [act, cluster, context, epoch, kubeconfig, notAfter, serial, server]
+      properties:
+        act: {type: string}
+        cluster: {type: string}
+        context: {type: string, description: "The kubeconfig's context, the cluster's name."}
+        epoch: {type: string}
+        kubeconfig:
+          type: string
+          description: The file's YAML, with its private key. Shown once.
+        notAfter: {type: string, format: date-time, description: When the certificate ends.}
+        serial: {type: string, description: "The certificate's serial number, in hex."}
+        server: {type: string, description: "The Kubernetes API address, the cluster record's endpoint."}
       additionalProperties: false
     DiscoveryInput:
       type: object

@@ -23,7 +23,7 @@ type scopedOp struct{ op, kind string }
 
 var scopedPathOps = []scopedOp{
 	{"POST /clusters/{id}/first-keys", "cluster"}, {"GET /clusters/{id}/talos-access", "cluster"},
-	{"POST /clusters/{id}/talosconfigs", "cluster"},
+	{"POST /clusters/{id}/talosconfigs", "cluster"}, {"POST /clusters/{id}/kubeconfigs", "cluster"},
 	{"GET /clusters/{id}/proposals", "cluster"}, {"POST /drafts/{id}/proposal-acceptances", "draft"},
 	{"POST /machines/{id}/talos-endpoints", "machine"}, {"POST /machines/{id}/names", "machine"},
 	{"POST /machines/{id}/freezes", "machine"}, {"POST /machines/{id}/unfreezes", "machine"},
