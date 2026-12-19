@@ -87,16 +87,8 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 	command := "cluster " + k.name
 	var out, lifetime given
 	var rf repeatFlags
-	pos, err := e.parse(command, args, 1, func(fs *flag.FlagSet) {
-		fs.Var(&out, "out", "")
-		fs.Var(&lifetime, "lifetime", "")
-		rf.flags(fs)
-	})
-	if err != nil {
-		return err
-	}
 	// A repeat that fails leaves the first request's outcome what it was, wherever it fails, an
-	// incomplete one included.
+	// incomplete one included: one that stops at a flag without its value too.
 	defer func() {
 		if err == nil || !rf.key.set && !rf.epoch.set && !rf.principal.set || warned(err) {
 			return
@@ -108,6 +100,14 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 		}
 		err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
 	}()
+	pos, err := e.parse(command, args, 1, func(fs *flag.FlagSet) {
+		fs.Var(&out, "out", "")
+		fs.Var(&lifetime, "lifetime", "")
+		rf.flags(fs)
+	})
+	if err != nil {
+		return err
+	}
 	rp, err := rf.repeat(false)
 	if err != nil {
 		return err

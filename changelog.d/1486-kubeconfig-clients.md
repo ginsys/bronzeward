@@ -4,4 +4,6 @@ Added
   cluster page, beside **Download talosconfig** in the panel now named **Administrator access**. It
   gives full Kubernetes administrator access until it expires, whatever the cluster's role bindings
   say, and nothing revokes it. The Enter key in the hours field no longer downloads a talosconfig:
-  press the button of the file you want. Fixes ginsys/bronzeward#1486.
+  press the button of the file you want. `bronzewardctl cluster talosconfig` now also warns that a
+  file may be out when a repeat is incomplete or a Ctrl-C ends its first read, and the page says
+  "1 minute" and "1 second" where it gave a lifetime's limit. Fixes ginsys/bronzeward#1486.

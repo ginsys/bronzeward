@@ -1,6 +1,7 @@
 package clitest
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -95,9 +96,13 @@ func TestClusterKubeconfig(t *testing.T) {
 	if err != nil {
 		t.Fatal("the file's certificate and key are no pair")
 	}
+	// The file's CA is the set's, and the client certificate is checked against the set's CA alone.
+	if got := decode(file.Clusters[0].Cluster.CA); !bytes.Equal(bytes.TrimSpace(got), bytes.TrimSpace(kubeCA.CrtPEM)) {
+		t.Error("the file's CA is not the Kubernetes CA of the first key")
+	}
 	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(decode(file.Clusters[0].Cluster.CA)) || !roots.AppendCertsFromPEM(kubeCA.CrtPEM) {
-		t.Fatal("the file or the set holds no CA certificate")
+	if !roots.AppendCertsFromPEM(kubeCA.CrtPEM) {
+		t.Fatal("the set holds no CA certificate")
 	}
 	if _, err := pair.Leaf.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
 		t.Errorf("the client certificate is not one of the cluster's CA: %v", err)

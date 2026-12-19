@@ -68,6 +68,8 @@ async function download(kind: Kind): Promise<string[]> {
   const lines = readFileSync(`${folder()}/${name}`, "utf8").split("\n").map((l) => l.trim());
   // One press made one download: a second one, finished or not, would show by now.
   await browser.pause(3000);
+  // Every administrator file of this run, of either kind: the press made this one and no other.
+  expect(downloaded()).toEqual(downloaded(kind));
   expect(downloaded(kind).length).toBe(1);
   removeDownloaded();
   return lines;

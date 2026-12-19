@@ -422,6 +422,9 @@ export const handoutServer = (server: string) => `The file's server is ${server}
 export const HANDOUT_MAY_EXIST = "A file may have been handed out; it stays valid until it expires and nothing revokes it.";
 export const handoutNotReceived = (kind: HandoutKind) =>
   `A file was handed out for this request and you did not receive it. It stays valid until it expires and nothing revokes it. Press ${HANDOUT_BUTTON[kind]} again for a new one.`;
+// A repeat's file reached this page and the browser would not take it.
+export const handoutNotSavedHere = (kind: HandoutKind) =>
+  `A file was handed out for this request and reached this page, but your browser did not save it. It stays valid until it expires and nothing revokes it. Press ${HANDOUT_BUTTON[kind]} again for a new one.`;
 // The page cannot see whether the browser kept a download, so it says only that it asked.
 export const HANDOUT_REPEAT_SAVED = "Your browser was asked to save the file.";
 export const handoutSaved = (kind: HandoutKind, file: string, until: string) =>
