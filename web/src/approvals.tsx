@@ -136,7 +136,7 @@ export function Approvals(): ReactNode {
       {items.length === 0 && <p data-testid="approvals-none">{STRINGS.none}</p>}
       {groups.map((g) => (
         <Panel key={g.cluster} title={<ClusterLink id={g.cluster} />} label={`Plans of cluster ${g.cluster}`}>
-          <ul aria-label="Proposed plans">
+          <ul className="approval-rows" aria-label="Proposed plans">
             {g.plans.map((p) => <Row key={p.id} p={p} chosen={chosen.has(p.id)} choose={(on) => choose(p.id, on)} locked={busy || held} may={holds(p.cluster)} now={now} />)}
           </ul>
         </Panel>
