@@ -1986,7 +1986,8 @@ there.
     seconds a use must leave below `talos.maxCertLifetime` are therefore added
     to the bound the signer is given for a handout, not taken from what was
     asked. `NotBefore` is set back by the same 300 seconds as a use
-    certificate's.
+    certificate's. A certificate that lapsed while the request waited for its
+    commit is not handed out: `503 dependency-unavailable`, nothing recorded.
   - **After the handout** the credential is used outside Bronzeward: it opens no
     connection with it and closes none, and it keeps neither the certificate
     nor its key. Nothing revokes it (below). The lifetime bounds how long a
@@ -2013,9 +2014,10 @@ there.
     December 2026, reversible by the owner): a left-out lifetime is cut to what
     remains; a requested one beyond it is `422 validation-failed` with a `rule`
     of `handout-lifetime-outlasts-authority` and `maximumSeconds`, the whole
-    seconds left; and under an expired CA the answer is `503
-    talos-access-unavailable`, cause `authority-expired`, and the remedy is to
-    rotate the Talos CA and supply a first key.
+    seconds left; and under a CA certificate with less than one whole second
+    left, expired included, the answer is `503 talos-access-unavailable`, cause
+    `authority-expired`, and the remedy is to rotate the Talos CA and supply a
+    first key.
   - **No usable key** is `503 talos-access-unavailable` with `cluster` and
     `cause`: `absent`, `version-gone` or `version-changed`, each repaired by
     supplying a first key, or `denied`, `malformed` or `provider-unavailable`.
