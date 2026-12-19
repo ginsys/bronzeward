@@ -217,7 +217,7 @@ func serveContext(ctx context.Context, args []string, out io.Writer) error {
 	verifier := auth.NewVerifier(cfg.Auth, db, auth.Discover(cfg.Auth.OIDC))
 	// The ingest runners and the publish worker stop with the signal; a claim or job left held
 	// lapses with its lease.
-	srv := server.NewHTTP(ln.Addr().String(), server.New(api.New(ctx, db, verifier, cfg.Auth, cfg.Execution, ing, pub, exe, sg, pr, cfg.Talos.MaxCertLifetime, cfg.Ingestion, epoch, *recovery, onEntry)))
+	srv := server.NewHTTP(ln.Addr().String(), server.New(api.New(ctx, db, verifier, cfg.Auth, cfg.Execution, ing, pub, exe, sg, pr, cfg.Talos.MaxCertLifetime, cfg.Handouts.MaxLifetime, cfg.Ingestion, epoch, *recovery, onEntry)))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

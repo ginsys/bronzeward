@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/talos/signer"
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
 	cryptox509 "github.com/siderolabs/crypto/x509"
+	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
 	"github.com/siderolabs/talos/pkg/machinery/role"
 	"go.yaml.in/yaml/v4"
 )
@@ -316,6 +318,67 @@ func TestCertDoesNotRender(t *testing.T) {
 	}
 	if _, err := yaml.Marshal(c); err == nil {
 		t.Error("yaml.Marshal(Cert) succeeded")
+	}
+}
+
+// A handed-out talosconfig names its context and endpoints as given, the empty list included, and
+// holds the certificate Sign made (persistence-api.md §3.4).
+func TestHandoutDocument(t *testing.T) {
+	ca := newCA(t)
+	c, err := signer.Sign(storedKey(ca), role.Admin, time.Now(), time.Minute, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = `prod: west #1 "a"`
+	for _, endpoints := range [][]string{{"10.0.0.2:50000", "[fd00::2]:50000"}, nil} {
+		doc, err := c.Handout(name, endpoints)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := clientconfig.FromBytes(doc)
+		if err != nil {
+			t.Fatalf("%v: %v", endpoints, err)
+		}
+		got := cfg.Contexts[name]
+		if cfg.Context != name || len(cfg.Contexts) != 1 || got == nil {
+			t.Fatalf("%v: context %q of %d", endpoints, cfg.Context, len(cfg.Contexts))
+		}
+		if !slices.Equal(got.Endpoints, endpoints) || len(got.Nodes) != 0 {
+			t.Errorf("endpoints %v, nodes %v; want %v and no nodes", got.Endpoints, got.Nodes, endpoints)
+		}
+		crt, err := base64.StdEncoding.DecodeString(got.Crt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := pem.Decode(crt)
+		if block == nil {
+			t.Fatal("the certificate is not PEM")
+		}
+		if x, err := x509.ParseCertificate(block.Bytes); err != nil || x.SerialNumber.Text(16) != c.Serial() {
+			t.Errorf("the certificate is not the signed one: %v", err)
+		}
+	}
+	if _, err := (signer.Cert{}).Handout("x", nil); !errors.Is(err, signer.ErrSign) {
+		t.Errorf("a zero Cert: %v", err)
+	}
+}
+
+// AuthorityNotAfter is the CA certificate's own NotAfter, and refuses bytes that are no certificate
+// without quoting them.
+func TestAuthorityNotAfter(t *testing.T) {
+	ca := newCA(t)
+	block, _ := pem.Decode(ca.Crt)
+	want, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := signer.AuthorityNotAfter(storedKey(ca)); err != nil || !got.Equal(want.NotAfter) {
+		t.Fatalf("%v, %v; want %v", got, err, want.NotAfter)
+	}
+	for _, crt := range []string{"", "CA-CERT-MARKER", "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n"} {
+		if _, err := signer.AuthorityNotAfter(provider.NewCAKey([]byte(crt), ca.Key)); !errors.Is(err, signer.ErrSign) {
+			t.Errorf("%q: %v", crt, err)
+		}
 	}
 }
 

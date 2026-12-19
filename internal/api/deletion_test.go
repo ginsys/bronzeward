@@ -211,6 +211,8 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 		VALUES ($1, $2, '10.0.0.1:50000', '10.0.0.2:50000', $3)`, m, ev(m, "endpoint-change", `{}`), act())
 	exec(`INSERT INTO first_key_act (act, cluster, kind, replaced, ca_fingerprint, key_path, key_version, key_created_time)
 		VALUES ($1, $2, 'talosconfig', false, $3, 'access/talos-ca/' || $2, 1, now())`, act(), cluster, strings.Repeat("a", 64))
+	exec(`INSERT INTO talosconfig_handout (act, cluster, key_path, key_version, key_created_time, serial, not_after, lifetime_seconds)
+		VALUES ($1, $2, 'access/talos-ca/' || $2, 1, now(), '1a', now() + interval '1 day', 86400)`, act(), cluster)
 	exec(`INSERT INTO import_copy_hide (revision, reason, principal, principal_kind, role, act, epoch, at)
 		VALUES ($1, 'test', $2, 'human', 'warden', $3, $4, now())`, ce.target.ibr, seed, act(), epoch)
 

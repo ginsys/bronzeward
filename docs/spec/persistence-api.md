@@ -1946,7 +1946,8 @@ there.
   `NotAfter` minus `NotBefore`, so back-dating adds no valid time after
   signing and a leaked certificate is usable for no longer than before. The
   value is fixed and is not a setting.
-- **Handed-out certificates (decided, not built; choice §17.59).** Design
+- **Handed-out certificates (the talosconfig built, API revision 40; the
+  kubeconfig decided, not built; choice §17.59).** Design
   [§13.8](../design/Talos_Configuration_and_Machine_Management_Design.md#138-direct-operator-talos-access):
   Bronzeward hands a person an admin talosconfig and a kubeconfig. A
   handed-out certificate lives 24 hours by default and up to 1 year on request,
@@ -1971,7 +1972,8 @@ there.
     setting. Not chosen: 1 year, the owner's outer bound.
   - **The request** carries an optional `lifetimeSeconds`, in whole seconds as
     a plan's durations are (choice §17.37). Left out, the lifetime is 24 hours,
-    or the deployment's maximum where that is lower. A value outside 1 to
+    or the deployment's maximum or what remains of the CA certificate where one
+    of those is lower. A value outside 1 to
     31536000 is `400 invalid-request`. A value above the deployment's maximum
     is `422 validation-failed` with a `rule` of
     `handout-lifetime-above-maximum` and a `maximumSeconds` member: nothing is
@@ -1990,9 +1992,56 @@ there.
     nor its key. Nothing revokes it (below). The lifetime bounds how long a
     leaked file itself opens new connections, not a holder of an `os:admin`
     certificate who signs a longer one with it (design §13.2).
-  - **Not designed:** the handout route, its body, its act and its idempotency;
-    what a kubeconfig certificate carries; a lifetime that outlasts the signing
-    certificate authority's own certificate, which was not examined.
+  - **The talosconfig route.** `POST /clusters/{id}/talosconfigs`, a `warden`
+    of the cluster, which `admin` includes; no service, whatever its
+    permissions. The body is `{}` or `{"lifetimeSeconds": n}`. `201` answers
+    `talosconfig`, `cluster`, `context`, `endpoints`, `notAfter`, `serial`,
+    `act` and `epoch`. The context is the cluster's name. The certificate's role
+    is `os:admin`, signed from the CA key version the cluster's latest first-key
+    act names. No Talos node is contacted.
+  - **Endpoints** are the Talos endpoints of the machines whose served role,
+    that of the newest import base revision, is `controlplane`, by machine name.
+    Where none is known the list is empty and the person names one to `talosctl`
+    with `-e`: no address is guessed. The file names no `nodes`.
+  - **Never past the CA.** A node refuses a certificate once the CA that signed
+    it has expired. One sample, Talos v1.14.6 in Docker: a CA with a four-minute
+    life added to `machine.acceptedCAs` and a one-day `os:admin` certificate
+    under it answered `talosctl version` before the CA's `NotAfter` and failed
+    with `tls: expired certificate` after it, while the cluster's own client
+    still answered. The issuing `machine.ca` was not measured. So nothing is
+    signed past the CA certificate's `NotAfter` (the lead's decision, 19
+    December 2026, reversible by the owner): a left-out lifetime is cut to what
+    remains; a requested one beyond it is `422 validation-failed` with a `rule`
+    of `handout-lifetime-outlasts-authority` and `maximumSeconds`, the whole
+    seconds left; and under an expired CA the answer is `503
+    talos-access-unavailable`, cause `authority-expired`, and the remedy is to
+    rotate the Talos CA and supply a first key.
+  - **No usable key** is `503 talos-access-unavailable` with `cluster` and
+    `cause`: `absent`, `version-gone` or `version-changed`, each repaired by
+    supplying a first key, or `denied`, `malformed` or `provider-unavailable`.
+  - **One answer holds the key.** The idempotency record keeps `409 conflict`,
+    "handed out; shown once", never the file, and a repeat under the same key
+    gets that, also after the maximum was lowered. A lost answer means a new
+    request under a new key, and the lost certificate stays valid until it
+    expires.
+  - **The record.** The act is `cluster.talosconfig-handout`, role `warden`,
+    subject the cluster. Beside it an immutable row holds the CA key's path,
+    version and `created_time`, the certificate's serial and `notAfter`, and
+    the lifetime. No route reads the row in this revision. Deleting the cluster
+    (§3.6) removes the row while the credential may still work until it
+    expires; the act stays, so who handed out a file and when survive the
+    deletion, and the serial and the expiry do not.
+  - **Between the signing and the commit** the caller's identity and role are
+    read again under the principal's lock. A revoked identity is `403
+    identity-revoked`, a revoked grant `403 forbidden` and a deleted cluster
+    `404`, each with no file, act, row or idempotency record. No file is
+    answered before the commit is known.
+  - **Recovery and freeze.** A handout is accepted in recovery mode after the
+    entry (§12), so that an operator can reach nodes while a restored
+    installation is examined. A freeze does not stop one, and neither does a
+    key supplied again before the commit. All three are the lead's decisions of
+    19 December 2026, reversible by the owner.
+  - **Not designed:** the kubeconfig handout and what its certificate carries.
 - **Expiry is the only revocation, and a connection closes with it.** Nothing
   revokes one certificate: Talos has no per-certificate revocation evidenced
   (design §13.2) and a held connection answered a request after `NotAfter` in
@@ -3785,6 +3834,7 @@ API revisions:
 | 37 | Thinning an import base (§3.2.2): `PUT /drafts/{id}/import-bases/{machine}`, for a `warden` who is a person; `parent` on `GET /import-base-revisions/{id}`; `pendingConvergence` also true for a thinned `Desired` import base; `POST /plans` refuses `adopt` for a thinned one. A client of an earlier revision is unaffected |
 | 38 | `withheldReason` on a withheld plan diff (§3.2.1, §9.3): `hidden`, `no-redacted-form`, `pending-convergence` or `unpairable`, left out for a shown diff and for a plan stored earlier (a plan stored earlier still reads `hidden` where a hide withholds it from the reader). A client of an earlier revision is unaffected |
 | 39 | Proposing shared fragments (§3.2.4): `GET /clusters/{id}/proposals`, for an `author` who is a person, and `POST /drafts/{id}/proposal-acceptances`, for a `warden` who is a person. A client of an earlier revision is unaffected |
+| 40 | Handing out an admin talosconfig (§3.4): `POST /clusters/{id}/talosconfigs`, for a `warden` who is a person; the deployment setting `handouts.maxLifetime`. A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -3834,6 +3884,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
 | `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
+| `POST /clusters/{id}/talosconfigs` (hand out an admin talosconfig, §3.4; API revision 40; body `{}` or `lifetimeSeconds`); synchronous, no operation. `404 not-found` for no such cluster; `422 validation-failed` with `rule` and `maximumSeconds` for a lifetime that is not met; `503 talos-access-unavailable` with `cause` where no usable key is stored. The idempotency record keeps a `409 conflict` "handed out; shown once", which a repeat of the request answers, and never the file | 201 with `talosconfig`, `cluster`, `context`, `endpoints`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
@@ -4900,7 +4951,7 @@ counter, not the ETag token, so the token is not named.
 | 500 | `internal-error` | an unexpected server failure; the body says whether anything was committed or the outcome is unknown, in which case a retry under the same `Idempotency-Key` answers it (§5 rule 6) |
 | 501 | `not-implemented` | a routed §9.2 route whose handler has not landed yet: routed, authenticated and role-checked, nothing committed. PoC delivery state only; it disappears when every route has its handler |
 | 503 | `dependency-unavailable` | the provider is sealed or unreachable, or the process has no provider, or no executor, that the route needs; authentication could not reach the identity provider or the database; or the database failed while the request ran: the installation-state read made once it authenticated (§9.1), its first-use principal row (§10) or the row an identity revocation records or reads for the subject it names by `iss` and `sub` (§10, §10.4), its key's lookup or its own transaction, or a connection lost or refused in a transaction its route runs before its own (§7.2); or the provider refused or could not decrypt a staged envelope for a review (§9.3). A request so answered committed nothing of its own transaction; what an earlier one committed stays (§14). A publication also uses this code for missing or unreadable identity, running version or Talos access (§6.1.1), naming the machine, observation, rule and safe cause; later compiler dependency failures name the dependency (§6.1). Publication commits no release or Desired change on refusal, but its operation, act, events and already recorded observations remain. Ingestion and dispatch Talos access failures use `talos-access-unavailable` |
-| 503 | `talos-access-unavailable` | the error of a failed `ingest` operation, or the cause recorded by a dispatch's use-time check or fresh observation that failed on it (execution and recovery §3.1): the cluster's Talos CA key is absent (no first-key act names one, or the signer finds no such path; with no act, the `detail` names `POST /clusters/{id}/first-keys` as the remedy, since only that route records an act and a cluster onboarded before it needs a first key supplied), the version its latest first-key act names is gone (`version-gone`) or was written again since (`version-changed`), the key is unreadable by the signer, unreachable behind a sealed or silent provider, not a usable signer, or the certificate signed from it is refused by Talos, or the machine's Talos endpoint did not answer (§3.3); or the node answered with a machine configuration this server cannot decode, which gives the cause `machine-config-undecodable` (a document kind newer than the server's Talos machinery; retrying does not help, the machinery has to move); or, as the answer of `GET /clusters/{id}/talos-access` (§3.3, "Presence"), the read of the key's metadata could not decide: the provider refused the reading identity, answered text that does not parse, or gave the latest version (never a destroyed one, nor one with no `deletion_time`) a `deletion_time` in the same second as its own `Date` or with no readable `Date`, each of those two with `Retry-After: 1` (a client does not read every 503 of this code as a broken key); the body names the cluster or machine, never a value; an ingestion's claim is abandoned and nothing read is kept. A use-time check that fails on the access read and on another dependency at once, as under a sealed provider, reports this code; its timeline entry records each dependency's result (execution and recovery §4.1). A publication observation also retains this code in its unread values, while the publish operation reports `dependency-unavailable` under §6.1.1 |
+| 503 | `talos-access-unavailable` | the error of a failed `ingest` operation, or the cause recorded by a dispatch's use-time check or fresh observation that failed on it (execution and recovery §3.1): the cluster's Talos CA key is absent (no first-key act names one, or the signer finds no such path; with no act, the `detail` names `POST /clusters/{id}/first-keys` as the remedy, since only that route records an act and a cluster onboarded before it needs a first key supplied), the version its latest first-key act names is gone (`version-gone`) or was written again since (`version-changed`), the key is unreadable by the signer, unreachable behind a sealed or silent provider, not a usable signer, or the certificate signed from it is refused by Talos, or the machine's Talos endpoint did not answer (§3.3); or the node answered with a machine configuration this server cannot decode, which gives the cause `machine-config-undecodable` (a document kind newer than the server's Talos machinery; retrying does not help, the machinery has to move); or, as the answer of `GET /clusters/{id}/talos-access` (§3.3, "Presence"), the read of the key's metadata could not decide: the provider refused the reading identity, answered text that does not parse, or gave the latest version (never a destroyed one, nor one with no `deletion_time`) a `deletion_time` in the same second as its own `Date` or with no readable `Date`, each of those two with `Retry-After: 1` (a client does not read every 503 of this code as a broken key); the body names the cluster or machine, never a value; an ingestion's claim is abandoned and nothing read is kept. A use-time check that fails on the access read and on another dependency at once, as under a sealed provider, reports this code; its timeline entry records each dependency's result (execution and recovery §4.1). A publication observation also retains this code in its unread values, while the publish operation reports `dependency-unavailable` under §6.1.1. It is also the answer of a talosconfig handout that signed nothing (§3.4), with `cluster` and `cause`, `authority-expired` among them |
 | 503 | `transient-conflict` | deadlock retries exhausted in the request's own transaction, or serialization failure on every attempt of the position read's snapshot (§9.3), or, as the error of a failed `publish` operation, in its T3 (§5 rule 5, §6.2), or, at once and with nothing committed, for a refused machine name whose holder renamed away before the request read it (`POST /machines`, `POST /machines/{id}/names`, §3.5), a request that can be repeated; §14 gives the answer when the deadlock is in a transaction the route runs before the request's own |
 | 503 | `epoch-superseded` | the serving process started before the current epoch, so it may issue no ownership (§5.1); nothing of the request's own transaction was committed, while a draft entry's staging claim, or a scope mark's recorded observation or only its `observation-started` entry, or a principal row, committed before it stays (§7.2, §9.2, §14). Its `Bronzeward-Epoch` can name the epoch the entry replaced (§9.1) |
 | 503 | `schema-mismatch` | never served: the server does not start (§11) |
@@ -5732,12 +5783,13 @@ ladder, required; a route added since says that it did not exist.
 | `warden`, human only | the route did not exist (API revision 37, §3.2.2) | `PUT /drafts/{id}/import-bases/{machine}` | 1 |
 | `author`, human only | the route did not exist (API revision 39, §3.2.4) | `GET /clusters/{id}/proposals` | 1 |
 | `warden`, human only | the route did not exist (API revision 39, §3.2.4) | `POST /drafts/{id}/proposal-acceptances` | 1 |
+| `warden`, human only | the route did not exist (API revision 40, §3.4) | `POST /clusters/{id}/talosconfigs` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
-| **All** | | | **105** |
+| **All** | | | **106** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -6314,7 +6366,7 @@ floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
-| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals` | 4 |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `POST /clusters/{id}/talosconfigs` | 5 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
@@ -6625,6 +6677,10 @@ the scope **(choice §17.13)**:
   version needs a new publication, followed by re-approval (design §7.7 duty
   4). Writing a grant (§10.6) is accepted too: it changes nothing on a machine,
   and scopes are accounted for by people who hold roles.
+- **Accepted for every scope**: the talosconfig handout (§3.4; the lead's
+  decision, 19 December 2026, reversible by the owner). Bronzeward changes
+  nothing on a machine by it, and whoever holds the file can: an operator
+  needs that access to examine and repair a restored installation.
 - **Refused with `409 recovery-mode-active` on a scope still pre-restore
   unaccounted**: plan creation, approval, adoption plans and unfreezing.
 - **Refused on every scope not released in the current epoch**: the
@@ -7706,6 +7762,18 @@ is built, with tests in `internal/propose`, `internal/ingest` and
 - **The stated limit**: an unmarked value common to all machines moves into the
   document and is shown whole, so a change that hides it from the answer is
   noticed.
+- **The talosconfig handout** (§3.4): a node that trusts the CA answers
+  `talosctl` through the handed-out file, over the endpoints it names; a
+  publisher, a warden of another cluster and every service refused with no key
+  read and nothing recorded; the lifetime at its default, at the maximum, one
+  second above it, out of range and past the CA certificate's end, none of them
+  shortened where one was asked; the context, the endpoints and their absence;
+  the row and the act; **the private key in no table, idempotency record, log
+  line or rendering**, with a control that finds the record's words and the
+  row's serial by the same reads; a repeat `409`, also after the maximum was
+  lowered; no file where the commit failed, and none where a grant, an identity
+  or the cluster was removed between the signing and the commit; each cause of
+  an unusable key with nothing signed; and a handout in recovery mode.
 
 Evidence gaps this contract carries rather than closes:
 
@@ -8650,11 +8718,18 @@ design and evidence do not settle the question. Each is marked in place as
     lead's decision there, and that a subcommand of the server binary grants
     `admin` is the owner's (30 November 2026, 11:18 CET).
 59. **A handed-out certificate has a deployment maximum of its own** (§3.4;
-    decided, not built), so the maximum for use certificates is not raised to
-    allow a year (alternative: one setting). A request above it is refused and
-    never shortened (alternative: sign the maximum instead, which gives the
-    person a file that lapses before they expect). With no setting the maximum
-    is 24 hours, the lead's decision there.
+    built for the talosconfig at API revision 40, the kubeconfig not), so the
+    maximum for use certificates is not raised to allow a year (alternative: one
+    setting). A request above it is refused and never shortened (alternative:
+    sign the maximum instead, which gives the person a file that lapses before
+    they expect). With no setting the maximum is 24 hours, the lead's decision
+    there. The lead's decisions of 19 December 2026 at the build, each
+    reversible by the owner: nothing is signed past the CA certificate's
+    `NotAfter` (alternative: sign it, a file the node refuses early); with no
+    control plane known the file has no endpoint (alternative: refuse, or the
+    cluster's Kubernetes address); and a handout is accepted in recovery mode
+    and under a freeze (alternative: refuse, when an operator may need the
+    access most).
 
 60. **Under the role ladder an act records the lowest role that admits it**
     (§10.3.4; the lead's decision, 30 November 2026, 11:23 CET, reversible by

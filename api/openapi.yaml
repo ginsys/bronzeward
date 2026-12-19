@@ -636,6 +636,47 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/talosconfigs:
+    post:
+      operationId: postClustersIdTalosconfigs
+      tags: [clusters]
+      description: >-
+        Hands out an admin talosconfig of the cluster (persistence and API §3.4, API revision 40):
+        a client certificate with the role `os:admin`, signed from the CA key the latest first-key
+        act names. Its context is the cluster's name; its endpoints are the Talos endpoints of the
+        machines known as control planes, and none where none is known. The answer is the only place
+        the private key is shown: a repeat under the same key answers `409 conflict`. Without
+        `lifetimeSeconds` the certificate lasts the lowest of 24 hours, the deployment's
+        `handouts.maxLifetime` and what remains of the CA certificate. A longer request is `422
+        validation-failed` with `rule` and `maximumSeconds`, never shortened. `503
+        talos-access-unavailable` names a `cause` where no usable key is stored. A person with
+        `warden`, which `admin` includes; no service.
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TalosconfigInput'}
+      responses:
+        '201':
+          description: Created. The talosconfig is in this answer and no other.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TalosconfigBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /dependencies:
     get:
       operationId: getDependencies
@@ -4468,6 +4509,35 @@ components:
           minLength: 1
           description: The first key's text, at most 512 KiB, never stored, logged or returned.
         endpoint: {type: string, description: 'The one address dialled, in the machine endpoint grammar.'}
+      additionalProperties: false
+    TalosconfigInput:
+      type: object
+      properties:
+        lifetimeSeconds:
+          type: integer
+          minimum: 1
+          maximum: 31536000
+          description: >-
+            How long the certificate lasts; at most the deployment's `handouts.maxLifetime` (24 hours
+            unless set) and never past the CA certificate's end.
+      additionalProperties: false
+    TalosconfigBody:
+      type: object
+      required: [act, cluster, context, endpoints, epoch, notAfter, serial, talosconfig]
+      properties:
+        act: {type: string}
+        cluster: {type: string}
+        context: {type: string, description: "The talosconfig's context, the cluster's name."}
+        endpoints:
+          type: array
+          items: {type: string}
+          description: The control planes' Talos endpoints; empty where none is known.
+        epoch: {type: string}
+        notAfter: {type: string, format: date-time, description: When the certificate ends.}
+        serial: {type: string, description: "The certificate's serial number, in hex."}
+        talosconfig:
+          type: string
+          description: The file's YAML, with its private key. Shown once.
       additionalProperties: false
     DiscoveryInput:
       type: object

@@ -90,6 +90,7 @@ var deletedRecords = []deletedRecord{
 	{kind: "profile-revision", table: "profile_revision", where: ofCluster},
 	{kind: "assignment-revision", table: "assignment_revision", where: ofCluster},
 	{kind: "first-key-act", table: "first_key_act", where: ofCluster},
+	{kind: "talosconfig-handout", table: "talosconfig_handout", where: ofCluster},
 	{kind: "machine", table: "machine", where: ofCluster},
 	{kind: "cluster", table: "cluster", where: `id = $1`},
 }
