@@ -1624,7 +1624,9 @@ CALL make_immutable('approval_revocation');
 
 -- The start of a person-approved plan's apply (T5j), by a warden or an admin, recorded as warden,
 -- under the approval's own epoch: until it exists the plan is not committed. A rule's approval and
--- an adopt plan take none. It is one apply-start entry on the machine's timeline.
+-- an adopt plan take none. It is one apply-start entry on the machine's timeline. A start may carry
+-- a window, set once with it: the plan is committed only from window_from until window_until, both
+-- or neither, the end after the start; the API keeps the end at or before the plan's expiry.
 CREATE TABLE apply_start (
   approval        text PRIMARY KEY,
   plan            text NOT NULL,
@@ -1635,8 +1637,12 @@ CREATE TABLE apply_start (
   act             text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
   at              timestamptz NOT NULL,
+  window_from     timestamptz,
+  window_until    timestamptz,
   revision        bigint NOT NULL,
   entry_kind      text NOT NULL GENERATED ALWAYS AS ('apply-start') STORED,
+  CHECK ((window_from IS NULL) = (window_until IS NULL)),
+  CHECK (window_until > window_from),
   UNIQUE (machine, revision),
   FOREIGN KEY (approval, plan, epoch) REFERENCES approval (id, plan, epoch),
   FOREIGN KEY (plan, machine) REFERENCES plan (id, machine),

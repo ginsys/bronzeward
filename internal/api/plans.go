@@ -199,10 +199,20 @@ type planEvidence struct {
 	DryRun     planDryRun     `json:"dryRun"`
 }
 
-// planApplyStarted is who started the apply of a plan's approval, and when.
+// planApplyStarted is who started the apply of a plan's approval, and when, and the window the start
+// gave the controller; Window is null for a start that means now.
 type planApplyStarted struct {
-	StartedBy approvalBy `json:"startedBy"`
-	At        time.Time  `json:"at"`
+	StartedBy approvalBy       `json:"startedBy"`
+	At        time.Time        `json:"at"`
+	Window    *planApplyWindow `json:"window"`
+}
+
+// planApplyWindow is a start's window and where the plan stands against it when it is read: before
+// (not yet open), open, or closed (the plan was not sent, and is not).
+type planApplyWindow struct {
+	From  time.Time `json:"from"`
+	Until time.Time `json:"until"`
+	State string    `json:"state"`
 }
 
 // planBody is §9.3's plan resource. Its state is the plan's current state; approval stays null
@@ -479,7 +489,8 @@ func insertPlan(ctx context.Context, tx *sql.Tx, q *request, in *planInput, b *p
 // state the read serves. denied is the SQL term of deniedSubjects' humans.
 func selectPlan(denied string) string {
 	return `SELECT p.id, s.revision, ` + planStateAt("c.t", denied) + `,
-		s.operation, s.approval, st.started_by, st.role, st.at, ` + awaitsStartSQL("c.t", denied) + `,
+		s.operation, s.approval, st.started_by, st.role, st.at, st.window_from, st.window_until, ` + applyWindowSQL("c.t") + `,
+		` + awaitsStartSQL("c.t", denied) + `,
 		p.cluster, p.machine, p.release, p.kind, p.mode,
 		p.assignment_revision, p.desired_release, p.baseline_revision, p.drift_record, p.route,
 		extract(epoch FROM p.max_observation_age)::bigint,
@@ -494,9 +505,10 @@ func scanPlan(r interface{ Scan(...any) error }) (*planBody, error) {
 	b := &planBody{}
 	var evidence []byte
 	var startedBy, startedRole sql.NullString
-	var startedAt sql.NullTime
+	var startedAt, windowFrom, windowUntil sql.NullTime
+	var windowState string
 	if err := r.Scan(&b.ID, &b.Revision, &b.State, &b.CommittedOperation, &b.Approval, &startedBy, &startedRole, &startedAt,
-		&b.AwaitsApplyStart, &b.Cluster, &b.Machine, &b.Release,
+		&windowFrom, &windowUntil, &windowState, &b.AwaitsApplyStart, &b.Cluster, &b.Machine, &b.Release,
 		&b.Operation, &b.Mode, &b.AssignmentRevision, &b.DesiredRelease, &b.BaselineRevision, &b.DriftRecord, &b.Route,
 		&b.MaxObservationAgeSeconds, &b.CheckValiditySeconds, &b.TransportDeadlineSeconds, &b.VerificationDeadlineSeconds,
 		&b.MaxAttempts, &b.RolloutLimit, &b.ApprovalPolicy, &b.CreatedBy.Principal, &b.CreatedBy.Role, &b.Epoch,
@@ -506,6 +518,9 @@ func scanPlan(r interface{ Scan(...any) error }) (*planBody, error) {
 	if startedAt.Valid {
 		b.ApplyStart = &planApplyStarted{StartedBy: approvalBy{Principal: startedBy.String, Role: startedRole.String},
 			At: startedAt.Time.UTC()}
+		if windowFrom.Valid {
+			b.ApplyStart.Window = &planApplyWindow{From: windowFrom.Time.UTC(), Until: windowUntil.Time.UTC(), State: windowState}
+		}
 	}
 	b.CreatedAt, b.ExpiresAt = b.CreatedAt.UTC(), b.ExpiresAt.UTC()
 	return b, json.Unmarshal(evidence, &b.Evidence)

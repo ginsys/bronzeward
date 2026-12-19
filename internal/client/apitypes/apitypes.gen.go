@@ -749,6 +749,27 @@ func (e MachineInputPlatform) Valid() bool {
 	}
 }
 
+// Defines values for PlanApplyWindowState.
+const (
+	PlanApplyWindowStateBefore PlanApplyWindowState = "before"
+	PlanApplyWindowStateClosed PlanApplyWindowState = "closed"
+	PlanApplyWindowStateOpen   PlanApplyWindowState = "open"
+)
+
+// Valid indicates whether the value is a known member of the PlanApplyWindowState enum.
+func (e PlanApplyWindowState) Valid() bool {
+	switch e {
+	case PlanApplyWindowStateBefore:
+		return true
+	case PlanApplyWindowStateClosed:
+		return true
+	case PlanApplyWindowStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PlanDiffWithheldReason.
 const (
 	PlanDiffWithheldReasonHidden             PlanDiffWithheldReason = "hidden"
@@ -811,6 +832,7 @@ const (
 	PositionBodyStepAwaitingApply       PositionBodyStep = "awaiting-apply"
 	PositionBodyStepAwaitingApproval    PositionBodyStep = "awaiting-approval"
 	PositionBodyStepAwaitingDispatch    PositionBodyStep = "awaiting-dispatch"
+	PositionBodyStepAwaitingWindow      PositionBodyStep = "awaiting-window"
 	PositionBodyStepDraftToPublish      PositionBodyStep = "draft-to-publish"
 	PositionBodyStepDriftOpen           PositionBodyStep = "drift-open"
 	PositionBodyStepImportPaused        PositionBodyStep = "import-paused"
@@ -821,6 +843,7 @@ const (
 	PositionBodyStepNotHandedOver       PositionBodyStep = "not-handed-over"
 	PositionBodyStepOperationInFlight   PositionBodyStep = "operation-in-flight"
 	PositionBodyStepOperationUnresolved PositionBodyStep = "operation-unresolved"
+	PositionBodyStepWindowClosed        PositionBodyStep = "window-closed"
 )
 
 // Valid indicates whether the value is a known member of the PositionBodyStep enum.
@@ -831,6 +854,8 @@ func (e PositionBodyStep) Valid() bool {
 	case PositionBodyStepAwaitingApproval:
 		return true
 	case PositionBodyStepAwaitingDispatch:
+		return true
+	case PositionBodyStepAwaitingWindow:
 		return true
 	case PositionBodyStepDraftToPublish:
 		return true
@@ -851,6 +876,8 @@ func (e PositionBodyStep) Valid() bool {
 	case PositionBodyStepOperationInFlight:
 		return true
 	case PositionBodyStepOperationUnresolved:
+		return true
+	case PositionBodyStepWindowClosed:
 		return true
 	default:
 		return false
@@ -2031,10 +2058,28 @@ type ApplyStartBody struct {
 	Epoch     string     `json:"epoch"`
 	Plan      string     `json:"plan"`
 	StartedBy ApprovalBy `json:"startedBy"`
+
+	// Window The window the start gave the controller, null for a start that means now (API revision 45).
+	Window *ApplyWindow `json:"window"`
 }
 
 // ApplyStartInput defines model for ApplyStartInput.
-type ApplyStartInput = map[string]interface{}
+type ApplyStartInput struct {
+	// Window Send the plan only from window.from until window.until. Absent or null means now. The end must be in the future and at or before the plan's expiry, and after the start; both ends are required (API revision 45).
+	Window *ApplyWindowInput `json:"window,omitempty"`
+}
+
+// ApplyWindow defines model for ApplyWindow.
+type ApplyWindow struct {
+	From  time.Time `json:"from"`
+	Until time.Time `json:"until"`
+}
+
+// ApplyWindowInput defines model for ApplyWindowInput.
+type ApplyWindowInput struct {
+	From  time.Time `json:"from"`
+	Until time.Time `json:"until"`
+}
 
 // ApprovalBody defines model for ApprovalBody.
 type ApprovalBody struct {
@@ -3239,9 +3284,22 @@ type OperationSubject struct {
 
 // PlanApplyStarted defines model for PlanApplyStarted.
 type PlanApplyStarted struct {
-	At        time.Time  `json:"at"`
-	StartedBy ApprovalBy `json:"startedBy"`
+	At        time.Time        `json:"at"`
+	StartedBy ApprovalBy       `json:"startedBy"`
+	Window    *PlanApplyWindow `json:"window"`
 }
+
+// PlanApplyWindow defines model for PlanApplyWindow.
+type PlanApplyWindow struct {
+	From time.Time `json:"from"`
+
+	// State Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed (the plan was not sent and will not be).
+	State PlanApplyWindowState `json:"state"`
+	Until time.Time            `json:"until"`
+}
+
+// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed (the plan was not sent and will not be).
+type PlanApplyWindowState string
 
 // PlanBaseline defines model for PlanBaseline.
 type PlanBaseline struct {
@@ -3440,6 +3498,9 @@ type PositionOperation struct {
 
 // PositionPlan defines model for PositionPlan.
 type PositionPlan struct {
+	// ApplyWindow The window the plan's apply was started with, null when it has none (API revision 45).
+	ApplyWindow *PlanApplyWindow `json:"applyWindow"`
+
 	// ApprovalCurrent true when the plan's approval was recorded in the current epoch, false when in an earlier one; null while the plan has no approval.
 	ApprovalCurrent *bool `json:"approvalCurrent"`
 

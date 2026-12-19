@@ -15,22 +15,55 @@ import (
 // candidate once it is started.
 var errApplyNotStarted = errors.New("the plan's apply has not been started")
 
+// errApplyOutsideWindow is a commitment not attempted because the plan's apply was started with a
+// window, and the commitment's time is before it opens or after it closed. Nothing is recorded.
+var errApplyOutsideWindow = errors.New("the plan's apply window is not open")
+
 func planApplyStart() effectRoute {
 	return effectRoute{action: "plan.start-apply", input: func() input { return &applyStartInput{} }, effect: startApply}
 }
 
-// applyStartInput is T5j's request, {} (§9.2): the plan is the path's and the starter the caller.
-type applyStartInput struct{}
+// applyStartInput is T5j's request (§9.2): the plan is the path's and the starter the caller. It is {}
+// to apply now, or carries a window, which the controller sends the plan inside of.
+type applyStartInput struct {
+	Window *applyWindowInput `json:"window"`
+}
 
-func (*applyStartInput) check(*API) error { return nil }
+// applyWindowInput is a start's window: both ends, as instants.
+type applyWindowInput struct {
+	From  *time.Time `json:"from"`
+	Until *time.Time `json:"until"`
+}
 
-// applyStartBody is §9.3's apply start.
+// check holds the window to what the request alone shows: both ends, the end after the start. What
+// depends on the clock and on the plan is judged under the locks, in startApply.
+func (in *applyStartInput) check(*API) error {
+	w := in.Window
+	switch {
+	case w == nil:
+		return nil
+	case w.From == nil || w.Until == nil:
+		return errors.New("a window needs both from and until")
+	case !w.Until.After(*w.From):
+		return errors.New("a window must end after it starts")
+	}
+	return nil
+}
+
+// applyWindow is a start's window as it is answered.
+type applyWindow struct {
+	From  time.Time `json:"from"`
+	Until time.Time `json:"until"`
+}
+
+// applyStartBody is §9.3's apply start; Window is null for a start that means now.
 type applyStartBody struct {
-	Plan      string     `json:"plan"`
-	Approval  string     `json:"approval"`
-	StartedBy approvalBy `json:"startedBy"`
-	Epoch     string     `json:"epoch"`
-	At        time.Time  `json:"at"`
+	Plan      string       `json:"plan"`
+	Approval  string       `json:"approval"`
+	StartedBy approvalBy   `json:"startedBy"`
+	Epoch     string       `json:"epoch"`
+	At        time.Time    `json:"at"`
+	Window    *applyWindow `json:"window"`
 }
 
 // startApply is T5j (persistence-api.md §5): the plan's machine FOR UPDATE, its scope not
@@ -94,15 +127,30 @@ func startApply(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	}
 	b.Approval = approval.String
 	// PA §5 rule 4: the start's time, and the expiry it is judged against, follow every lock wait,
-	// the act-order lock's included.
+	// the act-order lock's included. So does the window: it must end in the future and by the plan's
+	// expiry, and the plan has no expiry of its own for it.
+	var from, until sql.NullString
 	write := func(ctx context.Context, tx *sql.Tx) error {
 		var expired bool
-		if err := tx.QueryRowContext(ctx, `SELECT c.t, p.expires_at <= c.t FROM plan p, (SELECT clock_timestamp() AS t) c
-			WHERE p.id = $1`, plan).Scan(&b.At, &expired); err != nil {
+		var expires time.Time
+		if err := tx.QueryRowContext(ctx, `SELECT c.t, p.expires_at <= c.t, p.expires_at FROM plan p, (SELECT clock_timestamp() AS t) c
+			WHERE p.id = $1`, plan).Scan(&b.At, &expired, &expires); err != nil {
 			return err
 		}
 		if expired {
 			return refuse(http.StatusConflict, "conflict", "the plan has expired").with("plan", plan).with("state", "expired")
+		}
+		if w := q.input.(*applyStartInput).Window; w != nil {
+			switch {
+			case !w.Until.After(b.At):
+				return refuse(http.StatusConflict, "conflict", "the window ends in the past").with("plan", plan).with("state", state)
+			case w.Until.After(expires):
+				return refuse(http.StatusConflict, "conflict", "the window ends after the plan expires").with("plan", plan).
+					with("state", state).with("expiresAt", expires.UTC())
+			}
+			b.Window = &applyWindow{From: w.From.UTC(), Until: w.Until.UTC()}
+			from = sql.NullString{String: b.Window.From.Format(time.RFC3339Nano), Valid: true}
+			until = sql.NullString{String: b.Window.Until.Format(time.RFC3339Nano), Valid: true}
 		}
 		var rev int64
 		if err := tx.QueryRowContext(ctx, `UPDATE machine SET revision_counter = revision_counter + 1 WHERE id = $1
@@ -111,13 +159,15 @@ func startApply(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO machine_event (machine, revision, epoch, kind, entry, at)
 			VALUES ($1, $2, $3, 'apply-start', jsonb_build_object('plan', $4::text, 'approval', $5::text, 'principal', $6::text,
-				'role', $7::text), $8)`,
-			machine, rev, q.epoch, plan, b.Approval, b.StartedBy.Principal, b.StartedBy.Role, b.At); err != nil {
+				'role', $7::text) || CASE WHEN $9::text IS NULL THEN '{}'::jsonb
+				ELSE jsonb_build_object('from', $9::text, 'until', $10::text) END, $8)`,
+			machine, rev, q.epoch, plan, b.Approval, b.StartedBy.Principal, b.StartedBy.Role, b.At, from, until); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO apply_start (approval, plan, machine, started_by, role, act, epoch, at, revision)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			b.Approval, plan, machine, b.StartedBy.Principal, b.StartedBy.Role, q.actID, q.epoch, b.At, rev)
+		_, err := tx.ExecContext(ctx, `INSERT INTO apply_start (approval, plan, machine, started_by, role, act, epoch, at, revision,
+				window_from, window_until)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11::timestamptz)`,
+			b.Approval, plan, machine, b.StartedBy.Principal, b.StartedBy.Role, q.actID, q.epoch, b.At, rev, from, until)
 		return err
 	}
 	return result{status: http.StatusCreated, body: &b, subjects: []string{b.Approval, plan, machine}, atActOrder: write,

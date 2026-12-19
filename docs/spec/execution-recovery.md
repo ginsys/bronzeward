@@ -360,7 +360,12 @@ machine rows (see comparison 6a below), never before the others.
    approval was recorded in the current recovery epoch (§7.1). In the commitment
    of an `apply-config` plan a person approved, an apply start also names that
    approval (§2); without one nothing is committed and nothing is recorded, and
-   the plan is taken up once it is started. The approval,
+   the plan is taken up once it is started. Where the start carries a window,
+   the commitment also needs its clock, read after the act-order lock, to be
+   inside it: before `from` or from `until` on, nothing is committed and nothing
+   is recorded either, and a plan whose window closed is never sent
+   ([persistence and API §8.1](persistence-api.md#81-plans-and-their-operations)).
+   The approval,
    the approving identity's
    principal record and the installation state that holds the current epoch
    are each read so that a concurrent revocation or recovery-mode entry waits
@@ -864,7 +869,7 @@ Required entries:
 | --- | --- |
 | Plan | the binding of §2, the plan-time evidence reference, creator and role |
 | Approval | the plan, approver, role, epoch, self-approval mark (§2); for an approval by rule, the rule and its author in place of the approver and role |
-| Apply start | the plan, the approval it starts, who, role (§2) |
+| Apply start | the plan, the approval it starts, who, role (§2), and the window's `from` and `until` where it has one |
 | Revocation, identity revocation, cancellation | what it names, who, role |
 | Observation started | purpose, the plan or operation it is taken for, if any, and the Talos endpoint it dials: that plan's route when taken for a plan or its operation, the machine's current endpoint otherwise ([persistence and API §3.3](persistence-api.md#33-talos-access)); recorded before the remote read, its revision is the observation's basis (below) |
 | Observation | purpose (`evidence`, `completion`, `recovery`, `drift`, `restoration`, `publication`), basis, the Talos access it used (the CA key's path, version and `created_time`, and the signed certificate's serial and `NotAfter`; [persistence and API §3.3](persistence-api.md#33-talos-access)), identity, assignment evidence, running Talos version, configuration digest, machine-configuration resource version, health results, or which values could not be read and why: a failed access read or connection reads none, and records its `talos-access-unavailable` cause |

@@ -30,14 +30,16 @@ type positionDraft struct {
 }
 
 type positionPlan struct {
-	ID               string    `json:"id"`
-	State            string    `json:"state"`
-	Operation        string    `json:"operation"`
-	Release          string    `json:"release"`
-	ApprovalCurrent  *bool     `json:"approvalCurrent"`
-	AwaitsApplyStart bool      `json:"awaitsApplyStart"`
-	CreatedAt        time.Time `json:"createdAt"`
-	ExpiresAt        time.Time `json:"expiresAt"`
+	ID               string `json:"id"`
+	State            string `json:"state"`
+	Operation        string `json:"operation"`
+	Release          string `json:"release"`
+	ApprovalCurrent  *bool  `json:"approvalCurrent"`
+	AwaitsApplyStart bool   `json:"awaitsApplyStart"`
+	// ApplyWindow is the window the plan's apply was started with, null when it has none.
+	ApplyWindow *planApplyWindow `json:"applyWindow"`
+	CreatedAt   time.Time        `json:"createdAt"`
+	ExpiresAt   time.Time        `json:"expiresAt"`
 }
 
 type positionOperation struct {
@@ -84,6 +86,10 @@ func positionStep(b *positionBody) string {
 		return "operation-in-flight"
 	case pl != nil && pl.AwaitsApplyStart:
 		return "awaiting-apply"
+	case pl != nil && pl.ApplyWindow != nil && pl.ApplyWindow.State == "before":
+		return "awaiting-window"
+	case pl != nil && pl.ApplyWindow != nil && pl.ApplyWindow.State == "closed":
+		return "window-closed"
 	case pl != nil && pl.State == "approved" && pl.ApprovalCurrent != nil && *pl.ApprovalCurrent:
 		return "awaiting-dispatch"
 	case pl != nil:
@@ -195,10 +201,11 @@ func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.
 		open = sql.NullInt64{Int64: m.OpenDrift.Revision, Valid: true}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, state, kind, release, assignment_revision, desired_release, baseline_revision,
-			drift_record, approval_current, awaits_start, created_at, expires_at
+			drift_record, approval_current, awaits_start, window_from, window_until, window_state, created_at, expires_at
 		FROM (SELECT p.id, `+planStateAt("$2", "$3")+` AS state, p.kind, p.release, p.assignment_revision, p.desired_release,
 				p.baseline_revision, p.drift_record, a.epoch = (SELECT epoch FROM installation_state) AS approval_current,
-				`+awaitsStartSQL("$2", "$3")+` AS awaits_start,
+				`+awaitsStartSQL("$2", "$3")+` AS awaits_start, st.window_from, st.window_until,
+				`+applyWindowSQL("$2")+` AS window_state,
 				p.created_at, p.expires_at
 			`+planFrom+`
 			WHERE p.machine = $1 AND NOT (p.kind = 'adopt' AND EXISTS (SELECT FROM machine_event
@@ -214,9 +221,14 @@ func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.
 		var pDesired sql.NullString
 		var pBaseline, pDrift sql.NullInt64
 		var current sql.NullBool
+		var from, until sql.NullTime
+		var windowState string
 		if err := rows.Scan(&p.ID, &p.State, &p.Operation, &p.Release, &assignment, &pDesired, &pBaseline, &pDrift,
-			&current, &p.AwaitsApplyStart, &p.CreatedAt, &p.ExpiresAt); err != nil {
+			&current, &p.AwaitsApplyStart, &from, &until, &windowState, &p.CreatedAt, &p.ExpiresAt); err != nil {
 			return nil, err
+		}
+		if from.Valid {
+			p.ApplyWindow = &planApplyWindow{From: from.Time.UTC(), Until: until.Time.UTC(), State: windowState}
 		}
 		if driftCause(open, pDrift) != "" ||
 			comparison2(machineBinding{head: head, desired: desired, baseline: baseline},
