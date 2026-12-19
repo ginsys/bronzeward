@@ -304,7 +304,7 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 			tf(e.out, "%s: an adoption sends nothing, so it has no apply to start.\n", p.Id)
 			continue
 		}
-		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, func([]byte) error { return nil }); err != nil {
+		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, startBody(nil), func([]byte) error { return nil }); err != nil {
 			// A block of unknown outcome carries its own repeat command, and text added to it would flatten the block.
 			var u *client.Unknown
 			if errors.As(err, &u) {

@@ -15,7 +15,8 @@ import { safeText, safeWord } from "./safe.ts";
 import { savedTitle } from "./titles.ts";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Action, useFocusOn } from "./shell.tsx";
-import { Status } from "./states.tsx";
+import { Status, when } from "./states.tsx";
+import { span, WINDOW_CHANGE, windowOf } from "./window.ts";
 import { NAME_NOT_READ, PLAN_NOTE_APPROVE, revisionWords } from "./words.ts";
 
 type S = components["schemas"];
@@ -177,25 +178,41 @@ export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
   const [w, send] = useSend();
   const answer = useRef<HTMLDivElement>(null);
   useFocusOn(w?.outcome, answer);
+  const [note, setNote] = useState<string | undefined>();
   const done = w?.outcome?.kind === "done";
   useEffect(() => {
     if (done) reread();
   }, [done, reread]);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!done) send({ method: "POST", path: `/plans/${enc(p.id)}/apply-starts`, body: {}, resource: `/plans/${enc(p.id)}` });
+    const data = new FormData(e.currentTarget);
+    const input = windowOf(String(data.get("from") ?? ""), String(data.get("until") ?? ""));
+    setNote(input.kind === "problem" ? input.text : undefined);
+    if (input.kind !== "problem" && !done) {
+      send({ method: "POST", path: `/plans/${enc(p.id)}/apply-starts`, body: input.kind === "window" ? { window: input.window } : {}, resource: `/plans/${enc(p.id)}` });
+    }
   };
   const busy = (w !== undefined && !startsNew(writes, w)) || done;
+  const recorded = (data: unknown) => {
+    const s = data as S["ApplyStartBody"];
+    return <>Apply started. {s.window == null ? "" : `Bronzeward sends the plan only ${span(s.window)}; it may take a few seconds after the window opens. `}{AFTER_START}</>;
+  };
   return <>
     {p.awaitsApplyStart && (
       <Panel title="Apply">
         <form onSubmit={submit} aria-label="Start apply">
           <p>This plan is approved. Pressing Start apply tells Bronzeward to apply it now. {AFTER_START}</p>
+          <p>Leave both empty to apply now. To apply only inside a window, give a start and an end in your time zone; the end must be in the future and no later than this plan's expiry, {when(p.expiresAt)}. {WINDOW_CHANGE}</p>
+          <p>
+            <label>Apply from <input type="datetime-local" name="from" disabled={busy} /></label>{" "}
+            <label>until <input type="datetime-local" name="until" disabled={busy} /></label>
+          </p>
           <p><Action label="Start apply" needs={["warden"]} scope={{ cluster: p.cluster }} submit busy={busy} /></p>
+          {note !== undefined && <p role="alert" data-testid="start-window-input">{note}</p>}
         </form>
       </Panel>
     )}
-    <div ref={answer} tabIndex={-1} data-testid="start-answer"><Result w={w} done={() => <>Apply started. {AFTER_START}</>} /></div>
+    <div ref={answer} tabIndex={-1} data-testid="start-answer"><Result w={w} done={recorded} /></div>
   </>;
 }
 

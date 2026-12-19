@@ -128,7 +128,11 @@ const startHint = "Start it with: bronzewardctl plan apply "
 // y or yes sends the start; there is no --yes. A start makes no operation itself, so it does not wait.
 func (e *env) planApply(args []string) error {
 	var rf repeatFlags
-	pos, err := e.parse("plan apply", args, 1, rf.flags)
+	var wf windowFlags
+	pos, err := e.parse("plan apply", args, 1, func(fs *flag.FlagSet) {
+		rf.flags(fs)
+		wf.flags(fs)
+	})
 	if err != nil {
 		return err
 	}
@@ -139,9 +143,13 @@ func (e *env) planApply(args []string) error {
 	if err != nil {
 		return err
 	}
+	win, err := wf.window()
+	if err != nil {
+		return err
+	}
 	plan := pos[0]
 	path := "/plans/" + url.PathEscape(plan)
-	w := &client.Write{Method: http.MethodPost, Path: path + "/apply-starts", Body: []byte("{}"), HumanOnly: true, Repeat: rp,
+	w := &client.Write{Method: http.MethodPost, Path: path + "/apply-starts", Body: startBody(win), HumanOnly: true, Repeat: rp,
 		Check: "plan show " + client.ShellWord(plan),
 		Read: func(c *client.Client) (string, error) {
 			var now apitypes.PlanBody
@@ -178,6 +186,11 @@ func (e *env) planApply(args []string) error {
 			return notConfirmed{fmt.Errorf("showing the plan: %w; nothing was sent", err)}
 		}
 		w.ReadsFrom(c)
+		if win != nil {
+			if err := tf(e.err, "%s\n", windowNote(win)); err != nil {
+				return notConfirmed{fmt.Errorf("showing the window: %w; nothing was sent", err)}
+			}
+		}
 		return e.confirmYes("Answering y starts the apply of this plan as you. Start the apply?")
 	}
 	return e.writeAfter(confirm, w, func(_ *client.Client, r *client.Response) ([]string, error) {
@@ -185,8 +198,11 @@ func (e *env) planApply(args []string) error {
 		if err := json.Unmarshal(r.Body, &s); err != nil || e.output != "table" {
 			return nil, err
 		}
-		return []string{sf("Apply started (approval %s).", s.Approval),
-			"The controller re-checks the plan at use time; it applies it only if every check passes."}, nil
+		lines := []string{sf("Apply started (approval %s).", s.Approval)}
+		if s.Window != nil {
+			lines = append(lines, "The controller sends it only "+windowWords(s.Window.From, s.Window.Until)+", within a few seconds of the window opening, and not at all if the window passes first.")
+		}
+		return append(lines, "The controller re-checks the plan at use time; it applies it only if every check passes."), nil
 	})
 }
 

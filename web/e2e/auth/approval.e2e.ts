@@ -241,6 +241,35 @@ describe("approval and revocation (#358)", () => {
       await expect($("main")).toHaveText(expect.stringContaining("started by you (warden)"), { wait: 20_000 });
     });
 
+    // A start with a window (ginsys/bronzeward#1514): one end alone sends nothing; both send the window, and the page then says the
+    // window has not opened, from the record, and how to change it.
+    it("Start apply with a window: one end alone sends nothing; both record the window and the page reads it [step plan-and-approval-1.4]", async function () {
+      this.timeout(120_000);
+      const made = await api(at, "h-publisher", "POST", "/plans", { releaseId: seed.release, machine: seed.machine2, operation: "apply-config", mode: "no-reboot" });
+      expect(made.status).toBe(201);
+      const id = made.body!["id"] as string;
+      expect((await api(at, "h-all", "POST", `/plans/${id}/approvals`, {})).status).toBe(201);
+      await open("h-all", undefined, "approved", {}, id);
+      const form = 'main form[aria-label="Start apply"]';
+      const local = (ms: number) => { const d = new Date(ms), p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+      const fill = (name: string, value: string) => browser.execute((n, v) => { document.querySelector<HTMLInputElement>(`form[aria-label="Start apply"] input[name="${n}"]`)!.value = v; }, name, value);
+      await fill("from", local(Date.now() + 30 * 60_000));
+      await $(form).$("button=Start apply").click();
+      await expect($('[data-testid="start-window-input"]')).toHaveText("Give both a start and an end, or neither to apply now.", { wait: 20_000 });
+      // once: the refusal text is read on the line above, after the submit that would have sent, and the page sends a write only from a submit (web/src/approval.tsx).
+      expect(await posts()).toEqual([]);
+      await fill("until", local(Date.now() + 50 * 60_000));
+      await $(form).$("button=Start apply").click();
+      await eventually(async () => (await api(at, "h-viewer", "GET", `/plans/${id}`)).body!["awaitsApplyStart"] === false, "the start recorded", 20_000);
+      expect(await posts()).toEqual([`POST /plans/${id}/apply-starts`]);
+      const win = ((await api(at, "h-viewer", "GET", `/plans/${id}`)).body!["applyStart"] as { window: { state: string } | null }).window;
+      expect(win?.state).toBe("before");
+      await browser.url(`${FIXTURE_PAGE}/plans/${id}`);
+      await planHeading(id, "approved");
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits for its window"), { wait: 20_000 });
+      await expect($("main")).toHaveText(expect.stringContaining("revoke the plan's approval first, then make, approve and start a new plan"), { wait: 20_000 });
+    });
+
     it("keyboard only (T8): Revoke approval by keyboard, focus is in the answer once the plan reads revoked", async function () {
       this.timeout(120_000);
       await open("h-all", undefined, "approved", {}, seed.plans.approved);

@@ -493,6 +493,9 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		}
 		lines = append(lines, sf("Approved by %s as %s.%s Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
 			e.approvedBy(&a), a.Id, started))
+		if s := p.ApplyStart; s != nil && s.Window != nil {
+			lines = append(lines, windowState(s.Window, a.Id))
+		}
 	}
 	var stale, unread []string
 	// An approved apply-config plan that waits for another machine's hostname says so (A9 item 8); the position is the

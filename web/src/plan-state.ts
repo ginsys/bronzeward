@@ -9,6 +9,7 @@ import { planPath } from "./plan.tsx";
 import { withKinds } from "./problems.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
+import { WINDOW_CHANGE, windowReading } from "./window.ts";
 
 type S = components["schemas"];
 type Plan = S["PlanBody"];
@@ -52,7 +53,11 @@ export function stateOf({ plan: p, operation: op, current }: Facts): State | und
       if (current === undefined) return undefined;
       if (current === null) return NOT_READ;
       if (!current) return { ...WAITS, next: "A warden approves it again" };
-      return p.awaitsApplyStart ? state("needs", "Waits to start", "amber", "A warden starts the apply") : state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass");
+      if (p.awaitsApplyStart) return state("needs", "Waits to start", "amber", "A warden starts the apply");
+      // A started plan with a window: not yet open, or closed before it was sent (the plan stays approved until it expires).
+      if (p.applyStart?.window?.state === "before") return state("waiting", "Waits for its window", "blue", `Bronzeward runs it from ${when(p.applyStart.window.from)}`);
+      if (p.applyStart?.window?.state === "closed") return state("wont", "Window closed", "grey", "Nothing runs from it");
+      return state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass");
     case "committed":
       if (p.committedOperation === null || op === null) return NOT_READ;
       if (op === undefined) return undefined;
@@ -149,7 +154,10 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
     return say(p.state === "proposed" ? `Waits for a warden. Read the change below, then approve it. Nothing has been sent to ${machine}.`
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }
+  const win = p.state === "approved" ? p.applyStart?.window : undefined;
+  if (win?.state === "closed") return say(`${windowReading(win)} Nothing runs from it. Make a new plan, approve it and start its apply.`, newPlan(p));
   if (s.group === "wont") return say(TERMINAL[p.state]!(p), newPlan(p));
+  if (win?.state === "before") return say(`${windowReading(win)} Nothing has been sent to ${machine}. ${WINDOW_CHANGE}`);
   // No claim that nothing is left to do: a frozen machine holds an approved plan until a warden unfreezes it, which the page's own line says.
   if (p.state === "approved") return say("Bronzeward commits it when its own checks pass.");
   if (op == null) return undefined;

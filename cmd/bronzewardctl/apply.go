@@ -28,11 +28,17 @@ import (
 func (e *env) apply(args []string) (err error) {
 	var machines string
 	var all, diff bool
+	var wf windowFlags
 	pos, err := e.parse("apply", args, 1, func(fs *flag.FlagSet) {
 		fs.StringVar(&machines, "machine", "", "")
 		fs.BoolVar(&all, "all", false, "")
 		fs.BoolVar(&diff, "diff", false, "")
+		wf.flags(fs)
 	})
+	if err != nil {
+		return err
+	}
+	win, err := wf.window()
 	if err != nil {
 		return err
 	}
@@ -114,13 +120,16 @@ func (e *env) apply(args []string) (err error) {
 	if planned == 0 {
 		return errors.Join(append(failed, notConfirmed{errors.New("no plan to approve; nothing was approved")})...)
 	}
+	if win != nil {
+		tf(e.err, "%s\n", windowNote(win))
+	}
 	if err := e.confirmYes(applyQuestion(rows)); err != nil {
 		failed = append(failed, e.applyCancel(c, made))
 		// The plans this command made are already created, so "nothing was sent" would be false: nothing was approved.
 		msg, _ := strings.CutSuffix(err.Error(), "nothing was sent")
 		return errors.Join(append(failed, notConfirmed{errors.New(msg + "nothing was approved")})...)
 	}
-	return errors.Join(append(failed, e.applyApprove(c, rows, epoch, moves))...)
+	return errors.Join(append(failed, e.applyApprove(c, rows, epoch, moves, win))...)
 }
 
 // applyQuestion asks for what one y does to the listed plans: it approves those that have no
@@ -406,8 +415,8 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 // applyWrite is one of the two writes apply makes for a plan: POST /plans/{id}/approvals or
 // /apply-starts, bound to the epoch and move count the list was shown from, repeated exactly by the
 // command of its own.
-func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, done func([]byte) error) error {
-	w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(plan) + "/" + sub, Body: []byte("{}"), HumanOnly: true,
+func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, body []byte, done func([]byte) error) error {
+	w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(plan) + "/" + sub, Body: body, HumanOnly: true,
 		Check: "plan show " + client.ShellWord(plan),
 		Read: func(c *client.Client) (string, error) {
 			var now apitypes.PlanBody
@@ -429,7 +438,7 @@ func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, mov
 // carries on past a refusal; the error is every refusal. A plan whose approval was not answered is not
 // started. Only a refused write is said to have done nothing: an unknown outcome may have been
 // committed, and its error says so.
-func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, moves int) error {
+func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, moves int, win *apitypes.ApplyWindowInput) error {
 	var errs []error
 	// unknownAt is the first write of unknown outcome's error in errs, and tried counts the plans sent after it.
 	unknownAt, tried := -1, 0
@@ -456,7 +465,7 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		}
 		approval, reasons := "", ""
 		if !r.approved {
-			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, func(body []byte) error {
+			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, []byte("{}"), func(body []byte) error {
 				var a apitypes.ApprovalBody
 				if err := json.Unmarshal(body, &a); err != nil {
 					return err
@@ -475,7 +484,7 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		if approval == "" {
 			said, after = "approved", ". The approval's answer could not be read, so its ID and self-approval reasons are not shown."
 		}
-		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, func([]byte) error { return nil })
+		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, startBody(win), func([]byte) error { return nil })
 		switch {
 		case err != nil && r.approved:
 			fail(r, err, "this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))

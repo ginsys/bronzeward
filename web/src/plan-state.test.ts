@@ -62,6 +62,27 @@ describe("a plan is in one group, with one badge", () => {
     expect(barOf(facts(plan("approved", { awaitsApplyStart: true }), undefined, true), "ash")!.text).toBe("Waits for a warden to start the apply. Nothing has been sent to ash.");
   });
 
+  // ginsys/bronzeward#1514: a started plan with a window that has not opened, or that closed before the plan was sent.
+  const started = (state: "before" | "open" | "closed") =>
+    plan("approved", { applyStart: { window: { from: "2026-11-30T20:00:00Z", until: "2026-11-30T21:00:00Z", state } } } as Partial<S["PlanBody"]>);
+  test("a plan whose window has not opened waits for it, and says how to change the window", () => {
+    expect(stateOf(facts(started("before"), undefined, true))).toMatchObject({ group: "waiting", word: "Waits for its window", tone: "blue" });
+    const text = barOf(facts(started("before"), undefined, true), "ash")!.text;
+    expect(text).toContain("Its window has not opened: Bronzeward sends it only from ");
+    expect(text).toContain("(2026-11-30 20:00 UTC) until ");
+    expect(text).toContain("Nothing has been sent to ash.");
+    expect(text).toContain("revoke the plan's approval first, then make, approve and start a new plan; otherwise this plan still sends when its window opens.");
+  });
+  test("a plan whose window is open reads as approved", () => {
+    expect(stateOf(facts(started("open"), undefined, true))).toMatchObject({ group: "waiting", word: "Approved" });
+  });
+  test("a plan whose window closed is not sent, and the next step is a new plan", () => {
+    expect(stateOf(facts(started("closed"), undefined, true))).toMatchObject({ group: "wont", word: "Window closed", tone: "grey" });
+    const bar = barOf(facts(started("closed"), undefined, true), "ash")!;
+    expect(bar.text).toContain("closed before it was sent, so it is not sent");
+    expect(bar.action?.label).toBe("Create a new plan");
+  });
+
   test("every group a state can name has a title", () => {
     expect(GROUPS.map((g) => g.key)).toEqual(["needs", "waiting", "ran", "wont", "unread"]);
     expect(GROUPS.map((g) => g.title)).toEqual(["Needs you", "Waiting for Bronzeward", "Ran", "Will not run", "Not read"]);

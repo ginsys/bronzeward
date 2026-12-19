@@ -104,6 +104,17 @@ It takes `y` on the same terms as `approve`, needs `warden` and a person signed 
 "Apply started (approval <approval>)." A plan that waits shows "Not applied: it waits for a warden
 to start the apply." and keeps its expiry: start it before then, or make a new plan.
 
+**Start it inside a time window** with `--from` and `--until`, given together: the controller then
+sends the plan only inside the window. Each is RFC 3339 (`2026-12-20T02:00:00+01:00`) or a date and
+time of day in this machine's time zone (`2026-12-20 02:00`). The command shows the window in local
+time and in UTC before it asks, and refuses one end alone, an end that is not after the start, and
+(from the server) an end in the past or after the plan's expiry. The controller sends the plan
+within a few seconds of the window opening, and not at all if the window passes first: `plan show`
+then says so, and the way on is a new plan. An apply that started inside the window finishes, even
+if that takes it a few minutes past the end. A window cannot be changed. To change one that has not
+opened, revoke the plan's approval first (`bronzewardctl approval revoke <approval> --reason <text>`),
+then make, approve and start a new plan; otherwise the old plan still sends when its window opens.
+
 **Self-approval is allowed and marked.** If you created the plan, published the release, or wrote
 a fragment, profile or assignment revision in it, the approval records that reason (`created-plan`,
 `published`, `authored-change`, `authored-reused`). A reason for automation you own
@@ -312,7 +323,13 @@ sends nothing.
 4. An approved apply plan waits and sends nothing. Its page has a panel with one **Start apply**
    button under "This plan is approved. Pressing Start apply tells Bronzeward to apply it now."
    It needs `warden` and a person signed in. After the press the page's details name who started
-   the apply, and when.
+   the apply, and when. Leave both fields empty to apply now. To send the plan only inside a window,
+   fill both "Apply from" and "until" before the press (your time zone; the end is in the future and
+   no later than the plan's expiry); the answer and the plan page then say the window in your time
+   zone and in UTC. A window cannot be changed: to change one that has not opened, revoke the plan's approval first, then make, approve
+   and start a new plan, or the old plan still sends when its window opens. A plan whose window
+   closed before it started is not sent, and its page offers **Create a new plan**. An apply that
+   started inside the window finishes, even if that takes it a few minutes past the end.
 5. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
    cancelling ends the operation only while no attempt is recorded.
 

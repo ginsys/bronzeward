@@ -322,12 +322,16 @@ var cmdTable = []cmdEntry{
 	{path: "plan cancel", line: "cancel a plan", synopsis: "plan cancel <plan> --reason <text>", roles: "publisher (its own plan), else warden",
 		notes: "a cancelled plan cannot be committed; a committed plan's operation ends only while no attempt is recorded, and an attempt\n" +
 			"already recorded is not stopped."},
-	{path: "plan apply", line: "start the apply of an approved plan", synopsis: "plan apply <plan>", roles: "warden", person: true,
+	{path: "plan apply", line: "start the apply of an approved plan", synopsis: "plan apply <plan> [--from <time> --until <time>]", roles: "warden", person: true,
 		notes: "prints the plan on standard error, then asks Start the apply? [y/N] and sends only on y or yes, on the terminal or as one\n" +
 			"line of standard input. Enter, n and the end of input send nothing. There is no --yes, and --no-input refuses. A plan a\n" +
 			"person approved is sent only once its apply is started; a standing rule's approval and an adopt plan need no start. It\n" +
-			"does not wait for the operation."},
-	{path: "apply", line: "apply a release to the machines you choose", synopsis: "apply <release> (--machine <a,b> | --all) [--diff]", roles: "warden", person: true,
+			"does not wait for the operation. --from and --until, given together, give the start a window: the controller sends the plan\n" +
+			"only inside it. Each is RFC 3339 or a date and time of day in this machine's time zone (2026-12-20 02:00); the question shows\n" +
+			"both local time and UTC. The window ends in the future and by the plan's expiry. A window cannot be changed: to change one that\n" +
+			"has not opened, revoke the plan's approval first (approval revoke), then make, approve and start a new plan; otherwise the old\n" +
+			"plan still sends when its window opens. A plan whose window passed before it was sent is not sent."},
+	{path: "apply", line: "apply a release to the machines you choose", synopsis: "apply <release> (--machine <a,b> | --all) [--diff] [--from <time> --until <time>]", roles: "warden", person: true,
 		notes: "makes one apply-config plan for each machine chosen, by name or ID, or --all of the release's machines, prints each machine with\n" +
 			"its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve and start them? [y/N]\n" +
 			"and approves and starts every plan listed only on y or yes; a plan approved already that waits for its start is only started.\n" +
@@ -335,7 +339,8 @@ var cmdTable = []cmdEntry{
 			"end of input send no approval and no apply start, and cancel the plans this command made and nobody approved meanwhile; a plan somebody else prepared is never cancelled here. A Ctrl-C at\n" +
 			"the question leaves the plans to expire at the time each shows. A machine already applied, frozen, in drift, in an operation or with\n" +
 			"another operation's plan waiting is left out with its reason.\n" +
-			"There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations."},
+			"There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations.\n" +
+			"--from and --until, given together, give every start the same window, as plan apply does: the controller sends each plan only inside it."},
 	{path: "approve", line: "approve a plan, or the plans of several clusters in one act", synopsis: "approve (<plan>... | --cluster <a,b> | --all) [--start] [--together]", roles: "warden", person: true,
 		notes: "prints the plan and the predicted self-approval on standard error, then asks Approve it? [y/N] and sends only on y or yes,\n" +
 			"on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and\n" +
