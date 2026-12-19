@@ -41,7 +41,7 @@ describe("approving the plans of several clusters in one act (#1509)", () => {
 
   it("lists the plans of both clusters, each unticked, with the press off until one is ticked", async function () {
     this.timeout(180_000);
-    expect(await fixtureSignIn("h-approver", {}, { upstream: at })).toMatch(SERVER);
+    expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
     await $(NAV).$("a=Approve plans").click();
     await expect($("main h2")).toHaveText(expect.stringContaining("Approve plans"), { wait: 20_000 });
     await expect($$('[data-testid="approval-row"]')).toBeElementsArrayOfSize(3, { wait: 30_000 });
@@ -52,20 +52,21 @@ describe("approving the plans of several clusters in one act (#1509)", () => {
 
   it("a plan cancelled after the list was read refuses the whole act, names the plan, and approves none", async function () {
     this.timeout(180_000);
-    const [first, ...rest] = plans;
-    const other = plans.find((p) => p.cluster !== first!.cluster)!;
-    const cancelled = rest.filter((p) => p.cluster === other.cluster).at(-1)!;
-    for (const p of [first!, cancelled]) await row(p.id).$("input[type=checkbox]").click();
+    // The first cluster holds one plan, the second two: tick the first's and one of the second's, and cancel the second's.
+    const second = plans.filter((p) => plans.filter((q) => q.cluster === p.cluster).length === 2);
+    const first = plans.find((p) => !second.includes(p))!;
+    const cancelled = second[1]!;
+    for (const p of [first, cancelled]) await row(p.id).$("input[type=checkbox]").click();
     await expect($("main").$("button=Approve 2 plans")).toBeEnabled();
     // Out of the page, after the list was read.
-    const gone = await api(at, "h-approver", "POST", `/plans/${cancelled.id}/cancellations`, { reason: "synthetic: cancelled after the list was read" });
+    const gone = await api(at, "h-all", "POST", `/plans/${cancelled.id}/cancellations`, { reason: "synthetic: cancelled after the list was read" });
     expect(gone.status).toBe(200);
     await $("main").$("button=Approve 2 plans").click();
     await expect($('[data-testid="approval-refused"]')).toHaveText(expect.stringContaining("it can no longer be approved (cancelled)."), { wait: 30_000 });
     await expect($('[data-testid="approval-refused"]')).toHaveText(expect.stringContaining("No plan was approved"));
     expect(await $$('[data-testid="approval-given"]').length).toBe(0);
     expect(await posts()).toEqual(["POST /approvals"]);
-    expect((await proposed()).map((p) => p.id)).toContain(first!.id);
+    expect((await proposed()).map((p) => p.id)).toContain(first.id);
     await screenshot("approvals-refused");
   });
 

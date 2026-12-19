@@ -38,8 +38,21 @@ function Row({ p, chosen, choose, locked, may, now }: { p: Plan; chosen: boolean
   );
 }
 
+// A plan named in an answer: its link, and the machine and cluster it is for when the list read them.
+function Named({ id, known, cluster }: { id: string; known: ReadonlyMap<string, Plan>; cluster?: string }) {
+  const p = known.get(id);
+  const of = p?.cluster ?? cluster;
+  return (
+    <>
+      <Ref to={`/plans/${enc(id)}`}>Plan</Ref>
+      {p !== undefined && <> for <MachineById id={p.machine} /></>}
+      {of !== undefined && <> of <ClusterLink id={of} /></>}
+    </>
+  );
+}
+
 // What the act answered: one approval for each plan, with the reasons recorded, then what each start did.
-function Answer({ approval, starts }: { approval: Write | undefined; starts: readonly { plan: string; w: Write }[] }) {
+function Answer({ approval, starts, known }: { approval: Write | undefined; starts: readonly { plan: string; w: Write }[]; known: ReadonlyMap<string, Plan> }) {
   const refused = approval?.outcome?.kind === "refused" ? refusedPlans(approval.outcome.problem) : [];
   return (
     <div data-testid="approvals-answer" tabIndex={-1}>
@@ -48,19 +61,19 @@ function Answer({ approval, starts }: { approval: Write | undefined; starts: rea
         return (
           <>
             Approved {b.approvals.length} plan{b.approvals.length === 1 ? "" : "s"} in one act, {when(b.at)}.
-            <ul>{b.approvals.map((a) => <li key={a.id} data-testid="approval-given"><Ref to={`/plans/${enc(a.plan)}`}>Plan</Ref>: {recordedReasons(a)}{a.unseenOverwrite && ` ${STRINGS.overwritesRecorded}`}</li>)}</ul>
+            <ul>{b.approvals.map((a) => <li key={a.id} data-testid="approval-given"><Named id={a.plan} known={known} />: {recordedReasons(a)}{a.unseenOverwrite && ` ${STRINGS.overwritesRecorded}`}</li>)}</ul>
           </>
         );
       }} />
       {refused.length > 0 && (
         <ul data-testid="approval-refused">
-          {refused.map((r) => <li key={r.plan}><Ref to={`/plans/${enc(r.plan)}`}>Plan</Ref>{r.cluster !== undefined && <> of <ClusterLink id={r.cluster} /></>}: {r.text}</li>)}
+          {refused.map((r) => <li key={r.plan}><Named id={r.plan} known={known} {...(r.cluster !== undefined && { cluster: r.cluster })} />: {r.text}</li>)}
           <li>{STRINGS.noneApproved}</li>
         </ul>
       )}
       {starts.length > 0 && (
         <ul data-testid="approval-starts">
-          {starts.map(({ plan, w }) => <li key={plan}><Ref to={`/plans/${enc(plan)}`}>Plan</Ref>: <Result w={w} done={() => STRINGS.started} /></li>)}
+          {starts.map(({ plan, w }) => <li key={plan}><Named id={plan} known={known} />: <Result w={w} done={() => STRINGS.started} /></li>)}
         </ul>
       )}
     </div>
@@ -81,11 +94,14 @@ export function Approvals(): ReactNode {
   // press refuses the act instead of approving plans nobody looked at under the new epoch.
   const shownAt = useRef<string | undefined>(undefined);
   const live = useRef(true);
+  // Every plan the list has shown, so the answer still names a plan the list no longer holds once it is approved.
+  const seen = useRef(new Map<string, Plan>());
   useEffect(() => {
     live.current = true;
     return () => void (live.current = false);
   }, []);
   const items = list.kind === "ok" ? list.data.items : undefined;
+  for (const p of items ?? []) seen.current.set(p.id, p);
   useEffect(() => {
     if (items !== undefined) shownAt.current = writes.client?.currentEpoch;
   }, [items, writes]);
@@ -133,7 +149,7 @@ export function Approvals(): ReactNode {
           {picked.length === 0 && <p data-testid="approvals-choose">{STRINGS.choose}</p>}
         </Panel>
       )}
-      <Answer approval={approval} starts={starts} />
+      <Answer approval={approval} starts={starts} known={seen.current} />
     </>
   );
 }
