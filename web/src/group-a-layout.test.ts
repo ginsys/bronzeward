@@ -83,13 +83,13 @@ afterEach(async () => {
 describe("the cluster page", () => {
   // docs/design/console-pages.md §2.2 (ginsys/bronzeward#1352): where you are, the title with its state, the path
   // and the next step, then the machines, the open drafts and the cluster's facts, and the note last.
-  test("its top is the header with where you are above its title, the path and the next step, then three panels, with the note under the last", async () => {
+  test("its top is the header with where you are above its title, the path and the next step, then four panels, with the note under the last", async () => {
     served["/releases"] = { items: [], next: undefined };
     served[`/machines/${MCH}/position`] = { machine, ingestion: null, draft: null, plan: null, operation: null, rolloutHeldBy: null, hostnameHeldBy: null, step: "not-handed-over" };
     await shown(h(ClusterItem, { id: CL }));
-    expect(parts()).toEqual(["page-head", "ol", "section", "panel", "panel", "panel", "lede", "about"]);
+    expect(parts()).toEqual(["page-head", "ol", "section", "panel", "panel", "panel", "panel", "lede", "about"]);
     expect([...box.querySelector(".page-head .titles")!.children].map((c) => c.tagName.toLowerCase())).toEqual(["nav", "h2", "p"]);
-    expect([...box.querySelectorAll("section.panel")].map((p) => p.getAttribute("aria-label"))).toEqual(["Machines", "Open drafts", "About this cluster"]);
+    expect([...box.querySelectorAll("section.panel")].map((p) => p.getAttribute("aria-label"))).toEqual(["Machines", "Open drafts", "About this cluster", "Administrator access"]);
     expect(box.querySelectorAll("h2")).toHaveLength(1);
     expect(text(box.querySelector(".page-head h2"))).toBe("office");
     // One filled button: the open draft is the step, ahead of the machine with no import.

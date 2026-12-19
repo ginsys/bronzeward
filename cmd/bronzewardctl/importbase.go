@@ -30,10 +30,6 @@ func (e *env) importBaseCmd(args []string) error {
 	return e.importBaseDocument(rest)
 }
 
-// thinRevision is the API revision that serves the thinning route (persistence-api.md §3.2.2). The CLI's minimum stays below
-// it: only this command needs it.
-const thinRevision = 37
-
 // maxThinPaths is the most paths one thinning takes (persistence-api.md §3.2.2).
 const maxThinPaths = 256
 
@@ -78,19 +74,9 @@ func (e *env) importBaseThin(args []string) error {
 		return err
 	}
 	body, _ := json.Marshal(apitypes.ThinInput{Remove: rm})
-	check := func(c *client.Client) error {
-		_, srv, err := c.Server()
-		if err != nil {
-			return err
-		}
-		if srv.ApiRevision < thinRevision {
-			return fmt.Errorf("the server serves API revision %d; import-base thin needs revision %d or later; nothing was sent", srv.ApiRevision, thinRevision)
-		}
-		return nil
-	}
 	// The machine is named as it was typed: no identifier is added to what a person reads.
 	label := pos[0]
-	return e.writeNamed(pos[0], cluster, rp, check, func(id string) *client.Write {
+	return e.writeNamed(pos[0], cluster, rp, nil, func(id string) *client.Write {
 		return &client.Write{Method: http.MethodPut, Path: "/drafts/" + url.PathEscape(draft) + "/import-bases/" + url.PathEscape(id),
 			Body: body, Draft: draft, IfMatch: rf.ifMatch.v, Repeat: rp, HumanOnly: true,
 			Check: "draft show " + client.ShellWord(draft), Read: entryRead(draft, "", id)}

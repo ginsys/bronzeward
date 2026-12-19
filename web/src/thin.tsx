@@ -25,9 +25,6 @@ export const THIN_EFFECT = "Thinning writes a thinner copy of this configuration
 export const THIN_REFERENCES = "A place that holds a secret reference stays: the secret stays in the base, so it shows no choice.";
 export const THIN_ONLY_APPLIED = "Only the imported configuration applied to a machine can be thinned.";
 export const THIN_NOTHING_APPLIED = "Nothing has been applied to this machine, so it has no applied configuration to thin.";
-/** The API revision that serves the thinning route; the web client's own minimum is lower, so the panel reads the server's revision. */
-export const THIN_REVISION = 37;
-export const THIN_NOT_SERVED = `This server does not serve thinning: it needs API revision ${THIN_REVISION} or later.`;
 export const THIN_NOT_READ = "Whether this is the configuration applied to its machine was not read, so it cannot be thinned from here.";
 
 /** What the picks say, in words: how many places, and that none is named. */
@@ -65,7 +62,6 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
   const writes = useWrites();
   const [w, send] = useSend();
   const m = useBody<S["MachineBody"]>(`/machines/${enc(machine)}`);
-  const server = useBody<S["ServerBody"]>("/server");
   const [drafts] = useList<Draft>("/drafts", "", true);
   const places = useMemo(() => placesOf(text), [text]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -92,9 +88,6 @@ export function ThinImport({ id, machine, text }: { id: string; machine: string;
     });
   // Like the hide of a copy, the panel is a warden's: nobody else is shown a control that would be refused.
   if (m === undefined || !roles.includes("warden")) return null;
-  // Like the revision check of compare.tsx: a server that was not read shows nothing, one below the revision says so.
-  if (server == null) return null;
-  if (server.apiRevision < THIN_REVISION) return <Panel title="Thin this configuration"><Status testid="thin-not-served">{THIN_NOT_SERVED}</Status></Panel>;
   if (m === null || applied === undefined) return <Panel title="Thin this configuration"><Status testid="thin-unread">{THIN_NOT_READ}</Status></Panel>;
   if (applied !== id) {
     return (

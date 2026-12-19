@@ -26,10 +26,6 @@ import (
 // accept puts the proposals a person confirms into a draft. The client compares nothing and decides nothing: it
 // shows what the server answers and sends the choice back with the fingerprint it read.
 
-// proposalRevision is the API revision that serves the two routes. The CLI's minimum stays below it: only
-// these commands need it.
-const proposalRevision = 39
-
 // maxAccepted is the most proposals one acceptance takes (persistence-api.md §3.2.4): the group of every
 // machine and one for each role.
 const maxAccepted = 3
@@ -78,24 +74,13 @@ func machinesWords(n int) string {
 	return fmt.Sprintf("%d machines", n)
 }
 
-// needProposalRevision refuses a server that does not serve the routes, before anything is read or sent.
-func needProposalRevision(c *client.Client, command string) error {
-	_, srv, err := c.Server()
-	if err != nil {
-		return err
-	}
-	if srv.ApiRevision < proposalRevision {
-		return fmt.Errorf("the server serves API revision %d; %s needs revision %d or later; nothing was sent", srv.ApiRevision, command, proposalRevision)
-	}
-	return nil
-}
-
 // readProposals reads the proposals of the cluster ref names (GET /clusters/{id}/proposals, author, human only) and
 // the names of the cluster's machines. The answer is no resource a client may keep: it is read each time. Where the machine
 // list cannot be read, a command that needs the names (needNames) gets that failure, and the others get the proposals with
 // namesErr set. A Ctrl-C is never taken for a list that could not be read.
 func readProposals(c *client.Client, command, ref string, needNames bool) (*proposalSet, error) {
-	if err := needProposalRevision(c, command); err != nil {
+	// Reading the server refuses one below client.MinRevision before any other request.
+	if _, _, err := c.Server(); err != nil {
 		return nil, err
 	}
 	cl, err := ruleCluster(c, ref)

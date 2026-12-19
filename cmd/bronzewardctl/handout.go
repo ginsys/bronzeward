@@ -30,8 +30,6 @@ const (
 type handoutKind struct {
 	// name is the command's word and the answer's member that holds the file; the route is its plural.
 	name string
-	// revision is the API revision that serves the route. Only this command needs it.
-	revision int
 	// ca names the certificate authority that signs the file's certificate.
 	ca string
 	// answer reads a 201 body; false where it holds no file that can be read.
@@ -46,7 +44,7 @@ type handed struct {
 	about []string
 }
 
-var talosconfigHandout = handoutKind{name: "talosconfig", revision: 40, ca: "Talos", answer: func(body []byte) (handed, bool) {
+var talosconfigHandout = handoutKind{name: "talosconfig", ca: "Talos", answer: func(body []byte) (handed, bool) {
 	var x apitypes.TalosconfigBody
 	if json.Unmarshal(body, &x) != nil || x.Talosconfig == "" {
 		return handed{}, false
@@ -58,7 +56,7 @@ var talosconfigHandout = handoutKind{name: "talosconfig", revision: 40, ca: "Tal
 	return handed{x.Talosconfig, x.Context, x.Serial, x.NotAfter, []string{endpoints}}, true
 }}
 
-var kubeconfigHandout = handoutKind{name: "kubeconfig", revision: 42, ca: "Kubernetes", answer: func(body []byte) (handed, bool) {
+var kubeconfigHandout = handoutKind{name: "kubeconfig", ca: "Kubernetes", answer: func(body []byte) (handed, bool) {
 	var x apitypes.KubeconfigBody
 	if json.Unmarshal(body, &x) != nil || x.Kubeconfig == "" {
 		return handed{}, false
@@ -160,11 +158,8 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 	if err := c.CheckRepeat(w); err != nil {
 		return err
 	}
-	_, srv, err := c.Server()
-	if err != nil {
-		return err
-	}
-	if err := needsRevision(srv, k.revision, command); err != nil {
+	// Reading the server refuses one below client.MinRevision before any other request.
+	if _, _, err := c.Server(); err != nil {
 		return err
 	}
 	cluster := pos[0]

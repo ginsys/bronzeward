@@ -6,7 +6,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { CompareBox, COMPARE_REVISION, documentWords, placeWords, REASON_WORDS, SAME_IS_ABOUT_TEXTS, serves } from "./compare.tsx";
+import { ComparePanel, documentWords, placeWords, REASON_WORDS, SAME_IS_ABOUT_TEXTS } from "./compare.tsx";
 import { type Load, type Reads, ReadsProvider } from "./list.tsx";
 import { CHECK_ATTEMPT_BOUND, CHECK_HEADERS_BOUND, Client, HEADERS_BOUND } from "./request.ts";
 import { ShellContext } from "./shell.tsx";
@@ -42,7 +42,7 @@ const reads = (): Reads => {
 
 const mount = () =>
   act(async () => {
-    root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: reads() }, h(CompareBox, { release: REL, machine: MCH, cluster: "" }))));
+    root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false } }, h(ReadsProvider, { value: reads() }, h(ComparePanel, { release: REL, machine: MCH, cluster: "" }))));
   });
 const press = () =>
   act(async () => {
@@ -144,13 +144,6 @@ describe("the comparison panel", () => {
 });
 
 describe("the words and the bounds", () => {
-  test("the check is offered only from the revision that serves it", () => {
-    expect(COMPARE_REVISION).toBe(34);
-    expect(serves({ apiRevision: 33 })).toBe(false);
-    expect(serves({ apiRevision: 34 })).toBe(true);
-    expect(serves(null)).toBe(false);
-    expect(serves(undefined)).toBe(false);
-  });
   test("a document and a place are named without an identifier", () => {
     expect(documentWords({ kind: "", name: "" })).toBe("the machine configuration document");
     expect(documentWords({ kind: "HostnameConfig", name: "" })).toBe("HostnameConfig");

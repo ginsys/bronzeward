@@ -242,7 +242,7 @@ describe("the release page", () => {
 
 describe("the rendered review page", () => {
   const serve = (r = review()) => Object.assign(served, { [`/releases/${REL}/machines/${MCH}/review`]: r, [`/machines/${MCH}/position`]: position(machine()), [`/machines/${MCH}`]: machine() });
-  test("a page header with Back to the release outlined, the note as one line and a disclosure, then Details, the configuration, Provenance and Next step", async () => {
+  test("a page header with Back to the release outlined, the note as one line and a disclosure, then Details, the configuration, Provenance, the comparison and Next step", async () => {
     serve();
     await shown(h(ReviewItem, { release: REL, machine: MCH }));
     expect(top().slice(0, 3)).toEqual(["page-head", "lede", "about"]);
@@ -253,7 +253,7 @@ describe("the rendered review page", () => {
     expect(box.querySelector(".page-head > .actions")!.contains(back[0]!)).toBe(true);
     before(back[0]!, box.querySelector("details.about > summary")!);
     noteOf(firstSentence(REVIEW_NOTE), REVIEW_NOTE);
-    expect(titles()).toEqual(["Details", "Rendered configuration", "Provenance (secret references only)", "Next step"]);
+    expect(titles()).toEqual(["Details", "Rendered configuration", "Provenance (secret references only)", "Same as what is applied?", "Next step"]);
     expect(box.querySelectorAll(":scope > h3, :scope > dl, :scope > p:not(.lede)")).toHaveLength(0);
   });
   test("the document and its sentence about empty fields are in the configuration panel, the Details grid holds release, machine and mode", async () => {
@@ -278,7 +278,7 @@ describe("the rendered review page", () => {
     expect(box.querySelector('[data-testid="page-note"]')).toBeNull();
     expect(box.querySelector("details.about")).toBeNull();
     expect(box.querySelector('[data-testid="document"]')).toBeNull();
-    expect(titles()).toEqual(["Details", "Rendered configuration", "Provenance (secret references only)", "Next step"]);
+    expect(titles()).toEqual(["Details", "Rendered configuration", "Provenance (secret references only)", "Same as what is applied?", "Next step"]);
     expect(text(panel("The rendered configuration"))).not.toBe("");
   });
   test("a failed position read draws the failure and Read again in the Next step panel, and no plan button", async () => {

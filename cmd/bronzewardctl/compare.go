@@ -11,10 +11,6 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// compareRevision is the API revision that serves the equivalence check (persistence-api.md §3.2.3).
-// The CLI's minimum stays below it: only this command needs it.
-const compareRevision = 34
-
 // sameIsAboutTexts is the sentence every client prints beside a verdict (persistence-api.md §3.2.3:
 // "A client states it beside the verdict").
 const sameIsAboutTexts = "Same means the two configuration texts compose alike. It says nothing about what the machine receives or runs."
@@ -30,10 +26,7 @@ func (e *env) releaseCompare(args []string) error {
 		return err
 	}
 	at := machinePath(pos[1], cluster, "/equivalence-checks")
-	return e.session(func(c *client.Client, _ *client.Response, srv *apitypes.ServerBody) error {
-		if srv != nil && srv.ApiRevision < compareRevision {
-			return fmt.Errorf("the server serves API revision %d; release compare needs revision %d or later; nothing was sent", srv.ApiRevision, compareRevision)
-		}
+	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
 		path, err := at(c)
 		if err != nil {
 			return err

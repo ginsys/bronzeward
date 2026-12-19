@@ -378,7 +378,7 @@ write an administrator talosconfig of a cluster to a file.
 <cluster> is an identifier or the name of one cluster. The file holds a private key and gives full Talos administrator access to the
 cluster's nodes until it expires; nothing revokes it. It goes to --out, created with mode 0600 and never over another file; the
 command prints none of it. --lifetime is a duration such as 8h; without it the server's default, at most 24h. A file whose answer
-was lost is not handed out again: run the command again for a new one. Needs API revision 40 or later.
+was lost is not handed out again: run the command again for a new one.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
@@ -398,7 +398,7 @@ write an administrator kubeconfig of a cluster to a file.
 (system:masters), whatever the cluster's role bindings say, until it expires; nothing revokes it. Its server is the cluster's
 recorded endpoint. It goes to --out, created with mode 0600 and never over another file; the command prints none of it.
 --lifetime is a duration such as 8h; without it the server's default, at most 24h. A file whose answer was lost is not handed
-out again: run the command again for a new one. Needs API revision 42 or later.
+out again: run the command again for a new one.
 
 Roles: warden. Needs a person signed in, not an automation token.
 

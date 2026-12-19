@@ -181,14 +181,14 @@ no role included (`internal/api/api.go:339`).
 | import base text | `GET /import-base-revisions/{id}/document` | no | no | `author`, human; for an import read from a node any `author`, for a file import only its importer who continued the review; a hidden copy only for those of them who hold `warden` (§3.2.1 there); `no-store` also on refusals (choice §17.41) |
 | release list / show | `GET /releases`, `/releases/{id}` | list | no | |
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted; a hidden base withholds both from all but a `warden` (§3.2.1 there) |
-| release compare; the review page's comparison | `POST /releases/{id}/machines/{m}/equivalence-checks` | no | none: a `POST` that only reads, sent once with no body, no `Idempotency-Key` and no epoch header; the console sends it again only after a `401` whose sign-in renewal succeeded, as a read is, and the CLI sends it once | API revision 34 (`compareRevision` in the CLI, `COMPARE_REVISION` in the web: below it the CLI refuses before sending and the console draws no button); the verdict in words, the differences by document and place, and the sentence that `same` is about the texts and never what the machine receives or runs (persistence and API §3.2.3); the table and the console show no identifier of the applied release; `-o json` and `yaml` print the answer unchanged, which names it |
+| release compare; the review page's comparison | `POST /releases/{id}/machines/{m}/equivalence-checks` | no | none: a `POST` that only reads, sent once with no body, no `Idempotency-Key` and no epoch header; the console sends it again only after a `401` whose sign-in renewal succeeded, as a read is, and the CLI sends it once | API revision 34, below the clients' minimum ([§7](#7-compatibility-and-versioning) item 3), so neither client checks it for this route; the verdict in words, the differences by document and place, and the sentence that `same` is about the texts and never what the machine receives or runs (persistence and API §3.2.3); the table and the console show no identifier of the applied release; `-o json` and `yaml` print the answer unchanged, which names it |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`); a hidden base withholds the diff from all but a `warden` (§3.2.1 there) |
 | approval show | `GET /approvals/{id}` | no | none, by design | approvals are immutable |
 | `rule list` / `show`; the cluster's rule list (`web/src/rules.tsx:121`) and the rule page (`web/src/rules.tsx:256`; [journeys §5.10](operator-experience.md#510-standing-approval-rules)) | `GET /approval-rules`, `/approval-rules/{id}` | list | no | standing approval rules (API revision 23, [persistence and API §10.3.3](persistence-api.md#1033-standing-approval-rules)); filters `cluster`, `state` (`cmd/bronzewardctl/rules.go:430`, `cmd/bronzewardctl/rules.go:496`) |
 | operation list / show | `GET /operations`, `/operations/{id}` | list | no | filters `plan`, `machine`, `state`, `kind` (`internal/api/operations.go:95-108`) |
 | operation watch | `GET /operations/{id}/events` | JSON pages, or SSE | no | [§8.6](#86-event-resumption) |
 | act list | `GET /acts` | yes | no | |
-| cluster deletions list / show (API revision 36) | `GET /cluster-deletions`, `/cluster-deletions/{id}` | list, in the order recorded | no | the record of a deleted cluster, readable by every role; a client names a deleted cluster or machine by the name it kept ("orchard (deleted)") and any other identifier whose read answers 404 "a deleted record" (a read that fails otherwise keeps its words); the CLI checks revision 36 on these two commands only, so `client.MinRevision` is unchanged |
+| cluster deletions list / show (API revision 36) | `GET /cluster-deletions`, `/cluster-deletions/{id}` | list, in the order recorded | no | the record of a deleted cluster, readable by every role; a client names a deleted cluster or machine by the name it kept ("orchard (deleted)") and any other identifier whose read answers 404 "a deleted record" (a read that fails otherwise keeps its words); revision 36 is below the clients' minimum ([§7](#7-compatibility-and-versioning) item 3), so neither client checks it on its own |
 | recovery status | `GET /recovery` | no | no | |
 | dependency list / show / releases / alerts | `GET /dependencies` (`class` filter), `/dependencies/{id}`, `/dependencies/{id}/releases`, `/dependencies/{id}/alerts`, `/dependency-alerts` | lists | no | |
 | fragment, profile adoptions (the clusters on each revision) | `GET /fragments/{id}/adoptions`, `/profiles/{id}/adoptions` | list | no | filter `behind`, any other value `400 invalid-request`; `404 not-found` for a cluster-scope source (API revision 19, [persistence and API §9.2](persistence-api.md#92-resources-and-routes)) |
@@ -209,8 +209,8 @@ no role included (`internal/api/api.go:339`).
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; a service author and `inventory` | no | | 201 | | |
 | `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service author and `first-key` or `key-replacement` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | no | | 200 | `document` | |
-| `cluster kubeconfig`; **Download kubeconfig** on the cluster page (`web/src/handout.tsx`); served from API revision 42, which both clients check before they send | `POST /clusters/{id}/kubeconfigs` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | warden | yes | | 201; the answer's `kubeconfig` is given once, a repeat is `409` | | |
-| `cluster talosconfig`; **Download talosconfig** on the cluster page (`web/src/handout.tsx`); served from API revision 40, which both clients check before they send | `POST /clusters/{id}/talosconfigs` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | warden | yes | | 201; the answer's `talosconfig` is given once, a repeat is `409` | | |
+| `cluster kubeconfig`; **Download kubeconfig** on the cluster page (`web/src/handout.tsx`); served from API revision 42, below both clients' minimum | `POST /clusters/{id}/kubeconfigs` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | warden | yes | | 201; the answer's `kubeconfig` is given once, a repeat is `409` | | |
+| `cluster talosconfig`; **Download talosconfig** on the cluster page (`web/src/handout.tsx`); served from API revision 40, below both clients' minimum | `POST /clusters/{id}/talosconfigs` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | warden | yes | | 201; the answer's `talosconfig` is given once, a repeat is `409` | | |
 | `import start` | `POST /ingestions` | warden | yes | draft's | 202 | `document` | |
 | `import mark` | `POST /ingestions/{id}/marks` | warden | yes | | 202 | `marks` | |
 | `import continue` / `takeover` | `POST /ingestions/{id}/continuations` / `takeovers` | warden | yes | | 202 | | |
@@ -752,9 +752,10 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    §10.3.4](persistence-api.md#1034-the-role-ladder)); every route and request field a client uses
    is at or below it, `skipStandingRules` (24) among them, `web/src/shell.tsx:26-36`,
    `web/src/shell.tsx:493`, `internal/client/client.go:18-21`. A server
-   below 25 is refused once, with both revisions named, before any command's own request
-   (`internal/client/client.go:194-196`), so neither client has a per-command or per-page
-   gate.)
+   below 43 is refused once, with both revisions named, when the client reads `GET /server`
+   (`internal/client/client.go:203-205`): before the command's first write, and before `apply`
+   makes a plan. A command's reads before that point are not refused. Neither client has a
+   per-command or per-page gate.)
 2. A client ignores unknown response fields, and never maps an unknown enumeration value to a
    known state or to success. It shows a start mode as `unknown` ([§6](#6-tls-trust) item 4) and
    any other such value as the text it received. In the CLI's human output, [§6](#6-tls-trust)
@@ -1765,8 +1766,8 @@ that shows it, and **Proposed** says what a client does not do yet, one sentence
    `web/src/machine.tsx:292-312`, `web/src/machine.tsx:355-372`); the web declares API revision 43
    as its minimum, which includes revision 3 (`web/src/shell.tsx:36`). **Current** for the CLI,
    which has no view that shows the machine: `machine timeline --follow` reads the newest page,
-   then polls forward from `tail` every 5 s; the CLI's minimum, 33, includes revision 3, so a
-   server below it is refused before any request (`internal/client/client.go:18-23`,
+   then polls forward from `tail` every 5 s; the CLI's minimum, 43, includes revision 3, so a
+   server below it is refused when the client reads `GET /server` (`internal/client/client.go:18-23`,
    `cmd/bronzewardctl/timeline.go:109-139`). What W3 keeps when a read again of the machine or its
    observations fails ([#442](https://github.com/ginsys/bronzeward/issues/442)); each test citation
    asserts the rule it follows:
