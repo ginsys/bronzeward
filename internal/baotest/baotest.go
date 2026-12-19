@@ -263,7 +263,7 @@ func (b *Bao) awaitKV(path string) {
 			b.t.Fatal(err)
 		case status == http.StatusOK || status == http.StatusNotFound:
 			return
-		case !bytes.Contains(body, []byte("Upgrading from non-versioned")) || time.Now().After(deadline):
+		case !bytes.Contains(body, []byte("Upgrading from non-versioned to versioned data")) || time.Now().After(deadline):
 			b.t.Fatalf("%s/ does not answer: status %d: %s", path, status, body)
 		}
 	}
