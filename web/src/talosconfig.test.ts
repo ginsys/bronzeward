@@ -10,7 +10,8 @@ import { WriteNotices, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
 import { type Role, ShellContext } from "./shell.tsx";
-import { AdminTalosconfig, handoutSettled, HandoutNotices, KEEP_URL_MS } from "./talosconfig.tsx";
+import { AdminAccess, handoutSettled, HandoutNotices, KEEP_URL_MS } from "./handout.tsx";
+import { handoutLongest } from "./words.ts";
 import { type Outcome, Write, Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -37,6 +38,7 @@ let writes: Writes;
 let client: Client;
 let revision: number;
 let posts: unknown[];
+let paths: string[];
 let answer: () => Response | Promise<Response>;
 let saved: { name: string; blob: Blob }[];
 let revoked: string[];
@@ -54,7 +56,7 @@ const settle = async () => {
 };
 const page = (panel: boolean, roles: Role[]): ReactNode =>
   h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, apiRevision: revision } }, h(ReadsProvider, { value: held },
-    h(Fragment, null, h(WriteNotices, { go: () => {} }), h(HandoutNotices), panel ? h(AdminTalosconfig, { cluster: CL, name: "orchard" }) : null))));
+    h(Fragment, null, h(WriteNotices, { go: () => {} }), h(HandoutNotices), panel ? h(AdminAccess, { cluster: CL, name: "orchard" }) : null))));
 const mount = async (roles: Role[] = WARDEN, panel = true) => {
   await act(async () => root.render(page(panel, roles)));
   await settle();
@@ -84,6 +86,7 @@ beforeEach(() => {
   document.body.append(box);
   root = createRoot(box);
   [revision, posts, saved, revoked, clickFails, answer] = [40, [], [], [], false, () => handed()];
+  paths = [];
   held = reads();
   blobs = new Map();
   let n = 0;
@@ -100,6 +103,7 @@ beforeEach(() => {
   const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url).endsWith("/identity")) return json(200, { mode: "normal" });
     posts.push(JSON.parse(String(init!.body)));
+    paths.push(new URL(String(url), location.href).pathname);
     return answer();
   });
   writes = new Writes(() => "p", async () => {});
@@ -189,7 +193,7 @@ describe("the cluster page's administrator talosconfig", () => {
   ])("drops the file from an answer %s", (_, fails, released, wasSaved) => {
     clickFails = fails;
     const data: Record<string, unknown> = { talosconfig: FILE };
-    handoutSettled("orchard")({ kind: "done", data } as Outcome, { key: "k-direct", released, sentThrough: client } as unknown as Write);
+    handoutSettled("talosconfig", "orchard")({ kind: "done", data } as Outcome, { key: "k-direct", released, sentThrough: client } as unknown as Write);
     expect(data).toEqual({ saved: wasSaved });
   });
 
@@ -285,5 +289,92 @@ describe("the cluster page's administrator talosconfig", () => {
     await press("Download talosconfig");
     expect(byTestid("handout-answer")[0]).toContain("handed out and not saved. It stays valid until it expires");
     expect(saved).toEqual([]);
+  });
+
+  // HTML submits a form on Enter in a text field, also a form with no submit button: with two files, no default is honest.
+  test("keeps the hours field out of a form, so that Enter sends nothing", async () => {
+    await mount();
+    expect(box.querySelector('input[name="hours"]')!.closest("form")).toBeNull();
+    expect(box.querySelector('input[name="hours"]')!.closest('[role="group"]')!.getAttribute("aria-label")).toBe("Administrator access");
+  });
+
+  test("sends nothing for hours the field refuses", async () => {
+    await mount();
+    box.querySelector<HTMLInputElement>('input[name="hours"]')!.value = "0";
+    await press("Download talosconfig");
+    expect(posts).toEqual([]);
+  });
+
+  test("says a lifetime in the singular where a unit is one", () => {
+    expect(handoutLongest(3661)).toBe("1 hour 1 minute 1 second; this page asks in whole hours, so give at most 1");
+    expect(handoutLongest(7322)).toBe("2 hours 2 minutes 2 seconds; this page asks in whole hours, so give at most 2");
+  });
+});
+
+describe("the cluster page's administrator kubeconfig", () => {
+  const kube = () =>
+    json(201, { act: "act_k", cluster: CL, context: "orchard", server: "https://10.0.0.2:6443", epoch: "e1", notAfter: NOT_AFTER, serial: "0a1c", kubeconfig: FILE });
+  beforeEach(() => {
+    [revision, answer] = [42, kube];
+  });
+
+  test("saves the answer's file on one press and keeps none of it", async () => {
+    await mount();
+    expect(text()).toContain("full Kubernetes administrator access to this cluster whatever its own role bindings say");
+    await press("Download kubeconfig");
+    expect(paths).toEqual([`/api/v1/clusters/${CL}/kubeconfigs`]);
+    expect(posts).toEqual([{}]);
+    expect(saved.map((s) => s.name)).toEqual(["kubeconfig-orchard"]);
+    expect(await saved[0]!.blob.text()).toBe(FILE);
+    expect(byTestid("handout-answer")[0]).toContain("Your browser was asked to save kubeconfig-orchard with your downloads.");
+    expect(byTestid("handout-answer")[0]).toContain("The file's server is https://10.0.0.2:6443");
+    holdsNoFile();
+  });
+
+  test("drops the file from the answer once the download is started", () => {
+    const data: Record<string, unknown> = { kubeconfig: FILE };
+    handoutSettled("kubeconfig", "orchard")({ kind: "done", data } as Outcome, { key: "k-kube", released: false, sentThrough: client } as unknown as Write);
+    expect(data).toEqual({ saved: true });
+  });
+
+  test("is not offered by a server below revision 42, and the talosconfig still is", async () => {
+    revision = 41;
+    await mount();
+    expect(text()).toContain("needs API revision 42 or later");
+    expect(button("Download kubeconfig")).toBeUndefined();
+    expect(button("Download talosconfig")).toBeDefined();
+  });
+
+  test.each([
+    ["no Kubernetes CA held", () => refusal(503, "talos-access-unavailable", { cause: "no-kubernetes-ca" }), "Supply a first key that holds the Kubernetes CA"],
+    ["a lapsed CA", () => refusal(503, "talos-access-unavailable", { cause: "authority-expired" }), "rotate the Kubernetes CA"],
+    ["a lifetime past the CA's end", () => refusal(422, "validation-failed", { rule: "handout-lifetime-outlasts-authority", maximumSeconds: 7200 }), "The cluster's Kubernetes CA certificate ends first"],
+    ["a replayed handout", replayed, "Press Download kubeconfig again for a new one."],
+  ])("says what to do about %s", async (_, then, says) => {
+    answer = then;
+    await mount();
+    await press("Download kubeconfig");
+    expect(text()).toContain(says);
+    expect(byTestid("handout-advice").join()).not.toContain("Talos CA");
+    expect(saved).toEqual([]);
+  });
+
+  test("says which file is out when the browser will not take it", async () => {
+    clickFails = true;
+    await mount();
+    await press("Download kubeconfig");
+    expect(byTestid("handout-notice")[0]).toContain("The kubeconfig of cluster orchard was handed out and not saved.");
+    expect(byTestid("handout-notice")[0]).toContain("Press Download kubeconfig for a new one.");
+    holdsNoFile();
+  });
+
+  test("after a lost answer says a file may be out, and names the kubeconfig's button when the repeat is refused", async () => {
+    answer = lost;
+    await mount();
+    await press("Download kubeconfig");
+    expect(byTestid("write-notice")[0]).toContain("A file may have been handed out; it stays valid until it expires and nothing revokes it.");
+    answer = replayed;
+    await press("Repeat exactly");
+    expect(byTestid("write-notice")[0]).toContain("Press Download kubeconfig again");
   });
 });

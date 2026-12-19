@@ -143,7 +143,7 @@ describe("the machines", () => {
     // The Clusters entry of the main navigation lists the clusters, and a cluster's page shows its machines, with one
     // next step, and its open drafts (ginsys/bronzeward#1352).
     await nav("Clusters");
-    await $("a=lab-a").click();
+    await (await listed("a=lab-a")).click();
     await expect($("main h2")).toHaveText("lab-a");
     await expect($("main").$("h3=Machines (1)")).toBeDisplayed({ wait: 20_000 });
     await expect($("main").$("h3=Open drafts")).toBeDisplayed();
@@ -172,7 +172,7 @@ describe("the machines", () => {
     const cl = await cluster(at, "lab-a");
     expect(await fixtureSignIn(human, {}, { upstream: at })).toMatch(SERVER);
     await nav("Clusters");
-    await $("a=lab-a").click();
+    await (await listed("a=lab-a")).click();
     await expect($("main h2")).toHaveText("lab-a");
     await expect($("main").$("h3=Machines (0)")).toBeDisplayed({ wait: 20_000 });
   }
@@ -668,6 +668,14 @@ const nav = async (title: string) => {
   await expect($("main h2")).toHaveText(title);
 };
 const loaded = () => browser.waitUntil(async () => !(await texts('main [data-testid="status"]')).some((t) => t.startsWith("Loading")), { timeout: 20_000, timeoutMsg: "a list was still loading" });
+// A cluster's link in the list, once its rows have read their machines' states: the table is laid out again as they arrive, and a
+// click on a link that moves can land beside it.
+const listed = async (selector: string) => {
+  const link = $("main tbody").$(selector);
+  await expect(link).toBeExisting({ wait: 20_000 });
+  await browser.waitUntil(async () => !(await $("main").getText()).includes("Loading each machine's state"), { timeout: 20_000, timeoutMsg: "a row was still reading its machines" });
+  return link;
+};
 
 
 describe("the read-only lists and items", () => {
@@ -824,7 +832,7 @@ describe("the read-only lists and items", () => {
       await expect($("main h2")).toHaveText("Clusters");
       await loaded();
       expect(["the clusters", await overflows()]).toEqual(["the clusters", 0]);
-      await $(`a[href$="/${cl.id}"]`).click();
+      await (await listed(`a[href$="/${cl.id}"]`)).click();
       await expect($("main").$("h3*=Machines (")).toBeDisplayed({ wait: 20_000 });
       await loaded();
       expect(["the cluster", await overflows()]).toEqual(["the cluster", 0]);

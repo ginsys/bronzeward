@@ -5,7 +5,7 @@
 
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useId, useReducer, useRef, useState } from "react";
 import { leaving, type SignInDue, SignInDueNotice, signingOut, unsaved, WriteNotices } from "./forms.tsx";
-import { HandoutNotices } from "./talosconfig.tsx";
+import { HandoutNotices } from "./handout.tsx";
 import { type Load, ReadsProvider } from "./list.tsx";
 import { Entered, PreEntry, type Recovery, RecoveryBanner, RecoveryRead, recoveryWithheld, type StartMode, startModeOf, startRefusal } from "./recovery.tsx";
 import { Client, type ClientOptions, EPOCH_CHANGED, type Problem, type ReadResult } from "./request.ts";

@@ -150,11 +150,11 @@ alone and prints none of it. Without `--lifetime` the certificate lasts the serv
 24 hours. Where the output says the file names no Talos address, give one to `talosctl` with `-e`.
 The [reference](cli-reference.md#cluster-talosconfig) holds the flags.
 
-**Web:** open **Clusters**, press the cluster's name, and in **Administrator talosconfig** give the
+**Web:** open **Clusters**, press the cluster's name, and in **Administrator access** give the
 hours, or leave them empty, and press **Download talosconfig**. The page asks your browser to save
 `talosconfig-<cluster>` where it saves downloads, readable as your browser makes its downloads:
 move it somewhere private. The page cannot see whether the browser kept it: where the file is not
-there, press the button again.
+there, press the button again. The Enter key in the hours field presses neither button.
 
 Where the answer is lost, or the file cannot be saved, the command and the page say that a file may
 have been handed out. It stays valid until it expires. Ask again for a new one.
@@ -162,5 +162,35 @@ have been handed out. It stays valid until it expires. Ask again for a new one.
 A refusal says what to do: a lifetime above the server's maximum or past the end of the cluster's CA
 certificate is refused, never shortened; a cluster whose key Bronzeward does not hold needs a
 [first key](connect-a-cluster.md) again.
+
+## Get an administrator kubeconfig
+
+A person with the `warden` role of a cluster, or `admin`, can have Bronzeward sign an administrator
+kubeconfig for it, for `kubectl`. An automation token cannot.
+
+**The file gives full Kubernetes administrator access to the cluster until it expires, whatever the
+cluster's role bindings say, and nothing revokes it.** Its certificate is of the group
+`system:masters`. Keep it and delete it as you do a talosconfig above; the same holds for the
+lifetime, for a lost answer and for the refusals of a lifetime.
+
+**Command line:**
+
+```bash
+bronzewardctl cluster kubeconfig <cluster> --out ./kubeconfig --lifetime 8h
+kubectl --kubeconfig ./kubeconfig get nodes
+```
+
+The [reference](cli-reference.md#cluster-kubeconfig) holds the flags. **Web:** the same panel,
+**Administrator access**, has **Download kubeconfig**, which saves `kubeconfig-<cluster>`.
+
+The file's `server` is the endpoint recorded for the cluster. Where your machine cannot reach it,
+edit `server` in the file; the new address must be one the API server's certificate names.
+
+The cluster's audit log shows the user as `bronzeward:` and the id of the handout's act, which
+Bronzeward's audit trail lists with the person who asked.
+
+Bronzeward signs the file from the cluster's Kubernetes CA. Where the cluster's
+[first key](connect-a-cluster.md) did not hold it, the refusal says to supply one that does: a
+secrets bundle, a control plane machine configuration or a talosconfig.
 
 Next: [edit fragments, profiles and assignments](editing.md).

@@ -19,10 +19,6 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// talosconfigRevision is the API revision that serves the handout (persistence-api.md §3.4). Only this
-// command needs it.
-const talosconfigRevision = 40
-
 // What a handout that did not reach the person leaves behind: the server keeps no copy of the file and
 // revokes none (persistence-api.md §3.4).
 const (
@@ -30,8 +26,52 @@ const (
 	handoutNotReceived = "A file was handed out for this request and you did not receive it. It stays valid until it expires and nothing revokes it. Run the command again for a new one."
 )
 
-// saveTalosconfig writes the file and closes it; a test replaces it to fail a write.
-var saveTalosconfig = func(f *os.File, content string) error {
+// handoutKind is one of the two files the server hands out (persistence-api.md §3.4).
+type handoutKind struct {
+	// name is the command's word and the answer's member that holds the file; the route is its plural.
+	name string
+	// revision is the API revision that serves the route. Only this command needs it.
+	revision int
+	// ca names the certificate authority that signs the file's certificate.
+	ca string
+	// answer reads a 201 body; false where it holds no file that can be read.
+	answer func(body []byte) (handed, bool)
+}
+
+// handed is what the command reads of a handout's answer.
+type handed struct {
+	file, context, serial string
+	notAfter              time.Time
+	// about is what the table says of this file between its expiry and its serial.
+	about []string
+}
+
+var talosconfigHandout = handoutKind{name: "talosconfig", revision: 40, ca: "Talos", answer: func(body []byte) (handed, bool) {
+	var x apitypes.TalosconfigBody
+	if json.Unmarshal(body, &x) != nil || x.Talosconfig == "" {
+		return handed{}, false
+	}
+	endpoints := "The file names no Talos address: give one to talosctl with -e."
+	if len(x.Endpoints) > 0 {
+		endpoints = sf("Talos endpoints in the file: %s.", strings.Join(x.Endpoints, ", "))
+	}
+	return handed{x.Talosconfig, x.Context, x.Serial, x.NotAfter, []string{endpoints}}, true
+}}
+
+var kubeconfigHandout = handoutKind{name: "kubeconfig", revision: 42, ca: "Kubernetes", answer: func(body []byte) (handed, bool) {
+	var x apitypes.KubeconfigBody
+	if json.Unmarshal(body, &x) != nil || x.Kubeconfig == "" {
+		return handed{}, false
+	}
+	return handed{x.Kubeconfig, x.Context, x.Serial, x.NotAfter, []string{
+		"It gives full Kubernetes administrator access, whatever the cluster's role bindings say.",
+		sf("Server: %s, the cluster's recorded endpoint. Where your machine cannot reach it, edit server in the file to an address the API server's certificate names.", x.Server),
+		sf("The cluster's audit log shows bronzeward:%s.", x.Act),
+	}}, true
+}}
+
+// saveHandout writes the file and closes it; a test replaces it to fail a write.
+var saveHandout = func(f *os.File, content string) error {
 	_, err := f.WriteString(content)
 	if err == nil {
 		err = f.Sync()
@@ -39,14 +79,15 @@ var saveTalosconfig = func(f *os.File, content string) error {
 	return errors.Join(err, f.Close())
 }
 
-// clusterTalosconfig is cluster talosconfig <cluster> --out <file> (persistence-api.md §3.4: POST
-// /clusters/{id}/talosconfigs, warden, human only). The file holds a private key: it goes to --out,
-// which the command creates before it asks, with mode 0600 and never over another file, and nothing
-// the command prints holds it. A run that saves no file leaves none.
-func (e *env) clusterTalosconfig(args []string) (err error) {
+// handout is cluster talosconfig and cluster kubeconfig, <cluster> --out <file> (persistence-api.md
+// §3.4: POST /clusters/{id}/<name>s, warden, human only). The file holds a private key: it goes to
+// --out, which the command creates before it asks, with mode 0600 and never over another file, and
+// nothing the command prints holds it. A run that saves no file leaves none.
+func (e *env) handout(k handoutKind, args []string) (err error) {
+	command := "cluster " + k.name
 	var out, lifetime given
 	var rf repeatFlags
-	pos, err := e.parse("cluster talosconfig", args, 1, func(fs *flag.FlagSet) {
+	pos, err := e.parse(command, args, 1, func(fs *flag.FlagSet) {
 		fs.Var(&out, "out", "")
 		fs.Var(&lifetime, "lifetime", "")
 		rf.flags(fs)
@@ -54,19 +95,27 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	// A repeat that fails leaves the first request's outcome what it was, wherever it fails, an
+	// incomplete one included.
+	defer func() {
+		if err == nil || !rf.key.set && !rf.epoch.set && !rf.principal.set || warned(err) {
+			return
+		}
+		// The report of a Ctrl-C prints only what is joined beside it (besideCut), never a wrapper.
+		if errors.As(err, new(*client.Interrupted)) {
+			err = errors.Join(errors.New(handoutMayExist), err)
+			return
+		}
+		err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
+	}()
 	rp, err := rf.repeat(false)
 	if err != nil {
 		return err
 	}
-	// A repeat that fails leaves the first request's outcome what it was, wherever it fails.
-	defer func() {
-		if err != nil && rp != nil && !warned(err) {
-			err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
-		}
-	}()
 	if out.v == "" || out.v == "-" {
-		return usageError{errors.New("--out: give the file to write; the command prints no talosconfig; nothing was sent")}
+		return usageError{fmt.Errorf("--out: give the file to write; the command prints no %s; nothing was sent", k.name)}
 	}
+	// The two routes take the same body.
 	var in apitypes.TalosconfigInput
 	if lifetime.set {
 		d, err := time.ParseDuration(lifetime.v)
@@ -115,7 +164,7 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := needsRevision(srv, talosconfigRevision, "cluster talosconfig"); err != nil {
+	if err := needsRevision(srv, k.revision, command); err != nil {
 		return err
 	}
 	cluster := pos[0]
@@ -128,54 +177,50 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 		e.typed.place(cluster)
 		w.ReadsFrom(c)
 	}
-	w.Path = "/clusters/" + url.PathEscape(cluster) + "/talosconfigs"
+	w.Path = "/clusters/" + url.PathEscape(cluster) + "/" + k.name + "s"
 	e.repeatLine(c, w)
 	r, err := c.Send(w)
 	if err != nil {
-		return handoutRefused(err)
+		return handoutRefused(k, err)
 	}
 	// The answer is never printed as received: a failed decode says nothing of its bytes.
-	var x apitypes.TalosconfigBody
+	x, ok := k.answer(r.Body)
 	var rest map[string]json.RawMessage
-	if json.Unmarshal(r.Body, &x) != nil || json.Unmarshal(r.Body, &rest) != nil || x.Talosconfig == "" {
+	if !ok || json.Unmarshal(r.Body, &rest) != nil {
 		return fmt.Errorf("the server's answer holds no file that can be read. %s Run the command again for a new one.", handoutMayExist)
 	}
 	moved := func() error {
 		return outputFailed{ef("the file was handed out, and %s was removed or replaced while the command ran. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
-			out.v, x.Serial, when(x.NotAfter))}
+			out.v, x.serial, when(x.notAfter))}
 	}
 	// Before the key is written, so that it goes to no other pathname.
 	if !ours() {
 		return moved()
 	}
-	if werr := saveTalosconfig(file, x.Talosconfig); werr != nil {
+	if werr := saveHandout(file, x.file); werr != nil {
 		return outputFailed{ef("the file was handed out and could not be saved: %w. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
-			werr, x.Serial, when(x.NotAfter))}
+			werr, x.serial, when(x.notAfter))}
 	}
 	if !ours() {
 		return moved()
 	}
 	saved = true
-	for k := range rest {
-		if strings.EqualFold(k, "talosconfig") {
-			delete(rest, k)
+	for member := range rest {
+		if strings.EqualFold(member, k.name) {
+			delete(rest, member)
 		}
 	}
 	shown, err := json.Marshal(rest)
 	if err != nil {
 		return err
 	}
-	endpoints := "The file names no Talos address: give one to talosctl with -e."
-	if len(x.Endpoints) > 0 {
-		endpoints = sf("Talos endpoints in the file: %s.", strings.Join(x.Endpoints, ", "))
+	lines := []string{
+		sf("Saved the %s of cluster %s to %s, readable by you alone.", k.name, x.context, out.v),
+		sf("It expires %s. Nothing revokes it: keep it secret and delete it when you are done.", when(x.notAfter)),
 	}
+	lines = append(append(lines, x.about...), sf("Certificate serial %s.", x.serial))
 	return e.emit(shown, func(tw *tabwriter.Writer) {
-		for _, l := range []string{
-			sf("Saved the talosconfig of cluster %s to %s, readable by you alone.", x.Context, out.v),
-			sf("It expires %s. Nothing revokes it: keep it secret and delete it when you are done.", when(x.NotAfter)),
-			endpoints,
-			sf("Certificate serial %s.", x.Serial),
-		} {
+		for _, l := range lines {
 			fmt.Fprintln(tw, client.Printable(l))
 		}
 	})
@@ -216,7 +261,7 @@ func createOut(path string) (*os.File, os.FileInfo, error) {
 }
 
 // handoutRefused adds to a failed handout what it means for the person (persistence-api.md §3.4).
-func handoutRefused(err error) error {
+func handoutRefused(k handoutKind, err error) error {
 	var u *client.Unknown
 	if errors.As(err, &u) {
 		if u.SetAside && !u.Ambiguous {
@@ -244,16 +289,18 @@ func handoutRefused(err error) error {
 			said = "The longest lifetime this server hands out is " + longestLifetime(p) + "."
 		case "handout-lifetime-outlasts-authority":
 			// This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
-			said = "The cluster's Talos CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, act list --all shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it."
+			said = "The cluster's " + k.ca + " CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, act list --all shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it."
 		}
 	case "talos-access-unavailable":
 		switch p.Doc["cause"] {
 		case "absent", "version-gone", "version-changed", "malformed":
 			said = "Supply a first key for this cluster (cluster first-key), then run the command again."
+		case "no-kubernetes-ca":
+			said = "Supply a first key that holds the Kubernetes CA (a secrets bundle, a control plane machine configuration or a talosconfig) with cluster first-key, then run the command again."
 		case "denied", "provider-unavailable":
 			said = "Bronzeward could not read the cluster's key from the secret store: check the store and the server's access to it."
 		case "authority-expired":
-			said = "The cluster's Talos CA certificate has expired: rotate the Talos CA, then supply a first key."
+			said = "The cluster's " + k.ca + " CA certificate has expired: rotate the " + k.ca + " CA, then supply a first key."
 		}
 	}
 	if said == "" {

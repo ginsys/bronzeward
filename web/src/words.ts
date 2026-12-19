@@ -400,36 +400,51 @@ export const DELETED_RECORD = "a deleted record";
 export const deletedName = (name: string) => `${name} (deleted)`;
 export const deletionOf = (name: string) => `Deletion of ${name}`;
 
-// The administrator talosconfig (persistence and API §3.4, ginsys/bronzeward#1481): the file holds a private key, the server keeps no copy and
-// revokes none, so every case where the person may not have the file says that one may be out.
-export const HANDOUT_PANEL = "Administrator talosconfig";
-export const HANDOUT_BUTTON = "Download talosconfig";
-export const HANDOUT_WHAT = "A talosconfig file with a private key that gives full Talos administrator access to this cluster's nodes until it expires. Nothing revokes it. Your browser saves it where it saves downloads: keep it secret and delete it when you are done.";
+// The administrator talosconfig and kubeconfig (persistence and API §3.4, ginsys/bronzeward#1481 and #1486): each file holds a private key,
+// the server keeps no copy and revokes none, so every case where the person may not have the file says that one may be out.
+export type HandoutKind = "talosconfig" | "kubeconfig";
+export const HANDOUT_PANEL = "Administrator access";
+export const HANDOUT_BUTTON: Readonly<Record<HandoutKind, string>> = { talosconfig: "Download talosconfig", kubeconfig: "Download kubeconfig" };
+export const HANDOUT_WHAT: Readonly<Record<HandoutKind, string>> = {
+  talosconfig: "A talosconfig file with a private key that gives full Talos administrator access to this cluster's nodes until it expires. Nothing revokes it.",
+  kubeconfig: "A kubeconfig file with a private key that gives full Kubernetes administrator access to this cluster whatever its own role bindings say, until it expires. Nothing revokes it. Its server is the cluster's recorded endpoint: where your machine cannot reach it, edit server in the file to an address the API server's certificate names. The cluster's audit log names the user bronzeward and the handout's act, which the Audit page lists with who asked.",
+};
+export const HANDOUT_WHERE = "Your browser saves a file where it saves downloads: keep it secret and delete it when you are done.";
 export const HANDOUT_HOURS = "Hours it stays valid:";
 export const HANDOUT_HOURS_HINT = "Empty: the server's default, at most 24 hours.";
-export const HANDOUT_NOT_SERVED = "This server does not hand out an administrator talosconfig: it needs API revision 40 or later.";
+export const HANDOUT_NOT_SERVED: Readonly<Record<HandoutKind, string>> = {
+  talosconfig: "This server does not hand out an administrator talosconfig: it needs API revision 40 or later.",
+  kubeconfig: "This server does not hand out an administrator kubeconfig: it needs API revision 42 or later.",
+};
 export const HANDOUT_ASKING = "Asking for the file.";
 export const HANDOUT_NO_ENDPOINT = "The file names no Talos address: give one to talosctl with -e.";
+export const handoutServer = (server: string) => `The file's server is ${server}.`;
 export const HANDOUT_MAY_EXIST = "A file may have been handed out; it stays valid until it expires and nothing revokes it.";
-export const HANDOUT_NOT_RECEIVED = `A file was handed out for this request and you did not receive it. It stays valid until it expires and nothing revokes it. Press ${HANDOUT_BUTTON} again for a new one.`;
+export const handoutNotReceived = (kind: HandoutKind) =>
+  `A file was handed out for this request and you did not receive it. It stays valid until it expires and nothing revokes it. Press ${HANDOUT_BUTTON[kind]} again for a new one.`;
 // The page cannot see whether the browser kept a download, so it says only that it asked.
 export const HANDOUT_REPEAT_SAVED = "Your browser was asked to save the file.";
-export const handoutSaved = (file: string, until: string) =>
-  `Your browser was asked to save ${file} with your downloads. It expires ${until}. Nothing revokes it: keep it secret and delete it when you are done. If the file is not there, press ${HANDOUT_BUTTON} again.`;
-export const handoutNotSaved = (cluster: string, until: string | undefined) =>
-  `The talosconfig of cluster ${cluster} was handed out and not saved. It stays valid ${until === undefined ? "until it expires" : `until ${until}`}; nothing revokes it. Press ${HANDOUT_BUTTON} for a new one.`;
+export const handoutSaved = (kind: HandoutKind, file: string, until: string) =>
+  `Your browser was asked to save ${file} with your downloads. It expires ${until}. Nothing revokes it: keep it secret and delete it when you are done. If the file is not there, press ${HANDOUT_BUTTON[kind]} again.`;
+export const handoutNotSaved = (kind: HandoutKind, cluster: string, until: string | undefined) =>
+  `The ${kind} of cluster ${cluster} was handed out and not saved. It stays valid ${until === undefined ? "until it expires" : `until ${until}`}; nothing revokes it. Press ${HANDOUT_BUTTON[kind]} for a new one.`;
 export const HANDOUT_SUPPLY_KEY = "Supply a first key for this cluster on the Connect a cluster page, then ask again.";
+export const HANDOUT_SUPPLY_KUBERNETES_CA = "Supply a first key that holds the Kubernetes CA, then ask again: a talosconfig on the Connect a cluster page, or a secrets bundle or a control plane machine configuration with bronzewardctl cluster first-key.";
 export const HANDOUT_STORE = "Bronzeward could not read the cluster's key from the secret store: check the store and the server's access to it.";
-export const HANDOUT_CA_EXPIRED = "The cluster's Talos CA certificate has expired: rotate the Talos CA, then supply a first key.";
+// The certificate authority that signs each file's certificate.
+const HANDOUT_CA: Readonly<Record<HandoutKind, string>> = { talosconfig: "Talos", kubeconfig: "Kubernetes" };
+export const handoutCaExpired = (kind: HandoutKind) =>
+  `The cluster's ${HANDOUT_CA[kind]} CA certificate has expired: rotate the ${HANDOUT_CA[kind]} CA, then supply a first key.`;
+const unit = (n: number, word: string) => (n === 1 ? `1 ${word}` : `${n} ${word}s`);
 export const handoutLongest = (seconds: number) => {
   if (seconds < 3600) return "less than an hour, which this page cannot ask for: use bronzewardctl with --lifetime";
   const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), Math.floor(seconds % 60)];
-  const hours = h === 1 ? "1 hour" : `${h} hours`;
+  const hours = unit(h, "hour");
   if (m === 0 && s === 0) return hours;
-  const rest = `${m === 0 ? "" : ` ${m} minutes`}${s === 0 ? "" : ` ${s} seconds`}`;
+  const rest = `${m === 0 ? "" : ` ${unit(m, "minute")}`}${s === 0 ? "" : ` ${unit(s, "second")}`}`;
   return `${hours}${rest}; this page asks in whole hours, so give at most ${h}`;
 };
 export const handoutAboveMaximum = (seconds: number) => `The longest this server hands out is ${handoutLongest(seconds)}.`;
 // This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
-export const handoutOutlasts = (seconds: number) =>
-  `The cluster's Talos CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}. If an answer was lost before this one, the Audit page shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it.`;
+export const handoutOutlasts = (kind: HandoutKind, seconds: number) =>
+  `The cluster's ${HANDOUT_CA[kind]} CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}. If an answer was lost before this one, the Audit page shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it.`;
