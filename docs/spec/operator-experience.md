@@ -700,7 +700,9 @@ the Kubernetes API URL that `cluster add --endpoint` records (`--kubernetes-endp
 onboard`), and it is never the Bronzeward server, which `context add --server` sets; the global flag
 is `--context`. The file is read with a size limit, sent once and never copied, logged or
 printed; a talosconfig is cut to the one context `--talos-context` names (else the current one). It
-answers with the cluster, the kind, whether a key was replaced and the CA key's version; the refusals
+answers with the cluster, the kind, whether a key was replaced, the CA key's version and, since API
+revision 41, the parts of the cluster's Talos secrets set that the document did not hold, which the
+command names on a line of their own (as `cluster onboard` does under its first-key step); the refusals
 of §3.4 (`first-key-unusable`, `first-key-no-ca-key`, `first-key-role-insufficient`,
 `first-key-endpoint-no-control-plane`, `first-key-cluster-mismatch`) print their rule and nothing from the document, and a failed try
 (`talos-access-unavailable`) says only that the key could not be tried at that address, because a node that

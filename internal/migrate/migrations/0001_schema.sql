@@ -789,7 +789,8 @@ CALL make_immutable('machine_endpoint_change');
 
 -- A first-key supply or replacement of a cluster's Talos CA key (persistence-api.md §3.4): the
 -- cluster, the kind of first key, whether it replaced a key, the CA certificate's SHA-256
--- fingerprint and the stored key's version identity (path, KV version, created_time). Who, in which
+-- fingerprint, the stored key's version identity (path, KV version, created_time), that of the
+-- secrets set stored with it and the names of the parts that set does not hold. Who, in which
 -- role, the epoch and the time are the act's (§10.5). It holds no value: no key, no certificate and
 -- no document. The act is written after the effect in the same transaction, so its reference is
 -- checked at commit.
@@ -801,7 +802,11 @@ CREATE TABLE first_key_act (
   ca_fingerprint   text NOT NULL CHECK (ca_fingerprint ~ '^[0-9a-f]{64}$'),
   key_path         text NOT NULL CHECK (key_path = 'access/talos-ca/' || cluster),
   key_version      integer NOT NULL CHECK (key_version >= 1 AND (NOT replaced OR key_version >= 2)),
-  key_created_time timestamptz NOT NULL
+  key_created_time timestamptz NOT NULL,
+  secrets_path         text NOT NULL CHECK (secrets_path = 'access/talos-secrets/' || cluster),
+  secrets_version      integer NOT NULL CHECK (secrets_version >= 1),
+  secrets_created_time timestamptz NOT NULL,
+  secrets_missing      text[] NOT NULL
 );
 CALL make_immutable('first_key_act');
 

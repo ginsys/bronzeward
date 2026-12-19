@@ -4468,7 +4468,7 @@ components:
       additionalProperties: false
     FirstKeyBody:
       type: object
-      required: [cluster, kind, caKeyVersion, replaced]
+      required: [cluster, kind, caKeyVersion, replaced, secretsMissing]
       properties:
         cluster: {type: string}
         kind: {type: string, enum: [machine-config, secrets-bundle, talosconfig]}
@@ -4480,7 +4480,17 @@ components:
             createdTime: {type: string, format: date-time}
           additionalProperties: false
         replaced: {type: boolean, description: Whether the stored key replaced an earlier version.}
+        secretsMissing: {$ref: '#/components/schemas/SecretsMissing'}
       additionalProperties: false
+    SecretsMissing:
+      type: array
+      description: >-
+        The parts of the cluster's Talos secrets set that the first key's document did not hold, empty when
+        none (API revision 41; persistence and API §3.4). No value of any part is served.
+      items:
+        type: string
+        enum: [cluster-id, cluster-secret, bootstrap-token, trustd-token, etcd-encryption-key, etcd-ca,
+          kubernetes-ca, kubernetes-aggregator-ca, kubernetes-service-account-key]
     TalosAccessBody:
       type: object
       required: [present]
@@ -4498,6 +4508,7 @@ components:
           description: >-
             `latest-version-deleted`: a version was stored and its latest was deleted.
             `never-written-or-removed`: no key is stored, or every version was removed.
+        secretsMissing: {$ref: '#/components/schemas/SecretsMissing'}
       additionalProperties: false
     FirstKeyInput:
       type: object

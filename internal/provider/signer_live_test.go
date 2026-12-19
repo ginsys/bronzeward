@@ -22,12 +22,15 @@ const (
 	caKeyList      = `path "secret/metadata/access/talos-ca/*" { capabilities = ["list"] }`
 	caKeyMetaRead  = `path "secret/metadata/access/talos-ca/*" { capabilities = ["read"] }`
 	genCreateOnlyS = `path "secret/data/gen/*" { capabilities = ["create"] }`
+	setRead        = `path "secret/data/access/talos-secrets/*" { capabilities = ["read"] }`
+	setDelete      = `path "secret/data/access/talos-secrets/*" { capabilities = ["delete"] }`
 )
 
 func signerGrants(b *baotest.Bao) {
 	for name, hcl := range map[string]string{
 		"ca-key-read": caKeyRead, "ca-key-delete": caKeyDelete, "ca-key-list": caKeyList,
 		"ca-key-meta-read": caKeyMetaRead, "gen-create-only-s": genCreateOnlyS,
+		"secrets-set-read": setRead, "secrets-set-delete": setDelete,
 	} {
 		b.Policy(name, hcl)
 	}
@@ -35,7 +38,11 @@ func signerGrants(b *baotest.Bao) {
 
 func TestLiveSignerPolicyExact(t *testing.T) {
 	b := live(t)
-	policyExact(t, b, "bw-signer", map[string][]string{"secret/data/access/talos-ca/*": {"create", "read", "update"}}, []string{
+	policyExact(t, b, "bw-signer", map[string][]string{
+		"secret/data/access/talos-ca/*":      {"create", "read", "update"},
+		"secret/data/access/talos-secrets/*": {"create", "read", "update"},
+	}, []string{
+		setDelete,
 		caKeyDelete, caKeyList, caKeyMetaRead, genRead, encryptArtifact, decryptArtifact,
 		`path "secret/data/access/talos-ca/*" { capabilities = ["create", "read", "update", "delete"] }`,
 	})

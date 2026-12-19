@@ -15,6 +15,7 @@ import { type Listed, readPages } from "./list.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import type { Problem, ReadResult } from "./request.ts";
 import { CHECK_STATE, problemSentences } from "./states.tsx";
+import { secretsLacked, type TalosAccess } from "./talosaccess.tsx";
 import { EPOCH_CHANGED_ASIDE, type Outcome, Write, type Writes, type WriteSpec } from "./write.ts";
 
 export type Discovery = components["schemas"]["DiscoveryBody"];
@@ -481,7 +482,10 @@ async function firstKey(env: Env, p: Plan, set: Set, fail: Fail): Promise<boolea
   });
   if (o.kind !== "done") return fail("first-key", label, o);
   p.keyed = true;
-  set({ key: "first-key", label, state: "done", ...((o.data as { replaced?: boolean } | null)?.replaced === true && { detail: "it replaced the key stored before" }) });
+  const answer = o.data as { replaced?: boolean; secretsMissing?: TalosAccess["secretsMissing"] } | null;
+  const detail = [answer?.replaced === true ? "it replaced the key stored before" : undefined, secretsLacked(answer?.secretsMissing)]
+    .filter((d) => d !== undefined).join("; ");
+  set({ key: "first-key", label, state: "done", ...(detail !== "" && { detail }) });
   return true;
 }
 

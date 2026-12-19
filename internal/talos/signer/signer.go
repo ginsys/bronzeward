@@ -65,54 +65,61 @@ var tryLifetime = 2 * time.Minute
 // Extract is the CA certificate and key a first key holds. The endpoint is dialled only for a
 // talosconfig, whose own endpoints are ignored; the document is never kept. opts reach that dial only.
 func Extract(ctx context.Context, kind Kind, document []byte, endpoint string, opts ...talos.DialOption) (provider.CAKey, error) {
+	ca, _, err := extract(ctx, kind, document, endpoint, opts)
+	return ca, err
+}
+
+// extract is Extract, with the text the key was taken from: the document itself, or the
+// configuration read through a talosconfig.
+func extract(ctx context.Context, kind Kind, document []byte, endpoint string, opts []talos.DialOption) (provider.CAKey, []byte, error) {
 	var ca *x509.PEMEncodedCertificateAndKey
 	switch kind {
 	case MachineConfig:
 		cfg, ok := issuingCA(document)
 		if !ok {
-			return provider.CAKey{}, &Refusal{RuleUnusable}
+			return provider.CAKey{}, nil, &Refusal{RuleUnusable}
 		}
 		ca = cfg
 	case SecretsBundle:
 		b, ok := osCA(document)
 		if !ok {
-			return provider.CAKey{}, &Refusal{RuleUnusable}
+			return provider.CAKey{}, nil, &Refusal{RuleUnusable}
 		}
 		ca = b
 	case Talosconfig:
 		return fromTalosconfig(ctx, document, endpoint, opts)
 	default:
-		return provider.CAKey{}, &Refusal{RuleUnusable}
+		return provider.CAKey{}, nil, &Refusal{RuleUnusable}
 	}
 	if ca == nil || len(ca.Crt) == 0 || len(ca.Key) == 0 {
-		return provider.CAKey{}, &Refusal{RuleNoCAKey}
+		return provider.CAKey{}, nil, &Refusal{RuleNoCAKey}
 	}
-	return provider.NewCAKey(ca.Crt, ca.Key), nil
+	return provider.NewCAKey(ca.Crt, ca.Key), document, nil
 }
 
 // fromTalosconfig reads a control plane's machine configuration through the talosconfig at endpoint
 // and keeps the os CA key from the answer. The read needs `os:admin`.
-func fromTalosconfig(ctx context.Context, document []byte, endpoint string, opts []talos.DialOption) (provider.CAKey, error) {
+func fromTalosconfig(ctx context.Context, document []byte, endpoint string, opts []talos.DialOption) (provider.CAKey, []byte, error) {
 	r, err := talos.Dial(ctx, document, endpoint, opts...)
 	if err != nil {
-		return provider.CAKey{}, &Refusal{RuleUnusable}
+		return provider.CAKey{}, nil, &Refusal{RuleUnusable}
 	}
 	defer r.Close() //nolint:errcheck
 	c, err := r.MachineConfig(ctx)
 	switch {
 	case status.Code(err) == codes.PermissionDenied:
-		return provider.CAKey{}, &Refusal{RuleRoleInsufficient}
+		return provider.CAKey{}, nil, &Refusal{RuleRoleInsufficient}
 	case err != nil:
-		return provider.CAKey{}, ErrUnavailable
+		return provider.CAKey{}, nil, ErrUnavailable
 	}
 	ca, ok := issuingCA(c.Bytes())
 	if !ok {
-		return provider.CAKey{}, ErrUnavailable
+		return provider.CAKey{}, nil, ErrUnavailable
 	}
 	if ca == nil || len(ca.Crt) == 0 || len(ca.Key) == 0 {
-		return provider.CAKey{}, &Refusal{RuleNoControlPlane}
+		return provider.CAKey{}, nil, &Refusal{RuleNoControlPlane}
 	}
-	return provider.NewCAKey(ca.Crt, ca.Key), nil
+	return provider.NewCAKey(ca.Crt, ca.Key), c.Bytes(), nil
 }
 
 // issuingCA is the os CA of a machine configuration, nil when it holds none. ok is false for a

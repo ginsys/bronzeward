@@ -35,6 +35,15 @@ describe("the Talos access sign's words", () => {
     expect(words?.[0]?.indexOf("supplied")).toBeLessThan(words?.[0]?.indexOf("version") ?? -1);
   });
 
+  test("a held key names the parts its secrets set lacks, and says nothing of a whole set or of none (ginsys/bronzeward#1483)", () => {
+    const data = { present: true, version: 2, createdTime: created } as const;
+    const two = talosAccessWords(ok({ ...data, secretsMissing: ["etcd-ca", "bootstrap-token"] }));
+    expect(two).toEqual([...talosAccessWords(held)!, "The stored secrets set lacks the etcd certificate authority, the bootstrap token."]);
+    expect(talosAccessWords(ok({ ...data, secretsMissing: [] }))).toEqual(talosAccessWords(held));
+    // An older server leaves the field out: the two sentences and no third.
+    expect(talosAccessWords(ok(data))).toEqual([`Talos access key held: supplied ${when(created)} (version 2).`, HELD_MEANS]);
+  });
+
   test("a key never supplied, or removed, says to supply one and where", () => {
     expect(talosAccessWords(ok({ present: false, reason: "never-written-or-removed" }))).toEqual([NOT_SUPPLIED]);
     expect(NOT_SUPPLIED).toContain("Connect a cluster page");

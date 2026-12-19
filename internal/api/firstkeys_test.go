@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,7 +29,8 @@ import (
 type kvStandIn struct {
 	mu        sync.Mutex
 	versions  map[string][]kvVersion
-	writes    int
+	writes    int // CA key writes
+	setWrites int
 	before    func(method, path string)
 	status    map[string]int // a method's forced status, 0 for none
 	lostReply bool           // a write is stored and then answered with a body the client cannot read
@@ -81,13 +83,18 @@ func newSignerOver(t *testing.T, kv *kvStandIn) *provider.Signer {
 type kvVersion struct {
 	ca, key string
 	created time.Time
+	set     map[string]string // a secrets set's members, for a version at a set path
 }
 
 func (k *kvStandIn) put(path, ca, key string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.versions[path] = append(k.versions[path], kvVersion{ca, key, time.Now().UTC().Truncate(time.Second)})
+	k.versions[path] = append(k.versions[path], kvVersion{ca: ca, key: key, created: time.Now().UTC().Truncate(time.Second)})
 }
+
+// setPrefix is where the secrets sets are. A request there is counted apart, so that writes and
+// reads stay what a test says about the CA key.
+const setPrefix = "access/talos-secrets/"
 
 func (k *kvStandIn) latest(path string) (int, kvVersion) {
 	k.mu.Lock()
@@ -119,11 +126,14 @@ func (k *kvStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		n := len(vs) // the latest, or the version the read names (?version=N)
+		asked := 0
 		if q := r.URL.Query().Get("version"); q != "" {
 			n, _ = strconv.Atoi(q)
-			k.reads = append(k.reads, n)
-		} else {
-			k.reads = append(k.reads, 0)
+			asked = n
+		}
+		set := strings.HasPrefix(path, setPrefix)
+		if !set {
+			k.reads = append(k.reads, asked)
 		}
 		if n < 1 || n > len(vs) || k.gone[path][n] {
 			w.WriteHeader(http.StatusNotFound)
@@ -131,14 +141,18 @@ func (k *kvStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v := vs[n-1]
+		data := map[string]string{"ca": v.ca, "key": v.key}
+		if set {
+			data = v.set
+		}
 		json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
-			"data":     map[string]string{"ca": v.ca, "key": v.key},
+			"data":     data,
 			"metadata": map[string]any{"version": n, "created_time": v.created.Format(time.RFC3339Nano), "deletion_time": "", "destroyed": false},
 		}})
 	case http.MethodPost:
 		var in struct {
 			Options struct{ CAS int } `json:"options"`
-			Data    struct{ CA, Key string }
+			Data    map[string]string
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
@@ -149,8 +163,13 @@ func (k *kvStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `{"errors":["check-and-set parameter did not match the current version"]}`)
 			return
 		}
-		k.writes++
-		v := kvVersion{in.Data.CA, in.Data.Key, time.Now().UTC().Truncate(time.Second)}
+		v := kvVersion{ca: in.Data["ca"], key: in.Data["key"], created: time.Now().UTC().Truncate(time.Second)}
+		if strings.HasPrefix(path, setPrefix) {
+			k.setWrites++
+			v = kvVersion{set: in.Data, created: v.created}
+		} else {
+			k.writes++
+		}
 		k.versions[path] = append(vs, v)
 		if k.lostReply {
 			fmt.Fprint(w, `{"data":{}}`) // stored, and an answer the client cannot read
@@ -174,7 +193,10 @@ type firstKeyEnv struct {
 func newFirstKeyEnv(t *testing.T, withSigner bool) *firstKeyEnv {
 	t.Helper()
 	kv := &kvStandIn{versions: map[string][]kvVersion{}, status: map[string]int{}}
-	d := deps{ing: &fakeIngester{latest: 1}}
+	// The presence read answers "version 1 is held", for the tests that read talos-access.
+	presence := &stubPresence{}
+	presence.set(taMeta(1, 1, map[string]any{"1": taVersion(taCreated, "", false)}))
+	d := deps{ing: &fakeIngester{latest: 1}, presence: presence}
 	if withSigner {
 		d.sg = newSignerOver(t, kv)
 	}
@@ -319,7 +341,7 @@ func TestFirstKeyReplay(t *testing.T) {
 	n, _ := trustingNode(t, ca)
 	c := firstKeyCall(f.author, "k-fk-replay-0123456789", f.cluster, "machine-config", controlPlaneConfig(ca), n.Endpoint)
 	first := decode[firstKeyBody](t, f.do(f.api, c), http.StatusOK)
-	if again := decode[firstKeyBody](t, f.do(f.api, c), http.StatusOK); again != first {
+	if again := decode[firstKeyBody](t, f.do(f.api, c), http.StatusOK); !reflect.DeepEqual(again, first) {
 		t.Fatalf("replay %+v; want %+v", again, first)
 	}
 	if acts, rows := firstKeyRows(t, f); acts != 1 || rows != 1 || f.kv.writes != 1 {
@@ -528,7 +550,7 @@ func TestFirstKeyRaceIsConflict(t *testing.T) {
 	n, _ := trustingNode(t, ca)
 	var once sync.Once
 	f.kv.before = func(method, path string) {
-		if method == http.MethodPost {
+		if method == http.MethodPost && path == f.path {
 			once.Do(func() { f.kv.put(path, string(rival.Crt), string(rival.Key)) })
 		}
 	}
@@ -594,7 +616,8 @@ func TestFirstKeyLostWriteReply(t *testing.T) {
 	f := newFirstKeyEnv(t, true)
 	ca := newTalosCA(t)
 	n, _ := trustingNode(t, ca)
-	f.kv.lostReply = true
+	// The CA key's write alone: the secrets set, written before it, is confirmed.
+	f.kv.before = func(method, path string) { f.kv.lostReply = method == http.MethodPost && path == f.path }
 	doc := wantProblem(t, f.do(f.api, firstKeyCall(f.author, "k-fk-lw-0123456789", f.cluster, "machine-config", controlPlaneConfig(ca), n.Endpoint)),
 		http.StatusServiceUnavailable, "dependency-unavailable")
 	detail, _ := doc["detail"].(string)
@@ -607,7 +630,7 @@ func TestFirstKeyLostWriteReply(t *testing.T) {
 	if acts, rows := firstKeyRows(t, f); acts != 0 || rows != 0 {
 		t.Fatalf("%d acts, %d rows", acts, rows)
 	}
-	f.kv.lostReply = false
+	f.kv.before, f.kv.lostReply = nil, false
 	b := decode[firstKeyBody](t, f.do(f.api, firstKeyCall(f.author, "k-fk-lw-0123456789", f.cluster, "machine-config", controlPlaneConfig(ca), n.Endpoint)), http.StatusOK)
 	if !b.Replaced || b.CAKeyVersion.Version != 2 {
 		t.Fatalf("the second supply answered %+v", b)

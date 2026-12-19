@@ -22,6 +22,25 @@ export const NOT_SUPPLIED = `Talos access key not supplied yet. Supply one on th
 export const DELETED = `Talos access key was deleted in the secret store. Supply one again on the ${ONBOARD}.`;
 export const CANNOT_TELL = "Cannot tell whether the Talos access key is held: the secret store did not give a usable answer. Open the page again to retry.";
 
+// The parts of a cluster's Talos secrets set, in words, by the code the server names them with.
+const SET_PARTS: Record<NonNullable<TalosAccess["secretsMissing"]>[number], string> = {
+  "cluster-id": "the cluster ID",
+  "cluster-secret": "the cluster secret",
+  "bootstrap-token": "the bootstrap token",
+  "trustd-token": "the trustd token",
+  "etcd-encryption-key": "the etcd encryption key",
+  "etcd-ca": "the etcd certificate authority",
+  "kubernetes-ca": "the Kubernetes certificate authority",
+  "kubernetes-aggregator-ca": "the Kubernetes aggregator certificate authority",
+  "kubernetes-service-account-key": "the Kubernetes service account key",
+};
+
+// What the stored set lacks, as the clause of a sentence; nothing when it lacks none or none is named.
+export function secretsLacked(missing: TalosAccess["secretsMissing"]): string | undefined {
+  if (missing === undefined || missing.length === 0) return undefined;
+  return `the stored secrets set lacks ${missing.map((p) => SET_PARTS[p] ?? p).join(", ")}`;
+}
+
 // What the sign says for a read's result, one paragraph each; null for a read that was discarded. Any
 // result that is not a usable answer is the one "cannot tell" text: an unreachable or sealed store
 // never reads as "not supplied".
@@ -32,7 +51,9 @@ export function talosAccessWords(load: Load<TalosAccess>): string[] | null {
   const d = load.data;
   if (d.present === true) {
     if (typeof d.version !== "number" || typeof d.createdTime !== "string") return [CANNOT_TELL];
-    return [`Talos access key held: supplied ${when(d.createdTime)} (version ${d.version}).`, HELD_MEANS];
+    const words = [`Talos access key held: supplied ${when(d.createdTime)} (version ${d.version}).`, HELD_MEANS];
+    const lacked = secretsLacked(d.secretsMissing);
+    return lacked === undefined ? words : [...words, `T${lacked.slice(1)}.`];
   }
   if (d.reason === "never-written-or-removed") return [NOT_SUPPLIED];
   if (d.reason === "latest-version-deleted") return [DELETED];

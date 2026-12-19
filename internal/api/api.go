@@ -57,12 +57,14 @@ type Executor interface {
 }
 
 // Signer is what first keys and certificates need of *provider.Signer (persistence-api.md §3.4): the
-// signer identity's read and check-and-set write of a cluster's Talos CA key, and its read of one
-// named version, from which a use's certificate is signed.
+// signer identity's read and check-and-set write of a cluster's Talos CA key, its read of one named
+// version, from which a use's certificate is signed, and the write of the cluster's secrets set.
 type Signer interface {
 	ReadCAKey(ctx context.Context, cluster string) (provider.CAKey, error)
 	ReadCAKeyVersion(ctx context.Context, cluster string, version int) (provider.CAKey, error)
 	WriteCAKey(ctx context.Context, cluster string, k provider.CAKey, cas int) (provider.CAKeyVersion, error)
+	ReadSecretsSetVersion(ctx context.Context, cluster string) (int, error)
+	WriteSecretsSet(ctx context.Context, cluster string, set provider.SecretsSet, cas int) (provider.SecretsSetVersion, error)
 }
 
 // Presence is what the Talos access presence read needs of *provider.Presence (persistence-api.md

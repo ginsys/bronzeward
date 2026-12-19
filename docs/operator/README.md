@@ -129,6 +129,17 @@ bronzewardctl cluster onboard --talosconfig ./talosconfig --name <name> --kubern
 machine and gives each an assignment that selects nothing. `cluster first-key` supplies or replaces the key alone, and the cluster's id is the `cl_...`
 identifier Bronzeward returns when the cluster is recorded (walkthrough, S1).
 
+**The secrets set.** With the CA key, a first key stores the rest of the cluster's Talos secrets
+set at `secret/data/access/talos-secrets/<cluster id>` (persistence API §3.4). No route reads it
+and nothing uses it yet. The answer names the parts the document did not hold; supplying a first
+key again stores a new set. A secrets bundle has no place for further etcd encryption keys, so a
+bundle supplied after a control plane configuration stores a set without them: supply a control
+plane configuration when the cluster has further encryption keys.
+
+**Upgrading.** Add `create`, `read` and `update` on `secret/data/access/talos-secrets/*` to the
+signer's policy ([`bw-signer.hcl`](../../fixtures/openbao/policies/bw-signer.hcl)). Until then a
+first-key supply is refused `503` before it stores anything.
+
 ## Migrate, then serve
 
 ```sh
