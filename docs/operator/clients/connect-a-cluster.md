@@ -130,14 +130,17 @@ Bronzeward changes nothing on a machine. Each machine keeps running its configur
 the same Talos cluster again. It then gets new records.
 
 **What is left in the secret store, for you to remove.** Bronzeward makes no request to the secret
-store. Two places stay there:
+store. Three places stay there:
 
 - `secret/data/gen/<cluster id>/`: the secrets imported from the cluster.
 - `secret/data/access/talos-ca/<cluster id>`: the cluster's stored Talos signing key.
+- `secret/data/access/talos-secrets/<cluster id>`: the cluster's stored Talos secrets set, which holds
+  its Kubernetes and etcd authority keys among other secrets. A cluster first keyed before API
+  revision 41 has none.
 
-Remove both yourself, data and metadata, with your own access to the secret store. Until you remove the
-signing key, it can still sign an administrator's certificate for that cluster. Removing it removes
-Bronzeward's copy. It does not make the cluster stop trusting that authority.
+Remove all of them yourself, data and metadata, with your own access to the secret store. Until you
+remove the signing key, it can still sign an administrator's certificate for that cluster. Removing
+them removes Bronzeward's copies. It does not make the cluster stop trusting those authorities.
 
 **What refuses it.** Only work that is running now: a publication that is queued or running, an
 ingestion that is running or paused (abandon it first), and an operation that is committed, sending or

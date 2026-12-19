@@ -38,7 +38,7 @@ func TestClusterDeletionReads(t *testing.T) {
 			named++
 		}
 	}
-	if named != len(made.Machines)-1 || unnamed != 1 || len(made.Left) != 2 || len(made.Records) == 0 {
+	if named != len(made.Machines)-1 || unnamed != 1 || len(made.Left) != 3 || len(made.Records) == 0 {
 		t.Fatalf("control: the 201 is %+v", made)
 	}
 

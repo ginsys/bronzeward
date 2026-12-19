@@ -1479,6 +1479,11 @@ They are held apart **(choice §17.29)**.
   persisted (design §7.1). `internal/talos/discover` stays a read-only package with its
   own dial and source guard, and the reader of the machine configuration and the
   apply path stay out of the CLI (client contracts, "Excluded").
+  Beside the CA key, the rest of the cluster's Talos secrets set is the KV v2 secret
+  `secret/data/access/talos-secrets/<cluster id>`, written by the signer identity
+  with the key (§3.4, "The whole secrets set"). It is a path of its own because the
+  compiler reads the CA key's path and must not read the set, and no policy but
+  the signer's grants it.
 - **Who uses it.** The signer identity alone reads the CA key to sign, at use:
   the version the cluster's latest first-key act names, never "latest" (§3.4)
   (the compiler's read, to render the key, is the next bullet). The ingestion identity, for a `source: machine` ingestion,
@@ -1549,10 +1554,11 @@ They are held apart **(choice §17.29)**.
   | --- | --- | --- |
   | `secret/data/access/talos-ca/<cluster id>` | signer (`create`, `update`; a first key) | signer (signing, match check), compiler (the render) |
   | `secret/metadata/access/talos-ca/*` | none | access-presence (presence), metadata (the version a `talos-ca-key` reference pinned) |
+  | `secret/data/access/talos-secrets/<cluster id>` | signer (`create`, `update`; a first key) | signer (the version the next write is checked against; no part is used yet) |
   | `secret/data/gen/*` | ingestion (`create`, never replace) | compiler |
   | `secret/metadata/gen/*` | none | orphan-report (`list`, `read`), metadata |
 
-  The ingestion, executor and normal API identities read none of the four, and
+  The ingestion, executor and normal API identities read none of the five, and
   no identity lists or deletes the first (the signer has neither, §3.4).
 - **What it can do.** Reading a node's machine configuration needs the
   `os:admin` Talos role, as observed on the fixture (`internal/talos`
@@ -1758,8 +1764,9 @@ there.
 - **The route.** `POST /clusters/{id}/first-keys` takes `{"kind":
   "machine-config" | "secrets-bundle" | "talosconfig", "document": "<text>",
   "endpoint": "<§3.3 grammar>"}` and answers `200` with `{"cluster", "kind",
-  "caKeyVersion", "replaced"}`: the version identity of the stored CA key
-  (§3.3) and whether it replaced a key. `endpoint` is required for every kind;
+  "caKeyVersion", "replaced", "secretsMissing"}`: the version identity of the
+  stored CA key (§3.3), whether it replaced a key, and the parts of the secrets
+  set the document did not hold ("The whole secrets set", below). `endpoint` is required for every kind;
   it is the only address dialled, and a talosconfig's own endpoints are ignored.
   **A key is stored only after a node accepted a certificate signed from it:**
   once the key is extracted (for a talosconfig, from the one `os:admin`
@@ -1779,7 +1786,11 @@ there.
   `first-key-cluster-mismatch`; neither id is in the answer, an event or a log
   line, nothing is written, and the stored key and its version stay as they
   were. It runs on a first supply as well as a replacement, because a first
-  supply from the wrong cluster is the same defect. An
+  supply from the wrong cluster is the same defect. The same rule answers a
+  document whose own cluster ID (`cluster.id`, or a bundle's `cluster.id`) is
+  present and is not the cluster record's `talosClusterId`: its secrets set is
+  another cluster's, even where its `os` CA is this one's. No other part of a set
+  is checked against the cluster. An
   `endpoint` missing for any kind, or outside the §3.3 grammar, is a malformed
   body, `400 invalid-request`, with nothing written. The
   document is extracted before anything is persisted (design §7.1) and is never
@@ -1880,6 +1891,49 @@ there.
   path that never held a key, whatever acts the database holds, so a
   `first-key` holder may write it again. Neither is a Bronzeward act: no
   Bronzeward identity deletes the path (§3.3).
+- **The whole secrets set** (**choice §17.81**). Every first key also stores what
+  its document holds of the cluster's Talos secrets, at
+  `secret/data/access/talos-secrets/<cluster id>` (§3.3), one string per member:
+  `clusterId`, `clusterSecret`, `bootstrapToken`, `trustdToken`,
+  `aescbcEncryptionSecret`, `secretboxEncryptionSecret`, `etcdCrt` and
+  `etcdKey`, `k8sCrt` and `k8sKey`, `k8sAggregatorCrt` and `k8sAggregatorKey`,
+  `k8sServiceAccountKey`, and `etcdEncryptionConfig`. The `os` CA key is not
+  copied into it. A certificate and its key are stored together or not at all.
+  - *The source.* A secrets bundle is read as written. A control plane machine
+    configuration, supplied or read through a talosconfig, is read into the set
+    as Talos's own tooling builds a bundle from a configuration. Where the
+    configuration holds a `KubeEtcdEncryptionConfig` document (Talos 1.14),
+    `secretboxEncryptionSecret` and `aescbcEncryptionSecret` are the first key of
+    each provider in the first block that encrypts `secrets`, and
+    `etcdEncryptionConfig` is the document's whole configuration as YAML (every
+    field but `apiVersion` and `kind`, not byte for byte), so that no key is
+    dropped. A secrets bundle has no place for further keys: a bundle neither
+    stores nor reports them, and a bundle supplied after a configuration names a
+    new set version without that member; the older version stays in the provider
+    within its version limit.
+  - *Missing parts.* A part the document does not hold has no member, and the
+    cluster is keyed all the same. `secretsMissing` is an array, empty when
+    nothing is missing, of `cluster-id`, `cluster-secret`, `bootstrap-token`,
+    `trustd-token`, `etcd-encryption-key` (no encryption key of either provider
+    and no encryption document), `etcd-ca`, `kubernetes-ca`,
+    `kubernetes-aggregator-ca` and `kubernetes-service-account-key`, in that
+    order. A set with no member is stored too. `GET /clusters/{id}/talos-access`
+    gives the same array, of the latest first-key act, and no member where there
+    is no act.
+  - *The order of the writes.* Every check and the two current-version reads come
+    first, then the set, then the CA key, each check-and-set, so no key is stored
+    without its set. A refused set write stores nothing and is answered as a
+    refused key write is. An unconfirmed one is `503 dependency-unavailable`
+    that says the set may have been stored, writes no key and carries no
+    `keyMayBeStored`. A key write that fails after the set answers as below and
+    names the set too. The act records both versions, so a supply that fails at
+    either write leaves the recorded act naming the pair it recorded. A set
+    version with no act is inert, and counts against the path's version limit.
+  - *Upgrade.* A signer on a policy without the new path is refused at the read
+    of the set's version, before any write: `503 dependency-unavailable` naming
+    `secret/data/access/talos-secrets/*`.
+  - No route reads or hands out the set, and nothing uses it yet. A rotation
+    made outside Bronzeward leaves it stale until a first key is supplied again.
 - **Authority.** A `warden` supplies and replaces a first key, with no
   approval step: a person (owner decision BW-874-first-key-authority-1,
   2026-11-18 17:41 CET: "A"; `warden` since API revision 25, §10.3.4), and since API revision 22 automation holding the
@@ -1910,8 +1964,9 @@ there.
   beside it holds the cluster, the kind, `replaced`, the CA certificate's
   SHA-256 fingerprint, and the key's path, version and `created_time`.
 - **The signer.** One component identity, the signer, writes
-  `secret/data/access/talos-ca/*` and reads it to sign, and holds nothing else
-  (create, read and update; no list or delete). The compiler also holds `read`
+  `secret/data/access/talos-ca/*` and reads it to sign; it also writes
+  `secret/data/access/talos-secrets/*` ("The whole secrets set", above), and
+  holds nothing else (create, read and update; no list or delete). The compiler also holds `read`
   on that path, to render the key (§3.3, "The compiler's read, and the signer's
   match check"). It signs in process memory and hands the ingestion and the
   executor only a certificate and its key, and an ingestion that offers it a
@@ -2066,7 +2121,7 @@ there.
   limit (an operator setting, ten by default in OpenBao) prune the oldest,
   including one a release records; publication then refuses and a regeneration
   fails visibly, and this specification states no recovery procedure.
-- **Clusters keyed before the whole secrets set (decided, not built).** Owner
+- **Clusters keyed before the whole secrets set.** Owner
   decision, 30 November 2026, 09:14 CET
   ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)):
   Bronzeward stores each cluster's whole Talos secrets set when the cluster is
@@ -2083,11 +2138,9 @@ there.
   first release, and nothing here covers a later build. A cluster in use before
   the change is recorded and keyed again in the recreated database, and no
   secret is migrated into it.
-  **Not designed:** the set's provider path, shape and parts; whether each of
-  the three first keys yields the whole set, which the options put to the owner
-  state from Talos documentation and no test here has shown; and any check of a
-  supplied set's Kubernetes CA against the cluster, since the try of a supply
-  tests the `os` CA key and the node's cluster ID only.
+  **Not designed:** any check of a supplied set's Kubernetes CA against the
+  cluster, since the try of a supply tests the `os` CA key and the node's cluster
+  ID only; a route or a use for the set; its rotation.
 
 ### 3.5 A machine's name
 
@@ -2225,11 +2278,12 @@ deleted record.
 **What stays in the provider.** The owner decided on 13 December 2026, 20:53
 CET, to keep the rule of design §7.8 item 1, that Bronzeward removes no provider
 object, and to list what is left. So Bronzeward makes no provider request to
-delete a cluster, and no part of a deletion can fail half way. Two places
+delete a cluster, and no part of a deletion can fail half way. Three places
 therefore keep what the cluster put there: its imported secrets under
-`secret/data/gen/<cluster id>/` (§6.4) and its Talos signing key at
-`secret/data/access/talos-ca/<cluster id>` (§3.3). The confirmation and the
-deletion's answers name both as left for the operator to remove, data and
+`secret/data/gen/<cluster id>/` (§6.4), its Talos signing key at
+`secret/data/access/talos-ca/<cluster id>` and its secrets set at
+`secret/data/access/talos-secrets/<cluster id>` (§3.3). The confirmation and the
+deletion's answers name each as left for the operator to remove, data and
 metadata, with their own provider access. Until then the stored signing key can
 still sign an administrator's certificate for that cluster; removing it removes
 Bronzeward's copy and does not make the cluster stop trusting that authority
@@ -2237,12 +2291,12 @@ Bronzeward's copy and does not make the cluster stop trusting that authority
 cluster's identifier: naming them lists nothing in the provider, unlike the
 orphan report, which no route serves (§6.4). A provider write begun before the
 deletion committed can land under those names after it. A first-key supply
-then fails on its own transaction, with a problem that says its key may have
-been stored (§3.4); an ingestion's generation is that of an operation already
-abandoned, whose `202` was sent long before. The operator checks both places
+then fails on its own transaction, with a problem that says its key and set may
+have been stored (§3.4); an ingestion's generation is that of an operation already
+abandoned, whose `202` was sent long before. The operator checks all three places
 again after the deletion, as for any orphan (§6.4). The Transit keys are the
 installation's, shared by every cluster, and a deletion does not concern them.
-Not chosen: Bronzeward deletes the signing key only, or both places, each of
+Not chosen: Bronzeward deletes the signing key only, or every place, each of
 which gives it a delete right it does not hold today and a half-done deletion to
 recover from.
 
@@ -3839,6 +3893,7 @@ API revisions:
 | 38 | `withheldReason` on a withheld plan diff (§3.2.1, §9.3): `hidden`, `no-redacted-form`, `pending-convergence` or `unpairable`, left out for a shown diff and for a plan stored earlier (a plan stored earlier still reads `hidden` where a hide withholds it from the reader). A client of an earlier revision is unaffected |
 | 39 | Proposing shared fragments (§3.2.4): `GET /clusters/{id}/proposals`, for an `author` who is a person, and `POST /drafts/{id}/proposal-acceptances`, for a `warden` who is a person. A client of an earlier revision is unaffected |
 | 40 | Handing out an admin talosconfig (§3.4): `POST /clusters/{id}/talosconfigs`, for a `warden` who is a person; the deployment setting `handouts.maxLifetime`. A client of an earlier revision is unaffected |
+| 41 | A first key keeps the cluster's whole Talos secrets set (§3.4): the answer of `POST /clusters/{id}/first-keys` and that of `GET /clusters/{id}/talos-access` gain `secretsMissing`, and a deletion's `leftInProvider` gains the set's path (§3.6). A client of an earlier revision is unaffected |
 
 ### 9.2 Resources and routes
 
@@ -3887,9 +3942,9 @@ the first-key supply and the talos-access read name the two key permissions,
 | `GET /identity` (the caller's own identity; no query, no ETag): `kind` (`human` or `service`); `issuer` and `subject` for a human, `service`, the service identity's name, for automation, each `null` for the other kind; `principal`, its identifier, `null` for a human with no row yet, which the read does not create (§10); `roles`, its effective roles (§10.3.4) held installation-wide, in ladder order from `viewer`, `[]` for none; `clusterRoles`, one `{cluster, roles}` for each cluster, in identifier order, where the caller holds a role that `roles` lacks, with its effective roles there, `[]` for none and for a service (API revision 32, §10.6); `expiresAt`, the token's `exp` or the automation token's expiry; `epoch`, the epoch the read held, as its `Bronzeward-Epoch`. Nothing else of the credential, its token ID and claims included | 200 | any authenticated credential, roles or none (§10.3) |
 | `GET /principals?id=…` (what principal identifiers name, for display; no ETag): `items`, one entry per distinct identifier given, in the order first given: `id`; `kind`, `human`, `service` or `unknown`, the last for an identifier no row holds; `issuer`, `subject` and `display`, its display name, `null` when it has none (§10), for a human, `service`, the service identity's name, for a service, each `null` otherwise. Nothing else of the row, its revocation and responsible human included; the read records no act **(choice §17.40)** | 200 | any role |
 | `GET /server` (the version, API revision, features and start mode of the process that answered, and the read-only settings a client shows) | 200 | any role |
-| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
+| `POST /clusters/{id}/first-keys` (supply or replace a cluster's first key, §3.4); synchronous, no operation | 200 with `cluster`, `kind`, `caKeyVersion` (`version` and `createdTime`), `replaced`, `secretsMissing`; an act (§10.5); `409 conflict` when the stored key changed while the supply ran, `503 dependency-unavailable` where the latest stored version is deleted or destroyed (`403` there for a service holding `key-replacement` alone, §3.4) | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22): `first-key` where no key is stored, `key-replacement` where one is (§3.4) |
 | `POST /clusters/{id}/talosconfigs` (hand out an admin talosconfig, §3.4; API revision 40; body `{}` or `lifetimeSeconds`); synchronous, no operation. `404 not-found` for no such cluster; `422 validation-failed` with `rule` and `maximumSeconds` for a lifetime that is not met; `503 talos-access-unavailable` with `cause` where no usable key is stored. The idempotency record keeps a `409 conflict` "handed out; shown once", which a repeat of the request answers, and never the file | 201 with `talosconfig`, `cluster`, `context`, `endpoints`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
-| `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
+| `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds; `parent` (API revision 37, §3.2.2), `null` for a revision an ingestion wrote, the identifier of the revision it was thinned from, and left out for a caller who may not read that revision's document. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |
@@ -9058,6 +9113,23 @@ design and evidence do not settle the question. Each is marked in place as
     mandate, and the owner may reverse it. The alternatives for each point are
     in §3.6: what says the cluster existed, what refuses the deletion, the role,
     the confirmation, the single transaction, a restore and the provider.
+
+81. **The secrets set is one secret at its own path, written by the signer with
+    every first key** (§3.3, §3.4; ginsys/bronzeward#1483). That Bronzeward
+    keeps each cluster's whole set is the owner's decision (30 November 2026,
+    §3.4). The rest is this contract's own, under the campaign lead's mandate,
+    and the owner may reverse it. Its parts: a path under `access/` that only the
+    signer's policy grants; one string per member; the encryption document kept
+    whole, so that no key is lost; missing parts named, never a refusal; the set
+    written before the CA key; a different cluster ID in the document refused by
+    the existing rule; no route and no method that returns a stored set.
+    Alternatives: one bundle text at the CA key's path, which the compiler
+    reads, so every publication would read the whole set; a member per part at
+    the CA key's path, which has the same reach; the set as Bronzeward
+    references in the database, which puts a secret's metadata where nothing
+    uses it; a first key that refuses a document without the whole set, which
+    refuses a worker-free talosconfig's or a short bundle's supply that keys a
+    cluster today.
 
 ## 18. Traceability
 

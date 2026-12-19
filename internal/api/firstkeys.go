@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/clusterid"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -125,17 +126,26 @@ func (firstKeyDocument) Format(f fmt.State, _ rune)   { io.WriteString(f, firstK
 func (firstKeyDocument) MarshalJSON() ([]byte, error) { return nil, errFirstKeyRender }
 func (firstKeyDocument) MarshalText() ([]byte, error) { return nil, errFirstKeyRender }
 
-// storedKey is what prepare left for the transaction: the stored key's version identity, whether it
-// replaced a key and the CA certificate's SHA-256 fingerprint. It holds no value.
+// storedKey is what prepare left for the transaction: the version identities of the stored key and
+// secrets set, the parts the set lacks, whether a key was replaced and the CA certificate's SHA-256
+// fingerprint. It holds no value.
 type storedKey struct {
 	version     provider.CAKeyVersion
+	secrets     provider.SecretsSetVersion
+	missing     []string
 	replaced    bool
 	fingerprint string
 }
 
-// prepareFirstKey runs the whole supply but the act: cluster, signer, extraction, the try, the read
-// of the key being replaced and the write against its version. The order puts every refusal ahead of
-// the write.
+// firstKeyParts is what a first key was read into.
+type firstKeyParts struct {
+	ca  provider.CAKey
+	set provider.SecretsSet
+}
+
+// prepareFirstKey runs the whole supply but the act: cluster, signer, extraction, the try, the reads
+// of the versions being replaced and the two writes against them, the secrets set first so that no
+// key is stored without its set. The order puts every refusal it can ahead of the first write.
 func prepareFirstKey(ctx context.Context, a *API, q *request) error {
 	in := q.input.(*firstKeyInput)
 	cluster := q.r.PathValue("id")
@@ -157,14 +167,26 @@ func prepareFirstKey(ctx context.Context, a *API, q *request) error {
 	}
 	// A talosconfig is read at the endpoint, which may accept the connection and stall: bound the
 	// extraction like every node read (Try is bounded by its certificate's lifetime).
-	ca, err := nodeRead(ctx, a.o.nodeTimeout, func(c context.Context) (provider.CAKey, error) {
-		return signer.Extract(c, signer.Kind(in.Kind), in.Document.bytes(), in.Endpoint)
+	parts, err := nodeRead(ctx, a.o.nodeTimeout, func(c context.Context) (firstKeyParts, error) {
+		ca, set, err := signer.ExtractFirstKey(c, signer.Kind(in.Kind), in.Document.bytes(), in.Endpoint)
+		return firstKeyParts{ca, set}, err
 	})
+	ca := parts.ca
 	if err == nil {
 		err = signer.Try(ctx, ca, in.Endpoint, talosClusterID, time.Now())
 	}
 	if err != nil {
 		return firstKeyRefusal(err)
+	}
+	// The try compared the node's cluster ID. A document that names its own cluster must name the
+	// same one, or its set is another cluster's (§3.4).
+	if own := parts.set.Member(provider.SetClusterID); own != "" {
+		if canonical, ok := clusterid.Canonical(own); ok {
+			own = canonical
+		}
+		if own != talosClusterID {
+			return firstKeyRefusal(&signer.Refusal{Rule: signer.RuleClusterMismatch})
+		}
 	}
 	fp, ok := caFingerprint(ca)
 	if !ok {
@@ -189,6 +211,10 @@ func prepareFirstKey(ctx context.Context, a *API, q *request) error {
 	if ref := keyRightRefusal(q, replaced); ref != nil {
 		return ref
 	}
+	set, err := a.writeSecretsSet(ctx, cluster, parts.set)
+	if err != nil {
+		return err
+	}
 	v, err := a.d.sg.WriteCAKey(ctx, cluster, ca, cas)
 	switch {
 	case errors.Is(err, provider.ErrExists) && !replaced:
@@ -196,8 +222,47 @@ func prepareFirstKey(ctx context.Context, a *API, q *request) error {
 	case err != nil:
 		return writeRefusal(err)
 	}
-	q.stored = &storedKey{version: v, replaced: replaced, fingerprint: fp}
+	q.stored = &storedKey{version: v, secrets: set, missing: parts.set.Missing(), replaced: replaced, fingerprint: fp}
 	return nil
+}
+
+// writeSecretsSet stores the set as the next version at the cluster's secrets set path. It runs
+// before the CA key's write, so every refusal here has stored no key.
+func (a *API) writeSecretsSet(ctx context.Context, cluster string, set provider.SecretsSet) (provider.SecretsSetVersion, error) {
+	none := provider.SecretsSetVersion{}
+	cas, err := a.d.sg.ReadSecretsSetVersion(ctx, cluster)
+	switch {
+	case errors.Is(err, provider.ErrAbsent):
+		cas = 0
+	case providerFailed(err):
+		return none, refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+			"the provider could not read the version of the cluster's secrets set (the signer's policy needs secret/data/access/talos-secrets/*); nothing was stored")
+	case err != nil:
+		return none, err
+	}
+	v, err := a.d.sg.WriteSecretsSet(ctx, cluster, set, cas)
+	switch {
+	case errors.Is(err, provider.ErrExists):
+		// At version 0, a set that still reads as none is a deleted or destroyed latest version.
+		if cas == 0 {
+			if _, rerr := a.d.sg.ReadSecretsSetVersion(ctx, cluster); rerr != nil {
+				return none, refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+					"the provider holds versions of the cluster's secrets set path and gave no readable latest one (a deleted or destroyed latest version reads so); nothing was stored")
+			}
+		}
+		return none, refuse(http.StatusConflict, "conflict", "the cluster's secrets set changed while this first key was supplied; nothing was stored")
+	case providerFailed(err):
+		return none, refuse(http.StatusServiceUnavailable, "dependency-unavailable",
+			"the provider did not confirm the write of the cluster's secrets set; the secrets set may have been stored, where nothing uses it, and no CA key was written; supply the first key again")
+	}
+	return v, err
+}
+
+// providerFailed is whether the provider did not answer a request as asked: unreachable, refused, or
+// answered with something the client cannot read.
+func providerFailed(err error) bool {
+	return errors.Is(err, provider.ErrUnavailable) || errors.Is(err, provider.ErrDenied) ||
+		errors.Is(err, provider.ErrProtocol) || errors.Is(err, provider.ErrStatus)
 }
 
 // keyRightRefusal is the 403 of a service that may not make this supply: `first-key` stores the key
@@ -216,14 +281,17 @@ func keyRightRefusal(q *request, replaced bool) error {
 // refusedFirstWrite settles a refused check-and-set write at version 0, made because no key was
 // read. A key that now reads was stored by another supply, so this one lost a race (409). Otherwise
 // the path has versions and its latest is deleted or destroyed, or the provider did not say: 503.
-// Either way this request stored nothing.
+// Either way this request stored no key; its secrets set is stored.
 func (a *API) refusedFirstWrite(ctx context.Context, cluster string, refused error) error {
 	if _, err := a.d.sg.ReadCAKey(ctx, cluster); err == nil {
 		return writeRefusal(refused)
 	}
 	return refuse(http.StatusServiceUnavailable, "dependency-unavailable",
-		"the provider holds versions of the cluster's CA key path and gave no readable latest one (a deleted or destroyed latest version reads so); nothing was stored")
+		"the provider holds versions of the cluster's CA key path and gave no readable latest one (a deleted or destroyed latest version reads so); "+noKeyStored)
 }
+
+// noKeyStored ends a refusal of the CA key's write, which follows the secrets set's.
+const noKeyStored = "no CA key was stored; the secrets set was, with no act, where nothing uses it"
 
 // firstKeyRefusal is the answer to a failed extraction or try: the signer's own rules are 422, and a
 // node that did not answer or did not accept the key is 503. Neither quotes the document.
@@ -242,32 +310,31 @@ func firstKeyRefusal(err error) error {
 // providerRefusal is the answer to a failed read of the stored key, which changes nothing: an
 // unavailable provider, a refused policy or an answer that is not the provider's is 503.
 func providerRefusal(err error) error {
-	switch {
-	case errors.Is(err, provider.ErrUnavailable), errors.Is(err, provider.ErrDenied), errors.Is(err, provider.ErrProtocol), errors.Is(err, provider.ErrStatus):
+	if providerFailed(err) {
 		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the provider could not read the CA key; nothing was stored")
 	}
 	return err
 }
 
-// writeRefusal is the answer to a failed write. Only a check-and-set refusal says the key was not
-// written, so a moved path is 409 with nothing stored. Every other failure leaves the write
+// writeRefusal is the answer to a failed write of the CA key. Only a check-and-set refusal says the
+// key was not written, so a moved path is 409 with no key stored. Every other failure leaves the write
 // unknown (the provider may have stored the version and lost or garbled its answer), so it is 503
 // and says what a failed commit says: the key may be stored without its act.
 func writeRefusal(err error) error {
 	switch {
 	case errors.Is(err, provider.ErrExists):
-		return refuse(http.StatusConflict, "conflict", "the cluster's CA key changed while this first key was supplied; nothing was stored")
-	case errors.Is(err, provider.ErrUnavailable), errors.Is(err, provider.ErrDenied), errors.Is(err, provider.ErrProtocol), errors.Is(err, provider.ErrStatus):
+		return refuse(http.StatusConflict, "conflict", "the cluster's CA key changed while this first key was supplied; "+noKeyStored)
+	case providerFailed(err):
 		return refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the provider did not confirm the write; "+keyWithoutAct).
 			with(keyMayBeStored, true)
 	}
 	return err
 }
 
-const keyWithoutAct = "the CA key may have been stored without its act; it is not used until a supply is recorded; read GET /clusters/{id}/talos-access and supply again (where it was stored, an automation needs the key-replacement permission for that)"
+const keyWithoutAct = "the CA key may have been stored without its act (the secrets set was stored); it is not used until a supply is recorded; read GET /clusters/{id}/talos-access and supply again (where it was stored, an automation needs the key-replacement permission for that)"
 
 // keyWithoutActGone is keyWithoutAct for a cluster a deletion removed while the key was supplied.
-const keyWithoutActGone = "no such cluster: it was deleted while this first key was supplied; the CA key may have been stored under the cluster's path, where nothing uses it; the operator checks that path as after any deletion"
+const keyWithoutActGone = "no such cluster: it was deleted while this first key was supplied; the CA key and the secrets set may have been stored under the cluster's paths, where nothing uses them; the operator checks those paths as after any deletion"
 
 // keyMayBeStored is the member of every problem that says keyWithoutAct. A client reads it before
 // the code, since the code may be one that is otherwise answered before anything is stored: a
@@ -303,13 +370,15 @@ func caFingerprint(k provider.CAKey) (string, bool) {
 	return hex.EncodeToString(sum[:]), true
 }
 
-// firstKeyBody is the answer (§3.4): the stored key's version identity and whether it replaced one.
-// The path is the cluster's and is not told; the document, the certificate and the key are never in it.
+// firstKeyBody is the answer (§3.4): the stored key's version identity, whether it replaced one and
+// the parts of the secrets set the document did not hold. The paths are the cluster's and are not
+// told; the document, the certificate, the key and the set's values are never in it.
 type firstKeyBody struct {
-	Cluster      string       `json:"cluster"`
-	Kind         string       `json:"kind"`
-	CAKeyVersion caKeyVersion `json:"caKeyVersion"`
-	Replaced     bool         `json:"replaced"`
+	Cluster        string       `json:"cluster"`
+	Kind           string       `json:"kind"`
+	CAKeyVersion   caKeyVersion `json:"caKeyVersion"`
+	Replaced       bool         `json:"replaced"`
+	SecretsMissing []string     `json:"secretsMissing"`
 }
 
 type caKeyVersion struct {
@@ -327,9 +396,11 @@ func recordFirstKey(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 		return result{}, errors.New("a first key reached its transaction with nothing stored")
 	}
 	created := s.version.CreatedTime.UTC()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO first_key_act (act, cluster, kind, replaced, ca_fingerprint, key_path, key_version, key_created_time)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		q.actID, cluster, in.Kind, s.replaced, s.fingerprint, s.version.Path, s.version.Version, created); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO first_key_act (act, cluster, kind, replaced, ca_fingerprint, key_path, key_version, key_created_time,
+		secrets_path, secrets_version, secrets_created_time, secrets_missing)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		q.actID, cluster, in.Kind, s.replaced, s.fingerprint, s.version.Path, s.version.Version, created,
+		s.secrets.Path, s.secrets.Version, s.secrets.CreatedTime.UTC(), s.missing); err != nil {
 		// A deletion committed after prepare wrote the key (persistence-api.md §3.6): the cluster is gone.
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23503" && pe.ConstraintName == "first_key_act_cluster_fkey" {
@@ -338,5 +409,5 @@ func recordFirstKey(ctx context.Context, _ *API, tx *sql.Tx, q *request) (result
 		return result{}, err
 	}
 	return result{status: http.StatusOK, subjects: []string{cluster}, body: firstKeyBody{Cluster: cluster, Kind: in.Kind,
-		CAKeyVersion: caKeyVersion{Version: s.version.Version, CreatedTime: created}, Replaced: s.replaced}}, nil
+		CAKeyVersion: caKeyVersion{Version: s.version.Version, CreatedTime: created}, Replaced: s.replaced, SecretsMissing: s.missing}}, nil
 }

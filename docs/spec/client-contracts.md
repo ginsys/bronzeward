@@ -307,8 +307,9 @@ and `--talos-context`. The file is read with a size limit, sent once and never c
 printed; a talosconfig is cut to one context first; errors name the route's rule and never quote the
 server's Talos text. It is the one write sent once ([operator experience §5.2](operator-experience.md#52-inventory)):
 each request dials the node, so no answer is repeated as [§8.2](#82-errors) says a write repeats a `503`.
-The route stores the key before it commits the act, so only a refusal the route decides before the store
-is a refusal that stored nothing (exit 1), and the client names those by problem code: `invalid-request`
+The route stores the cluster's secrets set and then the key before it commits the act (API revision 41), so
+only a refusal that leaves no key stored is exit 1 (a set written before a refused key write stays, where
+nothing uses it), and the client names those by problem code: `invalid-request`
 (a header, the query or the body of the request, or the input check: `internal/api/api.go:421-442`,
 `internal/api/tx.go:42-55`), `unauthenticated` and `identity-revoked` (`internal/api/api.go:326-338`),
 `forbidden` (the role or the route's permission, `authorize` in `internal/api/api.go`, or the
@@ -316,10 +317,10 @@ permission the stored key calls for, decided before the write: `keyRightRefusal`
 `internal/api/firstkeys.go`),
 `idempotency-key-required` (`internal/api/api.go:422`), `recovery-mode-active`
 (`internal/api/api.go:259-261`), `not-found` (no such route or cluster: `internal/api/api.go:252`,
-`internal/api/firstkeys.go:140-148`), `validation-failed` (a rule of the signer on the key, decided
-before the write: `internal/api/firstkeys.go:165`), `talos-access-unavailable` (the node did not answer or
-accept the key, decided before the write: `internal/api/firstkeys.go:165`) and a `conflict` that names no
-earlier request (the key's path moved, nothing written: `internal/api/firstkeys.go:257`). Every other
+`internal/api/firstkeys.go:152-160`), `validation-failed` (a rule of the signer on the key, decided
+before the write: `internal/api/firstkeys.go:179`), `talos-access-unavailable` (the node did not answer or
+accept the key, decided before the write: `internal/api/firstkeys.go:179`) and a `conflict` that names no
+earlier request (the set's or the key's path moved, no key written). Every other
 answer is an unknown outcome (exit 3): every `5xx`, a lost answer, the refusals of the idempotency
 lookup (`epoch-mismatch`, a conflict that names the key's record, a reused key), which may follow the
 store, and a 4xx with any other code, such as `precondition-failed`, `scope-busy` or a code the client has
@@ -330,7 +331,7 @@ new key does depends on whether the server reads a stored key. Where it does, a 
 on a cluster with no key, the rerun is a first supply: a person and a service holding `first-key` may make
 it, and a service holding `key-replacement` alone is refused `403`. A deleted or destroyed latest version
 also reads as none, and there the supply of a person or of a `first-key` service is answered `503` with
-nothing stored ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)). `unauthenticated` is on the
+no key stored ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)). `unauthenticated` is on the
 list because a `401` is normally decided before anything is read. One can follow the store: `staleToken`
 refuses a service token when a recovery entry commits during the request (`lookup` in
 `internal/api/idempotency.go`). That answer, like every problem that says the key may have been stored

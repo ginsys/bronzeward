@@ -1,7 +1,10 @@
 package api
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/classify"
@@ -11,12 +14,14 @@ import (
 // talosAccessBody is GET /clusters/{id}/talos-access's answer (persistence-api.md §3.3 "Presence"):
 // whether a version of the cluster's Talos CA key is stored, and nothing of the key, its path, its
 // policy or the provider's answer. Version and CreatedTime are set only when it is held, Reason
-// only when it is not.
+// only when it is not. SecretsMissing is the latest first-key act's, set only where there is one: the
+// parts of the secrets set its document did not hold, empty when none.
 type talosAccessBody struct {
-	Present     bool       `json:"present"`
-	Version     *int64     `json:"version,omitempty"`
-	CreatedTime *time.Time `json:"createdTime,omitempty"`
-	Reason      string     `json:"reason,omitempty"`
+	Present        bool       `json:"present"`
+	Version        *int64     `json:"version,omitempty"`
+	CreatedTime    *time.Time `json:"createdTime,omitempty"`
+	Reason         string     `json:"reason,omitempty"`
+	SecretsMissing *[]string  `json:"secretsMissing,omitempty"`
 }
 
 // The two reasons a key is not held, as the specification names them.
@@ -64,7 +69,26 @@ func (a *API) talosAccess(q *request) (talosAccessBody, *refusal) {
 		// Only a cluster that is not a cl_ identifier, which was checked above: a defect.
 		return talosAccessBody{}, refuse(http.StatusInternalServerError, "internal-error", "the presence read failed")
 	}
-	return presenceOf(ans)
+	body, ref := presenceOf(ans)
+	if ref != nil {
+		return body, ref
+	}
+	// The names are the database's, not the provider's: the presence identity reads no set.
+	var missing string
+	switch err := a.db.QueryRowContext(q.r.Context(), `SELECT array_to_string(k.secrets_missing, ',') FROM first_key_act k
+		JOIN act a ON a.id = k.act WHERE k.cluster = $1 ORDER BY a.seq DESC LIMIT 1`, cluster).Scan(&missing); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		a.o.logf("%s: first-key act read: %v", q.id, err)
+		return talosAccessBody{}, refuse(http.StatusServiceUnavailable, "dependency-unavailable", "the database could not be read")
+	default:
+		list := []string{}
+		if missing != "" {
+			list = strings.Split(missing, ",")
+		}
+		body.SecretsMissing = &list
+	}
+	return body, nil
 }
 
 // presenceOf maps the provider's answer to the body or the refusal. The order matters and the mapping

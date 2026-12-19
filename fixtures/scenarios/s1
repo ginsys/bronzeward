@@ -841,7 +841,7 @@ fk_post() {
 fk_supply() {
   fk_post "$1" "$2" "$first_keys_endpoint" "$3" 200 - || return 1
   jq -e --arg c "$cluster" --arg k "$1" --argjson r "$4" --argjson v "$5" \
-    '.cluster == $c and .kind == $k and .replaced == $r and .caKeyVersion.version == $v' "$EV/last.body" >/dev/null || {
+    '.cluster == $c and .kind == $k and .replaced == $r and .caKeyVersion.version == $v and .secretsMissing == []' "$EV/last.body" >/dev/null || {
     say "s1: first key $3: the answer is not the expected one"
     return 1
   }
@@ -872,6 +872,42 @@ fk_stored_is_fixtures() {
   [ "$want_crt" = "$got_crt" ] && [ "$want_key" = "$got_key" ] &&
     [ "$(sql "SELECT count(*) FROM first_key_act WHERE cluster = '$cluster' AND ca_fingerprint = '$want_crt'")" = "$acts" ]
 }
+# fk_bundle <section> <field>: a value of the fixture's secrets bundle as written there.
+fk_bundle() { awk -v s="$1:" -v f="$2:" '$1 == s {o = 1; next} o && $1 == f {print $2; exit}' "$STATE/talos-secrets.yaml" | tr -d "\"'"; }
+fk_set() { bao kv get -format=json -mount=secret "access/talos-secrets/$cluster"; }
+# fk_set_is_fixtures <version> <yes|no>: the secrets set at its path is at that version and each member
+# is the fixture bundle's (compared by digest, whitespace aside; no value printed). Only a machine
+# configuration holds the encryption document, so that member is there or not as the second word says.
+fk_set_is_fixtures() {
+  local member section field want got has
+  [ "$(fk_set | jq -er '.data.metadata.version')" = "$1" ] || return 1
+  has=$(fk_set | jq -r 'if .data.data | has("etcdEncryptionConfig") then "yes" else "no" end') || return 1
+  [ "$has" = "$2" ] || return 1
+  while read -r member section field; do
+    want=$(fk_bundle "$section" "$field") || return 1
+    case $member in *Crt | *Key) want=$(printf '%s' "$want" | base64 -d) || return 1 ;; esac
+    [ -n "$want" ] || return 1
+    want=$(printf '%s' "$want" | tr -d '[:space:]' | sha256sum) || return 1
+    got=$(fk_set | jq -ej --arg m "$member" '.data.data[$m]' | tr -d '[:space:]' | sha256sum) || return 1
+    [ "$want" = "$got" ] || {
+      say "s1: the stored secrets set's $member is not the fixture's"
+      return 1
+    }
+  done <<'MEMBERS'
+clusterId cluster id
+clusterSecret cluster secret
+bootstrapToken secrets bootstraptoken
+secretboxEncryptionSecret secrets secretboxencryptionsecret
+trustdToken trustdinfo token
+etcdCrt etcd crt
+etcdKey etcd key
+k8sCrt k8s crt
+k8sKey k8s key
+k8sAggregatorCrt k8saggregator crt
+k8sAggregatorKey k8saggregator key
+k8sServiceAccountKey k8sserviceaccount key
+MEMBERS
+}
 first-keys() {
   local tmp
   preconditions
@@ -889,8 +925,12 @@ first-keys() {
     fk_supply machine-config "$STATE/controlplane.yaml" machine-config false 1
   check 'S1 first keys' "the cluster's secrets bundle: 200, replaced true, version 2, two acts" \
     fk_supply secrets-bundle "$STATE/talos-secrets.yaml" secrets-bundle true 2
+  check 'S1 first keys' "the secrets set stored from the bundle is the bundle's, part by part, with no encryption document" \
+    fk_set_is_fixtures 2 no
   check 'S1 first keys' "the os:admin talosconfig, whose CA key is read through the control plane: 200, replaced true, version 3, three acts" \
     fk_supply talosconfig "$TALOSCONFIG" talosconfig true 3
+  check 'S1 first keys' "the secrets set stored through the talosconfig is the fixture bundle's, part by part, with the node's encryption document" \
+    fk_set_is_fixtures 3 yes
   check 'S1 first keys' "the stored key is the fixture's os CA key, and each act records its certificate's fingerprint" fk_stored_is_fixtures
   check 'S1 first keys' 'a worker configuration holds no key: 422 first-key-no-ca-key, nothing written' \
     fk_refused machine-config "$tmp/worker.yaml" "$first_keys_endpoint" worker-config 422 validation-failed first-key-no-ca-key
@@ -903,6 +943,7 @@ first-keys() {
   check 'S1 first keys' "an unrelated cluster's secrets bundle as a replacement: the node refuses its certificate, 503 talos-access-unavailable, the stored key and its version unchanged" \
     fk_refused secrets-bundle "$tmp/other-secrets.yaml" "$first_keys_endpoint" unrelated 503 talos-access-unavailable -
   check 'S1 first keys' "the stored key is still the fixture's after the refusals" fk_stored_is_fixtures
+  check 'S1 first keys' 'the refusals wrote no secrets set: it is still at version 3' fk_set_is_fixtures 3 yes
   rm -rf -- "$tmp"
   check 'S1 backups, PA §16' 'inject db-snapshot: a dump of the bronzeward database after the first keys' \
     "$bin/inject" db-snapshot "$backup_name"

@@ -101,7 +101,8 @@ var deletionStays = []string{"shared-library", "acts", "people-and-grants", "oth
 // leftInProvider are the provider places a deletion names and leaves: the cluster's imported
 // secrets and its Talos signing key (§6.4, §3.3). Bronzeward removes no provider object.
 func leftInProvider(cluster string) []string {
-	return []string{"secret/data/gen/" + cluster + "/", "secret/data/access/talos-ca/" + cluster}
+	return []string{"secret/data/gen/" + cluster + "/", "secret/data/access/talos-ca/" + cluster,
+		"secret/data/access/talos-secrets/" + cluster}
 }
 
 type deletedMachine struct {

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -58,11 +59,21 @@ func (e *env) clusterFirstKey(args []string) error {
 		func(_ *client.Client, r *client.Response) ([]string, error) {
 			var x apitypes.FirstKeyBody
 			err := json.Unmarshal(r.Body, &x)
+			line := sf("Cluster %s: first key (%s) stored as CA key version %d.", x.Cluster, x.Kind, x.CaKeyVersion.Version)
 			if x.Replaced {
-				return []string{sf("Cluster %s: first key (%s) stored as CA key version %d, replacing the earlier key.", x.Cluster, x.Kind, x.CaKeyVersion.Version)}, err
+				line = sf("Cluster %s: first key (%s) stored as CA key version %d, replacing the earlier key.", x.Cluster, x.Kind, x.CaKeyVersion.Version)
 			}
-			return []string{sf("Cluster %s: first key (%s) stored as CA key version %d.", x.Cluster, x.Kind, x.CaKeyVersion.Version)}, err
+			return append([]string{line}, secretsLacked(x.SecretsMissing)...), err
 		}))
+}
+
+// secretsLacked is the line naming the parts of the Talos secrets set a first key's document did not
+// hold (§3.4); none when the set is whole.
+func secretsLacked(missing []string) []string {
+	if len(missing) == 0 {
+		return nil
+	}
+	return []string{sf("The stored secrets set lacks: %s.", strings.Join(missing, ", "))}
 }
 
 // firstKeyWrite is the one write of a first key, for cluster first-key and cluster onboard alike. Once:

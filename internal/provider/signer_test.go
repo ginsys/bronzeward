@@ -320,7 +320,7 @@ func (withSignerList) List(context.Context, string) ([]string, error) { return n
 // The signer identity reads and writes the one CA key path and does nothing else: no list, no delete,
 // no metadata read, no Transit operation, whatever its policy would allow.
 func TestSignerMethodSet(t *testing.T) {
-	want := []string{"ReadCAKey", "ReadCAKeyVersion", "WriteCAKey"}
+	want := []string{"ReadCAKey", "ReadCAKeyVersion", "ReadSecretsSetVersion", "WriteCAKey", "WriteSecretsSet"}
 	if got := methodNames(reflect.TypeFor[*Signer]()); !slices.Equal(got, want) {
 		t.Fatalf("*Signer exports %q, want exactly %q", got, want)
 	}

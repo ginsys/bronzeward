@@ -130,7 +130,8 @@ func (k *keyStore) seedCreated(t *testing.T, db *sql.DB, cluster string, created
 	act := id.New(id.Act)
 	mustExec(t, db, `INSERT INTO act (id, principal, principal_kind, via, action, subjects, epoch, at)
 		SELECT $1, p.id, p.kind, 'tool', 'test', '{}', i.epoch, now() FROM principal p, installation_state i ORDER BY p.id LIMIT 1`, act)
-	mustExec(t, db, `INSERT INTO first_key_act (act, cluster, kind, replaced, ca_fingerprint, key_path, key_version, key_created_time)
-		VALUES ($1, $2, 'machine-config', $3, repeat('a', 64), $4, $5, $6)`, act, cluster, n > 1, path, n, v.created)
+	mustExec(t, db, `INSERT INTO first_key_act (act, cluster, kind, replaced, ca_fingerprint, key_path, key_version, key_created_time,
+		secrets_path, secrets_version, secrets_created_time, secrets_missing)
+		VALUES ($1, $2, 'machine-config', $3, repeat('a', 64), $4, $5, $6, 'access/talos-secrets/' || $2, 1, $6, '{}')`, act, cluster, n > 1, path, n, v.created)
 	return provider.CAKeyVersion{Path: path, Version: n, CreatedTime: v.created}
 }

@@ -2646,6 +2646,9 @@ type FirstKeyBody struct {
 
 	// Replaced Whether the stored key replaced an earlier version.
 	Replaced bool `json:"replaced"`
+
+	// SecretsMissing The parts of the cluster's Talos secrets set that the first key's document did not hold, empty when none (API revision 41; persistence and API §3.4). No value of any part is served.
+	SecretsMissing SecretsMissing `json:"secretsMissing"`
 }
 
 // FirstKeyBodyKind defines model for FirstKeyBody.Kind.
@@ -3898,6 +3901,9 @@ type ScopeSettle struct {
 	Start   string `json:"start"`
 }
 
+// SecretsMissing The parts of the cluster's Talos secrets set that the first key's document did not hold, empty when none (API revision 41; persistence and API §3.4). No value of any part is served.
+type SecretsMissing = []string
+
 // SelfApproval defines model for SelfApproval.
 type SelfApproval struct {
 	Marked  bool     `json:"marked"`
@@ -4012,6 +4018,9 @@ type TalosAccessBody struct {
 
 	// Reason `latest-version-deleted`: a version was stored and its latest was deleted. `never-written-or-removed`: no key is stored, or every version was removed.
 	Reason *TalosAccessBodyReason `json:"reason,omitempty"`
+
+	// SecretsMissing The parts of the cluster's Talos secrets set that the first key's document did not hold, empty when none (API revision 41; persistence and API §3.4). No value of any part is served.
+	SecretsMissing *SecretsMissing `json:"secretsMissing,omitempty"`
 
 	// Version The stored key's latest version.
 	Version *int `json:"version,omitempty"`

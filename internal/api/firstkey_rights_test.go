@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -148,7 +149,7 @@ func TestFirstKeyRightRepeated(t *testing.T) {
 	tok := e.service(auth.FirstKey)
 	c := e.supply(tok)
 	first := decode[firstKeyBody](t, e.do(e.api, c), http.StatusOK)
-	if again := decode[firstKeyBody](t, e.do(e.api, c), http.StatusOK); again != first {
+	if again := decode[firstKeyBody](t, e.do(e.api, c), http.StatusOK); !reflect.DeepEqual(again, first) {
 		t.Fatalf("replay %+v; want %+v", again, first)
 	}
 	doc := wantProblem(t, e.do(e.api, e.supply(tok)), http.StatusForbidden, "forbidden")
@@ -238,7 +239,7 @@ func TestFirstKeyRightReadAfterWrite(t *testing.T) {
 				t.Fatalf("the later send: %v", doc)
 			}
 			if duplicate {
-				if again := decode[firstKeyBody](t, e.do(e.api, first), http.StatusOK); again != won {
+				if again := decode[firstKeyBody](t, e.do(e.api, first), http.StatusOK); !reflect.DeepEqual(again, won) {
 					t.Fatalf("replay %+v; want %+v", again, won)
 				}
 			}
@@ -315,7 +316,8 @@ func TestFirstKeyEpochChangeAfterStore(t *testing.T) {
 }
 
 // §3.4: a latest version deleted in the provider reads as no key, and the check-and-set write at
-// version 0 is refused because the path has versions. That is 503 with nothing stored, not the 409
+// version 0 is refused because the path has versions. That is 503 with no key stored (the secrets
+// set, written first, stays), not the 409
 // of a lost race (TestFirstKeyRaceIsConflict is that case). `key-replacement` alone reads no key
 // there and is refused for `first-key`.
 func TestFirstKeyOverDeletedVersion(t *testing.T) {
@@ -326,7 +328,7 @@ func TestFirstKeyOverDeletedVersion(t *testing.T) {
 		rec := e.do(e.api, e.supply(tok))
 		e.holdsNoKey(t, rec)
 		doc := wantProblem(t, rec, http.StatusServiceUnavailable, "dependency-unavailable")
-		if detail, _ := doc["detail"].(string); doc["keyMayBeStored"] != nil || !strings.Contains(detail, "nothing was stored") || strings.Contains(detail, "may have been stored") {
+		if detail, _ := doc["detail"].(string); doc["keyMayBeStored"] != nil || !strings.Contains(detail, "no CA key was stored; the secrets set was, with no act") || strings.Contains(detail, "may have been stored") {
 			t.Errorf("%s: the detail is %q", who, detail)
 		}
 	}

@@ -119,7 +119,27 @@ func fkArgs(file string, extra ...string) []string {
 	return append([]string{"cluster", "first-key", "--cluster", fkCluster, "--kind", "talosconfig", "--file", file, "--endpoint", "10.0.0.1"}, extra...)
 }
 
-// TestFirstKeySendsOneContextOnce: the talosconfig is cut to its current context, or to the one
+// TestFirstKeyNamesMissingSecretParts: what the answer says the stored secrets set lacks is one line
+// after the stored key's, and a whole set adds none (ginsys/bronzeward#1483).
+func TestFirstKeyNamesMissingSecretParts(t *testing.T) {
+	f, file := newFirstKey(t)
+	f.answer = func(n int, w http.ResponseWriter, _ *http.Request) {
+		missing := `["etcd-ca","bootstrap-token"]`
+		if n > 1 {
+			missing = `[]`
+		}
+		fmt.Fprintf(w, `{"cluster":%q,"kind":"talosconfig","replaced":false,"secretsMissing":%s,"caKeyVersion":{"version":1,"createdTime":"2026-11-19T21:00:00Z"}}`, fkCluster, missing)
+	}
+	code, out, errOut := runCtl(t, fkArgs(file)...)
+	if code != 0 || !strings.Contains(out, "The stored secrets set lacks: etcd-ca, bootstrap-token.") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if _, out, _ = runCtl(t, fkArgs(file)...); strings.Contains(out, "secrets set") {
+		t.Errorf("a whole set is mentioned:\n%s", out)
+	}
+}
+
+// TestFirstKeySendsOneContextOnce:the talosconfig is cut to its current context, or to the one
 // --talos-context names, and nothing of the other reaches the server. Another kind is sent as the file
 // is. Each run is one POST under a key of its own, so a rerun is never replayed as the first run's
 // answer: it says it replaced the key.

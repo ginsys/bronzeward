@@ -24,7 +24,7 @@ const deletion = (over: Record<string, unknown>) => ({
   id: id("cdl", "1"), cluster: id("cl", "1"), name: "orchard", endpoint: "https://orchard.example.test:6443", talosClusterId: "x",
   machines: [{ id: id("mch", "1"), name: "ash" }, { id: id("mch", "2"), name: null }],
   records: [{ kind: "fragment-revision", count: 4 }, { kind: "machine", count: 2 }, { kind: "cluster", count: 1 }],
-  left: [`secret/data/gen/${id("cl", "1")}/`, `secret/data/access/talos-ca/${id("cl", "1")}`],
+  left: [`secret/data/gen/${id("cl", "1")}/`, `secret/data/access/talos-ca/${id("cl", "1")}`, `secret/data/access/talos-secrets/${id("cl", "1")}`],
   by: PRN, role: "admin", epoch: "ep_synthetic", at: "2026-12-16T15:00:00Z", ...over,
 });
 // The server lists in the order it recorded them: the older deletion first.

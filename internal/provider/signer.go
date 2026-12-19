@@ -85,8 +85,9 @@ func (CAKey) MarshalText() ([]byte, error) { return nil, errCAKeyRender }
 func (CAKey) MarshalYAML() (any, error)    { return nil, errCAKeyRender }
 
 // Signer is the signer identity's provider client (persistence-api.md §3.4): `read`, `create` and
-// `update` on secret/data/access/talos-ca/* and nothing else. Its two methods are the whole method
-// set (TestSignerMethodSet): no list, no delete, no metadata read, no Transit.
+// `update` on secret/data/access/talos-ca/* and secret/data/access/talos-secrets/* and nothing else.
+// TestSignerMethodSet holds its whole method set: no list, no delete, no metadata read, no Transit,
+// and no method that returns a stored secrets set.
 type Signer struct{ c *client }
 
 // NewSigner builds the client without contacting the provider.
@@ -152,23 +153,28 @@ func (s *Signer) WriteCAKey(ctx context.Context, cluster string, k CAKey, cas in
 	if k.crt == nil || k.key == nil || *k.crt == "" || *k.key == "" || cas < 0 {
 		return CAKeyVersion{}, errors.New("provider: a ca key with a certificate and a key, and a cas of 0 or more, is required")
 	}
+	version, created, err := writeKV(ctx, s.c, p, cas, map[string]string{"ca": *k.crt, "key": *k.key})
+	if err != nil {
+		return CAKeyVersion{}, err
+	}
+	return CAKeyVersion{Path: p, Version: version, CreatedTime: created}, nil
+}
+
+// writeKV is a KV v2 check-and-set write of data to secret/data/<path>, and the version it made.
+func writeKV(ctx context.Context, c *client, path string, cas int, data map[string]string) (int, time.Time, error) {
 	type options struct {
 		CAS int `json:"cas"`
 	}
-	type data struct {
-		CA  string `json:"ca"`
-		Key string `json:"key"`
-	}
 	body, err := json.Marshal(struct {
-		Options options `json:"options"`
-		Data    data    `json:"data"`
-	}{options{cas}, data{*k.crt, *k.key}})
+		Options options           `json:"options"`
+		Data    map[string]string `json:"data"`
+	}{options{cas}, data})
 	if err != nil {
-		return CAKeyVersion{}, errors.New("provider: the ca key could not be encoded")
+		return 0, time.Time{}, errors.New("provider: the secret could not be encoded")
 	}
-	r, err := s.c.do(ctx, http.MethodPost, "/v1/secret/data/"+p, body, true)
+	r, err := c.do(ctx, http.MethodPost, "/v1/secret/data/"+path, body, true)
 	if err != nil {
-		return CAKeyVersion{}, err
+		return 0, time.Time{}, err
 	}
 	var out struct {
 		Data *struct {
@@ -177,14 +183,14 @@ func (s *Signer) WriteCAKey(ctx context.Context, cluster string, k CAKey, cas in
 		} `json:"data"`
 	}
 	if err := r.decode(&out); err != nil {
-		return CAKeyVersion{}, err
+		return 0, time.Time{}, err
 	}
 	if out.Data == nil || out.Data.Version == nil || out.Data.CreatedTime == nil || *out.Data.Version != cas+1 {
-		return CAKeyVersion{}, r.bad("a cas write answered without the next version")
+		return 0, time.Time{}, r.bad("a cas write answered without the next version")
 	}
 	created, err := time.Parse(time.RFC3339Nano, *out.Data.CreatedTime)
 	if err != nil || created.IsZero() {
-		return CAKeyVersion{}, r.bad("the created_time is not a time")
+		return 0, time.Time{}, r.bad("the created_time is not a time")
 	}
-	return CAKeyVersion{Path: p, Version: *out.Data.Version, CreatedTime: created}, nil
+	return *out.Data.Version, created, nil
 }

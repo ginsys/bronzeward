@@ -18,6 +18,7 @@ import (
 //
 // crypto/x509 and encoding/pem only parse the certificate Sign has just made, to read its serial and
 // NotAfter back; fmt and io only implement the Format method that keeps a Cert from rendering.
+// machinery/config and config/config are types alone: what the bundle builder takes and answers.
 var allowedImports = []string{
 	"bytes",
 	"context",
@@ -26,11 +27,15 @@ var allowedImports = []string{
 	"errors",
 	"fmt",
 	"io",
+	"slices",
+	"strings",
 	"time",
 	"github.com/ginsys/bronzeward/internal/provider",
 	"github.com/ginsys/bronzeward/internal/talos",
 	"github.com/siderolabs/crypto/x509",
 	"github.com/siderolabs/talos/pkg/machinery/client/config",
+	"github.com/siderolabs/talos/pkg/machinery/config",
+	"github.com/siderolabs/talos/pkg/machinery/config/config",
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader",
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets",
 	"github.com/siderolabs/talos/pkg/machinery/role",

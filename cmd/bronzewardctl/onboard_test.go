@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -172,7 +173,34 @@ func TestOnboardJSONIsOneObject(t *testing.T) {
 	}
 }
 
-// TestOnboardUsesTheChosenContext: without --talos-context the run uses the file's current context A;
+// TestOnboardNamesMissingSecretParts: what the first key's answer says the stored secrets set lacks is
+// printed under the first-key line and is in the JSON object; a whole set adds nothing
+// (ginsys/bronzeward#1483).
+func TestOnboardNamesMissingSecretParts(t *testing.T) {
+	answer := func(missing string) func(int, http.ResponseWriter) {
+		return func(_ int, w http.ResponseWriter) {
+			fmt.Fprintf(w, `{"cluster":"cl_SYNTH","kind":"talosconfig","replaced":false,"secretsMissing":%s,"caKeyVersion":{"version":1,"createdTime":"2026-11-19T21:00:00Z"}}`, missing)
+		}
+	}
+	e := newOnboard(t)
+	e.api.keyAnswer = answer(`["etcd-ca","bootstrap-token"]`)
+	code, out, errOut := e.run()
+	if code != 0 || !strings.Contains(out, "First key: stored\n  The stored secrets set lacks: etcd-ca, bootstrap-token.") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	e = newOnboard(t)
+	e.api.keyAnswer = answer(`["etcd-ca"]`)
+	if _, out, _ = e.run("-o", "json"); !strings.Contains(out, `"secretsMissing"`) || !strings.Contains(out, `"etcd-ca"`) {
+		t.Errorf("the object does not name the missing part:\n%s", out)
+	}
+	e = newOnboard(t)
+	e.api.keyAnswer = answer(`[]`)
+	if _, out, _ = e.run(); strings.Contains(out, "secrets set") {
+		t.Errorf("a whole set is mentioned:\n%s", out)
+	}
+}
+
+// TestOnboardUsesTheChosenContext:without --talos-context the run uses the file's current context A;
 // with it, B. Either way the first key holds one context, with the chosen name, and no byte of the other
 // context's key.
 func TestOnboardUsesTheChosenContext(t *testing.T) {

@@ -41,6 +41,8 @@ type onboardPart struct {
 	ID      string `json:"id,omitempty"`
 	Command string `json:"command,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// SecretsMissing is the first key step's: what the stored secrets set lacks.
+	SecretsMissing []string `json:"secretsMissing,omitempty"`
 }
 
 type onboardCluster struct {
@@ -567,7 +569,7 @@ func (e *env) onboardFirstKey(a *onboardArgs, obj *onboarding, address string, r
 		obj.FirstKey = onboardPart{State: classify(err, false).s(), Command: rerun(), Error: client.Shown(err)}
 		return err
 	}
-	obj.FirstKey = onboardPart{State: obStored}
+	obj.FirstKey = onboardPart{State: obStored, SecretsMissing: x.SecretsMissing}
 	if x.Replaced {
 		obj.FirstKey.State = obReplaced
 	}
@@ -858,6 +860,9 @@ func onboardLines(obj *onboarding) []string {
 		out = []string{sf("Cluster %s: %s (%s, %s)", c.ID, c.State, c.Name, c.Endpoint)}
 	}
 	out = append(out, "First key: "+obj.FirstKey.State)
+	for _, line := range secretsLacked(obj.FirstKey.SecretsMissing) {
+		out = append(out, "  "+line)
+	}
 	if obj.FirstKey.Error != "" {
 		out = append(out, "  "+pr(obj.FirstKey.Error))
 	}

@@ -342,8 +342,9 @@ the files in [`openbao/policies`](openbao/policies):
 - `bw-orphan-report`: the orphan report's identity (persistence-api §6.4): lists and reads metadata
   under `secret/metadata/gen/`, nothing else.
 - `bw-signer`: the signer's identity (persistence-api §3.4): reads, creates and updates
-  `secret/data/access/talos-ca/<cluster>`, each cluster's Talos os CA key, and nothing else: no
-  list, delete or metadata read.
+  `secret/data/access/talos-ca/<cluster>`, each cluster's Talos os CA key, and
+  `secret/data/access/talos-secrets/<cluster>`, the rest of its Talos secrets set, and nothing
+  else: no list, delete or metadata read.
 - `bw-presence`: the access-presence identity (persistence-api §3.3 "Presence"): `read` on
   `secret/metadata/access/talos-ca/<cluster>`, which says whether a version of the cluster's CA key is
   stored and never returns the key, and nothing else: no data path, list, write, delete or Transit.

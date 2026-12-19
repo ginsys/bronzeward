@@ -37,6 +37,7 @@ class Server {
   heads: string[] = [];
   ingestions = new Map<string, { id: string; machine: string; draft: string; state: string; polls: number }>();
   keys = 0;
+  secretsMissing: string[] = [];
   discovery: typeof DISCOVERY = DISCOVERY;
   fail = new Map<string, Outcome>();
   // A route whose next send commits and then answers with this outcome: the answer was lost.
@@ -94,7 +95,7 @@ class Server {
       }
       case "POST /clusters/{id}/first-keys":
         this.keys++;
-        return done({ cluster: spec.path.split("/")[2], kind: "talosconfig", replaced: this.keys > 1 }, 200);
+        return done({ cluster: spec.path.split("/")[2], kind: "talosconfig", replaced: this.keys > 1, secretsMissing: this.secretsMissing }, 200);
       case "POST /machines": {
         const key = b["smbiosUuid"] ?? b["talosNodeId"]!;
         const have = [...this.machines.values()].find((m) => m.key === key);
@@ -359,6 +360,15 @@ describe("the page's send (sender)", () => {
 });
 
 describe("onboarding a cluster from a talosconfig (ONBOARD-01's steps, over an in-memory server)", () => {
+  test("the first key's line names the parts of the secrets set the server says are missing, and nothing when none are (ginsys/bronzeward#1483)", async () => {
+    const s = new Server();
+    s.secretsMissing = ["etcd-ca", "kubernetes-service-account-key"];
+    const line = (await run(s, await planOf(s))).lines.find((l) => l.key === "first-key")!;
+    expect(line.detail).toBe("the stored secrets set lacks the etcd certificate authority, the Kubernetes service account key");
+    const full = new Server();
+    expect((await run(full, await planOf(full))).lines.find((l) => l.key === "first-key")!.detail).toBeUndefined();
+  });
+
   test("discovers with one context only, then records the cluster, sends the first key once, records the machines, opens the draft and imports each machine into it", async () => {
     const s = new Server();
     const plan = await planOf(s);
