@@ -15,7 +15,7 @@ import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { machineName, machineText } from "./machines.tsx";
 import { ClusterRef, MachineById, Named } from "./titles.tsx";
-import { ADD_MACHINE, ADD_MACHINE_NOTE, BY_HAND_NOTE, ENTER_A_CLUSTER_BY_HAND, NAME_HINT, NAME_THIS_MACHINE, notAName, RENAME_MACHINE, RENAME_REACHES } from "./words.ts";
+import { ADD_MACHINE, ADD_MACHINE_NOTE, BY_HAND_NOTE, ENTER_A_CLUSTER_BY_HAND, HANDOUT_MAY_EXIST, HANDOUT_NOT_RECEIVED, HANDOUT_REPEAT_SAVED, NAME_HINT, NAME_THIS_MACHINE, notAName, RENAME_MACHINE, RENAME_REACHES } from "./words.ts";
 import { type Outcome, Write, type Writes, type WriteSpec } from "./write.ts";
 
 type EndpointChange = components["schemas"]["EndpointChangeBody"];
@@ -34,8 +34,16 @@ export function useWrites(): Writes | undefined {
 
 // A path as text: an identifier in it is left out (docs/design/console-pages.md §6); the link and the address keep it.
 const pathText = (p: string) => p.replace(/(?<![a-z0-9])[a-z]{2,3}_[a-z2-7]{26}(?![a-z0-9])/gi, "…");
+// The talosconfig handout (talosconfig.tsx): its success is a file, not a change, so its notices say what may be out.
+const isHandout = (w: Write) => w.spec.path.endsWith("/talosconfigs");
 // What the notice and the leave dialog say of one write: its key, its route and what to read.
-const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${pathText(w.route)}. To learn the outcome, read ${pathText(to)}.`;
+const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${pathText(w.route)}. To learn the outcome, read ${pathText(to)}.${isHandout(w) ? ` ${HANDOUT_MAY_EXIST}` : ""}`;
+
+// A settled repeat of a handout: the file, or that it was handed out and not received. Any other outcome is said as every write's is.
+function handoutLine(o: Outcome): string | undefined {
+  if (o.kind === "done") return (o.data as { saved?: boolean } | null)?.saved === true ? HANDOUT_REPEAT_SAVED : HANDOUT_NOT_RECEIVED;
+  return o.kind === "refused" && o.replayed && o.status === 409 ? HANDOUT_NOT_RECEIVED : undefined;
+}
 
 // The record a write's notice names and opens: the one a 409 conflict of its latest answer names
 // (§8.2 409 row, through existing()), else the write's own resource. The notices render outside
@@ -76,7 +84,8 @@ export function WriteNotices({ go }: { go: (to: string) => void }) {
     const o = w.outcome;
     const { named, to } = record(w);
     const props = { onShow: () => go(to), detail: named + detail(w, to), onDismiss: () => writes.dismiss(w), testid: "write-notice" };
-    if (o !== undefined && w.kept) return <Repeated key={w.key} {...settled(o)} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
+    const handout = o !== undefined && isHandout(w) ? handoutLine(o) : undefined;
+    if (o !== undefined && w.kept) return <Repeated key={w.key} {...(handout === undefined ? settled(o) : { line: handout })} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
     if (o?.kind === "unknown") return <Unknown key={w.key} why={o.why} problem={o.problem} onRepeat={writes.repeatable(w) && !offline ? () => void writes.submit(w) : undefined} {...props} />;
     if (o?.kind === "set-aside") return <SetAside key={w.key} why={o.why} problem={o.problem} {...props} />;
     // While the run is in flight, the latest state that made the outcome unknown: an attempt of

@@ -242,7 +242,7 @@ test("the positive control: the walk reaches a file only a transitive import nam
   expect(artifactCalls(walked.get(`${dir}/leaf.ts`)!)).toEqual(["saveScreenshot"]);
 });
 
-test.each(["auth/protected.e2e.ts", "auth/a11y-import.e2e.ts", "auth/publish.e2e.ts"])("the protected spec %s, the files it imports and the auth configuration make no screenshot, recording, trace, HAR or PDF", (name) => {
+test.each(["auth/protected.e2e.ts", "auth/a11y-import.e2e.ts", "auth/publish.e2e.ts", "auth/talosconfig.e2e.ts"])("the protected spec %s, the files it imports and the auth configuration make no screenshot, recording, trace, HAR or PDF", (name) => {
   const spec = here(name);
   const files = sources([spec, here("auth.conf.ts")]);
   // The control for the spec: it is a real, long file, so an empty read would pass here.

@@ -209,6 +209,7 @@ no role included (`internal/api/api.go:339`).
 | `machine set-endpoint` | `POST /machines/{id}/talos-endpoints` | warden; a service author and `inventory` | no | | 201 | | |
 | `machine rename` (served from API revision 10, [persistence and API §3.5](persistence-api.md#35-a-machines-name)) | `POST /machines/{id}/names` | warden; a service author and `inventory` | no | | 201 | | |
 | `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service author and `first-key` or `key-replacement` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | no | | 200 | `document` | |
+| `cluster talosconfig`; **Download talosconfig** on the cluster page (`web/src/talosconfig.tsx`); served from API revision 40, which both clients check before they send | `POST /clusters/{id}/talosconfigs` ([persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | warden | yes | | 201; the answer's `talosconfig` is given once, a repeat is `409` | | |
 | `import start` | `POST /ingestions` | warden | yes | draft's | 202 | `document` | |
 | `import mark` | `POST /ingestions/{id}/marks` | warden | yes | | 202 | `marks` | |
 | `import continue` / `takeover` | `POST /ingestions/{id}/continuations` / `takeovers` | warden | yes | | 202 | | |
@@ -2687,6 +2688,7 @@ Plaintext can pass through a client in these places only:
 | The talosconfig file of `cluster discover` | none: it is read from a file the operator names and goes to Talos nodes only | holds the cluster's client key | [§3.3](#33-client-actions-with-no-route) |
 | A first key file of `cluster first-key` or `cluster onboard` | `POST /clusters/{id}/first-keys`: it is read from a file the operator names and sent once | may hold the cluster's CA key | [§3.2](#32-writes), [persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer) |
 | The talosconfig chosen in the web client's Connect a cluster page | `POST /discoveries` and `POST /clusters/{id}/first-keys`, as its cut to one context (`discover.OneContext`'s document) and nothing else | holds the cluster's client key | [operator experience §6](operator-experience.md#6-web-interface) |
+| The administrator talosconfig of `cluster talosconfig` and of the cluster page's **Download talosconfig** | the answer of `POST /clusters/{id}/talosconfigs`, member `talosconfig` | holds a client key with full Talos administrator access, which nothing revokes | [persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer) |
 
 Not protected: rendered release reviews, plan diffs and provenance are redacted by the server
 ([compilation §8.3](compilation.md#83-redaction)) and are handled as ordinary reads. Where a `warden`
@@ -2744,8 +2746,11 @@ the paragraph after item 7. Sources follow each item.
    which takes the secret on its standard input (`internal/client/store_security.go:27-28`), a temporary file for the
    context file (`internal/client/config.go:126`) and one for the token file
    (`internal/client/credentials.go:138`, written and renamed: tokens are protected input in the table
-   above, so this part is **Proposed**, see (e) below); the web client has no `Blob`,
-   `createObjectURL` or save picker. The documentation sentence is **Proposed**.)
+   above, so this part is **Proposed**, see (e) below). The administrator talosconfig is not a
+   temporary file: the CLI writes it to the file `--out` names, which it creates with mode 0600 and
+   never over another, and removes where it saves nothing (`cmd/bronzewardctl/talosconfig.go`); the
+   web client has no save picker, and builds a `Blob` and its `createObjectURL` for that one download
+   only (`web/src/talosconfig.tsx`). The documentation sentence is **Proposed**.)
 5. **Core dumps.** The CLI disables core dumps for its own process before it reads protected input
    (on Linux, `RLIMIT_CORE` 0 and not dumpable). A panic handler prints a fixed message and no
    stack values. (Built: `cmd/bronzewardctl/main.go:79`, `cmd/bronzewardctl/main.go:83-88`,
@@ -2767,9 +2772,15 @@ the paragraph after item 7. Sources follow each item.
    `web/src/app.tsx:81-93`. CLI: the review and the import base body are cleared after decoding,
    `cmd/bronzewardctl/review.go:71` and `cmd/bronzewardctl/importbase.go:69`; other request bodies
    live until the process ends, so only that part of the item is read as built; the rest is
-   **Proposed** (d) below.)
+   **Proposed** (d) below.) The web client drops the administrator talosconfig from the answer as
+   soon as it has started the download, and saves nothing that arrives after the page was hidden or
+   the sign-in ended. The `Blob` behind the download lives at most 40 seconds, so that the browser
+   has time to take it, and ends earlier when the page is hidden or the sign-in ends. The CLI holds
+   it until the process ends.
 7. **Clipboard and export.** No copy, download, save, print or share action on the review, on a
-   document being submitted, or on marks. (Built: web, `CopyButton` is used only for identifiers and
+   document being submitted, or on marks. The administrator talosconfig is the one protected value a
+   client saves: the web client as the download the operator pressed for, the CLI to the file
+   `--out` names. Neither shows it as text, puts it on the clipboard or prints it. (Built: web, `CopyButton` is used only for identifiers and
    problem references, `web/src/list.tsx:248`, `web/src/problems.tsx:184`; CLI,
    `cmd/bronzewardctl/review.go:44-51` refuses `-o` and a non-terminal and no save or export flag
    exists.)

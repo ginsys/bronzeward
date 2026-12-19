@@ -156,6 +156,8 @@ func (e *env) clusterCmd(args []string) error {
 		return e.clusterDiscover(rest)
 	} else if v == "onboard" {
 		return e.clusterOnboard(rest)
+	} else if v == "talosconfig" {
+		return e.clusterTalosconfig(rest)
 	} else if v == "delete" {
 		return e.clusterDelete(rest)
 	} else if v == "deletions" {

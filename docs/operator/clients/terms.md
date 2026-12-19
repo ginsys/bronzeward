@@ -21,6 +21,9 @@ which page shows it at work. Nothing here is a command; the command pages are li
   `author` or `publisher`, `inventory` lets it discover and record clusters and machines; `first-key` lets it
   supply the first key of a cluster that has none, and `key-replacement` lets it replace a stored
   key; either of the two lets it read whether a cluster's key is stored. A person needs none.
+- **Administrator talosconfig**: a `talosctl` configuration file that Bronzeward signs for a person
+  on request. It gives full Talos administrator access to a cluster's nodes until it expires, and
+  nothing revokes it. See [the inventory journey](inventory.md#get-an-administrator-talosconfig).
 - **What stays with a person**: no role or permission lets an automation token
   - import a machine's configuration, a drift adoption included: starting it, reading its review,
     marking, continuing, taking over and abandoning it, and reading an import base. So

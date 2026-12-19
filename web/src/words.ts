@@ -399,3 +399,27 @@ export const ALL_DELETED_CLUSTERS = "All deleted clusters";
 export const DELETED_RECORD = "a deleted record";
 export const deletedName = (name: string) => `${name} (deleted)`;
 export const deletionOf = (name: string) => `Deletion of ${name}`;
+
+// The administrator talosconfig (persistence and API §3.4, ginsys/bronzeward#1481): the file holds a private key, the server keeps no copy and
+// revokes none, so every case where the person may not have the file says that one may be out.
+export const HANDOUT_PANEL = "Administrator talosconfig";
+export const HANDOUT_BUTTON = "Download talosconfig";
+export const HANDOUT_WHAT = "A talosconfig file with a private key that gives full Talos administrator access to this cluster's nodes until it expires. Nothing revokes it. Your browser saves it where it saves downloads: keep it secret and delete it when you are done.";
+export const HANDOUT_HOURS = "Hours it stays valid:";
+export const HANDOUT_HOURS_HINT = "Empty: the server's default, at most 24 hours.";
+export const HANDOUT_NOT_SERVED = "This server does not hand out an administrator talosconfig: it needs API revision 40 or later.";
+export const HANDOUT_ASKING = "Asking for the file.";
+export const HANDOUT_NO_ENDPOINT = "The file names no Talos address: give one to talosctl with -e.";
+export const HANDOUT_MAY_EXIST = "A file may have been handed out; it stays valid until it expires and nothing revokes it.";
+export const HANDOUT_NOT_RECEIVED = `A file was handed out for this request and you did not receive it. It stays valid until it expires and nothing revokes it. Press ${HANDOUT_BUTTON} again for a new one.`;
+export const HANDOUT_REPEAT_SAVED = "The file was saved.";
+export const handoutSaved = (file: string, until: string) => `Saved ${file} to your downloads. It expires ${until}. Nothing revokes it: keep it secret and delete it when you are done.`;
+export const handoutNotSaved = (cluster: string, until: string | undefined) =>
+  `The talosconfig of cluster ${cluster} was handed out and not saved. It stays valid ${until === undefined ? "until it expires" : `until ${until}`}; nothing revokes it. Press ${HANDOUT_BUTTON} for a new one.`;
+export const HANDOUT_SUPPLY_KEY = "Supply a first key for this cluster on the Connect a cluster page, then ask again.";
+export const HANDOUT_STORE = "Bronzeward could not read the cluster's key from the secret store: check the store and the server's access to it.";
+export const HANDOUT_CA_EXPIRED = "The cluster's Talos CA certificate has expired: rotate the Talos CA, then supply a first key.";
+export const handoutLongest = (seconds: number) =>
+  seconds < 3600 ? "less than an hour, which this page cannot ask for: use bronzewardctl with --lifetime" : seconds < 7200 ? "1 hour" : `${Math.floor(seconds / 3600)} hours`;
+export const handoutAboveMaximum = (seconds: number) => `The longest this server hands out is ${handoutLongest(seconds)}.`;
+export const handoutOutlasts = (seconds: number) => `The cluster's Talos CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}.`;

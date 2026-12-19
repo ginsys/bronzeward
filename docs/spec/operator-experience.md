@@ -400,6 +400,7 @@ bronzewardctl
   cluster discover                    --talosconfig required; reads Talos, prints commands, writes nothing
   cluster first-key                   supply or replace the cluster's first key; the server keeps the Talos CA key
   cluster onboard                     discover, record, supply the first key, import and give each machine an empty assignment
+  cluster talosconfig <cluster>       write an administrator talosconfig to --out (API revision 40); a warden, a person
   cluster delete                      show what goes, what stays and what is left in the provider, then ask [y/N]; an admin, a person
   cluster deletions | deletion <id>   the record of each deleted cluster: its name, who, when, machines, records and places left (API revision 36)
   machine list | show | add | set-endpoint | rename    (add takes an optional --name; rename sets it: served from API revision 10, G8)
@@ -794,6 +795,20 @@ first import pauses and the command exits 0, printing `import review`, `import c
 command to run again after the continue, which imports the next machine only. The command stops, with no
 retry, when another write moves the draft between two imports (the ETag rule of
 [§5.3](#53-protected-import-with-review) and client contracts §8.3).
+
+**The administrator talosconfig** (`cluster talosconfig <cluster> --out <file> [--lifetime <duration>]`,
+[persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer), API revision 40) is a
+file with a private key that gives full Talos administrator access to the cluster's nodes until it
+expires; nothing revokes it. `--out` is required, `-` is refused, and the command prints none of the
+file in any output form: it creates the file with mode 0600 before it asks, never over another one,
+and removes it where it saves nothing. The table output says where the file is, when it expires, that
+nothing revokes it, the Talos endpoints it names (or that `talosctl` needs `-e`) and the certificate's
+serial; `-o json` and `-o yaml` print the server's answer without its `talosconfig` member. A refusal
+says what to do in words. A lost answer is an unknown outcome, exit 3, with the repeat line, and beside
+it that a file may have been handed out; the repeat gets the file where the first request never
+committed, and otherwise says the file was handed out and not received, so the command is run again
+for a new one. An answer the command cannot save is exit 6, with the serial and the expiry of the file
+that is out.
 
 ### 5.3 Protected import with review
 
@@ -2317,6 +2332,16 @@ The page also links **Standing approval rules** ([§5.10](#510-standing-approval
 `web/src/cluster-page.tsx`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads
 nothing.
 
+Below the cluster's facts the page has the **Administrator talosconfig** panel
+(`web/src/talosconfig.tsx`, [#1481](https://github.com/ginsys/bronzeward/issues/1481)): what the file
+is, that nothing revokes it and where the browser puts it, an optional number of hours it stays valid
+(empty: the server's default), and one button, **Download talosconfig**, for a `warden`; anyone else
+sees the button off with the reason. One press sends `POST /clusters/{id}/talosconfigs` and the browser
+saves `talosconfig-<cluster>`; the page never shows the file. A server below API revision 40 gets one
+line in place of the button. A file the page received and could not save is said on the panel and at
+the top of whichever page is shown, with when it expires. A lost answer is the ordinary unknown
+outcome with **Repeat exactly**, and beside it that a file may have been handed out.
+
 **Connect a cluster** is `cluster onboard` ([§5.2](#52-inventory)) as a page, reached from the
 **Connect a cluster** button of the Machines and Clusters pages for a `warden`. The operator chooses
 the cluster's talosconfig, and may name a context (else the current one) and an endpoint (else the
@@ -2589,6 +2614,11 @@ restore nobody entered stays the same residual
    once above its pinned fragments, not once per row, and not when nothing is pinned. The CLI's `fragment show` is unchanged (`-o json` prints the body
    whole), as are the draft editor's and the composition views' reads of the same text: the limit
    is the same on every client.
+10. **The administrator talosconfig** (`POST /clusters/{id}/talosconfigs`,
+    [client contracts §11](client-contracts.md#11-protected-input)) is the one protected value a client
+    saves for the person. The CLI writes it only to the file `--out` names; the web client only as the
+    download the person pressed for. Neither shows it, copies it to the clipboard, stores it, puts it in
+    an address or logs it, and where it does not reach the person the client says that a file may be out.
 
 ## 10. Action, route and role matrix
 
@@ -2605,6 +2635,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `cluster discover` | none: reads Talos nodes with the operator's talosconfig | none | no | no |
 | `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service `author` with `first-key` or `key-replacement` | no | no |
 | `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | warden (human) | yes | draft's |
+| `cluster talosconfig` (web **Download talosconfig**; served from API revision 40, [persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | `POST /clusters/{id}/talosconfigs` | warden (human) | yes | no |
 | `cluster delete` | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | admin (human) | yes | no |
 | `cluster deletions`, `cluster deletion` (served from API revision 36, [persistence and API §3.6](persistence-api.md)) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | any | no | no |
 | `machine add` | `POST /machines` | warden; an automation token `author` and `inventory` | no | no |
