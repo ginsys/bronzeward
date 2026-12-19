@@ -2043,8 +2043,8 @@ there.
     seconds a use must leave below `talos.maxCertLifetime` are therefore added
     to the bound the signer is given for a handout, not taken from what was
     asked. `NotBefore` is set back by the same 300 seconds as a use
-    certificate's. A certificate that lapsed while the request waited for its
-    commit is not handed out: `503 dependency-unavailable`, nothing recorded.
+    certificate's. A certificate found lapsed once the transaction holds its
+    last lock is not handed out: `503 dependency-unavailable`, nothing recorded.
   - **After the handout** the credential is used outside Bronzeward: it opens no
     connection with it and closes none, and it keeps neither the certificate
     nor its key. Nothing revokes it (below). The lifetime bounds how long a
