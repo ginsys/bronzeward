@@ -19,7 +19,8 @@ const PEM = "LS0tLS1CRUdJTi";
 // The folder the running browser saves to, and the files of this case in it: the name the page gives, with the counter or
 // the unfinished-download suffix a browser adds to it, and no other name.
 const folder = () => downloads(browser.capabilities.browserName?.toLowerCase() === "safari");
-const own = new RegExp(`^${FILE}( \\(\\d+\\))?(\\.(crdownload|part|download))?$`);
+// A counter is " (1)" in Chrome, "(1)" in Firefox and " 2" in Safari.
+const own = new RegExp(`^${FILE}( ?\\(\\d+\\)| \\d+)?(\\.(crdownload|part|download))?$`);
 const present = () => (existsSync(folder()) ? readdirSync(folder()).filter((f) => own.test(f)) : []);
 // Safari saves to the account's own downloads folder: what stood there before this run is not this case's to read or remove.
 let before_: ReadonlySet<string> = new Set();
