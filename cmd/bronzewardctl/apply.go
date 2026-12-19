@@ -399,7 +399,7 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 	if noRole {
 		tf(e.err, "A machine imported before its role was stored shows no role until it is imported again.\n")
 	}
-	tf(e.err, "The controller re-checks each plan when it sends it and applies it only if every check passes, one machine of a cluster at a time, in an order the controller does not promise. A plan that is not applied expires at the time shown for it.\n")
+	tf(e.err, "The controller re-checks each plan when it sends it and applies it only if every check passes, one machine of a cluster at a time, in an order the controller does not promise. A plan expires at the time shown for it if no operation has begun for it by then.\n")
 	return shown
 }
 

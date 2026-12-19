@@ -586,6 +586,22 @@ describe("the apply page's plans and approvals", () => {
     await p.stop();
   });
 
+  // One press approved and then started: however the start ends, the row still says the approval was recorded.
+  test.each([
+    ["refused", { kind: "refused", status: 409, problem: null, replayed: false }, LINES.approvedStartRefused],
+    ["not saved", { kind: "not-done", why: "every attempt was answered 503, which commits nothing", problem: null }, LINES.approvedStartRefused],
+    ["unknown", { kind: "unknown", why: "the connection was lost", problem: null }, LINES.approvedStartUnknown],
+  ])("a start that ends %s after this press approved keeps the approval said", async (_, end, line) => {
+    const p = mount(served2(), (path) => (path === "/plans/pln_a/apply-starts" ? end : done({ id: "apr_1" })));
+    await p.start();
+    await p.choose(A);
+    await p.press("Apply");
+    expect(p.sent).toEqual(["/plans/pln_a/approvals", "/plans/pln_a/apply-starts"]);
+    expect(line).toContain("Your approval was recorded");
+    expect(p.row(A).querySelector('[data-testid="apply-note"]')!.textContent).toContain(line);
+    await p.stop();
+  });
+
   test("a step in progress is a note beside the position's line, not the line", async () => {
     const p = mount(served2(), () => done({ id: "apr_1" }));
     await p.start();

@@ -34,8 +34,8 @@ Results hold for that topology only. Results recorded before the move to v1.14.5
   control plane machine was not covered by them. The console's apply page labels each machine as a control
   plane or a worker and lets you choose a control plane; it says this limit when you do, and the server does
   not refuse it. Machines are applied one at a time, in an order the controller does not promise. A plan
-  that is not applied expires by default 24 hours after it was made; the apply page shows each plan's own
-  expiry.
+  expires, by default 24 hours after it was made, if no operation has begun for it by then; the apply page
+  shows each plan's own expiry.
 - Any apply mode but `no-reboot`, and a rollout of more than one machine at a time.
 - A bounded `Ignore` drift policy.
 - SQLite, MySQL and MariaDB; replicated or pooled PostgreSQL or OpenBao; physical backups and

@@ -64,6 +64,8 @@ export const LINES = {
   afterStartRefusal: "The plan is approved and its apply was not started. Press Show apply to read where it stands now.",
   // The start was refused after this press approved: the row says both.
   approvedStartRefused: "Your approval was recorded, and this request did not start the apply. Press Show apply to read where the plan stands now.",
+  // The start's outcome is unknown after this press approved: only the approval is known.
+  approvedStartUnknown: "Your approval was recorded.",
   // The start was refused: another warden may have started it, or the plan may have expired, been revoked or cancelled meanwhile.
   startRefused: "This request did not start the apply. Press Show apply to read where the plan stands now.",
   noRead: "Not read: the server did not answer. Press the button again.",
@@ -204,7 +206,10 @@ export async function applyPlans(plans: ReadonlyMap<string, string>, io: ApplyIo
     }
     io.say(m, { state: "working", text: LINES.starting });
     const w = await post(id, "apply-starts");
-    io.say(m, done(w) ? { state: "done", text: LINES.startedNow } : { state: "stopped", text: waiting.has(id) ? LINES.startRefused : LINES.approvedStartRefused, write: w });
+    // A plan approved before this press has nothing to add to an unknown outcome.
+    const unknown = w.outcome?.kind === "unknown";
+    const text = waiting.has(id) ? (unknown ? "" : LINES.startRefused) : unknown ? LINES.approvedStartUnknown : LINES.approvedStartRefused;
+    io.say(m, done(w) ? { state: "done", text: LINES.startedNow } : { state: "stopped", text, write: w });
   }
   return approved;
 }

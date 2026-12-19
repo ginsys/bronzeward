@@ -18,8 +18,9 @@
 # second approval, the superseded release, expiry, cancellation by each role that may, revocation
 # of an approval) leave no operation; and from a restore of the snapshots taken before step 2, the
 # three self-approval cases of step 4, each approval with the reasons that hold. The controller
-# dispatches an approved plan, so the part first cuts A's, B's and C's links to the worker and
-# keeps them cut around approvals: the executor's evidence observation fails and nothing commits.
+# dispatches an approved plan whose apply is started, so the part first cuts A's, B's and C's links
+# to the worker and keeps them cut around approvals: the executor's evidence observation fails and
+# nothing commits.
 # Step 4 restores the state before any apply-config plan, joins the links to publish and create
 # all three plans while they are proposed, then cuts the links again before approving any of them.
 # Publication needs fresh node reads; S4 joins the links for execution. Its controls cover commitment.
@@ -682,7 +683,7 @@ approval_part() {
   # from the worker, its evidence observation fails and nothing commits. Step 4 briefly joins them while all its plans
   # are still proposed, to permit publication observations; S4 joins them again for execution.
   check 'S3 precondition' 'inject linksplit A, B and C from the worker: no approved plan of this part commits' worker_links linksplit
-  # With a link left open, an approved plan of this part would commit and apply.
+  # With a link left open, a started plan of this part would commit and apply.
   counted 3 '^[ABC] worker$' "$STATE/linksplits" || die "s3: not every link to the worker is cut; nothing after it can run"
 
   # Step 1: three heartbeats (5 s) of the controller's loop have passed since S2 ended, and it has
@@ -735,7 +736,7 @@ approval_part() {
   check "$ref" 'inject unpause A, B and C' servers unpause
   check "$ref" 'A reads the restored database' within 60 db_reads
   check "$ref" "restored: no act after the snapshot, no apply-config plan, the worker's Desired and Applied what they were" restored
-  # Joining while a plan is approved would allow it to dispatch. The snapshot must have removed
+  # Joining while a started plan is approved would allow it to dispatch. The snapshot must have removed
   # every apply-config plan before any link is opened; all new plans stay proposed until cut again.
   restored || die "s3: step-4 restore not verified; the worker links must stay cut"
   check "$ref" 'inject linkjoin A, B and C worker: no apply-config plan exists; publication may read the nodes' worker_links linkjoin

@@ -48,7 +48,7 @@ function Row({ release, machine, chosen, choose, locked, line, n, profiles, seen
       {role != null && <> <span data-testid="apply-role">{safeWord(roleWords(role))}</span></>}
       {profiles?.map((x) => <span key={x} className="label" data-testid="apply-profile"> {safeWord(x)}</span>)}
       {shown !== undefined && <>: {STATES[shown.state]}. {shown.text}</>}
-      {note !== undefined && <span data-testid="apply-note"> {note.write === undefined ? note.text : <><Result w={note.write} done={() => null} />{note.write.outcome?.kind === "refused" && <> {note.text || LINES.afterRefusal}</>}</>}</span>}
+      {note !== undefined && <span data-testid="apply-note"> {note.write === undefined ? note.text : <><Result w={note.write} done={() => null} />{note.write.outcome?.kind === "refused" ? <> {note.text || LINES.afterRefusal}</> : note.text !== "" && <> {note.text}</>}</>}</span>}
       {" "}<Ref to={`/machines/${enc(machine)}`}>Open the machine</Ref>
     </li>
   );
