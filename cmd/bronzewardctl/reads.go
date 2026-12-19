@@ -157,7 +157,9 @@ func (e *env) clusterCmd(args []string) error {
 	} else if v == "onboard" {
 		return e.clusterOnboard(rest)
 	} else if v == "talosconfig" {
-		return e.clusterTalosconfig(rest)
+		return e.handout(talosconfigHandout, rest)
+	} else if v == "kubeconfig" {
+		return e.handout(kubeconfigHandout, rest)
 	} else if v == "delete" {
 		return e.clusterDelete(rest)
 	} else if v == "deletions" {

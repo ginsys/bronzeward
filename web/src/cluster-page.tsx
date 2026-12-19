@@ -19,7 +19,7 @@ import { safeWord } from "./safe.ts";
 import { Action, useGate } from "./shell.tsx";
 import { Status, useAnnounced } from "./states.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
-import { AdminTalosconfig } from "./talosconfig.tsx";
+import { AdminAccess } from "./handout.tsx";
 import { inSection } from "./where.tsx";
 import { CLUSTER_NOTE, roleWords, RULES_LINK } from "./words.ts";
 
@@ -269,7 +269,7 @@ export function ClusterItem({ id }: { id: string }) {
         </dl>
         <TalosAccessSign cluster={d.id} />
       </Panel>
-      <AdminTalosconfig cluster={d.id} name={d.name} />
+      <AdminAccess cluster={d.id} name={d.name} />
       <DeleteCluster cluster={d.id} />
       <Note line={firstSentence(CLUSTER_NOTE)} parts={[CLUSTER_NOTE]} />
     </>

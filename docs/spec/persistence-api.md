@@ -2083,7 +2083,10 @@ there.
     certificate or key that cannot sign; a first key repairs the second. The
     stored certificate text must be one `CERTIFICATE` PEM block with no header
     and only white space around it: a handed-out file carries that text whole,
-    so anything else in it, a key included, would go out with the file.
+    so anything else in it, a key included, would go out with the file. The
+    block's `BEGIN` line starts its line: a space before it is `malformed`. The
+    client key follows the CA certificate's signature algorithm, so a CA signed
+    with another algorithm than its own key is `malformed` too.
   - **One answer holds the key.** The idempotency record keeps `409 conflict`,
     "handed out; shown once", never the file, and a repeat under the same key
     gets that, also after the maximum was lowered. A lost answer means a new

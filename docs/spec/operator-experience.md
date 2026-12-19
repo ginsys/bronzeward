@@ -401,6 +401,7 @@ bronzewardctl
   cluster first-key                   supply or replace the cluster's first key; the server keeps the Talos CA key
   cluster onboard                     discover, record, supply the first key, import and give each machine an empty assignment
   cluster talosconfig <cluster>       write an administrator talosconfig to --out (API revision 40); a warden, a person
+  cluster kubeconfig <cluster>        write an administrator kubeconfig to --out (API revision 42); a warden, a person
   cluster delete                      show what goes, what stays and what is left in the provider, then ask [y/N]; an admin, a person
   cluster deletions | deletion <id>   the record of each deleted cluster: its name, who, when, machines, records and places left (API revision 36)
   machine list | show | add | set-endpoint | rename    (add takes an optional --name; rename sets it: served from API revision 10, G8)
@@ -809,6 +810,16 @@ it that a file may have been handed out; the repeat gets the file where the firs
 committed, and otherwise says the file was handed out and not received, so the command is run again
 for a new one. An answer the command cannot save is exit 6, with the serial and the expiry of the file
 that is out.
+
+**The administrator kubeconfig** (`cluster kubeconfig <cluster> --out <file> [--lifetime <duration>]`,
+[persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer), API revision 42) is a
+file with a private key that gives full Kubernetes administrator access to the cluster until it
+expires, whatever the cluster's role bindings say; nothing revokes it. The command does with the file
+and with a lost or unsaved answer what `cluster talosconfig` does, and leaves the `kubeconfig` member
+out of `-o json` and `-o yaml`. The table output also names the server, which is the cluster's recorded
+endpoint and may need editing in the file, and the user the cluster's audit log shows,
+`bronzeward:<act>`. A cluster whose first key held no Kubernetes CA is refused with the first key to
+supply.
 
 ### 5.3 Protected import with review
 
@@ -2323,7 +2334,7 @@ supplied". It never says the key works: a later CA replacement can make a held k
 who does not hold `warden` sees no sign and the page sends no request for it. It shows no plans,
 because `GET /plans` has no cluster filter (G20). It lists no releases: they are read, filtered in the browser (G9 of
 the [client contracts](client-contracts.md#4-api-gap-audit)), for the strip, the next step and the names of the releases
-applied. The next step's button is a link and writes nothing; the page's one write is the administrator talosconfig below. "Review and adopt" opens the draft page, whose
+applied. The next step's button is a link and writes nothing; the page's only writes are the two handouts below. "Review and adopt" opens the draft page, whose
 button does the adoption ([client contracts A11](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
 It is shown only where that draft offers the adoption: the open draft that holds the imports, or the published draft of
 the selected release where it holds an import of every machine the sentence names. Otherwise the sentence has no button.
@@ -2332,16 +2343,19 @@ The page also links **Standing approval rules** ([§5.10](#510-standing-approval
 `web/src/cluster-page.tsx`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads
 nothing.
 
-Below the cluster's facts the page has the **Administrator talosconfig** panel
-(`web/src/talosconfig.tsx`, [#1481](https://github.com/ginsys/bronzeward/issues/1481)): what the file
-is, that nothing revokes it and where the browser puts it, an optional number of hours it stays valid
-(empty: the server's default), and one button, **Download talosconfig**, for a `warden`; anyone else
-sees the button off with the reason. One press sends `POST /clusters/{id}/talosconfigs` and the page
-asks the browser to save `talosconfig-<cluster>`, saying that it asked, since it cannot see whether the
-browser kept the file; the page never shows the file. A server below API revision 40 gets one
-line in place of the button. A file the page received and could not save is said on the panel and at
-the top of whichever page is shown, with when it expires. A lost answer is the ordinary unknown
-outcome with **Repeat exactly**, and beside it that a file may have been handed out.
+Below the cluster's facts the page has the **Administrator access** panel
+(`web/src/handout.tsx`, [#1481](https://github.com/ginsys/bronzeward/issues/1481),
+[#1486](https://github.com/ginsys/bronzeward/issues/1486)): what each file gives, that nothing revokes
+it and where the browser puts it, one optional number of hours it stays valid (empty: the server's
+default), and two buttons, **Download talosconfig** and **Download kubeconfig**, for a `warden`;
+anyone else sees them off with the reason. The panel is no form: Enter in the hours field presses
+neither. One press sends `POST /clusters/{id}/talosconfigs` or `/kubeconfigs` and the page asks the
+browser to save `talosconfig-<cluster>` or `kubeconfig-<cluster>`, saying that it asked, since it
+cannot see whether the browser kept the file; the page never shows the file. A server below API
+revision 40, or 42 for the kubeconfig, gets one line in place of that button. A file the page received
+and could not save is said on the panel and at the top of whichever page is shown, with when it
+expires. A lost answer is the ordinary unknown outcome with **Repeat exactly**, and beside it that a
+file may have been handed out.
 
 **Connect a cluster** is `cluster onboard` ([§5.2](#52-inventory)) as a page, reached from the
 **Connect a cluster** button of the Machines and Clusters pages for a `warden`. The operator chooses
@@ -2615,9 +2629,9 @@ restore nobody entered stays the same residual
    once above its pinned fragments, not once per row, and not when nothing is pinned. The CLI's `fragment show` is unchanged (`-o json` prints the body
    whole), as are the draft editor's and the composition views' reads of the same text: the limit
    is the same on every client.
-10. **The administrator talosconfig** (`POST /clusters/{id}/talosconfigs`,
-    [client contracts §11](client-contracts.md#11-protected-input)) is the one protected value a client
-    saves for the person. The CLI writes it only to the file `--out` names; the web client only as the
+10. **The administrator talosconfig and kubeconfig** (`POST /clusters/{id}/talosconfigs` and
+    `/kubeconfigs`, [client contracts §11](client-contracts.md#11-protected-input)) are the only
+    protected values a client saves for the person. The CLI writes it only to the file `--out` names; the web client only as the
     download the person pressed for. Neither shows it, copies it to the clipboard, stores it, puts it in
     an address or logs it, and where it does not reach the person the client says that a file may be out.
 
@@ -2637,6 +2651,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `cluster first-key` | `POST /clusters/{id}/first-keys` | warden; a service `author` with `first-key` or `key-replacement` | no | no |
 | `cluster onboard` | `POST /clusters`, `POST /machines`, `POST /clusters/{id}/first-keys`, `POST /drafts`, `POST /ingestions`, `PUT /drafts/{id}/assignments/{machine}` | warden (human) | yes | draft's |
 | `cluster talosconfig` (web **Download talosconfig**; served from API revision 40, [persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | `POST /clusters/{id}/talosconfigs` | warden (human) | yes | no |
+| `cluster kubeconfig` (web **Download kubeconfig**; served from API revision 42, [persistence and API §3.4](persistence-api.md#34-first-keys-and-the-talos-signer)) | `POST /clusters/{id}/kubeconfigs` | warden (human) | yes | no |
 | `cluster delete` | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | admin (human) | yes | no |
 | `cluster deletions`, `cluster deletion` (served from API revision 36, [persistence and API §3.6](persistence-api.md)) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | any | no | no |
 | `machine add` | `POST /machines` | warden; an automation token `author` and `inventory` | no | no |

@@ -409,7 +409,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   sentence) last.
 - **States:** the six stages of the first time; after it "n up to date", "n wait for approval", "n changed on the
   machine", "n frozen", "recovery".
-- **Actions:** the next step's button; Add machine (warden); Create draft (author); Standing approval rules.
+- **Actions:** the next step's button; Add machine (warden); Create draft (author); Standing approval rules;
+  Administrator access: Download talosconfig and Download kubeconfig (warden).
 - **Empty / one / ten:** "No machine recorded. Connect with a talosconfig, or add one." / one row / ten rows.
 - **Wrong today:** a count sentence with overlapping states, a Node column, no next step. **[model]** (open drafts).
 - **A plan held by a node name** is named as such in the row of a machine whose state reads Approved, with a link to

@@ -206,13 +206,13 @@ func TestTalosconfigReplaced(t *testing.T) {
 					t.Error(err)
 				}
 			}
-			old := saveTalosconfig
-			t.Cleanup(func() { saveTalosconfig = old })
+			old := saveHandout
+			t.Cleanup(func() { saveHandout = old })
 			switch when {
 			case "during the request":
 				f.answer = func(_ int, w http.ResponseWriter, _ *http.Request) { swap(); f.handOut(w) }
 			default:
-				saveTalosconfig = func(file *os.File, s string) error {
+				saveHandout = func(file *os.File, s string) error {
 					swap()
 					if when == "while failing to write" {
 						return errors.New("no space left on device")
@@ -402,13 +402,42 @@ func TestTalosconfigLostAnswer(t *testing.T) {
 	}
 }
 
+// TestTalosconfigBrokenRepeat: a repeat that is incomplete, or that a Ctrl-C ends during its first
+// read, still says the first request's file may be out (ginsys/bronzeward#1312).
+func TestTalosconfigBrokenRepeat(t *testing.T) {
+	const may = "A file may have been handed out; it stays valid until it expires and nothing revokes it."
+	const first = "BWSYNTH-repeat-first"
+	t.Run("incomplete", func(t *testing.T) {
+		_, out := newTalosconfig(t)
+		code, stdout, stderr := runCtl(t, tcArgs(out, "--idempotency-key", first)...)
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "a repeat needs") || !strings.Contains(stderr, may) {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+		noFile(t, out)
+	})
+	t.Run("interrupted", func(t *testing.T) {
+		srv, arrived := stalledServer(t)
+		automationContext(t, srv.URL)
+		out := filepath.Join(t.TempDir(), "talosconfig")
+		go func() {
+			<-arrived // the handler is armed before the request is sent
+			_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		}()
+		code, stdout, stderr := runCtl(t, tcArgs(out, "--idempotency-key", first, "--expect-epoch", "ep_TC-1", "--expect-principal", "h_TC")...)
+		if code != 130 || stdout != "" || !strings.Contains(stderr, may) || !strings.Contains(stderr, "Stopped at your request while reading") {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+		noFile(t, out)
+	})
+}
+
 // TestTalosconfigNotSaved: an answer the command cannot save says the file was handed out, and leaves
 // no part of it.
 func TestTalosconfigNotSaved(t *testing.T) {
 	_, out := newTalosconfig(t)
-	old := saveTalosconfig
-	t.Cleanup(func() { saveTalosconfig = old })
-	saveTalosconfig = func(f *os.File, s string) error {
+	old := saveHandout
+	t.Cleanup(func() { saveHandout = old })
+	saveHandout = func(f *os.File, s string) error {
 		_, _ = f.WriteString(s[:20])
 		return errors.New("no space left on device")
 	}
