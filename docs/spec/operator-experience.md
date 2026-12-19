@@ -1355,8 +1355,8 @@ beta  worker  worker-base,storage  plan pln_f645…cawy (prepared by somebody el
 A control plane machine is chosen. Applying to a control plane machine was not covered by this version's
 acceptance tests. The server does not refuse it, machines are applied one at a time, and you decide.
 The controller re-checks each plan when it sends it and applies it only if every check passes, one machine of
-a cluster at a time, in an order the controller does not promise. A plan expires at the
-time shown for it if no operation has begun for it by then.
+a cluster at a time, in an order the controller does not promise. A plan that is still
+proposed or approved at the time shown for it expires then.
 Answering y records your approval of the 2 plans listed as you and starts their apply. Approve and start them? [y/N]: y
 alpha: approved (apr_2ztr…47vy) and apply started. Recorded self-approval reasons: created-plan, published.
 beta: approved (apr_6kqd…m3xe) and apply started. Recorded self-approval reasons: none.

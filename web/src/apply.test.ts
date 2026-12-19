@@ -254,6 +254,25 @@ describe("Apply", () => {
     expect(w.lines[A]).toMatchObject({ state: "stopped", text: LINES.approvedStartRefused });
     expect([...approved]).toEqual([plan("a"), plan("b")]);
   });
+  // Every way a start can end that is not done, and whether it may have committed all the same.
+  const ends = [
+    ["refused", { kind: "refused", status: 409, problem: null, replayed: false }, false],
+    ["not saved", { kind: "not-done", why: "every attempt was answered 503, which commits nothing", problem: null }, false],
+    ["unknown", { kind: "unknown", why: "the connection was lost", problem: null }, true],
+    ["set aside after an attempt that may have committed", { kind: "set-aside", why: "your sign-in changed", ambiguous: true, problem: null }, true],
+    ["set aside before anything could commit", { kind: "set-aside", why: "your sign-in changed", ambiguous: false, problem: null }, false],
+  ] as const;
+  test.each(ends.flatMap(([name, end, may]) => [false, true].map((before) => [name, before ? "approved earlier" : "approved by this press", end, may, before] as const)))(
+    "a start that ends %s, of a plan %s, is called not started only where nothing can have committed",
+    async (_, __, end, may, before) => {
+      const w = world({});
+      const send: ApplyIo["send"] = async (spec) => (spec.path.endsWith("/apply-starts") ? Object.assign(new Write(spec), { outcome: end }) : w.io.send(spec));
+      await applyPlans(new Map([[A, plan("a")]]), { ...w.io, send }, new Set(before ? [plan("a")] : []));
+      const text = may ? (before ? "" : LINES.approvedStartUnknown) : before ? LINES.startRefused : LINES.approvedStartRefused;
+      expect(w.lines[A]).toMatchObject({ state: "stopped", text });
+      expect(text.includes("did not start the apply")).toBe(!may);
+    },
+  );
   test("a page that may send no more after an approval says the apply was not started", async () => {
     const w = world({});
     const approved = await applyPlans(new Map([[A, plan("a")]]), { ...w.io, canSend: () => w.log.length === 0 });
