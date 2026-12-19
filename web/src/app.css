@@ -273,6 +273,9 @@ td.action button { margin: 0; }
 .config-fields details.add > div { max-width: 44rem; margin-block-start: var(--s1); padding-inline-start: var(--s4); border-inline-start: 3px solid var(--border); }
 .config-fields details.add p { margin: var(--s2) 0; }
 .config-fields details.add input[type="text"], .config-fields details.add select { width: auto; min-width: 16rem; max-width: 24rem; }
+/* The approvals page's plan rows (ginsys/bronzeward#1509): each row starts with its checkbox, with no list marker. */
+ul.approval-rows { margin: 0; padding: 0; list-style: none; }
+ul.approval-rows li { padding-block: var(--s1); }
 /* The list before Save: every row, in a box that scrolls. */
 .unmarked { max-height: 18rem; overflow: auto; }
 .unmarked ul { margin: 0; padding: 0; list-style: none; }
