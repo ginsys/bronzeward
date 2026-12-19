@@ -90,7 +90,7 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 	// A repeat that fails leaves the first request's outcome what it was, wherever it fails, an
 	// incomplete one included: one that stops at a flag without its value too.
 	defer func() {
-		if err == nil || !rf.key.set && !rf.epoch.set && !rf.principal.set || warned(err) {
+		if err == nil || !rf.key.set && !rf.epoch.set && !rf.principal.set && !namesRepeat(args) || warned(err) {
 			return
 		}
 		// The report of a Ctrl-C prints only what is joined beside it (besideCut), never a wrapper.
@@ -224,6 +224,17 @@ func (e *env) handout(k handoutKind, args []string) (err error) {
 			fmt.Fprintln(tw, client.Printable(l))
 		}
 	})
+}
+
+// namesRepeat: args hold a repeat flag, one cut off before its value too, which the flag parser never reports as set.
+func namesRepeat(args []string) bool {
+	for _, a := range args {
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if strings.HasPrefix(a, "-") && slices.Contains(repeatOnly, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // warned: err already says what a handout means for the person, as one of this command's own sentences.
