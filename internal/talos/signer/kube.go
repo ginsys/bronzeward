@@ -30,16 +30,13 @@ type KubeCert struct {
 	crt, key *string
 }
 
-// KubernetesAuthorityNotAfter is when k's CA certificate lapses; a text that is no CA certificate is
-// ErrSign. The key is not read here: SignKubernetes refuses one that does not belong to the
-// certificate. The API server refuses a client certificate once its CA has lapsed.
+// KubernetesAuthorityNotAfter is when k's CA certificate lapses; a text that is not one CA
+// certificate, or whose stated key usage leaves out certificate signing, is ErrSign. The key is not
+// read here: SignKubernetes refuses one that does not belong to the certificate. The API server
+// refuses a client certificate once its CA has lapsed.
 func KubernetesAuthorityNotAfter(k provider.KubernetesCA) (time.Time, error) {
-	block, _ := pem.Decode(k.Crt())
-	if block == nil {
-		return time.Time{}, ErrSign
-	}
-	ca, err := x509.ParseCertificate(block.Bytes)
-	if err != nil || !ca.IsCA {
+	ca, err := caCertificate(k.Crt())
+	if err != nil || !ca.IsCA || (ca.KeyUsage != 0 && ca.KeyUsage&x509.KeyUsageCertSign == 0) {
 		return time.Time{}, ErrSign
 	}
 	return ca.NotAfter.UTC(), nil

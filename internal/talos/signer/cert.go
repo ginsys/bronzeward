@@ -1,6 +1,7 @@
 package signer
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -124,15 +125,30 @@ func (c Cert) NotAfter() time.Time { return c.notAfter }
 // AuthorityNotAfter is when k's CA certificate lapses. A node refuses a client certificate from then
 // on, whatever the certificate's own NotAfter says (persistence-api.md §3.4).
 func AuthorityNotAfter(k provider.CAKey) (time.Time, error) {
-	block, _ := pem.Decode(k.Crt())
-	if block == nil {
-		return time.Time{}, ErrSign
+	ca, err := caCertificate(k.Crt())
+	if err != nil {
+		return time.Time{}, err
+	}
+	return ca.NotAfter.UTC(), nil
+}
+
+// caCertificate is the certificate of a stored CA text: one CERTIFICATE block with no header and
+// only white space around it. A handed-out file carries the stored text whole, so anything else in
+// it would go out with the file.
+func caCertificate(text []byte) (*x509.Certificate, error) {
+	text = bytes.TrimSpace(text)
+	block, rest := pem.Decode(text)
+	// pem.Decode passes over what it cannot read before a block, so the text must open with the one
+	// BEGIN line it holds.
+	if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(rest) != 0 ||
+		!bytes.HasPrefix(text, []byte("-----BEGIN")) || bytes.Count(text, []byte("-----BEGIN")) != 1 {
+		return nil, ErrSign
 	}
 	ca, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return time.Time{}, ErrSign
+		return nil, ErrSign
 	}
-	return ca.NotAfter.UTC(), nil
+	return ca, nil
 }
 
 // Config is a talosconfig document for endpoint holding the CA certificate and this client
