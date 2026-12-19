@@ -72,6 +72,15 @@ func configSet(document []byte) (set provider.SecretsSet) {
 		return provider.SecretsSet{}
 	}
 	m := members(b)
+	// The machinery hides a legacy service account key when the configuration names no cluster
+	// endpoint; the key is still the document's.
+	if m[provider.SetK8sServiceAccountKey] == "" {
+		if raw := cfg.RawV1Alpha1(); raw != nil && raw.ClusterConfig != nil && raw.ClusterConfig.ClusterServiceAccount != nil {
+			if key := raw.ClusterConfig.ClusterServiceAccount.Key; len(key) > 0 {
+				m[provider.SetK8sServiceAccountKey] = string(key)
+			}
+		}
+	}
 	if enc := cfg.K8sEtcdEncryptionConfig(); enc != nil {
 		// The document replaces the v1alpha1 fields, as it does in Talos.
 		m[provider.SetSecretboxEncryptionSecret], m[provider.SetAESCBCEncryptionSecret] = "", ""

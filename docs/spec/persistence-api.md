@@ -1789,7 +1789,9 @@ there.
   supply from the wrong cluster is the same defect. The same rule answers a
   document whose own cluster ID (`cluster.id`, or a bundle's `cluster.id`) is
   present and is not the cluster record's `talosClusterId`: its secrets set is
-  another cluster's, even where its `os` CA is this one's. No other part of a set
+  another cluster's, even where its `os` CA is this one's. That check follows the
+  try, so a document of another cluster whose CA this cluster's node refuses is
+  the failed try below, `503 talos-access-unavailable`. No other part of a set
   is checked against the cluster. An
   `endpoint` missing for any kind, or outside the §3.3 grammar, is a malformed
   body, `400 invalid-request`, with nothing written. The
