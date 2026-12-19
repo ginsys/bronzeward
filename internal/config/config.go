@@ -33,6 +33,9 @@ type Config struct {
 	// optional and never nil after Load: absent, it is the default. There is no talosconfig file: each
 	// use signs its own certificate from the cluster's CA key (persistence-api §3.3, §3.4).
 	Talos *Talos `yaml:"talos"`
+	// Handouts limits the certificates Bronzeward hands to a person (persistence-api.md §3.4). The
+	// block is optional and never nil after Load.
+	Handouts *Handouts `yaml:"handouts"`
 	// Ingestion is required with Provider and refused without it: ingestion is what uses it.
 	Ingestion *Ingestion `yaml:"ingestion"`
 }
@@ -50,6 +53,27 @@ type Ingestion struct {
 
 // DefaultMaxCertLifetime is Talos.MaxCertLifetime when the talos block is absent.
 const DefaultMaxCertLifetime = 15 * time.Minute
+
+// DefaultHandoutLifetime is Handouts.MaxLifetime when the handouts block is absent, and the lifetime
+// of a handout whose request names none.
+const DefaultHandoutLifetime = 24 * time.Hour
+
+// MaxHandoutLifetime is the most Handouts.MaxLifetime may be: 365 days.
+const MaxHandoutLifetime = 8760 * time.Hour
+
+// Handouts is the limit a handed-out certificate's lifetime is held under. It bounds handouts only,
+// as Talos.MaxCertLifetime bounds only the certificates Bronzeward uses itself. A block that is
+// present names the limit.
+type Handouts struct {
+	MaxLifetime time.Duration `yaml:"maxLifetime"`
+}
+
+func (h *Handouts) validate() error {
+	if h.MaxLifetime <= 0 || h.MaxLifetime > MaxHandoutLifetime || h.MaxLifetime%time.Second != 0 {
+		return fmt.Errorf("config: handouts.maxLifetime must be whole seconds, above zero and at most %s", MaxHandoutLifetime)
+	}
+	return nil
+}
 
 // DefaultNamespace is Provider.Namespace when provider.namespace is absent from the file. Writing
 // `namespace: ""` selects the root namespace instead.
@@ -323,6 +347,12 @@ func Load(r io.Reader) (Config, error) {
 	if need := c.Execution.minCertLifetime(); c.Talos.MaxCertLifetime < need {
 		return Config{}, fmt.Errorf("config: talos.maxCertLifetime must be at least %s: the node reads, "+
 			"execution.planDefaults.checkValidity and execution.maxTransportDeadline share one certificate", need)
+	}
+	if c.Handouts == nil {
+		c.Handouts = &Handouts{MaxLifetime: DefaultHandoutLifetime}
+	}
+	if err := c.Handouts.validate(); err != nil {
+		return Config{}, err
 	}
 	if c.Provider != nil {
 		if err := c.Provider.resolveNamespace(); err != nil {

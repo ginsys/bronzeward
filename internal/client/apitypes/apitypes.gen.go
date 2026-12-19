@@ -4020,6 +4020,34 @@ type TalosAccessBody struct {
 // TalosAccessBodyReason `latest-version-deleted`: a version was stored and its latest was deleted. `never-written-or-removed`: no key is stored, or every version was removed.
 type TalosAccessBodyReason string
 
+// TalosconfigBody defines model for TalosconfigBody.
+type TalosconfigBody struct {
+	Act     string `json:"act"`
+	Cluster string `json:"cluster"`
+
+	// Context The talosconfig's context, the cluster's name.
+	Context string `json:"context"`
+
+	// Endpoints The control planes' Talos endpoints; empty where none is known.
+	Endpoints []string `json:"endpoints"`
+	Epoch     string   `json:"epoch"`
+
+	// NotAfter When the certificate ends.
+	NotAfter time.Time `json:"notAfter"`
+
+	// Serial The certificate's serial number, in hex.
+	Serial string `json:"serial"`
+
+	// Talosconfig The file's YAML, with its private key. Shown once.
+	Talosconfig string `json:"talosconfig"`
+}
+
+// TalosconfigInput defines model for TalosconfigInput.
+type TalosconfigInput struct {
+	// LifetimeSeconds How long the certificate lasts; at most the deployment's `handouts.maxLifetime` (24 hours unless set) and never past the CA certificate's end.
+	LifetimeSeconds *int `json:"lifetimeSeconds,omitempty"`
+}
+
 // ThinInput The paths a warden removes from the import base of the machine's Applied release (persistence and API §3.2.2). Each is a whole document, doc[n], or a key of a mapping, doc[n]/pointer, that holds no reference.
 type ThinInput struct {
 	Remove []string `json:"remove"`
@@ -4201,6 +4229,15 @@ type PostClustersIdDeletionsParams struct {
 
 // PostClustersIdFirstKeysParams defines parameters for PostClustersIdFirstKeys.
 type PostClustersIdFirstKeysParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// PostClustersIdTalosconfigsParams defines parameters for PostClustersIdTalosconfigs.
+type PostClustersIdTalosconfigsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -4892,6 +4929,9 @@ type PostClustersJSONRequestBody = ClusterInput
 
 // PostClustersIdFirstKeysJSONRequestBody defines body for PostClustersIdFirstKeys for application/json ContentType.
 type PostClustersIdFirstKeysJSONRequestBody = FirstKeyInput
+
+// PostClustersIdTalosconfigsJSONRequestBody defines body for PostClustersIdTalosconfigs for application/json ContentType.
+type PostClustersIdTalosconfigsJSONRequestBody = TalosconfigInput
 
 // PostDiscoveriesJSONRequestBody defines body for PostDiscoveries for application/json ContentType.
 type PostDiscoveriesJSONRequestBody = DiscoveryInput

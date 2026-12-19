@@ -108,14 +108,17 @@ type deps struct {
 	sg       Signer        // first keys' and certificates' provider identity; nil without a provider
 	presence Presence      // the Talos access presence read's provider identity; nil without a provider or a presenceTokenFile
 	maxCert  time.Duration // the most a certificate's span may be (talos.maxCertLifetime); the default when zero
-	timers   config.Ingestion
-	owner    staging.Owner
-	life     context.Context
-	runs     *sync.WaitGroup
-	wake     chan struct{}
-	adopt    chan struct{}
-	dispatch chan struct{}    // tells the executor loop a plan was approved
-	exec     config.Execution // the plan defaults and the transport maximum (execution-recovery.md §5.2)
+	// handoutMax is the longest a handed-out talosconfig lasts (handouts.maxLifetime); the default
+	// when zero.
+	handoutMax time.Duration
+	timers     config.Ingestion
+	owner      staging.Owner
+	life       context.Context
+	runs       *sync.WaitGroup
+	wake       chan struct{}
+	adopt      chan struct{}
+	dispatch   chan struct{}    // tells the executor loop a plan was approved
+	exec       config.Execution // the plan defaults and the transport maximum (execution-recovery.md §5.2)
 	// preEntry is true while a process started with the recovery-start flag has not committed its
 	// entry: every route but the entry is refused (§12.2).
 	preEntry *atomic.Bool
@@ -199,11 +202,12 @@ type request struct {
 	input        input
 	material     []byte // the length-prefixed request without a keyed member (§7.1)
 	fingerprint  []byte
-	fpKey        string        // the digest key that computed fingerprint, "transit/<key>@v<N>"; empty for SHA-256
-	actID        string        // the act of the transaction attempt in progress
-	ingest       *draftIngest  // a draft update's ingestion, from its prepare to its end
-	mark         *markEvidence // a scope mark's observation and dependency check, from its prepare
-	stored       *storedKey    // a first key's stored CA key, from its prepare
+	fpKey        string         // the digest key that computed fingerprint, "transit/<key>@v<N>"; empty for SHA-256
+	actID        string         // the act of the transaction attempt in progress
+	ingest       *draftIngest   // a draft update's ingestion, from its prepare to its end
+	mark         *markEvidence  // a scope mark's observation and dependency check, from its prepare
+	stored       *storedKey     // a first key's stored CA key, from its prepare
+	handout      *signedHandout // a talosconfig handout's signed file, from its prepare
 }
 
 type ctxKey struct{}
@@ -219,8 +223,8 @@ func requestOf(r *http.Request) *request { return r.Context().Value(ctxKey{}).(*
 // start at the normal restart that entry allows (execution-recovery.md §7.2). onEntry runs once a
 // recovery start's entry has committed, after it owns under the new epoch.
 func New(life context.Context, db *sql.DB, a Authenticator, cfg config.Auth, ex config.Execution, ing Ingester, pub *Publishers,
-	exe Executor, sg Signer, pr Presence, maxCert time.Duration, ic *config.Ingestion, epoch string, recovery bool, onEntry func()) http.Handler {
-	d := deps{ing: ing, exe: exe, sg: sg, presence: pr, maxCert: maxCert, life: life, exec: ex, preEntry: new(atomic.Bool), recoveryStart: recovery, start: epoch,
+	exe Executor, sg Signer, pr Presence, maxCert, handoutMax time.Duration, ic *config.Ingestion, epoch string, recovery bool, onEntry func()) http.Handler {
+	d := deps{ing: ing, exe: exe, sg: sg, presence: pr, maxCert: maxCert, handoutMax: handoutMax, life: life, exec: ex, preEntry: new(atomic.Bool), recoveryStart: recovery, start: epoch,
 		onEntry: onEntry, entry: new(entryState)}
 	d.preEntry.Store(recovery)
 	if pub != nil {
@@ -265,6 +269,9 @@ func newAPI(db *sql.DB, a Authenticator, cfg config.Auth, d deps, o options) *AP
 	}
 	if d.maxCert == 0 {
 		d.maxCert = config.DefaultMaxCertLifetime
+	}
+	if d.handoutMax == 0 {
+		d.handoutMax = config.DefaultHandoutLifetime
 	}
 	if d.runs == nil {
 		d.runs = &sync.WaitGroup{}

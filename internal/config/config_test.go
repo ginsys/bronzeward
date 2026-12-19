@@ -507,6 +507,32 @@ func TestIngestionBlock(t *testing.T) {
 
 // TestNoTalosconfigFile: the Talos credential is signed per use from the cluster's CA key
 // (persistence-api §3.3, §3.4), so a deployment-wide talosconfig file is refused, not ignored.
+// An absent handouts block is 24h; a present one names a limit of whole seconds, above zero and at
+// most 8760h, and bounds nothing but handouts (persistence-api.md §3.4).
+func TestHandoutsMaxLifetime(t *testing.T) {
+	c, err := Load(strings.NewReader(base + authBlock))
+	if err != nil || c.Handouts.MaxLifetime != 24*time.Hour {
+		t.Fatalf("default: %+v, %v", c.Handouts, err)
+	}
+	for in, want := range map[string]time.Duration{"1s": time.Second, "8760h": 8760 * time.Hour} {
+		c, err = Load(strings.NewReader(base + authBlock + "handouts: {maxLifetime: " + in + "}\n"))
+		if err != nil || c.Handouts.MaxLifetime != want {
+			t.Errorf("%s: %+v, %v", in, c.Handouts, err)
+		} else if c.Talos.MaxCertLifetime != 15*time.Minute {
+			t.Errorf("%s: talos.maxCertLifetime moved to %s", in, c.Talos.MaxCertLifetime)
+		}
+	}
+	const want = "handouts.maxLifetime must be whole seconds, above zero and at most 8760h0m0s"
+	for _, in := range []string{
+		"{maxLifetime: -1s}", "{maxLifetime: 0s}", "{maxLifetime: 1500ms}", "{maxLifetime: 500ms}",
+		"{maxLifetime: 8760h0m1s}", "{}",
+	} {
+		if _, err := Load(strings.NewReader(base + authBlock + "handouts: " + in + "\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v; want an error naming %q", in, err, want)
+		}
+	}
+}
+
 func TestNoTalosconfigFile(t *testing.T) {
 	if _, err := Load(strings.NewReader(base + authBlock + "talos: {talosconfig: /etc/bronzeward/talosconfig}\n")); err == nil || !strings.Contains(err.Error(), "field talosconfig not found") {
 		t.Fatalf("a talosconfig file: %v", err)

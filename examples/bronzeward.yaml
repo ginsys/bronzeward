@@ -36,6 +36,11 @@ auth:
     warden: [{group: bw-approvers, installation: true}]
     admin: [{group: bw-recovery, installation: true}]
   deniedSubjects: []
+# Handed-out talosconfigs (persistence-api.md §3.4), optional: maxLifetime is the longest one may
+# be asked for, a whole number of seconds, at most 8760h. Without it the maximum is 24h. Nothing
+# revokes a handed-out file before it expires.
+# handouts:
+#   maxLifetime: 24h
 # Execution timing (execution-recovery.md §5.2). maxTransportDeadline has no default: the longest
 # a machine-facing call may take, which the deployment knows, in whole seconds of at least 1s.
 # settleFloor defaults to 30s. driftInterval, how often the drift loop observes each managed

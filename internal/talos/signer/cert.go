@@ -27,11 +27,12 @@ var (
 	ErrSign = errors.New("signer: the CA key could not sign a certificate")
 )
 
-// Cert is the client certificate and key signed for one use, with what the use's evidence records
-// (persistence-api.md §3.3): the CA key version it was signed from, its serial and its NotAfter. It
-// lives only in the memory of the process that signed it, for the use. It does not render: every fmt
+// Cert is the client certificate and key signed for one use or one handout, with what is recorded of
+// it (persistence-api.md §3.3, §3.4): the CA key version it was signed from, its serial and its
+// NotAfter. It lives only in the memory of the process that signed it. It does not render: every fmt
 // verb prints a placeholder, and the PEM texts sit behind pointers to strings for the reason
-// provider.CAKey's do. Config is the one way out.
+// provider.CAKey's do. Config, for a use of Bronzeward's own, and Handout, for the one answer that
+// hands a person the file, are the ways out.
 type Cert struct {
 	ca       provider.CAKeyVersion
 	role     role.Role
@@ -110,14 +111,34 @@ func (c Cert) Serial() string { return c.serial }
 // NotAfter is when the certificate lapses, to the whole second, as the certificate states it.
 func (c Cert) NotAfter() time.Time { return c.notAfter }
 
+// AuthorityNotAfter is when k's CA certificate lapses. A node refuses a client certificate from then
+// on, whatever the certificate's own NotAfter says (persistence-api.md §3.4).
+func AuthorityNotAfter(k provider.CAKey) (time.Time, error) {
+	block, _ := pem.Decode(k.Crt())
+	if block == nil {
+		return time.Time{}, ErrSign
+	}
+	ca, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return time.Time{}, ErrSign
+	}
+	return ca.NotAfter.UTC(), nil
+}
+
 // Config is a talosconfig document for endpoint holding the CA certificate and this client
 // certificate and key, built in memory for internal/talos's dialers, which read nothing else from
 // it. It is never written to a file. The caller clears the returned bytes after the dial.
 func (c Cert) Config(endpoint string) ([]byte, error) {
+	return c.Handout("bronzeward", []string{endpoint})
+}
+
+// Handout is the talosconfig document a person is handed (persistence-api.md §3.4): one context,
+// named context, with endpoints as given, which may be none, and no nodes.
+func (c Cert) Handout(context string, endpoints []string) ([]byte, error) {
 	if c.caCrt == nil || c.crt == nil || c.key == nil {
 		return nil, ErrSign
 	}
-	doc, err := clientconfig.NewConfig("bronzeward", []string{endpoint}, []byte(*c.caCrt),
+	doc, err := clientconfig.NewConfig(context, endpoints, []byte(*c.caCrt),
 		&cryptox509.PEMEncodedCertificateAndKey{Crt: []byte(*c.crt), Key: []byte(*c.key)}).Bytes()
 	if err != nil {
 		return nil, ErrSign

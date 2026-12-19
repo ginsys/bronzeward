@@ -805,6 +805,22 @@ CREATE TABLE first_key_act (
 );
 CALL make_immutable('first_key_act');
 
+-- An admin talosconfig handed to a person (persistence-api.md §3.4): the cluster, the version
+-- identity of the CA key that signed its certificate, and that certificate's serial, NotAfter and the
+-- lifetime asked for. Who, in which role, the epoch and the time are the act's (§10.5). It holds no
+-- certificate and no key. The certificate stays valid when the cluster's deletion removes the row.
+CREATE TABLE talosconfig_handout (
+  act              text NOT NULL PRIMARY KEY REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  cluster          text NOT NULL REFERENCES cluster (id),
+  key_path         text NOT NULL CHECK (key_path = 'access/talos-ca/' || cluster),
+  key_version      integer NOT NULL CHECK (key_version >= 1),
+  key_created_time timestamptz NOT NULL,
+  serial           text NOT NULL CHECK (serial ~ '^[0-9a-f]+$' AND octet_length(serial) <= 64),
+  not_after        timestamptz NOT NULL,
+  lifetime_seconds integer NOT NULL CHECK (lifetime_seconds BETWEEN 1 AND 31536000)
+);
+CALL make_immutable('talosconfig_handout');
+
 -- A freeze or an unfreeze of a machine scope (execution and recovery §6.2; §3): who, in which role,
 -- why, and the act. It is exactly one freeze or unfreeze entry on the machine's timeline, keyed by
 -- that entry's revision; the machine's frozen column projects the latest one.
@@ -2431,7 +2447,7 @@ END
 $$;
 
 CALL admit_deletion('($1).cluster',
-  'first_key_act', 'fragment_revision', 'profile_revision', 'assignment_revision', 'release',
+  'first_key_act', 'talosconfig_handout', 'fragment_revision', 'profile_revision', 'assignment_revision', 'release',
   'release_source', 'release_machine', 'plan', 'approval_rule', 'adoption_record');
 CALL admit_deletion('(SELECT cluster FROM machine WHERE id = ($1).machine)',
   'import_base_revision', 'machine_event', 'machine_endpoint_change', 'machine_freeze', 'approval',
