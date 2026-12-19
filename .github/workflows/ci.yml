@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       - run: pip install --quiet 'pyyaml>=6,<7'
       - run: python3 scripts/verify-docs.py
       - run: python3 scripts/test/verify-docs-scan-test.py
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       - run: pip install --quiet --disable-pip-version-check -r requirements-site.txt
       - run: python3 scripts/test/site-hooks-test.py
       - run: mkdocs build --strict
@@ -113,7 +113,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       # ginsys/bronzeward#783: mise fetches node from nodejs.org, which the office runners reach at
       # 13 to 25 kB/s, so after a mise.toml change left the job without a cache it timed out
       # installing it. actions/setup-node fetches the same version from GitHub's
@@ -244,7 +244,7 @@ jobs:
     timeout-minutes: 35
     services:
       postgres:
-        image: docker.io/library/postgres:17-alpine@sha256:f02121de6f74d30d8a94cd1d9584125e2178d7e6c377d8130112d4e52d867995
+        image: docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         env:
           POSTGRES_USER: bronzeward
           POSTGRES_DB: bronzeward
@@ -255,7 +255,7 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U bronzeward -d bronzeward"
           --health-interval 2s --health-timeout 2s --health-retries 30
       openbao:
-        image: ghcr.io/openbao/openbao:2.6.1@sha256:5b2486ab0fb90bbc788cc345b0a08616dfb375873ee8be5df3a2fd4d378a67e0
+        image: ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
         env:
           BAO_DEV_ROOT_TOKEN_ID: bw-dev-root-token
           BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
