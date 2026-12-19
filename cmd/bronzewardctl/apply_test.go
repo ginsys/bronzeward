@@ -309,7 +309,7 @@ func TestApply(t *testing.T) {
 		"beta  worker  worker-base,storage  plan pln_made (made by this command)",
 		"    @@ -1 +1 @@\n    -team: a\n    +team: b\n",
 		"A control plane machine is chosen. Applying to a control plane machine was not covered by this version's acceptance tests.",
-		"one machine of a cluster at a time, in an order the controller does not promise. A plan expires at the time shown for it if no operation has begun for it by then.",
+		"one machine of a cluster at a time, in an order the controller does not promise. A plan that is still proposed or approved at the time shown for it expires then.",
 		"plan pln_prepared (prepared by somebody else), expires 2026-11-24 09:15:00 UTC",
 		"plan pln_made (made by this command), expires 2026-11-24 10:30:00 UTC",
 		"Answering y records your approval of the 2 plans listed as you and starts their apply. Approve and start them? [y/N]: ",

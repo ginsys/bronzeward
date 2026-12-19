@@ -207,7 +207,7 @@ export async function applyPlans(plans: ReadonlyMap<string, string>, io: ApplyIo
     io.say(m, { state: "working", text: LINES.starting });
     const w = await post(id, "apply-starts");
     // A plan approved before this press has nothing to add to an unknown outcome.
-    const unknown = w.outcome?.kind === "unknown";
+    const unknown = w.outcome?.kind === "unknown" || (w.outcome?.kind === "set-aside" && w.outcome.ambiguous);
     const text = waiting.has(id) ? (unknown ? "" : LINES.startRefused) : unknown ? LINES.approvedStartUnknown : LINES.approvedStartRefused;
     io.say(m, done(w) ? { state: "done", text: LINES.startedNow } : { state: "stopped", text, write: w });
   }

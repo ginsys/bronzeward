@@ -347,8 +347,8 @@ names; the header now lists `viewer`, `author`, `publisher` and `warden` for suc
   shows nothing about the machine.
 - An approval records who approved which plan, with any self-approval reasons. It starts no
   operation and does not show that the machine will accept the configuration.
-- The controller applies a plan only if its own checks pass when it sends it. An approved plan
-  expires at the time shown if no operation has begun for it by then. Whether it was applied is read in
+- The controller applies a plan only if its own checks pass when it sends it. A plan that is still
+  proposed or approved at the time shown for it expires then. Whether it was applied is read in
   [operation tracking](operation-tracking.md).
 - The revert of a drifted configuration has an extra approval line that says the approver
   approves overwriting a configuration nobody reviewed. That belongs to [the drift journey](drift.md).
