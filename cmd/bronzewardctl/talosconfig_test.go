@@ -34,16 +34,19 @@ type tcFake struct {
 	// out is --out; early counts the requests that arrived before it stood there with mode 0600.
 	out   string
 	early int
+	// all counts every request, whatever it asks.
+	all int
 	// restoreAfterList moves the epoch once the cluster list has been read, as a restore would.
 	restoreAfterList, restored bool
 }
 
 func (f *tcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.all++
 	if st, err := os.Lstat(f.out); err != nil || st.Mode().Perm() != 0o600 {
-		f.mu.Lock()
 		f.early++
-		f.mu.Unlock()
 	}
+	f.mu.Unlock()
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	w.Header().Set("Bronzeward-Epoch", "ep_TC-1")
 	w.Header().Set("Content-Type", "application/json")
@@ -190,24 +193,32 @@ func TestTalosconfigUmask(t *testing.T) {
 
 // TestTalosconfigReplaced: another file put at --out meanwhile is neither removed nor reported as saved.
 func TestTalosconfigReplaced(t *testing.T) {
-	for _, fail := range []bool{false, true} {
-		t.Run(fmt.Sprintf("write fails %t", fail), func(t *testing.T) {
-			_, out := newTalosconfig(t)
-			old := saveTalosconfig
-			t.Cleanup(func() { saveTalosconfig = old })
-			saveTalosconfig = func(f *os.File, s string) error {
-				other := out + ".other"
-				err := os.WriteFile(other, []byte("theirs"), 0o600)
-				if err == nil {
-					err = os.Rename(other, out)
-				}
-				if err != nil {
+	for _, when := range []string{"during the request", "while writing", "while failing to write"} {
+		t.Run(when, func(t *testing.T) {
+			f, out := newTalosconfig(t)
+			moved := out + ".moved"
+			swap := func() {
+				// The file the command made is renamed away, and another stands at --out.
+				if err := os.Rename(out, moved); err != nil {
 					t.Error(err)
 				}
-				if fail {
-					return errors.New("no space left on device")
+				if err := os.WriteFile(out, []byte("theirs"), 0o600); err != nil {
+					t.Error(err)
 				}
-				return old(f, s)
+			}
+			old := saveTalosconfig
+			t.Cleanup(func() { saveTalosconfig = old })
+			switch when {
+			case "during the request":
+				f.answer = func(_ int, w http.ResponseWriter, _ *http.Request) { swap(); f.handOut(w) }
+			default:
+				saveTalosconfig = func(file *os.File, s string) error {
+					swap()
+					if when == "while failing to write" {
+						return errors.New("no space left on device")
+					}
+					return old(file, s)
+				}
 			}
 			code, stdout, stderr := runCtl(t, tcArgs(out)...)
 			if code != 6 || stdout != "" || !strings.Contains(stderr, "handed out") {
@@ -215,6 +226,10 @@ func TestTalosconfigReplaced(t *testing.T) {
 			}
 			if b, err := os.ReadFile(out); err != nil || string(b) != "theirs" {
 				t.Errorf("the other file is %q (%v)", b, err)
+			}
+			// Before the write the key goes to no other pathname; the later cases wrote it to the file already renamed.
+			if b, err := os.ReadFile(moved); when == "during the request" && (err != nil || len(b) != 0) {
+				t.Errorf("the renamed file holds %d bytes (%v)", len(b), err)
 			}
 		})
 	}
@@ -267,8 +282,10 @@ func TestTalosconfigNothingSent(t *testing.T) {
 	if b, err := os.ReadFile(kept); err != nil || string(b) != "mine" {
 		t.Errorf("the existing file is %q (%v)", b, err)
 	}
-	if n := len(f.sent()); n != 0 {
-		t.Errorf("%d requests sent", n)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.all != 0 {
+		t.Errorf("%d requests sent", f.all)
 	}
 }
 
@@ -348,6 +365,15 @@ func TestTalosconfigLostAnswer(t *testing.T) {
 				t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
 			noFile(t, out)
+			// So is a repeat whose --out is refused before anything is sent.
+			kept := out + ".kept"
+			if err := os.WriteFile(kept, []byte("mine"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code, _, stderr = runCtl(t, tcArgs(kept, "--idempotency-key", m[1], "--expect-epoch", m[2], "--expect-principal", m[3])...)
+			if code == 0 || !strings.Contains(stderr, "A file may have been handed out") {
+				t.Errorf("exit %d, stderr %q", code, stderr)
+			}
 			f.answer = nil
 			if committed {
 				f.answer = replayed

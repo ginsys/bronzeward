@@ -423,11 +423,13 @@ export const HANDOUT_STORE = "Bronzeward could not read the cluster's key from t
 export const HANDOUT_CA_EXPIRED = "The cluster's Talos CA certificate has expired: rotate the Talos CA, then supply a first key.";
 export const handoutLongest = (seconds: number) => {
   if (seconds < 3600) return "less than an hour, which this page cannot ask for: use bronzewardctl with --lifetime";
-  const [h, m] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60)];
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), Math.floor(seconds % 60)];
   const hours = h === 1 ? "1 hour" : `${h} hours`;
-  return m === 0 ? hours : `${hours} ${m} minutes; this page asks in whole hours, so give at most ${h}`;
+  if (m === 0 && s === 0) return hours;
+  const rest = `${m === 0 ? "" : ` ${m} minutes`}${s === 0 ? "" : ` ${s} seconds`}`;
+  return `${hours}${rest}; this page asks in whole hours, so give at most ${h}`;
 };
 export const handoutAboveMaximum = (seconds: number) => `The longest this server hands out is ${handoutLongest(seconds)}.`;
 // This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
 export const handoutOutlasts = (seconds: number) =>
-  `The cluster's Talos CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}. If an answer was lost before this one, the Audit page shows whether a file was handed out.`;
+  `The cluster's Talos CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}. If an answer was lost before this one, the Audit page shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it.`;

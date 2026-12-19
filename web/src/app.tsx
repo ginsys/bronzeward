@@ -96,6 +96,8 @@ export function App() {
       stop();
       session?.clear();
       session = undefined;
+      // No write goes on under the sign-in that is gone, an administrator talosconfig's download included.
+      writes.client?.endWrites();
     };
     const end = () => {
       page.to("ended");

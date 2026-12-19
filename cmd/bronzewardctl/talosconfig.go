@@ -73,21 +73,23 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	file, err := createOut(out.v)
+	// A repeat that fails leaves the first request's outcome what it was, wherever it fails.
+	defer func() {
+		if err != nil && rp != nil && !strings.Contains(err.Error(), "handed out") {
+			err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
+		}
+	}()
+	file, made, err := createOut(out.v)
 	if err != nil {
 		return err
 	}
 	// Another process may remove or replace --out meanwhile: only the file made here is removed, and
 	// only its contents still at --out count as saved.
-	made, err := file.Stat()
-	if err != nil {
-		return err
-	}
 	ours := func() bool {
 		now, serr := os.Lstat(out.v)
 		return serr == nil && os.SameFile(made, now)
 	}
-	saved, sent := false, false
+	saved := false
 	defer func() {
 		if !saved {
 			if ours() {
@@ -96,10 +98,6 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 				}
 			}
 			_ = file.Close()
-		}
-		// A repeat that sends nothing leaves the first request's outcome what it was.
-		if err != nil && rp != nil && !sent {
-			err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
 		}
 	}()
 	c, err := e.open()
@@ -131,7 +129,6 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	}
 	w.Path = "/clusters/" + url.PathEscape(cluster) + "/talosconfigs"
 	e.repeatLine(c, w)
-	sent = true
 	r, err := c.Send(w)
 	if err != nil {
 		return handoutRefused(err)
@@ -142,13 +139,20 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if json.Unmarshal(r.Body, &x) != nil || json.Unmarshal(r.Body, &rest) != nil || x.Talosconfig == "" {
 		return fmt.Errorf("the server's answer holds no file that can be read. %s Run the command again for a new one.", handoutMayExist)
 	}
+	moved := func() error {
+		return outputFailed{ef("the file was handed out, and %s was removed or replaced while the command ran. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
+			out.v, x.Serial, when(x.NotAfter))}
+	}
+	// Before the key is written, so that it goes to no other pathname.
+	if !ours() {
+		return moved()
+	}
 	if werr := saveTalosconfig(file, x.Talosconfig); werr != nil {
 		return outputFailed{ef("the file was handed out and could not be saved: %w. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
 			werr, x.Serial, when(x.NotAfter))}
 	}
 	if !ours() {
-		return outputFailed{ef("the file was handed out, and %s was removed or replaced while the command ran. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
-			out.v, x.Serial, when(x.NotAfter))}
+		return moved()
 	}
 	saved = true
 	for k := range rest {
@@ -177,22 +181,28 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 }
 
 // createOut creates the file a handout is written to, before anything is asked of the server.
-func createOut(path string) (*os.File, error) {
+func createOut(path string) (*os.File, os.FileInfo, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	switch {
 	case err == nil:
 		// The umask may have taken bits of the mode away.
-		if cerr := f.Chmod(0o600); cerr != nil {
-			return nil, notSent{ef("--out: %w; nothing was sent", errors.Join(cerr, f.Close(), os.Remove(path)))}
+		made, serr := f.Stat()
+		cerr := f.Chmod(0o600)
+		if serr != nil || cerr != nil {
+			// Only the file made here is removed; where its identity cannot be read, nothing is.
+			if now, lerr := os.Lstat(path); serr == nil && lerr == nil && os.SameFile(made, now) {
+				_ = os.Remove(path)
+			}
+			return nil, nil, notSent{ef("--out: %w; nothing was sent", errors.Join(serr, cerr, f.Close()))}
 		}
-		return f, nil
+		return f, made, nil
 	case !errors.Is(err, fs.ErrExist):
-		return nil, notSent{ef("--out: %w; nothing was sent", err)}
+		return nil, nil, notSent{ef("--out: %w; nothing was sent", err)}
 	}
 	if st, serr := os.Lstat(path); serr == nil && st.Mode().IsRegular() && st.Size() == 0 {
-		return nil, notSent{ef("--out: %s already exists and is empty: another run may be writing it, or an earlier one was interrupted and a file may have been handed out then, which stays valid until it expires. Remove it only when no run is using it; nothing was sent", path)}
+		return nil, nil, notSent{ef("--out: %s already exists and is empty: another run may be writing it, or an earlier one was interrupted and a file may have been handed out then, which stays valid until it expires. Remove it only when no run is using it; nothing was sent", path)}
 	}
-	return nil, notSent{ef("--out: %s already exists and is never overwritten; nothing was sent", path)}
+	return nil, nil, notSent{ef("--out: %s already exists and is never overwritten; nothing was sent", path)}
 }
 
 // handoutRefused adds to a failed handout what it means for the person (persistence-api.md §3.4).
@@ -224,7 +234,7 @@ func handoutRefused(err error) error {
 			said = "The longest lifetime this server hands out is " + longestLifetime(p) + "."
 		case "handout-lifetime-outlasts-authority":
 			// This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
-			said = "The cluster's Talos CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, act list --all shows whether a file was handed out."
+			said = "The cluster's Talos CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, act list --all shows whether a file was handed out; it needs the installation-wide viewer role, so ask someone who has it."
 		}
 	case "talos-access-unavailable":
 		switch p.Doc["cause"] {

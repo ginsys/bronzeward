@@ -246,6 +246,7 @@ describe("the cluster page's administrator talosconfig", () => {
   test.each([
     ["a lifetime above the maximum", () => refusal(422, "validation-failed", { rule: "handout-lifetime-above-maximum", maximumSeconds: 86400 }), "The longest this server hands out is 24 hours."],
     ["a lifetime past the CA's end", () => refusal(422, "validation-failed", { rule: "handout-lifetime-outlasts-authority", maximumSeconds: 5400 }), "the longest it can give now is 1 hour 30 minutes; this page asks in whole hours, so give at most 1."],
+    ["a lifetime past the CA's end by seconds", () => refusal(422, "validation-failed", { rule: "handout-lifetime-outlasts-authority", maximumSeconds: 3659 }), "the longest it can give now is 1 hour 59 seconds; this page asks in whole hours, so give at most 1."],
     ["no key held", () => refusal(503, "talos-access-unavailable", { cause: "absent" }), "Connect a cluster page"],
     ["a lapsed CA", () => refusal(503, "talos-access-unavailable", { cause: "authority-expired" }), "rotate the Talos CA"],
     ["a replayed handout", replayed, "you did not receive it. It stays valid until it expires and nothing revokes it. Press Download talosconfig again for a new one."],
