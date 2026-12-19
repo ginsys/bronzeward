@@ -319,7 +319,7 @@ func TestTalosconfigHandoutEndpoints(t *testing.T) {
 		rec := h.ask(h.api, h.warden, "{}")
 		_, c, _ := handed(t, rec)
 		if len(c.Endpoints) != 0 || !strings.Contains(rec.Body.String(), `"endpoints":[]`) {
-			t.Errorf("%s: endpoints %v, answer %s", what, c.Endpoints, rec.Body)
+			t.Errorf("%s: endpoints %v, want an empty list", what, c.Endpoints) // the answer holds a key
 		}
 	}
 	empty("no machine")
@@ -425,18 +425,6 @@ func TestTalosconfigHandoutNotCommitted(t *testing.T) {
 	}
 }
 
-// hookSigner runs after once the CA key was read: between a handout's signing and its commit.
-type hookSigner struct {
-	Signer
-	after func()
-}
-
-func (s hookSigner) ReadCAKeyVersion(ctx context.Context, cluster string, v int) (provider.CAKey, error) {
-	k, err := s.Signer.ReadCAKeyVersion(ctx, cluster, v)
-	s.after()
-	return k, err
-}
-
 // What changed between the signing and the commit decides the answer: a role or an identity gone, or
 // the cluster deleted, gives no file, no act and no row.
 func TestTalosconfigHandoutChangedBeforeCommit(t *testing.T) {
@@ -472,12 +460,11 @@ func TestTalosconfigHandoutChangedBeforeCommit(t *testing.T) {
 			h := newHandoutEnv(t)
 			tok, after := c.set(t, h)
 			held := h.recorded(t)
-			a := h.build(options{})
-			a.d.sg = hookSigner{h.keys.sg, after}
+			a := h.build(options{afterPrepare: after})
 			rec := h.do(a, handoutCall(tok, "k-handout-between-012345", h.cluster, "{}"))
 			wantProblem(t, rec, c.status, c.code)
 			if strings.Contains(rec.Body.String(), "LS0tLS1CRUdJTi") {
-				t.Errorf("a file was answered: %s", rec.Body)
+				t.Error("a file was answered")
 			}
 			// A deletion removes the cluster's rows, and there were none; the other cases keep the control's.
 			if got := h.recorded(t); got != held {
@@ -512,6 +499,11 @@ func TestTalosconfigHandoutNoKey(t *testing.T) {
 			h.keys.kv.mu.Lock()
 			defer h.keys.kv.mu.Unlock()
 			h.keys.kv.status["GET"] = 503
+		}},
+		"the provider denies the read": {"denied", "secret store", func(_ *testing.T, h *handoutEnv, _ *API) {
+			h.keys.kv.mu.Lock()
+			defer h.keys.kv.mu.Unlock()
+			h.keys.kv.status["GET"] = http.StatusForbidden
 		}},
 		"no signer is configured": {"provider-unavailable", "secret store", func(_ *testing.T, _ *handoutEnv, a *API) {
 			a.d.sg = nil
@@ -585,29 +577,43 @@ func TestTalosconfigHandoutLifetimeStartsAtSigning(t *testing.T) {
 // A certificate that lapsed while the commit waited is not handed out, and the key is not spent.
 func TestTalosconfigHandoutExpiredBeforeCommit(t *testing.T) {
 	t.Parallel()
-	h := newHandoutEnv(t)
-	tx, err := h.db.Begin()
-	if err != nil {
-		t.Fatal(err)
+	for name, lock := range map[string]func(*sql.Tx, *handoutEnv) error{
+		// The row's foreign key waits for this lock, which the preparation's reads do not.
+		"waiting for the cluster row": func(tx *sql.Tx, h *handoutEnv) error {
+			_, err := tx.Exec(`SELECT 1 FROM cluster WHERE id = $1 FOR UPDATE`, h.cluster)
+			return err
+		},
+		// The transaction's last lock, taken after the handout's own writes.
+		"waiting for the act order": func(tx *sql.Tx, _ *handoutEnv) error {
+			return auth.LockActOrder(context.Background(), tx)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHandoutEnv(t)
+			tx, err := h.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if err := lock(tx, h); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan *httptest.ResponseRecorder)
+			c := handoutCall(h.warden, "k-handout-slow-commit-0123", h.cluster, `{"lifetimeSeconds":2}`)
+			go func() { done <- h.do(h.api, c) }()
+			dbtest.WaitForLockWait(t, h.db)
+			time.Sleep(3500 * time.Millisecond)
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			wantProblem(t, <-done, http.StatusServiceUnavailable, "dependency-unavailable")
+			if got := h.recorded(t); got != [2]int{} {
+				t.Errorf("recorded %v", got)
+			}
+			handed(t, h.do(h.api, c))
+		})
 	}
-	defer func() { _ = tx.Rollback() }()
-	// The row's foreign key waits for this lock, which the preparation's reads do not.
-	if _, err := tx.Exec(`SELECT 1 FROM cluster WHERE id = $1 FOR UPDATE`, h.cluster); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan *httptest.ResponseRecorder)
-	c := handoutCall(h.warden, "k-handout-slow-commit-0123", h.cluster, `{"lifetimeSeconds":2}`)
-	go func() { done <- h.do(h.api, c) }()
-	dbtest.WaitForLockWait(t, h.db)
-	time.Sleep(3500 * time.Millisecond)
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	wantProblem(t, <-done, http.StatusServiceUnavailable, "dependency-unavailable")
-	if got := h.recorded(t); got != [2]int{} {
-		t.Errorf("recorded %v", got)
-	}
-	handed(t, h.do(h.api, c))
 }
 
 // PA §12: a handout is accepted in recovery mode after the entry, where an earlier epoch's grant

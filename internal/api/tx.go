@@ -105,6 +105,9 @@ func (a *API) mutate(w http.ResponseWriter, q *request) {
 			a.fail(w, q, err)
 			return
 		}
+		if a.o.afterPrepare != nil {
+			a.o.afterPrepare()
+		}
 	}
 	rec, fresh, err := a.run(ctx, q)
 	q.endIngest()
