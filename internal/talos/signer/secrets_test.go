@@ -212,6 +212,22 @@ func TestExtractFirstKeyMissingParts(t *testing.T) {
 	}
 }
 
+// A legacy service account key is kept where the configuration names no cluster endpoint, which the
+// machinery's builder reads as no key at all.
+func TestExtractFirstKeyServiceAccountWithoutEndpoint(t *testing.T) {
+	ca := newCA(t)
+	const key = "synthetic-service-account-key"
+	doc := append(controlPlane(ca), []byte("cluster:\n  serviceAccount:\n    key: "+b64([]byte(key))+"\n")...)
+	_, set, err := signer.ExtractFirstKey(ctx(t), signer.MachineConfig, doc, "192.0.2.1:50000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSet(t, set, map[string]string{provider.SetK8sServiceAccountKey: key})
+	if slices.Contains(set.Missing(), "kubernetes-service-account-key") {
+		t.Error("the service account key is named missing")
+	}
+}
+
 // A set renders nothing under any verb or marshaller, in a struct that holds it too.
 func TestSecretsSetDoesNotRender(t *testing.T) {
 	b := newBundle(t, config.TalosVersionCurrent)

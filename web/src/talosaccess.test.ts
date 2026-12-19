@@ -44,6 +44,13 @@ describe("the Talos access sign's words", () => {
     expect(talosAccessWords(ok(data))).toEqual([`Talos access key held: supplied ${when(created)} (version 2).`, HELD_MEANS]);
   });
 
+  test("a deleted key still names the parts the stored set lacks, and a key never supplied says nothing of one", () => {
+    const lacks = "The stored secrets set lacks the etcd certificate authority.";
+    expect(talosAccessWords(ok({ present: false, reason: "latest-version-deleted", secretsMissing: ["etcd-ca"] }))).toEqual([DELETED, lacks]);
+    expect(talosAccessWords(ok({ present: false, reason: "latest-version-deleted", secretsMissing: [] }))).toEqual([DELETED]);
+    expect(talosAccessWords(ok({ present: false, reason: "never-written-or-removed" }))).toEqual([NOT_SUPPLIED]);
+  });
+
   test("a key never supplied, or removed, says to supply one and where", () => {
     expect(talosAccessWords(ok({ present: false, reason: "never-written-or-removed" }))).toEqual([NOT_SUPPLIED]);
     expect(NOT_SUPPLIED).toContain("Connect a cluster page");

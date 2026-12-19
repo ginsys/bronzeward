@@ -49,14 +49,15 @@ export function talosAccessWords(load: Load<TalosAccess>): string[] | null {
   if (load.kind === "discarded") return null;
   if (load.kind !== "ok") return [CANNOT_TELL];
   const d = load.data;
+  // The stored set outlives its CA key's deletion, so what it lacks is said whether or not the key is held.
+  const lacked = secretsLacked(d.secretsMissing);
+  const set = lacked === undefined ? [] : [`T${lacked.slice(1)}.`];
   if (d.present === true) {
     if (typeof d.version !== "number" || typeof d.createdTime !== "string") return [CANNOT_TELL];
-    const words = [`Talos access key held: supplied ${when(d.createdTime)} (version ${d.version}).`, HELD_MEANS];
-    const lacked = secretsLacked(d.secretsMissing);
-    return lacked === undefined ? words : [...words, `T${lacked.slice(1)}.`];
+    return [`Talos access key held: supplied ${when(d.createdTime)} (version ${d.version}).`, HELD_MEANS, ...set];
   }
-  if (d.reason === "never-written-or-removed") return [NOT_SUPPLIED];
-  if (d.reason === "latest-version-deleted") return [DELETED];
+  if (d.reason === "never-written-or-removed") return [NOT_SUPPLIED, ...set];
+  if (d.reason === "latest-version-deleted") return [DELETED, ...set];
   return [CANNOT_TELL];
 }
 
