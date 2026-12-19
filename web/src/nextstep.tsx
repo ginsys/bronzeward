@@ -73,6 +73,13 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
         text: p.plan?.approvalCurrent === false ? "A plan waits for approval. Its approval is from an earlier epoch: the plan must be approved again." : "A plan waits for approval.",
         links: plan,
       };
+    case "awaiting-apply": {
+      const why = held(p, recovery);
+      return {
+        text: "A plan is approved. It waits for a warden to start the apply, and nothing has been sent." + (why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`),
+        links: plan,
+      };
+    }
     case "awaiting-dispatch": {
       const why = held(p, recovery);
       return {

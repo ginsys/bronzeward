@@ -29,6 +29,7 @@ type planFake struct {
 	drift                     string // the plan's drift record, "" for none
 	noApplied                 bool   // the machine has no Applied configuration
 	ruled                     bool   // the approval was written under a standing rule
+	awaits                    bool   // the plan answers awaitsApplyStart: a person's approval no warden has started
 	held                      string // another machine's Applied release holds this plan's node name: "" none, "-" the review records no node name, else the name
 	expiresIn                 time.Duration
 	now                       time.Time // the expiry's clock when set, so two renders are equal
@@ -76,8 +77,12 @@ func (f *planFake) plan() string {
 	if f.drift != "" {
 		drift = f.drift
 	}
-	return fmt.Sprintf(planJSON, f.state, committed, null(f.approval), f.op, mode, rev, drift, deadlines[0], deadlines[1], deadlines[2],
+	body := fmt.Sprintf(planJSON, f.state, committed, null(f.approval), f.op, mode, rev, drift, deadlines[0], deadlines[1], deadlines[2],
 		expires.UTC().Format(time.RFC3339), f.evidence)
+	if f.awaits {
+		body = strings.Replace(body, `"evidence":`, `"awaitsApplyStart":true,"evidence":`, 1)
+	}
+	return body
 }
 
 func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -125,7 +130,7 @@ func (f *planFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.gets[path]++
 	switch path {
 	case "/server":
-		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":33,"startMode":"normal"}`)
+		fmt.Fprint(w, `{"version":"BWSYNTH","apiRevision":43,"startMode":"normal"}`)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/plans/pln_BWSYNTH":
@@ -271,7 +276,7 @@ func TestPlanView(t *testing.T) {
 			"passed at publication (contract v1.14, machinery v1.14.5, Kubernetes v1.34.1, metal)",
 			"Dry run     not available: no dry run is available for this operation",
 			"Changes shown below: the whole redacted configuration, rel_BWSYNTH-old -> rel_BWSYNTH\n    @@ -1 +1 @@\n    -team: a\n    +team: b\n",
-			"It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_BWSYNTH'",
+			"It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_BWSYNTH'",
 		}},
 		{"a withheld diff", func(f *planFake) { f.evidence = withheldEvidence }, []string{"Diff withheld: the change cannot be shown (rel_BWSYNTH-old -> rel_BWSYNTH)"}},
 		{"a hidden diff", func(f *planFake) {
@@ -648,7 +653,7 @@ func TestPlanCreate(t *testing.T) {
 
 	answer.status, answer.body = http.StatusCreated, f.plan()
 	code, out, errOut := runCtl(t, append(create, "--operation", "apply-config", "--expires-in", "2h", "--transport-deadline", "90s")...)
-	if code != 0 || !strings.Contains(out, "Plan pln_BWSYNTH  proposed") || !strings.HasSuffix(out, "nothing runs until a warden approves: bronzewardctl approve 'pln_BWSYNTH'\n") {
+	if code != 0 || !strings.Contains(out, "Plan pln_BWSYNTH  proposed") || !strings.HasSuffix(out, "nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_BWSYNTH'\n") {
 		t.Errorf("apply-config: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	f.set(func(f *planFake) { f.op = "adopt" })

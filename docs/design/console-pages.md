@@ -116,7 +116,7 @@ A state is always a **badge: icon, word and colour together**, never colour alon
 | Badge | Meaning | Examples |
 | --- | --- | --- |
 | ✓ green | nothing left to do | Up to date, Done, Kept |
-| ● amber | waits for a person | Imported, Open, Waits for approval |
+| ● amber | waits for a person | Imported, Open, Waits for approval, Waits to start |
 | ↻ blue | waits for Bronzeward | Approved, Running |
 | ! red | failed or needs attention | Failed, Changed on the machine, Outcome unknown |
 | – grey, dashed edge | over or switched off | Published, Replaced, Frozen, Cancelled |
@@ -453,8 +453,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   gets** (imported configuration, profiles, fragments, with revisions); **Configuration it would receive** as sections
   with the text one press away; Now (applied, selected, last read, address, platform); History (timeline). Freeze,
   Rename and Change endpoint are secondary actions in the header.
-- **States:** Not imported, Importing, Imported, Adopted, Release not applied yet, Waits for approval, Approved,
-  Applying, Up to date, Changed on the machine, Frozen, Outcome unknown, In recovery.
+- **States:** Not imported, Importing, Imported, Adopted, Release not applied yet, Waits for approval, Waits to start,
+  Approved, Applying, Up to date, Changed on the machine, Frozen, Outcome unknown, In recovery.
 - **Actions:** the next step's button; Edit what it gets (author); Freeze (author) / Unfreeze (warden); Rename, Change
   endpoint (warden); Import again (warden).
 - **Wrong today:** four sentences of status text, an observations table of identifiers, the configuration only on a
@@ -676,9 +676,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 ### 5.13 Plans: `/plans`
 
 - **Who:** a warden looking for what waits; anyone asking what ran.
-- **Shows:** groups **Needs you** (proposed, or approved with an approval that is no longer current,
-  [execution and recovery §2](../spec/execution-recovery.md)), **Waiting for Bronzeward** (approved with a current
-  approval; or committed with an operation that has not ended: `committed`, `sending`, `verifying`, or `unresolved`,
+- **Shows:** groups **Needs you** (proposed; approved with an approval that is no longer current,
+  [execution and recovery §2](../spec/execution-recovery.md); or approved and waiting for a warden to start its apply),
+  **Waiting for Bronzeward** (approved with a current approval, the apply of a person's approval started; or committed with an operation that has not ended: `committed`, `sending`, `verifying`, or `unresolved`,
   badged "Outcome unknown"), **Ran** (committed with an operation that has ended: `completed`, `rejected`, `failed` or
   `cancelled`, with that result), **Will not run** (the plan itself revoked, cancelled or expired). A plan is in one
   group. Columns: plan, state badge, what happens next, when. A committed plan's group and result need its operation:
@@ -710,10 +710,12 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   described in §4, and the bar reads the machine only for its name, which the page's title reads too);
   **What changes** (difference, or why none), with **Approve** and the line of what it records at its end; Checks;
   history; limits, route and epoch under "Details"; Cancel or Revoke last.
-- **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Approved ("Waits for Bronzeward to
-  run it", plus what holds it) · for a committed plan, from its operation: Running, **Done <date>**, Failed (cause),
+- **States:** Waits for approval ("A warden approves it. Nothing has been sent.") · Waits to start (an apply plan a
+  person approved: "Waits for a warden to start the apply. Nothing has been sent to <machine>.") · Approved ("Waits for
+  Bronzeward to run it", plus what holds it; a person's approval once its apply is started, a standing rule's at once) · for a committed plan, from its operation: Running, **Done <date>**, Failed (cause),
   Outcome unknown · Revoked, Cancelled, Expired ("Will not run", who and why).
-- **Actions:** Approve (warden, after the change it approves); Revoke approval (warden); Cancel plan
+- **Actions:** Approve (warden, after the change it approves); Start apply (warden, while the plan waits to start; the
+  Details then name who started it, and when); Revoke approval (warden); Cancel plan
   (publisher own, warden). A plan whose operation has ended has none of these: one that completed says "Nothing is left to
   do.", and one that was rejected, failed or cancelled says what happened and offers a new plan. No scheduling
   ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).

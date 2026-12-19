@@ -28,6 +28,7 @@ func TestSchemaRoleConstraints(t *testing.T) {
 		{table: "machine_freeze", column: "role", with: "frozen", values: "false", allowed: warden},
 		{table: "approval", column: "role", with: "approver, act", values: "'p', 'a'", allowed: warden},
 		{table: "approval_revocation", column: "role", allowed: warden},
+		{table: "apply_start", column: "role", allowed: warden},
 		{table: "approval_rule", column: "role", allowed: warden},
 		{table: "approval_rule_end", column: "role", with: "cause, revoked_by, reason, act", values: "'revocation', 'p', 'r', 'a'", allowed: warden},
 		{table: "plan_cancellation", column: "role", with: "cancelled_by_kind", values: "'human'", allowed: []string{"publisher", "warden"}},

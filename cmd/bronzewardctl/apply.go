@@ -16,11 +16,12 @@ import (
 )
 
 // apply is ginsys/bronzeward#1096's command: one release applied to the machines the person chooses
-// (--machine a,b or --all), each with one apply-config plan and one approval. The plans are made first
-// so that their diffs exist; the list and the diffs (with --diff) go to standard error, then one
-// question, Approve N plans? [y/N], decides all of them: only y or yes approves, and Enter, n and the
-// end of input send no approval and cancel the plans this command made. A plan somebody else prepared
-// is read from the machine's position and approved as it stands; it is never cancelled here. A Ctrl-C
+// (--machine a,b or --all), each with one apply-config plan, one approval and one start of its apply.
+// The plans are made first so that their diffs exist; the list and the diffs (with --diff) go to
+// standard error, then one question decides all of them: only y or yes approves and starts, and
+// Enter, n and the end of input send no approval and cancel the plans this command made and nobody approved. A plan
+// somebody else prepared is read from the machine's position and approved as it stands, or only
+// started where it is approved already and waits; it is never cancelled here. A Ctrl-C
 // at the question leaves the plans made to expire at the time each one shows. A plan whose change cannot
 // be read is left out. The approvals are bound to the epoch the list was shown at. Standard output holds
 // one line for each machine. The structured outputs are not offered: the command asks a person a question.
@@ -113,11 +114,7 @@ func (e *env) apply(args []string) (err error) {
 	if planned == 0 {
 		return errors.Join(append(failed, notConfirmed{errors.New("no plan to approve; nothing was approved")})...)
 	}
-	question := sf("Answering y records your approval of the %d plans listed as you. Approve them?", planned)
-	if planned == 1 {
-		question = "Answering y records your approval of the 1 plan listed as you. Approve it?"
-	}
-	if err := e.confirmYes(question); err != nil {
+	if err := e.confirmYes(applyQuestion(rows)); err != nil {
 		failed = append(failed, e.applyCancel(c, made))
 		// The plans this command made are already created, so "nothing was sent" would be false: nothing was approved.
 		msg, _ := strings.CutSuffix(err.Error(), "nothing was sent")
@@ -126,12 +123,41 @@ func (e *env) apply(args []string) (err error) {
 	return errors.Join(append(failed, e.applyApprove(c, rows, epoch, moves))...)
 }
 
-// applyRow is a machine of the release as the command reads it. plan is the one to approve ("" for
-// none, with line saying why), made says that this command created it.
+// applyQuestion asks for what one y does to the listed plans: it approves those that have no
+// approval and starts the apply of all of them.
+func applyQuestion(rows []*applyRow) string {
+	all, approve := 0, 0
+	for _, r := range rows {
+		if r.plan != "" {
+			all++
+			if !r.approved {
+				approve++
+			}
+		}
+	}
+	switch {
+	case approve == 0 && all == 1:
+		return "Answering y starts the apply of the 1 approved plan listed as you. Start it?"
+	case approve == 0:
+		return sf("Answering y starts the apply of the %d approved plans listed as you. Start them?", all)
+	case approve == 1 && all > 1:
+		return sf("Answering y records your approval of the 1 plan listed that has no current approval, and starts the apply of all %d as you. Approve and start them?", all)
+	case approve < all:
+		return sf("Answering y records your approval of the %d plans listed that have no current approval, and starts the apply of all %d as you. Approve and start them?", approve, all)
+	case all == 1:
+		return "Answering y records your approval of the 1 plan listed as you and starts its apply. Approve and start it?"
+	}
+	return sf("Answering y records your approval of the %d plans listed as you and starts their apply. Approve and start them?", all)
+}
+
+// applyRow is a machine of the release as the command reads it. plan is the one to approve and start
+// ("" for none, with line saying why), approved says that it has its approval and only waits for the
+// start, made that this command created it.
 type applyRow struct {
 	id, name, role string
 	profiles       []string
 	plan, line     string
+	approved       bool
 	made           bool
 	madeID         string // the plan this command made, kept when the plan is left out of the approval
 	machine        apitypes.MachineBody
@@ -181,6 +207,7 @@ func (e *env) applyRows(c *client.Client, rel *apitypes.ReleaseBody, chosen stri
 		delete(want, r.id)
 		delete(want, r.name)
 		r.plan, r.line = applyStanding(&pos, rel.Id)
+		r.approved = r.plan != "" && pos.Step == apitypes.PositionBodyStepAwaitingApply
 		// An approved plan that waits for another machine's hostname says so in A9 item 8's words, not "approved already".
 		if r.line == approvedAlready && pos.Plan != nil {
 			if w := hostnameWaits(c, &pos, pos.Plan.Id); w != "" {
@@ -201,14 +228,15 @@ func (e *env) applyRows(c *client.Client, rel *apitypes.ReleaseBody, chosen stri
 
 const approvedAlready = "approved already: the controller sends it when its gates allow"
 
-// applyStanding says where a machine stands for the release: the plan to approve where one is ready
-// (somebody prepared it), the reason there is nothing to do, or neither, which means a plan is to be made.
+// applyStanding says where a machine stands for the release: the plan to approve or start where one is
+// ready (somebody prepared it), the reason there is nothing to do, or neither, which means a plan is to be made.
 // The apply page's rowOf (web/src/apply.ts) decides the same cases the same way.
 func applyStanding(p *apitypes.PositionBody, release string) (plan, line string) {
 	m := p.Machine
 	ofRelease := p.Plan != nil && p.Plan.Release == release
 	mine := ofRelease && p.Plan.Operation == apitypes.PositionPlanOperationApplyConfig
-	waiting := p.Step == apitypes.PositionBodyStepAwaitingApproval || p.Step == apitypes.PositionBodyStepAwaitingDispatch
+	ready := p.Step == apitypes.PositionBodyStepAwaitingApproval || p.Step == apitypes.PositionBodyStepAwaitingApply
+	waiting := ready || p.Step == apitypes.PositionBodyStepAwaitingDispatch
 	switch {
 	case p.Step == apitypes.PositionBodyStepOperationUnresolved:
 		return "", "stopped: an operation on this machine is unresolved; open it with operation list"
@@ -227,7 +255,7 @@ func applyStanding(p *apitypes.PositionBody, release string) (plan, line string)
 		return "", "stopped: the machine changed since Bronzeward last verified it; decide on the drift first"
 	case m.Frozen:
 		return "", "stopped: the machine is frozen; a warden can unfreeze it"
-	case p.Step == apitypes.PositionBodyStepAwaitingApproval && mine:
+	case ready && mine:
 		return p.Plan.Id, ""
 	// The apply page's rule (rowOf in web/src/apply.ts): this release is what the machine runs, or it is the Desired one
 	// and leaves the Applied configuration unchanged.
@@ -292,14 +320,18 @@ func (e *env) applyRead(c *client.Client, rows []*applyRow) {
 		} else if r.body.DriftRecord != nil {
 			why = sf("stopped: its plan overwrites the drifted configuration of drift record %d, which no reviewer has seen; it is left out. ", *r.body.DriftRecord)
 		}
+		single := "approve it with approve %[1]s"
+		if r.approved {
+			single = "start it with plan apply %[1]s"
+		}
 		if why == "" {
 			continue
 		}
 		if r.made {
 			// The plan is this command's own and is cancelled below, so approving it is no way forward.
-			why += "This command asks for the plan it made to be cancelled; to apply this machine anyway, make a plan with plan create, read it with plan show and approve it with approve, or leave this machine out"
+			why += "This command asks for the plan it made to be cancelled; to apply this machine anyway, make a plan with plan create, read it with plan show, approve it with approve and start it with plan apply, or leave this machine out"
 		} else {
-			why += sf("Read it with plan show %s, approve it with approve %[1]s, or leave this machine out", client.ShellWord(r.plan))
+			why += sf("Read it with plan show %[1]s, "+single+", or leave this machine out", client.ShellWord(r.plan))
 		}
 		r.plan, r.line = "", why
 	}
@@ -328,9 +360,12 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 		what := r.line
 		if r.plan != "" {
 			what = "plan " + r.plan
-			if r.made {
+			switch {
+			case r.made:
 				what += " (made by this command)"
-			} else {
+			case r.approved:
+				what += " (approved, waits to start)"
+			default:
 				what += " (prepared by somebody else)"
 			}
 			what += ", expires " + r.body.ExpiresAt.UTC().Format("2006-01-02 15:04:05 MST")
@@ -368,13 +403,49 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 	return shown
 }
 
-// applyApprove approves each listed plan, bound to the epoch and move count the list was shown from, and
-// carries on past a refusal; the error is every refusal. Only a refused write is said to have approved
-// nothing: an unknown outcome may have been committed, and its error says so.
+// applyWrite is one of the two writes apply makes for a plan: POST /plans/{id}/approvals or
+// /apply-starts, bound to the epoch and move count the list was shown from, repeated exactly by the
+// command of its own.
+func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, done func([]byte) error) error {
+	w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(plan) + "/" + sub, Body: []byte("{}"), HumanOnly: true,
+		Check: "plan show " + client.ShellWord(plan),
+		Read: func(c *client.Client) (string, error) {
+			var now apitypes.PlanBody
+			err := getJSON(c, "/plans/"+url.PathEscape(plan), &now)
+			started := "not started"
+			if now.ApplyStart != nil {
+				started = "started"
+			}
+			return sf("GET /api/v1/plans/%s shows state %s, approval %s, apply %s", plan, now.State, or(now.Approval, "none"), started), err
+		}}
+	w.ReadsAt(epoch, moves)
+	w.Command = e.typed.replaced(command, argWord(plan)).args(c.Context.Name)
+	return e.writeWith(c, nil, w, func(_ *client.Client, resp *client.Response) ([]string, error) {
+		return nil, done(resp.Body)
+	})
+}
+
+// applyApprove approves each listed plan that has no approval and then starts each one's apply, and
+// carries on past a refusal; the error is every refusal. A plan whose approval was not answered is not
+// started. Only a refused write is said to have done nothing: an unknown outcome may have been
+// committed, and its error says so.
 func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, moves int) error {
 	var errs []error
-	// unknownAt is the first approval of unknown outcome's error in errs, and tried counts the plans sent after it.
+	// unknownAt is the first write of unknown outcome's error in errs, and tried counts the plans sent after it.
 	unknownAt, tried := -1, 0
+	// fail records a row's failed write. A block takes no text after it, which would flatten it and its command
+	// line into one; a set aside one says itself that nothing can have committed.
+	fail := func(r *applyRow, err error, refused string) {
+		if mayHaveCommitted(err) && unknownAt < 0 {
+			unknownAt = len(errs)
+		}
+		var u *client.Unknown
+		if errors.As(err, &u) {
+			errs = append(errs, fmt.Errorf("%s: %w", r.label(), err))
+		} else {
+			errs = append(errs, fmt.Errorf("%s: %w; %s", r.label(), err, refused))
+		}
+	}
 	for _, r := range rows {
 		if r.plan == "" {
 			tf(e.out, "%s: %s\n", r.label(), r.line)
@@ -383,43 +454,42 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		if unknownAt >= 0 {
 			tried++
 		}
-		w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(r.plan) + "/approvals", Body: []byte("{}"), HumanOnly: true,
-			Check: "plan show " + client.ShellWord(r.plan),
-			Read: func(c *client.Client) (string, error) {
-				var now apitypes.PlanBody
-				err := getJSON(c, "/plans/"+url.PathEscape(r.plan), &now)
-				return sf("GET /api/v1/plans/%s shows state %s, approval %s", r.plan, now.State, or(now.Approval, "none")), err
-			}}
-		w.ReadsAt(epoch, moves)
-		// An approval is approve's own write, which that command repeats exactly.
-		w.Command = e.typed.replaced("approve", argWord(r.plan)).args(c.Context.Name)
-		approved := ""
-		err := e.writeWith(c, nil, w, func(_ *client.Client, resp *client.Response) ([]string, error) {
-			var a apitypes.ApprovalBody
-			if err := json.Unmarshal(resp.Body, &a); err != nil {
-				return nil, err
+		approval, reasons := "", ""
+		if !r.approved {
+			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, func(body []byte) error {
+				var a apitypes.ApprovalBody
+				if err := json.Unmarshal(body, &a); err != nil {
+					return err
+				}
+				approval, reasons = a.Id, orList(a.SelfApproval.Reasons)
+				return nil
+			})
+			if err != nil {
+				fail(r, err, "nothing was approved for this machine")
+				continue
 			}
-			approved = sf("%s: approved (%s). Recorded self-approval reasons: %s.", r.label(), a.Id, orList(a.SelfApproval.Reasons))
-			return nil, nil
-		})
-		if err != nil {
-			if mayHaveCommitted(err) && unknownAt < 0 {
-				unknownAt = len(errs)
-			}
-			// A block takes no text after it, which would flatten it and its command line into one; a set
-			// aside one says itself that nothing can have committed.
-			var u *client.Unknown
-			if errors.As(err, &u) {
-				errs = append(errs, fmt.Errorf("%s: %w", r.label(), err))
-			} else {
-				errs = append(errs, fmt.Errorf("%s: %w; nothing was approved for this machine", r.label(), err))
-			}
-			continue
 		}
-		tf(e.out, "%s\n", approved)
+		// What the approval's answer says. It is acknowledged but may not be readable (writeWith warns), and then the line
+		// says that rather than printing an empty ID.
+		said, after := sf("approved (%s)", approval), sf(". Recorded self-approval reasons: %s.", reasons)
+		if approval == "" {
+			said, after = "approved", ". The approval's answer could not be read, so its ID and self-approval reasons are not shown."
+		}
+		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, func([]byte) error { return nil })
+		switch {
+		case err != nil && r.approved:
+			fail(r, err, "this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))
+		case err != nil:
+			tf(e.out, "%s: %s%s\n", r.label(), said, after)
+			fail(r, err, "its approval was recorded, and this command did not start its apply; read where the plan stands: bronzewardctl plan show "+client.ShellWord(r.plan))
+		case r.approved:
+			tf(e.out, "%s: apply started (approved earlier).\n", r.label())
+		default:
+			tf(e.out, "%s: %s and apply started%s\n", r.label(), said, after)
+		}
 	}
 	// Unlike the apply page, which holds its batch on an unknown outcome, the command goes on while the epoch
-	// holds: each approval is its own plan, and the person confirmed them all with one y. The first unknown line
+	// holds: each plan's writes are its own, and the person confirmed them all with one y. The first unknown line
 	// says that, in one sentence that classifies nothing: each plan's own line says what happened to it.
 	if unknownAt >= 0 && tried > 0 {
 		// Its own line: text added to the error itself would flatten the block and its command line into one.
@@ -437,14 +507,16 @@ func mayHaveCommitted(err error) bool {
 	return errors.As(err, &u) && (!u.SetAside || u.Ambiguous)
 }
 
-// applyCancel cancels the plans this command made and no others, and says what it left. A cancellation
+// applyCancel cancels the plans this command made and no others, and says what it left: one somebody approved
+// meanwhile is refused by the server, since it is cancelled only while unapproved. A cancellation
 // of unknown outcome is said to be unknown, never as done or as not done, and its error is returned so
 // that the command exits 3.
 func (e *env) applyCancel(c *client.Client, made []string) error {
 	var cancelled []string
 	var unknown []error
+	onlyUnapproved := true
 	for _, id := range made {
-		body, _ := json.Marshal(apitypes.ReasonInput{Reason: "Not approved: apply stopped before approving this plan."})
+		body, _ := json.Marshal(apitypes.PlanCancellationInput{Reason: "Not approved: apply stopped before approving this plan.", OnlyUnapproved: &onlyUnapproved})
 		w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(id) + "/cancellations", Body: body,
 			Check: "plan show " + client.ShellWord(id)}
 		w.ReadsFrom(c)
@@ -453,6 +525,11 @@ func (e *env) applyCancel(c *client.Client, made []string) error {
 			if errors.As(err, &u) {
 				tf(e.err, "whether plan %s was cancelled is unknown (the error above); plan show %s reads it\n", id, client.ShellWord(id))
 				unknown = append(unknown, fmt.Errorf("plan %s: %w", id, err))
+				continue
+			}
+			var p *client.Problem
+			if errors.As(err, &p) && (p.Doc["state"] == "approved" || p.Doc["state"] == "committed") {
+				tf(e.err, "plan %s was approved meanwhile and is left as it is; plan show %s reads it\n", id, client.ShellWord(id))
 				continue
 			}
 			tf(e.err, "the request to cancel plan %s was refused (%v); plan show %s reads its state\n", id, err, client.ShellWord(id))

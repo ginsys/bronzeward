@@ -58,7 +58,7 @@ the interruption seam, and B takes over. What each point leaves:
 
 | Cut off | You see | Who settles it |
 |---|---|---|
-| Before commitment | No operation; the plan is still approved | The next executor commits it |
+| Before commitment | No operation; the plan is still approved | The next executor commits it, once its apply is started |
 | After commitment, before an attempt | `unresolved`, no attempt (`attempts` is `null`) | Taken over and retried by the server |
 | After an attempt was recorded, no response | `unresolved`, an attempt with no response | You: account for the attempt |
 | While verifying | `unresolved`, an attempt with a response | The server, from a new observation |

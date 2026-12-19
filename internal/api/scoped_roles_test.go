@@ -39,6 +39,7 @@ var scopedPathOps = []scopedOp{
 	{"POST /ingestions/{id}/continuations", "ingestion"}, {"POST /ingestions/{id}/takeovers", "ingestion"},
 	{"POST /ingestions/{id}/abandonments", "ingestion"},
 	{"POST /plans/{id}/cancellations", "plan"}, {"POST /plans/{id}/approvals", "plan"},
+	{"POST /plans/{id}/apply-starts", "plan"},
 	{"POST /approvals/{id}/revocations", "approval"},
 	{"POST /approval-rules/{id}/revocations", "rule"},
 }

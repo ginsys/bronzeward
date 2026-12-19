@@ -57,6 +57,7 @@ describe("the apply page (#1096)", () => {
     [`/assignment-revisions/${id("asr", "a")}`]: assignment(A, ["cp-base"]), [`/assignment-revisions/${id("asr", "b")}`]: assignment(B, ["worker-base", "storage"]),
     [`/plans/${PA}`]: plan(PA, A, "@@ machine.network @@\n+  hostname: alpha"), [`/plans/${PB}`]: plan(PB, B, "@@ machine.install @@\n+  disk: /dev/sdb"),
     [`/plans/${PA}/approvals`]: { id: id("apr", "a"), plan: PA }, [`/plans/${PB}/approvals`]: { id: id("apr", "b"), plan: PB },
+    [`/plans/${PA}/apply-starts`]: { plan: PA }, [`/plans/${PB}/apply-starts`]: { plan: PB },
     ...more,
   });
   async function open(human: string, b: Record<string, unknown>) {
@@ -119,13 +120,13 @@ describe("the apply page (#1096)", () => {
     // A plan another person prepared says who prepared it and when, and the plan shown is the plan Apply approves.
     await browser.waitUntil(async () => ((await $('[data-testid="apply-plan-by"]').getProperty("textContent")) as string).startsWith("Prepared by"), { timeout: 20_000, timeoutMsg: "the plan did not say who prepared it" });
     expect(await $('[data-testid="apply-plan"]').getAttribute("data-plan")).toBe(PB);
-    await expect($('[data-testid="apply-sentence"]')).toHaveText(expect.stringContaining("Pressing Apply records your approval of each plan shown above."));
+    await expect($('[data-testid="apply-sentence"]')).toHaveText(expect.stringContaining("Pressing Apply records your approval of each plan shown above and starts its apply;"));
     await $("button=Apply").click();
     await browser.waitUntil(async () => (await posts()).length > 0, { timeout: 20_000, timeoutMsg: "no approval was sent" });
     // The press disables Apply until every approval has been sent: an enabled button means the press is done.
     await expect($("button=Apply")).toBeEnabled({ wait: 20_000 });
-    // once: only B is chosen, and the press is done, so the approval of A, which was never chosen, was not sent.
-    expect(await posts()).toEqual([`POST /plans/${PB}/approvals`]);
+    // once: only B is chosen, and the press is done, so nothing of A, which was never chosen, was sent.
+    expect(await posts()).toEqual([`POST /plans/${PB}/approvals`, `POST /plans/${PB}/apply-starts`]);
   });
 
   it("makes a plan for a machine that has none and cancels it when the choice changes [step plan-and-approval-2.2] [step plan-and-approval-2.4]", async function () {

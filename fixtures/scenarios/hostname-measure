@@ -104,7 +104,7 @@ apply_as_product() {
   plan_by h-publisher "$n" || return 1
   plan=$plan_id
   keep_body "plan-$n" "/api/v1/plans/$plan" || return 1
-  approve_by h-approver "$plan" "$n" || return 1
+  approve_start "$plan" "$n" || return 1
   within 300 completed || return 1
   read_node "$n-after"
 }
@@ -126,7 +126,7 @@ apply_stored() {
   plan_by h-publisher "$n" || return 1
   plan=$plan_id
   keep_body "plan-$n" "/api/v1/plans/$plan" || return 1
-  approve_by h-approver "$plan" "$n" || return 1
+  approve_start "$plan" "$n" || return 1
   within 300 completed || return 1
   read_node "$n-after"
 }

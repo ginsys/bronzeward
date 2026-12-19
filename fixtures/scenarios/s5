@@ -365,8 +365,9 @@ freeze() {
   revert=$plan_id
   [ -n "$revert" ] || die "s5: no revert plan; nothing after it can run"
   check "$ref" 'the plan binds the open record' same "$(sql "SELECT drift_record FROM plan WHERE id = '$revert'")" "$opened"
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$revert" frozen
-  check "$ref" 'an approved plan on the frozen scope: passed over by the controller, still approved, nothing observed for it and no operation' \
+  # Started too, so that the missing start is not what holds it back.
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$revert" frozen
+  check "$ref" 'an approved and started plan on the frozen scope: passed over by the controller, still approved, nothing observed for it and no operation' \
     within 120 frozen_unselected "$revert"
   check "$ref" 'the plan cancelled by its creator, h-publisher' cancel_by_creator "$revert" frozen
 }
@@ -802,6 +803,22 @@ web_approve() {
     web_done "approve-$2" 'ACT approve: approved: ' || return 1
   approval_recorded "$1"
 }
+# start_recorded <plan>: one start of the plan's apply, recorded with one plan.start-apply act.
+start_recorded() {
+  [ "$(sql "SELECT (SELECT count(*) FROM apply_start WHERE plan = '$1') || ' ' ||
+      (SELECT count(*) FROM act WHERE action = 'plan.start-apply' AND '$1' = ANY (subjects))")" = '1 1' ]
+}
+# cli_start <plan> <name>: h-approver's plan apply, y answered on standard input.
+cli_start() {
+  ctl_rm "start-$2" h-approver plan apply "$1" <<<y || return 1
+  start_recorded "$1"
+}
+# web_start <plan> <name>: h-approver starts the apply on the plan's page.
+web_start() {
+  web_act "start-$2" start BW_FIXTURE_HUMAN=h-approver BW_FIXTURE_MACHINE="$machine_w" BW_FIXTURE_PLAN="$1" &&
+    web_done "start-$2" 'ACT start: started: ' || return 1
+  start_recorded "$1"
+}
 # web_unseen <plan> <name>: the plan page, before the approval, said it overwrites a configuration no reviewer has seen, and the
 # plan's approval entry on the timeline records it as one.
 web_unseen() {
@@ -1011,6 +1028,15 @@ revert_step() {
   else
     check "$ref" 'approved as h-approver: 201' approve_by h-approver "$rplan" revert
     check "$ref" 'the approval is recorded as approving an unseen overwrite, as answered and on the timeline' approved_unseen "$rplan"
+  fi
+  # The revert is sent only once its apply is started (ginsys/bronzeward#1487); the freeze still
+  # holds it until the unfreeze below.
+  if [ -n "$via_cli" ]; then
+    check "$ref" 'h-approver starts its apply with plan apply, y answered: one start, one plan.start-apply act' cli_start "$rplan" revert
+  elif [ -n "$via_web" ]; then
+    check "$ref" "h-approver starts its apply on the plan page: one start, one plan.start-apply act" web_start "$rplan" revert
+  else
+    check "$ref" 'h-approver starts its apply: 201' start_by h-approver "$rplan" revert
   fi
   if [ -z "$via_cli" ] && controls_run 'S5 negative controls' 'unfreezing by h-publisher, not a warden'; then
     check 'S5 negative controls' 'unfreezing by h-publisher, not a warden: 403, the scope still frozen' unfreeze_refused h-publisher

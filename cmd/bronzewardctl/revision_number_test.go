@@ -34,7 +34,7 @@ func numberFake(t *testing.T, answers map[string]any) (asked func(prefix string)
 		switch v, ok := answers[path]; {
 		case path == "/server":
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
 		case path == "/identity":
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
@@ -233,7 +233,7 @@ func TestWriteAnswersPrintTheNumber(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch path := strings.TrimPrefix(r.URL.Path, "/api/v1"); {
 		case path == "/server":
-			fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
 		case path == "/identity":
 			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
 		case r.Method == http.MethodPost && strings.HasSuffix(path, "/detachments"):

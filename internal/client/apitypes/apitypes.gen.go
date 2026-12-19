@@ -808,6 +808,7 @@ func (e PlanInputOperation) Valid() bool {
 
 // Defines values for PositionBodyStep.
 const (
+	PositionBodyStepAwaitingApply       PositionBodyStep = "awaiting-apply"
 	PositionBodyStepAwaitingApproval    PositionBodyStep = "awaiting-approval"
 	PositionBodyStepAwaitingDispatch    PositionBodyStep = "awaiting-dispatch"
 	PositionBodyStepDraftToPublish      PositionBodyStep = "draft-to-publish"
@@ -825,6 +826,8 @@ const (
 // Valid indicates whether the value is a known member of the PositionBodyStep enum.
 func (e PositionBodyStep) Valid() bool {
 	switch e {
+	case PositionBodyStepAwaitingApply:
+		return true
 	case PositionBodyStepAwaitingApproval:
 		return true
 	case PositionBodyStepAwaitingDispatch:
@@ -2021,6 +2024,18 @@ type ApplyResult struct {
 	Observation    string `json:"observation"`
 }
 
+// ApplyStartBody defines model for ApplyStartBody.
+type ApplyStartBody struct {
+	Approval  string     `json:"approval"`
+	At        time.Time  `json:"at"`
+	Epoch     string     `json:"epoch"`
+	Plan      string     `json:"plan"`
+	StartedBy ApprovalBy `json:"startedBy"`
+}
+
+// ApplyStartInput defines model for ApplyStartInput.
+type ApplyStartInput = map[string]interface{}
+
 // ApprovalBody defines model for ApprovalBody.
 type ApprovalBody struct {
 	// Approver Who approved; null for an approval by a standing rule (API revision 24).
@@ -3210,6 +3225,12 @@ type OperationSubject struct {
 	Plan      *string `json:"plan,omitempty"`
 }
 
+// PlanApplyStarted defines model for PlanApplyStarted.
+type PlanApplyStarted struct {
+	At        time.Time  `json:"at"`
+	StartedBy ApprovalBy `json:"startedBy"`
+}
+
 // PlanBaseline defines model for PlanBaseline.
 type PlanBaseline struct {
 	// FormOnly True when the release's compiled configuration holds the same documents, keys and values as the baseline and differs in comments and encoding only; never true for the adoption of a drifted machine (API revision 13).
@@ -3220,9 +3241,14 @@ type PlanBaseline struct {
 
 // PlanBody defines model for PlanBody.
 type PlanBody struct {
-	Approval                    *string      `json:"approval"`
-	ApprovalPolicy              string       `json:"approvalPolicy"`
-	AssignmentRevision          string       `json:"assignmentRevision"`
+	// ApplyStart The start of the plan's apply under its approval; null while there is none (API revision 43).
+	ApplyStart         *PlanApplyStarted `json:"applyStart"`
+	Approval           *string           `json:"approval"`
+	ApprovalPolicy     string            `json:"approvalPolicy"`
+	AssignmentRevision string            `json:"assignmentRevision"`
+
+	// AwaitsApplyStart True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
+	AwaitsApplyStart            bool         `json:"awaitsApplyStart"`
 	BaselineRevision            *int         `json:"baselineRevision"`
 	CheckValiditySeconds        int          `json:"checkValiditySeconds"`
 	Cluster                     string       `json:"cluster"`
@@ -3248,6 +3274,15 @@ type PlanBody struct {
 	TimelineRevision            int          `json:"timelineRevision"`
 	TransportDeadlineSeconds    *int         `json:"transportDeadlineSeconds"`
 	VerificationDeadlineSeconds *int         `json:"verificationDeadlineSeconds"`
+}
+
+// PlanCancellationInput defines model for PlanCancellationInput.
+type PlanCancellationInput struct {
+	// OnlyUnapproved True cancels only a proposed plan: any other state answers 409 conflict naming it (API revision 43). Absent means false.
+	OnlyUnapproved *bool `json:"onlyUnapproved,omitempty"`
+
+	// Reason 1 to 1024 bytes, not blank.
+	Reason string `json:"reason"`
 }
 
 // PlanCreator defines model for PlanCreator.
@@ -3394,13 +3429,16 @@ type PositionOperation struct {
 // PositionPlan defines model for PositionPlan.
 type PositionPlan struct {
 	// ApprovalCurrent true when the plan's approval was recorded in the current epoch, false when in an earlier one; null while the plan has no approval.
-	ApprovalCurrent *bool                 `json:"approvalCurrent"`
-	CreatedAt       time.Time             `json:"createdAt"`
-	ExpiresAt       time.Time             `json:"expiresAt"`
-	Id              string                `json:"id"`
-	Operation       PositionPlanOperation `json:"operation"`
-	Release         string                `json:"release"`
-	State           PositionPlanState     `json:"state"`
+	ApprovalCurrent *bool `json:"approvalCurrent"`
+
+	// AwaitsApplyStart True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
+	AwaitsApplyStart bool                  `json:"awaitsApplyStart"`
+	CreatedAt        time.Time             `json:"createdAt"`
+	ExpiresAt        time.Time             `json:"expiresAt"`
+	Id               string                `json:"id"`
+	Operation        PositionPlanOperation `json:"operation"`
+	Release          string                `json:"release"`
+	State            PositionPlanState     `json:"state"`
 }
 
 // PositionPlanOperation defines model for PositionPlan.Operation.
@@ -4853,6 +4891,15 @@ type PostPlansParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// PostPlansIdApplyStartsParams defines parameters for PostPlansIdApplyStarts.
+type PostPlansIdApplyStartsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // PostPlansIdApprovalsParams defines parameters for PostPlansIdApprovals.
 type PostPlansIdApprovalsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
@@ -5066,11 +5113,14 @@ type PostOperationsIdTakeoversJSONRequestBody = TakeoverRequest
 // PostPlansJSONRequestBody defines body for PostPlans for application/json ContentType.
 type PostPlansJSONRequestBody = PlanInput
 
+// PostPlansIdApplyStartsJSONRequestBody defines body for PostPlansIdApplyStarts for application/json ContentType.
+type PostPlansIdApplyStartsJSONRequestBody = ApplyStartInput
+
 // PostPlansIdApprovalsJSONRequestBody defines body for PostPlansIdApprovals for application/json ContentType.
 type PostPlansIdApprovalsJSONRequestBody = ApprovalInput
 
 // PostPlansIdCancellationsJSONRequestBody defines body for PostPlansIdCancellations for application/json ContentType.
-type PostPlansIdCancellationsJSONRequestBody = ReasonInput
+type PostPlansIdCancellationsJSONRequestBody = PlanCancellationInput
 
 // PostRecoveryAccountingsJSONRequestBody defines body for PostRecoveryAccountings for application/json ContentType.
 type PostRecoveryAccountingsJSONRequestBody = ScopeAccountingRequest

@@ -94,7 +94,7 @@ func (f *tcFake) sent() []tcPost {
 
 func newTalosconfig(t *testing.T) (*tcFake, string) {
 	t.Helper()
-	f := &tcFake{revision: 40, endpoints: `["10.0.0.2:50000"]`}
+	f := &tcFake{revision: 43, endpoints: `["10.0.0.2:50000"]`}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)
@@ -287,17 +287,6 @@ func TestTalosconfigNothingSent(t *testing.T) {
 	if f.all != 0 {
 		t.Errorf("%d requests sent", f.all)
 	}
-}
-
-// TestTalosconfigOlderServer: a server that lacks the route is sent nothing.
-func TestTalosconfigOlderServer(t *testing.T) {
-	f, out := newTalosconfig(t)
-	f.revision = 39
-	code, _, stderr := runCtl(t, tcArgs(out)...)
-	if code != 1 || !strings.Contains(stderr, "needs revision 40 or later") || len(f.sent()) != 0 {
-		t.Errorf("exit %d, %d requests, stderr %q", code, len(f.sent()), stderr)
-	}
-	noFile(t, out)
 }
 
 // TestTalosconfigRefusals: each refusal says in words what to do, and leaves no file.

@@ -29,7 +29,7 @@ var leavesOfTheSpecification = []string{
 	"proposal list", "proposal show", "proposal accept",
 	"publish",
 	"release list", "release show", "release review", "release provenance", "release compare",
-	"plan list", "plan show", "plan create", "plan cancel",
+	"plan list", "plan show", "plan create", "plan cancel", "plan apply",
 	"apply", "approve", "approval show", "approval revoke",
 	"rule list", "rule show", "rule create", "rule revoke",
 	"operation list", "operation show", "operation watch",
@@ -90,7 +90,7 @@ func TestCommandTableHoldsEveryLeaf(t *testing.T) {
 // role name. "approver" is looked for in the roles lines only: a note may name who approved.
 func TestCommandTableNamesTheLadderRoles(t *testing.T) {
 	for path, want := range map[string]string{
-		"approve": "warden", "approval revoke": "warden", "apply": "warden", "machine unfreeze": "warden",
+		"approve": "warden", "approval revoke": "warden", "apply": "warden", "plan apply": "warden", "machine unfreeze": "warden",
 		"rule create": "warden", "rule revoke": "warden", "drift adopt": "warden", "cluster onboard": "warden",
 		"import start": "warden", "import review": "warden", "import mark": "warden", "import continue": "warden",
 		"import takeover": "warden", "import abandon": "warden", "machine freeze": "author",

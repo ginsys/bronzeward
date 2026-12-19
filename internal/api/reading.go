@@ -5,12 +5,20 @@ package api
 // takes it from here. In each term, t is the SQL term of the time it is judged at, and denied the
 // SQL term of deniedSubjects' humans as a JSON array (deniedHumans).
 
-// planFrom defines the aliases the reading uses (p, s, a, ap, r, ru, re): the plan, its state, its
-// approval, the principal the approval depends on and that principal's revocation, and for an
-// approval by rule the rule and its recorded end.
+// planFrom defines the aliases the reading uses (p, s, a, st, ap, r, ru, re): the plan, its state,
+// its approval, the start of its apply under that approval, the principal the approval depends on
+// and that principal's revocation, and for an approval by rule the rule and its recorded end.
 const planFrom = `FROM plan p JOIN plan_state s ON s.plan = p.id LEFT JOIN approval a ON a.id = s.approval
+		LEFT JOIN apply_start st ON st.approval = a.id
 		LEFT JOIN principal ap ON ap.id = a.authority LEFT JOIN identity_revocation r ON r.identity = ap.id
 		LEFT JOIN approval_rule ru ON ru.id = a.rule LEFT JOIN approval_rule_end re ON re.rule = ru.id`
+
+// awaitsStartSQL is whether an apply-config plan waits for a warden to start its apply: it reads
+// approved by a person's approval of the current epoch, and no start names that approval.
+func awaitsStartSQL(t, denied string) string {
+	return `(p.kind = 'apply-config' AND a.approver IS NOT NULL AND st.approval IS NULL
+		AND a.epoch = (SELECT epoch FROM installation_state) AND (` + planStateAt(t, denied) + `) = 'approved')`
+}
 
 // listedSQL is whether deniedSubjects lists the human whose principal row has the alias p.
 func listedSQL(p, denied string) string {

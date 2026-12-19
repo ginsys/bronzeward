@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("../../..", import.meta.url));
 // alone, or "Plan" where a read the title needs failed, and no identifier; the state is the badge beside it. An approved plan reads
 // "Waits for approval" where its approval is from an earlier epoch, and a committed plan reads its operation's state.
 const BADGE: Record<string, RegExp> = {
-  proposed: /Waits for approval/, approved: /Approved|Waits for approval/, revoked: /Revoked/, cancelled: /Cancelled/, expired: /Expired/,
+  proposed: /Waits for approval/, approved: /Approved|Waits to start|Waits for approval/, revoked: /Revoked/, cancelled: /Cancelled/, expired: /Expired/,
   committed: /Running|Outcome unknown|Done|Rejected|Failed|Cancelled/,
 };
 export async function planHeading(_id: string, state: string, wait = 20_000) {

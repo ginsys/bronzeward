@@ -84,7 +84,7 @@ describe("the approval's other lines", () => {
 
   test("an adopt approval says nothing is sent; an apply-config approval says the plan is checked again", () => {
     expect(afterApproval(plan({ operation: "adopt" }))).toContain("without sending anything");
-    expect(afterApproval(plan())).toContain("re-checks the plan at use time");
+    expect(afterApproval(plan())).toBe("Nothing is sent until a warden starts the apply.");
   });
 
   test("the recorded reasons are the server's codes, or none", () => {

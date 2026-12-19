@@ -36,6 +36,9 @@ $o.subject.plan as $plan |
   approved: [$t[] | select(.kind == "approval" and .entry.plan == $plan) |
     {revision, epoch, approval: .entry.approval, by: .entry.principal, role: .entry.role,
      selfApproval: .entry.selfApproval, unseenOverwrite: .entry.unseenOverwrite}],
+  # Who had it sent: the start of the apply under an approval (ginsys/bronzeward#1487).
+  started: [$t[] | select(.kind == "apply-start" and .entry.plan == $plan) |
+    {revision, epoch, approval: .entry.approval, by: .entry.principal, role: .entry.role}],
   revoked: [$t[] | select(.kind == "approval-revocation" and .entry.plan == $plan) |
     {revision, approval: .entry.approval, by: .entry.principal, role: .entry.role, reason: .entry.reason}],
   commitment: [$mine[] | select(.kind == "commitment") |

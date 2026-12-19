@@ -297,14 +297,16 @@ func TestDrift(t *testing.T) {
 	r := step("", with(publisher, "drift", "revert", m)...)
 	revert := planID.FindString(r.out)
 	f.want(r, 0, "Plan "+revert, fmt.Sprintf("Revert of drift record %d to Desired %s.", opened, e.rel),
-		"Approving it approves an unseen overwrite", "The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze '"+m+"' --reason <text>")
+		"Approving it approves an unseen overwrite", "The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze '"+m+"' --reason <text>")
 	var bound int64
 	var operation string
 	if err := f.db.QueryRow(`SELECT drift_record, kind FROM plan WHERE id = $1`, revert).Scan(&bound, &operation); err != nil || bound != opened || operation != "apply-config" {
 		t.Errorf("the revert plan binds drift record %d with operation %q, %v; want %d and apply-config", bound, operation, err, opened)
 	}
 	f.want(step("", with(approver, "machine", "unfreeze", m, "--reason", "BWSYNTH: decided to revert")...), 0, "Unfrozen.")
-	f.want(step("y\n", with(approver, "approve", revert)...), 0, "which no reviewer has seen")
+	f.want(step("y\n", with(approver, "approve", revert)...), 0, "which no reviewer has seen",
+		"Nothing is sent until a warden starts the apply: bronzewardctl plan apply '"+revert+"'")
+	f.want(step("y\n", with(approver, "plan", "apply", revert)...), 0, "Apply started (approval apr_")
 	e.until(t, "committed", `SELECT state FROM plan_state WHERE plan = $1`, revert)
 	if got := e.closedAs(t, opened); got != "reverted" {
 		t.Errorf("the revert closed drift record %d as %q, want reverted", opened, got)

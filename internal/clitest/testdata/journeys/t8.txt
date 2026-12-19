@@ -5,7 +5,7 @@ Plan pln_…  proposed                                         expires <local ti
   Release                            rel_… (worker tier, published <local time>)  machine Desired: rel_… (worker tier, published <local time>) at plan creation, rel_… (worker tier, published <local time>) now
   Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record none
   Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
-  Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 41
+  Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 42
   Approval                           none                                               policy one-approver, committed operation none
 Evidence
   Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
@@ -86,7 +86,7 @@ Evidence
        issuerURL: https://cp.example.test:6443
      ---
      apiVersion: v1alpha1
-It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_…'
 [exit 0]
 
 $ bronzewardctl --context approver approve pln_…
@@ -96,7 +96,7 @@ Plan pln_…  proposed                                         expires <local ti
   Release                            rel_… (worker tier, published <local time>)  machine Desired: rel_… (worker tier, published <local time>) at plan creation, rel_… (worker tier, published <local time>) now
   Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record none
   Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
-  Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 41
+  Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 1, timeline revision 42
   Approval                           none                                               policy one-approver, committed operation none
 Evidence
   Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
@@ -181,5 +181,100 @@ Self-approval  predicted: you did not create this plan or publish this release, 
                Import-base authorship and automation you own are not predicted. The approval records the actual reasons; self-approval is marked and allowed.
 Answering y records your approval of this plan as you. Approve it? [y/N]:
 Approved (apr_…). Recorded self-approval reasons: none.
+Nothing is sent until a warden starts the apply: bronzewardctl plan apply 'pln_…'
+[exit 0]
+
+$ bronzewardctl --context approver plan apply pln_…
+Plan pln_…  approved                                         expires <local time> <local time>
+  Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
+  Operation                          apply-config, mode no-reboot
+  Release                            rel_… (worker tier, published <local time>)  machine Desired: rel_… (worker tier, published <local time>) at plan creation, rel_… (worker tier, published <local time>) now
+  Assignment                         asr_… (revision 2)                                      baseline revision 2, drift record none
+  Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
+  Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 2, timeline revision 42
+  Approval                           apr_…                     policy one-approver, committed operation none
+Evidence
+  Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
+  Dry run     not available: no dry run is available for this operation
+  Diff        Changes shown below: the whole redacted configuration, rel_… (plans, published <local time>) -> rel_… (worker tier, published <local time>)
+    @@ -3,7 +3,7 @@
+     persist: true
+     machine:
+       type: controlplane
+    -  token: <redacted:s-…@1>
+    +  token: <redacted:s-…@1>
+       ca:
+         crt: <base64>
+         key: <redacted:talos/ca-key@1>
+    @@ -11,11 +11,11 @@
+       features:
+         diskQuotaSupport: true
+     cluster:
+    -  token: <redacted:s-…@1>
+    +  token: <redacted:s-…@1>
+       etcd:
+         ca:
+           crt: <base64>
+    -      key: <redacted:s-…@1>
+    +      key: <redacted:s-…@1>
+     ---
+     apiVersion: v1alpha1
+     kind: DiscoveryServiceConfig
+    @@ -25,7 +25,7 @@
+     apiVersion: v1alpha1
+     kind: DiscoveryIdentityConfig
+     clusterID: <base64>
+    -clusterSecret: <redacted:s-…@1>
+    +clusterSecret: <redacted:s-…@1>
+     ---
+     apiVersion: v1alpha1
+     kind: UnattendedInstallConfig
+    @@ -70,6 +70,7 @@
+     labels:
+       node-role.kubernetes.io/control-plane: ""
+       node.example.test/pool: workers
+    +  node.example.test/tier: b
+       node.kubernetes.io/exclude-from-external-load-balancers: ""
+     taints:
+       node-role.kubernetes.io/control-plane: NoSchedule
+    @@ -103,7 +104,7 @@
+         <base64>
+         <pem>
+         -----END CERTIFICATE-----
+    -  key: <redacted:s-…@1>
+    +  key: <redacted:s-…@1>
+     ---
+     apiVersion: v1alpha1
+     kind: KubePrismConfig
+    @@ -123,7 +124,7 @@
+         <base64>
+         <pem>
+         -----END CERTIFICATE-----
+    -  key: <redacted:s-…@1>
+    +  key: <redacted:s-…@1>
+     ---
+     apiVersion: v1alpha1
+     kind: KubeAdmissionControlConfig
+    @@ -181,14 +182,14 @@
+             - secretbox:
+                 keys:
+                   - name: key2
+    -                secret: <redacted:s-…@1>
+    +                secret: <redacted:s-…@1>
+           resources:
+             - secrets
+     ---
+     apiVersion: v1alpha1
+     kind: KubeServiceAccountConfig
+     issuer:
+    -  privateKey: <redacted:s-…@1>
+    +  privateKey: <redacted:s-…@1>
+       issuerURL: https://cp.example.test:6443
+     ---
+     apiVersion: v1alpha1
+Approved by h-approver at http://127.0.0.1:<port> (warden) as apr_…. Not applied: it waits for a warden to start the apply.
+A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl machine timeline 'mch_…'
+Answering y starts the apply of this plan as you. Start the apply? [y/N]:
+Apply started (approval apr_…).
 The controller re-checks the plan at use time; it applies it only if every check passes.
 [exit 0]

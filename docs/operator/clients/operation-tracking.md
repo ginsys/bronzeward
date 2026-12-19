@@ -13,7 +13,8 @@ The `text` block on this page shows the shape of the output, read from the sourc
 not claim that a run printed it.
 
 An **operation** is one run of something: a publication, an import, an apply or an adoption. An
-approved apply or adopt plan becomes an operation when the controller commits it, so the page of a
+approved apply or adopt plan becomes an operation when the controller commits it (an apply plan a
+person approved only after its apply is started), so the page of a
 committed plan links the one to follow, under "What happened". The operation's state
 moves on its own. Reading it never changes it.
 

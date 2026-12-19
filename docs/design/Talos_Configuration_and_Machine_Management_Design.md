@@ -791,7 +791,7 @@ The product requires a proper web API independent of machine transport. UI, auto
 
 - Redacted diffs and plans in API responses; secrets never appear in normal API payloads. The one exception is the operator review of a paused ingestion: it shows a human author the staged sanitized document, which can still hold a value no one has marked yet, under `no-store` ([persistence contract §9.1](../spec/persistence-api.md#91-conventions), [compilation contract §3.6](../spec/compilation.md#36-operator-review)). The owner authorizes one stored-document read: an import base's sanitized text, shown under `no-store` to any `author` when it was read from a node (the author role may read a node's configuration), and otherwise only to the author who imported it from a configuration file they provided and then reviewed ([persistence contract choice §17.41](../spec/persistence-api.md#17-choices-for-owner-review)). A `warden`'s hide of such a copy narrows those readers, and the readers of the reviews and plan diffs compiled from it ([persistence contract §3.2.1](../spec/persistence-api.md#321-hiding-a-stored-copy)).
 
-This request shape is illustrative. A client creates a plan against an exact release and records an approval of it; neither request dispatches anything, and no role may request dispatch (§13.7). The controller then dispatches the approved plan (§12.7), and the client follows the operation it creates. The approval binds the immutable plan its path names; plan identifiers are never reissued, so no revision number is sent with it (§12.7).
+This request shape is illustrative. A client creates a plan against an exact release, records an approval of it and starts its apply (§12.7); no request dispatches anything, and no role may request dispatch (§13.7). The controller then dispatches the approved, started plan, and the client follows the operation it creates. The approval binds the immutable plan its path names; plan identifiers are never reissued, so no revision number is sent with it (§12.7).
 
 ```http
 POST /api/v1/plans
@@ -923,7 +923,7 @@ Revocation before that commitment prevents a new authorized dispatch. Revocation
 
 Direct emergency Talos access remains independent of this application policy and is handled as observed drift afterward.
 
-**Decision: approving is separate from applying** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, not built). What is built is unchanged: one approval covers one plan of one cluster, and the controller then dispatches the approved plan (§13.7). The owner: "does it make sense to split "approving" and "applying"? I think it does." (15:53 CET).
+**Decision: approving is separate from applying** (owner, 29 November 2026, [role rework](https://github.com/ginsys/bronzeward/issues/1312); decided, built in part). Built: one approval covers one plan of one cluster, and a plan a person approved is not sent until a `warden` starts its apply (the apply start, [persistence and API §8.1](../spec/persistence-api.md#81-plans-and-their-operations), API revision 43); a standing rule's approval starts its plan itself. Not built: one approval of several clusters, the queue and its windows. The owner: "does it make sense to split "approving" and "applying"? I think it does." (15:53 CET).
 
 - One approval may cover one cluster, a chosen set of clusters or all of them (16:04 CET: "all or a set or just 1 cluster"). One act names the exact plans shown and records one approval per plan (30 November 2026, 09:28 CET, typed "A"). What was reviewed is what is approved: a plan made later, for any of those clusters, is not covered. Each cluster keeps its own publication.
 - An approved change waits in a queue for each cluster: apply now, apply in a time window, or roll out on its own in a window. A plan carries one approval, and choosing "apply now" or a window is a separate act after it. An approval given by a standing rule (§13.9) means "apply now": no person stands between a matching rule and the send (30 November 2026, 09:23 CET, typed "A").
@@ -1097,7 +1097,7 @@ Items labelled *derived* are the recorder's inferences, not the owner's decision
 | Plan | An identity with only `approver` creates a plan | Denied: planning is `publisher`'s |
 | Plan | A plan's creator, an `approver` or `recovery-admin` cancels the plan | Allowed |
 | Plan | A `publisher` without `approver` or `recovery-admin` cancels a plan another identity created | Denied |
-| Approve | A human `approver` approves a plan another identity created | Allowed; one approval suffices, and the controller may then dispatch it (§12.7) |
+| Approve | A human `approver` approves a plan another identity created | Allowed; one approval suffices, and once a `warden` starts its apply the controller may dispatch it (§12.7) |
 | Approve | One human holding `author`, `publisher` and `approver` edits, publishes, plans and approves the same change | Allowed; the approval is recorded as self-approval |
 | Approve | An `approver` approves an adopted baseline (§12.1) | Allowed; the self-approval rule applies |
 | Approve | Automation approves a plan | Denied: automation is never `approver` |

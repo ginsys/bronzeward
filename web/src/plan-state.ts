@@ -51,7 +51,8 @@ export function stateOf({ plan: p, operation: op, current }: Facts): State | und
     case "approved":
       if (current === undefined) return undefined;
       if (current === null) return NOT_READ;
-      return current ? state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass") : { ...WAITS, next: "A warden approves it again" };
+      if (!current) return { ...WAITS, next: "A warden approves it again" };
+      return p.awaitsApplyStart ? state("needs", "Waits to start", "amber", "A warden starts the apply") : state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass");
     case "committed":
       if (p.committedOperation === null || op === null) return NOT_READ;
       if (op === undefined) return undefined;
@@ -127,6 +128,7 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
   if (s === undefined) return undefined;
   const { plan: p, operation: op } = f;
   if (s.group === "unread") return say("No step is named: what this plan's state means was not read.");
+  if (s.group === "needs" && p.awaitsApplyStart) return say(`Waits for a warden to start the apply. Nothing has been sent to ${machine}.`);
   if (s.group === "needs") {
     // Only where the server withheld the change itself, no hide from this reader is the cause and the plan is no revert of an
     // open change: a change it shows, or a node that changed since, needs no such sentence.

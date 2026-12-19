@@ -30,7 +30,7 @@ commands:
   proposal     list, show, accept
   publish      publish a draft as a release
   release      list, show, review, compare, provenance
-  plan         list, show, create, cancel
+  plan         list, show, create, cancel, apply
   apply        apply a release to the machines you choose
   approve      approve a plan
   approval     show, revoke
@@ -1603,6 +1603,7 @@ plans: what to send to a machine
   plan show                   show a plan, its evidence and what can be done next
   plan create                 create a plan for a machine
   plan cancel                 cancel a plan
+  plan apply                  start the apply of an approved plan
 
 Run bronzewardctl help plan <command> for a command's flags, notes and roles.
 ```
@@ -1648,8 +1649,9 @@ create a plan for a machine.
 
 <machine> is a machine's name or its ID (mch_...). A name that two clusters hold needs --cluster, a cluster's name or ID, or the ID.
 a duration is in whole seconds, such as 90s or 24h; an omitted value takes the server's default. An adopt plan takes no
-mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves, unless a
-standing approval rule fits it: the rule then approves it as it is made, and the controller acts on it when its gates allow.
+mode, deadline or attempt limit. The plan is not approved and nothing runs until a warden approves it and, for
+apply-config, starts its apply, unless a standing approval rule fits it: the rule then approves it as it is made, and
+the controller acts on it when its gates allow.
 where a warden hid a stored copy behind the change, only a warden or an admin sees the diff.
 
 Roles: publisher.
@@ -1676,6 +1678,25 @@ Flags: --expect-epoch, --expect-principal, --idempotency-key, --reason
 Global flags and exit codes: bronzewardctl help global.
 ```
 
+### plan apply
+
+```text
+usage: bronzewardctl plan apply <plan>
+
+start the apply of an approved plan.
+
+prints the plan on standard error, then asks Start the apply? [y/N] and sends only on y or yes, on the terminal or as one
+line of standard input. Enter, n and the end of input send nothing. There is no --yes, and --no-input refuses. A plan a
+person approved is sent only once its apply is started; a standing rule's approval and an adopt plan need no start. It
+does not wait for the operation.
+
+Roles: warden. Needs a person signed in, not an automation token.
+
+Flags: --expect-epoch, --expect-principal, --idempotency-key
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
 ## apply
 
 ```text
@@ -1684,9 +1705,10 @@ usage: bronzewardctl apply <release> (--machine <a,b> | --all) [--diff]
 apply a release to the machines you choose.
 
 makes one apply-config plan for each machine chosen, by name or ID, or --all of the release's machines, prints each machine with
-its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve them? [y/N] and approves
-every plan listed only on y or yes. A plan whose change cannot be read, that is withheld, or that overwrites a drifted configuration is left out. Enter, n and the end of input send no approval
-and cancel the plans this command made; a plan somebody else prepared is approved as it stands and never cancelled here. A Ctrl-C at
+its role, profiles and plan expiry, and with --diff each plan's change, on standard error, then asks Approve and start them? [y/N]
+and approves and starts every plan listed only on y or yes; a plan approved already that waits for its start is only started.
+A plan whose change cannot be read, that is withheld, or that overwrites a drifted configuration is left out. Enter, n and the
+end of input send no approval and no apply start, and cancel the plans this command made and nobody approved meanwhile; a plan somebody else prepared is never cancelled here. A Ctrl-C at
 the question leaves the plans to expire at the time each shows. A machine already applied, frozen, in drift, in an operation or with
 another operation's plan waiting is left out with its reason.
 There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations.
@@ -1707,7 +1729,8 @@ approve a plan.
 
 prints the plan and the predicted self-approval on standard error, then asks Approve it? [y/N] and sends only on y or yes,
 on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and
---no-input refuses. An approval starts no operation, so approve does not wait.
+--no-input refuses. An approval starts no operation, so approve does not wait. A plan for a machine's configuration is
+sent only once a warden also starts its apply, with plan apply.
 
 Roles: warden. Needs a person signed in, not an automation token.
 

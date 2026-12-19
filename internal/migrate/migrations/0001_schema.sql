@@ -700,7 +700,7 @@ CREATE TABLE machine_event (
              'approval-revocation', 'identity-revocation', 'plan-cancellation', 'plan-expiry', 'observation-started',
              'observation', 'adoption', 'applied-change', 'commitment', 'refusal', 'attempt', 'operation-state',
              'response', 'accounting', 'classification', 'ownership-transition', 'use-time-check', 'freeze',
-             'unfreeze', 'drift', 'scope-state', 'name-change')),
+             'unfreeze', 'drift', 'scope-state', 'name-change', 'apply-start')),
   -- A name change holds the machine's previous name (JSON null when it had none), its new name and
   -- who changed it, in which role (persistence-api.md §3.5).
   CONSTRAINT machine_event_name_change CHECK (kind <> 'name-change'
@@ -1621,6 +1621,29 @@ CREATE TABLE approval_revocation (
 );
 CALL make_immutable('approval_revocation');
 
+-- The start of a person-approved plan's apply (T5j), by a warden or an admin, recorded as warden,
+-- under the approval's own epoch: until it exists the plan is not committed. A rule's approval and
+-- an adopt plan take none. It is one apply-start entry on the machine's timeline.
+CREATE TABLE apply_start (
+  approval        text PRIMARY KEY,
+  plan            text NOT NULL,
+  machine         text NOT NULL,
+  started_by      text NOT NULL,
+  started_by_kind text NOT NULL GENERATED ALWAYS AS ('human') STORED,
+  role            text NOT NULL CHECK (role = 'warden'),
+  act             text NOT NULL UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  epoch           text NOT NULL REFERENCES recovery_epoch (epoch),
+  at              timestamptz NOT NULL,
+  revision        bigint NOT NULL,
+  entry_kind      text NOT NULL GENERATED ALWAYS AS ('apply-start') STORED,
+  UNIQUE (machine, revision),
+  FOREIGN KEY (approval, plan, epoch) REFERENCES approval (id, plan, epoch),
+  FOREIGN KEY (plan, machine) REFERENCES plan (id, machine),
+  FOREIGN KEY (started_by, started_by_kind) REFERENCES principal (id, kind),
+  FOREIGN KEY (machine, revision, entry_kind) REFERENCES machine_event (machine, revision, kind)
+);
+CALL make_immutable('apply_start');
+
 -- The reason of a standing rule or of its revocation: at most 1024 octets, and holding a character
 -- the API's blank test (Go's strings.TrimSpace) does not trim, which is any but the ASCII
 -- whitespace (tab to carriage return, and space), U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
@@ -2471,7 +2494,7 @@ CALL admit_deletion('($1).cluster',
   'release_source', 'release_machine', 'plan', 'approval_rule', 'adoption_record');
 CALL admit_deletion('(SELECT cluster FROM machine WHERE id = ($1).machine)',
   'import_base_revision', 'machine_event', 'machine_endpoint_change', 'machine_freeze', 'approval',
-  'approval_revocation', 'plan_cancellation', 'observation_start', 'observation',
+  'approval_revocation', 'apply_start', 'plan_cancellation', 'observation_start', 'observation',
   'operation_classification', 'attempt', 'attempt_response', 'attempt_accounting',
   'scope_accounting', 'scope_release', 'dependency');
 CALL admit_deletion('(SELECT m.cluster FROM import_base_revision r JOIN machine m ON m.id = r.machine

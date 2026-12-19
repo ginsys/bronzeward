@@ -627,16 +627,16 @@ before_t() {
   ds_plan held
   n=$(stalls_at dispatch-committed)
   must "$ref" 'C told to stall after the commitment' interrupt dispatch-committed stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" s7held
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" s7held
   check "$ref" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$plan" "$n"
   op=$held
   # The pre-entry plan: approved, not committed, since held holds the scope.
   must "$ref" 'the pre-entry plan of the worker as h-publisher: 201' plan_by h-publisher pre
   pre_plan=$plan_id
-  must "$ref" 'the pre-entry plan approved as h-approver: 201' approve_by h-approver "$pre_plan" s7pre
+  must "$ref" 'the pre-entry plan approved and its apply started as h-approver: 201' approve_start "$pre_plan" s7pre
   pre_approval=$approval_id
   sleep 16
-  check "$ref" 'three heartbeats on, the pre-entry plan waits: approved, no operation, no use-time check, commitment or refusal entry names it' \
+  check "$ref" 'three heartbeats on, the pre-entry plan waits: approved and started, no operation, no use-time check, commitment or refusal entry names it' \
     waits "$pre_plan" "$pre_approval"
   # The ingestion claim last, so that its absolute expiry (10 min, server.yaml.in) is still ahead at
   # the entry.
@@ -666,7 +666,7 @@ after_t() {
   # The other acts after T, all of which the restore erases.
   must "$ref" 'a second plan of the worker as h-publisher: 201' plan_by h-publisher post
   post_plan=$plan_id
-  check "$ref" 'the second plan approved as h-approver: 201' approve_by h-approver "$post_plan" s7post
+  check "$ref" 'the second plan approved and its apply started as h-approver: 201' approve_start "$post_plan" s7post
   approval_id=$pre_approval
   check "$ref" "h-approver revokes the pre-entry plan's approval: 201" revoke_approval s7pre
   must "$ref" "h-all listed in B's deniedSubjects" set_denied_of b '[{iss: "http://issuer:5556", sub: h-all}]'
@@ -888,6 +888,8 @@ s7() {
   check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" s7revert
   check "$ref" 'as an unseen overwrite' approved_unseen "$plan"
   check "$ref" 'the approval is of the new epoch' same "$approval_epoch" "$epoch"
+  # The start's answer replaces the approval's in the evidence, so it comes after both reads.
+  check "$ref" 'h-approver starts its apply: 201' start_by h-approver "$plan" s7revert
   # ds_done's checks but its bundle: capture it before step 10 marks and releases the control plane,
   # retaining the completed worker operation alongside the other scope still blocked.
   check "$ref" "the plan's operation completed within four minutes with 1 attempt, 1 accepted; Applied the release from the operation, the baseline revision one more" \
@@ -995,7 +997,7 @@ no_entry() {
   ds_plan ne
   n=$(stalls_at dispatch-committed)
   must "$ref" 'C told to stall after the commitment' interrupt dispatch-committed stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" s7ne
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" s7ne
   must "$ref" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$plan" "$n"
   op=$held
   c_owner=$(sql "SELECT owner FROM operation WHERE id = '$held'") && [ -n "$c_owner" ] || die "cannot read held's owner, C"
@@ -1179,7 +1181,7 @@ old_bao() {
   # release's, PA §3.2).
   must "$ref" "a plan of the release as h-publisher: 201" plan_by h-publisher old
   plan=$plan_id
-  must "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" s7old
+  must "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" s7old
   must "$ref" "the plan's operation completed within four minutes; the worker's Applied that release" within 240 old_applied
   t_at=$(now_utc)
   must "$ref" 'inject db-snapshot s7-old' "$bin/inject" db-snapshot s7-old

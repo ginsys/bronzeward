@@ -30,13 +30,14 @@ type positionDraft struct {
 }
 
 type positionPlan struct {
-	ID              string    `json:"id"`
-	State           string    `json:"state"`
-	Operation       string    `json:"operation"`
-	Release         string    `json:"release"`
-	ApprovalCurrent *bool     `json:"approvalCurrent"`
-	CreatedAt       time.Time `json:"createdAt"`
-	ExpiresAt       time.Time `json:"expiresAt"`
+	ID               string    `json:"id"`
+	State            string    `json:"state"`
+	Operation        string    `json:"operation"`
+	Release          string    `json:"release"`
+	ApprovalCurrent  *bool     `json:"approvalCurrent"`
+	AwaitsApplyStart bool      `json:"awaitsApplyStart"`
+	CreatedAt        time.Time `json:"createdAt"`
+	ExpiresAt        time.Time `json:"expiresAt"`
 }
 
 type positionOperation struct {
@@ -81,6 +82,8 @@ func positionStep(b *positionBody) string {
 		return "operation-unresolved"
 	case op != nil:
 		return "operation-in-flight"
+	case pl != nil && pl.AwaitsApplyStart:
+		return "awaiting-apply"
 	case pl != nil && pl.State == "approved" && pl.ApprovalCurrent != nil && *pl.ApprovalCurrent:
 		return "awaiting-dispatch"
 	case pl != nil:
@@ -192,9 +195,10 @@ func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.
 		open = sql.NullInt64{Int64: m.OpenDrift.Revision, Valid: true}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, state, kind, release, assignment_revision, desired_release, baseline_revision,
-			drift_record, approval_current, created_at, expires_at
+			drift_record, approval_current, awaits_start, created_at, expires_at
 		FROM (SELECT p.id, `+planStateAt("$2", "$3")+` AS state, p.kind, p.release, p.assignment_revision, p.desired_release,
 				p.baseline_revision, p.drift_record, a.epoch = (SELECT epoch FROM installation_state) AS approval_current,
+				`+awaitsStartSQL("$2", "$3")+` AS awaits_start,
 				p.created_at, p.expires_at
 			`+planFrom+`
 			WHERE p.machine = $1 AND NOT (p.kind = 'adopt' AND EXISTS (SELECT FROM machine_event
@@ -211,7 +215,7 @@ func positionPlanAt(ctx context.Context, tx *sql.Tx, m *machineBody, clock time.
 		var pBaseline, pDrift sql.NullInt64
 		var current sql.NullBool
 		if err := rows.Scan(&p.ID, &p.State, &p.Operation, &p.Release, &assignment, &pDesired, &pBaseline, &pDrift,
-			&current, &p.CreatedAt, &p.ExpiresAt); err != nil {
+			&current, &p.AwaitsApplyStart, &p.CreatedAt, &p.ExpiresAt); err != nil {
 			return nil, err
 		}
 		if driftCause(open, pDrift) != "" ||

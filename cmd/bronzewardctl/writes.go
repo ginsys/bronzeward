@@ -325,7 +325,7 @@ func machineWrite(in apitypes.MachineInput, nodeID, uuid string, rp *client.Repe
 // the first two sentences, the restart sentence in its "not yet confirmed" form (until ginsys/bronzeward#1040's
 // measurement picks one) and the Kubernetes node name sentence. The web rename form says the same.
 var renameReaches = []string{
-	"If this machine's hostname comes from its name, the new name reaches the machine only after the next release is published and a plan for it is approved. Until then the machine keeps its current hostname.",
+	"If this machine's hostname comes from its name, the new name reaches the machine only after the next release is published and a plan for it is approved and applied. Until then the machine keeps its current hostname.",
 	"Whether the machine needs a restart to take the new name is not yet confirmed.",
 	"On the node, the Kubernetes node name normally follows the hostname.",
 }

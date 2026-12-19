@@ -405,7 +405,7 @@ func TestKeyRightsOpenNothingElse(t *testing.T) {
 		check(name, "permission", string(auth.Inventory))
 	}
 	for _, name := range []string{"POST /ingestions", "GET /ingestions/{id}/review", "GET /import-base-revisions/{id}",
-		"GET /import-base-revisions/{id}/document", "POST /plans/{id}/approvals"} {
+		"GET /import-base-revisions/{id}/document", "POST /plans/{id}/approvals", "POST /plans/{id}/apply-starts"} {
 		check(name, "humanOnly", true)
 	}
 	wantSameState(t, e.db, before, "the refused requests")
@@ -433,7 +433,7 @@ func TestAutomationOnboardsToTheFirstKey(t *testing.T) {
 	if doc := wantProblem(t, supply("k-onboard-second-key-012345678"), http.StatusForbidden, "forbidden"); doc["permission"] != string(auth.KeyReplacement) {
 		t.Errorf("a second supply: %v", doc)
 	}
-	for _, pattern := range []string{"/plans/{id}/approvals", "/ingestions"} {
+	for _, pattern := range []string{"/plans/{id}/approvals", "/plans/{id}/apply-starts", "/ingestions"} {
 		rec := e.do(e.api, call{method: http.MethodPost, path: path(pattern), token: tok, key: "k-onboard-refused-0123456789", ifMatch: `"1-x"`, body: `{}`})
 		wantProblem(t, rec, http.StatusForbidden, "forbidden")
 	}

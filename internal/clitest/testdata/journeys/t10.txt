@@ -32,10 +32,10 @@ Evidence
   Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
   Dry run     not available: no dry run is available for this operation
   Diff        Diff withheld: the change cannot be shown (rel_… (plans, published <local time>) -> rel_… (plans, published <local time>))
-It is not approved and nothing runs until a warden approves: bronzewardctl approve 'pln_…'
+It is not approved and nothing runs until a warden approves, then starts the apply: bronzewardctl approve 'pln_…'
 Revert of drift record <n> to Desired rel_…. The plan expects the drifted digest before dispatch: if the machine drifts again first, it fails and must be made again.
 Approving it approves an unseen overwrite: it replaces the drifted configuration, which no reviewer has seen.
-The machine is frozen: the plan cannot commit until a warden approves it and, separately, unfreezes the machine: bronzewardctl machine unfreeze 'mch_…' --reason <text>
+The machine is frozen: the plan cannot commit until a warden approves it, starts its apply and, separately, unfreezes the machine: bronzewardctl machine unfreeze 'mch_…' --reason <text>
 [exit 0]
 
 $ bronzewardctl --context approver machine unfreeze mch_… --reason BWSYNTH: decided to revert
@@ -64,6 +64,26 @@ Overwrites     the drifted configuration of drift record <n>, which no reviewer 
 Answering y records your approval of this plan as you. Approve it? [y/N]:
 Approved (apr_…). Recorded self-approval reasons: none.
 It overwrites the drifted configuration, which no reviewer has seen: this approval records that you approve overwriting it.
+Nothing is sent until a warden starts the apply: bronzewardctl plan apply 'pln_…'
+[exit 0]
+
+$ bronzewardctl --context approver plan apply pln_…
+Plan pln_…  approved                                         expires <local time> <local time>
+  Machine                            mch_…  127.0.0.1:<port>  cluster cl_… (lab-a), route 127.0.0.1:<port>
+  Operation                          apply-config, mode no-reboot
+  Release                            rel_… (plans, published <local time>)  machine Desired: rel_… (plans, published <local time>) at plan creation, rel_… (plans, published <local time>) now
+  Assignment                         asr_… (revision 1)                                baseline revision 1, drift record <n>
+  Limits                             transport 60s, verification 600s, observation age 300s, check validity 300s, attempts 3, rollout 1
+  Created by                         h-publisher at http://127.0.0.1:<port> (publisher)  epoch ep_…, <local time>, plan revision 2, timeline revision <n>
+  Approval                           apr_…                     policy one-approver, committed operation none
+Evidence
+  Validation  passed at publication (contract v1.14, machinery v1.14.7, Kubernetes v1.37.1, container)
+  Dry run     not available: no dry run is available for this operation
+  Diff        Diff withheld: the change cannot be shown (rel_… (plans, published <local time>) -> rel_… (plans, published <local time>))
+Approved by h-approver at http://127.0.0.1:<port> (warden) as apr_…. Not applied: it waits for a warden to start the apply.
+A change of the machine's baseline revision is served by no read: the controller's refusal shows it on the timeline: bronzewardctl machine timeline 'mch_…'
+Answering y starts the apply of this plan as you. Start the apply? [y/N]:
+Apply started (approval apr_…).
 The controller re-checks the plan at use time; it applies it only if every check passes.
 [exit 0]
 

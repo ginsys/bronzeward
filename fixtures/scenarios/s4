@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Acceptance plan S4, the safe apply, against the fixture. `run`: on the state S3's approval part
-# leaves (step 3's plan approved, A's, B's and C's links to the worker cut), the links are joined
-# again and the controller dispatches the plan: the use-time check and an evidence observation, the
-# commitment, one attempt sending apply-config (no-reboot) over the worker's own route, the
+# leaves (step 3's plan approved and its apply not started, A's, B's and C's links to the worker
+# cut), the links are joined again and the plan is not sent for 16 s (ginsys/bronzeward#1487); then
+# h-approver starts its apply and the controller dispatches it: the use-time check and an evidence
+# observation, the commitment, one attempt sending apply-config (no-reboot) over the worker's own
+# route, the
 # acceptance, a completion observation, and the operation completed with Applied the release. The
 # timeline orders each of them, the worker's digest becomes the artifact's and its resource version
 # moves, the control plane is untouched, and Desired, Applied and Observed agree only at the end.
 # `controls`: S4's negative controls on the same starting state, with nothing sent. A plan body
 # naming a route is refused at creation. Step 3's plan is cancelled and a plan with a 10 s age bound
-# approved in its place; A and B are paused and C alone is joined to the worker, told to stall once
+# approved and started in its place (every plan the controls send is approved and started); A and B are paused and C alone is joined to the worker, told to stall once
 # its evidence is recorded. With OpenBao sealed, then stopped, C's use-time check fails and is
 # recorded, and nothing commits; started again, the check passes and the evidence is recorded. Once
 # that evidence is older than the plan binds, C is told to stall after the commitment instead: the
@@ -48,8 +50,8 @@
 # table is ds.tsv: row, result, source, outcome.
 # `cli`: the safe apply through bronzewardctl (ginsys/bronzeward#354), on the state S2 leaves (its
 # release the worker's Desired, no apply-config plan, the worker's links joined), in place of S3's
-# run: plan create as h-publisher, approve as h-approver, operation watch as h-viewer to its
-# completion line, then machine timeline and operation show. One approval and its act, one
+# run: plan create as h-publisher, approve as h-approver, 16 s with nothing sent, plan apply as
+# h-approver, operation watch as h-viewer to its completion line, then machine timeline and operation show. One approval and its act, one
 # operation and one attempt; each command's output and exit status are kept as cli-<name>.txt.
 # Each check writes PASS, FAIL or SKIP, its acceptance-plan reference and what it checked to s4.tsv
 # in the evidence directory and to stdout. Exit 1 on any FAIL.
@@ -226,12 +228,59 @@ keep() {
   answers 200 - GET "$2" "$viewer" && cp -- "$EV/last.body" "$EV/$1.json"
 }
 
+# instances: A's, B's and C's running state and start time; the same answer later says none restarted.
+instances() {
+  local n
+  for n in "$BW_A" "$BW_B" "$BW_C"; do
+    docker inspect --format '{{.Id}} {{.State.Running}} {{.State.StartedAt}}' "${verified_container_ids[$n]}" || return 1
+  done
+}
+# executors_on <instances before>: none of the three restarted since, and none's log holds the line
+# that ends its executor loop.
+executors_on() {
+  local n log
+  [ "$(instances)" = "$1" ] || return 1
+  for n in "$BW_A" "$BW_B" "$BW_C"; do
+    log=$(docker logs "${verified_container_ids[$n]}" 2>&1) || return 1
+    [[ $log != *'executor: the epoch is superseded'* ]] || return 1
+  done
+}
+# only_start_missing <plan> <approval>: nothing but the start holds the plan: no operation, use-time
+# check, commitment or refusal; the machine not frozen; no operation on its scope or in the rollout
+# slot; its position awaiting-apply.
+only_start_missing() {
+  waits "$1" "$2" && [ "$(sql "SELECT frozen FROM machine WHERE id = '$machine_w'")" = f ] && scope_released || return 1
+  fresh_viewer
+  answers_with '.step == "awaiting-apply"' 200 - GET "/api/v1/machines/$machine_w/position" "$viewer"
+}
+# unstarted_wait <ref>: a plan a person approved and no warden started is not sent
+# (execution-recovery.md §3), with every link joined, watched for 16 s, three heartbeats of the
+# controller. The instances seen at the start are left in watched.
+watched=''
+unstarted_wait() {
+  local ref=$1 approval
+  approval=$(sql "SELECT approval FROM plan_state WHERE plan = '$plan'") || die "s4: cannot read the plan's approval"
+  watched=$(instances) || die "s4: cannot read the instances"
+  sleep 16
+  check "$ref" 'sixteen seconds (three heartbeats) after the approval, links joined: no operation, use-time check, commitment or refusal; not frozen, the scope and rollout slot free, position awaiting-apply' \
+    only_start_missing "$plan" "$approval"
+}
+# still_watched <ref>: the instances that watched are the ones that sent. A loop stalled for just the
+# watch is not excluded here. The Go tests cover it: TestUnstartedApplyIsNotSent (candidate selection
+# and commitment) and TestApplyStartWakesTheExecutor (the running executor).
+still_watched() {
+  check "$1" 'no instance restarted since the watch began, and no log ends an executor loop' executors_on "$watched"
+}
+
 safe_apply() {
   local ref='S4 step 1' w_after cp_after
   pre_state
-  check "$ref" "inject linkjoin A, B and C to the worker: the controller may dispatch S3's step 3 plan" worker_links linkjoin
+  check "$ref" "inject linkjoin A, B and C to the worker: the controller may dispatch S3's step 3 plan once started" worker_links linkjoin
   check "$ref" 'no link to the worker is recorded cut' worker_joined
+  unstarted_wait "$ref"
+  check "$ref" 'h-approver starts the apply of the plan: 201' start_by h-approver "$plan" s4-step3
   check "$ref" "the plan's operation completed within four minutes" within 240 completed
+  still_watched "$ref"
   [ -n "$op" ] || die "s4: the plan's operation did not complete; nothing after it can run"
   check "$ref" "the use-time check before the commitment passed, its access and artifact each passed" use_time_passed
   ref='S4 step 2'
@@ -300,8 +349,11 @@ cli_apply() {
   [ -n "$plan" ] || die "s4: plan create named no plan; nothing after it can run"
   ref='S4 CLI step 2'
   check "$ref" 'approve as h-approver, y answered on standard input to the question that names the plan' ctl approve h-approver approve "$plan" <<<y
+  unstarted_wait "$ref"
+  check "$ref" 'plan apply as h-approver, y answered on standard input' ctl apply h-approver plan apply "$plan" <<<y
   check "$ref" 'the operation that runs the plan exists within a minute' within 60 plan_operation
   [ -n "$op" ] || die "s4: the plan has no operation; nothing after it can run"
+  still_watched "$ref"
   ref='S4 CLI step 3'
   check "$ref" "operation watch as h-viewer ends 0 with the completion line naming the release" \
     ctl watch h-viewer operation watch "$op" --timeout 3m
@@ -468,7 +520,7 @@ controls() {
     plan_by h-publisher age "{\"maxObservationAgeSeconds\": $age}"
   pa=$plan_id
   [ -n "$pa" ] || die "s4: no age plan; nothing after it can run"
-  check "$ref" 'approved as h-approver on C: 201' approve_by h-approver "$pa" age
+  check "$ref" 'approved and its apply started as h-approver on C: 201' approve_start "$pa" age
   check "$ref" "OpenBao sealed: C's use-time check of the plan fails, recorded with its access provider-unavailable; none passes, no operation" \
     within 90 check_failed "$pa" "$since"
   sleep 16
@@ -506,10 +558,10 @@ controls() {
   check "$ref" 'a second apply-config plan for the worker as h-publisher while the first holds the scope: 201' plan_by h-publisher second
   second=$plan_id
   [ -n "$second" ] || die "s4: no second plan; nothing after it can run"
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$second" second
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$second" second
   sa=$approval_id
   sleep 16
-  check "$ref" 'three heartbeats on, the second plan waits: approved, no operation, no use-time check, commitment or refusal entry names it (comparison 4 refusing it is the Go check TestCommitmentRefusals)' \
+  check "$ref" 'three heartbeats on, the second plan waits: approved and started, no operation, no use-time check, commitment or refusal entry names it (comparison 4 refusing it is the Go check TestCommitmentRefusals)' \
     waits "$second" "$sa"
   must "$ref" 'the first operation still holds the scope: committed, no attempt' still_held
   # Every instance can claim the publication. Join A and B only after proving the scope held:
@@ -648,7 +700,7 @@ restores() {
   n=$(stalls_at dispatch-evidence)
   rev=$(worker_rev) || die "s4: cannot read the worker's timeline"
   must "$ref, assignment" 'inject linkjoin C worker before taking the evidence' "$bin/inject" linkjoin C worker
-  check "$ref, assignment" 'approved as h-approver: 201' approve_by h-approver "$p" assignment
+  check "$ref, assignment" 'approved and its apply started as h-approver: 201' approve_start "$p" assignment
   must "$ref, assignment" 'the use-time check passes and the evidence is recorded; C stalls there, nothing committed' \
     within 120 evidence_stalled "$p" "$rev" "$n"
   check "$ref, assignment" 'h-author opens a draft: 201' draft_by h-author assignment
@@ -668,7 +720,7 @@ restores() {
   check "$ref, desired" 'h-author opens a draft: 201' draft_by h-author desired
   check "$ref, desired" 'h-author drafts an unrelated change, a fragment: 200' fragment_by h-author desired desired
   check "$ref, desired" 'h-publisher publishes it as a later release: 202, one release, the worker'"'"'s Desired' publish_by h-publisher desired
-  check "$ref, desired" 'then approved as h-approver: 201' approve_by h-approver "$p" desired
+  check "$ref, desired" 'then approved as h-approver: 201' approve_start "$p" desired
   check "$ref, desired" "the commitment refused by comparison 2, the machine's Desired release changed; no operation" \
     within 90 commit_refused "$p" 2 "the machine's Desired release changed"
   outcome_bundle "$ref, desired" restores-desired
@@ -676,7 +728,7 @@ restores() {
   # Cancelled after the commitment, with no attempt: unresolved, then cancelled (ER §9.2).
   from_step4 cancelled dispatch-committed
   p=$plan_id
-  check "$ref, cancelled" 'approved as h-approver: 201' approve_by h-approver "$p" cancelled
+  check "$ref, cancelled" 'approved and its apply started as h-approver: 201' approve_start "$p" cancelled
   n=$(stalls_at dispatch-committed)
   check "$ref, cancelled" 'inject linkjoin C worker' "$bin/inject" linkjoin C worker
   check "$ref, cancelled" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$p" "$n"
@@ -698,7 +750,7 @@ restores() {
   n=$(stalls_at dispatch-evidence)
   rev=$(worker_rev) || die "s4: cannot read the worker's timeline"
   check "$ref, identity before" 'inject linkjoin C worker' "$bin/inject" linkjoin C worker
-  check "$ref, identity before" 'approved as h-approver: 201' approve_by h-approver "$p" identity-before
+  check "$ref, identity before" 'approved and its apply started as h-approver: 201' approve_start "$p" identity-before
   check "$ref, identity before" 'the use-time check passes and the evidence is recorded; C stalls there, nothing committed' \
     within 120 evidence_stalled "$p" "$rev" "$n"
   check "$ref, identity before" "h-recovery revokes h-approver's identity: 201" revoke_approver identity-before
@@ -711,7 +763,7 @@ restores() {
   # Revoked after the commitment, with no attempt: unresolved, its scope held, then cancelled (ER §3.3).
   from_step4 identity-after dispatch-committed
   p=$plan_id
-  check "$ref, identity after" 'approved as h-approver: 201' approve_by h-approver "$p" identity-after
+  check "$ref, identity after" 'approved and its apply started as h-approver: 201' approve_start "$p" identity-after
   n=$(stalls_at dispatch-committed)
   check "$ref, identity after" 'inject linkjoin C worker' "$bin/inject" linkjoin C worker
   check "$ref, identity after" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$p" "$n"
@@ -729,7 +781,7 @@ restores() {
   check "$ref, openbao" 'a second plan as h-publisher: 201' plan_by h-publisher openbao-second
   check "$ref, openbao" 'inject linkjoin C worker' "$bin/inject" linkjoin C worker
   check "$ref, openbao" 'inject pause openbao' "$bin/inject" pause openbao
-  check "$ref, openbao" 'the first plan approved as h-approver: 201' approve_by h-approver "$p" openbao
+  check "$ref, openbao" 'the first plan approved as h-approver: 201' approve_start "$p" openbao
   sleep 16
   check "$ref, openbao" 'three heartbeats on: no operation, no commitment entry names the plan' untaken "$p"
   check "$ref, openbao" "h-approver, removed from bw-approvers at the issuer, approves the second plan under a fresh token: 403 forbidden, still proposed" \
@@ -808,7 +860,7 @@ fault_row() {
   ds_plan "$1" "$fast"
   n=$(stalls_at dispatch-attempted)
   must "$ref" 'C told to stall after an attempt' interrupt dispatch-attempted stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" "ds$1"
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" "ds$1"
   check "$ref" 'the plan commits and its attempt is recorded, no response; C stalls before sending' \
     within 120 attempt_admitted "$plan" "$n"
   must "$ref" "inject $2" "$bin/inject" "${fault[@]}"
@@ -892,7 +944,7 @@ ds() {
   ref='S4 DS row 001'
   ds_publish 001
   ds_plan 001
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds001
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds001
   ds_done 001 1
   ds_row 001 'live, C' 'completed, 1 attempt, 1 landing'
 
@@ -902,7 +954,7 @@ ds() {
   ds_plan 002
   n=$(stalls_at dispatch-evidence)
   must "$ref" 'C told to stall once the evidence is recorded' interrupt dispatch-evidence stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds002
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds002
   check "$ref" 'the use-time check passes and the evidence is recorded; C stalls there, nothing committed' \
     within 120 evidence_stalled "$plan" 0 "$n"
   check "$ref" 'h-approver revokes the approval: 201' revoke_approval ds002
@@ -918,7 +970,7 @@ ds() {
   ds_plan 004
   n=$(stalls_at dispatch-committed)
   must "$ref" 'C told to stall after the commitment' interrupt dispatch-committed stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds004
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds004
   check "$ref" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$plan" "$n"
   check "$ref" 'h-approver revokes the approval: 201' revoke_approval ds004
   must "$ref" 'C released, told to stall after an attempt instead' interrupt dispatch-attempted stall
@@ -932,7 +984,7 @@ ds() {
   ds_plan 005
   n=$(stalls_at dispatch-attempted)
   must "$ref" 'C told to stall after an attempt' interrupt dispatch-attempted stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds005
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds005
   check "$ref" 'the plan commits and its attempt is recorded, no response; C stalls before sending' \
     within 120 attempt_admitted "$plan" "$n"
   check "$ref" 'h-approver revokes the approval: 201' revoke_approval ds005
@@ -946,7 +998,7 @@ ds() {
   ds_plan 007
   n=$(stalls_at dispatch-committed)
   must "$ref" 'C told to stall after the commitment' interrupt dispatch-committed stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds007
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds007
   check "$ref" 'the plan committed, its operation committed with no attempt; C stalls there' within 120 committed_held "$plan" "$n"
   # A takes it over with its own link cut, so that C's attempt comes first.
   must "$ref" 'inject linksplit A worker' "$bin/inject" linksplit A worker
@@ -969,7 +1021,7 @@ ds() {
   ds_plan 018
   k=$(kills_at dispatch-evidence)
   must "$ref" 'C told to stop once the evidence is recorded' interrupt dispatch-evidence kill
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds018
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds018
   check "$ref" 'C killed once the evidence is recorded: not running, its log names one more kill there' \
     within 120 c_killed_at dispatch-evidence "$((k + 1))"
   check "$ref" 'the plan approved, no operation' plan_is_stored "$plan" approved "$approval_id"
@@ -986,7 +1038,7 @@ ds() {
   ds_plan 019
   k=$(kills_at dispatch-committed)
   must "$ref" 'C told to stop after the commitment' interrupt dispatch-committed kill
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds019
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds019
   check "$ref" 'C killed after the commitment: not running, its log names one more kill there' \
     within 120 c_killed_at dispatch-committed "$((k + 1))"
   check "$ref" 'its operation committed with no attempt' killed_committed
@@ -1013,7 +1065,7 @@ ds() {
   n=$(stalls_at dispatch-sent)
   k=$(retries_logged)
   must "$ref" 'C told to stall once the request is made' interrupt dispatch-sent stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds016
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds016
   check "$ref" 'the request made, no response recorded; C stalls there' within 120 stalled_at dispatch-sent "$n"
   must "$ref" 'inject kill postgres' "$bin/inject" kill postgres
   must "$ref" "C released, its control file removed" interrupt -
@@ -1027,7 +1079,7 @@ ds() {
   ds_plan 017
   n=$(stalls_at dispatch-responded)
   must "$ref" 'C told to stall once the response is recorded' interrupt dispatch-responded stall
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds017
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds017
   check "$ref" 'the response recorded, the operation verifying; C stalls before the completion observation' \
     within 120 verifying_stalled "$n"
   must "$ref" 'inject netsplit worker' "$bin/inject" netsplit worker
@@ -1042,7 +1094,7 @@ ds() {
   ds_plan 020 "$fast"
   k=$(kills_at dispatch-sent)
   must "$ref" 'C told to stop once the request is made' interrupt dispatch-sent kill
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds020
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds020
   check "$ref" 'C killed once the request is made: not running, its log names one more kill there' \
     within 120 c_killed_at dispatch-sent "$((k + 1))"
   check "$ref" 'its operation sending, one attempt, no response' sending_unanswered
@@ -1064,7 +1116,7 @@ ds() {
   ds_plan 021
   k=$(kills_at dispatch-observed)
   must "$ref" 'C told to stop once its completion observation is recorded' interrupt dispatch-observed kill
-  check "$ref" 'approved as h-approver: 201' approve_by h-approver "$plan" ds021
+  check "$ref" 'approved and its apply started as h-approver: 201' approve_start "$plan" ds021
   check "$ref" 'C killed once the completion observation is recorded: not running, its log names one more kill there' \
     within 120 c_killed_at dispatch-observed "$((k + 1))"
   check "$ref" 'its operation verifying, the completion observation recorded and nothing classified' verifying_observed

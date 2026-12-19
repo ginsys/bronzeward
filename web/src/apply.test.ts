@@ -35,6 +35,7 @@ describe("what a machine's row says", () => {
   test("one sentence for each place a machine can stand", () => {
     expect(say(pos("needs-plan"))).toEqual({ state: "not-applied", text: LINES.notApplied });
     expect(say(pos("awaiting-approval", { plan: plan("p") }))).toEqual({ state: "ready", text: LINES.ready });
+    expect(say(pos("awaiting-apply", { plan: plan("p") }))).toEqual({ state: "to-start", text: LINES.toStart });
     expect(say(pos("awaiting-dispatch", { plan: plan("p"), held: B }))).toEqual({ state: "waiting", text: LINES.behind });
     expect(say(pos("awaiting-dispatch", { plan: plan("p") }))).toEqual({ state: "waiting", text: LINES.approved });
     expect(say(pos("operation-in-flight", { plan: plan("p") }))).toEqual({ state: "running", text: LINES.running });
@@ -70,7 +71,7 @@ describe("what a machine's row says", () => {
 });
 
 // A server for the page: each machine's position, and what each write does. `log` is every write sent, in order.
-function world(positions: Record<string, Position>, refuse: { plan?: string[]; approve?: string[]; unknownPlan?: string[]; unknownApprove?: string[] } = {}) {
+function world(positions: Record<string, Position>, refuse: { plan?: string[]; approve?: string[]; start?: string[]; unknownPlan?: string[]; unknownApprove?: string[] } = {}) {
   const log: string[] = [];
   // A write with an unknown outcome stays open, and nothing new goes while one is (what the page's `canSend` reads).
   let open = false;
@@ -94,7 +95,8 @@ function world(positions: Record<string, Position>, refuse: { plan?: string[]; a
         made[m] = id;
         return Object.assign(w, { outcome: { kind: "done", data: { id } } });
       }
-      const target = /^\/plans\/([^/]+)\/(approvals|cancellations)$/.exec(spec.path);
+      const target = /^\/plans\/([^/]+)\/(approvals|apply-starts|cancellations)$/.exec(spec.path);
+      if (target?.[2] === "apply-starts" && refuse.start?.includes(target[1]!)) return Object.assign(w, { outcome: { kind: "refused", status: 409, problem: { detail: "no" } } });
       if (target?.[2] === "approvals" && refuse.approve?.includes(target[1]!)) return Object.assign(w, { outcome: { kind: "refused", status: 403, problem: { detail: "no" } } });
       if (target?.[2] === "approvals" && refuse.unknownApprove?.includes(target[1]!)) return (open = true), Object.assign(w, { outcome: { kind: "unknown", why: "the connection was lost", problem: null } });
       return Object.assign(w, { outcome: { kind: "done", data: {} } });
@@ -126,6 +128,21 @@ describe("Show apply", () => {
     const send = w.io.send;
     await showApply(REL, [A], { ...w.io, send: async (spec) => (bodies.push(spec.body), send(spec)) });
     expect(bodies).toEqual([{ releaseId: REL, machine: A, operation: "apply-config", mode: "no-reboot", skipStandingRules: true }]);
+  });
+  test("a refused start of a plan approved earlier says only that this request did not start the apply", async () => {
+    const w = world({}, { start: [plan("a")] });
+    await applyPlans(new Map([[A, plan("a")]]), w.io, new Set([plan("a")]));
+    expect(w.lines[A]).toMatchObject({ state: "stopped", text: LINES.startRefused });
+  });
+  test("a plan whose approval is from an earlier epoch is ready, and its line says Apply records a new one", () => {
+    const base = pos("awaiting-approval", { plan: plan("a") });
+    const old = { ...base, plan: { ...base.plan!, approvalCurrent: false } };
+    expect(rowOf(old, REL)).toEqual({ state: "ready", text: LINES.reapprove });
+  });
+  test("the cleanup's cancellation asks to leave a plan somebody approved meanwhile", async () => {
+    const bodies: unknown[] = [];
+    await cancelPlans([plan("a")], { send: async (spec) => (bodies.push(spec.body), new Write(spec)) });
+    expect(bodies).toEqual([{ reason: LINES.cancelReason, onlyUnapproved: true }]);
   });
   test("a plan is in the caller's map the moment it is made, so a machine no longer chosen can have it cancelled", async () => {
     const w = world({ [A]: pos("needs-plan"), [B]: pos("needs-plan") });
@@ -217,12 +234,32 @@ describe("Show apply", () => {
 });
 
 describe("Apply", () => {
-  test("approves each plan and carries on past a refusal", async () => {
+  test("approves and starts each plan and carries on past a refused approval, which is never started", async () => {
     const w = world({}, { approve: [plan("a")] });
-    await applyPlans(new Map([[A, plan("a")], [B, plan("b")]]), w.io);
-    expect(w.log).toEqual([`POST /plans/${plan("a")}/approvals`, `POST /plans/${plan("b")}/approvals`]);
+    const approved = await applyPlans(new Map([[A, plan("a")], [B, plan("b")]]), w.io);
+    expect(w.log).toEqual([`POST /plans/${plan("a")}/approvals`, `POST /plans/${plan("b")}/approvals`, `POST /plans/${plan("b")}/apply-starts`]);
     expect(w.lines[A]?.state).toBe("stopped");
-    expect(w.lines[B]?.state).toBe("done");
+    expect(w.lines[B]).toMatchObject({ state: "done", text: LINES.startedNow });
+    expect([...approved]).toEqual([plan("b")]);
+  });
+  test("only starts a plan that is approved already", async () => {
+    const w = world({});
+    await applyPlans(new Map([[A, plan("a")]]), w.io, new Set([plan("a")]));
+    expect(w.log).toEqual([`POST /plans/${plan("a")}/apply-starts`]);
+  });
+  test("a refused start says only that this request did not start the apply, whatever refused it", async () => {
+    const w = world({}, { start: [plan("a")] });
+    const approved = await applyPlans(new Map([[A, plan("a")], [B, plan("b")]]), w.io);
+    expect(w.log.at(-1)).toBe(`POST /plans/${plan("b")}/apply-starts`);
+    expect(w.lines[A]).toMatchObject({ state: "stopped", text: LINES.approvedStartRefused });
+    expect([...approved]).toEqual([plan("a"), plan("b")]);
+  });
+  test("a page that may send no more after an approval says the apply was not started", async () => {
+    const w = world({});
+    const approved = await applyPlans(new Map([[A, plan("a")]]), { ...w.io, canSend: () => w.log.length === 0 });
+    expect(w.log).toEqual([`POST /plans/${plan("a")}/approvals`]);
+    expect(w.lines[A]).toMatchObject({ state: "stopped", text: LINES.afterStartRefusal });
+    expect([...approved]).toEqual([plan("a")]);
   });
   test("sends nothing once the page has left", async () => {
     const w = world({});

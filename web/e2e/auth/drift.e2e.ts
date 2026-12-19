@@ -88,6 +88,8 @@ describe("the drift page (#363)", () => {
     await expect($('[data-testid="plan-frozen"]')).toHaveText(expect.stringContaining(PLAN_FROZEN), { wait: 20_000 });
     // Approval records that the approver overwrote a configuration nobody reviewed.
     await $("main").$("button=Approve").click();
+    await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits to start"), { wait: 30_000 });
+    await $("main").$("button=Start apply").click();
     await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Approved"), { wait: 30_000 });
     const approved = await read(`/plans/${plan}`);
     expect((await read(`/approvals/${approved["approval"] as string}`))["unseenOverwrite"]).toBe(true);
@@ -101,8 +103,8 @@ describe("the drift page (#363)", () => {
     // The acts: each step was one recorded act, in this order.
     // The deployment's own seeding recorded plan acts before the freeze, so the list starts at the freeze this case made.
     const acts = ((await read("/acts?limit=500"))["items"] as { action: string; at: string }[]).filter((a) => a.at >= since).sort((a, b) => a.at.localeCompare(b.at)).map((a) => a.action);
-    const mine = acts.slice(acts.indexOf("machine.freeze")).filter((a) => ["machine.freeze", "plan.create", "plan.approve", "machine.unfreeze"].includes(a));
-    expect(mine).toEqual(["machine.freeze", "plan.create", "plan.approve", "machine.unfreeze"]);
+    const mine = acts.slice(acts.indexOf("machine.freeze")).filter((a) => ["machine.freeze", "plan.create", "plan.approve", "plan.start-apply", "machine.unfreeze"].includes(a));
+    expect(mine).toEqual(["machine.freeze", "plan.create", "plan.approve", "plan.start-apply", "machine.unfreeze"]);
   });
 
   it("a machine neither changed nor frozen: the machine page links to the page, which says so, offers Freeze and no adoption or revert; a frozen one reaches Unfreeze", async function () {

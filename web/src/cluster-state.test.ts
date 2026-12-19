@@ -49,6 +49,7 @@ describe("a machine's badge is the first state that holds", () => {
     ["an open change on the machine", pos(0, { machine: { openDrift: drift, frozen: true } }), "Changed on the machine", "red"],
     ["a freeze with nothing under way", pos(0, { machine: { frozen: true, desired: "rel_2", applied: applied("rel_1", "operation"), pendingConvergence: true } }), "Frozen", "grey"],
     ["a current approval", pos(0, { step: "awaiting-dispatch", plan: plan(0, { state: "approved", approvalCurrent: true }) }), "Approved", "blue"],
+    ["an approval whose apply is not started", pos(0, { step: "awaiting-apply", plan: plan(0, { state: "approved", approvalCurrent: true, awaitsApplyStart: true }) }), "Waits to start", "amber"],
     ["a proposed plan", pos(0, { step: "awaiting-approval", plan: plan(0) }), "Waits for approval", "amber"],
     ["an approval from an earlier epoch", pos(0, { step: "awaiting-approval", plan: plan(0, { state: "approved", approvalCurrent: false }) }), "Waits for approval", "amber"],
     ["a running import", pos(0, { step: "import-running" }), "Importing", "blue"],
@@ -290,6 +291,10 @@ describe("a machine's state follows the position's order", () => {
     expect(word(upToDate(0))).toBe("Up to date");
     expect(word(pos(0, { step: "a-later-step" as Position["step"], machine:{ desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("State not shown");
     expect(word(pos(0, { step: "needs-plan", machine: { desired: "rel_2", applied: applied("rel_2", "operation") } }))).toBe("State not shown");
+  });
+  test("a plan that waits to start under a step this client does not know draws no bar", () => {
+    const later = pos(0, { step: "a-later-step" as Position["step"], plan: plan(0, { state: "approved", approvalCurrent: true, awaitsApplyStart: true }) });
+    expect(machineBar({ position: later, recovery: false }, "ash")).toBeUndefined();
   });
   test("an import running beside a machine nobody started says which is which, and offers the one to start", () => {
     expect(bar(first([pos(0, { step: "import-running" }), pos(1, { step: "not-handed-over" })]))).toMatchObject({

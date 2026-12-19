@@ -126,11 +126,14 @@ func passEnds(t *testing.T, a *API, idle <-chan struct{}) {
 	waitIdle(t, idle, 1)
 }
 
-// approveThrough approves the plan through a's T5a route, which wakes a's loops.
+// approveThrough approves the plan through a's T5a route and starts its apply through a's T5j
+// route, each of which wakes a's loops.
 func (xe *execEnv) approveThrough(t *testing.T, a *API) {
 	t.Helper()
 	xe.approval = decode[approvalBody](t, xe.do(a, call{method: "POST", path: prefix + "/plans/" + xe.pid + "/approvals",
 		token: xe.human("h-approver"), key: xe.key(), body: `{}`}), http.StatusCreated).ID
+	decode[applyStartBody](t, xe.do(a, call{method: "POST", path: prefix + "/plans/" + xe.pid + "/apply-starts",
+		token: xe.human("h-approver"), key: xe.key(), body: `{}`}), http.StatusCreated)
 }
 
 func (xe *execEnv) opState(t *testing.T) string {

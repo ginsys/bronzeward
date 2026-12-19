@@ -90,7 +90,7 @@ func (f *filler) raw() json.RawMessage {
 
 // notShown is every response member, as Type.Member, that no command of the sweep shows.
 const notShown = "AccessVersionBody.Created AccessVersionBody.NotAfter AccessVersionBody.Path AccessVersionBody.Serial ActItem.Epoch ActItem.IdempotencyKey ActItem.RequestId " +
-	"Applied.ImportBase AttemptAccounting.Basis AttemptBody.Observation AttemptResponse.Class " +
+	"Applied.ImportBase ApprovalBy.Principal ApprovalBy.Role AttemptAccounting.Basis AttemptBody.Observation AttemptResponse.Class " +
 	"Embedded.Format Embedded.Path EndpointChangeBody.Act EndpointChangeBody.ChangedBy EndpointChangeBody.Epoch " +
 	"EndpointChangeBody.Role Hardware.Serial HostnameBody.Name HostnameBody.NodeName HostnameBody.Source IdentityBody.Issuer IdentityBody.Subject IdentityClusterRoles.Cluster IdentityClusterRoles.Roles NameChangeBody.Act NameChangeBody.ChangedBy NameChangeBody.Epoch NameChangeBody.Role " +
 	"ObservationBody.AssignmentEvidence ObservationBody.Controller ObservationBody.Health ObservationBody.Machine " +
@@ -222,7 +222,7 @@ func (f *filler) routes() []route {
 	list := func(re string, v any) { b, last := f.page(v); add(re, b, last) }
 	// The sweep's server serves API revision 33, the CLI's minimum (client contracts §7 item 3);
 	// the filler would write 2 for every integer.
-	server := strings.Replace(f.answer(apitypes.ServerBody{}), `"apiRevision":2`, `"apiRevision":33`, 1)
+	server := strings.Replace(f.answer(apitypes.ServerBody{}), `"apiRevision":2`, `"apiRevision":43`, 1)
 	add(`GET /server`, server, server)
 	one(`GET /recovery`, apitypes.RecoveryBody{})
 	one(`GET /identity`, apitypes.IdentityBody{})
@@ -458,7 +458,7 @@ func TestRemoteTextInOwnErrors(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/server":
-			fmt.Fprint(w, `{"version":"v","apiRevision":33,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
 		case "/api/v1/fragments":
 			fmt.Fprint(w, `{"items":[]}`)
 		default:

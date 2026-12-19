@@ -40,7 +40,7 @@ export const NO_RELEASE = "No release of this draft was found.";
 export type ReleaseRead = { kind: "reading" } | { kind: "unread" } | { kind: "none" } | { kind: "found"; release: S["ReleaseBody"] };
 
 // One machine of the release against that release (design §4, lines 1 to 6): the first that holds gives the reading.
-export type Reading = "unknown" | "running" | "waits" | "approved" | "replaced" | "unselected" | "drift" | "applied" | "nothing" | "not-applied" | "unadopted" | "unread";
+export type Reading = "unknown" | "running" | "waits" | "to-start" | "approved" | "replaced" | "unselected" | "drift" | "applied" | "nothing" | "not-applied" | "unadopted" | "unread";
 export interface Standing { machine: string; reading: Reading; operation?: string; plan?: string }
 
 // `plans` maps a plan id to its body, or null where that read failed.
@@ -53,7 +53,10 @@ export function standingOf(machine: string, seen: Seen, release: string, plans: 
     if (plan === undefined || plan === null) return { machine, reading: "unread" };
     if (plan.release === release) return { machine, reading: p.operation.state === "unresolved" ? "unknown" : "running", operation: p.operation.id };
   }
-  if (p.plan !== null && p.plan.release === release) return { machine, reading: p.plan.state === "approved" && p.plan.approvalCurrent === true ? "approved" : "waits", plan: p.plan.id };
+  if (p.plan !== null && p.plan.release === release) {
+    const reading = p.plan.state !== "approved" || p.plan.approvalCurrent !== true ? "waits" : p.plan.awaitsApplyStart ? "to-start" : "approved";
+    return { machine, reading, plan: p.plan.id };
+  }
   if (m.desired !== null && m.desired !== release) return { machine, reading: "replaced" };
   if (m.openDrift !== null) return { machine, reading: "drift" };
   // With no release selected nothing was compared with this one, and the server makes no apply plan for it (plans.go:292-298).
@@ -66,7 +69,7 @@ export function standingOf(machine: string, seen: Seen, release: string, plans: 
 }
 
 export const READING_WORDS: Record<Reading, string> = {
-  unknown: "outcome unknown", running: "applying", waits: "waits for approval", approved: "approved", replaced: "another release selected", unselected: "without a selected release",
+  unknown: "outcome unknown", running: "applying", waits: "waits for approval", "to-start": "waits to start", approved: "approved", replaced: "another release selected", unselected: "without a selected release",
   drift: "changed on the machine", applied: "applied", nothing: "nothing to apply", "not-applied": "not applied yet", unadopted: "not adopted yet", unread: "not read",
 };
 const ORDER = Object.keys(READING_WORDS) as Reading[];
@@ -88,7 +91,8 @@ export function draftSteps(state: DraftState, release: ReleaseRead, standings: r
   if (release.kind !== "found" || standings === undefined || standings.some((s) => s.reading === "unread")) return steps("done", "done", "unread", "unread");
   const is = (...r: Reading[]) => standings.some((s) => r.includes(s.reading));
   if (is("waits", "not-applied", "unadopted")) return steps("done", "done", "current", "later");
-  if (is("running", "unknown", "approved", "drift")) return steps("done", "done", "done", "current");
+  // A plan that waits to be started is approved: what is left is its apply.
+  if (is("running", "unknown", "approved", "to-start", "drift")) return steps("done", "done", "done", "current");
   // Only machines with no selected release are left: no plan can be made for them, so there is nothing to approve yet.
   if (is("unselected")) return steps("done", "done", "blocked", "later");
   return steps("done", "done", "done", "done");
@@ -96,7 +100,8 @@ export function draftSteps(state: DraftState, release: ReleaseRead, standings: r
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 // A reading's words for `n` machines.
-export const readingWords = (r: Reading, n: number): string => (r === "waits" && n > 1 ? "wait for approval" : READING_WORDS[r]);
+export const readingWords = (r: Reading, n: number): string =>
+  r === "waits" && n > 1 ? "wait for approval" : r === "to-start" && n > 1 ? "wait to start" : READING_WORDS[r];
 
 // Where a release's machines stand, as one badge: "9 applied, 1 waits for approval", or "Replaced" once every one of them
 // has another release selected.
@@ -107,7 +112,7 @@ export function releaseState(standings: readonly Standing[]): { word: string; to
   if (standings.every((s) => s.reading === "replaced")) return { word: "Replaced", tone: "grey" };
   return {
     word: groups(standings).map((g) => `${g.machines.length} ${readingWords(g.reading, g.machines.length)}`).join(", "),
-    tone: is("unknown", "drift") ? "red" : is("waits", "not-applied", "unadopted", "unselected") ? "amber" : is("running", "approved") ? "blue" : "green",
+    tone: is("unknown", "drift") ? "red" : is("waits", "to-start", "not-applied", "unadopted", "unselected") ? "amber" : is("running", "approved") ? "blue" : "green",
   };
 }
 
@@ -144,6 +149,8 @@ export function releaseBar(r: S["ReleaseBody"], standings: readonly Standing[] |
   if (drifted.length > 0) return say(after(`${counted(drifted.length, "machine was", "machines were")} changed on the machine: adopt or revert.`), open(driftPath(drifted[0]!.machine), "Decide on the change"));
   const waiting = of("waits");
   if (waiting.length > 0) return say(after(`${counted(waiting.length, "plan waits", "plans wait")} for approval by a warden.`), open(`/plans/${waiting[0]!.plan}`, waiting.length > 1 ? "Read the first plan" : "Read the plan"));
+  const toStart = of("to-start");
+  if (toStart.length > 0) return say(after(`${counted(toStart.length, "approved plan waits", "approved plans wait")} for a warden to start the apply.`), open(`/plans/${toStart[0]!.plan}`, toStart.length > 1 ? "Open the first plan" : "Open the plan"));
   const running = of("running", "approved");
   if (running.length > 0) return say(after(`${counted(running.length, "plan is", "plans are")} approved or running. Wait for Bronzeward.`));
   const unadopted = of("unadopted").length;

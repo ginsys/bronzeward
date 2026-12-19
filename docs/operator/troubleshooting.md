@@ -90,7 +90,10 @@ new recovery epoch: read the events again from the start.
   a closed scope gate or a revoked approval each leave it there with a healthy owner, and a takeover
   only advances the generation. Account, observe or cancel for the cause you find; take it over only
   when its owner stopped. See [interrupted operations](recovery.md#interrupted-operations).
-- **A plan is approved but nothing happens.** Look on the timeline for a `refusal` entry, which names
+- **A plan is approved but nothing happens.** An apply plan a person approved waits until its apply
+  is started: it reads "waits for a warden to start the apply", and the timeline has no `apply-start`
+  entry that names its current approval (`bronzewardctl plan apply <plan>`). An entry that names an
+  earlier approval of the same plan, from before a restore, does not count. Otherwise look on the timeline for a `refusal` entry, which names
   the transaction and the comparison that failed, or a `use-time-check` entry, which gives each
   dependency's result.
 - **A machine is frozen.** Its last `freeze` entry says who froze it, in which role and why. A

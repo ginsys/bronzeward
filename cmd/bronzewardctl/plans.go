@@ -27,6 +27,8 @@ func (e *env) planCmd(args []string) error {
 		return e.planCreate(rest)
 	} else if v == "cancel" {
 		return e.planCancel(rest)
+	} else if v == "apply" {
+		return e.planApply(rest)
 	}
 	var l listing
 	var state, machine, cluster string
@@ -449,7 +451,11 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 	again := "Create a new plan: " + createLine(p.Release, p.Machine, p.Operation)
 	switch p.State {
 	case "proposed":
-		return []string{"It is not approved and nothing runs until a warden approves: bronzewardctl approve " + client.ShellWord(p.Id)}
+		then := ""
+		if p.Operation == "apply-config" {
+			then = ", then starts the apply"
+		}
+		return []string{"It is not approved and nothing runs until a warden approves" + then + ": bronzewardctl approve " + client.ShellWord(p.Id)}
 	case "committed":
 		op := or(p.CommittedOperation, "?")
 		return []string{sf("Committed: operation %s. Follow it with: bronzewardctl operation watch ", e.ref("operation", op)) + client.ShellWord(op)}
@@ -470,12 +476,23 @@ func (e *env) stateLines(c *client.Client, p *apitypes.PlanBody, m apitypes.Mach
 		lines = append(lines, "Approved, but the plan names no approval.")
 	} else if err := getJSON(c, "/approvals/"+url.PathEscape(*p.Approval), &a); err != nil {
 		lines = append(lines, sf("Approved by %s, which cannot be read: %v", *p.Approval, err))
+		if p.AwaitsApplyStart { // the plan's own answer says it, whatever the approval read gave
+			lines = append(lines, "Not applied: it waits for a warden to start the apply.", startHint+client.ShellWord(p.Id))
+		}
 	} else if e.preload(c, approvalPrincipal(&a)); a.Epoch != c.Context.LastEpoch { // the names read counts: it may show a newer epoch
 		return []string{sf("Approved by %s in epoch %s. This approval is from before the last recovery entry and authorizes nothing; "+
 			"a warden may approve again: bronzewardctl approve ", e.approvedBy(&a), a.Epoch) + client.ShellWord(p.Id), again}
+	} else if p.AwaitsApplyStart {
+		lines = append(lines, sf("Approved by %s as %s. Not applied: it waits for a warden to start the apply.", e.approvedBy(&a), a.Id),
+			startHint+client.ShellWord(p.Id))
 	} else {
-		lines = append(lines, sf("Approved by %s as %s. Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
-			e.approvedBy(&a), a.Id))
+		started := ""
+		if s := p.ApplyStart; s != nil {
+			e.preload(c, s.StartedBy.Principal)
+			started = sf(" Apply started by %s, %s.", e.who(s.StartedBy.Principal), s.At.UTC().Format("2006-01-02 15:04:05 MST"))
+		}
+		lines = append(lines, sf("Approved by %s as %s.%s Not committed: the controller commits it only if its own checks pass; plan show then names the operation.",
+			e.approvedBy(&a), a.Id, started))
 	}
 	var stale, unread []string
 	// An approved apply-config plan that waits for another machine's hostname says so (A9 item 8); the position is the

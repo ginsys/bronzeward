@@ -296,6 +296,14 @@ describe("a proposed plan's next step before an adopted machine's first apply", 
     await mount(h(PlanBar, { p: plan(1, "proposed", shown) as never }));
     expect(bar()).toContain("Waits for a warden. Read the change below, then approve it. Nothing has been sent to oak.");
   });
+  test("an approved plan that waits to start names its machine", async () => {
+    const oak = { id: "mch_a", name: "oak", applied: null, pendingConvergence: false };
+    served["/approvals/apr_2"] = approval(2, "ep_now");
+    await mount(h(PlanBar, { p: { ...approved(2), awaitsApplyStart: true } as never, machine: oak as never }));
+    expect(bar()).toContain("Waits for a warden to start the apply. Nothing has been sent to oak.");
+    // The page's approved plan reads its machine already: the bar asks for none of its own (A8 rule 2).
+    expect(asked.filter((p) => p === "/machines/mch_a")).toHaveLength(0);
+  });
 });
 
 // Where the server names the cause of a withheld change (API revision 38, ginsys/bronzeward#1455), the bar says that cause from the

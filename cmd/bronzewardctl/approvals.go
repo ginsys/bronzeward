@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -99,7 +100,77 @@ func (e *env) approve(args []string) error {
 		if p.Operation == "adopt" {
 			return append(lines, sf("The controller records the adoption without sending anything; Applied becomes %s (adoption) once it does.", p.Release)), nil
 		}
-		return append(lines, "The controller re-checks the plan at use time; it applies it only if every check passes."), nil
+		return append(lines, "Nothing is sent until a warden starts the apply: bronzewardctl plan apply "+client.ShellWord(plan)), nil
+	})
+}
+
+// startHint begins plan show's line naming plan apply, which plan apply's own display leaves out.
+const startHint = "Start it with: bronzewardctl plan apply "
+
+// planApply starts the apply of a plan a person approved (POST /plans/{id}/apply-starts, warden,
+// human only, normal start only). The plan display goes to standard error with the question, and only
+// y or yes sends the start; there is no --yes. A start makes no operation itself, so it does not wait.
+func (e *env) planApply(args []string) error {
+	var rf repeatFlags
+	pos, err := e.parse("plan apply", args, 1, rf.flags)
+	if err != nil {
+		return err
+	}
+	if e.noInput {
+		return notConfirmed{errors.New("plan apply asks for your y, which --no-input forbids; nothing was sent")}
+	}
+	rp, err := rf.repeat(false)
+	if err != nil {
+		return err
+	}
+	plan := pos[0]
+	path := "/plans/" + url.PathEscape(plan)
+	w := &client.Write{Method: http.MethodPost, Path: path + "/apply-starts", Body: []byte("{}"), HumanOnly: true, Repeat: rp,
+		Check: "plan show " + client.ShellWord(plan),
+		Read: func(c *client.Client) (string, error) {
+			var now apitypes.PlanBody
+			err := getJSON(c, path, &now)
+			by := "none"
+			if now.ApplyStart != nil {
+				by = now.ApplyStart.StartedBy.Principal
+			}
+			return sf("GET /api/v1%s shows state %s, apply started by %s", path, now.State, by), err
+		}}
+	confirm := func(c *client.Client) error {
+		r, err := c.Get(path)
+		if err != nil {
+			return err
+		}
+		v, err := decode[apitypes.PlanBody](c, r.Body)
+		if err != nil {
+			return err
+		}
+		p := v[0]
+		if p.Id != plan {
+			return fmt.Errorf("GET /api/v1%s answered plan %s; nothing is shown and nothing was sent", path, client.ShellWord(p.Id))
+		}
+		var view []string
+		if _, change := snapshot(c, r, func() []string {
+			view = slices.DeleteFunc(e.planView(c, &p), func(l string) bool { return strings.HasPrefix(l, startHint) })
+			return nil
+		}); change != "" {
+			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Start it again with: plan apply %s", change, client.ShellWord(p.Id))
+		}
+		tw := tabwriter.NewWriter(e.err, 0, 0, 2, ' ', tabwriter.StripEscape)
+		printLines(tw, view)
+		if err := tw.Flush(); err != nil {
+			return notConfirmed{fmt.Errorf("showing the plan: %w; nothing was sent", err)}
+		}
+		w.ReadsFrom(c)
+		return e.confirmYes("Answering y starts the apply of this plan as you. Start the apply?")
+	}
+	return e.writeAfter(confirm, w, func(_ *client.Client, r *client.Response) ([]string, error) {
+		var s apitypes.ApplyStartBody
+		if err := json.Unmarshal(r.Body, &s); err != nil || e.output != "table" {
+			return nil, err
+		}
+		return []string{sf("Apply started (approval %s).", s.Approval),
+			"The controller re-checks the plan at use time; it applies it only if every check passes."}, nil
 	})
 }
 

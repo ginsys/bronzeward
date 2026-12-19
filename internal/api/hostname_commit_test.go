@@ -198,7 +198,7 @@ func symmetric(t *testing.T, o options) *commitEnv {
 		baseline_revision = 1 WHERE machine = $1`, ce.machine2, ce.target.rel, ce.applied.rel, make([]byte, 32))
 	ce.plan2 = decode[planBody](t, ce.plan(ce.robot, "k-apply2-0123456789ab", applyBody(ce.target.rel, ce.machine2, "")),
 		http.StatusCreated).ID
-	ce.approval2 = decode[approvalBody](t, ce.approve(ce.human("h-approver"), ce.key(), ce.plan2), http.StatusCreated).ID
+	ce.approval2 = ce.approveAndStart(t, ce.plan2)
 	ce.ready(t)
 	ce.evidence(t, ce.plan2, nil)
 	return ce

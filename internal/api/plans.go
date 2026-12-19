@@ -199,37 +199,47 @@ type planEvidence struct {
 	DryRun     planDryRun     `json:"dryRun"`
 }
 
+// planApplyStarted is who started the apply of a plan's approval, and when.
+type planApplyStarted struct {
+	StartedBy approvalBy `json:"startedBy"`
+	At        time.Time  `json:"at"`
+}
+
 // planBody is §9.3's plan resource. Its state is the plan's current state; approval stays null
-// until approvals exist. The expected digest it binds is never answered (§9.1).
+// until approvals exist. ApplyStart is the start under that approval, null without one;
+// AwaitsApplyStart is true while a person's approval waits for it. The expected digest it binds is
+// never answered (§9.1).
 type planBody struct {
-	ID                          string       `json:"id"`
-	Revision                    int64        `json:"revision"`
-	State                       string       `json:"state"`
-	CommittedOperation          *string      `json:"committedOperation"`
-	Approval                    *string      `json:"approval"`
-	Cluster                     string       `json:"cluster"`
-	Machine                     string       `json:"machine"`
-	Release                     string       `json:"release"`
-	Operation                   string       `json:"operation"`
-	Mode                        *string      `json:"mode"`
-	AssignmentRevision          string       `json:"assignmentRevision"`
-	DesiredRelease              *string      `json:"desiredRelease"`
-	BaselineRevision            *int64       `json:"baselineRevision"`
-	DriftRecord                 *int64       `json:"driftRecord"`
-	Route                       string       `json:"route"`
-	MaxObservationAgeSeconds    int64        `json:"maxObservationAgeSeconds"`
-	CheckValiditySeconds        int64        `json:"checkValiditySeconds"`
-	TransportDeadlineSeconds    *int64       `json:"transportDeadlineSeconds"`
-	VerificationDeadlineSeconds *int64       `json:"verificationDeadlineSeconds"`
-	MaxAttempts                 *int64       `json:"maxAttempts"`
-	RolloutLimit                int          `json:"rolloutLimit"`
-	ApprovalPolicy              string       `json:"approvalPolicy"`
-	CreatedBy                   planCreator  `json:"createdBy"`
-	Epoch                       string       `json:"epoch"`
-	TimelineRevision            int64        `json:"timelineRevision"`
-	CreatedAt                   time.Time    `json:"createdAt"`
-	ExpiresAt                   time.Time    `json:"expiresAt"`
-	Evidence                    planEvidence `json:"evidence"`
+	ID                          string            `json:"id"`
+	Revision                    int64             `json:"revision"`
+	State                       string            `json:"state"`
+	CommittedOperation          *string           `json:"committedOperation"`
+	Approval                    *string           `json:"approval"`
+	ApplyStart                  *planApplyStarted `json:"applyStart"`
+	AwaitsApplyStart            bool              `json:"awaitsApplyStart"`
+	Cluster                     string            `json:"cluster"`
+	Machine                     string            `json:"machine"`
+	Release                     string            `json:"release"`
+	Operation                   string            `json:"operation"`
+	Mode                        *string           `json:"mode"`
+	AssignmentRevision          string            `json:"assignmentRevision"`
+	DesiredRelease              *string           `json:"desiredRelease"`
+	BaselineRevision            *int64            `json:"baselineRevision"`
+	DriftRecord                 *int64            `json:"driftRecord"`
+	Route                       string            `json:"route"`
+	MaxObservationAgeSeconds    int64             `json:"maxObservationAgeSeconds"`
+	CheckValiditySeconds        int64             `json:"checkValiditySeconds"`
+	TransportDeadlineSeconds    *int64            `json:"transportDeadlineSeconds"`
+	VerificationDeadlineSeconds *int64            `json:"verificationDeadlineSeconds"`
+	MaxAttempts                 *int64            `json:"maxAttempts"`
+	RolloutLimit                int               `json:"rolloutLimit"`
+	ApprovalPolicy              string            `json:"approvalPolicy"`
+	CreatedBy                   planCreator       `json:"createdBy"`
+	Epoch                       string            `json:"epoch"`
+	TimelineRevision            int64             `json:"timelineRevision"`
+	CreatedAt                   time.Time         `json:"createdAt"`
+	ExpiresAt                   time.Time         `json:"expiresAt"`
+	Evidence                    planEvidence      `json:"evidence"`
 }
 
 // createPlan is T4 (persistence-api.md §5): the machine locked, not pre-restore unaccounted; the
@@ -469,7 +479,8 @@ func insertPlan(ctx context.Context, tx *sql.Tx, q *request, in *planInput, b *p
 // state the read serves. denied is the SQL term of deniedSubjects' humans.
 func selectPlan(denied string) string {
 	return `SELECT p.id, s.revision, ` + planStateAt("c.t", denied) + `,
-		s.operation, s.approval, p.cluster, p.machine, p.release, p.kind, p.mode,
+		s.operation, s.approval, st.started_by, st.role, st.at, ` + awaitsStartSQL("c.t", denied) + `,
+		p.cluster, p.machine, p.release, p.kind, p.mode,
 		p.assignment_revision, p.desired_release, p.baseline_revision, p.drift_record, p.route,
 		extract(epoch FROM p.max_observation_age)::bigint,
 		extract(epoch FROM p.check_validity)::bigint, extract(epoch FROM p.transport_deadline)::bigint,
@@ -482,12 +493,19 @@ func selectPlan(denied string) string {
 func scanPlan(r interface{ Scan(...any) error }) (*planBody, error) {
 	b := &planBody{}
 	var evidence []byte
-	if err := r.Scan(&b.ID, &b.Revision, &b.State, &b.CommittedOperation, &b.Approval, &b.Cluster, &b.Machine, &b.Release,
+	var startedBy, startedRole sql.NullString
+	var startedAt sql.NullTime
+	if err := r.Scan(&b.ID, &b.Revision, &b.State, &b.CommittedOperation, &b.Approval, &startedBy, &startedRole, &startedAt,
+		&b.AwaitsApplyStart, &b.Cluster, &b.Machine, &b.Release,
 		&b.Operation, &b.Mode, &b.AssignmentRevision, &b.DesiredRelease, &b.BaselineRevision, &b.DriftRecord, &b.Route,
 		&b.MaxObservationAgeSeconds, &b.CheckValiditySeconds, &b.TransportDeadlineSeconds, &b.VerificationDeadlineSeconds,
 		&b.MaxAttempts, &b.RolloutLimit, &b.ApprovalPolicy, &b.CreatedBy.Principal, &b.CreatedBy.Role, &b.Epoch,
 		&b.TimelineRevision, &b.CreatedAt, &b.ExpiresAt, &evidence); err != nil {
 		return nil, err
+	}
+	if startedAt.Valid {
+		b.ApplyStart = &planApplyStarted{StartedBy: approvalBy{Principal: startedBy.String, Role: startedRole.String},
+			At: startedAt.Time.UTC()}
 	}
 	b.CreatedAt, b.ExpiresAt = b.CreatedAt.UTC(), b.ExpiresAt.UTC()
 	return b, json.Unmarshal(evidence, &b.Evidence)

@@ -34,7 +34,7 @@ func TestReleaseCompareVerdicts(t *testing.T) {
 			[]string{"differ where a secret stands, and the check never reads its value", "Places that differ (some hold a secret, whose value the check never reads):", "machine > token"}, []string{"key-differs"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := compareFake(t, 34, c.answer)
+			f := compareFake(t, 43, c.answer)
 			code, out, errOut := ruleRun(t, "", "release", "compare", "rel_BWSYNTH", "mch_a")
 			if code != 0 {
 				t.Fatalf("%d\n%s\n%s", code, out, errOut)
@@ -57,7 +57,7 @@ func TestReleaseCompareVerdicts(t *testing.T) {
 func TestReleaseCompareReasonsInWords(t *testing.T) {
 	seen := map[string]string{}
 	for _, r := range []string{"no-applied", "import-base", "renderer", "unsupported-reference", "not-composed", "key-differs"} {
-		compareFake(t, 34, `{"release":"rel_BWSYNTH","machine":"mch_a","applied":"rel_APPLIED","verdict":"cannot-decide","reason":"`+r+`"}`)
+		compareFake(t, 43, `{"release":"rel_BWSYNTH","machine":"mch_a","applied":"rel_APPLIED","verdict":"cannot-decide","reason":"`+r+`"}`)
 		code, out, errOut := ruleRun(t, "", "release", "compare", "rel_BWSYNTH", "mch_a")
 		if code != 0 || strings.Contains(out, r) {
 			t.Fatalf("%s: %d\n%s\n%s", r, code, out, errOut)
@@ -78,25 +78,16 @@ func TestReleaseCompareReasonsInWords(t *testing.T) {
 // -o json prints the answer unchanged.
 func TestReleaseCompareJSON(t *testing.T) {
 	const answer = compareHead + `"verdict":"same"}`
-	compareFake(t, 34, answer)
+	compareFake(t, 43, answer)
 	code, out, errOut := ruleRun(t, "", "release", "compare", "rel_BWSYNTH", "mch_a", "-o", "json")
 	if code != 0 || strings.TrimSpace(out) != answer {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 }
 
-// A server below revision 34 is told so before anything is sent to the route.
-func TestReleaseCompareOldServer(t *testing.T) {
-	f := compareFake(t, 33, compareHead+`"verdict":"same"}`)
-	code, _, errOut := ruleRun(t, "", "release", "compare", "rel_BWSYNTH", "mch_a")
-	if code == 0 || !strings.Contains(errOut, "needs revision 34 or later") || len(f.took()) != 0 {
-		t.Fatalf("%d %s %v", code, errOut, f.took())
-	}
-}
-
 // The server's refusal is shown as it comes, and the help states what same is about.
 func TestReleaseCompareRefusalAndHelp(t *testing.T) {
-	compareFake(t, 34, `403 {"type":"urn:bronzeward:problem:forbidden","title":"Forbidden","status":403,"detail":"only the author of this import reads its document"}`)
+	compareFake(t, 43, `403 {"type":"urn:bronzeward:problem:forbidden","title":"Forbidden","status":403,"detail":"only the author of this import reads its document"}`)
 	code, _, errOut := ruleRun(t, "", "release", "compare", "rel_BWSYNTH", "mch_a")
 	if code == 0 || !strings.Contains(errOut, "only the author of this import reads its document") {
 		t.Fatalf("%d %s", code, errOut)

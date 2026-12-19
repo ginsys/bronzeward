@@ -72,14 +72,25 @@ func (e *planEnv) cancelAll(t *testing.T) {
 }
 
 // approve approves plan as h-approver, who did not create it (POST /plans/{id}/approvals, a warden
-// who is a person); approve is #353's command, so the test sends the route itself.
+// who is a person); approve is #353's command, so the test sends the route itself. An apply-config
+// plan's apply is started as well (POST /plans/{id}/apply-starts), without which nothing is sent.
 func (e *planEnv) approve(t *testing.T, plan string) {
 	t.Helper()
-	q, _ := http.NewRequest(http.MethodPost, e.f.base+"/api/v1/plans/"+plan+"/approvals", strings.NewReader("{}"))
-	q.Header.Set("Authorization", "Bearer "+e.f.mint("h-approver", ""))
-	q.Header.Set("Content-Type", "application/json")
-	q.Header.Set("Idempotency-Key", "k-approve-"+plan)
-	e.f.do(q, http.StatusCreated)
+	var kind string
+	if err := e.f.db.QueryRow(`SELECT kind FROM plan WHERE id = $1`, plan).Scan(&kind); err != nil {
+		t.Fatal(err)
+	}
+	routes := []string{"approvals"}
+	if kind == "apply-config" {
+		routes = append(routes, "apply-starts")
+	}
+	for _, route := range routes {
+		q, _ := http.NewRequest(http.MethodPost, e.f.base+"/api/v1/plans/"+plan+"/"+route, strings.NewReader("{}"))
+		q.Header.Set("Authorization", "Bearer "+e.f.mint("h-approver", ""))
+		q.Header.Set("Content-Type", "application/json")
+		q.Header.Set("Idempotency-Key", "k-"+route+"-"+plan)
+		e.f.do(q, http.StatusCreated)
+	}
 }
 
 // until waits up to two minutes for query, given args, to answer want.
@@ -388,7 +399,7 @@ func TestPlans(t *testing.T) {
 		p := planID.FindString(r.out)
 		f.want(r, 0, "Plan "+p, "proposed", "adopt: records Applied from the node's own bytes and sends nothing to the machine",
 			"Baseline", "import base ibr_", "Release not applied yet",
-			"It is not approved and nothing runs until a warden approves: bronzewardctl approve '"+p+"'")
+			"It is not approved and nothing runs until a warden approves: bronzewardctl approve '"+p+"'") // an adopt takes no start
 		f.wantMatch(r, "machine Desired: "+titled(e.rel)+" at plan creation, "+titled(e.rel)+" now")
 		f.want(e.ctl(append(h, "plan", "cancel", p)...), 2, "--reason: give a reason of 1 to 1024 bytes; nothing was sent")
 		f.want(e.ctl(append(h, "plan", "cancel", p, "--reason", "BWSYNTH superseded")...), 0,

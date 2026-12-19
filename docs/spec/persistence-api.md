@@ -2664,6 +2664,7 @@ The transactions this contract defines or constrains:
 | T5e | Approval rule writing (§10.3.3) | key lock; installation state `FOR SHARE` (§12.2); the cluster and every named revision and machine, read without a row lock (a revision is immutable, a machine's cluster is fixed, and a deletion, T12, takes the installation state `FOR UPDATE`); the author's principal `FOR SHARE`, not revoked | the rule, timed after the act-order lock (rule 4), idempotency record, act |
 | T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
 | T5g | A lost `warden` role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
+| T5j | Apply start (§8.1) | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR UPDATE`, its scope not pre-restore unaccounted; the starter's principal `FOR SHARE`, not revoked; plan state `FOR UPDATE`, an `apply-config` plan reading `approved` by a person's approval of the current epoch and not yet started, and unexpired at the time read after the act-order lock (rule 4) | apply start (unique per approval), machine timeline entry `apply-start`, idempotency record, act `plan.start-apply` naming the approval, the plan and the machine; the plan state stays `approved`. A frozen machine does not refuse it: the freeze holds the commitment (execution and recovery §3.2) |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; for an approval by rule, the author's principal in place of the approver's, and in a commitment and an adoption record the rule `FOR SHARE` between that principal and the approval, and the worker restriction (§10.3.3); a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
@@ -3650,7 +3651,20 @@ stored reason of a `revoked` plan is `approval-revoked`, `identity-revoked`,
 (§10.6); no read answers it.
 An `approved` plan whose approval is from an earlier epoch stays `approved`
 but cannot commit until a `warden` approves it again in the current epoch
-(execution and recovery §2; T5a). After `committed`, the operation carries the
+(execution and recovery §2; T5a).
+
+**A person's approval does not send an `apply-config` plan** (choice §17.83;
+design §12.7). The plan reads `approved` and waits until a `warden` starts its
+apply (T5j): the commitment (T6) takes an approval by a person only once an
+apply start names it, and takes an approval by a standing rule with none. A
+start belongs to one approval, so a plan approved again in a new epoch waits to
+be started again. While it waits, the plan's `awaitsApplyStart` is `true`; its
+`applyStart` member says who started it and when, and is null before that. The
+plan's expiry, a revocation and a cancellation end a waiting or a started plan
+alike until the commitment. A start is not withdrawn: revoke the approval or
+cancel the plan. An `adopt` plan sends nothing and takes no start.
+
+After `committed`, the operation carries the
 state; a revocation, cancellation or expiry after it is recorded against the
 plan and reaches the operation through execution and recovery's §3.3.
 
@@ -3953,6 +3967,7 @@ API revisions:
 | 40 | Handing out an admin talosconfig (§3.4): `POST /clusters/{id}/talosconfigs`, for a `warden` who is a person; the deployment setting `handouts.maxLifetime`. A client of an earlier revision is unaffected |
 | 41 | A first key keeps the cluster's whole Talos secrets set (§3.4): the answer of `POST /clusters/{id}/first-keys` and that of `GET /clusters/{id}/talos-access` gain `secretsMissing`, and a deletion's `leftInProvider` gains the set's path (§3.6). A client of an earlier revision is unaffected |
 | 42 | Handing out an admin kubeconfig (§3.4): `POST /clusters/{id}/kubeconfigs`, for a `warden` who is a person; `503 talos-access-unavailable` gains the cause `no-kubernetes-ca`. A client of an earlier revision is unaffected |
+| 43 | A person's approval of an `apply-config` plan no longer sends it: the plan waits until a `warden` starts its apply (`POST /plans/{id}/apply-starts`, T5j, §5). A plan gains `applyStart` and `awaitsApplyStart`, a position's plan `awaitsApplyStart`, the position step `awaiting-apply`, and the timeline the entry kind `apply-start`. A client of an earlier revision can still approve, and its plan then waits. A plan cancellation takes `onlyUnapproved` (§9.3), which both clients send when they cancel plans of their own that nobody wants. |
 
 ### 9.2 Resources and routes
 
@@ -4029,6 +4044,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /plans` with `operation: adopt` (rules and `skipStandingRules` as above) | 201 | `publisher` (EaR; §10.3) |
 | `POST /plans/{id}/cancellations` | 200 | the creating identity, as `publisher`; any other, `warden` (EaR; design §13.7 item 6) |
 | `POST /plans/{id}/approvals` | 201 | `warden`, human only (EaR) |
+| `POST /plans/{id}/apply-starts` (starts the apply of a plan a person approved, §8.1, T5j; API revision 43; body `{}`): `plan`, `approval`, `startedBy` with its `principal` and `role`, `epoch`, `at`. `404 not-found` for no such plan; `409 conflict` for an `adopt` plan, a plan not `approved`, an approval of an earlier epoch, a standing rule's approval, a plan already started or expired; `409 recovery-mode-active` for a scope not yet accounted after a restore | 201 | `warden`, human only (design §12.7) |
 | `POST /approvals/{id}/revocations` | 201 | `warden` (EaR) |
 | `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses, `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `warden`, human only (§10.3.3) |
 | `POST /approval-rules/{id}/revocations` (body `reason`, as an approval revocation's; API revision 23): `rule`, `revokedBy`, `role`, `reason`, `act`, `epoch`, `at`. `404 not-found` for no such rule, `409 conflict` for a rule with a recorded end | 201 | `warden`, human only (§10.3.3) |
@@ -4673,7 +4689,7 @@ unknown machine, and every refusal that applies to a read applies to it
 | `machine` | The body `GET /machines/{id}` answers, from the same snapshot. |
 | `ingestion` | The machine's newest live ingestion (`held`, `paused` or `resumed`, as a read treats the claim, so one past its expiry is `abandoned`, not live); with none live, its newest ingestion of any state; else null. Newest by `createdAt`, then identifier. Members `id`, `kind`, `state`, `draft`, `operation` and `createdAt`, as the ingestion resource names them, and `leaseLapsed`: `true` when the claim is `held` or `resumed` and its lease has lapsed at the snapshot's clock reading. A transient claim past its lease reads `abandoned`, so this is an encrypted claim whose runner stopped and which waits for a takeover or an abandonment (compilation §3.4); otherwise `false`. |
 | `draft` | The draft that ingestion names, as `id`, `state` (`open`, `published` or `discarded`) and `revision`; null when `ingestion` is null. |
-| `plan` | The newest plan of the machine that reads `proposed` or `approved` at the snapshot (expiry and a revoked approving identity are evaluated as for any plan read, §8.1) and that would pass comparison 2 of a commitment against the machine now (execution and recovery §3.2 item 2), newest by `createdAt`, then identifier; null when there is none. The comparison names three terms that move with the machine, and a plan whose bound value differs on any of them can never commit, so the read does not pick it: the machine's assignment revision, its baseline revision (advanced by an adoption or another operation's completion, so the second of two approved plans is dropped once the first completes) and its `Desired` release (a plan bound to no `Desired` matches a machine with none, as a first adoption does, and an `apply-config` plan is for the `Desired` release it bound). It is the plan's own bound values that are compared: an `adopt` plan's adopted `release` is free of `desired`, so a first adoption with no `Desired` still has its plan picked. The three terms explain the comparison and the comparison decides: if it gains a term the read follows it, so the read never shows a plan the commitment refuses on these grounds. A plan that went stale disappears from the answer and the step falls to the machine's own fields, `needs-plan` where that applies, without saying that an approved plan went stale; the plan still lists under `GET /plans`. A `committed` plan is never picked: its state is final and says nothing of its operation. An `adopt` plan that a refusal entry on the machine names (execution and recovery §6.3: a refused adoption ends its attempts and a new plan is the retry) is not picked either, though its state stays `approved`; a refusal entry on an `apply-config` plan does not exclude it, since that plan is attempted again. A plan the drift gate can never admit is not picked either (execution and recovery §3.2; the commitment's scope gate): while a drift record is open on the machine, only a plan that binds that record is picked (a revert or a drift adoption), and while none is open, only a plan that binds none, so an ordinary plan approved before the drift opened, or one binding a record since closed, reads as no plan and the step is `drift-open` or by the machine's own fields. Members `id`, `state`, `operation` (the plan's kind, `apply-config` or `adopt`), `release`, `approvalCurrent`, `createdAt` and `expiresAt`. `approvalCurrent` is `true` when the plan's approval was recorded in the current epoch, `false` when it is from an earlier one (§8.1: such a plan stays `approved` but cannot commit until approved again), and null while the plan has no approval. |
+| `plan` | The newest plan of the machine that reads `proposed` or `approved` at the snapshot (expiry and a revoked approving identity are evaluated as for any plan read, §8.1) and that would pass comparison 2 of a commitment against the machine now (execution and recovery §3.2 item 2), newest by `createdAt`, then identifier; null when there is none. The comparison names three terms that move with the machine, and a plan whose bound value differs on any of them can never commit, so the read does not pick it: the machine's assignment revision, its baseline revision (advanced by an adoption or another operation's completion, so the second of two approved plans is dropped once the first completes) and its `Desired` release (a plan bound to no `Desired` matches a machine with none, as a first adoption does, and an `apply-config` plan is for the `Desired` release it bound). It is the plan's own bound values that are compared: an `adopt` plan's adopted `release` is free of `desired`, so a first adoption with no `Desired` still has its plan picked. The three terms explain the comparison and the comparison decides: if it gains a term the read follows it, so the read never shows a plan the commitment refuses on these grounds. A plan that went stale disappears from the answer and the step falls to the machine's own fields, `needs-plan` where that applies, without saying that an approved plan went stale; the plan still lists under `GET /plans`. A `committed` plan is never picked: its state is final and says nothing of its operation. An `adopt` plan that a refusal entry on the machine names (execution and recovery §6.3: a refused adoption ends its attempts and a new plan is the retry) is not picked either, though its state stays `approved`; a refusal entry on an `apply-config` plan does not exclude it, since that plan is attempted again. A plan the drift gate can never admit is not picked either (execution and recovery §3.2; the commitment's scope gate): while a drift record is open on the machine, only a plan that binds that record is picked (a revert or a drift adoption), and while none is open, only a plan that binds none, so an ordinary plan approved before the drift opened, or one binding a record since closed, reads as no plan and the step is `drift-open` or by the machine's own fields. Members `id`, `state`, `operation` (the plan's kind, `apply-config` or `adopt`), `release`, `approvalCurrent`, `awaitsApplyStart`, `createdAt` and `expiresAt`. `awaitsApplyStart` is `true` while a person's current approval of an `apply-config` plan waits for its start (§8.1). `approvalCurrent` is `true` when the plan's approval was recorded in the current epoch, `false` when it is from an earlier one (§8.1: such a plan stays `approved` but cannot commit until approved again), and null while the plan has no approval. |
 | `operation` | The `apply-config` operation that holds the machine scope (state `committed`, `sending`, `verifying` or `unresolved`), as `id`, `kind`, `state`, `plan` and `createdAt`, or null. At most one exists: the machine-scope unique index of the schema allows one. An `adopt` operation is created `completed` and never holds the scope (§8.1). |
 | `rolloutHeldBy` | The operation that holds the machine's cluster rollout scope when it belongs to another machine, as `id` and `machine`, or null. At most one exists, as the rollout-scope index allows one. It says why an approved plan is not dispatched yet. |
 | `hostnameHeldBy` | The other machine of the cluster whose `Applied` release holds the node name the `plan` member's release gives this machine and this machine's own `Applied` release does not (execution and recovery §3.2 comparison 6a), as `id` and `name` (null when it has none), or null. It is null unless `plan` is an `apply-config` plan, and null where either `nodeName` is null (not compared) or not recorded (§9.3). When several machines hold the name, the one with the lowest identifier. It is computed by the gate's own rule from the same snapshot, never read from a refusal entry, so it also says a plan waits before any commitment was tried. It says why an approved plan is not dispatched yet, and it names no hostname value. |
@@ -4686,6 +4702,7 @@ match wins:
 | --- | --- |
 | `operation-unresolved` | `operation` is not null and its `state` is `unresolved` |
 | `operation-in-flight` | `operation` is not null (its `state` is `committed`, `sending` or `verifying`) |
+| `awaiting-apply` | `plan.awaitsApplyStart` is `true` (API revision 43) |
 | `awaiting-dispatch` | `plan.state` is `approved` and `plan.approvalCurrent` is `true` |
 | `awaiting-approval` | `plan` is not null (it is `proposed`, or `approved` with `approvalCurrent` `false`) |
 | `import-paused` | `ingestion.state` is `paused` |
@@ -4713,7 +4730,7 @@ change:
   `import-stalled` or `import-paused`, before `drift-open`.
 - An approved ordinary `apply-config` plan, current and unbound, with a drift
   record opened on the machine since: `plan` is null, so the step is `drift-open`,
-  and a revert plan that binds that record is picked and reads `awaiting-dispatch`
+  and a revert plan that binds that record is picked and reads `awaiting-apply`, `awaiting-dispatch`
   or `awaiting-approval` by its own state.
 - An encrypted claim whose lease lapsed: it stays live until its absolute expiry
   (compilation §3.5), so its `state` still reads `held` or `resumed` and the step
@@ -4738,7 +4755,7 @@ change:
 `machine.frozen`, `machine.scopeState`, `rolloutHeldBy` and `hostnameHeldBy` come
 from the same snapshot, so a client that says why an approved plan waits reads
 one answer, and the reason depends on `plan.operation`. An `apply-config` plan is
-held by a frozen machine, by a `scopeState` other than `normal` or `released`
+held until its apply is started (`awaitsApplyStart`, §8.1), by a frozen machine, by a `scopeState` other than `normal` or `released`
 (and, in recovery mode, other than `released`; execution and recovery §7.4), by
 `rolloutHeldBy` and by `hostnameHeldBy`.
 An `adopt` plan is held only by the machine scope (the `operation` member) and
@@ -4999,8 +5016,13 @@ Bronzeward-Epoch: ep_bqeknkmarvikuy7ofil2okekgi
  "epoch": "ep_bqeknkmarvikuy7ofil2okekgi", "at": "2026-09-26T20:33:05Z"}
 ```
 
-Both bodies carry only `reason`, required, not blank and at most 1024 bytes;
-anything else is `400 invalid-request`. Neither act has a read route of its
+Both bodies carry `reason`, required, not blank and at most 1024 bytes. A
+cancellation's may also carry `onlyUnapproved` (a boolean, default false; API
+revision 43): with `true` only a plan that reads `proposed` is cancelled, and
+one that reads `approved` or `committed` is `409 conflict` naming its `state`,
+with nothing recorded. A client sends it when it cancels plans of its own that
+nobody wants any more, so that it never takes back a plan somebody approved
+meanwhile. Anything else is `400 invalid-request`. Neither act has a read route of its
 own: the revocation answers no `Location`, and both are read through the plan
 (§8.1) and the machine's timeline. The revocation is recorded for any approval
 not already revoked, a second one being `409 conflict`, and moves the plan to
@@ -5904,12 +5926,13 @@ ladder, required; a route added since says that it did not exist.
 | `warden`, human only | the route did not exist (API revision 39, §3.2.4) | `POST /drafts/{id}/proposal-acceptances` | 1 |
 | `warden`, human only | the route did not exist (API revision 40, §3.4) | `POST /clusters/{id}/talosconfigs` | 1 |
 | `warden`, human only | the route did not exist (API revision 42, §3.4) | `POST /clusters/{id}/kubeconfigs` | 1 |
+| `warden`, human only | the route did not exist (API revision 43, §8.1) | `POST /plans/{id}/apply-starts` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
-| **All** | | | **107** |
+| **All** | | | **108** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -5988,7 +6011,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 107 operations, from a table of floors written in the test and not
+1. For all 108 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6020,7 +6043,9 @@ transaction that locks the principal row `FOR UPDATE` (T5c). From its commit:
   waits for it or precedes it (§1.2 item 3). An attempt already recorded is not
   reached; an operation left with an attempt in flight becomes `unresolved`
   and goes to `admin`'s accounting (execution and recovery, accounting
-  a lost response). The uncommitted plans it approved read `revoked` (§8.1);
+  a lost response). The uncommitted plans it approved read `revoked` (§8.1).
+  It does not undo an apply start (T5j) by that identity: a plan another person
+  approved and that identity started is still sent (choice §17.83);
 - the identity cannot authenticate again: a revoked human subject is refused
   at §10.1, and a service identity's token is revoked with it
   **(choice §17.19)**. This goes beyond design §13.7 item 4, which states what
@@ -6082,6 +6107,10 @@ rows are readable by any role (design §13.7 item 2, `viewer`'s audit read) and
 are never deleted. Every transaction that writes an act, the token tool's
 included, takes the act-order lock just before it (rule 5), so acts become
 visible in recording order.
+
+The start of a plan's apply (T5j) is its own act, `plan.start-apply`, naming the
+approval, the plan and the machine, also where one person approves and starts a
+plan, as both clients do in one step (§8.1).
 
 One write follows no act: a lost `warden` role ends its author's approval rules
 (T5g, §10.3.3), on any request of theirs, a read or a refused one included. It
@@ -6481,7 +6510,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 107 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 108 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6491,7 +6520,7 @@ floor does not change; it is checked on the cluster named here.
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
 | the release | `GET /releases/{id}`, `GET /releases/{id}/machines/{m}/review`, `POST /releases/{id}/machines/{m}/equivalence-checks` | 3 |
-| the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 5 |
+| the plan, or the approval's plan | `GET /plans/{id}`, `POST /plans/{id}/cancellations`, `POST /plans/{id}/approvals`, `POST /plans/{id}/apply-starts`, `GET /approvals/{id}`, `POST /approvals/{id}/revocations` | 6 |
 | the rule | `GET /approval-rules/{id}`, `POST /approval-rules/{id}/revocations` | 2 |
 | the operation: its draft for a `publish` or `ingest`, its own cluster for a plan's | `GET /operations/{id}`, `GET /operations/{id}/events` | 2 |
 | the assignment | `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /assignment-revisions/{id}` | 3 |
@@ -6502,7 +6531,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **107** |
+| **All** | | **108** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -9211,6 +9240,22 @@ design and evidence do not settle the question. Each is marked in place as
     after an import, or a fresh discovery's, which needs a reachable node. The
     record is a table of its own; alternative: a kind column on the
     talosconfig's, with two looser checks.
+83. **A person's approval does not send; a `warden` starts the apply** (§8.1,
+    T5j; ginsys/bronzeward#1487). That approving does not by itself run a plan
+    is the owner's decision (30 November 2026, design §12.7). The rest is this
+    contract's own, under the campaign lead's mandate, and the owner may reverse
+    it. Its parts: the start is its own route and act; it names one approval, so
+    a new epoch's approval is started again; a standing rule's approval needs
+    none, and neither does an adoption, which sends nothing; a frozen machine may
+    be started and stays held by the freeze; there is no withdrawal, since a
+    revocation or a cancellation already stops the plan; and revoking the
+    starter's identity does not stop a plan already started, because the
+    approval, not the start, is what authorizes the send, and its approver's
+    revocation stops it. Rejected: refusing a started plan whose starter was
+    revoked, which makes the start a second authorization that every commitment
+    and attempt would have to read and lock; a flag on the approval request,
+    which keeps one act for two decisions; and a plan state `started`, which
+    every reader of the state would have to learn.
 
 ## 18. Traceability
 

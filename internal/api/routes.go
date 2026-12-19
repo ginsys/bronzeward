@@ -239,6 +239,7 @@ func routes() []*route {
 		// handler's check, in its transaction (§10.3).
 		planCancellation().on(scopedTo(fromPlan, m(post, "/plans/{id}/cancellations", publisher))),
 		normal(planApproval().on(scopedTo(fromPlan, human(m(post, "/plans/{id}/approvals", warden))))),
+		normal(planApplyStart().on(scopedTo(fromPlan, human(m(post, "/plans/{id}/apply-starts", warden))))),
 		approvalRevocation().on(scopedTo(fromApproval, m(post, "/approvals/{id}/revocations", warden))),
 		normal(ruleWriting().on(scopedTo(fromBodyCluster, human(m(post, "/approval-rules", warden))))),
 		ruleRevocation().on(scopedTo(fromRule, human(m(post, "/approval-rules/{id}/revocations", warden)))),

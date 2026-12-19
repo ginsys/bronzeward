@@ -18,6 +18,7 @@
 //   plan:     a plan made on the create-plan page, BW_FIXTURE_OPERATION adopt (from the release in BW_FIXTURE_RELEASE) or revert (from
 //             the drift page's Plan revert link); the plan's id is printed.
 //   approve:  the plan in BW_FIXTURE_PLAN approved on its page; the page's unseen-overwrite sentence is printed first.
+//   start:    the apply of the approved plan in BW_FIXTURE_PLAN started on its page; the answer is printed.
 import { $, browser, expect } from "@wdio/globals";
 import { FIXTURE_PAGE } from "../ports.ts";
 import { button, choice, control, field, region, shown } from "./control.ts";
@@ -31,7 +32,7 @@ const need = (name: string) => {
 const act = need("BW_FIXTURE_ACT");
 const say = (line: string) => console.log(`ACT ${act}: ${line.replace(/\s+/g, " ")}`);
 const OPERATION = ["account", "resolve", "takeover"];
-const DRIFT = ["freeze", "unfreeze", "unfreeze-off", "plan", "approve"];
+const DRIFT = ["freeze", "unfreeze", "unfreeze-off", "plan", "approve", "start"];
 
 // Signs the page in through the provider, then opens the act's page: the operation's recovery page, the console, or (the entry, whose
 // form the shell shows on any page of a recovery start before its entry) the page the sign-in returns to.
@@ -256,10 +257,20 @@ describe(`fixture act ${act}`, () => {
       const unseen = $('[data-testid="unseen-overwrite"]');
       say(`unseen overwrite: ${(await unseen.isExisting()) ? await unseen.getText() : "none"}`);
       await (await control($("main"), "button=Approve", "the Approve button")).click();
-      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Approved"), { wait: 60_000 });
+      // An adopt plan is then Approved; an apply-config plan (the revert) waits for a warden to start it, which is the next act.
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringMatching(/Approved|Waits to start/), { wait: 60_000 });
       say(`approved: ${await $("main h2").getText()}, ${await $('[data-testid="plan-state-badge"]').getText()}`);
     });
+  } else if (act === "start") {
+    it("starts the apply on the plan's page", async function () {
+      this.timeout(120_000);
+      await go(`/plans/${need("BW_FIXTURE_PLAN")}`);
+      await expect($('[data-testid="plan-state-badge"]')).toHaveText(expect.stringContaining("Waits to start"), { wait: 30_000 });
+      await (await control($("main"), "button=Start apply", "the Start apply button")).click();
+      await expect($('[data-testid="start-answer"]')).toHaveText(expect.stringContaining("Apply started"), { wait: 60_000 });
+      say(`started: ${await $('[data-testid="start-answer"]').getText()}`);
+    });
   } else {
-    throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, exit, freeze, unfreeze, unfreeze-off, plan, approve, not ${act}`);
+    throw new Error(`BW_FIXTURE_ACT must be one of account, resolve, takeover, enter, scope-account, mark, release, exit, freeze, unfreeze, unfreeze-off, plan, approve, start, not ${act}`);
   }
 });

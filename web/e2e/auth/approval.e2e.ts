@@ -223,6 +223,24 @@ describe("approval and revocation (#358)", () => {
       expect((await api(at, "h-viewer", "GET", `/plans/${id}`)).body!["state"]).toBe("approved");
     });
 
+    // An approved apply plan waits for its start (ginsys/bronzeward#1487).
+    it("an approved apply plan offers Start apply; one press records the start [step plan-and-approval-1.4]", async function () {
+      this.timeout(120_000);
+      const made = await api(at, "h-publisher", "POST", "/plans", { releaseId: seed.release, machine: seed.machine2, operation: "apply-config", mode: "no-reboot" });
+      expect(made.status).toBe(201);
+      const id = made.body!["id"] as string;
+      expect((await api(at, "h-all", "POST", `/plans/${id}/approvals`, {})).status).toBe(201);
+      await open("h-all", undefined, "approved", {}, id);
+      await $('main form[aria-label="Start apply"]').$("button=Start apply").click();
+      await eventually(async () => (await api(at, "h-viewer", "GET", `/plans/${id}`)).body!["awaitsApplyStart"] === false, "the start recorded", 20_000);
+      expect(await posts()).toEqual([`POST /plans/${id}/apply-starts`]);
+      expect((await api(at, "h-viewer", "GET", `/plans/${id}`)).body!["applyStart"]).not.toBeNull();
+      // The page says it from the record: a reload, which drops the press's answer, still shows who started it.
+      await browser.url(`${FIXTURE_PAGE}/plans/${id}`);
+      await planHeading(id, "approved");
+      await expect($("main")).toHaveText(expect.stringContaining("started by you (warden)"), { wait: 20_000 });
+    });
+
     it("keyboard only (T8): Revoke approval by keyboard, focus is in the answer once the plan reads revoked", async function () {
       this.timeout(120_000);
       await open("h-all", undefined, "approved", {}, seed.plans.approved);

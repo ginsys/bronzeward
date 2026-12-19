@@ -167,7 +167,7 @@ func TestImmutableTriggerControl(t *testing.T) {
 // migration's table fails this test until its author decides which it is.
 func TestEveryTableClassified(t *testing.T) {
 	db, _ := migrated(t)
-	immutable := []string{"act", "adoption_record", "approval", "approval_revocation", "approval_rule", "approval_rule_end",
+	immutable := []string{"act", "adoption_record", "apply_start", "approval", "approval_revocation", "approval_rule", "approval_rule_end",
 		"assignment_revision", "attempt", "cluster_deletion",
 		"attempt_accounting", "attempt_response", "operation_classification",
 		"assignment_revision_fragment", "assignment_revision_profile", "dependency_alert",

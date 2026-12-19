@@ -75,6 +75,9 @@ which page shows it at work. Nothing here is a command; the command pages are li
   sends nothing. See [plans and approval](plan-and-approval.md).
 - **Approval**: a person with the `warden` role records that they approve one plan. An approval
   made by an automation token is refused.
+- **Starting an apply**: after a person approves an apply plan, a person with the `warden` role
+  starts it. Until then the plan is approved and waits, and nothing is sent. An adopt plan and a
+  plan a standing rule approved need no start.
 - **Standing approval rule**: a person with the `warden` role writes, with `bronzewardctl rule
   create`, in the web client or over the API, which plans Bronzeward may approve as they are made: an adoption, or an
   apply without a reboot, of a worker whose content the rule lists. A plan such a rule approves shows
