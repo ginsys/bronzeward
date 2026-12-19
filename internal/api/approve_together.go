@@ -362,7 +362,9 @@ func guardTogetherReplay(ctx context.Context, db rowsQuerier, q *request) error 
 		}
 	}
 	if len(refused) > 0 {
-		return refuseTogether(refused, len(plans), true, false)
+		// The request was answered before: say nothing of what that answer approved.
+		return refuse(http.StatusForbidden, "forbidden",
+			fmt.Sprintf("%d of %d plans are of clusters where you no longer hold warden", len(refused), len(plans))).with("plans", refused)
 	}
 	return nil
 }

@@ -520,6 +520,9 @@ func TestApproveTogetherReplayAfterRoleLost(t *testing.T) {
 	if got, want := failures(t, doc), map[string]string{planB: "forbidden/"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("refused plans %v, want %v", got, want)
 	}
+	if detail, _ := doc["detail"].(string); strings.Contains(detail, "none was approved") || !strings.Contains(detail, "no longer") {
+		t.Fatalf("a refused replay says %q: it must not claim what the original request approved", detail)
+	}
 	if a, n := count(t, m.a.db, `SELECT count(*) FROM approval`), count(t, m.a.db, `SELECT count(*) FROM act WHERE action = 'plan.approve-many'`); a != 2 || n != 1 {
 		t.Fatalf("%d approvals and %d approve-many acts after the refused replay, want 2 and 1", a, n)
 	}
