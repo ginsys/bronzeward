@@ -232,6 +232,8 @@ describe("the cluster page's administrator talosconfig", () => {
     await mount();
     await press("Download talosconfig");
     expect(byTestid("write-notice")[0]).toContain("A file may have been handed out; it stays valid until it expires and nothing revokes it.");
+    // The audit lists handouts; the cluster's record does not.
+    expect(byTestid("write-notice")[0]).toContain("read /audit");
     expect(saved).toEqual([]);
     answer = then;
     await press("Repeat exactly");
