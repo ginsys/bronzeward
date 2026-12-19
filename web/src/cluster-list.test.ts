@@ -186,7 +186,7 @@ describe("where a person starts", () => {
     expect(GROUPS.map(([label]) => label)).toEqual(["Work", "Configuration", "Records"]);
     const shown = GROUPS.map(([, tos]) => PAGES.filter(([to]) => (tos as readonly string[]).includes(to)).map(([, title]) => title));
     expect(shown[0]![0]).toBe("Clusters");
-    expect(shown).toEqual([["Clusters", "Machines", "Drafts and releases", "Plans"], ["Fragments and profiles"], ["Operations", "Dependencies", "Audit", "Deleted clusters", "Grants", "Recovery"]]);
+    expect(shown).toEqual([["Clusters", "Machines", "Drafts and releases", "Plans", "Approve plans"], ["Fragments and profiles"], ["Operations", "Dependencies", "Audit", "Deleted clusters", "Grants", "Recovery"]]);
   });
   test("the not-found page says to start from Clusters", () => {
     expect(NOT_FOUND_NOTE).toBe("Start from Clusters.");

@@ -21,7 +21,7 @@ const draft = (over: Partial<Draft>): Draft => ({ id: "drf_x", cluster: "cl_a", 
 describe("the Clusters entry in the main navigation", () => {
   test("it comes first and goes to the cluster list (console pages §2.1)", () => {
     expect(PAGES.slice(0, 2)).toEqual([["/clusters", "Clusters"], ["/machines", "Machines"]]);
-    expect(PAGES.map(([, title]) => title)).toEqual(["Clusters", "Machines", "Drafts and releases", "Plans", "Operations", "Fragments and profiles", "Dependencies", "Audit", "Deleted clusters", "Grants", "Recovery"]);
+    expect(PAGES.map(([, title]) => title)).toEqual(["Clusters", "Machines", "Drafts and releases", "Plans", "Approve plans", "Operations", "Fragments and profiles", "Dependencies", "Audit", "Deleted clusters", "Grants", "Recovery"]);
   });
 });
 

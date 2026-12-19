@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+// The approvals page mounted (ginsys/bronzeward#1509): the proposed plans of several clusters, one approval for each plan
+// ticked in one act, the apply started on request only, and a refused act naming each plan it refused.
+
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { Approvals } from "./approvals.tsx";
+import { refusedPlans, STRINGS } from "./approvals.ts";
+import { WritesProvider } from "./forms.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
+import { ShellContext } from "./shell.tsx";
+import { Writes } from "./write.ts";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const FAR = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+const plan = (id: string, cluster: string, machine: string, over: Record<string, unknown> = {}) => ({
+  id, cluster, machine, state: "proposed", operation: "apply-config", driftRecord: null, expiresAt: FAR,
+  evidence: { diff: { withheld: false, hidden: false } }, ...over,
+});
+const PLANS = [
+  plan("pln_a1", "cls_a", "mch_a1"),
+  plan("pln_a2", "cls_a", "mch_a2", { operation: "adopt" }),
+  plan("pln_b1", "cls_b", "mch_b1"),
+  plan("pln_b2", "cls_b", "mch_b2", { evidence: { diff: { withheld: true, hidden: false } } }),
+  plan("pln_c1", "cls_c", "mch_c1", { driftRecord: 7 }),
+];
+const approved = (ids: string[]) => ({
+  act: "act_x", at: "2026-12-19T20:00:00Z",
+  approvals: ids.map((p, i) => ({ id: `apr_${i}`, plan: p, approver: { principal: "prn_x", role: "warden" }, selfApproval: { marked: false, reasons: [] }, unseenOverwrite: p === "pln_c1" })),
+});
+
+describe("the approvals page", () => {
+  let box: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    box = document.createElement("div");
+    document.body.append(box);
+    root = createRoot(box);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    box.remove();
+  });
+
+  const mount = async (outcome: (path: string, body: unknown) => unknown, clusters?: Map<string, string[]>) => {
+    const reads = {
+      client: { read: vi.fn(async (path: string) => (path.startsWith("/plans") ? { kind: "ok", data: { items: PLANS }, etag: '"1"' } : { kind: "refused", status: 404, problem: null })) },
+      settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => (live() && set(res), true),
+      undropped: () => () => true,
+      view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
+    } as unknown as Reads;
+    const writes = new Writes(() => "p");
+    const sent: { path: string; body: unknown }[] = [];
+    vi.spyOn(writes, "submit").mockImplementation(async (w) => {
+      sent.push({ path: w.spec.path, body: w.spec.body });
+      w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
+      return w.outcome;
+    });
+    const shell = clusters === undefined ? { roles: ["viewer", "author", "publisher", "warden"], offline: false } : { roles: ["viewer"], clusters, offline: false };
+    await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: shell as never }, h(ReadsProvider, { value: reads }, h(Approvals, {}))))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+    return sent;
+  };
+  const row = (id: string) => box.querySelector(`[data-testid="approval-row"][data-plan="${id}"]`)!;
+  const tick = (id: string) => act(async () => void row(id).querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+  const press = async (label: string) => {
+    await act(async () => void [...box.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+  };
+  const done = (path: string, body: unknown) =>
+    path === "/approvals" ? { kind: "done", status: 201, data: approved((body as { plans: string[] }).plans), replayed: false } : { kind: "done", status: 201, data: {}, replayed: false };
+
+  test("lists the plans of every cluster unticked, leaves out a withheld change and says where a plan overwrites a drifted configuration", async () => {
+    await mount(done);
+    expect(box.querySelectorAll('[data-testid="approval-row"]').length).toBe(5);
+    expect([...box.querySelectorAll<HTMLInputElement>('[data-testid="approval-row"] input')].map((i) => i.checked)).toEqual([false, false, false, false, false]);
+    expect(row("pln_b2").querySelector("input")!.disabled).toBe(true);
+    expect(row("pln_b2").textContent).toContain("cannot be shown");
+    expect(row("pln_c1").textContent).toContain(STRINGS.overwrites);
+    expect(row("pln_a1").textContent).not.toContain(STRINGS.overwrites);
+    expect(box.textContent).toContain(STRINGS.choose);
+  });
+
+  test("a plan of a cluster where the person is no warden is listed and cannot be ticked", async () => {
+    await mount(done, new Map([["cls_a", ["viewer", "warden"]]]));
+    expect(row("pln_a1").querySelector("input")!.disabled).toBe(false);
+    expect(row("pln_b1").querySelector("input")!.disabled).toBe(true);
+    expect(row("pln_b1").textContent).toContain(STRINGS.noWarden);
+  });
+
+  test("one press sends one act naming exactly the plans ticked, and no start unless asked", async () => {
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await tick("pln_c1");
+    await press("Approve 3 plans");
+    expect(sent).toEqual([{ path: "/approvals", body: { plans: ["pln_a1", "pln_b1", "pln_c1"] } }]);
+    expect(box.querySelectorAll('[data-testid="approval-given"]').length).toBe(3);
+    expect(box.textContent).toContain("Approved 3 plans in one act");
+    expect(box.textContent).toContain(STRINGS.overwritesRecorded);
+  });
+
+  test("with Also start each apply, each approved apply-config plan is started and an adoption is not", async () => {
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await tick("pln_a2");
+    await act(async () => void [...box.querySelectorAll("label")].find((l) => l.textContent?.includes(STRINGS.alsoStart))!.querySelector("input")!.click());
+    await press("Approve 2 plans");
+    expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts"]);
+    expect(box.querySelectorAll('[data-testid="approval-starts"] li').length).toBe(1);
+  });
+
+  test("a refused act names each plan it refused with its cluster, says none was approved, and starts nothing", async () => {
+    const problem = {
+      type: "urn:bronzeward:problem:conflict", title: "Conflict", status: 409, detail: "1 of 2 plans cannot be approved", instance: "req-1",
+      plans: [{ plan: "pln_b1", cluster: "cls_b", machine: "mch_b1", reason: "conflict", state: "approved" }],
+    };
+    const sent = await mount((path) => (path === "/approvals" ? { kind: "refused", status: 409, problem, replayed: false } : { kind: "done", status: 201, data: {}, replayed: false }));
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await act(async () => void [...box.querySelectorAll("label")].find((l) => l.textContent?.includes(STRINGS.alsoStart))!.querySelector("input")!.click());
+    await press("Approve 2 plans");
+    expect(sent.map((s) => s.path)).toEqual(["/approvals"]);
+    const refused = box.querySelector('[data-testid="approval-refused"]')!;
+    expect(refused.textContent).toContain("it can no longer be approved (approved).");
+    expect(refused.textContent).toContain(STRINGS.noneApproved);
+    expect(box.querySelector('[data-testid="approval-given"]')).toBeNull();
+  });
+});
+
+describe("what a refused act says of each plan", () => {
+  test("reads the problem's plans member and ignores a malformed one", () => {
+    expect(refusedPlans(null)).toEqual([]);
+    expect(refusedPlans({ plans: "x" } as never)).toEqual([]);
+    expect(refusedPlans({ plans: [{ plan: "pln_x", cluster: "cls_x", reason: "forbidden" }, 5, { reason: "conflict" }, { plan: "pln_y", reason: "not-found" }] } as never)).toEqual([
+      { plan: "pln_x", cluster: "cls_x", text: "you do not hold warden on its cluster." },
+      { plan: "pln_y", text: "it does not exist, or you cannot read it." },
+    ]);
+  });
+});

@@ -228,7 +228,7 @@ no role included (`internal/api/api.go:339`).
 | `plan create`, `drift revert` | `POST /plans` | publisher | | | 201 | | normal |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), else warden | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | | 201 | | normal |
-| none yet: the commands and pages that approve several plans follow | `POST /approvals` | warden, on each plan's cluster | yes | | 201 | | normal |
+| `approve` with several plans, `--cluster` or `--all`; the **Approve plans** page (`web/src/approvals.tsx`) | `POST /approvals` | warden, on each plan's cluster | yes | | 201 | | normal |
 | `plan apply`; **Start apply** on the plan page (`web/src/approval.tsx`) | `POST /plans/{id}/apply-starts` | warden | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | | | 201 | | |
 | `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:92`) | `POST /approval-rules` | warden | yes | | 201 | | normal |
@@ -774,9 +774,11 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    describes the process that answered; another instance behind the same endpoint may differ, so
    a refusal names the revision that answer served. A client's minimum is the highest revision of
    any route it calls or request field it sends unconditionally, raised in the pull request that adds
-   such a use. Both clients' minimum is 43, for the start of an apply (`POST /plans/{id}/apply-starts`,
-   [persistence and API §9.2](persistence-api.md#92-resources-and-routes)): below revision 43 an approval sends the
-   plan at once, so what both clients say about approving would be false against such a server. A
+   such a use. Both clients' minimum is 44, for the approval of several plans in one act (`POST /approvals`,
+   [persistence and API §9.2](persistence-api.md#92-resources-and-routes)), which follows revision 43's start of an
+   apply (`POST /plans/{id}/apply-starts`): below revision 43 an approval sends the
+   plan at once, so what both clients say about approving would be false against such a server, and below 44 `approve`
+   with several plans and the **Approve plans** page have no route. A
    client of this version therefore needs a server of this version, and no command or page checks a
    lower revision of its own. (Built in the CLI: the declared minimum, the read on context use and the refusal
    naming both revisions, `internal/client/client.go:18-23`, `internal/client/client.go:180-200`;

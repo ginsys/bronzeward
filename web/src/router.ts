@@ -11,6 +11,7 @@ export const PAGES = [
   ["/machines", "Machines"],
   ["/changes", DRAFTS_AND_RELEASES],
   ["/plans", "Plans"],
+  ["/approvals", "Approve plans"],
   ["/operations", "Operations"],
   ["/sources", FRAGMENTS_AND_PROFILES],
   ["/dependencies", "Dependencies"],
@@ -23,7 +24,7 @@ export const PAGES = [
 // The sidebar's groups (console pages §2.1): every PAGES path once, so the groups only arrange the
 // navigation and never add or drop a page. A group lists its pages in the order of PAGES.
 export const GROUPS = [
-  ["Work", ["/clusters", "/machines", "/changes", "/plans"]],
+  ["Work", ["/clusters", "/machines", "/changes", "/plans", "/approvals"]],
   ["Configuration", ["/sources"]],
   ["Records", ["/operations", "/dependencies", "/audit", "/deletions", "/grants", "/recovery"]],
 ] as const;
