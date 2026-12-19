@@ -322,8 +322,7 @@ func TestSecretsSetDiscoveryAndDeletion(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	deleted, _ := jsonBody(t, rec.Body.Bytes())["deletedCluster"].(map[string]any)
-	left, _ := deleted["left"].([]any)
+	left, _ := jsonBody(t, rec.Body.Bytes())["left"].([]any)
 	for _, want := range []string{"secret/data/access/talos-ca/" + f.cluster, "secret/data/" + f.setPath()} {
 		if !slices.Contains(left, any(want)) {
 			t.Errorf("left %v lacks %s", left, want)
