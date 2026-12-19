@@ -73,14 +73,14 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 		}
 		w.Body = body
 		w.ReadsFrom(cl)
-		return e.confirmYes(sf("Answering y records your approval of these %d plans as you, in one act. Approve them?", len(sent)))
+		return e.confirmYes(sf("Answering y records your approval of %s as you, in one act. Approve %s?", plural(len(sent), "this plan", sf("these %d plans", len(sent))), plural(len(sent), "it", "them")))
 	}
 	say := func(_ *client.Client, r *client.Response) ([]string, error) {
 		var a apitypes.ApprovedTogetherBody
 		if err := json.Unmarshal(r.Body, &a); err != nil || e.output != "table" {
 			return nil, err
 		}
-		lines := []string{sf("Approved %d plans in one act (%s).", len(a.Approvals), a.Act)}
+		lines := []string{sf("Approved %d %s in one act (%s).", len(a.Approvals), plural(len(a.Approvals), "plan", "plans"), a.Act)}
 		for _, ap := range a.Approvals {
 			line := sf("%s: approval %s. Recorded self-approval reasons: %s.", ap.Plan, ap.Id, orList(ap.SelfApproval.Reasons))
 			if ap.UnseenOverwrite {
@@ -283,4 +283,12 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 		tf(e.out, "%s: apply started.\n", p.Id)
 	}
 	return errors.Join(errs...)
+}
+
+// plural is one for a count of one and many otherwise.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

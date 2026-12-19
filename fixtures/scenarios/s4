@@ -53,6 +53,8 @@
 # run: plan create as h-publisher, approve as h-approver, 16 s with nothing sent, plan apply as
 # h-approver, operation watch as h-viewer to its completion line, then machine timeline and operation show. One approval and its act, one
 # operation and one attempt; each command's output and exit status are kept as cli-<name>.txt.
+# `cli-start` (ginsys/bronzeward#1509): `cli` with step 2 made by `approve --all --start`, one press that
+# approves the plan, as the act that approves several plans, and starts its apply, with no 16 s wait.
 # Each check writes PASS, FAIL or SKIP, its acceptance-plan reference and what it checked to s4.tsv
 # in the evidence directory and to stdout. Exit 1 on any FAIL.
 # Usage: scenarios/s4 controls|restores|run|ds|cli   (after scenarios/s1 run, s3 handover, s2 run and
@@ -65,9 +67,9 @@ bin=$here/../bin
 . "$here/../lib.sh"
 
 s4_mode=${1:-}
-case $s4_mode in controls | restores | run | ds | cli) ;; *) die "usage: scenarios/s4 controls|restores|run|ds|cli" ;; esac
+case $s4_mode in controls | restores | run | ds | cli | cli-start) ;; *) die "usage: scenarios/s4 controls|restores|run|ds|cli|cli-start" ;; esac
 need docker curl jq timeout id sleep date awk wc
-[ "$s4_mode" != cli ] || need go grep head chmod
+case $s4_mode in cli | cli-start) need go grep head chmod ;; esac
 need_state
 # No fixture lock of its own: inject and evidence each take the one they need.
 umask 077
@@ -79,7 +81,7 @@ scenario=s4
 # shellcheck source-path=SCRIPTDIR source=common.sh
 . "$here/common.sh"
 run_key=$(date -u +%s%N)
-case $s4_mode in run) mutation_ref='S4 pass' ;; cli) mutation_ref='S4 CLI pass' ;; ds) mutation_ref='S4 DS re-run' ;; *) mutation_ref='S4 negative controls' ;; esac
+case $s4_mode in run) mutation_ref='S4 pass' ;; cli) mutation_ref='S4 CLI pass' ;; cli-start) mutation_ref='S4 CLI pass, approved and started in one act' ;; ds) mutation_ref='S4 DS re-run' ;; *) mutation_ref='S4 negative controls' ;; esac
 ds_ref='S4 DS row'
 # shellcheck source-path=SCRIPTDIR source=dispatch.sh
 . "$here/dispatch.sh"
@@ -333,8 +335,10 @@ cli_preconditions() {
 }
 # one_approval: one approval of the plan, and one approval act naming it.
 one_approval() {
+  local action=plan.approve
+  [ "$s4_mode" != cli-start ] || action=plan.approve-many
   [ "$(sql "SELECT (SELECT count(*) FROM approval WHERE plan = '$plan') || ' ' ||
-      (SELECT count(*) FROM act WHERE action = 'plan.approve' AND '$plan' = ANY (subjects))")" = '1 1' ]
+      (SELECT count(*) FROM act WHERE action = '$action' AND '$plan' = ANY (subjects))")" = '1 1' ]
 }
 # one_operation: one operation of the plan, the one completed.
 one_operation() { [ "$(sql "SELECT count(*) || ' ' || bool_and(id = '$op') FROM operation WHERE plan = '$plan'")" = '1 true' ]; }
@@ -348,9 +352,17 @@ cli_apply() {
   plan=$(grep --only-matching --extended-regexp -- 'pln_[a-z2-7]{26}' "$EV/cli-plan-create.txt" | head -n 1) || plan=
   [ -n "$plan" ] || die "s4: plan create named no plan; nothing after it can run"
   ref='S4 CLI step 2'
-  check "$ref" 'approve as h-approver, y answered on standard input to the question that names the plan' ctl approve h-approver approve "$plan" <<<y
-  unstarted_wait "$ref"
-  check "$ref" 'plan apply as h-approver, y answered on standard input' ctl apply h-approver plan apply "$plan" <<<y
+  if [ "$s4_mode" = cli-start ]; then
+    # ginsys/bronzeward#1509: the same press approves the plan, as the act that approves several plans does, and starts its apply.
+    watched=$(instances) || die "s4: cannot read the instances"
+    check "$ref" 'approve --all --start as h-approver, y answered: one act approves the plan and the same press starts its apply' ctl approve h-approver approve --all --start <<<y
+    check "$ref" 'the answer names the one act that approved the plan' cli_kept approve "^Approved 1 plan in one act \(act_[a-z2-7]{26}\)\."
+    check "$ref" "the answer says the plan's apply started" cli_kept approve "^$plan: apply started\."
+  else
+    check "$ref" 'approve as h-approver, y answered on standard input to the question that names the plan' ctl approve h-approver approve "$plan" <<<y
+    unstarted_wait "$ref"
+    check "$ref" 'plan apply as h-approver, y answered on standard input' ctl apply h-approver plan apply "$plan" <<<y
+  fi
   check "$ref" 'the operation that runs the plan exists within a minute' within 60 plan_operation
   [ -n "$op" ] || die "s4: the plan has no operation; nothing after it can run"
   still_watched "$ref"
@@ -1177,7 +1189,7 @@ run() {
       safe_apply
       check 'S4 backups' 'inject db-snapshot: a dump of the bronzeward database after the apply' "$bin/inject" db-snapshot "$backup_name"
       ;;
-    cli)
+    cli | cli-start)
       cli_apply
       check 'S4 backups' "inject db-snapshot: a dump of the bronzeward database after the CLI's apply" "$bin/inject" db-snapshot "$backup_name"
       ;;
@@ -1204,7 +1216,7 @@ if final=$("$bin/evidence" "$EV" 2>"$ev_log"); then
   # last row's of ds) or the held operation's (controls' or restores') own row inside its COPY block,
   # whose first column is the ID. The held operation's row is in the dump only: the restore after it
   # removed it from the database.
-  if [ "$s4_mode" = run ] || [ "$s4_mode" = ds ] || [ "$s4_mode" = cli ]; then
+  if [ "$s4_mode" = run ] || [ "$s4_mode" = ds ] || [ "$s4_mode" = cli ] || [ "$s4_mode" = cli-start ]; then
     dump_table=attempt dump_row='the attempt'
     dump_id=$(sql "SELECT id FROM attempt WHERE operation = '${op:-none}'") || dump_id=
   else

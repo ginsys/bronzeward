@@ -24,7 +24,9 @@
 # Step 4 restores the state before any apply-config plan, joins the links to publish and create
 # all three plans while they are proposed, then cuts the links again before approving any of them.
 # Publication needs fresh node reads; S4 joins the links for execution. Its controls cover commitment.
-# Usage: scenarios/s3 handover|handover-controls   (each after scenarios/s1 run on a fresh
+# `handover-together` (ginsys/bronzeward#1509): `handover` with the two adopt plans approved by one
+# `bronzewardctl approve <plan> <plan>`: one act, one approval for each plan.
+# Usage: scenarios/s3 handover|handover-together|handover-controls   (each after scenarios/s1 run on a fresh
 # fixtures/bin/up: the handover is S2's precondition, the controls are their own run)
 #        scenarios/s3 run|pass   (after scenarios/s1 run, s3 handover and s2 run on the same up;
 #        pass, the integrated run's, leaves out the negative controls)
@@ -36,13 +38,15 @@ bin=$here/../bin
 
 s3_mode=${1:-}
 # `pass` is `run` without its negative controls (common.sh controls_run); the evidence keeps its name.
-s3_name=$s3_mode pass_only=''
+s3_name=$s3_mode pass_only='' together=''
 case $s3_mode in
   handover | handover-controls | run) ;;
   pass) s3_mode=run pass_only=1 ;;
-  *) die "usage: scenarios/s3 handover|handover-controls|run|pass" ;;
+  handover-together) s3_mode=handover together=1 ;;
+  *) die "usage: scenarios/s3 handover|handover-together|handover-controls|run|pass" ;;
 esac
 need docker curl jq timeout id sleep date awk wc
+[ -z "$together" ] || need go grep head chmod
 need_state
 # No fixture lock of its own: inject and evidence each take the one they need.
 umask 077
@@ -252,8 +256,18 @@ handover() {
   [ -n "$plan_cp" ] && [ -n "$plan_w" ] || die "s3: no plans; nothing after them can run"
   check "$ref" 'both plans proposed, not yet adopted' \
     same "$(sql "SELECT count(*) FROM plan_state WHERE plan IN ('$plan_cp', '$plan_w') AND state = 'proposed'")" 2
-  check "$ref" 'the control plane plan approved as h-approver: 201' approve_plan "$plan_cp" cp
-  check "$ref" 'the worker plan approved as h-approver: 201' approve_plan "$plan_w" worker
+  if [ -n "$together" ]; then
+    # ginsys/bronzeward#1509: one press, one act, one approval for each of the two plans.
+    cli_prepare "$ref" h-approver
+    check "$ref" 'approve <plan> <plan> as h-approver, y answered: both plans approved in one act' \
+      ctl approve-together h-approver approve "$plan_cp" "$plan_w" <<<y
+    check "$ref" 'the answer names one act and one approval line for each plan' approved_together_said "$plan_cp" "$plan_w"
+    check "$ref" 'one approval for each plan, and one act, plan.approve-many, naming both plans' approved_together "$plan_cp" "$plan_w"
+    rm -f -- "$cli_dir"/h-*.json
+  else
+    check "$ref" 'the control plane plan approved as h-approver: 201' approve_plan "$plan_cp" cp
+    check "$ref" 'the worker plan approved as h-approver: 201' approve_plan "$plan_w" worker
+  fi
   check "$ref" 'both plans committed, each to a completed adopt operation' \
     within 90 plans_committed 2 "$plan_cp" "$plan_w"
   check "$ref" "the control plane's adoption recorded: Desired and Applied the release, source adoption, baseline revision 1, Applied's digest the import base's and the pre-state's" \
@@ -277,6 +291,23 @@ handover() {
   w_after=$(apid_log "$TALOS_WORKER_IP") || die "cannot read the worker's apid log"
   no_mutation 'the control plane' "$TALOS_CONTROLPLANE_IP" "$cp_log" "$cp_after"
   no_mutation 'the worker' "$TALOS_WORKER_IP" "$w_log" "$w_after"
+}
+# approved_together_said <plan>...: the CLI's answer names one act over all the plans, and a line for each plan's approval.
+approved_together_said() {
+  local n=$# p
+  grep --quiet --extended-regexp -- "^Approved $n plans in one act \(act_[a-z2-7]{26}\)\." "$EV/cli-approve-together.txt" || return 1
+  for p in "$@"; do
+    grep --quiet --extended-regexp -- "^$p: approval apr_[a-z2-7]{26}\." "$EV/cli-approve-together.txt" || return 1
+  done
+}
+# approved_together <plan>...: one approval for each plan, all of them under one act that is plan.approve-many and names each plan.
+approved_together() {
+  local ids p n=$#
+  ids=$(printf "'%s'," "$@")
+  [ "$(sql "SELECT count(*) || ' ' || count(DISTINCT act) FROM approval WHERE plan IN (${ids%,})")" = "$n 1" ] || return 1
+  for p in "$@"; do
+    [ "$(sql "SELECT count(*) FROM act a JOIN approval p ON p.act = a.id WHERE p.plan = '$p' AND a.action = 'plan.approve-many' AND '$p' = ANY (a.subjects)")" = 1 ] || return 1
+  done
 }
 # adopted_again <machine>: a second adopt plan for an adopted machine: 409, no plan added.
 adopted_again() {
