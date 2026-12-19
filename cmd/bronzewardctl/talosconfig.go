@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -57,6 +58,12 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	// A repeat that fails leaves the first request's outcome what it was, wherever it fails.
+	defer func() {
+		if err != nil && rp != nil && !warned(err) {
+			err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
+		}
+	}()
 	if out.v == "" || out.v == "-" {
 		return usageError{errors.New("--out: give the file to write; the command prints no talosconfig; nothing was sent")}
 	}
@@ -73,12 +80,6 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	// A repeat that fails leaves the first request's outcome what it was, wherever it fails.
-	defer func() {
-		if err != nil && rp != nil && !strings.Contains(err.Error(), "handed out") {
-			err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
-		}
-	}()
 	file, made, err := createOut(out.v)
 	if err != nil {
 		return err
@@ -178,6 +179,15 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 			fmt.Fprintln(tw, client.Printable(l))
 		}
 	})
+}
+
+// warned: err already says what a handout means for the person, as one of this command's own sentences.
+func warned(err error) bool {
+	var b *client.Blocked
+	if errors.As(err, &b) && (slices.Contains(b.More, handoutMayExist) || slices.Contains(b.More, handoutNotReceived)) {
+		return true
+	}
+	return strings.Contains(err.Error(), handoutMayExist)
 }
 
 // createOut creates the file a handout is written to, before anything is asked of the server.

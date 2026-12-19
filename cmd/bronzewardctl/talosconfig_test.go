@@ -374,6 +374,11 @@ func TestTalosconfigLostAnswer(t *testing.T) {
 			if code == 0 || !strings.Contains(stderr, "A file may have been handed out") {
 				t.Errorf("exit %d, stderr %q", code, stderr)
 			}
+			// And so is a repeat whose own input is refused: --out - with the key of a lost request.
+			code, _, stderr = runCtl(t, tcArgs("-", "--idempotency-key", m[1], "--expect-epoch", m[2], "--expect-principal", m[3])...)
+			if code == 0 || !strings.Contains(stderr, "A file may have been handed out") {
+				t.Errorf("exit %d, stderr %q", code, stderr)
+			}
 			f.answer = nil
 			if committed {
 				f.answer = replayed

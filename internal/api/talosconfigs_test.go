@@ -252,7 +252,8 @@ func TestTalosconfigHandoutLifetimes(t *testing.T) {
 	before := time.Now()
 	if rec := h.ask(h.api, h.warden, `{"lifetimeSeconds":1}`); rec.Code == http.StatusCreated {
 		b, _, cert := handed(t, rec)
-		if d := cert.NotAfter.Sub(before); d > 31*time.Second {
+		// Whole-second rounding and the time to sign allow a few seconds, never ten.
+		if d := cert.NotAfter.Sub(before); d < 0 || d > 8*time.Second {
 			t.Errorf("one second: the certificate lasts %s", d)
 		}
 		if n := count(t, h.db, `SELECT lifetime_seconds FROM talosconfig_handout WHERE act = $1`, b.Act); n != 1 {

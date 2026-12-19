@@ -2323,7 +2323,7 @@ supplied". It never says the key works: a later CA replacement can make a held k
 who does not hold `warden` sees no sign and the page sends no request for it. It shows no plans,
 because `GET /plans` has no cluster filter (G20). It lists no releases: they are read, filtered in the browser (G9 of
 the [client contracts](client-contracts.md#4-api-gap-audit)), for the strip, the next step and the names of the releases
-applied. The next step's button is a link: the page writes nothing. "Review and adopt" opens the draft page, whose
+applied. The next step's button is a link and writes nothing; the page's one write is the administrator talosconfig below. "Review and adopt" opens the draft page, whose
 button does the adoption ([client contracts A11](client-contracts.md#14-proposed-api-gap-issues-and-downstream-refinement)).
 It is shown only where that draft offers the adoption: the open draft that holds the imports, or the published draft of
 the selected release where it holds an import of every machine the sentence names. Otherwise the sentence has no button.
