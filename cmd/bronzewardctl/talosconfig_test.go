@@ -34,6 +34,8 @@ type tcFake struct {
 	// out is --out; early counts the requests that arrived before it stood there with mode 0600.
 	out   string
 	early int
+	// restoreAfterList moves the epoch once the cluster list has been read, as a restore would.
+	restoreAfterList, restored bool
 }
 
 func (f *tcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +47,13 @@ func (f *tcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	w.Header().Set("Bronzeward-Epoch", "ep_TC-1")
 	w.Header().Set("Content-Type", "application/json")
+	if f.restored {
+		w.Header().Set("Bronzeward-Epoch", "ep_TC-2")
+	}
 	switch {
+	case path == "/clusters" && f.restoreAfterList:
+		f.restored = true
+		fmt.Fprintf(w, `{"items":[{"id":%q,"name":"lab-a"}]}`, tcCluster)
 	case path == "/server":
 		fmt.Fprintf(w, `{"version":"TC","apiRevision":%d,"startMode":"normal"}`, f.revision)
 	case path == "/identity":
@@ -158,7 +166,18 @@ func TestTalosconfigSaved(t *testing.T) {
 	}
 }
 
-// TestTalosconfigUmask: a restrictive umask takes nothing from the file's mode.
+// TestTalosconfigEpochMoved: a cluster read under one epoch is not signed for under another.
+func TestTalosconfigEpochMoved(t *testing.T) {
+	f, out := newTalosconfig(t)
+	f.restoreAfterList = true
+	code, stdout, stderr := runCtl(t, "cluster", "talosconfig", "lab-a", "--out", out)
+	if code == 0 || stdout != "" || len(f.sent()) != 0 {
+		t.Errorf("exit %d, %d requests, stderr %q", code, len(f.sent()), stderr)
+	}
+	noFile(t, out)
+}
+
+// TestTalosconfigUmask:a restrictive umask takes nothing from the file's mode.
 func TestTalosconfigUmask(t *testing.T) {
 	_, out := newTalosconfig(t)
 	old := syscall.Umask(0o777)
