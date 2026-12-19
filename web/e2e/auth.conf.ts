@@ -182,7 +182,7 @@ export interface Chaos {
   kill: () => Promise<void>;
   interrupt: (line: string) => void;
 }
-function control(provider: Provider, next: { grant: Grant }, injector: Injector, disposable: (recovery: boolean, keep: boolean, short: boolean, seed: string | undefined) => Promise<string>, seeded: () => string | undefined, kv: (ms: number) => void, chaos: Chaos, talos: () => Promise<string>): Server {
+function control(provider: Provider, next: { grant: Grant }, injector: Injector, disposable: (recovery: boolean, keep: boolean, short: boolean, seed: string | undefined) => Promise<string>, seeded: () => string | undefined, kv: (ms: number) => void, chaos: Chaos, talos: (kubernetesCA: boolean) => Promise<string>): Server {
   let go: string | undefined;
   return createServer((req, res) => {
     const url = new URL(req.url ?? "/", CONTROL);
@@ -257,7 +257,7 @@ function control(provider: Provider, next: { grant: Grant }, injector: Injector,
       const started = disposable(url.searchParams.get("start") === "recovery", url.searchParams.has("keep"), url.searchParams.get("expiry") === "short", url.searchParams.get("seed") ?? undefined);
       return void started.then((at) => res.end(at), (e: unknown) => res.writeHead(500).end(String(e)));
     }
-    if (url.pathname === "/talos" && req.method === "POST") return void talos().then((doc) => res.writeHead(200, { "Content-Type": "application/json" }).end(doc), (e: unknown) => res.writeHead(500).end(String(e)));
+    if (url.pathname === "/talos" && req.method === "POST") return void talos(url.searchParams.has("kubernetes-ca")).then((doc) => res.writeHead(200, { "Content-Type": "application/json" }).end(doc), (e: unknown) => res.writeHead(500).end(String(e)));
     if (url.pathname === "/seeded" && req.method === "GET") {
       const doc = seeded();
       return doc === undefined ? res.writeHead(404).end() : res.writeHead(200, { "Content-Type": "application/json" }).end(doc);
@@ -435,8 +435,9 @@ async function prepare() {
       rmSync(out);
     }
     return DISPOSABLE_API;
-  }, () => seeded, kv, chaos, async () => {
-    // A cluster of two stand-in Talos nodes on loopback (TestE2ENode), started again for each case that asks:
+  }, () => seeded, kv, chaos, async (kubernetesCA) => {
+    // A cluster of two stand-in Talos nodes on loopback (TestE2ENode), started again for each case that asks,
+    // with ?kubernetes-ca where its control plane's configuration is to hold a Kubernetes CA too:
     // its members listen on 127.0.0.2:50000 and 127.0.0.3:50000, so one runs at a time, and a case that asks
     // twice replaces the earlier. The answer is the endpoint and the cluster ID; the talosconfig is served at
     // /synthetic-document?name=talosconfig and read from the file once, then the file is removed.
@@ -444,7 +445,7 @@ async function prepare() {
     const out = `${state}/talos.json`;
     rmSync(out, { force: true });
     talosconfig = undefined;
-    talosNode = start("e2eseed.test", ["-test.run", "^TestE2ENode$", "-test.count=1", "-test.timeout=2h"], { BW_E2E_NODE_OUT: out }, `${root}internal/api`, ["pipe", "inherit", "inherit"]);
+    talosNode = start("e2eseed.test", ["-test.run", "^TestE2ENode$", "-test.count=1", "-test.timeout=2h"], { BW_E2E_NODE_OUT: out, BW_E2E_NODE_KUBE_CA: kubernetesCA ? "1" : "" }, `${root}internal/api`, ["pipe", "inherit", "inherit"]);
     for (let i = 0; ; i++) {
       if (existsSync(out)) {
         const { talosconfig: doc, ...rest } = JSON.parse(readFileSync(out, "utf8")) as { talosconfig: string };
