@@ -77,13 +77,29 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	saved := false
+	// Another process may remove or replace --out meanwhile: only the file made here is removed, and
+	// only its contents still at --out count as saved.
+	made, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	ours := func() bool {
+		now, serr := os.Lstat(out.v)
+		return serr == nil && os.SameFile(made, now)
+	}
+	saved, sent := false, false
 	defer func() {
 		if !saved {
-			_ = file.Close()
-			if rerr := os.Remove(out.v); rerr != nil {
-				err = errors.Join(err, ef("the empty or partial file %s could not be removed: %w", out.v, rerr))
+			if ours() {
+				if rerr := os.Remove(out.v); rerr != nil {
+					err = errors.Join(err, ef("the empty or partial file %s could not be removed: %w", out.v, rerr))
+				}
 			}
+			_ = file.Close()
+		}
+		// A repeat that sends nothing leaves the first request's outcome what it was.
+		if err != nil && rp != nil && !sent {
+			err = &client.Blocked{Err: err, More: []string{handoutMayExist}}
 		}
 	}()
 	c, err := e.open()
@@ -111,9 +127,11 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 		}
 		cluster = cl.Id
 		e.typed.place(cluster)
+		w.ReadsFrom(c)
 	}
 	w.Path = "/clusters/" + url.PathEscape(cluster) + "/talosconfigs"
 	e.repeatLine(c, w)
+	sent = true
 	r, err := c.Send(w)
 	if err != nil {
 		return handoutRefused(err)
@@ -127,6 +145,10 @@ func (e *env) clusterTalosconfig(args []string) (err error) {
 	if werr := saveTalosconfig(file, x.Talosconfig); werr != nil {
 		return outputFailed{ef("the file was handed out and could not be saved: %w. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
 			werr, x.Serial, when(x.NotAfter))}
+	}
+	if !ours() {
+		return outputFailed{ef("the file was handed out, and %s was removed or replaced while the command ran. Serial %s; it stays valid until %s and nothing revokes it. Run the command again for a new one.",
+			out.v, x.Serial, when(x.NotAfter))}
 	}
 	saved = true
 	for k := range rest {
@@ -159,12 +181,16 @@ func createOut(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	switch {
 	case err == nil:
+		// The umask may have taken bits of the mode away.
+		if cerr := f.Chmod(0o600); cerr != nil {
+			return nil, notSent{ef("--out: %w; nothing was sent", errors.Join(cerr, f.Close(), os.Remove(path)))}
+		}
 		return f, nil
 	case !errors.Is(err, fs.ErrExist):
 		return nil, notSent{ef("--out: %w; nothing was sent", err)}
 	}
 	if st, serr := os.Lstat(path); serr == nil && st.Mode().IsRegular() && st.Size() == 0 {
-		return nil, notSent{ef("--out: %s already exists and is empty: an earlier run may have been interrupted, and a file may have been handed out then, which stays valid until it expires. Remove it first; nothing was sent", path)}
+		return nil, notSent{ef("--out: %s already exists and is empty: another run may be writing it, or an earlier one was interrupted and a file may have been handed out then, which stays valid until it expires. Remove it only when no run is using it; nothing was sent", path)}
 	}
 	return nil, notSent{ef("--out: %s already exists and is never overwritten; nothing was sent", path)}
 }
@@ -176,7 +202,8 @@ func handoutRefused(err error) error {
 		if u.SetAside && !u.Ambiguous {
 			return err
 		}
-		return fmt.Errorf("%w\n%s", err, handoutMayExist)
+		// Blocked keeps the outcome block whole, its repeat line last (client-contracts.md §8.4 item 4).
+		return &client.Blocked{Err: err, More: []string{handoutMayExist}}
 	}
 	var p *client.Problem
 	if !errors.As(err, &p) {
@@ -189,14 +216,15 @@ func handoutRefused(err error) error {
 		// layer's own line for a replay, "that attempt was refused", is wrong here and is left out.
 		var b *client.Blocked
 		if errors.As(err, &b) && p.Doc["request"] == nil {
-			return fmt.Errorf("%w\n%s", p, handoutNotReceived)
+			return &client.Blocked{Err: p, More: []string{handoutNotReceived}}
 		}
 	case "validation-failed":
 		switch p.Doc["rule"] {
 		case "handout-lifetime-above-maximum":
 			said = "The longest lifetime this server hands out is " + longestLifetime(p) + "."
 		case "handout-lifetime-outlasts-authority":
-			said = "The cluster's Talos CA certificate ends first: the longest it can give now is " + longestLifetime(p) + "."
+			// This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
+			said = "The cluster's Talos CA certificate ends first: the longest it can give now is " + longestLifetime(p) + ". If an answer was lost before this one, act list --all shows whether a file was handed out."
 		}
 	case "talos-access-unavailable":
 		switch p.Doc["cause"] {
@@ -211,7 +239,7 @@ func handoutRefused(err error) error {
 	if said == "" {
 		return err
 	}
-	return fmt.Errorf("%w\n%s", err, said)
+	return &client.Blocked{Err: err, More: []string{said}}
 }
 
 // longestLifetime is the maximumSeconds of a lifetime's refusal, in the form --lifetime takes.

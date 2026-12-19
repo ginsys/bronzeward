@@ -19,7 +19,10 @@ const PEM = "LS0tLS1CRUdJTi";
 // The folder the running browser saves to, and the files of this case in it: the name the page gives, with any extension or
 // counter a browser adds to it.
 const folder = () => downloads(browser.capabilities.browserName?.toLowerCase() === "safari");
-const downloaded = () => (existsSync(folder()) ? readdirSync(folder()).filter((f) => f.startsWith(FILE)) : []);
+const present = () => (existsSync(folder()) ? readdirSync(folder()).filter((f) => f.startsWith(FILE)) : []);
+// Safari saves to the account's own downloads folder: what stood there before this run is not this case's to read or remove.
+let before_: ReadonlySet<string> = new Set();
+const downloaded = () => present().filter((f) => !before_.has(f));
 const removeDownloaded = () => {
   for (const f of downloaded()) rmSync(`${folder()}/${f}`, { force: true });
 };
@@ -49,7 +52,9 @@ async function connect(): Promise<void> {
 }
 
 describe("the administrator talosconfig", () => {
-  before(removeDownloaded);
+  before(() => {
+    before_ = new Set(present());
+  });
   after(removeDownloaded);
 
   it("is downloaded on one press, and the page keeps none of it", async function () {
@@ -59,19 +64,27 @@ describe("the administrator talosconfig", () => {
     await $("main").$(`a=${CLUSTER}`).click();
     const button = $("button=Download talosconfig");
     await expect(button).toBeEnabled({ wait: 30_000 });
-    // Counts what the page puts on the clipboard from here on.
-    await browser.execute(() => {
-      const w = window as unknown as { bwClipboard: number };
+    // Counts what the page puts on the clipboard from here on, and notes a console line that holds a key or certificate.
+    await browser.execute((pem: string) => {
+      const w = window as unknown as { bwClipboard: number; bwConsole: boolean };
       w.bwClipboard = 0;
+      w.bwConsole = false;
+      for (const m of ["debug", "error", "info", "log", "trace", "warn"] as const) {
+        const real = console[m].bind(console);
+        console[m] = (...args: unknown[]) => {
+          if (args.some((a) => String(a).includes(pem) || (JSON.stringify(a) ?? "").includes(pem))) w.bwConsole = true;
+          real(...args);
+        };
+      }
       const count = () => void w.bwClipboard++;
       document.addEventListener("copy", count);
       if (navigator.clipboard !== undefined) {
         navigator.clipboard.writeText = async () => count();
         navigator.clipboard.write = async () => count();
       }
-    });
+    }, PEM);
     await button.click();
-    await expect($('[data-testid="handout-answer"]')).toHaveText(expect.stringContaining(`Saved ${FILE} to your downloads.`), { wait: 60_000 });
+    await expect($('[data-testid="handout-answer"]')).toHaveText(expect.stringContaining(`Your browser was asked to save ${FILE} with your downloads.`), { wait: 60_000 });
 
     let name = "";
     await browser.waitUntil(async () => {
@@ -92,8 +105,9 @@ describe("the administrator talosconfig", () => {
       page: document.documentElement.outerHTML.includes(pem),
       address: location.href.includes(pem),
       clipboard: (window as unknown as { bwClipboard: number }).bwClipboard,
+      console: (window as unknown as { bwConsole: boolean }).bwConsole,
     }), PEM);
-    expect(kept).toEqual({ page: false, address: false, clipboard: 0 });
+    expect(kept).toEqual({ page: false, address: false, clipboard: 0, console: false });
     // The control for the reads above: each sees what it looks for once it is there.
     const control = await browser.execute(async (pem: string) => {
       const mark = document.body.appendChild(document.createElement("p"));
@@ -101,9 +115,11 @@ describe("the administrator talosconfig", () => {
       const page = document.documentElement.outerHTML.includes(pem);
       mark.remove();
       await navigator.clipboard.writeText("");
-      return { page, clipboard: (window as unknown as { bwClipboard: number }).bwClipboard };
+      console.debug({ planted: pem });
+      const w = window as unknown as { bwClipboard: number; bwConsole: boolean };
+      return { page, clipboard: w.bwClipboard, console: w.bwConsole };
     }, PEM);
-    expect(control).toEqual({ page: true, clipboard: 1 });
+    expect(control).toEqual({ page: true, clipboard: 1, console: true });
     await storageEmptyAfterPause();
   });
 });

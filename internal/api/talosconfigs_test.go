@@ -232,6 +232,7 @@ func TestTalosconfigHandoutLifetimes(t *testing.T) {
 	}{
 		{h.api, `{}`, 24 * time.Hour},
 		{h.api, `{"lifetimeSeconds":86400}`, 24 * time.Hour},
+		{h.api, `{"lifetimeSeconds":60}`, time.Minute},
 		{short, `{}`, time.Hour},
 		{short, `{"lifetimeSeconds":3600}`, time.Hour},
 		{long, `{}`, 24 * time.Hour},
@@ -248,8 +249,12 @@ func TestTalosconfigHandoutLifetimes(t *testing.T) {
 	}
 	// One second is admitted, but the certificate lapses before a slow request commits, and a lapsed
 	// one is not handed out (PA §3.4).
+	before := time.Now()
 	if rec := h.ask(h.api, h.warden, `{"lifetimeSeconds":1}`); rec.Code == http.StatusCreated {
-		b := decode[talosconfigBody](t, rec, http.StatusCreated)
+		b, _, cert := handed(t, rec)
+		if d := cert.NotAfter.Sub(before); d > 31*time.Second {
+			t.Errorf("one second: the certificate lasts %s", d)
+		}
 		if n := count(t, h.db, `SELECT lifetime_seconds FROM talosconfig_handout WHERE act = $1`, b.Act); n != 1 {
 			t.Errorf("one second: recorded %d s", n)
 		}

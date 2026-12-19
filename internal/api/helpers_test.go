@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -207,10 +208,13 @@ func (e *env) do(h http.Handler, c call) *httptest.ResponseRecorder {
 	return rec
 }
 
+// handedFile is the answer member that holds a handed-out file.
+var handedFile = regexp.MustCompile(`"talosconfig"\s*:`)
+
 // printable is rec's body for a failure message. A handed-out talosconfig holds a private key and
 // is not printed.
 func printable(rec *httptest.ResponseRecorder) string {
-	if b := rec.Body.String(); !strings.Contains(b, `"talosconfig":`) {
+	if b := rec.Body.String(); !handedFile.MatchString(b) {
 		return b
 	}
 	return "(withheld: it holds a private key)"

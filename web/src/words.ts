@@ -412,14 +412,22 @@ export const HANDOUT_ASKING = "Asking for the file.";
 export const HANDOUT_NO_ENDPOINT = "The file names no Talos address: give one to talosctl with -e.";
 export const HANDOUT_MAY_EXIST = "A file may have been handed out; it stays valid until it expires and nothing revokes it.";
 export const HANDOUT_NOT_RECEIVED = `A file was handed out for this request and you did not receive it. It stays valid until it expires and nothing revokes it. Press ${HANDOUT_BUTTON} again for a new one.`;
-export const HANDOUT_REPEAT_SAVED = "The file was saved.";
-export const handoutSaved = (file: string, until: string) => `Saved ${file} to your downloads. It expires ${until}. Nothing revokes it: keep it secret and delete it when you are done.`;
+// The page cannot see whether the browser kept a download, so it says only that it asked.
+export const HANDOUT_REPEAT_SAVED = "Your browser was asked to save the file.";
+export const handoutSaved = (file: string, until: string) =>
+  `Your browser was asked to save ${file} with your downloads. It expires ${until}. Nothing revokes it: keep it secret and delete it when you are done. If the file is not there, press ${HANDOUT_BUTTON} again.`;
 export const handoutNotSaved = (cluster: string, until: string | undefined) =>
   `The talosconfig of cluster ${cluster} was handed out and not saved. It stays valid ${until === undefined ? "until it expires" : `until ${until}`}; nothing revokes it. Press ${HANDOUT_BUTTON} for a new one.`;
 export const HANDOUT_SUPPLY_KEY = "Supply a first key for this cluster on the Connect a cluster page, then ask again.";
 export const HANDOUT_STORE = "Bronzeward could not read the cluster's key from the secret store: check the store and the server's access to it.";
 export const HANDOUT_CA_EXPIRED = "The cluster's Talos CA certificate has expired: rotate the Talos CA, then supply a first key.";
-export const handoutLongest = (seconds: number) =>
-  seconds < 3600 ? "less than an hour, which this page cannot ask for: use bronzewardctl with --lifetime" : seconds < 7200 ? "1 hour" : `${Math.floor(seconds / 3600)} hours`;
+export const handoutLongest = (seconds: number) => {
+  if (seconds < 3600) return "less than an hour, which this page cannot ask for: use bronzewardctl with --lifetime";
+  const [h, m] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60)];
+  const hours = h === 1 ? "1 hour" : `${h} hours`;
+  return m === 0 ? hours : `${hours} ${m} minutes; this page asks in whole hours, so give at most ${h}`;
+};
 export const handoutAboveMaximum = (seconds: number) => `The longest this server hands out is ${handoutLongest(seconds)}.`;
-export const handoutOutlasts = (seconds: number) => `The cluster's Talos CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}.`;
+// This check moves with the clock, so it says nothing of an earlier attempt that got no answer.
+export const handoutOutlasts = (seconds: number) =>
+  `The cluster's Talos CA certificate ends first: the longest it can give now is ${handoutLongest(seconds)}. If an answer was lost before this one, the Audit page shows whether a file was handed out.`;
