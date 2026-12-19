@@ -58,8 +58,10 @@ type Executor interface {
 
 // Signer is what first keys and certificates need of *provider.Signer (persistence-api.md §3.4): the
 // signer identity's read and check-and-set write of a cluster's Talos CA key, its read of one named
-// version, from which a use's certificate is signed, and the write of the cluster's secrets set.
+// version, from which a use's certificate is signed, the write of the cluster's secrets set and the
+// read of its Kubernetes CA, from which a handed-out kubeconfig is signed.
 type Signer interface {
+	ReadKubernetesCA(ctx context.Context, cluster string, version int) (provider.KubernetesCA, error)
 	ReadCAKey(ctx context.Context, cluster string) (provider.CAKey, error)
 	ReadCAKeyVersion(ctx context.Context, cluster string, version int) (provider.CAKey, error)
 	WriteCAKey(ctx context.Context, cluster string, k provider.CAKey, cas int) (provider.CAKeyVersion, error)
@@ -110,7 +112,7 @@ type deps struct {
 	sg       Signer        // first keys' and certificates' provider identity; nil without a provider
 	presence Presence      // the Talos access presence read's provider identity; nil without a provider or a presenceTokenFile
 	maxCert  time.Duration // the most a certificate's span may be (talos.maxCertLifetime); the default when zero
-	// handoutMax is the longest a handed-out talosconfig lasts (handouts.maxLifetime); the default
+	// handoutMax is the longest a handed-out certificate lasts (handouts.maxLifetime); the default
 	// when zero.
 	handoutMax time.Duration
 	timers     config.Ingestion
@@ -206,11 +208,11 @@ type request struct {
 	material     []byte // the length-prefixed request without a keyed member (§7.1)
 	fingerprint  []byte
 	fpKey        string         // the digest key that computed fingerprint, "transit/<key>@v<N>"; empty for SHA-256
-	actID        string         // the act of the transaction attempt in progress
+	actID        string         // the act the mutating request records, named before prepare
 	ingest       *draftIngest   // a draft update's ingestion, from its prepare to its end
 	mark         *markEvidence  // a scope mark's observation and dependency check, from its prepare
 	stored       *storedKey     // a first key's stored CA key, from its prepare
-	handout      *signedHandout // a talosconfig handout's signed file, from its prepare
+	handout      *signedHandout // a handout's signed file, from its prepare
 }
 
 type ctxKey struct{}

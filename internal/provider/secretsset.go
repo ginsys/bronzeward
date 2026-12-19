@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/ginsys/bronzeward/internal/id"
@@ -31,6 +32,11 @@ const (
 	SetK8sAggregatorKey     = "k8sAggregatorKey"
 	SetK8sServiceAccountKey = "k8sServiceAccountKey"
 )
+
+// setMembers is every member a stored set may hold.
+var setMembers = []string{SetClusterID, SetClusterSecret, SetBootstrapToken, SetTrustdToken, SetAESCBCEncryptionSecret,
+	SetSecretboxEncryptionSecret, SetEtcdEncryptionConfig, SetEtcdCrt, SetEtcdKey, SetK8sCrt, SetK8sKey, SetK8sAggregatorCrt,
+	SetK8sAggregatorKey, SetK8sServiceAccountKey}
 
 // setParts are the parts a set is asked for, by the name an answer gives a missing one (§3.4), each
 // with the members any of which holds it.
@@ -116,9 +122,85 @@ type SecretsSetVersion struct {
 	CreatedTime time.Time
 }
 
+// KubernetesCA is a cluster's Kubernetes CA certificate and key, with the version of the secrets set
+// they were read at. It does not render, as CAKey does not, and for the same reason its PEM texts sit
+// behind pointers to strings. It is a type of its own, so that it cannot reach the Talos signing path.
+type KubernetesCA struct {
+	v        SecretsSetVersion
+	crt, key *string
+}
+
+// NewKubernetesCA is a KubernetesCA holding copies of a CA certificate and key, both PEM.
+func NewKubernetesCA(crt, key []byte) KubernetesCA {
+	c, k := string(crt), string(key)
+	return KubernetesCA{crt: &c, key: &k}
+}
+
+// Version is the identity of the set version read; zero for a pair not read from one.
+func (k KubernetesCA) Version() SecretsSetVersion { return k.v }
+
+// Crt is a copy of the CA certificate PEM, which is public.
+func (k KubernetesCA) Crt() []byte {
+	if k.crt == nil {
+		return nil
+	}
+	return []byte(*k.crt)
+}
+
+// Key is a copy of the CA key PEM.
+func (k KubernetesCA) Key() []byte {
+	if k.key == nil {
+		return nil
+	}
+	return []byte(*k.key)
+}
+
+const kubernetesCAText = "[kubernetes ca key]"
+
+var errKubernetesCARender = errors.New("provider: a kubernetes ca key is not marshalled")
+
+func (KubernetesCA) Format(f fmt.State, _ rune)   { io.WriteString(f, kubernetesCAText) }
+func (KubernetesCA) MarshalJSON() ([]byte, error) { return nil, errKubernetesCARender }
+func (KubernetesCA) MarshalText() ([]byte, error) { return nil, errKubernetesCARender }
+func (KubernetesCA) MarshalYAML() (any, error)    { return nil, errKubernetesCARender }
+
+// ReadKubernetesCA reads the one version of cluster's secrets set that a first-key act names and
+// returns its Kubernetes CA pair and nothing else of it (persistence-api.md §3.4). A data member that
+// is not one of the set's, or not a non-empty string, and a set without both halves of the pair are
+// ErrProtocol; the rest is as ReadCAKeyVersion.
+func (s *Signer) ReadKubernetesCA(ctx context.Context, cluster string, version int) (KubernetesCA, error) {
+	var none KubernetesCA
+	if version < 1 {
+		return none, errors.New("provider: a secrets set version is a positive integer")
+	}
+	p, err := SecretsSetPath(cluster)
+	if err != nil {
+		return none, err
+	}
+	l, err := readKV(ctx, s.c, p, version)
+	if err != nil {
+		return none, err
+	}
+	held := map[string]string{}
+	for name := range l.data {
+		if !slices.Contains(setMembers, name) {
+			return none, l.r.bad("the data holds a member that is not one of a secrets set")
+		}
+		if held[name], err = l.stringMember(name); err != nil {
+			return none, err
+		}
+	}
+	crt, key := held[SetK8sCrt], held[SetK8sKey]
+	if crt == "" || key == "" {
+		return none, l.r.bad("the data holds no kubernetes ca certificate and key")
+	}
+	return KubernetesCA{v: SecretsSetVersion{Path: p, Version: l.version, CreatedTime: l.created}, crt: &crt, key: &key}, nil
+}
+
 // ReadSecretsSetVersion is the version number of cluster's latest secrets set, which the next write
 // is checked against. The provider answers with the data, which is dropped here: no method returns a
-// stored set. No version is ErrAbsent; the rest is as ReadCAKey.
+// stored set, and ReadKubernetesCA returns one pair of it. No version is ErrAbsent; the rest is as
+// ReadCAKey.
 func (s *Signer) ReadSecretsSetVersion(ctx context.Context, cluster string) (int, error) {
 	p, err := SecretsSetPath(cluster)
 	if err != nil {

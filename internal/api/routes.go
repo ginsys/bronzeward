@@ -210,6 +210,7 @@ func routes() []*route {
 		nameReplacement().on(scopedTo(fromMachine, inventory(m(post, "/machines/{id}/names", warden)))),
 		firstKeySupply().on(scopedTo(fromCluster, keyRight(m(post, "/clusters/{id}/first-keys", warden)))),
 		talosconfigHandout().on(scopedTo(fromCluster, human(m(post, "/clusters/{id}/talosconfigs", warden)))),
+		kubeconfigHandout().on(scopedTo(fromCluster, human(m(post, "/clusters/{id}/kubeconfigs", warden)))),
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
 		// A deletion is installation-wide and a person's (§3.6). It takes the installation state FOR

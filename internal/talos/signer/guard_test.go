@@ -22,7 +22,7 @@ import (
 var allowedImports = []string{
 	"bytes",
 	"context",
-	"crypto/x509",
+	"crypto/x509", "encoding/base64",
 	"encoding/pem",
 	"errors",
 	"fmt",

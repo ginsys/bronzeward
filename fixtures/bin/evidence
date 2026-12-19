@@ -165,7 +165,7 @@ fi
   printf 'host            %s\n' "$(uname -srm)"
   printf 'docker          %s\n' "$(reported docker version --format 'client {{.Client.Version}} server {{.Server.Version}}')"
   printf 'compose         %s\n' "$(reported docker compose version --short)"
-  printf 'tools           talosctl, sops, age, age-keygen in .cache checked against the manifest digests\n'
+  printf 'tools           talosctl, sops, age, age-keygen, kubectl in .cache checked against the manifest digests\n'
   printf 'talosctl        %s\n' "$(reported talosctl version --client --short)"
   printf 'talos nodes     %s %s, %s %s\n' "$TALOS_CONTROLPLANE_IP" "$(reported node_tag "$TALOS_CONTROLPLANE_IP")" \
     "$TALOS_WORKER_IP" "$(reported node_tag "$TALOS_WORKER_IP")"

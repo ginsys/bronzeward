@@ -52,6 +52,7 @@ var specRoutes = []string{
 	"POST /machines/{id}/names" + fromWarden + " permission:inventory",
 	"POST /clusters/{id}/first-keys" + fromWarden + " permission:first-key,key-replacement",
 	"POST /clusters/{id}/talosconfigs" + fromWarden + " human",
+	"POST /clusters/{id}/kubeconfigs" + fromWarden + " human",
 	"POST /discoveries" + fromWarden + " permission:inventory",
 	"POST /drafts" + fromAuthor,
 	"GET /clusters/{id}/deletion admin human", "POST /clusters/{id}/deletions admin human",
