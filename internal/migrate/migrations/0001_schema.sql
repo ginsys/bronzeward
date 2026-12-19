@@ -1511,7 +1511,8 @@ CREATE TABLE approval (
   authority     text NOT NULL GENERATED ALWAYS AS (coalesce(approver, rule_author)) STORED,
   epoch         text NOT NULL REFERENCES recovery_epoch (epoch),
   self_approval text[] NOT NULL CONSTRAINT approval_self_approval CHECK (self_approval_reasons(self_approval)),
-  act           text UNIQUE REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
+  -- Not unique: one act approves the plans it names, one approval each (T5k).
+  act           text REFERENCES act (id) DEFERRABLE INITIALLY DEFERRED,
   at            timestamptz NOT NULL,
   revision      bigint NOT NULL,
   entry_kind    text NOT NULL GENERATED ALWAYS AS ('approval') STORED,

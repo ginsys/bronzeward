@@ -228,6 +228,7 @@ no role included (`internal/api/api.go:339`).
 | `plan create`, `drift revert` | `POST /plans` | publisher | | | 201 | | normal |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), else warden | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | | 201 | | normal |
+| none yet: the commands and pages that approve several plans follow | `POST /approvals` | warden, on each plan's cluster | yes | | 201 | | normal |
 | `plan apply`; **Start apply** on the plan page (`web/src/approval.tsx`) | `POST /plans/{id}/apply-starts` | warden | yes | | 201 | | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | | | 201 | | |
 | `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:92`) | `POST /approval-rules` | warden | yes | | 201 | | normal |

@@ -2152,6 +2152,18 @@ type ApprovalRuleRevocationBody struct {
 	Rule      string    `json:"rule"`
 }
 
+// ApprovalsInput The plans a person was shown, to be approved in one act, none if any cannot be (API revision 44).
+type ApprovalsInput struct {
+	Plans []string `json:"plans"`
+}
+
+// ApprovedTogetherBody The act, its time, and one approval per plan in plan identifier order, each with that time (API revision 44).
+type ApprovedTogetherBody struct {
+	Act       string         `json:"act"`
+	Approvals []ApprovalBody `json:"approvals"`
+	At        time.Time      `json:"at"`
+}
+
 // AssignmentBody defines model for AssignmentBody.
 type AssignmentBody struct {
 	Cluster      string    `json:"cluster"`
@@ -4239,6 +4251,15 @@ type PostApprovalRulesIdRevocationsParams struct {
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
 }
 
+// PostApprovalsParams defines parameters for PostApprovals.
+type PostApprovalsParams struct {
+	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
+	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
 // PostApprovalsIdRevocationsParams defines parameters for PostApprovalsIdRevocations.
 type PostApprovalsIdRevocationsParams struct {
 	// IdempotencyKey 16 to 128 characters of [A-Za-z0-9_-] (persistence and API §7.1).
@@ -5013,6 +5034,9 @@ type PostApprovalRulesJSONRequestBody = ApprovalRuleInput
 
 // PostApprovalRulesIdRevocationsJSONRequestBody defines body for PostApprovalRulesIdRevocations for application/json ContentType.
 type PostApprovalRulesIdRevocationsJSONRequestBody = ReasonInput
+
+// PostApprovalsJSONRequestBody defines body for PostApprovals for application/json ContentType.
+type PostApprovalsJSONRequestBody = ApprovalsInput
 
 // PostApprovalsIdRevocationsJSONRequestBody defines body for PostApprovalsIdRevocations for application/json ContentType.
 type PostApprovalsIdRevocationsJSONRequestBody = ReasonInput

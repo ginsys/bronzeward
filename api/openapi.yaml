@@ -171,6 +171,34 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ApprovalRuleRevocationBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /approvals:
+    post:
+      operationId: postApprovals
+      tags: [approvals]
+      x-bronzeward-roles: [warden, admin]
+      x-bronzeward-human-only: true
+      x-bronzeward-normal-start-only: true
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ExpectedEpoch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalsInput'}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovedTogetherBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /approvals/{id}:
     get:
       operationId: getApprovalsId
@@ -3738,6 +3766,28 @@ components:
         author: {type: string}
       additionalProperties: false
     ApprovalInput: {type: object, additionalProperties: false}
+    ApprovalsInput:
+      type: object
+      description: The plans a person was shown, to be approved in one act, none if any cannot be (API revision 44).
+      required: [plans]
+      properties:
+        plans:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: {type: string}
+      additionalProperties: false
+    ApprovedTogetherBody:
+      type: object
+      description: The act, its time, and one approval per plan in plan identifier order, each with that time (API revision 44).
+      required: [act, at, approvals]
+      properties:
+        act: {type: string}
+        at: {type: string, format: date-time}
+        approvals:
+          type: array
+          items: {$ref: '#/components/schemas/ApprovalBody'}
+      additionalProperties: false
     ApplyStartBody:
       type: object
       required: [plan, approval, startedBy, epoch, at]

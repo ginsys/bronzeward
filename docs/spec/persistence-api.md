@@ -2665,6 +2665,7 @@ The transactions this contract defines or constrains:
 | T5f | Approval rule revocation (§10.3.3) | key lock; installation state `FOR SHARE`; the revoking human's principal `FOR SHARE`, not revoked; the rule `FOR UPDATE`; no recorded end, read by a statement after that lock | the rule's end, cause `revocation`, timed after the act-order lock, idempotency record, act |
 | T5g | A lost `warden` role (§10.3.3), run before the request that showed it is routed, in a transaction of its own and only where an unlocked read found an active rule of that author | installation state `FOR SHARE`; the author's principal `FOR NO KEY UPDATE`, not revoked; the author's rules of the current epoch `FOR UPDATE` in id order; then, by a statement after those locks, the rules unexpired with no recorded end | an end for each, cause `author-role-lost`, timed after the rule locks; no act and no idempotency record |
 | T5j | Apply start (§8.1) | key lock; installation state `FOR SHARE` (§12.2); machine row `FOR UPDATE`, its scope not pre-restore unaccounted; the starter's principal `FOR SHARE`, not revoked; plan state `FOR UPDATE`, an `apply-config` plan reading `approved` by a person's approval of the current epoch and not yet started, and unexpired at the time read after the act-order lock (rule 4) | apply start (unique per approval), machine timeline entry `apply-start`, idempotency record, act `plan.start-apply` naming the approval, the plan and the machine; the plan state stays `approved`. A frozen machine does not refuse it: the freeze holds the commitment (execution and recovery §3.2) |
+| T5k | Approval of several plans (§8.1, choice §17.84) | T5a for each plan named, in one transaction: key lock; installation state `FOR SHARE` (§12.2); the plans' machine rows `FOR UPDATE` in id order, each scope not pre-restore unaccounted; the approver's principal, and those of the approvals the plans' states name, `FOR SHARE` in id order, the approver not revoked; the actor's grants read again, and `warden` held on the cluster of each plan, installation-wide or by a grant; the plans' states `FOR UPDATE` in plan id order, each `proposed`, or `approved` by an approval from an earlier epoch; every expiry judged against one clock reading taken after the act-order lock (rule 4). Where any plan fails a test, the transaction approves none | one approval per plan, each with its own self-approval mark, unseen-overwrite mark and `at` (the one reading), all naming the one act; each plan state `approved`; one machine timeline entry `approval` per plan; idempotency record; one act `plan.approve-many` naming each approval, plan and machine once |
 | T6 | Commitment, attempt, adoption record | execution and recovery; with §1.2 items 1–3 and 6; for an approval by rule, the author's principal in place of the approver's, and in a commitment and an adoption record the rule `FOR SHARE` between that principal and the approval, and the worker restriction (§10.3.3); a commitment also compares the committing process's epoch with the current one (§5.1); a commitment of an `apply-config` plan takes the cluster's machine rows in one pass in id order, its own `FOR UPDATE` and the others `FOR SHARE`, and reads each other machine's `Applied` release's `nodeName` (execution and recovery §3.2 comparison 6a) | execution and recovery; the commitment creates the operation, and an adopt plan's commitment creates it in `completed` with the adoption record (§8.1); a refusal writes nothing but its refusal entry, appended after the rollback by T7 (execution and recovery §4.1) |
 | T7 | Timeline append | machine row `FOR UPDATE` for every entry in a machine scope: plan, operation or machine-scope fact; operation row `FOR UPDATE` for an entry of a `publish` or `ingest` operation | entry at the machine's `revision_counter + 1`, or at the operation's next event number |
 | T8 | Job claim, lease extension and completion; takeover of an `apply-config` operation; a staging claim's takeover, its pause by its owner (compilation §3.6), and its abandonment by the sweep, by a takeover with nothing to decrypt (compilation §3.4, §3.5) or by its owner after a refusal, under the owner check (compilation §2.3) | §5.1; for a takeover, its machine row `FOR UPDATE` first (T7); for a staging claim, compilation's conditional `UPDATE` of the claim | operation owner fields; for a job's completion, also its state and terminal event (§8.2); for a takeover, also its state and the ownership-transition entry on the machine's timeline (T7); for a staging claim, the claim and its `ingest` operation together: a takeover moves the operation's owner fields with the claim's, an abandonment fails the operation with its terminal event (§8.2): `ingestion-abandoned` from the sweep or a takeover, the refusal's own problem from its owner; a pause writes the claim `paused`, ends the operation's lease with the claim's (§5.1) and writes the operation's `paused` event, and a mark refused before any provider write also its `mark-refused` event (§8.3) |
@@ -3664,6 +3665,24 @@ plan's expiry, a revocation and a cancellation end a waiting or a started plan
 alike until the commitment. A start is not withdrawn: revoke the approval or
 cancel the plan. An `adopt` plan sends nothing and takes no start.
 
+**One act may approve the plans of several clusters** (T5k; choice §17.84; design
+§12.7). `POST /approvals` names the plans a person was shown, of one cluster or
+many, and records one approval per plan under one act. A plan row is immutable,
+so a plan's identifier is what was shown; a plan made, replaced or changed
+afterwards has another identifier or another state, and is not in the act. The
+person needs `warden` on the cluster of each plan, installation-wide or by a
+grant (§10.6). **The act approves all of its plans or none**: where one plan
+cannot be approved, because the person lacks the role on its cluster, it does
+not exist, its machine's scope is pre-restore unaccounted, or its state is not
+`proposed` nor `approved` by an approval of an earlier epoch (cancelled,
+revoked, expired, committed or already approved in this epoch), the answer names
+every such plan with its reason and writes nothing, and the person asks again
+without them. Each approval carries what T5a computes for its own plan, its
+self-approval mark and its unseen overwrite. The approvals do not start any
+apply: a client that offers both sends each plan's start (T5j) after the act, one
+act each, and a lost answer leaves each plan's state readable at
+`GET /plans/{id}`.
+
 After `committed`, the operation carries the
 state; a revocation, cancellation or expiry after it is recorded against the
 plan and reaches the operation through execution and recovery's §3.3.
@@ -3968,6 +3987,7 @@ API revisions:
 | 41 | A first key keeps the cluster's whole Talos secrets set (§3.4): the answer of `POST /clusters/{id}/first-keys` and that of `GET /clusters/{id}/talos-access` gain `secretsMissing`, and a deletion's `leftInProvider` gains the set's path (§3.6). A client of an earlier revision is unaffected |
 | 42 | Handing out an admin kubeconfig (§3.4): `POST /clusters/{id}/kubeconfigs`, for a `warden` who is a person; `503 talos-access-unavailable` gains the cause `no-kubernetes-ca`. A client of an earlier revision is unaffected |
 | 43 | A person's approval of an `apply-config` plan no longer sends it: the plan waits until a `warden` starts its apply (`POST /plans/{id}/apply-starts`, T5j, §5). A plan gains `applyStart` and `awaitsApplyStart`, a position's plan `awaitsApplyStart`, the position step `awaiting-apply`, and the timeline the entry kind `apply-start`. A client of an earlier revision can still approve, and its plan then waits. A plan cancellation takes `onlyUnapproved` (§9.3), which both clients send when they cancel plans of their own that nobody wants. |
+| 44 | Approving the plans of several clusters in one act (§8.1, T5k, choice §17.84): `POST /approvals`, for a `warden` who is a person, holding the role on the cluster of each plan it names. The act records one approval per plan and answers none where one plan cannot be approved. A client of an earlier revision is unaffected. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
 
 ### 9.2 Resources and routes
 
@@ -4044,6 +4064,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /plans` with `operation: adopt` (rules and `skipStandingRules` as above) | 201 | `publisher` (EaR; §10.3) |
 | `POST /plans/{id}/cancellations` | 200 | the creating identity, as `publisher`; any other, `warden` (EaR; design §13.7 item 6) |
 | `POST /plans/{id}/approvals` | 201 | `warden`, human only (EaR) |
+| `POST /approvals` (approves the plans a person was shown, of one cluster or several, in one act, §8.1, T5k; API revision 44; body `plans`, 1 to 200 distinct plan identifiers, and the request's `Bronzeward-Expected-Epoch`): `act`, `at` and `approvals`, one approval body each as `POST /plans/{id}/approvals` answers, in plan identifier order, each with the act's `at`. Where any plan cannot be approved none is, and the problem names each in its `plans` member: `plan`, `reason` (`forbidden` for a cluster where the person lacks `warden`, or for a plan that does not exist to a person without `warden` installation-wide; `not-found`; `recovery-mode-active`; `conflict`, with the plan's `state`), and `cluster` and `machine` only where the person may read the cluster. The status is the most specific of `403 forbidden`, `404 not-found` and `409 conflict`; `403 identity-revoked` for an approver whose identity is revoked | 201 | `warden`, human only, on the cluster of each plan (§10.6) |
 | `POST /plans/{id}/apply-starts` (starts the apply of a plan a person approved, §8.1, T5j; API revision 43; body `{}`): `plan`, `approval`, `startedBy` with its `principal` and `role`, `epoch`, `at`. `404 not-found` for no such plan; `409 conflict` for an `adopt` plan, a plan not `approved`, an approval of an earlier epoch, a standing rule's approval, a plan already started or expired; `409 recovery-mode-active` for a scope not yet accounted after a restore | 201 | `warden`, human only (design §12.7) |
 | `POST /approvals/{id}/revocations` | 201 | `warden` (EaR) |
 | `POST /approval-rules` (writes a standing approval rule, §10.3.3; API revision 23; body `cluster`, `operation`, `content`, `allWorkers` or `machines`, `expiresInSeconds`, `reason`): the rule as read, with its `Location`. `422 validation-failed` for a body §10.3.3 refuses, `404 not-found` for no such cluster, `409 recovery-mode-active` from a recovery start (§12.2) | 201 | `warden`, human only (§10.3.3) |
@@ -5927,12 +5948,13 @@ ladder, required; a route added since says that it did not exist.
 | `warden`, human only | the route did not exist (API revision 40, §3.4) | `POST /clusters/{id}/talosconfigs` | 1 |
 | `warden`, human only | the route did not exist (API revision 42, §3.4) | `POST /clusters/{id}/kubeconfigs` | 1 |
 | `warden`, human only | the route did not exist (API revision 43, §8.1) | `POST /plans/{id}/apply-starts` | 1 |
+| `warden`, human only | the route did not exist (API revision 44, §8.1) | `POST /approvals` | 1 |
 | `admin`, human only | `recovery-admin`, human only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations` | 9 |
 | `viewer` | the routes did not exist (API revision 27, §10.6) | `GET /grants`, `GET /grants/{id}` | 2 |
 | `admin`, human only | the routes did not exist (API revision 27, §10.6) | `POST /grants`, `POST /grants/{id}/revocations` | 2 |
 | `admin`, human only | the routes did not exist (API revision 35, §3.6) | `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 2 |
 | `viewer` | the routes did not exist (API revision 36, §3.6) | `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 2 |
-| **All** | | | **108** |
+| **All** | | | **109** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -6011,7 +6033,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 108 operations, from a table of floors written in the test and not
+1. For all 109 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6111,6 +6133,12 @@ visible in recording order.
 The start of a plan's apply (T5j) is its own act, `plan.start-apply`, naming the
 approval, the plan and the machine, also where one person approves and starts a
 plan, as both clients do in one step (§8.1).
+
+The approval of several plans (T5k) is one act, `plan.approve-many`, which
+names each approval, plan and machine once and holds one approval per plan. Its
+`role` is the one that admitted the request; each approval records `warden`,
+the role held on its plan's cluster. The audit trail reads the plans as
+approved together because they share the act.
 
 One write follows no act: a lost `warden` role ends its author's approval rules
 (T5g, §10.3.3), on any request of theirs, a read or a refused one included. It
@@ -6510,7 +6538,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 108 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 109 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6526,12 +6554,13 @@ floor does not change; it is checked on the cluster named here.
 | the assignment | `GET /assignments/{id}`, `GET /assignments/{id}/revisions`, `GET /assignment-revisions/{id}` | 3 |
 | the body's `cluster` | `POST /drafts`, `POST /machines`, `POST /approval-rules` | 3 |
 | the body's `machine` (an ingestion's draft is of that cluster, or `422` as today) | `POST /plans`, `POST /ingestions` | 2 |
+| the cluster of each plan the body names, judged in the transaction (T5k); the check before it admits a `warden` of any cluster | `POST /approvals` | 1 |
 | each row listed | `GET /clusters`, `GET /machines`, `GET /drafts`, `GET /assignments`, `GET /ingestions`, `GET /releases`, `GET /plans`, `GET /operations`, `GET /approval-rules` | 9 |
 | the fragment or profile; a library one has none | `GET /fragments`, `GET /fragments/{id}`, `GET /fragments/{id}/revisions`, `GET /fragment-revisions/{id}`, `GET /fragments/{id}/adoptions`, `GET /profiles`, `GET /profiles/{id}`, `GET /profiles/{id}/revisions`, `GET /profile-revisions/{id}`, `GET /profiles/{id}/adoptions` | 10 |
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **108** |
+| **All** | | **109** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
@@ -9255,6 +9284,30 @@ design and evidence do not settle the question. Each is marked in place as
     and attempt would have to read and lock; a flag on the approval request,
     which keeps one act for two decisions; and a plan state `started`, which
     every reader of the state would have to learn.
+84. **One act approves several plans, all or none** (§8.1, T5k;
+    ginsys/bronzeward#1509). The owner decided that one act names the exact plans
+    shown and records one approval per plan (design §12.7, 30 November 2026,
+    09:28 CET). The rest is this contract's own, under the campaign lead's
+    mandate, and the owner may reverse it. A new route, `POST /approvals`, and
+    not a list on the plan's route: the set has no plan to name in its path. The
+    approval's `act` stops being unique, which is the only schema change;
+    alternative: a table that links an act to its approvals, which would repeat
+    what the foreign key says. One transaction, so an act that fails writes
+    nothing; alternative: the clients send one request per plan, which cannot
+    tie the approvals together for the audit trail and leaves a half-done
+    press after a lost answer. All or none, because the person confirmed the
+    whole list; alternative: approve the rest, which records approvals nobody
+    confirmed as a set and still needs a second press. The plan's identifier is
+    what was shown, since a plan row is immutable; alternative: a revision in
+    the request, which every refusal the state test makes already covers. The
+    role is judged on each plan's cluster in the transaction, after the grants
+    are read again, and the check before it admits a `warden` of any cluster.
+    The machines are locked in id order, as in T5c, T6 and the recovery
+    accounting (rule 5). The starts stay one act per plan (T5j); alternative: a
+    batched start, a second set route for a smaller gain. The server does not
+    refuse a plan whose diff is withheld from the person at the time of the act,
+    as the single route does not; the clients list such a plan unticked with the
+    reason.
 
 ## 18. Traceability
 

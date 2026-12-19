@@ -239,6 +239,9 @@ func routes() []*route {
 		// handler's check, in its transaction (§10.3).
 		planCancellation().on(scopedTo(fromPlan, m(post, "/plans/{id}/cancellations", publisher))),
 		normal(planApproval().on(scopedTo(fromPlan, human(m(post, "/plans/{id}/approvals", warden))))),
+		// The person's warden role on each plan's cluster is judged in the handler, as the cluster of each plan is read
+		// there; the route admits a warden of any cluster (§10.6).
+		normal(planApprovalsTogether().on(scopedTo(onAnyCluster, human(m(post, "/approvals", warden))))),
 		normal(planApplyStart().on(scopedTo(fromPlan, human(m(post, "/plans/{id}/apply-starts", warden))))),
 		approvalRevocation().on(scopedTo(fromApproval, m(post, "/approvals/{id}/revocations", warden))),
 		normal(ruleWriting().on(scopedTo(fromBodyCluster, human(m(post, "/approval-rules", warden))))),

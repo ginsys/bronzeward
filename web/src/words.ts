@@ -132,6 +132,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   "operation.resolve": "Resolved an operation",
   "operation.takeover": "Took over an operation",
   "plan.approve": "Approved a plan",
+  "plan.approve-many": "Approved several plans together",
   "plan.cancel": "Cancelled a plan",
   "plan.create": "Created a plan",
   "plan.start-apply": "Started an apply",
