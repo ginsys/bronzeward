@@ -23,11 +23,11 @@ const uuidA = "0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b"
 func decode[T any](t *testing.T, rec *httptest.ResponseRecorder, status int) T {
 	t.Helper()
 	if rec.Code != status || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("%d %s %s; want %d with a JSON resource", rec.Code, rec.Header().Get("Content-Type"), rec.Body, status)
+		t.Fatalf("%d %s %s; want %d with a JSON resource", rec.Code, rec.Header().Get("Content-Type"), printable(rec), status)
 	}
 	var v T
 	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
-		t.Fatalf("%d %s: %v", rec.Code, rec.Body, err)
+		t.Fatalf("%d %s: %v", rec.Code, printable(rec), err)
 	}
 	return v
 }

@@ -207,11 +207,20 @@ func (e *env) do(h http.Handler, c call) *httptest.ResponseRecorder {
 	return rec
 }
 
+// printable is rec's body for a failure message. A handed-out talosconfig holds a private key and
+// is not printed.
+func printable(rec *httptest.ResponseRecorder) string {
+	if b := rec.Body.String(); !strings.Contains(b, `"talosconfig":`) {
+		return b
+	}
+	return "(withheld: it holds a private key)"
+}
+
 // problem decodes rec's problem document and returns its code, failing the test if rec is not one.
 func problem(t *testing.T, rec *httptest.ResponseRecorder) (code string, doc map[string]any) {
 	t.Helper()
 	if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
-		fatalf(t, "status %d, Content-Type %q, body %s: not a problem", rec.Code, ct, rec.Body)
+		fatalf(t, "status %d, Content-Type %q, body %s: not a problem", rec.Code, ct, printable(rec))
 		return "", nil
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
@@ -222,7 +231,7 @@ func problem(t *testing.T, rec *httptest.ResponseRecorder) (code string, doc map
 	instance, _ := doc["instance"].(string)
 	code, ok := strings.CutPrefix(typ, "urn:bronzeward:problem:")
 	if !ok || doc["status"] != float64(rec.Code) || !strings.HasPrefix(instance, "req_") {
-		fatalf(t, "malformed problem %s", rec.Body)
+		fatalf(t, "malformed problem %s", printable(rec))
 		return "", nil
 	}
 	return code, doc
@@ -232,7 +241,7 @@ func wantProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 	t.Helper()
 	got, doc := problem(t, rec)
 	if rec.Code != status || got != code {
-		fatalf(t, "got %d %s (%s); want %d %s", rec.Code, got, rec.Body, status, code)
+		fatalf(t, "got %d %s (%s); want %d %s", rec.Code, got, printable(rec), status, code)
 		return nil
 	}
 	return doc

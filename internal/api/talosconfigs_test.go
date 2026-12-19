@@ -418,7 +418,7 @@ func TestTalosconfigHandoutNotCommitted(t *testing.T) {
 	// LS0tLS1CRUdJTi opens every base64 PEM block a talosconfig holds.
 	const pemBlock = "LS0tLS1CRUdJTi"
 	if strings.Contains(rec.Body.String(), pemBlock) || h.logged(pemBlock) {
-		t.Errorf("a file or its log after a failed commit: %s", rec.Body)
+		t.Error("a file or its log after a failed commit")
 	}
 	if got := h.recorded(t); got != [2]int{} {
 		t.Errorf("recorded %v", got)
