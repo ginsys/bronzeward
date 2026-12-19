@@ -106,11 +106,22 @@ func prepareTalosconfig(ctx context.Context, a *API, q *request) error {
 	default:
 		return unavailable(cause, "the cluster's Talos CA key could not be read from the secret store")
 	}
-	end, err := signer.AuthorityNotAfter(key)
-	if err != nil {
+	unusable := func(err error) error {
+		if errors.Is(err, signer.ErrSign) {
+			return unavailable("malformed", "the cluster's stored Talos CA key cannot sign; "+supplyFirstKey)
+		}
 		return err
 	}
-	// A node refuses a certificate once its CA has lapsed, so none is signed past that instant.
+	end, err := signer.AuthorityNotAfter(key)
+	if err != nil {
+		return unusable(err)
+	}
+	endpoints, err := controlPlaneEndpoints(ctx, a.db, cluster)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUnavailable, err)
+	}
+	// Read the clock after every wait, so that none of it eats the lifetime. A node refuses a
+	// certificate once its CA has lapsed, so none is signed past that instant.
 	now := time.Now()
 	remaining := end.Sub(now).Truncate(time.Second)
 	if remaining < time.Second {
@@ -122,13 +133,9 @@ func prepareTalosconfig(ctx context.Context, a *API, q *request) error {
 	} else if asked > remaining {
 		return lifetimeRefusal("handout-lifetime-outlasts-authority", "lifetimeSeconds would outlast the cluster's Talos CA certificate", remaining)
 	}
-	endpoints, err := controlPlaneEndpoints(ctx, a.db, cluster)
-	if err != nil {
-		return fmt.Errorf("%w: %w", errUnavailable, err)
-	}
 	cert, err := signer.Sign(key, role.Admin, now, life, longest+signer.RoundingSlack)
 	if err != nil {
-		return err
+		return unusable(err)
 	}
 	b, err := cert.Handout(name, endpoints)
 	if err != nil {
