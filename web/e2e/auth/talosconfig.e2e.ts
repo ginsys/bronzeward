@@ -32,7 +32,7 @@ const removeDownloaded = () => {
 
 async function connect(): Promise<void> {
   const at = await disposable("start=normal");
-  expect((await fetch(`${CONTROL}/talos`, { method: "POST" })).status).toBe(200);
+  expect((await fetch(`${CONTROL}/talos?kubernetes-ca`, { method: "POST" })).status).toBe(200);
   await fixtureSignIn("h-importer", {}, { upstream: at });
   await $('nav[aria-label="Main"]').$("a=Machines").click();
   await $("main").$("button=Connect a cluster").click();

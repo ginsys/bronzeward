@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ginsys/bronzeward/internal/talos/talostest"
 )
@@ -50,7 +51,13 @@ func TestE2ENode(t *testing.T) {
 		n.SetSMBIOSUUID(t, []string{"11111111-2222-3333-4444-555555555555", "66666666-7777-8888-9999-aaaaaaaaaaaa"}[i], true)
 		n.SetPlatform(t, "metal")
 		if i == 0 {
-			n.SetMachineConfig(t, []byte("# Stand-in control plane.\n"+controlPlaneConfig(ca)+"  token: \"\"\n  certSANs: []\n"+cluster))
+			held := cluster
+			// For the case that takes a kubeconfig (ginsys/bronzeward#1486): the first key then holds a Kubernetes CA too.
+			if os.Getenv("BW_E2E_NODE_KUBE_CA") != "" {
+				kube := newKubernetesCAPair(t, time.Now())
+				held += "  ca:\n    crt: " + b64(kube.Crt) + "\n    key: " + b64(kube.Key) + "\n"
+			}
+			n.SetMachineConfig(t, []byte("# Stand-in control plane.\n"+controlPlaneConfig(ca)+"  token: \"\"\n  certSANs: []\n"+held))
 		} else {
 			n.SetMachineConfig(t, []byte("# Stand-in worker.\nversion: v1alpha1\nmachine:\n  type: worker\n  token: "+runToken+"\n  ca:\n    crt: "+b64(ca.Crt)+"\n    key: \"\"\n  certSANs: []\n"+cluster))
 		}
