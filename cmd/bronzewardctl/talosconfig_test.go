@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -30,9 +31,17 @@ type tcFake struct {
 	endpoints string
 	// answer replies to the n-th POST (from 1); nil is the 201.
 	answer func(n int, w http.ResponseWriter, r *http.Request)
+	// out is --out; early counts the requests that arrived before it stood there with mode 0600.
+	out   string
+	early int
 }
 
 func (f *tcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if st, err := os.Lstat(f.out); err != nil || st.Mode().Perm() != 0o600 {
+		f.mu.Lock()
+		f.early++
+		f.mu.Unlock()
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	w.Header().Set("Bronzeward-Epoch", "ep_TC-1")
 	w.Header().Set("Content-Type", "application/json")
@@ -78,7 +87,8 @@ func newTalosconfig(t *testing.T) (*tcFake, string) {
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	automationContext(t, srv.URL)
-	return f, filepath.Join(t.TempDir(), "talosconfig")
+	f.out = filepath.Join(t.TempDir(), "talosconfig")
+	return f, f.out
 }
 
 func tcArgs(out string, extra ...string) []string {
@@ -89,7 +99,7 @@ func noKey(t *testing.T, printed string) {
 	t.Helper()
 	for _, c := range []string{plantedKeyA, b64(plantedKeyA), plantedKeyB, b64(plantedKeyB)} {
 		if strings.Contains(printed, c) {
-			t.Errorf("the key is in what the command printed:\n%s", printed)
+			t.Error("the key is in what the command printed (withheld)")
 		}
 	}
 }
@@ -141,6 +151,52 @@ func TestTalosconfigSaved(t *testing.T) {
 			if p := f.sent(); len(p) != 1 || p[0].body != c.body {
 				t.Errorf("sent %+v, want one request with body %s", p, c.body)
 			}
+			if f.early != 0 {
+				t.Errorf("%d requests arrived before --out stood there with mode 0600", f.early)
+			}
+		})
+	}
+}
+
+// TestTalosconfigUmask: a restrictive umask takes nothing from the file's mode.
+func TestTalosconfigUmask(t *testing.T) {
+	_, out := newTalosconfig(t)
+	old := syscall.Umask(0o777)
+	code, _, stderr := runCtl(t, tcArgs(out)...)
+	syscall.Umask(old)
+	if st, err := os.Stat(out); code != 0 || err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("exit %d, stderr %q, stat %v", code, stderr, err)
+	}
+}
+
+// TestTalosconfigReplaced: another file put at --out meanwhile is neither removed nor reported as saved.
+func TestTalosconfigReplaced(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("write fails %t", fail), func(t *testing.T) {
+			_, out := newTalosconfig(t)
+			old := saveTalosconfig
+			t.Cleanup(func() { saveTalosconfig = old })
+			saveTalosconfig = func(f *os.File, s string) error {
+				other := out + ".other"
+				err := os.WriteFile(other, []byte("theirs"), 0o600)
+				if err == nil {
+					err = os.Rename(other, out)
+				}
+				if err != nil {
+					t.Error(err)
+				}
+				if fail {
+					return errors.New("no space left on device")
+				}
+				return old(f, s)
+			}
+			code, stdout, stderr := runCtl(t, tcArgs(out)...)
+			if code != 6 || stdout != "" || !strings.Contains(stderr, "handed out") {
+				t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			if b, err := os.ReadFile(out); err != nil || string(b) != "theirs" {
+				t.Errorf("the other file is %q (%v)", b, err)
+			}
 		})
 	}
 }
@@ -174,7 +230,7 @@ func TestTalosconfigNothingSent(t *testing.T) {
 		{"no --out", []string{"cluster", "talosconfig", tcCluster}, "--out", ""},
 		{"standard output", tcArgs("-"), "--out", ""},
 		{"an existing file", tcArgs(kept), "already exists", "interrupted"},
-		{"an existing empty file", tcArgs(empty), "an earlier run may have been interrupted", ""},
+		{"an existing empty file", tcArgs(empty), "Remove it only when no run is using it", ""},
 		{"no directory", tcArgs(filepath.Join(dir, "none", "x")), "nothing was sent", ""},
 		{"a lifetime of nothing", tcArgs(out, "--lifetime", "0s"), "--lifetime", ""},
 		{"a lifetime under a second", tcArgs(out, "--lifetime", "500ms"), "--lifetime", ""},
@@ -261,10 +317,18 @@ func TestTalosconfigLostAnswer(t *testing.T) {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
 			noFile(t, out)
-			m := regexp.MustCompile(`--idempotency-key (\S+) --expect-epoch '([^']*)' --expect-principal '([^']*)'`).FindStringSubmatch(stderr)
-			if m == nil {
-				t.Fatalf("no repeat line in %q", stderr)
+			// The warning stands above the outcome block, whose last line is the whole repeat command.
+			lines := strings.Split(strings.TrimRight(stderr, "\n"), "\n")
+			m := regexp.MustCompile(`--idempotency-key (\S+) --expect-epoch '([^']*)' --expect-principal '([^']*)'`).FindStringSubmatch(lines[len(lines)-1])
+			if m == nil || strings.Contains(stderr, `\n`) {
+				t.Fatalf("the repeat line is not the last one in %q", stderr)
 			}
+			// A repeat refused before it sends says the first request's file may be out.
+			code, stdout, stderr = runCtl(t, tcArgs(out, "--idempotency-key", m[1], "--expect-epoch", m[2], "--expect-principal", "h_OTHER")...)
+			if code == 0 || stdout != "" || !strings.Contains(stderr, "A file may have been handed out") {
+				t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			noFile(t, out)
 			f.answer = nil
 			if committed {
 				f.answer = replayed
@@ -313,14 +377,24 @@ func TestTalosconfigNotSaved(t *testing.T) {
 
 // TestTalosconfigUnreadableAnswer: a 201 whose body holds no file is not a success.
 func TestTalosconfigUnreadableAnswer(t *testing.T) {
-	f, out := newTalosconfig(t)
-	f.answer = func(_ int, w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusCreated)
-		fmt.Fprint(w, `{"serial":"0a1b"}`)
+	file, _ := json.Marshal(tcFile)
+	for name, body := range map[string]string{
+		"no file":        `{"serial":"0a1b"}`,
+		"cut off":        `{"talosconfig":` + string(file),
+		"a wrong member": `{"serial":1,"talosconfig":` + string(file) + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, out := newTalosconfig(t)
+			f.answer = func(_ int, w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusCreated)
+				fmt.Fprint(w, body)
+			}
+			code, stdout, stderr := runCtl(t, append([]string{"-o", "json", "-v"}, tcArgs(out)...)...)
+			if code == 0 || stdout != "" || !strings.Contains(stderr, "handed out") {
+				t.Errorf("exit %d, %d bytes of stdout, stderr lacks the warning %t", code, len(stdout), !strings.Contains(stderr, "handed out"))
+			}
+			noKey(t, stdout+stderr)
+			noFile(t, out)
+		})
 	}
-	code, stdout, stderr := runCtl(t, append([]string{"-o", "json"}, tcArgs(out)...)...)
-	if code != 1 || stdout != "" || !strings.Contains(stderr, "handed out") {
-		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
-	}
-	noFile(t, out)
 }

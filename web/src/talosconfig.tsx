@@ -6,6 +6,7 @@ import { type FormEvent, useRef, useSyncExternalStore } from "react";
 import type { components } from "./api/v1";
 import { field, Result, useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
+import { RequestRef } from "./problems.tsx";
 import type { Client, Problem } from "./request.ts";
 import { Action, useApiRevision, useFocusOn } from "./shell.tsx";
 import { Refused, Status, when } from "./states.tsx";
@@ -133,15 +134,18 @@ function Answer({ w, cluster }: { w: Write | undefined; cluster: string }) {
   if (o === undefined) return <Status testid="handout-answer">{HANDOUT_ASKING}</Status>;
   if (o.kind === "done") {
     const d = (typeof o.data === "object" && o.data !== null ? o.data : {}) as Partial<S["TalosconfigBody"]> & { saved?: boolean };
-    if (d.saved !== true) return <Status testid="handout-answer" role="alert">{handoutNotSaved(cluster, d.notAfter === undefined ? undefined : when(d.notAfter))}</Status>;
+    const defect = o.defect !== undefined && ` ${o.defect}`;
+    if (d.saved !== true) return <Status testid="handout-answer" role="alert">{handoutNotSaved(cluster, d.notAfter === undefined ? undefined : when(d.notAfter))}{defect}</Status>;
     return (
       <Status testid="handout-answer">
-        {handoutSaved(`talosconfig-${cluster}`, when(d.notAfter))}{d.endpoints?.length === 0 && ` ${HANDOUT_NO_ENDPOINT}`}
+        {handoutSaved(`talosconfig-${cluster}`, when(d.notAfter))}{d.endpoints?.length === 0 && ` ${HANDOUT_NO_ENDPOINT}`}{defect}
       </Status>
     );
   }
   // The key's stored answer: the request that committed was answered with the file.
-  if (o.kind === "refused" && o.replayed && o.status === 409) return <Status testid="handout-answer" role="alert">{HANDOUT_NOT_RECEIVED}</Status>;
+  if (o.kind === "refused" && o.replayed && o.status === 409) {
+    return <Status testid="handout-answer" role="alert" reference={o.problem === null ? undefined : <RequestRef problem={o.problem} status={o.status} />}>{HANDOUT_NOT_RECEIVED}</Status>;
+  }
   const advice = o.kind === "refused" || o.kind === "not-done" ? handoutAdvice(o.problem) : undefined;
   return (
     <>
@@ -160,7 +164,8 @@ function Handout({ cluster, name }: { cluster: string; name: string }) {
     e.preventDefault();
     const hours = field(new FormData(e.currentTarget), "hours");
     const resource = `/clusters/${encodeURIComponent(cluster)}`;
-    send({ method: "POST", path: `${resource}/talosconfigs`, resource, body: hours === "" ? {} : { lifetimeSeconds: Number(hours) * 3600 }, settled: handoutSettled(name) });
+    // The record to read where the outcome is unknown is the audit, which lists each handout.
+    send({ method: "POST", path: `${resource}/talosconfigs`, resource: "/audit", body: hours === "" ? {} : { lifetimeSeconds: Number(hours) * 3600 }, settled: handoutSettled(name) });
   };
   return (
     <form onSubmit={submit} aria-label={HANDOUT_BUTTON}>

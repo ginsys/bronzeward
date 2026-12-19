@@ -5,12 +5,13 @@
 import { act, createElement as h, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { signInEnds } from "./app.tsx";
 import { WriteNotices, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { Client } from "./request.ts";
 import { type Role, ShellContext } from "./shell.tsx";
 import { AdminTalosconfig, handoutSettled, HandoutNotices, KEEP_URL_MS } from "./talosconfig.tsx";
-import { type Outcome, type Write, Writes } from "./write.ts";
+import { type Outcome, Write, Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -134,7 +135,7 @@ describe("the cluster page's administrator talosconfig", () => {
     expect(posts).toEqual([{}]);
     expect(saved.map((s) => s.name)).toEqual(["talosconfig-orchard"]);
     expect(await saved[0]!.blob.text()).toBe(FILE);
-    expect(byTestid("handout-answer")[0]).toContain("Saved talosconfig-orchard to your downloads. It expires 20 Dec 2026");
+    expect(byTestid("handout-answer")[0]).toContain("Your browser was asked to save talosconfig-orchard with your downloads. It expires 20 Dec 2026");
     expect(text()).not.toContain("names no Talos address");
     holdsNoFile();
   });
@@ -152,6 +153,8 @@ describe("the cluster page's administrator talosconfig", () => {
     ["after its time", async () => void (await act(async () => void (await vi.advanceTimersByTimeAsync(KEEP_URL_MS))))],
     ["when the page is hidden", async () => void dispatchEvent(new Event("pagehide"))],
     ["when the sign-in ends", async () => void (await act(async () => client.endWrites()))],
+    // Twice: the app's ending runs again on pagehide.
+    ["when another tab signs out", async () => void (await act(async () => (signInEnds(writes), signInEnds(writes))))],
   ])("revokes the object URL %s, never in the click's own tick", async (_, event) => {
     await mount();
     await press("Download talosconfig");
@@ -190,6 +193,7 @@ describe("the cluster page's administrator talosconfig", () => {
   test.each([
     ["the page was hidden", () => writes.forget()],
     ["the sign-in ended", () => client.endWrites()],
+    ["another tab signed out", () => signInEnds(writes)],
   ])("saves nothing that arrives after %s", async (_, end) => {
     const wait = later();
     answer = () => wait.promise;
@@ -218,7 +222,7 @@ describe("the cluster page's administrator talosconfig", () => {
   });
 
   test.each([
-    ["saves the file the repeat is given", () => handed(), "The file was saved.", 1],
+    ["saves the file the repeat is given", () => handed(), "Your browser was asked to save the file.", 1],
     ["says a file was handed out where the repeat is refused", replayed, "you did not receive it", 0],
   ])("after a lost answer says a file may be out; [Repeat exactly] %s", async (_, then, line, files) => {
     answer = lost;
@@ -236,7 +240,7 @@ describe("the cluster page's administrator talosconfig", () => {
 
   test.each([
     ["a lifetime above the maximum", () => refusal(422, "validation-failed", { rule: "handout-lifetime-above-maximum", maximumSeconds: 86400 }), "The longest this server hands out is 24 hours."],
-    ["a lifetime past the CA's end", () => refusal(422, "validation-failed", { rule: "handout-lifetime-outlasts-authority", maximumSeconds: 5400 }), "the longest it can give now is 1 hour."],
+    ["a lifetime past the CA's end", () => refusal(422, "validation-failed", { rule: "handout-lifetime-outlasts-authority", maximumSeconds: 5400 }), "the longest it can give now is 1 hour 30 minutes; this page asks in whole hours, so give at most 1."],
     ["no key held", () => refusal(503, "talos-access-unavailable", { cause: "absent" }), "Connect a cluster page"],
     ["a lapsed CA", () => refusal(503, "talos-access-unavailable", { cause: "authority-expired" }), "rotate the Talos CA"],
     ["a replayed handout", replayed, "you did not receive it"],
@@ -246,6 +250,27 @@ describe("the cluster page's administrator talosconfig", () => {
     await press("Download talosconfig");
     expect(text()).toContain(says);
     expect(saved).toEqual([]);
+  });
+
+  test("keeps the missing-epoch defect and a replay's reference", async () => {
+    answer = () => new Response(JSON.stringify({ talosconfig: FILE, notAfter: NOT_AFTER, endpoints: [] }), { status: 201, headers: { "Content-Type": "application/json" } });
+    await mount();
+    await press("Download talosconfig");
+    expect(byTestid("handout-answer")[0]).toContain("Bronzeward-Epoch");
+    answer = () => refusal(409, "conflict", { instance: "urn:bronzeward:request:req_planted" }, { "Idempotent-Replayed": "true" });
+    await press("Download talosconfig");
+    // The identifier itself is copied, never drawn (problems.tsx RequestRef).
+    expect(byTestid("request-ref").length).toBe(1);
+  });
+
+  test("leaves a draft fragment that is named talosconfigs to the common words", async () => {
+    await mount(WARDEN, false);
+    const spec = { method: "PUT" as const, path: "/drafts/drf_a/fragments/talosconfigs", resource: "/drafts/drf_a", body: {} };
+    answer = lost;
+    const w = new Write(spec);
+    await act(async () => void writes.submit(w));
+    await settle();
+    expect(byTestid("write-notice")[0]).not.toContain("A file may have been handed out");
   });
 
   test("does not call a 201 with no readable file saved", async () => {

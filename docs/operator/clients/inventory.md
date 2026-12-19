@@ -135,8 +135,8 @@ talosconfig for it, for `talosctl`. An automation token cannot.
 
 **The file gives full Talos administrator access to the cluster's nodes until it expires, and nothing
 revokes it.** Keep it as you keep a private key, ask for no longer than you need, and delete it when
-you are done. Bronzeward keeps no copy: each request signs a new one and is recorded in the audit
-trail.
+you are done. Bronzeward keeps no copy: each file it hands out is signed anew and recorded in the
+audit trail, and a lost request that is repeated is not handed the same file twice.
 
 **Command line:**
 
@@ -151,9 +151,10 @@ alone and prints none of it. Without `--lifetime` the certificate lasts the serv
 The [reference](cli-reference.md#cluster-talosconfig) holds the flags.
 
 **Web:** open **Clusters**, press the cluster's name, and in **Administrator talosconfig** give the
-hours, or leave them empty, and press **Download talosconfig**. The browser saves
+hours, or leave them empty, and press **Download talosconfig**. The page asks your browser to save
 `talosconfig-<cluster>` where it saves downloads, readable as your browser makes its downloads:
-move it somewhere private.
+move it somewhere private. The page cannot see whether the browser kept it: where the file is not
+there, press the button again.
 
 Where the answer is lost, or the file cannot be saved, the command and the page say that a file may
 have been handed out. It stays valid until it expires. Ask again for a new one.

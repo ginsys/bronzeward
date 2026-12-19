@@ -36,6 +36,13 @@ export type View =
 
 const failure = (f: Failure) => (f.kind === "transport" ? TRANSPORT_FAILURE : f.reason);
 
+// The sign-in ended here, also when another tab signed out, which ends no client of this page's by itself: nothing more is sent or
+// saved, and no write is repeated (§11.2 item 6). It may run twice.
+export const signInEnds = (writes: Writes): void => {
+  writes.client?.endWrites();
+  writes.signInEnded();
+};
+
 export function App() {
   const [view, setView] = useState<View>({ kind: "loading" });
   // §7 item 4: each route a response marked deprecated, once per page load.
@@ -93,8 +100,7 @@ export function App() {
     const end = () => {
       page.to("ended");
       forget();
-      // The sign-in ended here, also when another tab signed out: no write is repeated (§11.2 item 6).
-      writes.signInEnded();
+      signInEnds(writes);
     };
     // §10.3 items 3-4: cleared on pagehide, the writes too; a page restored from the back-forward
     // cache starts over.

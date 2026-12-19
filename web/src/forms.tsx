@@ -35,7 +35,8 @@ export function useWrites(): Writes | undefined {
 // A path as text: an identifier in it is left out (docs/design/console-pages.md §6); the link and the address keep it.
 const pathText = (p: string) => p.replace(/(?<![a-z0-9])[a-z]{2,3}_[a-z2-7]{26}(?![a-z0-9])/gi, "…");
 // The talosconfig handout (talosconfig.tsx): its success is a file, not a change, so its notices say what may be out.
-const isHandout = (w: Write) => w.spec.path.endsWith("/talosconfigs");
+// Method and whole path: a draft's fragment may be named "talosconfigs" too.
+const isHandout = (w: Write) => w.spec.method === "POST" && /^\/clusters\/[^/]+\/talosconfigs$/.test(w.spec.path);
 // What the notice and the leave dialog say of one write: its key, its route and what to read.
 const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${pathText(w.route)}. To learn the outcome, read ${pathText(to)}.${isHandout(w) ? ` ${HANDOUT_MAY_EXIST}` : ""}`;
 
@@ -85,7 +86,12 @@ export function WriteNotices({ go }: { go: (to: string) => void }) {
     const { named, to } = record(w);
     const props = { onShow: () => go(to), detail: named + detail(w, to), onDismiss: () => writes.dismiss(w), testid: "write-notice" };
     const handout = o !== undefined && isHandout(w) ? handoutLine(o) : undefined;
-    if (o !== undefined && w.kept) return <Repeated key={w.key} {...(handout === undefined ? settled(o) : { line: handout })} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
+    if (o !== undefined && w.kept) {
+      // A handout's own words replace the line; the answer's reference and any defect stay (§8.2).
+      const said = settled(o);
+      const line = handout === undefined ? said.line : `${handout}${o.kind === "done" && o.defect !== undefined ? ` ${o.defect}` : ""}`;
+      return <Repeated key={w.key} line={line} problem={said.problem} role={o.kind === "refused" ? "alert" : "status"} {...props} detail={`${named} Key ${w.key}, ${pathText(w.route)}. Read ${pathText(to)}.`} />;
+    }
     if (o?.kind === "unknown") return <Unknown key={w.key} why={o.why} problem={o.problem} onRepeat={writes.repeatable(w) && !offline ? () => void writes.submit(w) : undefined} {...props} />;
     if (o?.kind === "set-aside") return <SetAside key={w.key} why={o.why} problem={o.problem} {...props} />;
     // While the run is in flight, the latest state that made the outcome unknown: an attempt of

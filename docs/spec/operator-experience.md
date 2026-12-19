@@ -2336,8 +2336,9 @@ Below the cluster's facts the page has the **Administrator talosconfig** panel
 (`web/src/talosconfig.tsx`, [#1481](https://github.com/ginsys/bronzeward/issues/1481)): what the file
 is, that nothing revokes it and where the browser puts it, an optional number of hours it stays valid
 (empty: the server's default), and one button, **Download talosconfig**, for a `warden`; anyone else
-sees the button off with the reason. One press sends `POST /clusters/{id}/talosconfigs` and the browser
-saves `talosconfig-<cluster>`; the page never shows the file. A server below API revision 40 gets one
+sees the button off with the reason. One press sends `POST /clusters/{id}/talosconfigs` and the page
+asks the browser to save `talosconfig-<cluster>`, saying that it asked, since it cannot see whether the
+browser kept the file; the page never shows the file. A server below API revision 40 gets one
 line in place of the button. A file the page received and could not save is said on the panel and at
 the top of whichever page is shown, with when it expires. A lost answer is the ordinary unknown
 outcome with **Repeat exactly**, and beside it that a file may have been handed out.
