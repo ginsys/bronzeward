@@ -1042,20 +1042,20 @@ onboard() {
 
 # handout_talosctl (persistence-api.md §3.4): a talosconfig the API hands out to h-importer, a
 # warden, reads the control plane's version with talosctl over the endpoints the file itself names
-# (no -e). The answer holds a private key: it is emptied from the last response once the file, which
-# only the user reads, is written; no transcript takes it, and the key is in no evidence file.
+# (no -e). The answer holds a private key: it goes to a file outside the evidence directory, which
+# only the user reads; no transcript takes it, and the key is in no evidence file.
 handout_talosctl() {
-  local file=$STATE/$scenario-handout-talosconfig status canary tag rc=1
+  local file=$STATE/$scenario-handout-talosconfig call_body=$STATE/$scenario-handout-answer status canary tag rc=1
   fresh_author
+  (umask 077 && : >"$call_body") || return 1
   status=$(call POST "/api/v1/clusters/$cluster/talosconfigs" "$importer" '{}' "$(key handout)")
   if [ "$status" != 201 ]; then
     say "$scenario: POST talosconfigs: $status, want 201"
-  elif ! jq -e --arg e "$TALOS_CONTROLPLANE_IP:50000" '.endpoints == [$e]' "$EV/last.body" >/dev/null; then
+  elif ! jq -e --arg e "$TALOS_CONTROLPLANE_IP:50000" '.endpoints == [$e]' "$call_body" >/dev/null; then
     say "$scenario: the handout's endpoints are not the control plane's alone"
-  elif (umask 077 && jq -er '.talosconfig' "$EV/last.body" >"$file") &&
+  elif (umask 077 && jq -er '.talosconfig' "$call_body" >"$file") &&
     canary=$(awk '$1 == "key:" {print $2; exit}' "$file") && [ -n "$canary" ]; then
     keep_secret "$canary"
-    : >"$EV/last.body"
     if talosctl_timed 20 --talosconfig "$file" -n "$TALOS_CONTROLPLANE_IP" version >"$EV/handout-talosctl-version.txt" 2>&1; then
       tag=$(awk '/^Server:/ {s = 1} s && $1 == "Tag:" {print $2}' "$EV/handout-talosctl-version.txt")
       if [ "$tag" != "$TALOS_VERSION" ]; then
@@ -1067,8 +1067,7 @@ handout_talosctl() {
       fi
     fi
   fi
-  : >"$EV/last.body"
-  rm -f -- "$file"
+  rm -f -- "$file" "$call_body"
   return "$rc"
 }
 

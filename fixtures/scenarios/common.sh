@@ -84,8 +84,9 @@ call() {
   fi
   [ -z "$key" ] || args+=(--header "Idempotency-Key: $key")
   [ -z "$match" ] || args+=(--header "If-Match: $match")
+  # A caller whose answer holds a secret sets call_body to a file of its own outside $EV.
   { [ -z "$token" ] || printf 'Authorization: Bearer %s\n' "$token"; } |
-    command curl --disable --noproxy '*' --silent --max-time "$call_limit" --output "$EV/last.body" \
+    command curl --disable --noproxy '*' --silent --max-time "$call_limit" --output "${call_body:-$EV/last.body}" \
       --dump-header "$EV/last.headers" --write-out '%{http_code}' \
       --header @- --request "$method" "${args[@]}" "http://127.0.0.1:$call_port$path" || true
   rm -f -- "$sent"

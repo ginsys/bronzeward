@@ -151,6 +151,7 @@ type options struct {
 	noPlanCheck        bool                                                                                 // the in-transaction plan-check control at an attempt (§3.3 comparison 1, DS row 006)
 	recordOrder        bool                                                                                 // the ordering control at settlement: an observation ordered by its recorded revision, not its basis (ER §4.1, DS §7)
 	dispatchRoute      bool                                                                                 // the route control: a plan's observation dials the machine's current endpoint, resolved at dispatch, not the plan's route (PA §3.3, §16)
+	afterPrepare       func()                                                                               // runs once a route's preparation returned, before its transaction
 	afterEffect        func()                                                                               // runs in the transaction, after the effect, act and record
 	deletionRead       func()                                                                               // runs in a cluster's deletion, after its refusals are read and before its deletes
 	beforeRead         func()                                                                               // runs when a read route starts, after routing
