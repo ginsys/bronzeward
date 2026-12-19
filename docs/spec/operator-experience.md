@@ -2365,8 +2365,7 @@ default), and two buttons, **Download talosconfig** and **Download kubeconfig**,
 anyone else sees them off with the reason. The panel is no form: Enter in the hours field presses
 neither. One press sends `POST /clusters/{id}/talosconfigs` or `/kubeconfigs` and the page asks the
 browser to save `talosconfig-<cluster>` or `kubeconfig-<cluster>`, saying that it asked, since it
-cannot see whether the browser kept the file; the page never shows the file. A server below API
-revision 40, or 42 for the kubeconfig, gets one line in place of that button. A file the page received
+cannot see whether the browser kept the file; the page never shows the file. A file the page received
 and could not save is said on the panel and at the top of whichever page is shown, with when it
 expires. A lost answer is the ordinary unknown outcome with **Repeat exactly**, and beside it that a
 file may have been handed out.

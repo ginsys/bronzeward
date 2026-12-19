@@ -9,10 +9,10 @@ import { Result, useSend, useWrites } from "./forms.tsx";
 import { Panel } from "./layout.tsx";
 import { RequestRef } from "./problems.tsx";
 import type { Client, Problem } from "./request.ts";
-import { Action, useApiRevision, useFocusOn } from "./shell.tsx";
+import { Action, useFocusOn } from "./shell.tsx";
 import { Refused, Status, when } from "./states.tsx";
 import {
-  HANDOUT_ASKING, HANDOUT_BUTTON, HANDOUT_HOURS, HANDOUT_HOURS_HINT, HANDOUT_NO_ENDPOINT, HANDOUT_NOT_SERVED, HANDOUT_PANEL, HANDOUT_STORE,
+  HANDOUT_ASKING, HANDOUT_BUTTON, HANDOUT_HOURS, HANDOUT_HOURS_HINT, HANDOUT_NO_ENDPOINT, HANDOUT_PANEL, HANDOUT_STORE,
   HANDOUT_SUPPLY_KEY, HANDOUT_SUPPLY_KUBERNETES_CA, HANDOUT_WHAT, HANDOUT_WHERE, handoutAboveMaximum, handoutCaExpired, type HandoutKind,
   handoutNotReceived, handoutNotSaved, handoutOutlasts, handoutSaved, handoutServer,
 } from "./words.ts";
@@ -20,8 +20,6 @@ import type { Outcome, Write } from "./write.ts";
 
 type S = components["schemas"];
 
-// The API revision that serves each handout.
-export const HANDOUT_REVISION: Readonly<Record<HandoutKind, number>> = { talosconfig: 40, kubeconfig: 42 };
 const KINDS: readonly HandoutKind[] = ["talosconfig", "kubeconfig"];
 // How long a browser has to take the file from its object URL: revoked in the click's own tick, some browsers save nothing.
 export const KEEP_URL_MS = 40_000;
@@ -172,7 +170,7 @@ function Answered({ w, kind, cluster }: { w: Write | undefined; kind: HandoutKin
 }
 
 // No form: HTML sends a form on Enter in a text field, and neither of the two files is the one Enter would mean.
-function Handout({ cluster, name, kinds }: { cluster: string; name: string; kinds: readonly HandoutKind[] }) {
+function Handout({ cluster, name }: { cluster: string; name: string }) {
   const writes = useWrites()!;
   const sends = { talosconfig: useSend(), kubeconfig: useSend() };
   const hours = useRef<HTMLInputElement>(null);
@@ -186,28 +184,24 @@ function Handout({ cluster, name, kinds }: { cluster: string; name: string; kind
   };
   return (
     <div role="group" aria-label={HANDOUT_PANEL}>
-      {kinds.map((k) => <p key={k}>{HANDOUT_WHAT[k]}</p>)}
+      {KINDS.map((k) => <p key={k}>{HANDOUT_WHAT[k]}</p>)}
       <p>{HANDOUT_WHERE}</p>
       <p><label>{HANDOUT_HOURS} <input ref={hours} name="hours" type="number" min="1" step="1" autoComplete="off" /></label> {HANDOUT_HOURS_HINT}</p>
       <p>
-        {kinds.map((k) => {
+        {KINDS.map((k) => {
           const w = sends[k][0];
           return <Action key={k} label={HANDOUT_BUTTON[k]} needs={["warden"]} scope={{ cluster }} onClick={() => press(k)} busy={w !== undefined && writes.open.includes(w)} variant="secondary" />;
         })}
       </p>
-      {kinds.map((k) => <Answered key={k} w={sends[k][0]} kind={k} cluster={name} />)}
+      {KINDS.map((k) => <Answered key={k} w={sends[k][0]} kind={k} cluster={name} />)}
     </div>
   );
 }
 
 export function AdminAccess({ cluster, name }: { cluster: string; name: string }) {
-  const revision = useApiRevision();
-  if (revision === undefined) return null;
-  const served = KINDS.filter((k) => revision >= HANDOUT_REVISION[k]);
   return (
     <Panel title={HANDOUT_PANEL}>
-      {served.length > 0 && <Handout cluster={cluster} name={name} kinds={served} />}
-      {KINDS.filter((k) => !served.includes(k)).map((k) => <Status key={k} testid="handout-not-served">{HANDOUT_NOT_SERVED[k]}</Status>)}
+      <Handout cluster={cluster} name={name} />
     </Panel>
   );
 }

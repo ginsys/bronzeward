@@ -9,15 +9,11 @@ import type { components } from "./api/v1";
 import { type Load, settledPost, useReads, usePending } from "./list.tsx";
 import { Action } from "./shell.tsx";
 import { Panel } from "./layout.tsx";
-import { useBody } from "./titles.tsx";
 import { safeWord } from "./safe.ts";
 
 type S = components["schemas"];
 type Equivalence = S["EquivalenceBody"];
 type Difference = S["DifferenceBody"];
-
-// The API revision that serves the check; a server below it has no such route, so the panel is not drawn.
-export const COMPARE_REVISION = 34;
 
 const enc = encodeURIComponent;
 
@@ -73,15 +69,7 @@ export function Verdict({ b }: { b: Equivalence }) {
   );
 }
 
-// Whether a server serves the check: its API revision is read, never assumed.
-export const serves = (server: Pick<S["ServerBody"], "apiRevision"> | null | undefined): boolean => server != null && server.apiRevision >= COMPARE_REVISION;
-
 export function ComparePanel({ release, machine, cluster }: { release: string; machine: string; cluster: string }) {
-  const server = useBody<S["ServerBody"]>("/server");
-  return serves(server) ? <CompareBox release={release} machine={machine} cluster={cluster} /> : null;
-}
-
-export function CompareBox({ release, machine, cluster }: { release: string; machine: string; cluster: string }) {
   const reads = useReads();
   const [load, setLoad] = useState<Load<Equivalence> | undefined>(undefined);
   const pending = usePending(load ?? { kind: "discarded" }, "the comparison");

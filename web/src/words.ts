@@ -413,10 +413,6 @@ export const HANDOUT_WHAT: Readonly<Record<HandoutKind, string>> = {
 export const HANDOUT_WHERE = "Your browser saves a file where it saves downloads: keep it secret and delete it when you are done.";
 export const HANDOUT_HOURS = "Hours it stays valid:";
 export const HANDOUT_HOURS_HINT = "Empty: the server's default, at most 24 hours.";
-export const HANDOUT_NOT_SERVED: Readonly<Record<HandoutKind, string>> = {
-  talosconfig: "This server does not hand out an administrator talosconfig: it needs API revision 40 or later.",
-  kubeconfig: "This server does not hand out an administrator kubeconfig: it needs API revision 42 or later.",
-};
 export const HANDOUT_ASKING = "Asking for the file.";
 export const HANDOUT_NO_ENDPOINT = "The file names no Talos address: give one to talosctl with -e.";
 export const handoutServer = (server: string) => `The file's server is ${server}.`;

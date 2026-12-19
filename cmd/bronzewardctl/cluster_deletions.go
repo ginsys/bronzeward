@@ -13,18 +13,6 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// deletionsRevision is the API revision that serves the reads of past deletions (persistence-api.md §3.6, ginsys/bronzeward#1419). Only the
-// commands that need them check it; client.MinRevision stays where it is, so every other command still works against an older server.
-const deletionsRevision = 36
-
-// needsRevision refuses a server below the revision a command needs, before anything is sent.
-func needsRevision(srv *apitypes.ServerBody, want int, what string) error {
-	if srv != nil && srv.ApiRevision < want {
-		return fmt.Errorf("the server serves API revision %d; %s needs revision %d or later; nothing was sent", srv.ApiRevision, what, want)
-	}
-	return nil
-}
-
 // deletedMachineName is a machine a deletion kept, by the name it kept: never by identifier.
 func deletedMachineName(m apitypes.DeletedMachine) string {
 	if m.Name == nil || *m.Name == "" {
@@ -49,10 +37,7 @@ func (e *env) clusterDeletions(args []string) error {
 	if _, err := e.paged("cluster deletions", args, 0, &l, nil); err != nil {
 		return err
 	}
-	return e.session(func(c *client.Client, _ *client.Response, srv *apitypes.ServerBody) error {
-		if err := needsRevision(srv, deletionsRevision, "cluster deletions"); err != nil {
-			return err
-		}
+	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
 		raw, items, next, err := l.read(c, "/cluster-deletions", url.Values{}, nil)
 		if err != nil {
 			return err
@@ -113,10 +98,7 @@ func (e *env) clusterDeletion(args []string) error {
 	if err != nil {
 		return err
 	}
-	return e.session(func(c *client.Client, _ *client.Response, srv *apitypes.ServerBody) error {
-		if err := needsRevision(srv, deletionsRevision, "cluster deletion"); err != nil {
-			return err
-		}
+	return e.session(func(c *client.Client, _ *client.Response, _ *apitypes.ServerBody) error {
 		r, err := c.Get("/cluster-deletions/" + url.PathEscape(pos[0]))
 		if err != nil {
 			return err

@@ -18,7 +18,7 @@ var kcFile = "apiVersion: v1\nkind: Config\nusers:\n- name: bronzeward:act_KC\n 
 // newKubeconfig serves the kubeconfig route in front of tcFake's reads. answer is nil for the 201.
 func newKubeconfig(t *testing.T, answer func(int, http.ResponseWriter, *http.Request)) (*tcFake, *[]string, string) {
 	t.Helper()
-	f := &tcFake{revision: 42}
+	f := &tcFake{revision: 43}
 	var bodies []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/clusters/"+tcCluster+"/kubeconfigs" {
@@ -118,17 +118,6 @@ func TestKubeconfigRefusals(t *testing.T) {
 			noFile(t, out)
 		})
 	}
-}
-
-// TestKubeconfigOlderServer: a server that lacks the route is sent nothing.
-func TestKubeconfigOlderServer(t *testing.T) {
-	f, bodies, out := newKubeconfig(t, nil)
-	f.revision = 41
-	code, _, stderr := runCtl(t, kcArgs(out)...)
-	if code != 1 || !strings.Contains(stderr, "needs revision 42 or later") || len(*bodies) != 0 {
-		t.Errorf("exit %d, %d requests, stderr %q", code, len(*bodies), stderr)
-	}
-	noFile(t, out)
 }
 
 // TestKubeconfigReplayed: a repeat of a committed request says the file was handed out and not received.

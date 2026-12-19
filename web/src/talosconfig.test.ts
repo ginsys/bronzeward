@@ -36,7 +36,6 @@ let root: Root;
 let box: HTMLElement;
 let writes: Writes;
 let client: Client;
-let revision: number;
 let posts: unknown[];
 let paths: string[];
 let answer: () => Response | Promise<Response>;
@@ -55,7 +54,7 @@ const settle = async () => {
   for (let i = 0; i < 6; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
 };
 const page = (panel: boolean, roles: Role[]): ReactNode =>
-  h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, apiRevision: revision } }, h(ReadsProvider, { value: held },
+  h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: held },
     h(Fragment, null, h(WriteNotices, { go: () => {} }), h(HandoutNotices), panel ? h(AdminAccess, { cluster: CL, name: "orchard" }) : null))));
 const mount = async (roles: Role[] = WARDEN, panel = true) => {
   await act(async () => root.render(page(panel, roles)));
@@ -85,7 +84,7 @@ beforeEach(() => {
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
-  [revision, posts, saved, revoked, clickFails, answer] = [40, [], [], [], false, () => handed()];
+  [posts, saved, revoked, clickFails, answer] = [[], [], [], false, () => handed()];
   paths = [];
   held = reads();
   blobs = new Map();
@@ -123,13 +122,6 @@ describe("the cluster page's administrator talosconfig", () => {
     await mount(["viewer", "author", "publisher"]);
     expect(button("Download talosconfig")!.disabled).toBe(true);
     expect(text()).toContain("warden");
-  });
-
-  test("says an older server does not serve it, and offers nothing", async () => {
-    revision = 39;
-    await mount();
-    expect(text()).toContain("needs API revision 40 or later");
-    expect(button("Download talosconfig")).toBeUndefined();
   });
 
   test("saves the answer's file on one press and keeps none of it", async () => {
@@ -328,7 +320,7 @@ describe("the cluster page's administrator kubeconfig", () => {
   const kube = () =>
     json(201, { act: "act_k", cluster: CL, context: "orchard", server: "https://10.0.0.2:6443", epoch: "e1", notAfter: NOT_AFTER, serial: "0a1c", kubeconfig: FILE });
   beforeEach(() => {
-    [revision, answer] = [42, kube];
+    answer = kube;
   });
 
   test("saves the answer's file on one press and keeps none of it", async () => {
@@ -348,14 +340,6 @@ describe("the cluster page's administrator kubeconfig", () => {
     const data: Record<string, unknown> = { kubeconfig: FILE };
     handoutSettled("kubeconfig", "orchard")({ kind: "done", data } as Outcome, { key: "k-kube", released: false, sentThrough: client } as unknown as Write);
     expect(data).toEqual({ saved: true, received: true });
-  });
-
-  test("is not offered by a server below revision 42, and the talosconfig still is", async () => {
-    revision = 41;
-    await mount();
-    expect(text()).toContain("needs API revision 42 or later");
-    expect(button("Download kubeconfig")).toBeUndefined();
-    expect(button("Download talosconfig")).toBeDefined();
   });
 
   test.each([
