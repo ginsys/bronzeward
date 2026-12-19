@@ -105,6 +105,12 @@ var cmdTable = []cmdEntry{
 			"--machine-address <node ID or hostname>=<ip> chooses one of them, once per such member.\n" +
 			endpointsNote},
 
+	{path: "cluster talosconfig", line: "write an administrator talosconfig of a cluster to a file", synopsis: "cluster talosconfig <cluster> --out <file> [--lifetime <duration>]",
+		roles: "warden", person: true,
+		notes: "<cluster> is an identifier or the name of one cluster. The file holds a private key and gives full Talos administrator access to the\n" +
+			"cluster's nodes until it expires; nothing revokes it. It goes to --out, created with mode 0600 and never over another file; the\n" +
+			"command prints none of it. --lifetime is a duration such as 8h; without it the server's default, at most 24h. A file whose answer\n" +
+			"was lost is not handed out again: run the command again for a new one. Needs API revision 40 or later."},
 	{path: "cluster delete", line: "delete a cluster and its records", synopsis: "cluster delete <cluster>", roles: "admin", person: true,
 		notes: "<cluster> is an identifier or the name of one cluster. Shows what the deletion removes, what stays, the two places in the secret store it\n" +
 			"leaves for you to remove and what refuses it now, then asks [y/N]; there is no --yes and nothing is typed back. Bronzeward\n" +

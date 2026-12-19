@@ -18,7 +18,7 @@ commands:
   login        sign in to an oidc context
   logout       remove an oidc context's stored sign-in
   status       start mode, recovery mode, open drift and unresolved operations
-  cluster      list, show, add, discover, first-key, onboard, delete, deletions, deletion
+  cluster      list, show, add, discover, first-key, onboard, talosconfig, delete, deletions, deletion
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   drift        show, adopt, revert
   fragment     show, history, set, rm, adopt, detach, adoptions
@@ -255,6 +255,7 @@ clusters Bronzeward manages
   cluster discover            read a cluster, print the commands that record it
   cluster first-key           supply or replace a cluster's first key
   cluster onboard             discover a cluster, record it and its machines, supply its first key, import each machine
+  cluster talosconfig         write an administrator talosconfig of a cluster to a file
   cluster delete              delete a cluster and its records
   cluster deletions           list the clusters that were deleted
   cluster deletion            show one deleted cluster's record
@@ -362,6 +363,25 @@ about 15 seconds, so three silent endpoints about 45. --endpoint is the only one
 Roles: warden. Needs a person signed in, not an automation token.
 
 Flags: --endpoint, --first-key-file, --first-key-kind, --kubernetes-endpoint, --machine-address, --name, --no-import, --review, --skip-first-key, --staging, --talos-context, --talosconfig
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### cluster talosconfig
+
+```text
+usage: bronzewardctl cluster talosconfig <cluster> --out <file> [--lifetime <duration>]
+
+write an administrator talosconfig of a cluster to a file.
+
+<cluster> is an identifier or the name of one cluster. The file holds a private key and gives full Talos administrator access to the
+cluster's nodes until it expires; nothing revokes it. It goes to --out, created with mode 0600 and never over another file; the
+command prints none of it. --lifetime is a duration such as 8h; without it the server's default, at most 24h. A file whose answer
+was lost is not handed out again: run the command again for a new one. Needs API revision 40 or later.
+
+Roles: warden. Needs a person signed in, not an automation token.
+
+Flags: --expect-epoch, --expect-principal, --idempotency-key, --lifetime, --out
 
 Global flags and exit codes: bronzewardctl help global.
 ```

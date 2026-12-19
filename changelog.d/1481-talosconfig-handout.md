@@ -3,5 +3,4 @@ Added
   `POST /clusters/{id}/talosconfigs` (API revision 40). The file is answered once, lasts 24 hours
   unless another lifetime is asked for, never past the cluster's Talos CA certificate, and each
   handout is an act. The new setting `handouts.maxLifetime` bounds the lifetime, 24 hours unless
-  set. Nothing revokes a handed-out file before it expires, and there is no command or page for it
-  yet. Refs ginsys/bronzeward#1481.
+  set. Nothing revokes a handed-out file before it expires. Refs ginsys/bronzeward#1481.

@@ -6,7 +6,7 @@ import { type ChildProcess, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 // The launcher logs and ignores any other error a launcher hook throws, and runs the specs anyway.
 import { remote, SevereServiceError } from "webdriverio";
@@ -76,13 +76,23 @@ const profiles = (process.env["BW_BROWSER_PROFILES"] ??= mkdtempSync(`${tmpdir()
 export function removeProfiles() {
   rmSync(profiles, { recursive: true, force: true });
 }
+// Where a case's browser saves a download: a directory under the run's profiles, outside the artifact directory, so that a saved
+// talosconfig is never retained. Safari takes no preference and saves to the account's Downloads folder.
+export const downloads = (safari: boolean) => (safari ? `${homedir()}/Downloads` : `${profiles}/downloads`);
 function ownProfile(capabilities: WebdriverIO.Capabilities) {
+  mkdirSync(downloads(false), { recursive: true });
+  if (capabilities.browserName === "firefox") {
+    const firefox = (capabilities["moz:firefoxOptions"] ??= {});
+    firefox.prefs = { ...firefox.prefs, "browser.download.folderList": 2, "browser.download.dir": downloads(false), "browser.download.useDownloadDir": true };
+    return;
+  }
   const options = capabilities.browserName === "chrome" ? (capabilities["goog:chromeOptions"] ??= {})
     : capabilities.browserName === "MicrosoftEdge" ? (capabilities["ms:edgeOptions"] ??= {}) : undefined;
   if (options === undefined) return;
   const dir = `${profiles}/${randomUUID()}`;
   mkdirSync(dir, { recursive: true });
   options.args = [...(options.args ?? []), `--user-data-dir=${dir}`];
+  Object.assign(options, { prefs: { "download.default_directory": downloads(false), "download.prompt_for_download": false } });
 }
 
 // A second session of the running browser, for a case with two browsers on one page (ETAG-01,

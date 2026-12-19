@@ -5,6 +5,7 @@
 
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useId, useReducer, useRef, useState } from "react";
 import { leaving, type SignInDue, SignInDueNotice, signingOut, unsaved, WriteNotices } from "./forms.tsx";
+import { HandoutNotices } from "./talosconfig.tsx";
 import { type Load, ReadsProvider } from "./list.tsx";
 import { Entered, PreEntry, type Recovery, RecoveryBanner, RecoveryRead, recoveryWithheld, type StartMode, startModeOf, startRefusal } from "./recovery.tsx";
 import { Client, type ClientOptions, EPOCH_CHANGED, type Problem, type ReadResult } from "./request.ts";
@@ -51,7 +52,7 @@ export const deprecated = (route: string) => `The server marks ${route} as depre
 // start mode the last answer showed and whether recovery mode is on.
 // `roles` are those of the whole installation; `held` (shellRoles) those a control with no cluster yet may be pressed with;
 // `clusters` the effective roles on each cluster that adds to `roles` (GET /identity `clusterRoles`).
-const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; clusters?: ReadonlyMap<string, readonly Role[]>; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean }>({ roles: [], offline: false });
+const Shell = createContext<{ roles: readonly Role[]; held?: readonly Role[]; clusters?: ReadonlyMap<string, readonly Role[]>; offline: boolean; principal?: string | null; kept?: boolean; due?: boolean; mode?: StartMode; recoveryMode?: boolean; apiRevision?: number | undefined }>({ roles: [], offline: false });
 export const ShellContext = Shell.Provider;
 export const useRecoveryState = () => {
   const { mode = "unknown", recoveryMode = false } = useContext(Shell);
@@ -64,6 +65,8 @@ export const useRolesFor = (scope: Scope): readonly Role[] => {
   const { roles, held = roles, clusters } = useContext(Shell);
   return rolesFor(scope, roles, held, clusters);
 };
+// The API revision the server serves (GET /server, which the shell has read); undefined until it has.
+export const useApiRevision = () => useContext(Shell).apiRevision;
 // The signed-in principal's identifier (GET /identity): null for a human with no row yet, and until it is read.
 export const usePrincipal = () => useContext(Shell).principal ?? null;
 // The header's role list: each role a word the server sets, so shown only when it is safe text.
@@ -584,7 +587,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
 
   const id = identity.load.kind === "ok" ? identity.load.data : undefined;
   return (
-    <ShellContext value={{ ...(id === undefined ? { roles: [] } : shellRoles(id)), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode }}>
+    <ShellContext value={{ ...(id === undefined ? { roles: [] } : shellRoles(id)), offline: offline !== undefined, principal: id?.principal ?? null, kept, due: quiet, mode, recoveryMode, apiRevision: server.kind === "ok" ? server.data.apiRevision : undefined }}>
       <StatusPage>
       <a className="skip" href="#main">Skip to the page</a>
       <div className={id !== undefined ? "shell with-nav" : "shell"}>
@@ -604,6 +607,7 @@ export function SignedIn({ auth, principal, sub, onUnauthenticated, onRevoked, o
         <Deprecations routes={notices} />
         {due !== undefined && <SignInDueNotice due={due} />}
         <WriteNotices go={show} />
+        <HandoutNotices />
         {offline !== undefined && <Offline since={offline} readAt={reads.readAt} />}
       </header>
       {id !== undefined && (

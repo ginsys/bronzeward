@@ -128,4 +128,38 @@ This page has no screenshot of its own. The Machines list as a viewer sees it, w
 and no drift flag, is in the [web quick start](quick-start-web.md). A list with a changed-on-the-machine
 flag, and the Clusters list with a cluster in it, were not captured.
 
+## Get an administrator talosconfig
+
+A person with the `warden` role of a cluster, or `admin`, can have Bronzeward sign an administrator
+talosconfig for it, for `talosctl`. An automation token cannot.
+
+**The file gives full Talos administrator access to the cluster's nodes until it expires, and nothing
+revokes it.** Keep it as you keep a private key, ask for no longer than you need, and delete it when
+you are done. Bronzeward keeps no copy: each request signs a new one and is recorded in the audit
+trail.
+
+**Command line:**
+
+```bash
+bronzewardctl cluster talosconfig <cluster> --out ./talosconfig --lifetime 8h
+talosctl --talosconfig ./talosconfig --nodes <node address> version
+```
+
+`--out` is required and names a file that does not exist; the command creates it readable by you
+alone and prints none of it. Without `--lifetime` the certificate lasts the server's default, at most
+24 hours. Where the output says the file names no Talos address, give one to `talosctl` with `-e`.
+The [reference](cli-reference.md#cluster-talosconfig) holds the flags.
+
+**Web:** open **Clusters**, press the cluster's name, and in **Administrator talosconfig** give the
+hours, or leave them empty, and press **Download talosconfig**. The browser saves
+`talosconfig-<cluster>` where it saves downloads, readable as your browser makes its downloads:
+move it somewhere private.
+
+Where the answer is lost, or the file cannot be saved, the command and the page say that a file may
+have been handed out. It stays valid until it expires. Ask again for a new one.
+
+A refusal says what to do: a lifetime above the server's maximum or past the end of the cluster's CA
+certificate is refused, never shortened; a cluster whose key Bronzeward does not hold needs a
+[first key](connect-a-cluster.md) again.
+
 Next: [edit fragments, profiles and assignments](editing.md).
