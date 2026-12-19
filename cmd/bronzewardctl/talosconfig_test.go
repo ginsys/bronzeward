@@ -423,6 +423,14 @@ func TestTalosconfigBrokenRepeat(t *testing.T) {
 		}
 		noFile(t, out)
 	})
+	t.Run("cut off at the first flag", func(t *testing.T) {
+		_, out := newTalosconfig(t)
+		code, stdout, stderr := runCtl(t, "cluster", "talosconfig", "orchard", "--out", out, "--idempotency-key")
+		if code != 2 || stdout != "" || !strings.Contains(stderr, may) {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+		noFile(t, out)
+	})
 	t.Run("interrupted", func(t *testing.T) {
 		srv, arrived := stalledServer(t)
 		automationContext(t, srv.URL)
