@@ -1974,7 +1974,7 @@ there.
     a plan's durations are (choice §17.37). Left out, the lifetime is 24 hours,
     or the deployment's maximum or what remains of the CA certificate where one
     of those is lower. A value outside 1 to
-    31536000 is `400 invalid-request`. A value above the deployment's maximum
+    31536000, or a `null`, is `400 invalid-request`. A value above the deployment's maximum
     is `422 validation-failed` with a `rule` of
     `handout-lifetime-above-maximum` and a `maximumSeconds` member: nothing is
     signed and no act is recorded. A requested lifetime is never shortened.
@@ -2019,6 +2019,8 @@ there.
   - **No usable key** is `503 talos-access-unavailable` with `cluster` and
     `cause`: `absent`, `version-gone` or `version-changed`, each repaired by
     supplying a first key, or `denied`, `malformed` or `provider-unavailable`.
+    `malformed` covers a provider answer that does not parse and a stored CA
+    certificate or key that cannot sign; a first key repairs the second.
   - **One answer holds the key.** The idempotency record keeps `409 conflict`,
     "handed out; shown once", never the file, and a repeat under the same key
     gets that, also after the maximum was lowered. A lost answer means a new
