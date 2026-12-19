@@ -1,0 +1,2 @@
+Added
+- `bronzewardctl plan apply` and `apply` take `--from` and `--until` to give the start a window, and the plan page's **Start apply** has a start and an end field. Both show the window in local time and UTC before the start, say that a window cannot be changed (revoke the old plan first, then make, approve and start a new one), and `plan show`, the plan page and the machine page say whether the window has not opened, is open, or closed before the plan was sent. Refs ginsys/bronzeward#1514.

@@ -715,7 +715,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   Bronzeward to run it", plus what holds it; a person's approval once its apply is started, a standing rule's at once) · for a committed plan, from its operation: Running, **Done <date>**, Failed (cause),
   Outcome unknown · Revoked, Cancelled, Expired ("Will not run", who and why).
 - **Actions:** Approve (warden, after the change it approves); Start apply (warden, while the plan waits to start; the
-  Details then name who started it, and when); Revoke approval (warden); Cancel plan
+  Details then name who started it, and when; two optional fields, a start and an end, give the start a window in the
+  reader's time zone, and the plan then reads "Waits for its window" until it opens and "Window closed" when it passed
+  unsent); Revoke approval (warden); Cancel plan
   (publisher own, warden). A plan whose operation has ended has none of these: one that completed says "Nothing is left to
   do.", and one that was rejected, failed or cancelled says what happened and offers a new plan. No scheduling
   ([ginsys/bronzeward#1312](https://github.com/ginsys/bronzeward/issues/1312)).

@@ -229,7 +229,7 @@ no role included (`internal/api/api.go:339`).
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (its own plan), else warden | | | 200 | | |
 | `approve` | `POST /plans/{id}/approvals` | warden | yes | | 201 | | normal |
 | `approve` with several plans, `--cluster` or `--all`; the **Approve plans** page (`web/src/approvals.tsx`) | `POST /approvals` | warden, on each plan's cluster | yes | | 201 | | normal |
-| `plan apply`; **Start apply** on the plan page (`web/src/approval.tsx`) | `POST /plans/{id}/apply-starts` | warden | yes | | 201 | | normal |
+| `plan apply [--from --until]`; **Start apply** on the plan page (`web/src/approval.tsx`), with an optional window | `POST /plans/{id}/apply-starts` | warden | yes | | 201 | 400 one end only, or the end not after the start; 409 the window ends in the past or after the plan expires | normal |
 | `approval revoke` | `POST /approvals/{id}/revocations` | warden | | | 201 | | |
 | `rule create`; the **Write a rule** page (`web/src/rule-new.tsx:92`) | `POST /approval-rules` | warden | yes | | 201 | | normal |
 | `rule revoke`; **Revoke rule** on the rule page (`web/src/rules.tsx:209`) | `POST /approval-rules/{id}/revocations` | warden | yes | | 201 | | |

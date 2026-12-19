@@ -339,6 +339,17 @@ one_approval() {
 # one_operation: one operation of the plan, the one completed.
 one_operation() { [ "$(sql "SELECT count(*) || ' ' || bool_and(id = '$op') FROM operation WHERE plan = '$plan'")" = '1 true' ]; }
 
+# window_unopened: the start of the plan holds the window given to plan apply, and no operation of the plan exists yet.
+window_unopened() {
+  [ "$(sql "SELECT (s.window_from = '$win_from') || ' ' || (s.window_until = '$win_until') || ' ' || (SELECT count(*) FROM operation WHERE plan = '$plan')
+    FROM apply_start s WHERE s.approval = (SELECT approval FROM plan_state WHERE plan = '$plan')")" = 't t 0' ]
+}
+# committed_in_window: every operation of the plan was created after the window opened and before it closed.
+committed_in_window() {
+  [ "$(sql "SELECT bool_and(o.created_at >= s.window_from AND o.created_at < s.window_until) FROM operation o
+    JOIN apply_start s ON s.approval = (SELECT approval FROM plan_state WHERE plan = '$plan') WHERE o.plan = '$plan'")" = t ]
+}
+
 cli_apply() {
   local ref='S4 CLI step 1'
   cli_preconditions
@@ -350,8 +361,15 @@ cli_apply() {
   ref='S4 CLI step 2'
   check "$ref" 'approve as h-approver, y answered on standard input to the question that names the plan' ctl approve h-approver approve "$plan" <<<y
   unstarted_wait "$ref"
-  check "$ref" 'plan apply as h-approver, y answered on standard input' ctl apply h-approver plan apply "$plan" <<<y
-  check "$ref" 'the operation that runs the plan exists within a minute' within 60 plan_operation
+  # The start gives a window that opens 25 s from now (ginsys/bronzeward#1514): nothing is sent before it, and the
+  # operation is committed after it opened.
+  win_from=$(date -u -d '+25 seconds' +%Y-%m-%dT%H:%M:%SZ) || die "s4: cannot compute the window"
+  win_until=$(date -u -d '+20 minutes' +%Y-%m-%dT%H:%M:%SZ) || die "s4: cannot compute the window"
+  check "$ref" "plan apply as h-approver with --from $win_from --until $win_until, y answered on standard input" \
+    ctl apply h-approver plan apply "$plan" --from "$win_from" --until "$win_until" <<<y
+  check "$ref" 'the start recorded the window, and the plan has no operation before it opens' window_unopened
+  check "$ref" 'the operation that runs the plan exists within two minutes' within 120 plan_operation
+  check "$ref" 'the operation was committed at or after the window opened' committed_in_window
   [ -n "$op" ] || die "s4: the plan has no operation; nothing after it can run"
   still_watched "$ref"
   ref='S4 CLI step 3'

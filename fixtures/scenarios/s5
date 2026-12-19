@@ -328,8 +328,8 @@ set_freeze() {
 # freeze_by <who> <role> [reason]: set_freeze freezes.
 freeze_by() { set_freeze freezes "$@"; }
 # frozen_unselected <plan>: the plan's approval is 30 s old and still the plan is approved with no
-# observation begun for it and no operation. The approval wakes the controller and its 5 s heartbeat
-# wakes it again, so a live controller has passed over the plan; an idle pass records nothing, so a
+# observation begun for it and no operation. The plan's start, which the step records after the
+# approval, wakes the controller and its 5 s heartbeat wakes it again, so a live controller has passed over the plan; an idle pass records nothing, so a
 # stalled one is not told apart here (the apid log's no-mutation check holds either way). The
 # controller selects no plan on a frozen scope; comparison 6, which refuses one that reaches
 # commitment, is a Go check (commit_test.go).

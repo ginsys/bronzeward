@@ -12,6 +12,7 @@ import { driftPath, planFor, planPath } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
+import { span, WINDOW_CHANGE } from "./window.ts";
 import { DECIDE_ON_THE_CHANGE, NOT_MANAGED_YET } from "./words.ts";
 
 export type Position = components["schemas"]["PositionBody"];
@@ -80,6 +81,19 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
         links: plan,
       };
     }
+    case "awaiting-window": {
+      const why = held(p, recovery);
+      return {
+        text: `A plan is approved and started with a window that has not opened, so nothing has been sent. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}${WINDOW_CHANGE}` +
+          (why.length === 0 ? "" : ` Held now: ${why.join("; ")}.`),
+        links: plan,
+      };
+    }
+    case "window-closed":
+      return {
+        text: `A plan is approved, but its window closed before it was sent, so it is not sent. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}Next: make a new plan, approve it and start its apply.`,
+        links: plan,
+      };
     case "awaiting-dispatch": {
       const why = held(p, recovery);
       return {

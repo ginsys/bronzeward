@@ -3697,7 +3697,7 @@ at the start's own clock, read after the act-order lock, or is after the plan's
 expiry (so the window never outlives the plan). A `from` that is not in the future
 opens the window at once. The window is part of the start and is never
 changed: a plan whose window has not opened cannot be given another, and the
-old plan is still committed, and sent, when its window opens. **To change a window that has not
+old plan remains eligible for commitment when its window opens. **To change a window that has not
 opened, a warden revokes the old plan's approval FIRST, then makes, approves
 and starts a new plan.** If both stand, the machine takes the first to send:
 the other is refused at its commitment, by comparison 4 while an operation holds
