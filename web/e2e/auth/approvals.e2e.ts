@@ -83,6 +83,7 @@ describe("approving the plans of several clusters in one act (#1509)", () => {
     await expect($('[data-testid="approvals-answer"]')).toHaveText(expect.stringContaining("Approved 2 plans in one act"), { wait: 30_000 });
     await expect($$('[data-testid="approval-given"]')).toBeElementsArrayOfSize(2);
     await screenshot("approvals-approved");
+    // once: the answer above is the committed act's, so the list read now is read after the approvals are stored
     expect(await proposed()).toHaveLength(0);
     const approved = await api(at, "h-viewer", "GET", "/plans?state=approved&limit=500");
     expect((approved.body!["items"] as Listed[]).map((p) => p.id).sort()).toEqual(left.map((p) => p.id).sort());
