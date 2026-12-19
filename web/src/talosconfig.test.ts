@@ -166,8 +166,11 @@ describe("the cluster page's administrator talosconfig", () => {
 
   test("says a file is out when the browser will not take it, and releases the write", async () => {
     clickFails = true;
+    const written = (["debug", "error", "info", "log", "trace", "warn"] as const).map((m) => vi.spyOn(console, m));
     await mount();
     await press("Download talosconfig");
+    // Without printing what was logged: a failure message must not hold the file either.
+    expect(written.some((s) => s.mock.calls.some((args) => args.some((a) => String(a).includes(MARKER) || (JSON.stringify(a) ?? "").includes(MARKER))))).toBe(false);
     const said = "The talosconfig of cluster orchard was handed out and not saved. It stays valid until 20 Dec 2026";
     expect(byTestid("handout-answer")[0]).toContain(said);
     expect(byTestid("handout-notice")[0]).toContain(said);
