@@ -3790,21 +3790,65 @@ components:
       additionalProperties: false
     ApplyStartBody:
       type: object
-      required: [plan, approval, startedBy, epoch, at]
+      required: [plan, approval, startedBy, epoch, at, window]
       properties:
         plan: {type: string}
         approval: {type: string}
         startedBy: {$ref: '#/components/schemas/ApprovalBy'}
         epoch: {type: string}
         at: {type: string, format: date-time}
+        window:
+          description: The window the start gave the controller, null for a start that means now (API revision 45).
+          oneOf:
+          - {$ref: '#/components/schemas/ApplyWindow'}
+          - {type: 'null'}
       additionalProperties: false
-    ApplyStartInput: {type: object, additionalProperties: false}
+    ApplyStartInput:
+      type: object
+      properties:
+        window:
+          description: 'Send the plan only from window.from until window.until. Absent or null means now. The end must be in the
+            future and at or before the plan''s expiry, and after the start; both ends are required (API revision 45).'
+          oneOf:
+          - {$ref: '#/components/schemas/ApplyWindowInput'}
+          - {type: 'null'}
+      additionalProperties: false
+    ApplyWindowInput:
+      type: object
+      required: [from, until]
+      properties:
+        from: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+      additionalProperties: false
+    ApplyWindow:
+      type: object
+      required: [from, until]
+      properties:
+        from: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+      additionalProperties: false
+    PlanApplyWindow:
+      type: object
+      required: [from, until, state]
+      properties:
+        from: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+        state:
+          description: Where the plan stands against the window when read. before is not yet open, open is sending allowed,
+            closed is passed (the plan was not sent and will not be).
+          type: string
+          enum: [before, open, closed]
+      additionalProperties: false
     PlanApplyStarted:
       type: object
-      required: [startedBy, at]
+      required: [startedBy, at, window]
       properties:
         startedBy: {$ref: '#/components/schemas/ApprovalBy'}
         at: {type: string, format: date-time}
+        window:
+          oneOf:
+          - {$ref: '#/components/schemas/PlanApplyWindow'}
+          - {type: 'null'}
       additionalProperties: false
     ApprovalRevocationBody:
       type: object
@@ -5492,8 +5536,9 @@ components:
           description: 'The first row of the position table whose facts hold. A client treats a value it does not know as
             no-step: a later revision may add one.'
           type: string
-          enum: [operation-unresolved, operation-in-flight, awaiting-apply, awaiting-dispatch, awaiting-approval, import-paused, import-stalled,
-            import-running, draft-to-publish, drift-open, needs-plan, not-handed-over, no-step]
+          enum: [operation-unresolved, operation-in-flight, awaiting-apply, awaiting-window, window-closed, awaiting-dispatch,
+            awaiting-approval, import-paused, import-stalled, import-running, draft-to-publish, drift-open, needs-plan,
+            not-handed-over, no-step]
       additionalProperties: false
     PositionDraft:
       type: object
@@ -5529,7 +5574,7 @@ components:
       additionalProperties: false
     PositionPlan:
       type: object
-      required: [id, state, operation, release, approvalCurrent, awaitsApplyStart, createdAt, expiresAt]
+      required: [id, state, operation, release, approvalCurrent, awaitsApplyStart, applyWindow, createdAt, expiresAt]
       properties:
         id: {type: string}
         state: {type: string, enum: [proposed, approved]}
@@ -5542,6 +5587,11 @@ components:
         awaitsApplyStart:
           type: boolean
           description: True while a person's approval of an apply-config plan waits for a warden to start its apply (API revision 43).
+        applyWindow:
+          description: The window the plan's apply was started with, null when it has none (API revision 45).
+          oneOf:
+          - {$ref: '#/components/schemas/PlanApplyWindow'}
+          - {type: 'null'}
         createdAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}
       additionalProperties: false

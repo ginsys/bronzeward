@@ -238,15 +238,19 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 			return r, machine, refuseCommitment("1", causeNotWorker)
 		}
 	} else {
-		// A person's approval is committed only once its apply is started (T5j). A start holds the
-		// machine FOR UPDATE, so this reads one that preceded this commitment.
-		var started bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM apply_start WHERE approval = $1)`, approval.String).
-			Scan(&started); err != nil {
-			return r, machine, err
-		}
-		if !started {
+		// A person's approval is committed only once its apply is started (T5j), and inside the start's
+		// window when it has one, judged at the commitment's time. A start holds the machine FOR UPDATE,
+		// so this reads one that preceded this commitment.
+		var window string
+		err := tx.QueryRowContext(ctx, `SELECT `+applyWindowSQL("$2::timestamptz")+` FROM apply_start st WHERE st.approval = $1`,
+			approval.String, at).Scan(&window)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
 			return r, machine, fmt.Errorf("commitment of plan %s: %w", plan, errApplyNotStarted)
+		case err != nil:
+			return r, machine, err
+		case window == "before" || window == "closed":
+			return r, machine, fmt.Errorf("commitment of plan %s: the window is %s: %w", plan, window, errApplyOutsideWindow)
 		}
 	}
 	// 2: the assignment head, the baseline revision and Desired are the bound ones. The plan row

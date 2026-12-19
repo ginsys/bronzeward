@@ -20,6 +20,15 @@ func awaitsStartSQL(t, denied string) string {
 		AND a.epoch = (SELECT epoch FROM installation_state) AND (` + planStateAt(t, denied) + `) = 'approved')`
 }
 
+// applyWindowSQL is where a started apply stands against its window at the term t, with the alias st the
+// start: none (no window, so now), before (not yet open), open, or closed. It is the one place the
+// window is judged: the candidate read, the commitment and every plan read take it from here, so a
+// plan is sent exactly where it reads open or none.
+func applyWindowSQL(t string) string {
+	return `(CASE WHEN st.window_until IS NULL THEN 'none' WHEN ` + t + ` < st.window_from THEN 'before'
+		WHEN ` + t + ` < st.window_until THEN 'open' ELSE 'closed' END)`
+}
+
 // listedSQL is whether deniedSubjects lists the human whose principal row has the alias p.
 func listedSQL(p, denied string) string {
 	return `EXISTS (SELECT FROM jsonb_to_recordset(` + denied + `::jsonb) AS d(iss text, sub text)
