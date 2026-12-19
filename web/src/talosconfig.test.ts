@@ -194,7 +194,7 @@ describe("the cluster page's administrator talosconfig", () => {
     clickFails = fails;
     const data: Record<string, unknown> = { talosconfig: FILE };
     handoutSettled("talosconfig", "orchard")({ kind: "done", data } as Outcome, { key: "k-direct", released, sentThrough: client } as unknown as Write);
-    expect(data).toEqual({ saved: wasSaved });
+    expect(data).toEqual({ saved: wasSaved, received: true });
   });
 
   test.each([
@@ -225,6 +225,19 @@ describe("the cluster page's administrator talosconfig", () => {
     await settle();
     expect(saved.length).toBe(fails ? 0 : 1);
     expect(byTestid("handout-notice").length).toBe(fails ? 1 : 0);
+    holdsNoFile();
+  });
+
+  test("after a lost answer, [Repeat exactly] given a file the browser will not save says it reached the page", async () => {
+    answer = lost;
+    await mount();
+    await press("Download talosconfig");
+    answer = () => handed();
+    clickFails = true;
+    await press("Repeat exactly");
+    expect(byTestid("write-notice")[0]).toContain("reached this page, but your browser did not save it");
+    expect(byTestid("write-notice")[0]).not.toContain("you did not receive it");
+    expect(saved).toEqual([]);
     holdsNoFile();
   });
 
@@ -334,7 +347,7 @@ describe("the cluster page's administrator kubeconfig", () => {
   test("drops the file from the answer once the download is started", () => {
     const data: Record<string, unknown> = { kubeconfig: FILE };
     handoutSettled("kubeconfig", "orchard")({ kind: "done", data } as Outcome, { key: "k-kube", released: false, sentThrough: client } as unknown as Write);
-    expect(data).toEqual({ saved: true });
+    expect(data).toEqual({ saved: true, received: true });
   });
 
   test("is not offered by a server below revision 42, and the talosconfig still is", async () => {

@@ -15,7 +15,7 @@ import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { machineName, machineText } from "./machines.tsx";
 import { ClusterRef, MachineById, Named } from "./titles.tsx";
-import { ADD_MACHINE, ADD_MACHINE_NOTE, BY_HAND_NOTE, ENTER_A_CLUSTER_BY_HAND, HANDOUT_MAY_EXIST, HANDOUT_REPEAT_SAVED, type HandoutKind, handoutNotReceived, NAME_HINT, NAME_THIS_MACHINE, notAName, RENAME_MACHINE, RENAME_REACHES } from "./words.ts";
+import { ADD_MACHINE, ADD_MACHINE_NOTE, BY_HAND_NOTE, ENTER_A_CLUSTER_BY_HAND, HANDOUT_MAY_EXIST, HANDOUT_REPEAT_SAVED, type HandoutKind, handoutNotReceived, handoutNotSavedHere, NAME_HINT, NAME_THIS_MACHINE, notAName, RENAME_MACHINE, RENAME_REACHES } from "./words.ts";
 import { type Outcome, Write, type Writes, type WriteSpec } from "./write.ts";
 
 type EndpointChange = components["schemas"]["EndpointChangeBody"];
@@ -42,7 +42,10 @@ const detail = (w: Write, to = w.spec.resource) => ` Key ${w.key}, ${pathText(w.
 
 // A settled repeat of a handout: the file, or that it was handed out and not received. Any other outcome is said as every write's is.
 function handoutLine(kind: HandoutKind, o: Outcome): string | undefined {
-  if (o.kind === "done") return (o.data as { saved?: boolean } | null)?.saved === true ? HANDOUT_REPEAT_SAVED : handoutNotReceived(kind);
+  if (o.kind === "done") {
+    const d = o.data as { saved?: boolean; received?: boolean } | null;
+    return d?.saved === true ? HANDOUT_REPEAT_SAVED : d?.received === true ? handoutNotSavedHere(kind) : handoutNotReceived(kind);
+  }
   return o.kind === "refused" && o.replayed && o.status === 409 ? handoutNotReceived(kind) : undefined;
 }
 

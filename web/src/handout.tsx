@@ -76,6 +76,8 @@ export const handoutSettled = (kind: HandoutKind, cluster: string) => (o: Outcom
   const d = typeof o.data === "object" && o.data !== null ? (o.data as Record<string, unknown>) : undefined;
   const ended = w.released || w.sentThrough?.writesEnded === true;
   let saved = false;
+  // Whether the answer held the file: a repeat's notice says "not received" only where it did not.
+  const received = typeof d?.[kind] === "string" && d[kind] !== "";
   try {
     const file = d?.[kind];
     if (!ended && typeof file === "string" && file !== "") {
@@ -88,6 +90,7 @@ export const handoutSettled = (kind: HandoutKind, cluster: string) => (o: Outcom
     if (d !== undefined) {
       delete d[kind];
       d["saved"] = saved;
+      d["received"] = received;
     }
   }
   if (saved || ended) return;
