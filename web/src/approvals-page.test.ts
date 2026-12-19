@@ -56,7 +56,7 @@ describe("the approvals page", () => {
     vi.spyOn(writes, "submit").mockImplementation(async (w) => {
       sent.push({ path: w.spec.path, body: w.spec.body });
       w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
-      return w.outcome;
+      return w.outcome!;
     });
     const shell = clusters === undefined ? { roles: ["viewer", "author", "publisher", "warden"], offline: false } : { roles: ["viewer"], clusters, offline: false };
     await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: shell as never }, h(ReadsProvider, { value: reads }, h(Approvals, {}))))));

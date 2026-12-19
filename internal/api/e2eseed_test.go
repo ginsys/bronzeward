@@ -132,6 +132,20 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 	return seeded{Cluster: p.cluster, Release: p.rel, Machine: p.ids["w1"], Machine2: p.ids["w2"]}, p
 }
 
+// seedApprovals writes the records of the approvals case (BW_E2E_SEED_APPROVALS=1, ginsys/bronzeward#1509): two clusters, each with
+// one machine, and three plans nobody approved, made by the automation identity so any other warden may approve them: one on
+// the first cluster and two on the second. Cluster and Machine are the first cluster's, Machine2 the second cluster's machine;
+// the plans are read from the plan list.
+func seedApprovals(t *testing.T) seeded {
+	t.Helper()
+	m := newManyEnv(t)
+	s := seeded{Cluster: m.a.cluster, Release: m.a.target.rel, Machine: m.a.machine, Machine2: m.b.machine}
+	s.Plans.Proposed = m.a.newPlan(t, "k-seed-approvals-a-0123456789")
+	m.b.newPlan(t, "k-seed-approvals-b1-0123456789")
+	m.b.newPlan(t, "k-seed-approvals-b2-0123456789")
+	return s
+}
+
 // TestE2ESeedProposalsOffersProposals proves what the browser case relies on: an author reads at least two proposals of the seeded cluster.
 func TestE2ESeedProposalsOffersProposals(t *testing.T) {
 	s, p := seedProposals(t)
@@ -183,6 +197,8 @@ func TestE2ESeed(t *testing.T) {
 	var s seeded
 	if os.Getenv("BW_E2E_SEED_RULES") == "1" {
 		s, _ = seedRules(t)
+	} else if os.Getenv("BW_E2E_SEED_APPROVALS") == "1" {
+		s = seedApprovals(t)
 	} else if os.Getenv("BW_E2E_SEED_PROPOSALS") == "1" {
 		s, _ = seedProposals(t)
 	} else {
