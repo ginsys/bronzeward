@@ -204,10 +204,11 @@ from another epoch, or you lack `warden` on its cluster), the server approves no
 answers with each plan it refused, with its cluster and the reason. Nothing is half done. Run the
 command again after you read that plan.
 
-**A change you cannot see is left out.** A plan whose change is hidden or cannot be shown is listed
-as left out, with its reason, and is not sent. This is the command's rule, not the server's: the
-server accepts an approval of such a plan, so a client that is not this one can send it. Read the
-plan with `plan show` and approve it alone with `approve <plan>`.
+**A change you cannot see is left out.** A plan whose change cannot be shown, such as the first
+apply to a machine over the configuration read from the node, or whose change a warden hid, is
+listed as left out, with its reason, and is not sent. Approve it on its own: `approve <plan>` shows
+the same warning as before and asks. This is the command's rule, not the server's: the server
+accepts an approval of such a plan, so a client that is not this one can send it.
 
 **Also start the apply.** `--start` sends one `plan apply` request for each approved apply plan
 after the act, so the same answer both approves and starts. An adoption sends nothing, so it has no
@@ -215,8 +216,10 @@ start. If the answer to the act is lost, nothing is started: `plan show <plan>` 
 state, and `plan apply <plan>` starts one that is approved.
 
 **Web client.** The page **Approve plans**, under Work, lists the proposed plans of the clusters you
-read, grouped by cluster, each unticked. A plan you cannot approve, or whose change cannot be shown,
-is listed and cannot be ticked, with the reason beside it. A plan that overwrites a drifted
+read, grouped by cluster, each unticked. A plan you cannot approve is listed and cannot be ticked,
+with the reason beside it. So is a plan whose change cannot be shown (a first apply over a
+configuration read from the node, or a hidden change): approve it on its own plan page, with the
+warning that page already shows. A plan that overwrites a drifted
 configuration says so. Tick the plans, tick **Also start each apply** if you want the start, and press
 **Approve N plans**. The page then lists each approval with its recorded self-approval reasons, or,
 when the server refused, each plan it refused and that none was approved.
