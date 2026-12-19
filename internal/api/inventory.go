@@ -43,15 +43,18 @@ type effectRoute struct {
 	action  string
 	input   func() input
 	prepare func(ctx context.Context, a *API, q *request) error // route.prepare
-	effect  effectFunc
-	keyed   string    // route.keyed
-	scoped  bool      // route.scoped
-	base    id.Prefix // route.base
-	adopted bool      // route.adopted
+	// replayGuard is route.replayGuard.
+	replayGuard func(ctx context.Context, db rowsQuerier, q *request) error
+	effect      effectFunc
+	keyed       string    // route.keyed
+	scoped      bool      // route.scoped
+	base        id.Prefix // route.base
+	adopted     bool      // route.adopted
 }
 
 func (er effectRoute) on(rt *route) *route {
 	rt.action, rt.input, rt.prepare, rt.effect, rt.keyed = er.action, er.input, er.prepare, er.effect, er.keyed
+	rt.replayGuard = er.replayGuard
 	if rt.scoped = er.scoped; rt.scoped {
 		rt.query = append(rt.query, scopeQuery)
 	}

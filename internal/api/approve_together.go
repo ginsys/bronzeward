@@ -16,7 +16,7 @@ import (
 )
 
 func planApprovalsTogether() effectRoute {
-	return effectRoute{action: "plan.approve-many", input: func() input { return &approveTogetherInput{} }, effect: approvePlansTogether}
+	return effectRoute{action: "plan.approve-many", input: func() input { return &approveTogetherInput{} }, effect: approvePlansTogether, replayGuard: guardTogetherReplay}
 }
 
 // maxApprovedTogether is the most plans one act approves. The act holds the act-order lock while it writes
@@ -77,10 +77,6 @@ func approvePlansTogether(ctx context.Context, a *API, tx *sql.Tx, q *request) (
 	slices.Sort(plans)
 
 	// Plan rows are immutable, so their machines are read before the machines' locks.
-	type planRow struct {
-		cluster, machine string
-		unseen           bool
-	}
 	rows := make(map[string]planRow, len(plans))
 	rs, err := tx.QueryContext(ctx, `SELECT id, cluster, machine, `+unseenOverwrite+` FROM plan p WHERE id = ANY($1)`, plans)
 	if err != nil {
@@ -174,14 +170,10 @@ func approvePlansTogether(ctx context.Context, a *API, tx *sql.Tx, q *request) (
 	var open []string // the plans whose state is read below
 	for _, p := range plans {
 		r, found := rows[p]
-		switch {
-		case !found && installation:
-			refused, missing = append(refused, refusedPlan{Plan: p, Reason: "not-found"}), true
-		case !found || !slices.Contains(q.principal.RolesOn(r.cluster), auth.Warden):
-			f := refusedPlan{Plan: p, Reason: "forbidden"}
-			if found && reads.reads(r.cluster) {
-				f.Cluster, f.Machine = r.cluster, r.machine
-			}
+		switch f, kind := judgeTogether(q, p, r, found, reads, installation); {
+		case kind == togetherMissing:
+			refused, missing = append(refused, f), true
+		case kind == togetherForbidden:
 			refused, forbidden = append(refused, f), true
 		case scope[r.machine] == "pre-restore-unaccounted":
 			refused = append(refused, refusedPlan{Plan: p, Cluster: r.cluster, Machine: r.machine, Reason: "recovery-mode-active"})
@@ -302,11 +294,79 @@ func approvePlansTogether(ctx context.Context, a *API, tx *sql.Tx, q *request) (
 		}
 		return nil
 	}
-	return result{status: http.StatusCreated, body: &b, subjects: subjects, atActOrder: write, afterCommit: a.wakeLoops}, nil
+	return result{status: http.StatusCreated, body: &b, subjects: subjects, actAt: &b.At, atActOrder: write, afterCommit: a.wakeLoops}, nil
 }
 
 // refuseTogether is the refusal of an act that approves none: the most specific status, forbidden over not found
 // over conflict, and every plan that cannot be approved, with its reason.
+// planRow is what T5k reads of a plan before any lock: the row is immutable.
+type planRow struct {
+	cluster, machine string
+	unseen           bool
+}
+
+// The part of T5k's judgement that depends on the person alone, plan by plan.
+const (
+	togetherOK = iota
+	togetherForbidden
+	togetherMissing
+)
+
+// judgeTogether is the person's role on one plan's cluster. What the person may not act on is refused as forbidden and
+// read no further, so a refusal tells nothing of a cluster's plans; a plan that does not exist reads as forbidden
+// unless the person holds `warden` installation-wide.
+func judgeTogether(q *request, p string, r planRow, found bool, reads readable, installation bool) (refusedPlan, int) {
+	switch {
+	case !found && installation:
+		return refusedPlan{Plan: p, Reason: "not-found"}, togetherMissing
+	case !found || !slices.Contains(q.principal.RolesOn(r.cluster), auth.Warden):
+		f := refusedPlan{Plan: p, Reason: "forbidden"}
+		if found && reads.reads(r.cluster) {
+			f.Cluster, f.Machine = r.cluster, r.machine
+		}
+		return f, togetherForbidden
+	}
+	return refusedPlan{}, togetherOK
+}
+
+// guardTogetherReplay refuses a replay by a person who has lost `warden` on the cluster of a plan the stored answer
+// approved (§10.6): the check before the idempotency lookup admits a role on any cluster, and the per-plan one
+// belongs to the transaction, which a replay does not run. Only a forbidden plan refuses here. A plan that no longer
+// exists (its cluster was deleted) is not found for a person with the role installation-wide, and the stored answer
+// stands for them.
+func guardTogetherReplay(ctx context.Context, db rowsQuerier, q *request) error {
+	plans := q.input.(*approveTogetherInput).Plans
+	rows := make(map[string]planRow, len(plans))
+	rs, err := db.QueryContext(ctx, `SELECT id, cluster, machine, false FROM plan WHERE id = ANY($1)`, plans)
+	if err != nil {
+		return err
+	}
+	for rs.Next() {
+		var p string
+		var r planRow
+		if err := rs.Scan(&p, &r.cluster, &r.machine, &r.unseen); err != nil {
+			_ = rs.Close()
+			return err
+		}
+		rows[p] = r
+	}
+	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
+		return err
+	}
+	reads, installation := readableBy(q), slices.Contains(q.principal.RolesOn(""), auth.Warden)
+	var refused []refusedPlan
+	for _, p := range slices.Sorted(slices.Values(plans)) {
+		r, found := rows[p]
+		if f, kind := judgeTogether(q, p, r, found, reads, installation); kind == togetherForbidden {
+			refused = append(refused, f)
+		}
+	}
+	if len(refused) > 0 {
+		return refuseTogether(refused, len(plans), true, false)
+	}
+	return nil
+}
+
 func refuseTogether(refused []refusedPlan, of int, forbidden, missing bool) *refusal {
 	detail := fmt.Sprintf("%d of %d plans cannot be approved; none was approved", len(refused), of)
 	status, code := http.StatusConflict, "conflict"

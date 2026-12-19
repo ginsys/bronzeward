@@ -3681,7 +3681,10 @@ without them. Each approval carries what T5a computes for its own plan, its
 self-approval mark and its unseen overwrite. The approvals do not start any
 apply: a client that offers both sends each plan's start (T5j) after the act, one
 act each, and a lost answer leaves each plan's state readable at
-`GET /plans/{id}`.
+`GET /plans/{id}`. A repeat of the request with the same key (§7.2) by a person
+who has since lost `warden` on a plan's cluster is refused `403 forbidden` naming
+that plan, as a first request is (§10.6); a person who still holds it on every
+plan gets the stored answer.
 
 After `committed`, the operation carries the
 state; a revocation, cancellation or expiry after it is recorded against the
@@ -6138,7 +6141,9 @@ The approval of several plans (T5k) is one act, `plan.approve-many`, which
 names each approval, plan and machine once and holds one approval per plan. Its
 `role` is the one that admitted the request; each approval records `warden`,
 the role held on its plan's cluster. The audit trail reads the plans as
-approved together because they share the act.
+approved together because they share the act. The act's time is the one read
+after the act-order lock (rule 4), the time of every approval, every timeline
+entry and the answer, not the start of the transaction.
 
 One write follows no act: a lost `warden` role ends its author's approval rules
 (T5g, §10.3.3), on any request of theirs, a read or a refused one included. It
