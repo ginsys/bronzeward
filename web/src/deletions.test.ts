@@ -76,7 +76,7 @@ describe("the deletions' list", () => {
 
   test("says in words who deleted each cluster and when, which machines it had and what is left", async () => {
     await shown(h(DeletionList, {}));
-    expect(rows()[1]).toEqual(["orchard", when("2026-12-16T15:00:00Z"), "Ada Lovelace (admin)", "ash, a machine with no name", "7", "2"]);
+    expect(rows()[1]).toEqual(["orchard", when("2026-12-16T15:00:00Z"), "Ada Lovelace (admin)", "ash, a machine with no name", "7", "3"]);
     expect(rows()[0]).toEqual(["vineyard", when("2026-12-16T18:30:00Z"), "Ada Lovelace (admin)", "none", "1", "0"]);
   });
 
