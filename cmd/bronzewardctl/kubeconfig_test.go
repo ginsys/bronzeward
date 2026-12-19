@@ -18,7 +18,7 @@ var kcFile = "apiVersion: v1\nkind: Config\nusers:\n- name: bronzeward:act_KC\n 
 // newKubeconfig serves the kubeconfig route in front of tcFake's reads. answer is nil for the 201.
 func newKubeconfig(t *testing.T, answer func(int, http.ResponseWriter, *http.Request)) (*tcFake, *[]string, string) {
 	t.Helper()
-	f := &tcFake{revision: 43}
+	f := &tcFake{revision: 44}
 	var bodies []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/clusters/"+tcCluster+"/kubeconfigs" {

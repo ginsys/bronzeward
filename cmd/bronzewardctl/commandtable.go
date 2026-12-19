@@ -336,11 +336,15 @@ var cmdTable = []cmdEntry{
 			"the question leaves the plans to expire at the time each shows. A machine already applied, frozen, in drift, in an operation or with\n" +
 			"another operation's plan waiting is left out with its reason.\n" +
 			"There is no --yes, --no-input refuses, and -o json and -o yaml are not offered. It does not wait for the operations."},
-	{path: "approve", line: "approve a plan", synopsis: "approve <plan>", roles: "warden", person: true,
+	{path: "approve", line: "approve a plan, or the plans of several clusters in one act", synopsis: "approve (<plan>... | --cluster <a,b> | --all) [--start]", roles: "warden", person: true,
 		notes: "prints the plan and the predicted self-approval on standard error, then asks Approve it? [y/N] and sends only on y or yes,\n" +
 			"on the terminal or as one line of standard input. Enter, n and the end of input send nothing. There is no --yes, and\n" +
 			"--no-input refuses. An approval starts no operation, so approve does not wait. A plan for a machine's configuration is\n" +
-			"sent only once a warden also starts its apply, with plan apply."},
+			"sent only once a warden also starts its apply, with plan apply.\n" +
+			"Several plans, --cluster (the proposed plans of those clusters, by name or ID) or --all (those of every cluster where you hold warden)\n" +
+			"are shown together, each with its self-approval prediction, then approved in one act with one approval each: all or none. A plan whose\n" +
+			"change is hidden or withheld is left out with its reason. Only the plans shown are approved; one that can no longer be approved is named in the refusal and none is approved.\n" +
+			"--start also starts each approved plan's apply, one request each, after the approval."},
 	{path: "approval", line: "approvals of plans"},
 	{path: "approval show", line: "show an approval", synopsis: "approval show <approval>", roles: "any"},
 	{path: "approval revoke", line: "revoke an approval", synopsis: "approval revoke <approval> --reason <text>", roles: "warden",

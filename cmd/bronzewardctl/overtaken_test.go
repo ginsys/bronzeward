@@ -115,7 +115,7 @@ func TestDraftShowReadsNoFurtherAndTrustsNoOtherEpoch(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case path == "/server":
-					fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
+					fmt.Fprint(w, `{"version":"v","apiRevision":44,"startMode":"normal"}`)
 				case path == "/identity":
 					fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
 				case path == "/drafts/drf_1":
@@ -160,7 +160,7 @@ func TestDraftShowEndsAnAdoptionListThatRestartsForever(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case path == "/server":
-			fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"v","apiRevision":44,"startMode":"normal"}`)
 		case path == "/identity":
 			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
 		case path == "/drafts/drf_1":
@@ -221,7 +221,7 @@ func TestDraftShowReadsNothingMoreAfterAChangeOfEpoch(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case path == "/server":
-			fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
+			fmt.Fprint(w, `{"version":"v","apiRevision":44,"startMode":"normal"}`)
 		case path == "/identity":
 			fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
 		case path == "/drafts/drf_1":
@@ -273,7 +273,7 @@ func TestDraftShowSaysNothingOfAnotherPublicationForADraftThatChangedWhileItsHea
 				w.Header().Set("Content-Type", "application/json")
 				switch path {
 				case "/server":
-					fmt.Fprint(w, `{"version":"v","apiRevision":43,"startMode":"normal"}`)
+					fmt.Fprint(w, `{"version":"v","apiRevision":44,"startMode":"normal"}`)
 				case "/identity":
 					fmt.Fprint(w, newFiller(false).answer(apitypes.IdentityBody{}))
 				case "/drafts/drf_1":
