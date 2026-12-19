@@ -582,6 +582,34 @@ func TestTalosconfigHandoutLifetimeStartsAtSigning(t *testing.T) {
 	}
 }
 
+// A certificate that lapsed while the commit waited is not handed out, and the key is not spent.
+func TestTalosconfigHandoutExpiredBeforeCommit(t *testing.T) {
+	t.Parallel()
+	h := newHandoutEnv(t)
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The row's foreign key waits for this lock, which the preparation's reads do not.
+	if _, err := tx.Exec(`SELECT 1 FROM cluster WHERE id = $1 FOR UPDATE`, h.cluster); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *httptest.ResponseRecorder)
+	c := handoutCall(h.warden, "k-handout-slow-commit-0123", h.cluster, `{"lifetimeSeconds":2}`)
+	go func() { done <- h.do(h.api, c) }()
+	dbtest.WaitForLockWait(t, h.db)
+	time.Sleep(3500 * time.Millisecond)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, <-done, http.StatusServiceUnavailable, "dependency-unavailable")
+	if got := h.recorded(t); got != [2]int{} {
+		t.Errorf("recorded %v", got)
+	}
+	handed(t, h.do(h.api, c))
+}
+
 // PA §12: a handout is accepted in recovery mode after the entry, where an earlier epoch's grant
 // gives no role.
 func TestTalosconfigHandoutInRecoveryMode(t *testing.T) {

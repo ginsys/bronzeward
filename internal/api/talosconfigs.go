@@ -210,6 +210,10 @@ func recordTalosconfig(ctx context.Context, _ *API, tx *sql.Tx, q *request) (res
 		}
 		return result{}, err
 	}
+	// Every lock wait is behind us: a certificate that lapsed during one is not handed out.
+	if !time.Now().Before(h.cert.NotAfter()) {
+		return result{}, fmt.Errorf("%w: the certificate lapsed before the commit", errUnavailable)
+	}
 	body := &talosconfigBody{Act: q.actID, Cluster: cluster, Context: h.context, Endpoints: h.endpoints, Epoch: q.epoch,
 		NotAfter: h.cert.NotAfter().UTC(), Serial: h.cert.Serial(), Talosconfig: h.file}
 	return result{status: http.StatusCreated, body: body, subjects: []string{cluster},
