@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 
 	"github.com/ginsys/bronzeward/internal/auth"
+	"github.com/ginsys/bronzeward/internal/dbtest"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/provider"
 	"github.com/ginsys/bronzeward/internal/talos"
@@ -528,6 +529,55 @@ func TestTalosconfigHandoutNoKey(t *testing.T) {
 				t.Errorf("recorded %v", got)
 			}
 		})
+	}
+}
+
+// A stored CA that is not one signs nothing and is answered as malformed, not as a server error.
+func TestTalosconfigHandoutMalformedKey(t *testing.T) {
+	t.Parallel()
+	good := newTalosCA(t)
+	for name, ca := range map[string]*x509.PEMEncodedCertificateAndKey{
+		"the certificate": {Crt: []byte("not a certificate"), Key: good.Key},
+		"the private key": {Crt: good.Crt, Key: []byte("not a key")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHandoutEnvCA(t, ca)
+			doc := wantProblem(t, h.ask(h.api, h.warden, "{}"), http.StatusServiceUnavailable, "talos-access-unavailable")
+			if detail, _ := doc["detail"].(string); doc["cause"] != "malformed" || doc["cluster"] != h.cluster || !strings.Contains(detail, "first-keys") {
+				t.Errorf("%v", doc)
+			}
+			if got := h.recorded(t); got != [2]int{} {
+				t.Errorf("recorded %v", got)
+			}
+		})
+	}
+}
+
+// The lifetime starts at the signing: what the request waits for before it does not eat it.
+func TestTalosconfigHandoutLifetimeStartsAtSigning(t *testing.T) {
+	t.Parallel()
+	h := newHandoutEnv(t)
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The endpoint read waits for this lock, longer than the lifetime asked for.
+	if _, err := tx.Exec(`LOCK TABLE import_base_revision IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *httptest.ResponseRecorder)
+	c := handoutCall(h.warden, "k-handout-slow-read-012345", h.cluster, `{"lifetimeSeconds":2}`)
+	go func() { done <- h.do(h.api, c) }()
+	dbtest.WaitForLockWait(t, h.db)
+	time.Sleep(3500 * time.Millisecond) // NotAfter is at most 3 s past the signing, rounded up
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	_, _, cert := handed(t, <-done)
+	if left := time.Until(cert.NotAfter); left <= 0 {
+		t.Errorf("handed out %s after it expired", -left)
 	}
 }
 

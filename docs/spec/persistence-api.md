@@ -5868,7 +5868,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 105 operations, from a table of floors written in the test and not
+1. For all 106 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -6361,7 +6361,7 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 105 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 106 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
@@ -6382,7 +6382,7 @@ floor does not change; it is checked on the cluster named here.
 | none: these span clusters | `GET /dependencies`, `GET /dependencies/{id}`, `GET /dependencies/{id}/releases`, `GET /dependencies/{id}/alerts`, `GET /dependency-alerts` | 5 |
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions` | 13 |
-| **All** | | **105** |
+| **All** | | **106** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.
