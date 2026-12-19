@@ -1,12 +1,17 @@
 package signer_test
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"testing"
@@ -173,6 +178,76 @@ func TestSignKubernetesRefusesAMismatchedKey(t *testing.T) {
 		c, err := signer.SignKubernetes(storedKubernetesCA(ca), "bronzeward:x", time.Now(), time.Minute, time.Hour)
 		if !errors.Is(err, signer.ErrSign) || c.Serial() != "" {
 			t.Errorf("%s: %v, want ErrSign and no certificate", name, err)
+		}
+	}
+}
+
+// A handed-out file carries the stored CA text whole, so for either CA only one CERTIFICATE block
+// with white space around it is taken.
+func TestAuthorityTextIsOneCertificate(t *testing.T) {
+	ca, talosCA := kubernetesCA(t), newCA(t)
+	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
+	for name, r := range map[string]struct {
+		crt  []byte
+		read func([]byte) error
+	}{
+		"Talos": {talosCA.Crt, func(crt []byte) error {
+			_, err := signer.AuthorityNotAfter(provider.NewCAKey(crt, talosCA.Key))
+			return err
+		}},
+		"Kubernetes": {ca.Crt, func(crt []byte) error {
+			_, err := signer.KubernetesAuthorityNotAfter(provider.NewKubernetesCA(crt, ca.Key))
+			return err
+		}},
+	} {
+		if err := r.read(join([]byte("\n"), r.crt, []byte("\n\n"))); err != nil {
+			t.Errorf("%s with white space around it: %v", name, err)
+		}
+		for what, text := range map[string][]byte{
+			"a key after":          join(r.crt, ca.Key),
+			"a key before":         join(ca.Key, r.crt),
+			"a second certificate": join(r.crt, r.crt),
+			"text before":          join([]byte("note\n"), r.crt),
+			"text after":           join(r.crt, []byte("note\n")),
+			"a broken block first": join([]byte("-----BEGIN CERTIFICATE-----\nnot base64\n"), r.crt),
+			"a header":             bytes.Replace(r.crt, []byte("-----\n"), []byte("-----\nNote: x\n\n"), 1),
+		} {
+			if err := r.read(text); !errors.Is(err, signer.ErrSign) {
+				t.Errorf("%s with %s: %v, want ErrSign", name, what, err)
+			}
+		}
+	}
+}
+
+// A Kubernetes CA certificate whose stated key usage leaves out certificate signing signs nothing;
+// one that states no usage is taken.
+func TestKubernetesAuthorityKeyUsage(t *testing.T) {
+	for name, c := range map[string]struct {
+		usage x509.KeyUsage
+		want  error
+	}{
+		"none stated":             {0, nil},
+		"certificate signing":     {x509.KeyUsageCertSign, nil},
+		"digital signature alone": {x509.KeyUsageDigitalSignature, signer.ErrSign},
+	} {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour),
+			NotAfter: time.Now().Add(48 * time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: c.usage}
+		der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keyDER, err := x509.MarshalECPrivateKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := provider.NewKubernetesCA(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
+		if _, err := signer.SignKubernetes(k, "bronzeward:x", time.Now(), time.Minute, time.Hour); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 }

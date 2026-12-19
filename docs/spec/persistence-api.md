@@ -2080,7 +2080,10 @@ there.
     `cause`: `absent`, `version-gone` or `version-changed`, each repaired by
     supplying a first key, or `denied`, `malformed` or `provider-unavailable`.
     `malformed` covers a provider answer that does not parse and a stored CA
-    certificate or key that cannot sign; a first key repairs the second.
+    certificate or key that cannot sign; a first key repairs the second. The
+    stored certificate text must be one `CERTIFICATE` PEM block with no header
+    and only white space around it: a handed-out file carries that text whole,
+    so anything else in it, a key included, would go out with the file.
   - **One answer holds the key.** The idempotency record keeps `409 conflict`,
     "handed out; shown once", never the file, and a repeat under the same key
     gets that, also after the maximum was lowered. A lost answer means a new
@@ -2131,15 +2134,19 @@ there.
   - **The signer's read** answers the Kubernetes CA certificate and key, and no
     other member, of the set version the cluster's latest first-key act names,
     whose `created_time` must be the act's. A set with a member of another name,
-    or one that is not a non-empty string, is refused. No other identity reads
-    the path ("The whole secrets set", above).
+    one that is not a non-empty string, or no Kubernetes certificate or key, is
+    refused. No other identity reads the path ("The whole secrets set", above).
   - **No usable Kubernetes CA** is `503 talos-access-unavailable` with `cluster`
     and `cause`, and signs nothing. `no-kubernetes-ca`: the latest first-key act
     lists `kubernetes-ca` as missing, and a first key that holds it is the
     remedy (a secrets bundle, a control plane's machine configuration, or a
     talosconfig, where the source holds the CA key); nothing is read, and no
-    older set is used. `malformed` covers a set that is not as the signer writes
-    it, and a stored certificate that is no CA or does not belong to its key.
+    older set is used. `malformed` covers a set the signer's read refuses (a
+    member of another name, one that is not a non-empty string, no Kubernetes
+    certificate or key), a stored certificate text that is not one
+    `CERTIFICATE` block as for the talosconfig, and a certificate that is no
+    CA, that states a key usage without certificate signing, or that does not
+    belong to its key.
     The other causes are those of the talosconfig. The end of the Kubernetes CA
     bounds the lifetime as the Talos CA's end does, `authority-expired`
     included (**the Talos measurement above was not repeated for Kubernetes**).
