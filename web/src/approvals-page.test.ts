@@ -14,6 +14,9 @@ import { Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// A page of 201 rows takes a minute under a loaded host, so the page reads a limit of 4 here; the real limit is checked below.
+vi.mock("./approvals.ts", async (original) => ({ ...(await original<typeof import("./approvals.ts")>()), MAX_TOGETHER: 4 }));
+
 const FAR = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
 const plan = (id: string, cluster: string, machine: string, over: Record<string, unknown> = {}) => ({
   id, cluster, machine, state: "proposed", operation: "apply-config", driftRecord: null, expiresAt: FAR,
@@ -128,16 +131,21 @@ describe("the approvals page", () => {
     }
   });
 
+  test("the limit of one act is the 200 plans the server accepts", async () => {
+    expect((await vi.importActual<typeof import("./approvals.ts")>("./approvals.ts")).MAX_TOGETHER).toBe(200);
+  });
+
+  // The page reads its limit as 4 here (see the mock above), so the case needs five rows and not 201.
   test("more plans ticked than one act approves cannot be pressed, and says so", async () => {
-    const many = Array.from({ length: 201 }, (_, i) => plan(`pln_m${i}`, "cls_a", `mch_m${i}`));
+    const many = Array.from({ length: 5 }, (_, i) => plan(`pln_m${i}`, "cls_a", `mch_m${i}`));
     const sent = await mount(done, undefined, many);
     await act(async () => void box.querySelectorAll<HTMLInputElement>('[data-testid="approval-row"] input').forEach((i) => i.click()));
-    const button = [...box.querySelectorAll("button")].find((b) => b.textContent === "Approve 201 plans")!;
+    const button = [...box.querySelectorAll("button")].find((b) => b.textContent === "Approve 5 plans")!;
     expect(button.disabled).toBe(true);
     expect(box.querySelector('[data-testid="approvals-too-many"]')!.textContent).toBe(STRINGS.tooMany);
     await act(async () => void button.click());
     expect(sent).toEqual([]);
-  }, 60000);
+  });
 
   test("with Also start each apply, each approved apply-config plan is started and an adoption is not", async () => {
     const sent = await mount(done);
