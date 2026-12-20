@@ -25,12 +25,13 @@ export type Recorded = {
 // is listed, again WAIT_MS after each read has settled, so the server's record ends the hold whoever followed the publication.
 // `ended` is told when a listed publication is no longer listed, for the page to read the draft again: it may now be published.
 // `after` counts the events that make an earlier answer old (a publication this page sent has just been accepted, so the list that
-// did not show it is not the list that will): the list is read again and the page offers nothing until it has answered under it.
+// did not show it is not the list that will): the list is read again and the page holds both flows until it has answered under it.
 export function useRecordedPublication(draft: string, n: number, ended: () => void, after = 0): Recorded {
   const read = useSettled();
   const { again, regained, view } = useReads();
   const [held, setHeld] = useState(false);
   const [answeredFor, setAnsweredFor] = useState<string>();
+  const [settledAfter, setSettledAfter] = useState(after);
   const [tick, setTick] = useState(0);
   const was = useRef({ draft, held: false });
   const tell = useRef(ended);
@@ -64,7 +65,8 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
       const known = unread ? before : found;
       was.current = { draft, held: known };
       setHeld(found);
-      setAnsweredFor(`${draft}|${after}`);
+      setAnsweredFor(draft);
+      setSettledAfter(after);
       if (before && !found && !unread) tell.current();
       if (known) timer = setTimeout(() => setTick((x) => x + 1), WAIT_MS);
     })();
@@ -73,6 +75,8 @@ export function useRecordedPublication(draft: string, n: number, ended: () => vo
       clearTimeout(timer);
     };
   }, [read, draft, n, again, regained, view, tick, after]);
-  const answered = answeredFor === `${draft}|${after}`;
-  return { held: answered && held, answered };
+  const answered = answeredFor === draft;
+  // A read that is still to answer after the event `after` counts holds the page as a listed publication does: it is not known yet
+  // whether the publication the event accepted is listed, and the buttons stay off without the panels being taken away.
+  return { held: answered && (held || settledAfter !== after), answered };
 }

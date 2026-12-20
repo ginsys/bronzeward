@@ -640,6 +640,78 @@ describe("a publication the server still holds, on a page opened again", () => {
     expect(publish().disabled).toBe(false);
     expect(adopt().disabled).toBe(false);
   });
+  // One rule, whoever started it: while a publication write of this draft is open, and until the list has been read again once it is
+  // accepted, both flows are held. The server answers a second publication of a draft revision with the first one's operation and
+  // refuses every other write of the draft while one is queued or running, so a flow that came back too soon costs a 409, never a
+  // second publication.
+  describe("a publication this page sent holds both flows, whoever started it", () => {
+    const sentPaths: string[] = [];
+    let accept: (() => void) | undefined;
+    // The write layer answers a publication POST when `accept` runs, 202 naming an operation.
+    const sending = () => {
+      sentPaths.length = 0;
+      writes.client = {
+        currentEpoch: "e1",
+        attempt: (_method: string, path: string) => {
+          sentPaths.push(path);
+          return new Promise((r) => (accept = () => r({ status: 202, data: { id: "opr_queued" }, headers: new Headers({ "Bronzeward-Epoch": "e1" }) })));
+        },
+      } as never;
+      keepETag(DRF, '"t1"', "e1");
+    };
+    // The page left and opened again: a new mount, a new guard, the same writes.
+    const reopen = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      await render();
+      await pause();
+    };
+    const bothHeld = () => {
+      expect(publish()?.disabled ?? true, "Publish is held").toBe(true);
+      expect(adopt()?.disabled ?? true, "Adopt is held").toBe(true);
+    };
+    test("Publish pressed on an earlier mount", async () => {
+      sending();
+      await mount();
+      await act(async () => void publish().click());
+      await pause();
+      expect(sentPaths).toContain(`/drafts/${DRF}/publications`);
+      await reopen();
+      bothHeld();
+      expect(text("publish-waiting") ?? text("handover-waiting")).toBe(` ${PUBLICATION_UNFINISHED}`);
+    });
+    test("Adopt pressed on an earlier mount", async () => {
+      sending();
+      served["/assignments"] = { items: [] };
+      await mount();
+      // The machine holds an assignment, so the press goes straight to the publication; the page reads the draft again to show it.
+      served[`/drafts/${DRF}`] = draft("open", [imported, { kind: "assignment", machine: "mch_a", revision: "asr_a" }]);
+      againN++;
+      await render();
+      await pause();
+      await act(async () => void adopt().click());
+      await pause();
+      expect(sentPaths).toContain(`/drafts/${DRF}/publications`);
+      await reopen();
+      bothHeld();
+      // The reopened Adopt reports its own run, so Publish says the adoption holds it; Adopt says the publication does.
+      expect(text("publish-waiting")).toBe(` ${PUBLISH_WAITS_FOR_ADOPT}`);
+      expect(text("handover-waiting")).toBe(` ${PUBLICATION_UNFINISHED}`);
+    });
+    test("accepted before the list shows it: both stay held, on the mount that sent it and on a reopened one, until the list is read", async () => {
+      sending();
+      await mount();
+      await act(async () => void publish().click());
+      await pause();
+      await reopen();
+      // The server accepts it; the list the page read while it was in flight did not show it, and the next read does.
+      served[QUEUED] = { items: [op("queued")], next: undefined };
+      await act(async () => accept!());
+      await pause();
+      bothHeld();
+      expect(readPaths.filter((p) => p === QUEUED).length).toBeGreaterThan(1);
+    });
+  });
   // A publication that moves from queued to running between the two reads is missed by one that reads running first.
   test("the queued list is read before the running one", async () => {
     await mount();

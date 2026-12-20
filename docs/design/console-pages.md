@@ -632,8 +632,9 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
     machines are all adopted has nothing left to do there and says so.
   - **Machines** comes from one read of `GET /drafts/{id}/impact` for an open draft: a fragment or profile entry names
     the machines of the cluster it reaches (ten names, then "and n more") or "no machine of this cluster"; an
-    assignment or an import names its machine; an adoption says "not shown for an adoption", since the read serves
-    none. An entry that the read did not list, a read that failed and a read still pending say "not read", never an
+    assignment or an import names its machine; an adoption says "not shown for an adoption": the read lists an
+    adoption's change under the fragment or profile and the scope it changes ([persistence and API §3.1.1](../spec/persistence-api.md)),
+    never as an entry of its own, so the adoption row has no machines of its own to show. An entry that the read did not list, a read that failed and a read still pending say "not read", never an
     empty cell. A draft that is not open makes no such read.
   - Three texts say what they meant: an assignment the draft adds that selects nothing reads "This assignment selects no
     profile and no fragment yet." (not the diff line "+no profiles or fragments selected"; a removal of published
