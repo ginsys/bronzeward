@@ -42,7 +42,10 @@ describe("the approvals page", () => {
   let lastWrite: Write | undefined;
   // The API revision the shell read from the server; undefined before it reads one.
   let served: number | undefined;
+  // When set, the apply starts wait for it.
+  let startGate: Promise<void> | undefined;
   beforeEach(() => {
+    startGate = undefined;
     lastWrite = undefined;
     served = undefined;
     box = document.createElement("div");
@@ -70,6 +73,8 @@ describe("the approvals page", () => {
       w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
       // As the real writes do, tell the write's owner each outcome it settles on, before the submit returns.
       w.spec.settled?.(w.outcome!, w);
+      // A start can be held open, as a slow server holds it.
+      if (startGate !== undefined && w.spec.path.endsWith("/apply-starts")) await startGate;
       return w.outcome!;
     });
     const shell = { ...(clusters === undefined ? { roles: ["viewer", "author", "publisher", "warden"], offline: false } : { roles: ["viewer"], clusters, offline: false }), ...(served !== undefined && { revision: served }) };
@@ -198,6 +203,27 @@ describe("the approvals page", () => {
       approval.spec.settled?.(approval.outcome, approval);
     });
     expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts", "/plans/pln_b1/apply-starts"]);
+  });
+
+  // The repeat settles while the page is shown and its first start is slow: the page is busy until the starts are sent, so a second act
+  // cannot overlap them and clear their list.
+  test("a repeated approval keeps the page busy while its starts are sent", async () => {
+    const sent = await mount((path) => (path === "/approvals" ? { kind: "unknown", why: "the answer was lost", problem: null } : { kind: "done", status: 201, data: {}, replayed: false }));
+    await tick("pln_a1");
+    await alsoStart();
+    await press("Approve 1 plan");
+    let release!: () => void;
+    startGate = new Promise<void>((r) => (release = r));
+    await act(async () => {
+      lastWrite!.outcome = { kind: "done", status: 201, data: approved(["pln_a1"]), replayed: true };
+      lastWrite!.spec.settled?.(lastWrite!.outcome, lastWrite!);
+    });
+    // The rows are locked and nothing can be ticked for a second act while the start is in flight.
+    expect(row("pln_c1").querySelector("input")!.disabled).toBe(true);
+    expect(sent.map((s) => s.path)).toEqual(["/approvals", "/plans/pln_a1/apply-starts"]);
+    await act(async () => release());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(row("pln_c1").querySelector("input")!.disabled).toBe(false);
   });
 
   test("each row shows what its plan changes before it is ticked", async () => {
