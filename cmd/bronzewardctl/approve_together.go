@@ -42,7 +42,13 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 	}
 	var items []*togetherItem
 	var sent []string
-	w := &client.Write{Method: "POST", Path: "/approvals", HumanOnly: true, Repeat: c.repeat, Check: "plan list --state proposed",
+	// With a window the act needs revision 45 at its own preflight too, or plans could be approved for starts a server
+	// instance below it would refuse.
+	needs := 0
+	if c.start {
+		needs = needsWindow(c.window)
+	}
+	w := &client.Write{Method: "POST", Path: "/approvals", HumanOnly: true, Repeat: c.repeat, NeedsRevision: needs, Check: "plan list --state proposed",
 		Read: func(cl *client.Client) (string, error) {
 			var seen []string
 			for _, id := range sent {
@@ -320,20 +326,14 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 			tf(e.out, "%s: an adoption sends nothing, so it has no apply to start.\n", p.Id)
 			continue
 		}
-		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, body, startWords(win), func([]byte) error { return nil }); err != nil {
+		if err := e.applyWrite(cl, p.Id, "apply-starts", "plan apply", epoch, moves, body, win, func([]byte) error { return nil }); err != nil {
 			// A block of unknown outcome carries its own repeat command, and text added to it would flatten the block.
 			var u *client.Unknown
 			if errors.As(err, &u) {
 				errs = append(errs, fmt.Errorf("%s: %w", p.Id, err))
 			} else {
 				// The command it names carries the window, or it would start the plan at once.
-				cmd := "plan apply " + client.ShellWord(p.Id)
-				for _, w := range startWords(win) {
-					for _, t := range w.tokens {
-						cmd += " " + client.ShellWord(t)
-					}
-				}
-				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with %s", p.Id, err, cmd))
+				errs = append(errs, fmt.Errorf("%s: %w; its approval stands, start it with %s", p.Id, err, planApplyAgain(p.Id, win)))
 			}
 			continue
 		}

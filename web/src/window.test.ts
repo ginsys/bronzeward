@@ -47,4 +47,10 @@ describe("an instant in words", () => {
   test("seconds are shown where the instant has them", () => {
     expect(span({ from: "2026-12-20T02:00:10Z", until: "2026-12-20T02:00:50Z" })).toMatch(/^from .*\(2026-12-20 02:00:10 UTC\) until .*\(2026-12-20 02:00:50 UTC\)$/);
   });
+  // A window of a fraction of a second is valid at the server, which keeps microseconds: it must not read as 02:00 until 02:00.
+  test("a fraction of a second is shown as the server holds it", () => {
+    expect(span({ from: "2026-12-20T02:00:00.100Z", until: "2026-12-20T02:00:00.900000Z" })).toMatch(/^from .*\(2026-12-20 02:00:00\.1 UTC\) until .*\(2026-12-20 02:00:00\.9 UTC\)$/);
+    expect(instant("2026-12-20T02:00:00.123456Z")).toContain("(2026-12-20 02:00:00.123456 UTC)");
+    expect(instant("2026-12-20T02:00:00.000000Z")).toContain("(2026-12-20 02:00 UTC)");
+  });
 });

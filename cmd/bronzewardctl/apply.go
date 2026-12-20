@@ -419,9 +419,17 @@ func (e *env) applyShow(rows []*applyRow, diff bool) error {
 // applyWrite is one of the two writes apply makes for a plan: POST /plans/{id}/approvals or
 // /apply-starts, bound to the epoch and move count the list was shown from, repeated exactly by the
 // command of its own.
-func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, body []byte, extra []word, done func([]byte) error) error {
+//
+// win is the window of the start the command is making. Both writes carry the revision it needs, so that a server
+// instance below it, met at the write's own preflight, is refused before a plan is approved for a start that cannot follow;
+// only the start repeats with the window's words.
+func (e *env) applyWrite(c *client.Client, plan, sub, command, epoch string, moves int, body []byte, win *apitypes.ApplyWindowInput, done func([]byte) error) error {
+	var extra []word
+	if sub == "apply-starts" {
+		extra = startWords(win)
+	}
 	w := &client.Write{Method: http.MethodPost, Path: "/plans/" + url.PathEscape(plan) + "/" + sub, Body: body, HumanOnly: true,
-		Check: "plan show " + client.ShellWord(plan),
+		NeedsRevision: needsWindow(win), Check: "plan show " + client.ShellWord(plan),
 		Read: func(c *client.Client) (string, error) {
 			var now apitypes.PlanBody
 			err := getJSON(c, "/plans/"+url.PathEscape(plan), &now)
@@ -475,7 +483,7 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		}
 		approval, reasons := "", ""
 		if !r.approved {
-			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, []byte("{}"), nil, func(answer []byte) error {
+			err := e.applyWrite(c, r.plan, "approvals", "approve", epoch, moves, []byte("{}"), win, func(answer []byte) error {
 				var a apitypes.ApprovalBody
 				if err := json.Unmarshal(answer, &a); err != nil {
 					return err
@@ -494,7 +502,7 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 		if approval == "" {
 			said, after = "approved", ". The approval's answer could not be read, so its ID and self-approval reasons are not shown."
 		}
-		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, body, startWords(win), func([]byte) error { return nil })
+		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, body, win, func([]byte) error { return nil })
 		// With a window the start is recorded and the controller sends the plan inside it, not now.
 		started := "apply started"
 		if win != nil {

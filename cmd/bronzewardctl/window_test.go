@@ -35,6 +35,8 @@ func TestWindowFlags(t *testing.T) {
 		{name: "until no time", from: "2026-12-20T02:00:00+01:00", until: "later", want: `--until "later" is no time`},
 		{name: "ends first", from: "2026-12-20T03:00:00+01:00", until: "2026-12-20T02:00:00+01:00", want: "--until must be after --from"},
 		{name: "ends when it starts", from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T02:00:00+01:00", want: "--until must be after --from"},
+		// The server cuts both ends to microseconds before it compares them.
+		{name: "ends within the same microsecond", from: "2026-12-20T01:00:00.0000001Z", until: "2026-12-20T01:00:00.0000009Z", want: "--until must be after --from"},
 		// A flag given with an empty value is given: it is no time, and never a start now.
 		{name: "an empty --from", fromSet: true, want: "given together"},
 		{name: "both empty", fromSet: true, untilSet: true, want: `--from "" is no time`},
@@ -126,6 +128,41 @@ func TestStartRepeatLineKeepsTheWindow(t *testing.T) {
 	}
 	if got := strings.Join(typed.replaced("plan apply", argWord("pln_a")).args("ctx"), " "); strings.Contains(got, "--from") {
 		t.Errorf("a start with no window repeats with a window: %q", got)
+	}
+}
+
+// The command a refusal names for starting a plan again carries the window, or following it would start the plan at once.
+func TestPlanApplyAgainKeepsTheWindow(t *testing.T) {
+	wf := windowFlags{from: "2026-12-20T02:00:00+01:00", until: "2026-12-20T03:30:00+01:00"}
+	win, err := wf.window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := planApplyAgain("pln_a", win), "plan apply 'pln_a' '--from' '2026-12-20T01:00:00Z' '--until' '2026-12-20T02:30:00Z'"; got != want {
+		t.Errorf("with a window %q, want %q", got, want)
+	}
+	if got := planApplyAgain("pln_a", nil); got != "plan apply 'pln_a'" {
+		t.Errorf("with none %q", got)
+	}
+}
+
+// Another instance behind the endpoint may serve revision 44 where the first read showed 45: the approval of a plan for a
+// windowed start is refused at its own preflight, so no plan is approved for a start that cannot follow.
+func TestApplyWindowRefusedByAnInstanceBelow45(t *testing.T) {
+	f := applyServer(t)
+	f.revision, f.laterRevision = 45, 44
+	setStdin(t, "y\n")
+	code, out, errOut := runCtl(t, "apply", "rel_BWSYNTH", "--all", "--from", "2026-12-20T02:00:00+01:00", "--until", "2026-12-20T03:30:00+01:00")
+	if code == 0 {
+		t.Errorf("exit 0, stdout %q, stderr %q", out, errOut)
+	}
+	for _, p := range f.took() {
+		if strings.Contains(p, "/approvals") || strings.Contains(p, "/apply-starts") {
+			t.Fatalf("a plan was approved or started past a server of revision 44: %v", f.took())
+		}
+	}
+	if !strings.Contains(errOut, "this request needs revision 45 or later; nothing was sent") {
+		t.Errorf("stderr does not name the refusal:\n%s", errOut)
 	}
 }
 

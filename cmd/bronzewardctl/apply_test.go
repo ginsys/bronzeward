@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -94,7 +95,9 @@ type applyFake struct {
 	lockAt                string // a POST to this path answers another epoch and makes the configuration directory read-only
 	held                  string // alpha's plan is approved and waits for beta's hostname: "" it is not approved, "+" approved and no holder, "-" its node name is not recorded, else that name
 	lock                  func()
-	revision              int    // the API revision served, 44 when 0
+	revision              int // the API revision served, 44 when 0
+	laterRevision         int // when not 0, the revision every GET /server after the first one serves: another instance behind the endpoint
+	serverReads           atomic.Int32
 	reason                string // the withheldReason of the withheld plan's diff, none when empty
 	waits                 bool   // alpha's plan is approved by a person and waits for the start of its apply
 	noStart               string // a plan whose apply start answers 409
@@ -225,7 +228,11 @@ func (f *applyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch path {
 	case "/server":
-		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, cmp.Or(f.revision, 44))
+		served := cmp.Or(f.revision, 44)
+		if f.serverReads.Add(1) > 1 && f.laterRevision != 0 {
+			served = f.laterRevision
+		}
+		fmt.Fprintf(w, `{"version":"BWSYNTH","apiRevision":%d,"startMode":"normal"}`, served)
 	case "/identity":
 		fmt.Fprint(w, `{"kind":"service","principal":"svc_BWSYNTH"}`)
 	case "/releases/rel_BWSYNTH":

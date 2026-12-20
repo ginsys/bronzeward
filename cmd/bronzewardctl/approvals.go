@@ -191,7 +191,7 @@ func (e *env) planApply(args []string) error {
 			view = slices.DeleteFunc(e.planView(c, &p), func(l string) bool { return strings.HasPrefix(l, startHint) })
 			return nil
 		}); change != "" {
-			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Start it again with: plan apply %s", change, client.ShellWord(p.Id))
+			return fmt.Errorf("%s while the plan was read; nothing is shown and nothing was sent. Start it again with: %s", change, planApplyAgain(p.Id, win))
 		}
 		tw := tabwriter.NewWriter(e.err, 0, 0, 2, ' ', tabwriter.StripEscape)
 		printLines(tw, view)
