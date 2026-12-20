@@ -88,6 +88,31 @@ describe("a plan is in one group, with one badge", () => {
     expect(bar.action?.label).toBe("Create a new plan");
   });
 
+  // ginsys/bronzeward#1528: a plan a windowed rule approved has no start; its window is the plan's applyWindow, and nobody starts it.
+  const ruled = (state: "before" | "open" | "closed") =>
+    plan("approved", { applyStart: null, applyWindow: { from: "2026-12-21T01:00:00Z", until: "2026-12-21T03:00:00Z", state } } as Partial<S["PlanBody"]>);
+  test("a plan a rule approved waits for the rule's window, and says nobody starts it", () => {
+    expect(stateOf(facts(ruled("before"), undefined, true))).toMatchObject({ group: "waiting", word: "Waits for the rule's window", tone: "blue" });
+    const text = barOf(facts(ruled("before"), undefined, true), "ash")!.text;
+    expect(text).toContain("The rule's window has not opened: Bronzeward commits it only from ");
+    expect(text).toContain("(2026-12-21 01:00 UTC) until ");
+    expect(text).toContain("Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves");
+    expect(text).toContain("Nothing has been sent to ash.");
+    expect(text).not.toContain("then make, approve and start a new plan");
+  });
+  test("a plan a rule approved in an open window says the window bounds the commitment", () => {
+    expect(stateOf(facts(ruled("open"), undefined, true))).toMatchObject({ group: "waiting", word: "Approved" });
+    const text = barOf(facts(ruled("open"), undefined, true), "ash")!.text;
+    expect(text).toContain("The rule's window is open: Bronzeward commits it only from ");
+    expect(text).toContain("A send begun just before the end can finish after it");
+  });
+  test("a plan no window of the rule reaches in time will not be sent, and the next step is a plan no rule approves", () => {
+    expect(stateOf(facts(ruled("closed"), undefined, true))).toMatchObject({ group: "wont", word: "Rule window too late", tone: "grey" });
+    const bar = barOf(facts(ruled("closed"), undefined, true), "ash")!;
+    expect(bar.text).toContain("opens too late: this plan or the rule expires first, so it is not committed and will not be.");
+    expect(bar.action?.label).toBe("Create a new plan");
+  });
+
   test("every group a state can name has a title", () => {
     expect(GROUPS.map((g) => g.key)).toEqual(["needs", "waiting", "ran", "wont", "unread"]);
     expect(GROUPS.map((g) => g.title)).toEqual(["Needs you", "Waiting for Bronzeward", "Ran", "Will not run", "Not read"]);

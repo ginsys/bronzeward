@@ -9,7 +9,7 @@ import { planPath } from "./plan.tsx";
 import { withKinds } from "./problems.tsx";
 import { safeText, safeWord } from "./safe.ts";
 import { when } from "./states.tsx";
-import { WINDOW_CHANGE, windowReading } from "./window.ts";
+import { ruleWindowReading, WINDOW_CHANGE, windowReading } from "./window.ts";
 
 type S = components["schemas"];
 type Plan = S["PlanBody"];
@@ -57,6 +57,9 @@ export function stateOf({ plan: p, operation: op, current }: Facts): State | und
       // A started plan with a window: not yet open, or closed before it was committed (the plan stays approved until it expires).
       if (p.applyStart?.window?.state === "before") return state("waiting", "Waits for its window", "blue", `Its window opens ${when(p.applyStart.window.from)}; Bronzeward commits it only inside the window`);
       if (p.applyStart?.window?.state === "closed") return state("wont", "Window closed", "grey", "Nothing runs from it");
+      // A plan a windowed rule approved has no start: the rule's window is the plan's applyWindow (API revision 46).
+      if (p.applyWindow?.state === "before") return state("waiting", "Waits for the rule's window", "blue", `The rule's window opens ${when(p.applyWindow.from)}; Bronzeward commits it only inside the window`);
+      if (p.applyWindow?.state === "closed") return state("wont", "Rule window too late", "grey", "Nothing runs from it");
       return state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass");
     case "committed":
       if (p.committedOperation === null || op === null) return NOT_READ;
@@ -154,12 +157,16 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
     return say(p.state === "proposed" ? `Waits for a warden. Read the change below, then approve it. Nothing has been sent to ${machine}.`
       : "Waits for a warden. Its approval is from an earlier epoch: read the change below, then approve it again.");
   }
+  const ruled = p.state === "approved" ? p.applyWindow : null;
+  if (ruled?.state === "closed") return say(`${ruleWindowReading(ruled)} Nothing runs from it.`, newPlan(p));
   const win = p.state === "approved" ? p.applyStart?.window : undefined;
   if (win?.state === "closed") return say(`${windowReading(win)} Nothing runs from it. Make a new plan, approve it and start its apply.`, newPlan(p));
   if (s.group === "wont") return say(TERMINAL[p.state]!(p), newPlan(p));
   if (win?.state === "before") return say(`${windowReading(win)} Nothing has been sent to ${machine}. ${WINDOW_CHANGE}`);
+  if (ruled?.state === "before") return say(`${ruleWindowReading(ruled)} Nothing has been sent to ${machine}.`);
   // No claim that nothing is left to do: a frozen machine holds an approved plan until a warden unfreezes it, which the page's own line says.
   if (p.state === "approved" && win?.state === "open") return say(`${windowReading(win)} It is committed when its own checks pass.`);
+  if (p.state === "approved" && ruled?.state === "open") return say(`${ruleWindowReading(ruled)} It is committed when its own checks pass.`);
   if (p.state === "approved") return say("Bronzeward commits it when its own checks pass.");
   if (op == null) return undefined;
   const now = operationNow(op.kind, op.state), next = operationNext(op.kind, op.state);

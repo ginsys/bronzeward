@@ -73,7 +73,7 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 			return notConfirmed{fmt.Errorf("showing the plans: %w; nothing was sent", err)}
 		}
 		if c.window != nil {
-			if err := tf(e.err, "%s\n", windowNote(c.window)); err != nil {
+			if err := tf(e.err, "%s\n", togetherWindowNote(c.window, items)); err != nil {
 				return notConfirmed{fmt.Errorf("showing the window: %w; nothing was sent", err)}
 			}
 		}
@@ -307,6 +307,19 @@ func (e *env) togetherShow(cl *client.Client, items []*togetherItem) error {
 		keep(tw.Flush())
 	}
 	return first
+}
+
+// togetherWindowNote is windowNote for an act, which says the window covers the apply-config plans only when the act
+// holds an adoption: an adoption sends nothing, so it has no start and no window.
+func togetherWindowNote(win *apitypes.ApplyWindowInput, items []*togetherItem) string {
+	note := windowNote(win)
+	for _, it := range items {
+		if it.plan.Operation != "apply-config" {
+			return strings.Replace(note, "Window: the controller commits the plan only", "Window: the controller commits each apply-config plan only", 1) +
+				" A plan to adopt sends nothing, so it has no start and this window does not apply to it."
+		}
+	}
+	return note
 }
 
 // togetherStart starts the apply of each plan the act approved, as plan apply does, one request each under the epoch

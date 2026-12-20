@@ -20,6 +20,7 @@ import { Action, useFocusOn, useGate, useRecoveryState } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { savedTitle } from "./titles.ts";
 import { MachineById, useBody } from "./titles.tsx";
+import { ruleWindowWords } from "./window.ts";
 import { NAME_NOT_READ, NAME_NOT_SHOWN, NO_RULE, NO_RULE_MATCHES, REVOKE_RULE, RULE_ENDED, RULE_NOT_FOUND, RULE_NOT_WRITTEN, RULE_RECOVERY_START, RULES_NOTE, revisionWords, WRITE_A_RULE } from "./words.ts";
 
 type S = components["schemas"];
@@ -97,7 +98,11 @@ function WriteRule({ cluster }: { cluster: string }) {
   return <span><button type="button" disabled aria-describedby={why}>{WRITE_A_RULE}</button><span id={why}> {reason}</span></span>;
 }
 
-const COLUMNS = ["State", "Plan kind", "Machines", "Approved content", "Author", "Expires", "End"];
+const COLUMNS = ["State", "Plan kind", "Machines", "Approved content", "Author", "Expires", "Window", "End"];
+
+// A rule's window in a row, and in its details.
+const windowCell = (r: Rule) => (r.window == null ? "none" : `${r.window.from}-${r.window.until} ${safeWord(r.window.timeZone)}`);
+const windowText = (r: Rule) => (r.window == null ? "none: the plans it approves are sent at once" : ruleWindowWords({ ...r.window, timeZone: safeWord(r.window.timeZone) }));
 
 function RuleRow({ r }: { r: Rule }) {
   return (
@@ -111,6 +116,7 @@ function RuleRow({ r }: { r: Rule }) {
       </td>
       <td><Person id={r.author} /></td>
       <td>{when(r.expiresAt)}</td>
+      <td>{windowCell(r)}</td>
       <td><RuleEnd r={r} /></td>
     </tr>
   );
@@ -172,7 +178,7 @@ function ContentRow({ id }: { id: string }) {
 function RuleFields({ r }: { r: Rule }) {
   const rows: readonly (readonly [string, ReactNode])[] = [
     ["State", stateText(r.state)], ["Cluster", <ClusterName id={r.cluster} />], ["Plan kind", planKind(r.operation)], ["Machines", <MachineNames r={r} />],
-    ["Expires", when(r.expiresAt)], ["Reason", safeSentence(r.reason)], ["Author", <><Person id={r.author} /> ({safeWord(r.role)})</>],
+    ["Expires", when(r.expiresAt)], ["Window", windowText(r)], ["Reason", safeSentence(r.reason)], ["Author", <><Person id={r.author} /> ({safeWord(r.role)})</>],
     ["Written", when(r.at)], ["End", <RuleEnd r={r} />],
   ];
   return (

@@ -1841,7 +1841,8 @@ Global flags and exit codes: bronzewardctl help global.
 ```text
 usage: bronzewardctl rule create --cluster <cluster> --operation adopt|apply-config (--all-workers | --machine <a,b>)
                      (--composed-by <machine,...>|all | [--profile <name or prv_ ID>]... [--fragment <name or frv_ ID>]...)
-                     [--release <release>] [--expires-in <d>] --reason <text>
+                     [--release <release>] [--expires-in <d>]
+                     [--window-from HH:MM --window-until HH:MM --window-zone <zone>] --reason <text>
 
 write a standing approval rule.
 
@@ -1851,11 +1852,14 @@ rule is for. --profile and --fragment take the name the release composes for the
 --profile adds no pins. The release is the cluster's newest unless --release. --expires-in is 168h unless given, at most
 720h. Prints the content and what the rule will approve on standard error, then asks Write it? [y/N] and writes only on
 y or yes. There is no --yes, and --no-input refuses. A repeat of an unknown outcome gives everything by identifier, as
-printed.
+printed. --window-from, --window-until and --window-zone, given together, give an apply-config rule a daily window: a time
+of day each, HH:MM, on the wall clock of a time zone as the server's database spells it (Europe/Brussels); an until before
+the from crosses midnight. The controller commits the plans the rule approves only inside it, and a send begun just before
+the end can finish after it. With none, the rule sends at once. A window cannot be changed: revoke the rule and write another.
 
 Roles: warden. Needs a person signed in, not an automation token.
 
-Flags: --all-workers, --cluster, --composed-by, --expect-epoch, --expect-principal, --expires-in, --fragment, --idempotency-key, --machine, --operation, --profile, --reason, --release
+Flags: --all-workers, --cluster, --composed-by, --expect-epoch, --expect-principal, --expires-in, --fragment, --idempotency-key, --machine, --operation, --profile, --reason, --release, --window-from, --window-until, --window-zone
 
 Global flags and exit codes: bronzewardctl help global.
 ```

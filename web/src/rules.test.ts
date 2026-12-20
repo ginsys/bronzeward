@@ -166,7 +166,7 @@ describe("a cluster's rule list", () => {
     expect(box.querySelector("h2")!.textContent).toBe("Standing approval rules · cluster lab-a");
     expect(box.textContent).toContain(RULES_NOTE);
     expect(box.querySelector(`a[href="/clusters/${CL}"]`)).not.toBeNull();
-    expect(heads()).toEqual(["State", "Plan kind", "Machines", "Approved content", "Author", "Expires", "End"]);
+    expect(heads()).toEqual(["State", "Plan kind", "Machines", "Approved content", "Author", "Expires", "Window", "End"]);
     const [row] = rows();
     expect(row![0]).toBe("Active");
     expect(row![1]).toBe("Apply without a reboot");
@@ -175,6 +175,7 @@ describe("a cluster's rule list", () => {
     expect(row![4]).toBe("Ben Okafor");
     expect(row![5]).toMatch(/7 Dec 2026/);
     expect(row![6]).toBe("none");
+    expect(row![7]).toBe("none");
     expect(box.querySelector(`table a[href="/rules/${RUL}"]`)).not.toBeNull();
   });
 
@@ -192,17 +193,23 @@ describe("a cluster's rule list", () => {
     expect(got.map((r) => r[0])).toEqual(["Expired", "Revoked", "Revoked", "Revoked", "Earlier epoch"]);
     expect(got[0]![1]).toBe("Adopt a machine");
     expect(got[0]![2]).toBe("every worker");
-    expect(got[0]![6]).toMatch(/^expired .*20 Nov 2026/);
-    expect(got[1]![6]).toMatch(/^by Anna Example \(warden\), .*29 Nov 2026.*: done with it$/);
-    expect(got[2]![6]).toMatch(/^its author no longer holds warden, .*29 Nov 2026/);
-    expect(got[3]![6]).toBe("its author's access was revoked or is denied");
-    expect(got[4]![6]).toBe("written before the recovery; write a new rule");
+    expect(got[0]![7]).toMatch(/^expired .*20 Nov 2026/);
+    expect(got[1]![7]).toMatch(/^by Anna Example \(warden\), .*29 Nov 2026.*: done with it$/);
+    expect(got[2]![7]).toMatch(/^its author no longer holds warden, .*29 Nov 2026/);
+    expect(got[3]![7]).toBe("its author's access was revoked or is denied");
+    expect(got[4]![7]).toBe("written before the recovery; write a new rule");
   });
 
   test("an end by a revoked grant is said in words", async () => {
     served[LIST] = { items: [rule({ state: "revoked", end: ended("author-grant-revoked") })] };
     await list();
-    expect(rows()[0]![6]).toMatch(/^a grant to its author was revoked, .*29 Nov 2026/);
+    expect(rows()[0]![7]).toMatch(/^a grant to its author was revoked, .*29 Nov 2026/);
+  });
+
+  test("a rule's window is a column, with its zone, and none for a rule that sends at once", async () => {
+    served[LIST] = { items: [rule({ window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } }), rule({ id: id("rul", "n") })] };
+    await list();
+    expect(rows().map((r) => r[6])).toEqual(["22:00-04:00 Europe/Brussels", "none"]);
   });
 
   test("a state, plan kind or end cause the client does not know is shown as received, never as Active", async () => {
@@ -210,7 +217,7 @@ describe("a cluster's rule list", () => {
     await list();
     expect(rows()[0]![0]).toBe("paused");
     expect(rows()[0]![1]).toBe("reboot");
-    expect(rows()[0]![6]).toMatch(/^quota-gone, .*29 Nov 2026/);
+    expect(rows()[0]![7]).toMatch(/^quota-gone, .*29 Nov 2026/);
   });
 
   test("every page is read, in the server's order", async () => {
@@ -352,6 +359,18 @@ describe("one rule's page", () => {
     expect([...box.querySelectorAll(`a[href="/clusters/${CL}/rules"]`)].filter((a) => a.closest("nav") === null).map((a) => a.textContent)).toEqual(["Rules of this cluster"]);
     expect(box.querySelector("pre")).toBeNull();
     expect(box.textContent).not.toContain("synthetic: true");
+  });
+
+  // ginsys/bronzeward#1528
+  test("a rule's window is said once with its zone, and none says the plans are sent at once", async () => {
+    served[`/approval-rules/${RUL}`] = rule({ window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } });
+    await item();
+    expect(field("Window")).toBe("every day from 22:00 until 04:00 Europe/Brussels time (ending the next day)");
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    served[`/approval-rules/${RUL}`] = rule();
+    await item();
+    expect(field("Window")).toBe("none: the plans it approves are sent at once");
   });
 
   test("a content revision whose name is not safe text reads `name not shown` with its number, never its identifier", async () => {

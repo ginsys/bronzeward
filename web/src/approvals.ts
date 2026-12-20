@@ -13,7 +13,7 @@ export const STRINGS = {
   none: "No plan is waiting for approval.",
   choose: "Tick at least one plan.",
   alsoStart: "Also start each apply",
-  windowHelp: "Used only with Also start each apply. Leave both empty to start each apply now. To start each only inside a window, give a start and an end in your time zone; the end must be in the future and no later than the earliest expiry of the ticked plans that are started (an adoption sends nothing, so it is not started). The window bounds when Bronzeward commits each plan; a send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed.",
+  windowHelp: "Used only with Also start each apply. Leave both empty to start each apply now. To have each plan committed only inside a window, give a start and an end in your time zone; the end must be in the future and no later than the earliest expiry of the ticked plans that are started (an adoption sends nothing, so it is not started). The window bounds when Bronzeward commits each plan; a send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed.",
   started: "Apply started. Bronzeward checks the plan again and applies it only if every check passes.",
   noneApproved: "No plan was approved: a refused act records nothing.",
   overwrites: "Overwrites the drifted configuration of this machine, which no reviewer has seen. Approving records that you approve overwriting it.",

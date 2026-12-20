@@ -396,6 +396,7 @@ func ruleLines(n *ruleNames, r *apitypes.ApprovalRuleBody) []string {
 		sf("  Plan kind\t%s", ruleKind(r.Operation)),
 		sf("  Machines\t%s", n.selection(r)),
 		sf("  Expires\t%s", minute(r.ExpiresAt)),
+		sf("  Window\t%s", ruleWindowLine(r.Window)),
 		sf("  Reason\t%s", r.Reason),
 		sf("  Author\t%s (%s)", n.person(r.Author), r.Role),
 		sf("  Written\t%s", minute(r.At)),
@@ -474,8 +475,8 @@ func (e *env) ruleList(args []string) error {
 				for _, id := range r.Content {
 					content = append(content, n.revision(id).label())
 				}
-				row := sf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t", ruleState(r.State), ruleKind(r.Operation), n.selection(r), strings.Join(content, ", "),
-					n.person(r.Author), minute(r.ExpiresAt), n.end(r))
+				row := sf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t", ruleState(r.State), ruleKind(r.Operation), n.selection(r), strings.Join(content, ", "),
+					n.person(r.Author), minute(r.ExpiresAt), ruleWindowCell(r.Window), n.end(r))
 				if cluster == "" {
 					row += sf("%s\t", n.cluster(r.Cluster))
 				}
@@ -489,9 +490,9 @@ func (e *env) ruleList(args []string) error {
 			case len(rules) == 0:
 				fmt.Fprintln(w, "None found.")
 			case cluster == "":
-				fmt.Fprintln(w, "STATE\tPLAN KIND\tMACHINES\tCONTENT\tAUTHOR\tEXPIRES\tEND\tCLUSTER\tRULE")
+				fmt.Fprintln(w, "STATE\tPLAN KIND\tMACHINES\tCONTENT\tAUTHOR\tEXPIRES\tWINDOW\tEND\tCLUSTER\tRULE")
 			default:
-				fmt.Fprintln(w, "STATE\tPLAN KIND\tMACHINES\tCONTENT\tAUTHOR\tEXPIRES\tEND\tRULE")
+				fmt.Fprintln(w, "STATE\tPLAN KIND\tMACHINES\tCONTENT\tAUTHOR\tEXPIRES\tWINDOW\tEND\tRULE")
 			}
 			printLines(w, rows)
 			more(w, next)

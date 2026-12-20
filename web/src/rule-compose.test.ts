@@ -155,6 +155,14 @@ describe("the confirmation sentence (§5.10 step 8)", () => {
     expect(ruleSentence({ ...base, machines: ["a"] })).toContain("made for a of lab-a");
   });
 
+  test("a window says when the controller commits, the end, and that it cannot be changed", () => {
+    const s = ruleSentence({ ...base, window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } });
+    expect(s).toContain("The controller commits such a plan only inside this window, every day from 22:00 until 04:00 Europe/Brussels time (ending the next day);");
+    expect(s).toContain("is never sent when none opens before the plan or this rule expires.");
+    expect(s).toContain("A send begun just before the end can finish after it. A window cannot be changed: revoke the rule and write another.");
+    expect(ruleSentence(base)).not.toContain("window");
+  });
+
   test("an adoption says what it fits, that nothing changes on the machine, and nothing of the applied import or a send", () => {
     const s = ruleSentence({ ...base, operation: "adopt" });
     expect(s).toContain("a plan to adopt a machine made for worker-1 or worker-2 of lab-a");

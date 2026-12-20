@@ -105,7 +105,7 @@ func TestApproveTogetherStartsInsideAWindow(t *testing.T) {
 	}
 
 	r := a.ctlIn("y\n", append(append(h, "approve", "--all", "--start"), win...)...)
-	f.want(r, 0, "Window: the controller commits the plan only from ", "Approved 2 plans in one act (act_", pa+": an adoption sends nothing", pb+": apply started; the controller commits it only from ")
+	f.want(r, 0, "Window: the controller commits each apply-config plan only from ", "this window does not apply to it.", "Approved 2 plans in one act (act_", pa+": an adoption sends nothing", pb+": apply started; the controller commits it only from ")
 	var n int
 	if err := f.db.QueryRow(`SELECT count(*) FROM apply_start s JOIN approval a ON a.id = s.approval WHERE a.plan = $1 AND s.window_from = $2 AND s.window_until = $3`, pb, from, until).Scan(&n); err != nil {
 		t.Fatal(err)

@@ -206,7 +206,7 @@ export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
       <Panel title="Apply">
         <form onSubmit={submit} aria-label="Start apply">
           <p>This plan is approved. Pressing Start apply tells Bronzeward to apply it now. {AFTER_START}</p>
-          <p>Leave both empty to apply now. To apply only inside a window, give a start and an end in your time zone; the end must be in the future and no later than this plan's expiry, {when(p.expiresAt)}. The window bounds when Bronzeward commits the plan: {WINDOW_SEND_AFTER} {WINDOW_CHANGE}</p>
+          <p>Leave both empty to apply now. To have Bronzeward commit it only inside a window, give a start and an end in your time zone; the end must be in the future and no later than this plan's expiry, {when(p.expiresAt)}. The window bounds when Bronzeward commits the plan: {WINDOW_SEND_AFTER} {WINDOW_CHANGE}</p>
           <p>
             <label>Apply from <input type="datetime-local" name="from" disabled={busy} /></label>{" "}
             <label>until <input type="datetime-local" name="until" disabled={busy} /></label>
