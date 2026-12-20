@@ -5729,19 +5729,23 @@ database spelled as it spells it (`Europe/Brussels`; never an abbreviation, an
 offset or another case). The window repeats every day on the wall clock of that
 zone. An `until` before `from` crosses midnight, and the two differ. A rule
 without a window means now, as before, and the plan it approved is sent at once.
-Writing refuses `422 validation-failed`, naming `window`: a member missing or
-blank, a time not in that form, equal times (a window of no length), a time zone
+Writing refuses `422 validation-failed`, naming `window`: a member missing,
+`null` or blank, a time not in that form, equal times (a window of no length), a time zone
 the server does not know, and a window on an `adopt` rule, which sends nothing.
-A member of the wrong JSON type is `400 invalid-request`, as everywhere. A window
+A member of another JSON type than a string, and a window that is no object, are
+`400 invalid-request`, as everywhere. A window
 is part of the rule and is never changed: a rule is revoked and written again.
 
 *Judged.* One database function, `rule_window`, gives the occurrence open at an
-instant, else the next to open, from the local days before, of and after it; the
-instant an occurrence ends is outside it. The controller's candidate read takes a
-plan a rule approved only while its window is open, and comparison 1 of the
-commitment judges it at the clock it reads after its locks (rule 4): outside the
-window nothing is committed, sent or recorded, and the plan stays `approved`, as
-for a started apply's window (§8.1). **A clock change** is the database's
+instant, else the next to open, from the local day before it to two days after
+it; the instant an occurrence ends is outside it. The controller's candidate read
+takes a plan a rule approved only while its window is open, and comparison 1 of
+the commitment judges it at the clock it reads after its locks (rule 4): outside
+the window no operation is committed and no refusal is recorded, and the plan
+stays `approved`, as for a started apply's window (§8.1). The use-time check and
+the evidence observation that precede the commitment can still be recorded just
+as the window closes, and a plan whose expiry is reached first is refused as
+expired, as any plan is. **A clock change** is the database's
 conversion of a local time: a time the zone skips (02:30 on the day clocks go
 forward) is read at the offset before the change, so a window inside the skipped
 hour opens an hour later on the wall clock; a time the zone repeats is read at the
@@ -5750,22 +5754,26 @@ the change is skipped that day. Tests pin both changes of `Europe/Brussels`.
 
 *When it is sent.* The controller finds the window open at its next pass, one
 heartbeat after the last, as for a start's window (§8.1): nothing wakes it at the
-opening. One operation holds a cluster at a time, and the plans go oldest approval
-first, so in a long queue a later plan can miss the window and waits for the next.
-A plan committed inside the window is sent after it closes, under the operation's
-own rules.
+opening. One operation holds a cluster at a time, and the plans go in the order
+of their approval, or of their start where a person approved them, so in a long
+queue a later plan can miss the window and waits for the next. A plan committed
+inside the window goes on to its attempt and send at once, under the operation's
+own rules, which the window does not bound.
 
 *What a plan says.* A plan a windowed rule approved reads `applyWindow` (the plan
 resource, and the position's plan): `from`, `until` and `state` of the occurrence
 open now, else the next to open. `state` is `open`; `before`, where that
 occurrence opens before the earlier of the plan's expiry and its rule's expiry; or
 `closed`, where none does, so that the plan will never be sent. A plan that reads
-`closed` stays `approved` until it reads `expired` or its rule ends it. The member
-is `null` for any other plan, and for a plan that no longer reads `approved`. The
+`closed` stays `approved` until it reads `expired` or its rule ends it. On the
+plan resource the member is `null` for any other plan, a person's approval with
+its start's window included (that one is `applyStart.window`), and for a plan that
+no longer reads `approved`; the position's plan gives either window. The
 position's steps are `awaiting-window` and `window-closed` (§9.3).
 
-*What a warden does next.* A plan a rule approved cannot be approved again or
-started by a person (§8.1). To send the change otherwise, the warden revokes that
+*What a warden does next.* A plan a rule approved in the current epoch cannot be
+approved again or started by a person (§8.1); one approved in an earlier epoch
+can be approved again, and then is a person's. To send the change otherwise, the warden revokes that
 approval (T5b) or the rule, makes a new plan that skips the rules
 (`skipStandingRules`), approves it and starts it now or in a window of its own;
 or writes a new rule with another window, and a new plan, which the newest rule
