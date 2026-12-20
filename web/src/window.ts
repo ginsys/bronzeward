@@ -115,14 +115,14 @@ export const ruleWindowWords = (w: RuleWindow): string => `every day from ${w.fr
 // A plan a windowed rule approved has no start for a person to give: nobody starts it, and its window is the rule's. What a person can do
 // instead is to end the approval or the rule and make a plan no rule approves (the apply page and bronzewardctl apply make one), which
 // is approved and started as any other.
-export const RULE_PLAN_ELSEWHERE = "Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), approve it and start it now or in its own window.";
+export const RULE_PLAN_ELSEWHERE = "Nobody starts a plan a rule approved. To send it another way, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), then approve it and start it, now or in a window you give when you approve.";
 export const RULE_WINDOW_CHANGE = "A rule's window cannot be changed: revoke the rule and write another.";
 
 // Where a plan a windowed rule approved stands against the rule's window, which the server gives as the occurrence open now or the next to open.
 export const ruleWindowReading = (w: PlanWindow): string => {
   switch (w.state) {
     case "before": return `The rule's window has not opened: Bronzeward commits it only ${span(w)}, and the window repeats every day. ${RULE_PLAN_ELSEWHERE}`;
-    case "open": return `The rule's window is open: Bronzeward commits it only ${span(w)}. ${WINDOW_SEND_AFTER}`;
+    case "open": return `The rule's window is open: Bronzeward commits it only ${span(w)}. A send begun just before the end can finish after it, and a busy controller can miss this occurrence, in which case the plan waits for the next while the plan and the rule last.`;
     case "closed": return `The rule's next window, ${span(w)}, opens too late: this plan or the rule expires first, so it is not committed and will not be. To send it, revoke its approval or the rule, then make a plan no rule approves (the apply page makes one), or write a rule with another window and make a new plan.`;
     default: return `The rule's window, ${span(w)}, is in a state this page does not know.`;
   }
