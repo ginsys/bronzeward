@@ -435,8 +435,9 @@ describe("the draft editor (#339)", () => {
     await oneWrite(1);
     await pane().$("button=Show their change").click();
     // The Entries are on the draft's page, which the unsaved text keeps this page from leaving: the conflict view that offers Copy is
-    // what shows that the draft was read again (the page's other-author row is a unit case of the draft page).
-    await expect(pane().$("button=Copy my text into the new revision")).toBeExisting({ wait: 20_000 });
+    // what shows that the draft was read again (the page's other-author row is a unit case of the draft page). The button exists, off,
+    // from the refusal on: it is the read of the newer draft that turns it on.
+    await expect(pane().$("button=Copy my text into the new revision")).toBeEnabled({ wait: 20_000 });
     await pane().$("button=Copy my text into the new revision").click();
     await save(id, name);
     await expect(result()).toHaveText(expect.stringContaining(`Fragment ${name} saved in draft`), { wait: 30_000 });

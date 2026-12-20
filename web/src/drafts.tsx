@@ -604,19 +604,18 @@ function PublishView({ f }: { f: Frame }) {
   // A publication of this draft the server holds, also one this page did not send: the page opened again reads it, so both buttons
   // stay off, with one sentence, until the server says it has ended (ginsys/bronzeward#1402); the draft is then read again.
   // Neither panel is offered before the list has answered once, and a list that cannot be read offers both.
-  // A publication this page sent and left (a step opened again is a new mount, with a new guard) is still an open write of the shared
-  // writes until it has an outcome, before the server lists it: it holds both flows too. One this mount runs is the guard's.
+  // One rule holds both flows, whoever started the publication (this mount or an earlier one, Publish or Adopt): while any publication
+  // write of this draft is still an open write of the shared writes (a step opened again is a new mount with a new guard, and the
+  // server does not list the publication until it accepts it), and after it, while the server's list has not been read again.
   const writes = useWrites();
   const inFlight = writes?.open.some((w) => w.spec.method === "POST" && w.spec.path === `/drafts/${enc(id)}/publications`) ?? false;
-  const sentBefore = !adoptRunning && !publishRunning && inFlight;
-  // When that write is accepted it leaves the open writes at once, and the list read while it was in flight did not show it: the list
-  // is read again then, and the page offers nothing until that read has answered, so the hold passes from the write to the record.
-  // Only the write's end counts, never this mount's own flow taking over the hold from it.
-  const accepted = useRef({ was: false, count: 0 });
-  if (accepted.current.was && !inFlight) accepted.current.count++;
-  accepted.current.was = sentBefore;
-  const listed = useRecordedPublication(id, n, written, accepted.current.count);
-  const held = listed.held || sentBefore;
+  // The write leaves the open writes the moment it is accepted, and the list read while it was in flight did not show it: each end counts
+  // once, the list is read again, and the page holds until that read has answered, so the hold passes from the write to the record.
+  const ends = useRef({ was: false, count: 0 });
+  if (ends.current.was && !inFlight) ends.current.count++;
+  ends.current.was = inFlight;
+  const listed = useRecordedPublication(id, n, written, ends.current.count);
+  const held = listed.held || inFlight;
   const stillHeld = stillHeldOf(d, unadopted);
   // "Nothing is left" is said only of what was read: a published draft's release still being read, or not read, claims nothing (the
   // page's own line says which), and so do positions still being read.
