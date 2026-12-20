@@ -221,7 +221,8 @@ you read that plan. If the answer was lost, the line the command prints to repea
 plans it sent, also when you chose them with `--all` or `--cluster`, and carries `--together`, which
 keeps an act of one plan on the route of acts. Run as printed, it sends those
 plans again although they may read approved by now, and the server answers from its record, or
-refuses (`idempotency-key-reused`) when the list is not the one the key was used for; read
+refuses (`idempotency-key-reused`) when the list is not the one the key was used for. If the first
+attempt never committed, the repeat approves the plans for the first time. Read
 `plan show <plan>` for each plan, then run the command again.
 
 **A change you cannot see is left out.** A plan whose change cannot be shown, such as the first

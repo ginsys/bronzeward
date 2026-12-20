@@ -25,15 +25,8 @@ func TestApproveTogether(t *testing.T) {
 	}
 	acts := f.actCount()
 	together := func(plans ...string) (n int, acts int) {
-		rows, err := f.db.Query(`SELECT count(*), count(DISTINCT act) FROM approval WHERE plan = ANY($1)`, plans)
-		if err != nil {
+		if err := f.db.QueryRow(`SELECT count(*), count(DISTINCT act) FROM approval WHERE plan = ANY($1)`, plans).Scan(&n, &acts); err != nil {
 			t.Fatal(err)
-		}
-		defer rows.Close()
-		for rows.Next() {
-			if err := rows.Scan(&n, &acts); err != nil {
-				t.Fatal(err)
-			}
 		}
 		return n, acts
 	}

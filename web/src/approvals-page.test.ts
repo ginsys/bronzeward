@@ -10,7 +10,7 @@ import { refusedPlans, STRINGS } from "./approvals.ts";
 import { WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { ShellContext } from "./shell.tsx";
-import { Writes } from "./write.ts";
+import { type Write, Writes } from "./write.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,7 +37,11 @@ const approved = (ids: string[]) => ({
 describe("the approvals page", () => {
   let box: HTMLDivElement;
   let root: Root;
+  // The writes of the page mounted last and the write its last press sent.
+  let pageWrites: Writes;
+  let lastWrite: Write | undefined;
   beforeEach(() => {
+    lastWrite = undefined;
     box = document.createElement("div");
     document.body.append(box);
     root = createRoot(box);
@@ -55,8 +59,10 @@ describe("the approvals page", () => {
       view: "", again: 0, regained: 0, go: () => {}, failure: () => null,
     } as unknown as Reads;
     const writes = new Writes(() => "p");
+    pageWrites = writes;
     const sent: { path: string; body: unknown }[] = [];
     vi.spyOn(writes, "submit").mockImplementation(async (w) => {
+      lastWrite = w;
       sent.push({ path: w.spec.path, body: w.spec.body });
       w.outcome = outcome(w.spec.path, w.spec.body) as typeof w.outcome;
       return w.outcome!;
@@ -108,6 +114,39 @@ describe("the approvals page", () => {
     // What the act approved is unticked, so a second press sends nothing it already did.
     expect([...box.querySelectorAll<HTMLInputElement>('[data-testid="approval-row"] input')].filter((i) => i.checked)).toEqual([]);
     expect(box.querySelector('[data-testid="approvals-choose"]')).not.toBeNull();
+  });
+
+  // The list does not read again after a write, so a plan the act approved would stay listed as proposed and tickable, and a
+  // later act that ticked it would be refused.
+  test("the plans an act approved are no longer listed, and a later act names only the others", async () => {
+    const sent = await mount(done);
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await press("Approve 2 plans");
+    expect(row("pln_a1")).toBeNull();
+    expect(row("pln_b1")).toBeNull();
+    expect(box.querySelectorAll('[data-testid="approval-row"]').length).toBe(3);
+    // The answer still names what was approved.
+    expect(box.querySelectorAll('[data-testid="approval-given"]').length).toBe(2);
+    await tick("pln_c1");
+    await press("Approve 1 plan");
+    expect(sent.map((s) => s.body)).toEqual([{ plans: ["pln_a1", "pln_b1"] }, { plans: ["pln_c1"] }]);
+  });
+
+  test("the plans a repeated act approved are no longer listed either", async () => {
+    const sent = await mount((path) => (path === "/approvals" ? { kind: "unknown", why: "the answer was lost", problem: null } : { kind: "done", status: 201, data: {}, replayed: false }));
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await press("Approve 2 plans");
+    expect(row("pln_a1")).not.toBeNull();
+    // [Repeat exactly] settles the same write as done, and the writes tell the page.
+    await act(async () => {
+      lastWrite!.outcome = { kind: "done", status: 201, data: approved(["pln_a1", "pln_b1"]), replayed: true };
+      (pageWrites as unknown as { changed(): void }).changed();
+    });
+    expect(row("pln_a1")).toBeNull();
+    expect(row("pln_b1")).toBeNull();
+    expect(sent.length).toBe(1);
   });
 
   test("each row shows what its plan changes before it is ticked", async () => {
