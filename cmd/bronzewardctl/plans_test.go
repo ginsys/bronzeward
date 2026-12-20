@@ -357,7 +357,7 @@ func TestPlanView(t *testing.T) {
 				"then make a plan that no rule approves with bronzewardctl apply."}},
 		{"approved by a rule, window open", func(f *planFake) {
 			f.applyWindow = `{"from":"2026-12-21T01:00:00Z","until":"2026-12-21T03:00:00Z","state":"open"}`
-		}, []string{"The rule's window is open: the controller commits this plan only from ", "(2026-12-21 03:00 UTC); a send begun just before the end can finish after it, and a busy controller can miss the whole window, which leaves the plan not committed."}},
+		}, []string{"The rule's window is open: the controller commits this plan only from ", "(2026-12-21 03:00 UTC); a send begun just before the end can finish after it, and a busy controller can miss this occurrence, in which case the plan waits for the next while the plan and the rule last."}},
 		{"approved by a rule, no window opens in time", func(f *planFake) {
 			f.applyWindow = `{"from":"2026-12-28T01:00:00Z","until":"2026-12-28T03:00:00Z","state":"closed"}`
 		}, []string{"The rule's next window, from ", "(2026-12-28 01:00 UTC) until ", "(2026-12-28 03:00 UTC), opens too late: this plan or the rule expires first, so it is not committed and will not be. " +

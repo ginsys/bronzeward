@@ -106,6 +106,18 @@ func ruleWindowSentence(w *apitypes.ApprovalRuleWindow) string {
 		w.From, w.Until, w.TimeZone)
 }
 
+// ruleWindowCaveat: a plan a rule approved that a busy controller misses in one occurrence waits for the next, while the plan and the
+// rule last (persistence-api §10.3.3); a plan a person started has one window and no next.
+const ruleWindowCaveat = "a send begun just before the end can finish after it, and a busy controller can miss this occurrence, in which case the plan waits for the next while the plan and the rule last"
+
+// ruleWindowNeeds is the API revision a rule create with this window needs, for the write's own check against the server it reaches.
+func ruleWindowNeeds(w *apitypes.ApprovalRuleWindow) int {
+	if w == nil {
+		return 0
+	}
+	return ruleWindowRevision
+}
+
 // ruleWindowElsewhere is how a person sends a plan a rule approved by another route: nobody starts it, so its approval or the
 // rule is revoked and a plan no rule approves is made.
 func ruleWindowElsewhere(approval, rule string) string {
@@ -122,7 +134,7 @@ func ruleWindowState(w *apitypes.PlanApplyWindow, approval, rule string) string 
 		return "The rule's window has not opened: the controller commits this plan only " + span + " (the window repeats every day). " +
 			"Nobody starts a plan a rule approved. To send it another way, " + ruleWindowElsewhere(approval, rule) + "."
 	case apitypes.PlanApplyWindowStateOpen:
-		return "The rule's window is open: the controller commits this plan only " + span + "; " + windowCaveat + "."
+		return "The rule's window is open: the controller commits this plan only " + span + "; " + ruleWindowCaveat + "."
 	case apitypes.PlanApplyWindowStateClosed:
 		return "The rule's next window, " + span + ", opens too late: this plan or the rule expires first, so it is not committed and will not be. " +
 			"To send it, " + ruleWindowElsewhere(approval, rule) + ", or write a rule with another window and make a new plan."

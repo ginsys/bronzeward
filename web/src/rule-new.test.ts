@@ -60,8 +60,8 @@ const settle = async () => {
   for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 };
 const WARDEN: Role[] = ["viewer", "author", "publisher", "warden"];
-const mount = async (roles: Role[] = WARDEN, mode: StartMode = "normal") => {
-  await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode } }, h(ReadsProvider, { value: reads }, h(RuleNew, { id: CL }))))));
+const mount = async (roles: Role[] = WARDEN, mode: StartMode = "normal", revision?: number) => {
+  await act(async () => root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, mode, ...(revision === undefined ? {} : { revision }) } }, h(ReadsProvider, { value: reads }, h(RuleNew, { id: CL }))))));
   await settle();
 };
 
@@ -396,6 +396,18 @@ describe("the choices and the press", () => {
     expect(box.textContent).toContain("A rule's window cannot be changed: revoke the rule and write another.");
     await press();
     expect(sent[0]!.body).toMatchObject({ operation: "apply-config", window: { from: "22:00", until: "04:00", timeZone: "Europe/Brussels" } });
+  });
+
+  test("a server below the window revision refuses a ticked window and sends nothing", async () => {
+    await mount(WARDEN, "normal", 45);
+    await ready();
+    await click(input("window-on"));
+    await type(input("window-from"), "22:00");
+    await type(input("window-until"), "04:00");
+    await type(input("window-zone"), "Europe/Brussels");
+    expect(off()).toContain("API revision 45");
+    await press();
+    expect(sent).toHaveLength(0);
   });
 
   test("an adoption has no window to give, even after one was typed for an apply rule, and sends none", async () => {

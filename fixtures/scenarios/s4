@@ -418,6 +418,9 @@ rule_create() {
   local name=$1 from until
   from=$(TZ=Europe/Brussels date -d "$2" +%H:%M) || return 1
   until=$(TZ=Europe/Brussels date -d "$3" +%H:%M) || return 1
+  # A clock change can make two offsets read as one time of day (the repeated hour of 25 October): the server and the command refuse
+  # equal times, so that is a setup error, not a failed check.
+  [ "$from" != "$until" ] || die "s4: the window's two times read $from in Europe/Brussels (a clock change); a setup error, run again an hour later"
   ctl "$name" h-approver rule create --cluster "$cluster" --operation apply-config --machine "$machine_w" --release "$rel" --composed-by all \
     --reason "S4 window" --window-from "$from" --window-until "$until" --window-zone Europe/Brussels <<<y || return 1
   rule_id=$(grep --only-matching --extended-regexp -- 'rul_[a-z2-7]{26}' "$EV/cli-$name.txt" | head -n 1) || return 1

@@ -192,7 +192,7 @@ func (e *env) ruleCreate(args []string) (err error) {
 		return notConfirmed{errors.New("rule create asks for your y, which --no-input forbids; nothing was sent")}
 	}
 	var names *ruleNames
-	w := &client.Write{Method: http.MethodPost, Path: "/approval-rules", Repeat: rp, HumanOnly: true, Check: "rule list"}
+	w := &client.Write{Method: http.MethodPost, Path: "/approval-rules", Repeat: rp, HumanOnly: true, Check: "rule list", NeedsRevision: ruleWindowNeeds(ch.window)}
 	prep := func(c *client.Client) error {
 		if err := serverRead(c); err != nil {
 			return err

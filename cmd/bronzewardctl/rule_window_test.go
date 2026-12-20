@@ -159,3 +159,14 @@ func TestTogetherWindowNote(t *testing.T) {
 	holds(t, "with an adoption", both, "Window: the controller commits each apply-config plan only from ",
 		"A plan to adopt sends nothing, so it has no start and this window does not apply to it.")
 }
+
+// A windowed write carries its own revision need, so that a server that answered 46 to the first read and answers lower at the
+// write's own check still refuses it before the request goes out.
+func TestRuleWindowNeeds(t *testing.T) {
+	if got := ruleWindowNeeds(nil); got != 0 {
+		t.Errorf("no window needs revision %d, want 0", got)
+	}
+	if got := ruleWindowNeeds(&apitypes.ApprovalRuleWindow{From: "02:00", Until: "04:00", TimeZone: "Europe/Brussels"}); got != 46 {
+		t.Errorf("a window needs revision %d, want 46", got)
+	}
+}
