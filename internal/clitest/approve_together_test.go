@@ -47,6 +47,13 @@ func TestApproveTogether(t *testing.T) {
 		t.Errorf("plan %s is %s after an n", pa, state)
 	}
 
+	// A plan named twice is one plan: the question counts two plans, not three.
+	r = a.ctlIn("n\n", append(h, "approve", pa, pa, pb)...)
+	f.want(r, 2, "approval of these 2 plans as you", "nothing was sent")
+	if strings.Contains(r.err, "these 3 plans") {
+		t.Errorf("a plan named twice was counted twice:\n%s", r.err)
+	}
+
 	// A cluster that is not named is not approved, and a name that is none is refused before anything is sent.
 	f.want(a.ctlIn("y\n", append(h, "approve", "--cluster", "no-such-cluster")...), 2, "no readable cluster has that name or ID; nothing was sent")
 	f.want(a.ctlIn("y\n", append(h, "approve", "--all", pa)...), 2, "approve takes plans, or --cluster <a,b>, or --all, one of them; nothing was sent")

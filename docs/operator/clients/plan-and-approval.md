@@ -203,8 +203,9 @@ plans or choose fewer clusters.
 
 **All or none.** If one plan cannot be approved (it expired, was cancelled, was approved already, is
 from another epoch, or you lack `warden` on its cluster), the server approves none of them and
-answers with each plan it refused, and the command prints one line for each: the plan, its cluster
-and machine, the reason and the state it reads as. Nothing is half done. Run the command again after
+answers with each plan it refused, and the command prints one line for each: the plan, the reason
+and, where the answer gives them, its cluster and machine (only for a plan you may read) and the
+state it reads as. Nothing is half done. Run the command again after
 you read that plan. If you ran it with `--all` or `--cluster` and the answer was lost, the repeat
 the answer prints sends the same plans or is refused (`idempotency-key-reused`) when the list has
 changed since; read `plan show <plan>` for each plan, then run the command again.
