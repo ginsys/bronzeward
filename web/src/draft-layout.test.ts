@@ -37,6 +37,9 @@ let served: Record<string, unknown>;
 let readPaths: string[] = [];
 // While set, the read of what the draft reaches waits for it.
 let gate: Promise<void> | undefined;
+// While set, the read of the draft itself waits for it, or (`draftFails`) is refused.
+let draftGate: Promise<void> | undefined;
+let draftFails = false;
 // The shell's refresh generation: a refresh reads every page's data again.
 let againN = 0;
 const go = vi.fn();
@@ -45,6 +48,8 @@ const reads = (): Reads => ({
     read: async (path: string) => {
       readPaths.push(path);
       if (path.endsWith("/impact") && gate !== undefined) await gate;
+      if (path === `/drafts/${DRF}` && draftGate !== undefined) await draftGate;
+      if (path === `/drafts/${DRF}` && draftFails) return { kind: "refused", status: 500, problem: null };
       const bare = path.split("?")[0]!;
       if (path in served) return { kind: "ok", data: served[path] };
       if (bare in served) return { kind: "ok", data: served[bare] };
@@ -79,6 +84,8 @@ beforeEach(() => {
   served = {};
   readPaths = [];
   gate = undefined;
+  draftGate = undefined;
+  draftFails = false;
   againN = 0;
   go.mockClear();
 });
@@ -188,9 +195,15 @@ describe("the note: one line and the whole note behind What is this page?", () =
     expect(DRAFT_NOTE_OPEN).toContain("Publishing builds a release and sends nothing to any machine.");
     expect(box.querySelector("details.about summary")!.textContent).toBe("What is this page?");
   });
-  test("a draft that is not open shows the first sentence alone", async () => {
+  test("a draft that is not open shows its one sentence alone, and does not invite an edit it offers no editor for", async () => {
     await shown("discarded", []);
-    expect(text(box.querySelector('[data-testid="page-note-line"]'))).toBe("A draft collects changes to one cluster; its entries are below.");
+    expect(text(box.querySelector('[data-testid="page-note"]'))).toBe("A draft collects changes to one cluster; its entries are below.");
+    expect(box.querySelector("details.about")).toBeNull();
+    expect(box.textContent).not.toContain("to edit it on its own page");
+  });
+  test("an open draft's whole note invites the edit", async () => {
+    await shown("open", [fragment]);
+    expect(text(box.querySelector("details.about"))).toContain("Open a fragment, profile or assignment entry to edit it on its own page.");
   });
 });
 
@@ -286,6 +299,23 @@ describe("Entries: one panel, one table, one action per row", () => {
       release();
       await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
       expect(cells()).toEqual(["1 machine: worker-2"]);
+    });
+    test("a newer impact is not shown beside the entries of an older read: not while the draft's read is pending, and not after it failed", async () => {
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_1")], otherClusters: [] }]);
+      await shown("open", [fragment]);
+      expect(cells()).toEqual(["1 machine: worker-1"]);
+      // The impact answers first with another machine; the draft's own read is still pending.
+      let release: () => void = () => undefined;
+      draftGate = new Promise<void>((r) => void (release = r));
+      reach([{ kind: "fragment", name: "ntp", scope: "cluster", machines: [m("mch_2")], otherClusters: [] }]);
+      await act(async () => settledFragment(DRF, () => undefined)({ kind: "done", status: 200, data: {}, replayed: false } as never, {} as never));
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["not read"]);
+      // The draft's read then fails: the entries stay the older read's, and so does the column's silence.
+      draftFails = true;
+      release();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+      expect(cells()).toEqual(["not read"]);
     });
     test("an open draft's page reads what it reaches once", async () => {
       reach([]);

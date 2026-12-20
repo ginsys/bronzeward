@@ -25,8 +25,8 @@ export const DRAFTS_AND_RELEASES = "Drafts and releases";
 /** The page that lists fragments and profiles, which the word "source" no longer names. */
 export const FRAGMENTS_AND_PROFILES = "Fragments and profiles";
 /** The sentences a page shows under its title: what the page is, what to do here, where to go next. A part is shown only where its control is. */
-export const DRAFT_NOTE = "A draft collects changes to one cluster; its entries are below. Open a fragment, profile or assignment entry to edit it on its own page.";
-export const DRAFT_NOTE_OPEN = "While the draft is open you can add a fragment, a profile or an assignment, and, on the Publish step, publish it or discard it. Publishing builds a release and sends nothing to any machine.";
+export const DRAFT_NOTE = "A draft collects changes to one cluster; its entries are below.";
+export const DRAFT_NOTE_OPEN = "Open a fragment, profile or assignment entry to edit it on its own page. While the draft is open you can add a fragment, a profile or an assignment, and, on the Publish step, publish it or discard it. Publishing builds a release and sends nothing to any machine.";
 export const DRAFT_NOTE_START = "To adopt the machines imported into this draft, use Adopt these machines on the Publish step.";
 /** What the one press of Discard draft records (operator experience §5.9: read what it records, one press, no dialog). */
 export const DISCARD_SENTENCE = "Discard draft records that this draft is discarded. A discarded draft can no longer be published.";

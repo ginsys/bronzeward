@@ -440,7 +440,9 @@ function ReachingTable({ f, d, changed }: { f: Frame; d: Draft; changed: Readonl
   const { again, view } = useReads();
   const gen = `${f.n}|${again}|${view}`;
   const item = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, f.n, (ok) => setAnsweredAt(ok ? gen : undefined));
-  const reach: Load<S["ImpactBody"]> = answeredAt === gen ? item : { kind: "loading" };
+  // The impact is of the draft as the current read gave it: while that read has not answered (or failed), the entries shown are an older
+  // read's, and a newer impact beside them would name machines for entries that are not the ones it was read for.
+  const reach: Load<S["ImpactBody"]> = answeredAt === gen && f.fresh !== undefined ? item : { kind: "loading" };
   return <EntriesTable d={d} changed={changed} reach={reach} open />;
 }
 
@@ -601,6 +603,11 @@ function PublishView({ f }: { f: Frame }) {
   // stay off, with one sentence, until the server says it has ended (ginsys/bronzeward#1402); the draft is then read again.
   // Neither panel is offered before the list has answered once, and a list that cannot be read offers both.
   const listed = useRecordedPublication(id, n, written);
+  // A publication this page sent and left (a step opened again is a new mount, with a new guard) is still an open write of the shared
+  // writes until it has an outcome, before the server lists it: it holds both flows too. One this mount runs is the guard's.
+  const writes = useWrites();
+  const sentBefore = !adoptRunning && !publishRunning && (writes?.open.some((w) => w.spec.method === "POST" && w.spec.path === `/drafts/${enc(id)}/publications`) ?? false);
+  const held = listed.held || sentBefore;
   const stillHeld = stillHeldOf(d, unadopted);
   // "Nothing is left" is said only of what was read: a published draft's release still being read, or not read, claims nothing (the
   // page's own line says which), and so do positions still being read.
@@ -613,9 +620,9 @@ function PublishView({ f }: { f: Frame }) {
       {d !== undefined && (
         <>
           {!open && !adopting && stillHeld.length > 0 && <p data-testid="unadopted-reason">{adoptionKnown ? UNADOPTED_REASON : UNREAD_ADOPTION_REASON}</p>}
-          {adopt.length > 0 && listed.answered && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : listed.held ? PUBLICATION_UNFINISHED : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
-          {open && <StalePins draft={d} n={n} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning || !listed.answered || listed.held ? PIN_WAITS_FOR_RUN : undefined} />}
-          {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : listed.held ? PUBLICATION_UNFINISHED : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
+          {adopt.length > 0 && listed.answered && <Handover key={d.id} draft={d.id} cluster={d.cluster} publishScope={open ? publishScope(d) : { cluster: d.cluster }} machines={adopt} primary={open} eligible={(open || state === "published") && (open || !adoptionKnown || stillHeld.length > 0)} waiting={publishRunning ? ADOPT_WAITS_FOR_PUBLISH : held ? PUBLICATION_UNFINISHED : undefined} take={guard.takeAdopt} running={guard.runAdopt} started={() => setAdopting(true)} etag={() => keptETag(d.id, epoch)} seeChange={() => showTheirChange(seeChange)} written={written} />}
+          {open && <StalePins draft={d} n={n} seeChange={seeChange} waiting={unshown ? NOT_SENT_UNSHOWN : adoptRunning || publishRunning || !listed.answered || held ? PIN_WAITS_FOR_RUN : undefined} />}
+          {(open || here) && listed.answered && <PublishPanel draft={d} primary={!imports} shown={!unshown} waiting={adoptRunning ? PUBLISH_WAITS_FOR_ADOPT : held ? PUBLICATION_UNFINISHED : undefined} take={guard.takePublish} running={guard.runPublish} seeChange={seeChange} started={pressed} published={written} />}
           {open && <DiscardDraft draft={d} written={written} seeChange={seeChange} />}
           {!open && !adopting && !here && stillHeld.length === 0 && (nothingLeft ? <Status>{NOTHING_LEFT}</Status> : <WhatItDid release={facts.release} standings={facts.standings} />)}
         </>
