@@ -11,7 +11,7 @@ const SERVER = /^Server .+, API revision \d+$/;
 
 describe("sharing settings between machines (#1385)", () => {
   let at = "";
-  let seed: Pick<Seed, "cluster">;
+  let seed: Pick<Seed, "cluster" | "release">;
 
   before(async () => {
     at = await disposable("start=normal&seed=proposals");
@@ -26,8 +26,9 @@ describe("sharing settings between machines (#1385)", () => {
     expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${seed.cluster}"]`).click();
-    // After adopting, the cluster's next step leads here (ginsys/bronzeward#1541): the machines are adopted and no release uses a fragment.
-    await $('[data-testid="next-step-bar"]').$("a=Split what you imported into shared parts").click();
+    // The seeded release carries a fragment, so the cluster's next step is not the one after adopting (that step is the component
+    // tests' case, ginsys/bronzeward#1541) and the header link opens the page.
+    await $("main .page-head").$("a=Share settings between machines").click();
     await expect($("main h2")).toHaveText("Settings your machines share", { wait: 20_000 });
     await expect($('[data-testid="proposals-stays"] h3')).toHaveText("What stays on each machine", { wait: 60_000 });
 
@@ -62,5 +63,17 @@ describe("sharing settings between machines (#1385)", () => {
     // The link opens that draft, where the next step is the one every draft shows.
     await $('[data-testid="proposals-accepted"]').$("a=Open the draft").click();
     await expect($("main")).toHaveText(expect.stringContaining(name), { wait: 30_000 });
+  });
+
+  // One press checks every machine of the seeded release against its applied configuration (ginsys/bronzeward#1541).
+  it("the release page checks every machine of the release with one press and tabulates the answers", async function () {
+    this.timeout(240_000);
+    await browser.url(`${FIXTURE_PAGE}/releases/${seed.release}`);
+    await expect($("main h2")).toHaveText(expect.stringMatching(/^Release: /), { wait: 30_000 });
+    await $("main").$("button=Check every machine").click();
+    await expect($('[data-testid="check-all-summary"]')).toHaveText(expect.stringMatching(/^\d+ of 4 machines are the same as the applied configuration\./), { wait: 120_000 });
+    await expect($$('[data-testid="check-all"] tbody tr')).toBeElementsArrayOfSize(4);
+    await expect($('[data-testid="check-all"]')).not.toHaveText(expect.stringContaining("Checking"));
+    await expect($("main").$("button=Check again")).toBeEnabled();
   });
 });

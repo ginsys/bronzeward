@@ -46,8 +46,8 @@ export type MachineRow = { machine: string; shares: string[]; leftOut: LeftOut[]
 type Served = { proposals: readonly Proposal[]; leftOut: readonly LeftOut[]; notOffered: readonly NotOffered[] };
 
 // One row for each machine: the titles of the blocks whose proposals cover it, and every reason it is left out. `machines` are the
-// cluster's machines in the order to show; where they could not be read (undefined) the machines the answer names, once each, in the
-// order of the blocks.
+// cluster's machines in the order to show; a machine only the answer names (the two reads are apart) follows them, and where the list
+// could not be read (undefined) the machines the answer names are all there are, once each, in the order of the blocks.
 export function machineRows(body: Served, machines: readonly string[] | undefined): MachineRow[] {
   const ranked = [...body.proposals].sort((a, b) => groupRank(a.layer, a.role) - groupRank(b.layer, b.role));
   const named = [...new Set([
@@ -56,7 +56,7 @@ export function machineRows(body: Served, machines: readonly string[] | undefine
     ...body.notOffered.flatMap((g) => g.leftOut.map((l) => l.machine)),
   ])];
   const left = [...ranked.flatMap((p) => p.leftOut), ...body.leftOut, ...body.notOffered.flatMap((g) => g.leftOut)];
-  return (machines ?? named).map((machine) => ({
+  return [...new Set([...(machines ?? []), ...named])].map((machine) => ({
     machine,
     shares: [...new Set(ranked.filter((p) => p.covers.some((c) => c.machine === machine)).map((p) => forWhom(p.layer, p.role)))],
     leftOut: left.filter((l) => l.machine === machine),

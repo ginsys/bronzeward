@@ -644,8 +644,8 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
 - **Actions:** Apply to machines (publisher shows, warden applies). **Check every machine**, in the panel **Same as what
   is applied?** under Machines, for a `viewer`: one press asks the per-machine equivalence check for every machine of
   the release, at most three at a time, and a table names each machine with its answer ("Same", "Not the same" with its
-  places, "Cannot tell" with the reason, or "Not read" with the failure), under a sentence that counts them and never
-  says all are the same unless every answer was read ([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541),
+  places, "Cannot tell" with the reason, or "Not read" with the failure), with a sentence under the table that counts them
+  and never says all are the same unless every answer was read ([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541),
   [operator experience §5.11](../spec/operator-experience.md#511-sharing-settings-between-machines)).
 - **Wrong today:** an Identifier row, "Publication observation" column, source revisions by date or identifier.
   **[model]**

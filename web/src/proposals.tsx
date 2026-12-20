@@ -248,10 +248,10 @@ function Form({ cluster, clusterName, body, machines, drafts, namesRead, draftsR
   const refused = problem === null ? undefined : refusedWords(codeOf(problem), typeof problem.rule === "string" ? problem.rule : undefined, clusterName);
   return (
     <form onSubmit={submit} aria-label="Accept shared settings">
-      {[0, 1, 2, 3].flatMap((rank) => {
-        const mine = body.proposals.filter((p) => groupRank(p.layer, p.role) === rank);
-        return mine.length > 0 ? mine.map(proposalPanel) : body.notOffered.filter((g) => groupRank(g.layer, g.role) === rank).map(notOfferedPanel);
-      })}
+      {[0, 1, 2, 3].flatMap((rank) => [
+        ...body.proposals.filter((p) => groupRank(p.layer, p.role) === rank).map(proposalPanel),
+        ...body.notOffered.filter((g) => groupRank(g.layer, g.role) === rank).map(notOfferedPanel),
+      ])}
       <Stays rows={rows} label={label} />
       <Panel title="Accept" label="Accept" testid="proposals-accept">
         {!draftsRead && (

@@ -98,6 +98,9 @@ describe("what stays on each machine", () => {
   it("names the machines the answer names where the machine list could not be read, once each, in the order first met", () => {
     expect(machineRows(body, undefined).map((r) => r.machine)).toEqual(["cp", "w1", "w2", "w3", "w4"]);
   });
+  it("keeps a machine only the answer names, after the listed ones, where the two reads are apart", () => {
+    expect(machineRows(body, ["w5", "cp"]).map((r) => r.machine)).toEqual(["w5", "cp", "w1", "w2", "w3", "w4"]);
+  });
   it("says in words what a row leaves on the machine", () => {
     expect(stayWords({ machine: "w1", shares: ["Common to all machines"], leftOut: [] })).toBe("Everything else in its imported configuration stays on the machine.");
     expect(stayWords({ machine: "w4", shares: [], leftOut: [{ machine: "w4", reason: "no-applied" }] })).toBe("All of its imported configuration stays on the machine.");

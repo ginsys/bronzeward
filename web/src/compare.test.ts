@@ -241,6 +241,32 @@ describe("checking every machine of a release", () => {
     expect(got.get("m4")).toBeUndefined();
   });
 
+  test("a run that is no longer live asks no further machine and hands on no answer", async () => {
+    let live = true;
+    const asked: string[] = [];
+    const got: string[] = [];
+    await checkAll(["m1", "m2", "m3", "m4", "m5", "m6"], async (id) => {
+      asked.push(id);
+      live = false;
+      return { kind: "ok", data: { verdict: "same" } } as never;
+    }, 2, (id) => void got.push(id), () => live);
+    expect(asked).toEqual(["m1"]);
+    expect(got).toEqual([]);
+  });
+
+  test("leaving the page ends the run: the machines not yet asked are never asked", async () => {
+    const many = ["a", "b", "c", "d", "e", "f"].map((c) => `mch_${c}2pq3rstuvwxyz234567abcdef`);
+    answers.push(...many.slice(0, 3).map((m) => verdict(m, "same")));
+    await mountAll(many);
+    await act(async () => {
+      [...box.querySelectorAll("button")].find((b) => b.textContent === "Check every machine")!.click();
+      root.unmount();
+      await new Promise((r) => setTimeout(r, 80));
+    });
+    root = createRoot(box);
+    expect(sent.length).toBeLessThanOrEqual(3);
+  });
+
   test("the summary counts what was read and names what was not", () => {
     const same = { kind: "ok", data: { verdict: "same" } } as never;
     expect(checkSummary([same, same])).toBe("2 of 2 machines are the same as the applied configuration.");

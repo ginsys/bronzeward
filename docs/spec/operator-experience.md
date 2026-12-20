@@ -2229,8 +2229,8 @@ clients still word it, so a later server that does is not shown as an unknown re
 A group that offers nothing says why in its own block, with its left out machines listed as above: "Only one machine" for
 `one-machine`, "No setting is shared" for `nothing-common`, "Too large for one fragment" for `too-large`,
 "Fewer than two machines could be compared as the same" for `none-covered`. With no proposal at all the
-page lists those reasons in the blocks of their groups and says "Nothing can be proposed now."; only when every group is
-`nothing-common` or `one-machine` it says "No setting repeats on enough machines." No identifier is shown
+page lists those reasons in the blocks of their groups and says "Nothing can be proposed now."; where every group is
+`nothing-common` or `one-machine` it says "No setting repeats on enough machines." instead. No identifier is shown
 to a person: a proposal is its name, a machine its name or hostname.
 
 Where the machine list cannot be read, the page, `list` and `show` still show the proposals, with no
@@ -2278,10 +2278,11 @@ The release page has a panel **Same as what is applied?** with one button, **Che
 ([ginsys/bronzeward#1541](https://github.com/ginsys/bronzeward/issues/1541)). One press sends the
 per-machine check of [ginsys/bronzeward#1373](https://github.com/ginsys/bronzeward/issues/1373) once for
 each machine of the release, at most three at a time, as reads: no body, no idempotency key, no epoch
-header, no repeat. A table names each machine with its answer: "Same", "Not the same" with the number of
+header, and no repeat of its own (one logical check for each machine; the read client resends a check only
+after it renewed the credential that was refused with `401`). Leaving the page ends the run: no machine
+not yet asked is asked. A table names each machine with its answer: "Same", "Not the same" with the number of
 places and the places, "Cannot tell" with the reason in words (for a machine with nothing applied, "nothing
-has been applied to this machine yet."), or **Not read** with the failure where a read failed or was not
-answered. The sentence under it says "3 of 3 machines are the same as the applied configuration." with the
+has been applied to this machine yet."), or **Not read** with the failure where a read failed, or "No answer was received." where none came. The sentence under it says "3 of 3 machines are the same as the applied configuration." with the
 number that are not the same, that could not be told and that were not read; it never says all are the
 same unless every answer was read. The sentence that same is about the texts shows once. **Check again**
 asks every machine again. The check needs `viewer`; it changes nothing.
