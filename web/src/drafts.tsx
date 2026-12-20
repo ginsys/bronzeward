@@ -577,10 +577,11 @@ function ChangeView({ f }: { f: Frame }) {
 // they write under one ETag of the draft: the flow that is running holds the other, and the one guard they share needs one mount.
 function PublishView({ f }: { f: Frame }) {
   const { d, id, n, epoch, unshown, written } = f;
-  // This page shows none of the entries, so another author's change is never read in place: Show their change opens the Change step,
-  // which reads the draft, keeps that read's ETag and lists what the draft changes, before anything is published under it.
+  // This page shows none of the entries, so another author's change is never read in place: Show their change opens the draft's own
+  // page, which reads the draft, keeps that read's ETag and lists every entry (an imported configuration too, which the Change step
+  // leaves out), before anything is published under it.
   const { go } = useReads();
-  const seeChange = useCallback(() => go(changePath(id)), [go, id]);
+  const seeChange = useCallback(() => go(draftPath(id)), [go, id]);
   const facts = usePublishedFacts(d, n);
   const { unadopted, adoptionKnown } = facts;
   const state = d === undefined ? undefined : stateOf(d);
@@ -619,7 +620,7 @@ function PublishView({ f }: { f: Frame }) {
   const stillHeld = stillHeldOf(d, unadopted);
   // "Nothing is left" is said only of what was read: a published draft's release still being read, or not read, claims nothing (the
   // page's own line says which), and so do positions still being read.
-  const nothingLeft = state !== "published" || facts.release.kind === "none" || (facts.release.kind === "found" && unadopted !== undefined);
+  const nothingLeft = state !== "published" || (facts.release.kind === "found" && unadopted !== undefined);
   const adopt = adopting ? handedOver : open ? (imports ? handedOver : []) : stillHeld;
   return (
     <>

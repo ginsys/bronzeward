@@ -164,7 +164,7 @@ describe("a publication refused 412", () => {
     expect(box.querySelector('[data-testid="publish-closed"]')!.textContent).toBe(` ${CLOSED_DRAFT}`);
   });
 
-  test("Read the draft again opens the Change step and takes no ETag here: Publish sends under the one the Change step kept", async () => {
+  test("Read the draft again opens the draft's page and takes no ETag here: Publish sends under the one that page kept", async () => {
     const p = await mount();
     p.draft.etag = '"2"';
     await p.click("Publish");
@@ -172,9 +172,10 @@ describe("a publication refused 412", () => {
     await p.click("Read the draft again");
     await p.settle();
     // This step shows none of the entries, so the newer draft is read where they are listed (ginsys/bronzeward#1542).
-    expect(p.go).toHaveBeenCalledWith(`/drafts/${DRF}/change`);
+    // The draft's page lists every entry, an imported configuration too, which the Change step leaves out.
+    expect(p.go).toHaveBeenCalledWith(`/drafts/${DRF}`);
     expect(keptETag(DRF, "e0")).toBeUndefined();
-    // The Change step lists what the draft changes and keeps its own read's ETag; Publish, opened again, sends under it.
+    // The draft's page keeps its own read's ETag; Publish, opened again, sends under it.
     keepETag(DRF, '"2"', "e0");
     await p.click("Publish");
     await p.settle();
@@ -189,7 +190,7 @@ describe("a publication refused 412", () => {
     await p.click("Publish");
     await p.settle();
     expect(box.textContent).not.toContain("The draft is now");
-    // The person reads the draft again (the Change step keeps its read's ETag), then publishes again: the second refusal's read
+    // The person reads the draft again (the draft's page keeps its read's ETag), then publishes again: the second refusal's read
     // answers at once, with another state.
     p.draft.etag = '"3"';
     await p.click("Read the draft again");

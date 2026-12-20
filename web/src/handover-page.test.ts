@@ -74,7 +74,7 @@ describe("the handover button with unsaved text in the draft editor", () => {
     expect(box.querySelector('[data-testid="handover-line"]')?.textContent).toContain(LINES.noRead);
   });
 
-  test("a publication refused 412 offers Show their change, which opens the Change step and sends nothing under a newer ETag here", async () => {
+  test("a publication refused 412 offers Show their change, which opens the draft's page and sends nothing under a newer ETag here", async () => {
     // On the real Publish step (DraftItem): the page keeps one ETag per draft read, and after the refusal it takes a
     // newer one only from a page that shows the entries. Unsaved text in the editor holds the move back, as it does
     // for the discard's 412.
@@ -132,13 +132,13 @@ describe("the handover button with unsaved text in the draft editor", () => {
     expect(box.querySelector('[data-testid="handover-note"]')!.textContent).toBe(EDITOR_FIRST);
     expect(draftReads).toBe(before);
     expect(keptETag(DRF, "e0")).toBe('"1"');
-    // Without it, Show their change opens the Change step, which lists what the draft changes and keeps its own read's ETag
+    // Without it, Show their change opens the draft's page, which lists every entry (the Change step leaves imports out) and keeps its own read's ETag
     // (ginsys/bronzeward#1542): this page shows no entry, so it reads nothing in place and keeps the ETag it had, which a press refuses
     // again under, rather than send under an ETag whose entries nobody here saw.
     unsaved.clear();
     await click("Show their change");
     await settled();
-    expect(go).toHaveBeenCalledWith(`/drafts/${DRF}/change`);
+    expect(go).toHaveBeenCalledWith(`/drafts/${DRF}`);
     expect(draftReads).toBe(before);
     expect(keptETag(DRF, "e0")).toBe('"1"');
     expect(epochs).toEqual(["e0"]);

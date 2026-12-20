@@ -3603,8 +3603,9 @@ The web client's draft Publish step offers "Adopt these machines" for a draft th
    it with the progress reader the publish panel uses, ending in its words. The publication carries the draft's
    ETag as the page showed it (the one the publish panel and the discard keep), so a draft another author changed
    is refused with 412 and never published unseen. The draft's line then says so and offers "Show their change", the
-   page's own route for a refused draft write: it reads the draft again and keeps that read's ETag (and asks first while
-   the editor holds unsaved text), and the next press sends that ETag. With no ETag kept the press sends nothing and
+   page's own route for a refused draft write: it opens the draft's own page (ginsys/bronzeward#1542), which lists every
+   entry, reads the draft again and keeps that read's ETag (and asks first while the editor holds unsaved text), and the next
+   press sends that ETag. With no ETag kept the press sends nothing and
    says to read the draft again. Every write of one press carries the epoch the press began under as its reference
    epoch, so one made after the installation's epoch changed is refused by the server and set aside in the page's
    words; the press also stops, quietly, before such a write. A write of an earlier press that is not finished (in
