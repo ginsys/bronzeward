@@ -3807,7 +3807,7 @@ components:
       type: object
       properties:
         window:
-          description: 'Send the plan only from window.from until window.until. Absent or null means now. The end must be in the
+          description: 'Commit the plan only from window.from until window.until. Absent or null means now. The end must be in the
             future and at or before the plan''s expiry, and after the start; both ends are required (API revision 45).'
           oneOf:
           - {$ref: '#/components/schemas/ApplyWindowInput'}
@@ -3834,7 +3834,7 @@ components:
         from: {type: string, format: date-time}
         until: {type: string, format: date-time}
         state:
-          description: Where the plan stands against the window when read. before is not yet open, open is sending allowed,
+          description: Where the plan stands against the window when read. before is not yet open, open is committing allowed,
             closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by
             then will not be.
           type: string

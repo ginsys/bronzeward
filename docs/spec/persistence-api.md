@@ -3706,8 +3706,8 @@ machine's baseline (execution and recovery §3.2). The plan's `applyStart.window
 gives `from`, `until` and `state`: `before` (not open), `open`, or `closed`.
 A plan whose window closed before its commitment is not committed or sent, and
 no operation or refusal is recorded for the window; it stays `approved` until it
-expires (a plan that expires first is refused as an expired plan, as any plan
-is), and a new plan, with a new approval and start, is the retry. The window
+expires (a plan whose expiry is reached first, which a window ending at the
+expiry also meets, is refused as an expired plan, as any plan is), and a new plan, with a new approval and start, is the retry. The window
 bounds the commitment, as the plan's expiry does: an operation committed inside
 it goes on to its attempt and send under the operation's own rules (execution
 and recovery §3), and `state` reads `closed` once `until` has passed, whether
@@ -4021,7 +4021,7 @@ API revisions:
 | 42 | Handing out an admin kubeconfig (§3.4): `POST /clusters/{id}/kubeconfigs`, for a `warden` who is a person; `503 talos-access-unavailable` gains the cause `no-kubernetes-ca`. A client of an earlier revision is unaffected |
 | 43 | A person's approval of an `apply-config` plan no longer sends it: the plan waits until a `warden` starts its apply (`POST /plans/{id}/apply-starts`, T5j, §5). A plan gains `applyStart` and `awaitsApplyStart`, a position's plan `awaitsApplyStart`, the position step `awaiting-apply`, and the timeline the entry kind `apply-start`. A client of an earlier revision can still approve, and its plan then waits. A plan cancellation takes `onlyUnapproved` (§9.3), which both clients send when they cancel plans of their own that nobody wants. |
 | 44 | Approving the plans of several clusters in one act (§8.1, T5k, choice §17.84): `POST /approvals`, for a `warden` who is a person, holding the role on the cluster of each plan it names. The act records one approval per plan and answers none where one plan cannot be approved. A client of an earlier revision is unaffected. Both clients need this revision ([client contracts §7](client-contracts.md#7-compatibility-and-versioning)) |
-| 45 | A start may carry a window (§8.1, T5j, choice §17.85): `POST /plans/{id}/apply-starts` takes `window` with `from` and `until`; the controller sends the plan only inside it. A start's answer gains `window`, a plan's `applyStart` gains `window` (with its `state`: `before`, `open` or `closed`), a position's plan gains `applyWindow`, and the position gains the steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a start that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
+| 45 | A start may carry a window (§8.1, T5j, choice §17.85): `POST /plans/{id}/apply-starts` takes `window` with `from` and `until`; the controller commits the plan only inside it. A start's answer gains `window`, a plan's `applyStart` gains `window` (with its `state`: `before`, `open` or `closed`), a position's plan gains `applyWindow`, and the position gains the steps `awaiting-window` and `window-closed`. A client of an earlier revision is unaffected, and an earlier server refuses a start that names a window (an unknown member), so a window is never silently dropped: no client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -4758,8 +4758,8 @@ match wins:
 | `operation-unresolved` | `operation` is not null and its `state` is `unresolved` |
 | `operation-in-flight` | `operation` is not null (its `state` is `committed`, `sending` or `verifying`) |
 | `awaiting-apply` | `plan.awaitsApplyStart` is `true` (API revision 43) |
-| `awaiting-window` | `plan.applyWindow.state` is `before`: the plan is started and waits for its window to open (API revision 45) |
-| `window-closed` | `plan.applyWindow.state` is `closed`: the window passed before the plan was sent, and it is not sent (API revision 45) |
+| `awaiting-window` | `plan.state` is `approved`, `plan.approvalCurrent` is `true` and `plan.applyWindow.state` is `before`: the plan is started and waits for its window to open (API revision 45) |
+| `window-closed` | `plan.state` is `approved`, `plan.approvalCurrent` is `true` and `plan.applyWindow.state` is `closed`: the window passed before the plan was committed, and it is not (API revision 45) |
 | `awaiting-dispatch` | `plan.state` is `approved` and `plan.approvalCurrent` is `true` |
 | `awaiting-approval` | `plan` is not null (it is `proposed`, or `approved` with `approvalCurrent` `false`) |
 | `import-paused` | `ingestion.state` is `paused` |
