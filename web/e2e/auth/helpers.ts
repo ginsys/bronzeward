@@ -53,7 +53,7 @@ export const entryOpen = (kind: string, name: string) => `${ENTRIES} a[aria-labe
 // The identifier of the draft whose page, entry page or step page is open.
 export const draftOfPage = () => browser.execute(() => /^\/drafts\/([^/]+)/.exec(location.pathname)?.[1] ?? "");
 // From an entry's page or a step's page to the draft page, by the link at the top of it.
-export const backToDraft = () => $('main a=Back to the draft').click();
+export const backToDraft = () => $("main").$("a=Back to the draft").click();
 export const entryRow = (name: string) =>
   browser.execute((table: string, n: string) => {
     const row = [...document.querySelectorAll(`${table} tbody tr`)].find((r) => r.firstElementChild?.textContent === n);
