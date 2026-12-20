@@ -174,6 +174,51 @@ func TestApplyWindowRefusals(t *testing.T) {
 	decode[map[string]any](t, ce.startApplyWith(ce.human("h-approver"), ce.key(), ce.pid, windowBody(now, ce.expires)), http.StatusCreated)
 }
 
+// A window's ends are kept to the microsecond the database stores: two ends within one microsecond are
+// one instant and refused, and the answer and the plan read give the stored instants.
+func TestApplyWindowKeepsMicroseconds(t *testing.T) {
+	t.Parallel()
+	ce := newCommitEnv(t, "")
+	ce.approveOnly(t)
+	from := dbNow(t, ce.db).Add(time.Hour).Truncate(time.Microsecond).Add(100 * time.Nanosecond)
+	wantProblem(t, ce.startApplyWith(ce.human("h-approver"), ce.key(), ce.pid, windowBody(from, from.Add(300*time.Nanosecond))),
+		http.StatusBadRequest, "invalid-request")
+	until := from.Add(time.Minute + 900*time.Nanosecond)
+	start := decode[map[string]any](t, ce.startApplyWith(ce.human("h-approver"), ce.key(), ce.pid, windowBody(from, until)), http.StatusCreated)
+	for _, doc := range []map[string]any{start, ce.readPlan(t, ce.pid)} {
+		w := windowOf(t, doc)
+		wantTime(t, w["from"], from.Truncate(time.Microsecond))
+		wantTime(t, w["until"], until.Truncate(time.Microsecond))
+	}
+}
+
+// A window says what the position waits for only while the approval stands in this epoch: an approval
+// of an earlier epoch needs a new one, whatever its start's window reads.
+func TestPositionStepWindowNeedsCurrentApproval(t *testing.T) {
+	t.Parallel()
+	yes, no := true, false
+	for _, tc := range []struct {
+		name    string
+		state   string
+		current *bool
+		window  string
+		want    string
+	}{
+		{"before", "approved", &yes, "before", "awaiting-window"},
+		{"closed", "approved", &yes, "closed", "window-closed"},
+		{"open", "approved", &yes, "open", "awaiting-dispatch"},
+		{"earlier epoch, before", "approved", &no, "before", "awaiting-approval"},
+		{"earlier epoch, closed", "approved", &no, "closed", "awaiting-approval"},
+		{"revoked, before", "revoked", &yes, "before", "awaiting-approval"},
+	} {
+		b := &positionBody{Plan: &positionPlan{State: tc.state, ApprovalCurrent: tc.current,
+			ApplyWindow: &planApplyWindow{State: tc.window}}}
+		if got := positionStep(b); got != tc.want {
+			t.Errorf("%s: step %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A start with no window, or a null one, means now, as before: the answer and the plan read say none,
 // and the plan is a candidate at once.
 func TestApplyWindowAbsentMeansNow(t *testing.T) {

@@ -86,11 +86,14 @@ func positionStep(b *positionBody) string {
 		return "operation-in-flight"
 	case pl != nil && pl.AwaitsApplyStart:
 		return "awaiting-apply"
-	case pl != nil && pl.ApplyWindow != nil && pl.ApplyWindow.State == "before":
-		return "awaiting-window"
-	case pl != nil && pl.ApplyWindow != nil && pl.ApplyWindow.State == "closed":
-		return "window-closed"
 	case pl != nil && pl.State == "approved" && pl.ApprovalCurrent != nil && *pl.ApprovalCurrent:
+		// The approval stands in this epoch, so its start's window says what the plan waits for.
+		switch {
+		case pl.ApplyWindow != nil && pl.ApplyWindow.State == "before":
+			return "awaiting-window"
+		case pl.ApplyWindow != nil && pl.ApplyWindow.State == "closed":
+			return "window-closed"
+		}
 		return "awaiting-dispatch"
 	case pl != nil:
 		return "awaiting-approval"

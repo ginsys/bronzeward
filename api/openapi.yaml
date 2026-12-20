@@ -3835,7 +3835,8 @@ components:
         until: {type: string, format: date-time}
         state:
           description: Where the plan stands against the window when read. before is not yet open, open is sending allowed,
-            closed is passed (the plan was not sent and will not be).
+            closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by
+            then will not be.
           type: string
           enum: [before, open, closed]
       additionalProperties: false

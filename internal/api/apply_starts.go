@@ -44,6 +44,12 @@ func (in *applyStartInput) check(*API) error {
 		return nil
 	case w.From == nil || w.Until == nil:
 		return errors.New("a window needs both from and until")
+	}
+	// The database keeps microseconds: cut the ends to them here, so what is judged, stored and read
+	// back is the same instant, and two ends within one microsecond are refused as one.
+	*w.From = w.From.Truncate(time.Microsecond)
+	*w.Until = w.Until.Truncate(time.Microsecond)
+	switch {
 	case !w.Until.After(*w.From):
 		return errors.New("a window must end after it starts")
 	}

@@ -361,9 +361,10 @@ machine rows (see comparison 6a below), never before the others.
    of an `apply-config` plan a person approved, an apply start also names that
    approval (§2); without one nothing is committed and nothing is recorded, and
    the plan is taken up once it is started. Where the start carries a window,
-   the commitment also needs its clock, read after the act-order lock, to be
-   inside it: before `from` or from `until` on, nothing is committed and nothing
-   is recorded either, and a plan whose window closed is never sent
+   the commitment also needs its clock, read after its locks (persistence and
+   API §5 rule 4), to be inside it: before `from` or from `until` on, nothing is
+   committed and nothing is recorded either, and a plan whose window closed is
+   never committed, so never sent
    ([persistence and API §8.1](persistence-api.md#81-plans-and-their-operations)).
    The approval,
    the approving identity's
