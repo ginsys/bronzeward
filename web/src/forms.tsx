@@ -88,7 +88,8 @@ export function WriteNotices({ go }: { go: (to: string) => void }) {
     const o = w.outcome;
     const { named, to } = record(w);
     // A write whose view is gone says what it was for, in front of its key (ginsys/bronzeward#1530).
-    const about = w.spec.about?.();
+    // A write that succeeded, even after a doubt, has nothing left to be told about.
+    const about = o?.kind === "done" ? undefined : w.spec.about?.();
     const whatFor = about === undefined ? "" : ` ${about}`;
     const props = { onShow: () => go(to), detail: whatFor + named + detail(w, to), onDismiss: () => writes.dismiss(w), testid: "write-notice" };
     const kind = handoutOf(w);

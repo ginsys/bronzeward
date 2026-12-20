@@ -214,9 +214,10 @@ describe("the notice of a write whose form is gone (spec.about)", () => {
   const start = (about: () => string | undefined) => new Write({ method: "POST", path: "/plans/pln_a1/apply-starts", body: {}, resource: "/plans/pln_a1", about });
   function sending(answer: unknown): Writes {
     const writes = new Writes(() => PRINCIPAL, async () => {});
+    let n = 0;
     writes.client = {
       currentEpoch: "e1",
-      attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : answer),
+      attempt: async (_m: string, path: string) => (path === "/identity" ? { status: 200, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: {} } : typeof answer === "function" ? answer(++n) : answer),
     } as unknown as Client;
     return writes;
   }
@@ -239,6 +240,17 @@ describe("the notice of a write whose form is gone (spec.about)", () => {
     const out = html(writes, h(WriteNotices, { go: () => {} }));
     expect(out).toContain(CHECK_STATE);
     expect(out).toContain(` ${ABOUT} Key ${w.key}`);
+  });
+
+  // The first attempt gets no answer, so its notice showed while the repeat ran, and the repeat is answered 201: the notice stays with the
+  // result, and says nothing of what the write was for, since nothing is left to do.
+  test("a write that was in doubt and then succeeded keeps its notice without the sentence", async () => {
+    const writes = sending((n: number) => (n === 1 ? undefined : { status: 201, headers: new Headers({ "Bronzeward-Epoch": "e1" }), data: { plan: "pln_a1" } }));
+    const w = start(() => ABOUT);
+    expect(await writes.submit(w)).toMatchObject({ kind: "done" });
+    const out = html(writes, h(WriteNotices, { go: () => {} }));
+    expect(out).toContain("Saved (the server answered 201).");
+    expect(out).not.toContain(ABOUT);
   });
 
   test("a write that says nothing of itself reads as every write's notice does", async () => {

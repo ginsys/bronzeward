@@ -9,7 +9,7 @@ import { approvable, grouped, MAX_TOGETHER, refusedPlans, startable, STRINGS } f
 import { Change } from "./change.tsx";
 import { Result, startsNew, useWrites } from "./forms.tsx";
 import { ListHead, Panel } from "./layout.tsx";
-import { Ref, useList, usePending } from "./list.tsx";
+import { Ref, useList, usePending, viewOf } from "./list.tsx";
 import { recordedReasons } from "./approval.tsx";
 import { safeWord } from "./safe.ts";
 import { Action, useHoldsOn, useServerRevision } from "./shell.tsx";
@@ -33,7 +33,8 @@ export const startAbout = (machine: string) =>
 function Row({ p, chosen, choose, locked, may, now, named }: { p: Plan; chosen: boolean; choose: (on: boolean) => void; locked: boolean; may: boolean; now: number; named: (plan: string, machine: string) => void }) {
   const why = approvable(p, may, now);
   // The machine's name as this row read it, kept for a notice that outlives the page: the shell's notices read nothing.
-  const machine = useMachineText(p.machine);
+  // MachineById asks no read for an identifier that is no machine's, so neither does this.
+  const machine = useMachineText(viewOf(p.machine) === "machines" ? p.machine : undefined);
   useEffect(() => {
     if (machine !== undefined) named(p.id, machine);
   }, [named, p.id, machine]);

@@ -49,12 +49,15 @@ describe("the approvals page", () => {
   let startGate: Promise<void> | undefined;
   // The names the machines read answers with, by identifier; a machine not named here has no read.
   let machineNames: Record<string, string>;
+  // Every path the page's reads were asked for.
+  let readPaths: string[];
   // When set, the starts go through the real write layer and a client that answers each with `startAnswer` (undefined: no answer
   // at all), so the notices the layer keeps can be read; the approval is always answered by the outcome given to `mount`.
   let realStarts: boolean;
   let startAnswer: unknown;
   beforeEach(() => {
     machineNames = {};
+    readPaths = [];
     realStarts = false;
     startAnswer = undefined;
     startGate = undefined;
@@ -73,6 +76,7 @@ describe("the approvals page", () => {
     const reads = {
       client: {
         read: vi.fn(async (path: string) => {
+          readPaths.push(path);
           if (path.startsWith("/plans")) return { kind: "ok", data: { items }, etag: '"1"' };
           const named = machineNames[path.replace("/machines/", "")];
           return path.startsWith("/machines/") && named !== undefined ? { kind: "ok", data: { id: path.slice(10), name: named }, etag: '"1"' } : { kind: "refused", status: 404, problem: null };
@@ -296,6 +300,13 @@ describe("the approvals page", () => {
       const text = await notices();
       expect(text).toContain(startAbout(THE_MACHINE));
       expect(text).not.toContain("mch_a1");
+    });
+
+    // MachineById asks no read for an identifier that is no machine's, so the name kept for the notice asks none either.
+    test("a plan whose machine identifier is no machine's causes no machine read", async () => {
+      await mount(done, undefined, [plan("pln_z1", "cls_a", "odd-1"), plan("pln_z2", "cls_a", "mch_z2")]);
+      expect(readPaths).toContain("/machines/mch_z2");
+      expect(readPaths.filter((p) => p.startsWith("/machines/odd"))).toEqual([]);
     });
 
     test("a start that was done shows no notice", async () => {
