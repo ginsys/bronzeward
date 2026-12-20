@@ -3293,12 +3293,12 @@ type PlanApplyStarted struct {
 type PlanApplyWindow struct {
 	From time.Time `json:"from"`
 
-	// State Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed (the plan was not sent and will not be).
+	// State Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
 	State PlanApplyWindowState `json:"state"`
 	Until time.Time            `json:"until"`
 }
 
-// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed (the plan was not sent and will not be).
+// PlanApplyWindowState Where the plan stands against the window when read. before is not yet open, open is sending allowed, closed is passed, by time alone, so a plan committed inside the window reads closed too, and one not committed by then will not be.
 type PlanApplyWindowState string
 
 // PlanBaseline defines model for PlanBaseline.

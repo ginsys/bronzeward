@@ -3687,13 +3687,14 @@ that plan, as a first request is (§10.6); a person who still holds it on every
 plan gets the stored answer.
 
 **A start may carry a window** (choice §17.85; API revision 45): `window` with
-`from` and `until`, both required, `until` after `from`. The controller commits
-the plan only from `from` until `until`, judged at the clock the commitment
-reads after the act-order lock (rule 4); a start without a window, or with
-`null`, means now, as before. A window is refused with `400 invalid-request`
-when one end is missing or `until` is not after `from`, and with `409 conflict`
-when `until` is not in the future at that clock or is after the plan's expiry
-(so the window never outlives the plan). A `from` that is not in the future
+`from` and `until`, both required, `until` after `from`, each kept to the
+microsecond the database stores. The controller commits the plan only from
+`from` until `until`, judged at the clock the commitment reads after its locks
+(rule 4); a start without a window, or with `null`, means now, as before. A
+window is refused with `400 invalid-request` when one end is missing or `until`
+is not after `from`, and with `409 conflict` when `until` is not in the future
+at the start's own clock, read after the act-order lock, or is after the plan's
+expiry (so the window never outlives the plan). A `from` that is not in the future
 opens the window at once. The window is part of the start and is never
 changed: a plan whose window has not opened cannot be given another, and the
 old plan still sends when its window opens. **To change a window that has not
@@ -3703,10 +3704,17 @@ the other is refused at its commitment, by comparison 4 while an operation holds
 the machine's scope and by comparison 2 once that operation has moved the
 machine's baseline (execution and recovery §3.2). The plan's `applyStart.window`
 gives `from`, `until` and `state`: `before` (not open), `open`, or `closed`.
-A plan whose window closed before it was sent is not sent and no operation or
-refusal is recorded; it stays `approved` until it expires, and a new plan, with
-a new approval and start, is the retry. The window is no event of its own: the
-controller finds it open at its next pass, within one heartbeat of `from`.
+A plan whose window closed before its commitment is not committed or sent, and
+no operation or refusal is recorded for the window; it stays `approved` until it
+expires (a plan that expires first is refused as an expired plan, as any plan
+is), and a new plan, with a new approval and start, is the retry. The window
+bounds the commitment, as the plan's expiry does: an operation committed inside
+it goes on to its attempt and send under the operation's own rules (execution
+and recovery §3), and `state` reads `closed` once `until` has passed, whether
+or not the plan was sent. The window is no event of its own: the controller
+finds it open at its next pass, one heartbeat after the last. A pass busy with
+an earlier plan's dispatch is later, so a window shorter than a pass can close
+unsent, and a client gives a window many heartbeats long.
 
 After `committed`, the operation carries the
 state; a revocation, cancellation or expiry after it is recorded against the
@@ -9343,9 +9351,14 @@ design and evidence do not settle the question. Each is marked in place as
     never changed, so the immutable start stays one record. Its parts: both
     ends or neither (a database check, and `400 invalid-request`); an end in the
     past or after the plan's expiry is `409 conflict`, so a window never outlives
-    the plan and no second expiry exists; the clock is the commitment's, read
-    after the act-order lock (rule 4); a window that closed sends nothing and
-    records nothing, and the plan stays `approved`. Rejected: changing the
+    the plan and no second expiry exists; the start judges its ends at its own
+    clock, read after the act-order lock, and the commitment judges the window
+    at its own, read after its locks (rule 4); a window that closed before the
+    commitment sends nothing and records nothing, and the plan stays
+    `approved`; the window bounds the commitment as the expiry does, and the
+    operation's attempt and send are not re-judged against it (alternative:
+    a refusal at the attempt, which would leave a committed operation holding
+    its scope with no outcome). Rejected: changing the
     window of a started plan, which would revoke an approval's start after the
     fact (revoking the approval and approving again is impossible, since a
     revoked plan is final, §8.1); a window on a standing rule, which the issue
