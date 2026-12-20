@@ -15,7 +15,7 @@ import { CreateDraft, DraftItem, Drafts } from "./drafts.tsx";
 import { ReleaseItem, ReleaseList } from "./release-page.tsx";
 
 export { ReleaseItem };
-import { draftRoute } from "./draft-paths.ts";
+import { draftRoute, pageKey } from "./draft-paths.ts";
 import { StartChange } from "./start-change.tsx";
 import { DriftItem, driftId } from "./drift.tsx";
 import { RecoveryOperation, recoveryOperationId } from "./recovery-operation.tsx";
@@ -793,10 +793,11 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
   const sharing = proposalsId(path);
   if (sharing !== undefined) return <ProposalsPage key={path} id={sharing} />;
-  // A draft's pages (ginsys/bronzeward#1542), keyed by the whole address: a move to another page or draft keeps none of the last one's
-  // reads, ETag or editor text (ginsys/bronzeward#517 H2).
+  // A draft's pages (ginsys/bronzeward#1542), keyed by the page's identity, which the leave guard compares too: a move to another page,
+  // editor or draft keeps none of the last one's reads, ETag or editor text (ginsys/bronzeward#517 H2), and no other spelling of an
+  // address remounts an editor without asking.
   const draft = draftRoute(path, query);
-  if (draft !== undefined) return <DraftItem key={`${path}?${query}`} id={draft.draft} page={draft.page} />;
+  if (draft !== undefined) return <DraftItem key={pageKey(draft.draft, draft.page)} id={draft.draft} page={draft.page} />;
   const [, kind, id] = /^\/([a-z-]+)(?:\/([^/]+))?$/.exec(path === "/" ? "/clusters" : path) ?? [];
   const source = /^(fragment|profile|assignment)s$/.exec(kind ?? "")?.[1] as Kind | undefined;
   const revision = /^(fragment|profile|assignment)-revisions$/.exec(kind ?? "")?.[1] as Kind | undefined;
