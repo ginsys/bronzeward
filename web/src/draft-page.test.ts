@@ -6,7 +6,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { DraftPage } from "./draft-paths.ts";
-import { DraftItem, keepETag, settledFragment } from "./drafts.tsx";
+import { DraftItem, forgetETag, keepETag, keptETag, settledFragment } from "./drafts.tsx";
 import { unsaved, WritesProvider } from "./forms.tsx";
 import { type Reads, ReadsProvider } from "./list.tsx";
 import { NOT_SHOWN_YET, PinNote, ReleaseName } from "./publish.tsx";
@@ -34,6 +34,8 @@ const stand = (id: string, machine: Record<string, unknown> = {}, rest: Record<s
 let root: Root;
 let box: HTMLElement;
 let served: Record<string, unknown>;
+// The ETag a read of a path answers with, for the cases that look at which one a page keeps.
+let tags: Record<string, string> = {};
 let readPaths: string[] = [];
 // The shell's refresh generation, and the paths whose read never answers.
 let againN = 0;
@@ -52,7 +54,7 @@ const newClient = () => ({
     readPaths.push(path);
     if (fails(path)) return { kind: "transport" };
     if (hold.has(path)) await new Promise<void>((r) => waiting.push(r));
-    if (path in served) return { kind: "ok", data: served[path] };
+    if (path in served) return { kind: "ok", data: served[path], ...(path in tags && { etag: tags[path] }) };
     return { kind: "refused", status: 404, problem: null };
   },
 });
@@ -88,6 +90,8 @@ beforeEach(() => {
   againN = 0;
   regainedN = 0;
   hold = new Set();
+  tags = {};
+  forgetETag(DRF);
   fails = () => false;
   waiting = [];
   client = newClient();
@@ -789,4 +793,67 @@ describe("an editor with typed text when the draft closes", () => {
       expect(unsaved.size).toBeGreaterThan(0);
     });
   }
+});
+
+describe("the ETag a page keeps when a step opens (ginsys/bronzeward#1542)", () => {
+  test("the Publish step keeps the ETag the draft was reviewed under, so a change since is refused instead of published unseen", async () => {
+    keepETag(DRF, '"t1"', undefined);
+    tags[`/drafts/${DRF}`] = '"t2"';
+    await shownAt("open", PUBLISH_STEP);
+    expect(keptETag(DRF, undefined)).toBe('"t1"');
+  });
+  test("the draft page and the Change step take the ETag they read, since they show what is read", async () => {
+    for (const page of [DRAFT_PAGE, { is: "change" } as DraftPage]) {
+      keepETag(DRF, '"t1"', undefined);
+      tags[`/drafts/${DRF}`] = '"t2"';
+      await shownAt("open", page);
+      expect(keptETag(DRF, undefined)).toBe('"t2"');
+      // A page of the app mounts for its own address: the next one starts from nothing.
+      await act(async () => void root.render(null));
+    }
+  });
+  test("the Publish step opened with no ETag kept takes the one it reads", async () => {
+    tags[`/drafts/${DRF}`] = '"t2"';
+    await shownAt("open", PUBLISH_STEP);
+    expect(keptETag(DRF, undefined)).toBe('"t2"');
+  });
+});
+
+describe("an editor's page of an open draft never shows the closed-draft warning, not even for a frame (ginsys/bronzeward#1542)", () => {
+  test("the warning is not in the page at any commit while the draft's first read lands", async () => {
+    const seen: string[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const r of records) for (const n of r.addedNodes) if ((n as Element).querySelector?.('[data-testid="editor-closed"]') ?? (n as Element).getAttribute?.("data-testid") === "editor-closed") seen.push("editor-closed");
+    });
+    watch.observe(box, { childList: true, subtree: true });
+    served["/fragments"] = { items: [], next: undefined };
+    await shownAt("open", { is: "entry", target: { kind: "fragment", name: "ntp", shared: false } });
+    watch.disconnect();
+    expect(seen).toEqual([]);
+    expect(box.querySelector('[data-testid="editor-closed"]')).toBeNull();
+  });
+  test("a closed draft still shows it", async () => {
+    served["/fragments"] = { items: [], next: undefined };
+    await shownAt("published", { is: "entry", target: { kind: "fragment", name: "ntp", shared: false } });
+    expect(box.querySelector('[data-testid="editor-closed"]')).not.toBeNull();
+  });
+});
+
+describe("the Publish step says nothing is left only of what was read (ginsys/bronzeward#1542)", () => {
+  const NOTHING = "Nothing is left to do here.";
+  test("a published draft whose release is still being read claims nothing", async () => {
+    hold.add("/releases");
+    await shownAt("published", PUBLISH_STEP);
+    expect(box.textContent).not.toContain(NOTHING);
+    release_("/releases");
+  });
+  test("a published draft whose release was not read claims nothing either", async () => {
+    fails = (p) => p.startsWith("/releases");
+    await shownAt("published", PUBLISH_STEP);
+    expect(box.textContent).not.toContain(NOTHING);
+  });
+  test("a published draft whose machines are all adopted says nothing is left", async () => {
+    await shownAt("published", PUBLISH_STEP);
+    expect(box.textContent).toContain(NOTHING);
+  });
 });

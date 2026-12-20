@@ -999,7 +999,7 @@ neither client does anything repeat the request. Built for the next step, at the
 ginsys/bronzeward#1176: the web client words a failed operation by the row's `what` and its `next`, and
 leaves out a `next` that points at a server explanation or at a reference block the text does not show
 (the rows marked `explains` and `refers`: `web/src/problems.tsx:93-101`, `web/src/imports.tsx:132`), with
-"Import again" beside it (`web/src/imports.tsx:133`), and the draft page's publish panel words a failed publication
+"Import again" beside it (`web/src/imports.tsx:133`), and the publish panel of the draft's Publish step words a failed publication
 by the same `next` after its own sentence, which includes `recovery-mode-entered`
 (`web/src/publish.tsx:44-48`); the CLI
 shows the operation's identifier and state with the raw error and
@@ -1064,7 +1064,7 @@ web `web/src/drafts.tsx:44-52`, in page memory. An ETag kept under another epoch
 
 Built, on a `412`, where the clause says the client "shows the current state": the CLI prints the
 revision the draft has now and the command that reads it (`internal/client/write.go:577-587`). At the
-revision that lands ginsys/bronzeward#1176 the web publish panel of the draft's page does too: it reads the
+revision that lands ginsys/bronzeward#1176 the web publish panel of the draft's Publish step does too: it reads the
 draft once, with a plain read that sends no `If-Match`, and says its state under the refusal, in words and
 with no revision number (ginsys/bronzeward#1352, the console pages design section 6), which stays shown
 whatever the read answers; a read answered after a newer press or re-read, or after the page is gone,

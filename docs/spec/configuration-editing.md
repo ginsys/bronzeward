@@ -387,9 +387,10 @@ proposal the owner has not accepted. The project works with that design's recomm
 owner can reverse them. This section follows the blocks as the design proposes them, and follows any change
 the owner makes to one. It redesigns nothing in the layout: it only says where the parts of this specification go.
 
-- **The editor is a panel under Entries.** The layout design opens an entry's editor in its own panel
-  directly under the Entries panel, and leaves the fields to this specification (layout design, sections 2.2 and
-  3.1). The form's groups from section 4 are the content of that panel, in one column.
+- **The editor is a panel on the entry's own page.** The layout design opens an entry's editor in its own panel
+  and leaves the fields to this specification (layout design, sections 2.2 and 3.1). Since
+  ginsys/bronzeward#1542 that panel is the body of the entry's own page, under "Back to the draft", and no longer
+  sits under the Entries panel. The form's groups from section 4 are the content of that panel, in one column.
 - **The panel band** holds the panel's title (the fragment's name) and an *Edit as text* button, secondary.
   In text mode the same button reads *Edit as fields*. The layer list sits at the top of the panel body.
 - **The primary action.** The page keeps one filled button, *Publish this draft*, in the page header. *Save*

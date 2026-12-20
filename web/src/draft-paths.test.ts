@@ -69,6 +69,22 @@ describe("the leave guard on the editor's page", () => {
     expect(ask.mock.calls[0]![0]).toContain("Unsaved text in fragment ntp of draft x");
   });
 
+  test("a jump from one fragment's editor to another's by history asks, because the other editor remounts and drops the text", () => {
+    const ask = vi.fn((_: string) => false);
+    vi.stubGlobal("confirm", ask);
+    const a = editLink(DRF, { kind: "fragment", name: "a", shared: false });
+    const b = editLink(DRF, { kind: "fragment", name: "b", shared: false });
+    vi.stubGlobal("location", new URL(`https://bw.invalid${b}`));
+    unsaved.add("fragment b of draft x");
+    // Back or Forward names the page left in `from`; it carries the query.
+    expect(leaving(writes(), a, false, b)).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    // The same editor again, and the shared entry of the same name, are told apart as well.
+    expect(leaving(writes(), b, false, b)).toBe(true);
+    expect(leaving(writes(), editLink(DRF, { kind: "fragment", name: "b", shared: true }), false, b)).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
   test("the query-only address this replaces asked nothing, which is why it is not the editor's page", () => {
     const ask = vi.fn(() => false);
     vi.stubGlobal("confirm", ask);

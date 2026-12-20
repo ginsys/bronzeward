@@ -141,15 +141,24 @@ describe("the next step", () => {
   // The server refuses an apply-config plan for a machine with no Applied configuration ("adopt it first", internal/api/plans.go:296-298),
   // so a machine nothing is applied on is led to adoption, never to the apply flow.
   test("a machine with no Applied configuration is led to adoption, not to Apply (internal/api/plans.go:296-298)", () => {
-    const one = draftBar(d("published"), found, [st("unadopted")]);
+    const held = [imp, { ...imp, machine: "mch_b" }];
+    const one = draftBar(d("published", held), found, [st("unadopted")]);
     expect(one.text).toMatch(/1 machine is not adopted yet: adopt it on the Publish step\.$/);
     expect(one.action).toMatchObject({ to: "/drafts/drf_a/publish", label: "Adopt these machines", needs: ["warden"] });
-    expect(draftBar(d("published"), found, [st("unadopted"), st("unadopted", "mch_b")]).text).toMatch(/2 machines are not adopted yet: adopt them on the Publish step\.$/);
+    expect(draftBar(d("published", held), found, [st("unadopted"), st("unadopted", "mch_b")]).text).toMatch(/2 machines are not adopted yet: adopt them on the Publish step\.$/);
     // Adoption comes before an apply for another machine.
-    const both = draftBar(d("published"), found, [st("not-applied"), st("unadopted", "mch_b")]);
+    const both = draftBar(d("published", held), found, [st("not-applied"), st("unadopted", "mch_b")]);
     expect(both.text).toMatch(/not adopted yet/);
     expect(both.action?.label).toBe("Adopt these machines");
     expect(draftSteps("published", found, [st("unadopted")]).map((x) => x.mark)).toEqual(["done", "done", "current", "later"]);
+  });
+  // The Publish step offers Adopt only for the machines this draft imported, so a release's machine that an earlier draft imported is
+  // sent to its own page: the bar never names a step that would say there is nothing to do.
+  test("an unadopted machine another draft imported is led to its own page, not to this draft's Publish step", () => {
+    const bar = draftBar(d("published", [imp]), found, [st("unadopted"), st("unadopted", "mch_b")]);
+    expect(bar.text).toMatch(/2 machines are not adopted yet\. A machine's own page makes its adopt plan\.$/);
+    expect(bar.action).toMatchObject({ to: "/machines/mch_a", label: "Open the machine" });
+    expect(draftBar(d("published", [imp]), found, [st("unadopted"), st("unselected", "mch_b")]).action).toMatchObject({ to: "/drafts/drf_a/publish" });
   });
   // Approval is done for a plan that waits for a warden to start it: the step in hand is the apply, unless another machine
   // still waits for its approval.
