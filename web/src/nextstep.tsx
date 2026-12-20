@@ -91,7 +91,7 @@ export function nextStep(p: Position, recovery = false): Step | undefined {
     }
     case "window-closed":
       return {
-        text: `A plan is approved, but its window closed before it was sent, so it is not sent. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}Next: make a new plan, approve it and start its apply.`,
+        text: `A plan is approved, but its window closed before it was committed, so it is not committed. ${p.plan?.applyWindow == null ? "" : `${span(p.plan.applyWindow)}. `}Next: make a new plan, approve it and start its apply.`,
         links: plan,
       };
     case "awaiting-dispatch": {

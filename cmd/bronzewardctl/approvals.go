@@ -213,7 +213,7 @@ func (e *env) planApply(args []string) error {
 		}
 		lines := []string{sf("Apply started (approval %s).", s.Approval)}
 		if s.Window != nil {
-			lines = append(lines, "The controller sends it only "+windowWords(s.Window.From, s.Window.Until)+", within a few seconds of the window opening, and not at all if the window passes first.")
+			lines = append(lines, "The controller commits it only "+windowWords(s.Window.From, s.Window.Until)+", within a few seconds of the window opening, and not at all if the window passes first; a send begun just before the end can finish after it.")
 		}
 		return append(lines, "The controller re-checks the plan at use time; it applies it only if every check passes."), nil
 	})

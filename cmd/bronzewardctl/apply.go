@@ -503,10 +503,10 @@ func (e *env) applyApprove(c *client.Client, rows []*applyRow, epoch string, mov
 			said, after = "approved", ". The approval's answer could not be read, so its ID and self-approval reasons are not shown."
 		}
 		err := e.applyWrite(c, r.plan, "apply-starts", "plan apply", epoch, moves, body, win, func([]byte) error { return nil })
-		// With a window the start is recorded and the controller sends the plan inside it, not now.
+		// With a window the start is recorded and the controller commits the plan inside it, not now.
 		started := "apply started"
 		if win != nil {
-			started = "apply started; the controller sends it only " + windowWords(win.From, win.Until)
+			started = "apply started; the controller commits it only " + windowWords(win.From, win.Until)
 		}
 		switch {
 		case err != nil && r.approved:

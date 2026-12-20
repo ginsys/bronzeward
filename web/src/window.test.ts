@@ -1,7 +1,7 @@
 // The window of an apply start (ginsys/bronzeward#1514): what the two fields mean, and the words for an instant.
 
-import { describe, expect, test } from "vitest";
-import { instant, span, WINDOW_BOTH, WINDOW_NO_TIME, WINDOW_ORDER, windowFor, windowOf, windowRefused } from "./window.ts";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { instant, span, WINDOW_BOTH, WINDOW_GAP, WINDOW_NO_TIME, WINDOW_ORDER, windowFor, windowOf, windowRefused } from "./window.ts";
 
 describe("the start form's two fields", () => {
   test("neither field means apply now", () => {
@@ -21,6 +21,26 @@ describe("the start form's two fields", () => {
     expect(windowOf("tomorrow", "2026-12-20T02:00")).toEqual({ kind: "problem", text: WINDOW_NO_TIME });
     expect(windowOf("2026-12-20T03:00", "2026-12-20T02:00")).toEqual({ kind: "problem", text: WINDOW_ORDER });
     expect(windowOf("2026-12-20T02:00", "2026-12-20T02:00")).toEqual({ kind: "problem", text: WINDOW_ORDER });
+  });
+});
+
+// A time the clocks skip is refused, not moved an hour forward: in Europe/Amsterdam the clocks went from 02:00 to 03:00 on 2027-03-28.
+describe("a time inside a spring clock change", () => {
+  const was = process.env.TZ;
+  beforeAll(() => { process.env.TZ = "Europe/Amsterdam"; });
+  afterAll(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  test("a time that does not exist in the zone is refused, at either end", () => {
+    expect(new Date("2027-03-28T02:15").getHours()).toBe(3); // the control: Date moves it, so the zone is really in force
+    expect(windowOf("2027-03-28T02:15", "2027-03-28T02:45")).toEqual({ kind: "problem", text: WINDOW_GAP });
+    expect(windowOf("2027-03-28T01:15", "2027-03-28T02:45")).toEqual({ kind: "problem", text: WINDOW_GAP });
+    expect(windowOf("2027-03-28T01:15", "2027-03-28T03:45")).toMatchObject({ kind: "window" });
+  });
+  test("a time that exists, before and after the gap, is a window", () => {
+    expect(windowOf("2027-03-28T01:30", "2027-03-28T03:00").kind).toBe("window");
+    expect(windowOf("2027-03-28T03:00", "2027-03-28T04:00").kind).toBe("window");
+  });
+  test("a text with a zone of its own is no case", () => {
+    expect(windowOf("2027-03-28T01:15:00Z", "2027-03-28T03:45:00Z").kind).toBe("window");
   });
 });
 

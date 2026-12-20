@@ -16,7 +16,7 @@ import { savedTitle } from "./titles.ts";
 import { REASON_MAX, reasonProblem } from "./plan.tsx";
 import { Action, useFocusOn, useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
-import { span, WINDOW_CHANGE, windowFor } from "./window.ts";
+import { span, WINDOW_CHANGE, WINDOW_SEND_AFTER, windowFor } from "./window.ts";
 import { NAME_NOT_READ, PLAN_NOTE_APPROVE, revisionWords } from "./words.ts";
 
 type S = components["schemas"];
@@ -196,14 +196,14 @@ export function StartControl({ p, reread }: { p: Plan; reread: () => void }) {
   const busy = (w !== undefined && !startsNew(writes, w)) || done;
   const recorded = (data: unknown) => {
     const s = data as S["ApplyStartBody"];
-    return <>Apply started. {s.window == null ? "" : `Bronzeward sends the plan only ${span(s.window)}; it may take a few seconds after the window opens. `}{AFTER_START}</>;
+    return <>Apply started. {s.window == null ? "" : `Bronzeward commits the plan only ${span(s.window)}; it may take a few seconds after the window opens. ${WINDOW_SEND_AFTER} `}{AFTER_START}</>;
   };
   return <>
     {p.awaitsApplyStart && (
       <Panel title="Apply">
         <form onSubmit={submit} aria-label="Start apply">
           <p>This plan is approved. Pressing Start apply tells Bronzeward to apply it now. {AFTER_START}</p>
-          <p>Leave both empty to apply now. To apply only inside a window, give a start and an end in your time zone; the end must be in the future and no later than this plan's expiry, {when(p.expiresAt)}. {WINDOW_CHANGE}</p>
+          <p>Leave both empty to apply now. To apply only inside a window, give a start and an end in your time zone; the end must be in the future and no later than this plan's expiry, {when(p.expiresAt)}. The window bounds when Bronzeward commits the plan: {WINDOW_SEND_AFTER} {WINDOW_CHANGE}</p>
           <p>
             <label>Apply from <input type="datetime-local" name="from" disabled={busy} /></label>{" "}
             <label>until <input type="datetime-local" name="until" disabled={busy} /></label>

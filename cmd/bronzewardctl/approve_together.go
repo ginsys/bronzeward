@@ -340,7 +340,7 @@ func (e *env) togetherStart(cl *client.Client, items []*togetherItem, approved [
 		if win == nil {
 			tf(e.out, "%s: apply started.\n", p.Id)
 		} else {
-			tf(e.out, "%s: apply started; the controller sends it only %s.\n", p.Id, windowWords(win.From, win.Until))
+			tf(e.out, "%s: apply started; the controller commits it only %s.\n", p.Id, windowWords(win.From, win.Until))
 		}
 	}
 	return errors.Join(errs...)
