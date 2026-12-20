@@ -15,7 +15,7 @@ import { safeWord } from "./safe.ts";
 import { Action, useHoldsOn, useServerRevision } from "./shell.tsx";
 import { when } from "./states.tsx";
 import { ClusterLink, MachineById } from "./titles.tsx";
-import { span, WINDOW_CHANGE, windowFor } from "./window.ts";
+import { span, WINDOW_CHANGE, WINDOW_SEND_AFTER, windowFor } from "./window.ts";
 import { Write } from "./write.ts";
 
 type S = components["schemas"];
@@ -81,7 +81,7 @@ function Answer({ approval, starts, known }: { approval: Write | undefined; star
         <ul data-testid="approval-starts">
           {starts.map(({ plan, w }) => <li key={plan}><Named id={plan} known={known} />: <Result w={w} done={(data) => {
             const s = data as S["ApplyStartBody"];
-            return s.window == null ? STRINGS.started : `Apply started. Bronzeward sends the plan only ${span(s.window)}; it may take a few seconds after the window opens, and checks the plan again first.`;
+            return s.window == null ? STRINGS.started : `Apply started. Bronzeward commits the plan only ${span(s.window)}; it may take a few seconds after the window opens, and checks the plan again first. ${WINDOW_SEND_AFTER}`;
           }} /></li>)}
         </ul>
       )}

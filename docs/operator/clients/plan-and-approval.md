@@ -105,15 +105,16 @@ It takes `y` on the same terms as `approve`, needs `warden` and a person signed 
 to start the apply." and keeps its expiry: start it before then, or make a new plan.
 
 **Start it inside a time window** with `--from` and `--until`, given together: the controller then
-sends the plan only inside the window. Each is RFC 3339 (`2026-12-20T02:00:00+01:00`) or a date and
+commits the plan only inside the window. Each is RFC 3339 (`2026-12-20T02:00:00+01:00`) or a date and
 time of day in this machine's time zone (`2026-12-20 02:00`). The command shows the window in local
 time and in UTC before it asks, and refuses one end alone, an end that is not after the start, and
-(from the server) an end in the past or after the plan's expiry. The controller sends the plan
+(from the server) an end in the past or after the plan's expiry. The controller commits the plan
 within a few seconds of the window opening, and not at all if the window passes first: `plan show`
-then says so, and the way on is a new plan. An apply that started inside the window finishes, even
-if that takes it a few minutes past the end. A window cannot be changed. To change one that has not
+then says so, and the way on is a new plan. The window bounds the commitment, not the send: a plan
+committed inside the window sends and finishes its attempts, even if that takes it a few minutes
+past the end. A window cannot be changed. To change one that has not
 opened, revoke the plan's approval first (`bronzewardctl approval revoke <approval> --reason <text>`),
-then make, approve and start a new plan; otherwise the old plan still sends when its window opens.
+then make, approve and start a new plan; otherwise the old plan still commits when its window opens.
 A server of API revision 44 does not take a window: both clients refuse one before sending anything, and a start with no window still works on it. A flag given with an empty value is refused, never read as no window. `apply` and `approve --start`
 take the same two flags and give every start in the act the same window; `approve` refuses them
 without `--start`. Where the answer to a start is lost, the line the command prints to repeat it
@@ -246,10 +247,12 @@ with the reason beside it. So is a plan whose change cannot be shown (a first ap
 configuration read from the node, or a hidden change): approve it on its own plan page, with the
 warning that page already shows. A plan that overwrites a drifted
 configuration says so. Tick the plans, tick **Also start each apply** if you want the start, give the
-start and end fields (in your time zone) if each apply is to start only inside a window, and press
+start and end fields (in your time zone) if the controller is to commit each apply only inside a
+window (a send begun just before the end can finish after it), and press
 **Approve N plans**. The page then lists each approval with its recorded self-approval reasons, or,
 when the server refused, each plan it refused and that none was approved. A window the fields do not
-make (one end only, or an end not after the start) is refused before the act, so nothing is approved.
+make (one end only, an end not after the start, or a time the clocks skip) is refused before the act, so nothing is approved.
+A window the server refuses (an end in the past or after a plan's expiry) shows per plan after the approval, which stands: start it again with a window that holds.
 After an act the plans it approved leave the list, so a later act cannot tick one again. One act
 takes at most 200 plans: with more ticked, the button stays off and the page says so.
 
@@ -330,13 +333,15 @@ sends nothing.
 4. An approved apply plan waits and sends nothing. Its page has a panel with one **Start apply**
    button under "This plan is approved. Pressing Start apply tells Bronzeward to apply it now."
    It needs `warden` and a person signed in. After the press the page's details name who started
-   the apply, and when. Leave both fields empty to apply now. To send the plan only inside a window,
-   fill both "Apply from" and "until" before the press (your time zone; the end is in the future and
-   no later than the plan's expiry); the answer and the plan page then say the window in your time
-   zone and in UTC. A window cannot be changed: to change one that has not opened, revoke the plan's approval first, then make, approve
-   and start a new plan, or the old plan still sends when its window opens. A plan whose window
-   closed before it started is not sent, and its page offers **Create a new plan**. An apply that
-   started inside the window finishes, even if that takes it a few minutes past the end.
+   the apply, and when. Leave both fields empty to apply now. To have the controller commit the plan
+   only inside a window, fill both "Apply from" and "until" before the press (your time zone; the
+   end is in the future and no later than the plan's expiry); the answer and the plan page then say
+   the window in your time zone and in UTC. A time the clocks skip (the hour a spring change leaves
+   out) is refused, not moved. A window cannot be changed: to change one that has not opened, revoke the plan's approval first, then make, approve
+   and start a new plan, or the old plan still commits when its window opens. A plan whose window
+   closed before it was committed is not committed, and its page offers **Create a new plan**. The
+   window bounds the commitment, not the send: a plan committed inside the window sends and
+   finishes its attempts, even if that takes it a few minutes past the end.
 5. **Cancel plan** takes a reason of 1 to 1024 bytes. After the controller commits a plan,
    cancelling ends the operation only while no attempt is recorded.
 

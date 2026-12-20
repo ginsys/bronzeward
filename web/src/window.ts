@@ -1,4 +1,4 @@
-// The window of an apply start (ginsys/bronzeward#1514): the controller sends the plan only from `from` until `until`. The page
+// The window of an apply start (ginsys/bronzeward#1514): the controller commits the plan only from `from` until `until`. The page
 // takes the two ends from date and time inputs, which give a time of day in this browser's time zone, and says each end in that
 // zone and in UTC, so that a person reads what was understood.
 
@@ -13,11 +13,20 @@ export type WindowInput = { kind: "now" } | { kind: "window"; window: Window } |
 export const WINDOW_BOTH = "Give both a start and an end, or neither to apply now.";
 export const WINDOW_ORDER = "The end must be after the start.";
 export const WINDOW_NO_TIME = "That is not a date and time.";
+export const WINDOW_GAP = "That time does not exist in your time zone: the clocks move forward over it. Choose another time.";
 
 // The API revision that takes a window on an apply start. A client's minimum is lower, so the field is sent only to a server that
 // serves it (client contracts §7 item 1).
 export const WINDOW_REVISION = 45;
 export const windowRefused = (revision: number) => `This server serves API revision ${revision}; a window on the start of an apply needs revision ${WINDOW_REVISION} or later. Leave both fields empty to start now.`;
+
+// A time of day with no zone is read in this browser's zone, and a time the clocks skip (the hour a spring change leaves out) is
+// moved forward by Date without a word. So the parts read back must be the parts typed; a text with a zone of its own is no case.
+const LOCAL_TIME = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?$/;
+const exists = (text: string, d: Date): boolean => {
+  const m = LOCAL_TIME.exec(text);
+  return m === null || (d.getFullYear() === +m[1]! && d.getMonth() + 1 === +m[2]! && d.getDate() === +m[3]! && d.getHours() === +m[4]! && d.getMinutes() === +m[5]!);
+};
 
 // `from` and `until` are the values of two datetime-local inputs, "2026-12-20T02:00" or empty.
 export function windowOf(from: string, until: string): WindowInput {
@@ -25,6 +34,7 @@ export function windowOf(from: string, until: string): WindowInput {
   if (from === "" || until === "") return { kind: "problem", text: WINDOW_BOTH };
   const f = new Date(from), u = new Date(until);
   if (Number.isNaN(f.getTime()) || Number.isNaN(u.getTime())) return { kind: "problem", text: WINDOW_NO_TIME };
+  if (!exists(from, f) || !exists(until, u)) return { kind: "problem", text: WINDOW_GAP };
   if (u.getTime() <= f.getTime()) return { kind: "problem", text: WINDOW_ORDER };
   return { kind: "window", window: { from: f.toISOString(), until: u.toISOString() } };
 }
@@ -52,15 +62,17 @@ export const instant = (iso: string): string => { const d = new Date(iso), s = s
 // "from … until …", the span a window covers.
 export const span = (w: Pick<Window, "from" | "until">): string => `from ${instant(w.from)} until ${instant(w.until)}`;
 
-// A window cannot be changed, and the old plan still sends when its window opens, so the way to change one is stated wherever a
+// A window cannot be changed, and the old plan still commits when its window opens, so the way to change one is stated wherever a
 // window is made or read: revoke the approval first (persistence and API §8.1).
-export const WINDOW_CHANGE = "A window cannot be changed. To change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise this plan still sends when its window opens.";
+export const WINDOW_CHANGE = "A window cannot be changed. To change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise this plan still commits when its window opens.";
+// The window bounds the commitment, as the expiry does: a send begun before the end is not stopped by it (persistence and API §17 decision 85).
+export const WINDOW_SEND_AFTER = "A send begun just before the end can finish after it.";
 
 export const windowReading = (w: PlanWindow): string => {
   switch (w.state) {
-    case "before": return `Its window has not opened: Bronzeward sends it only ${span(w)}.`;
-    case "open": return `Its window is open: Bronzeward sends it only ${span(w)}.`;
-    case "closed": return `Its window closed before it was sent, so it is not sent: ${span(w)}.`;
+    case "before": return `Its window has not opened: Bronzeward commits it only ${span(w)}.`;
+    case "open": return `Its window is open: Bronzeward commits it only ${span(w)}. ${WINDOW_SEND_AFTER}`;
+    case "closed": return `Its window closed before it was committed, so it is not committed: ${span(w)}.`;
     default: return `Its window, ${span(w)}, is in a state this page does not know.`;
   }
 };

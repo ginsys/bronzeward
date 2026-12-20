@@ -54,7 +54,7 @@ export function stateOf({ plan: p, operation: op, current }: Facts): State | und
       if (current === null) return NOT_READ;
       if (!current) return { ...WAITS, next: "A warden approves it again" };
       if (p.awaitsApplyStart) return state("needs", "Waits to start", "amber", "A warden starts the apply");
-      // A started plan with a window: not yet open, or closed before it was sent (the plan stays approved until it expires).
+      // A started plan with a window: not yet open, or closed before it was committed (the plan stays approved until it expires).
       if (p.applyStart?.window?.state === "before") return state("waiting", "Waits for its window", "blue", `Bronzeward runs it from ${when(p.applyStart.window.from)}`);
       if (p.applyStart?.window?.state === "closed") return state("wont", "Window closed", "grey", "Nothing runs from it");
       return state("waiting", "Approved", "blue", "Bronzeward runs it when its checks pass");
@@ -159,7 +159,7 @@ export function barOf(f: Facts, machine: string, firstApply = false): Bar | unde
   if (s.group === "wont") return say(TERMINAL[p.state]!(p), newPlan(p));
   if (win?.state === "before") return say(`${windowReading(win)} Nothing has been sent to ${machine}. ${WINDOW_CHANGE}`);
   // No claim that nothing is left to do: a frozen machine holds an approved plan until a warden unfreezes it, which the page's own line says.
-  if (p.state === "approved" && win?.state === "open") return say(`${windowReading(win)} Bronzeward commits it while the window is open, when its own checks pass.`);
+  if (p.state === "approved" && win?.state === "open") return say(`${windowReading(win)} It is committed when its own checks pass.`);
   if (p.state === "approved") return say("Bronzeward commits it when its own checks pass.");
   if (op == null) return undefined;
   const now = operationNow(op.kind, op.state), next = operationNext(op.kind, op.state);

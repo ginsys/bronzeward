@@ -218,14 +218,14 @@ func TestApplyWindow(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	for _, w := range []string{"Window: the controller sends the plan only from ", "(2026-12-20 01:00 UTC)", "(2026-12-20 02:30 UTC)",
-		"revoke the plan's approval first, then make, approve and start a new plan"} {
+	for _, w := range []string{"Window: the controller commits the plan only from ", "(2026-12-20 01:00 UTC)", "(2026-12-20 02:30 UTC)",
+		"a send begun just before the end can finish after it", "revoke the plan's approval first, then make, approve and start a new plan"} {
 		if !strings.Contains(errOut, w) {
 			t.Errorf("stderr has no %q:\n%s", w, errOut)
 		}
 	}
-	// The answer says the start is recorded and the controller sends the plan inside the window.
-	if !strings.Contains(out, "apply started; the controller sends it only from ") || !strings.Contains(out, "(2026-12-20 02:30 UTC)") {
+	// The answer says the start is recorded and the controller commits the plan inside the window.
+	if !strings.Contains(out, "apply started; the controller commits it only from ") || !strings.Contains(out, "(2026-12-20 02:30 UTC)") {
 		t.Errorf("stdout does not say the window of each start:\n%s", out)
 	}
 	const win = `{"window":{"from":"2026-12-20T01:00:00Z","until":"2026-12-20T02:30:00Z"}}`

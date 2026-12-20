@@ -162,8 +162,8 @@ func windowWords(from, until time.Time) string {
 // windowNote is the line shown before the question when the start has a window: what it makes the controller
 // do, and that it cannot be changed afterwards.
 func windowNote(win *apitypes.ApplyWindowInput) string {
-	return "Window: the controller sends the plan only " + windowWords(win.From, win.Until) +
-		". A window cannot be changed afterwards: to change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise the old plan still sends when its window opens."
+	return "Window: the controller commits the plan only " + windowWords(win.From, win.Until) + "; a send begun just before the end can finish after it" +
+		". A window cannot be changed afterwards: to change one that has not opened, revoke the plan's approval first, then make, approve and start a new plan; otherwise the old plan still commits when its window opens."
 }
 
 // windowState says where a started plan stands against its window, and what to do about it.
@@ -171,12 +171,12 @@ func windowState(w *apitypes.PlanApplyWindow, approval string) string {
 	span := windowWords(w.From, w.Until)
 	switch w.State {
 	case apitypes.PlanApplyWindowStateBefore:
-		return "Its window has not opened: the controller sends it only " + span + ". A window cannot be changed: to change it, revoke the approval first (bronzewardctl approval revoke " +
-			client.ShellWord(approval) + " --reason <text>), then make, approve and start a new plan; otherwise this plan still sends when its window opens."
+		return "Its window has not opened: the controller commits it only " + span + ". A window cannot be changed: to change it, revoke the approval first (bronzewardctl approval revoke " +
+			client.ShellWord(approval) + " --reason <text>), then make, approve and start a new plan; otherwise this plan still commits when its window opens."
 	case apitypes.PlanApplyWindowStateOpen:
-		return "Its window is open: the controller sends it only " + span + "."
+		return "Its window is open: the controller commits it only " + span + "; a send begun just before the end can finish after it."
 	case apitypes.PlanApplyWindowStateClosed:
-		return "Its window closed before it was sent, so it is not sent: " + span + ". Make, approve and start a new plan to apply it."
+		return "Its window closed before it was committed, so it is not committed: " + span + ". Make, approve and start a new plan to apply it."
 	}
 	return sf("Its window %s is in state %s, which this client does not know.", span, w.State)
 }
