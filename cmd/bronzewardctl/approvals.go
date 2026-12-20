@@ -28,12 +28,13 @@ import (
 func (e *env) approve(args []string) error {
 	var rf repeatFlags
 	var clusters string
-	var all, start bool
+	var all, start, together bool
 	pos, err := e.parse("approve", args, anyArgs, func(fs *flag.FlagSet) {
 		rf.flags(fs)
 		fs.StringVar(&clusters, "cluster", "", "")
 		fs.BoolVar(&all, "all", false, "")
 		fs.BoolVar(&start, "start", false, "")
+		fs.BoolVar(&together, "together", false, "")
 	})
 	if err != nil {
 		return err
@@ -50,7 +51,7 @@ func (e *env) approve(args []string) error {
 		return usageError{errors.New("approve takes plans, or --cluster <a,b>, or --all, one of them; nothing was sent")}
 	case len(pos) == 0 && !all && clusters == "":
 		return usageError{errors.New("approve takes a plan, several plans, --cluster <a,b> or --all; nothing was sent")}
-	case len(pos) > 1 || all || clusters != "" || start:
+	case len(pos) > 1 || all || clusters != "" || start || together:
 		return e.approveTogether(&togetherChoice{plans: pos, clusters: clusters, all: all, start: start, repeat: rp})
 	}
 	plan := pos[0]

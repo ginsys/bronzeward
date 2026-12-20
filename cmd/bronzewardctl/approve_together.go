@@ -77,12 +77,14 @@ func (e *env) approveTogether(c *togetherChoice) (err error) {
 			return err
 		}
 		// The line that repeats this act names the plans it sent: the proposed plans --cluster or --all chose are
-		// approved once the act committed, so choosing them again would find none.
+		// approved once the act committed, so choosing them again would find none. It carries --together, so an act
+		// of one plan keeps its route: one plan alone is the single-plan command's.
 		if e.typed != nil {
 			again := *e.typed
 			again.words = slices.Clone(e.typed.words)
-			again.drop("cluster", "all")
+			again.drop("cluster", "all", "together")
 			again.place(sent...)
+			again.words = append(again.words, word{"together", []string{"--together"}})
 			w.Command = again.args(cl.Context.Name)
 		}
 		w.Body = body

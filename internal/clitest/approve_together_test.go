@@ -120,3 +120,37 @@ func TestApproveTogetherRepeatsAfterALostAnswer(t *testing.T) {
 		t.Errorf("%d acts recorded after the repeat, want 1", n)
 	}
 }
+
+// TestApproveTogetherRepeatsAnActOfOnePlan: an act that sent one plan is still an act. Its repeat line names the plan and
+// keeps the route of the act, so the server answers from its record under the key. (The repeat of the single-plan
+// command, which has its own route, is the AMB cases of approvals_test.go.)
+func TestApproveTogetherRepeatsAnActOfOnePlan(t *testing.T) {
+	a := newPlanEnv(t)
+	f := a.f
+	h := []string{"--context", "human"}
+	pa := planID.FindString(a.ctl(a.create("adopt")...).out)
+	if pa == "" {
+		t.Fatal("no plan was created")
+	}
+	var s sent
+	a.in.set(s.posting(func(n int, w http.ResponseWriter, r *http.Request) {
+		if n == 0 {
+			a.in.commit(w, r)
+			return
+		}
+		problem(w, http.StatusServiceUnavailable, "dependency-unavailable", "")
+	}), nil)
+	acts := f.actCount()
+	r := a.ctlIn("y\n", append(h, "approve", "--all")...)
+	f.want(r, 3, "outcome unknown: an attempt may have committed")
+	m := repeatCommand.FindStringSubmatch(r.err)
+	if m == nil || !strings.Contains(m[1], pa) || strings.Contains(m[1], "--all") {
+		t.Fatalf("the repeat line does not name the plan and nothing that chose it:\n%s", r.err)
+	}
+	a.in.set(s.posting(func(_ int, w http.ResponseWriter, r *http.Request) { a.in.proxy.ServeHTTP(w, r) }), nil)
+	r = a.ctlIn("y\n", shellWords(m[1])...)
+	f.want(r, 0, "Approved 1 plan in one act (act_")
+	if n := f.actCount() - acts; n != 1 {
+		t.Errorf("%d acts recorded after the repeat, want 1", n)
+	}
+}
