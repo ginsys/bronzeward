@@ -313,6 +313,9 @@ interface Frame {
   unshown: boolean;
   // The draft as the last read answered it: nothing of an earlier read while this one runs, or after it failed.
   fresh: Draft | undefined;
+  // The count of the draft's reads begun so far (a return to an earlier address is a read of its own): what a read of something beside
+  // the draft is tied to, so that an answer of an earlier visit never counts for this one.
+  readKey: number;
   written: () => void;
   seeChange: () => void;
   reread: () => void;
@@ -374,7 +377,7 @@ export function DraftItem({ id, page = DRAFT_PAGE }: { id: string; page?: DraftP
     reread((x) => x + 1);
   };
   const frame: Frame = {
-    id, d, item, pending, n, epoch, unshown, written, seeChange,
+    id, d, item, pending, n, epoch, unshown, written, seeChange, readKey,
     reread: () => reread((x) => x + 1),
     fresh: item.kind === "ok" && !unshown && answeredAt === readKey ? item.data : undefined,
   };
@@ -435,14 +438,13 @@ const MachineText = ({ id }: { id: string }) => <>{useMachineText(id) ?? "a mach
 // The read keeps what it showed while a newer one runs, and after one that failed, so the answer counts only for the generation it
 // answered under: the entries shown are the ones that generation read, and a reach from an older read would sit beside them.
 function ReachingTable({ f, d, changed }: { f: Frame; d: Draft; changed: ReadonlyMap<string, EntryFact> }) {
-  const [answeredAt, setAnsweredAt] = useState<string | undefined>(undefined);
-  // What makes the read begin again: the page's read number, the shell's refresh and the view, as the draft's own read counts them.
-  const { again, view } = useReads();
-  const gen = `${f.n}|${again}|${view}`;
-  const item = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, f.n, (ok) => setAnsweredAt(ok ? gen : undefined));
+  const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
+  // Tied to the draft's own read count, which the impact's read begins under: a refresh, a write's re-read and a return to an earlier
+  // address each count once, so no answer of an earlier visit qualifies again.
+  const item = useItem<S["ImpactBody"]>(`/drafts/${enc(d.id)}/impact`, undefined, f.n, (ok) => setAnsweredAt(ok ? f.readKey : undefined));
   // The impact is of the draft as the current read gave it: while that read has not answered (or failed), the entries shown are an older
   // read's, and a newer impact beside them would name machines for entries that are not the ones it was read for.
-  const reach: Load<S["ImpactBody"]> = answeredAt === gen && f.fresh !== undefined ? item : { kind: "loading" };
+  const reach: Load<S["ImpactBody"]> = answeredAt === f.readKey && f.fresh !== undefined ? item : { kind: "loading" };
   return <EntriesTable d={d} changed={changed} reach={reach} open />;
 }
 
@@ -602,11 +604,18 @@ function PublishView({ f }: { f: Frame }) {
   // A publication of this draft the server holds, also one this page did not send: the page opened again reads it, so both buttons
   // stay off, with one sentence, until the server says it has ended (ginsys/bronzeward#1402); the draft is then read again.
   // Neither panel is offered before the list has answered once, and a list that cannot be read offers both.
-  const listed = useRecordedPublication(id, n, written);
   // A publication this page sent and left (a step opened again is a new mount, with a new guard) is still an open write of the shared
   // writes until it has an outcome, before the server lists it: it holds both flows too. One this mount runs is the guard's.
   const writes = useWrites();
-  const sentBefore = !adoptRunning && !publishRunning && (writes?.open.some((w) => w.spec.method === "POST" && w.spec.path === `/drafts/${enc(id)}/publications`) ?? false);
+  const inFlight = writes?.open.some((w) => w.spec.method === "POST" && w.spec.path === `/drafts/${enc(id)}/publications`) ?? false;
+  const sentBefore = !adoptRunning && !publishRunning && inFlight;
+  // When that write is accepted it leaves the open writes at once, and the list read while it was in flight did not show it: the list
+  // is read again then, and the page offers nothing until that read has answered, so the hold passes from the write to the record.
+  // Only the write's end counts, never this mount's own flow taking over the hold from it.
+  const accepted = useRef({ was: false, count: 0 });
+  if (accepted.current.was && !inFlight) accepted.current.count++;
+  accepted.current.was = sentBefore;
+  const listed = useRecordedPublication(id, n, written, accepted.current.count);
   const held = listed.held || sentBefore;
   const stillHeld = stillHeldOf(d, unadopted);
   // "Nothing is left" is said only of what was read: a published draft's release still being read, or not read, claims nothing (the
