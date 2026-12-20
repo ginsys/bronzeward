@@ -108,6 +108,11 @@ export function Approvals(): ReactNode {
   // that ticked one would be refused. They are left off the page; the answer still names them.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const sent = useRef<readonly string[]>([]);
+  // The starts the act owes once its approval is answered: the plans to start, and the body each start sends. The press sends them when it
+  // reads the approval done; a [Repeat exactly] of an approval whose answer was lost settles after the press returned, and the effect
+  // below sends them then. Whoever sees the approval done first takes them, so each plan is started once.
+  const starting = useRef(false);
+  const owed = useRef<{ plans: readonly string[]; body: { window?: { from: string; until: string } } } | undefined>(undefined);
   // The epoch of the reads the list was drawn from: the act is sent under it, so a recovery between the read and the
   // press refuses the act instead of approving plans nobody looked at under the new epoch.
   const shownAt = useRef<string | undefined>(undefined);
@@ -120,10 +125,26 @@ export function Approvals(): ReactNode {
   }, []);
   // What an act approved is no longer to be ticked or listed, whether the press or a [Repeat exactly] of it was answered:
   // pressing again sends nothing it already did.
+  const runStarts = async () => {
+    const o = owed.current;
+    owed.current = undefined;
+    if (o === undefined) return;
+    starting.current = true;
+    setBusy(true);
+    for (const id of o.plans) {
+      const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: o.body, resource: `/plans/${id}` });
+      if (live.current) setStarts((was) => [...was, { plan: id, w: s }]);
+      await writes.submit(s);
+      if (!live.current) return;
+    }
+    starting.current = false;
+    setBusy(false);
+  };
   useEffect(() => {
     if (approval?.outcome?.kind !== "done") return;
     setChosen(new Set());
     setGone((was) => new Set([...was, ...sent.current]));
+    void runStarts();
   }, [approval, approval?.outcome?.kind]);
   const read = list.kind === "ok" ? list.data.items : undefined;
   for (const p of read ?? []) seen.current.set(p.id, p);
@@ -145,20 +166,16 @@ export function Approvals(): ReactNode {
     setNote(input.kind === "problem" ? input.text : undefined);
     if (input.kind === "problem") return;
     sent.current = ids;
+    owed.current = start ? { plans: ids.filter((x) => startable(byId.get(x)!)), body: input.kind === "window" ? { window: input.window } : {} } : undefined;
     setBusy(true);
     setStarts([]);
     const w = new Write({ method: "POST", path: "/approvals", body: { plans: ids }, resource: "/plans", ...(shownAt.current !== undefined && { epoch: shownAt.current }) });
     setApproval(w);
     await writes.submit(w);
-    if (live.current && w.outcome?.kind === "done" && start) {
-      for (const id of ids.filter((x) => startable(byId.get(x)!))) {
-        const s = new Write({ method: "POST", path: `/plans/${enc(id)}/apply-starts`, body: input.kind === "window" ? { window: input.window } : {}, resource: `/plans/${id}` });
-        if (live.current) setStarts((was) => [...was, { plan: id, w: s }]);
-        await writes.submit(s);
-        if (!live.current) break;
-      }
-    }
-    if (live.current) setBusy(false);
+    if (live.current && w.outcome?.kind === "done") await runStarts();
+    // An approval whose answer is unknown keeps its starts owed: its [Repeat exactly] sends them when it is answered. Starts that
+    // the effect began first end the busy state themselves.
+    if (live.current && !starting.current) setBusy(false);
   };
   const groups = grouped(items);
   return (

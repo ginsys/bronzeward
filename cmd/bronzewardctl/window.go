@@ -74,8 +74,12 @@ func (w *windowFlags) window() (*apitypes.ApplyWindowInput, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The server keeps microseconds and compares the two ends after cutting them to that (internal/api/apply_starts.go),
+	// so the ends are cut here too: two instants within one microsecond are no window, and one is refused before any
+	// plan is approved for it.
+	from, until = from.Truncate(time.Microsecond), until.Truncate(time.Microsecond)
 	if !until.After(from) {
-		return nil, usageError{fmt.Errorf("--until must be after --from; nothing was sent")}
+		return nil, usageError{fmt.Errorf("--until must be after --from, to the microsecond; nothing was sent")}
 	}
 	win := &apitypes.ApplyWindowInput{From: from.UTC(), Until: until.UTC()}
 	// An instant JSON cannot write (a year past 9999 in UTC) is refused here, before anything is sent.
@@ -123,6 +127,18 @@ func startWords(win *apitypes.ApplyWindowInput) []word {
 		{"from", []string{"--from", win.From.UTC().Format(time.RFC3339Nano)}},
 		{"until", []string{"--until", win.Until.UTC().Format(time.RFC3339Nano)}},
 	}
+}
+
+// planApplyAgain is the command a refusal names for starting a plan again. It carries the window, or it would start the
+// plan at once.
+func planApplyAgain(plan string, win *apitypes.ApplyWindowInput) string {
+	cmd := "plan apply " + client.ShellWord(plan)
+	for _, w := range startWords(win) {
+		for _, t := range w.tokens {
+			cmd += " " + client.ShellWord(t)
+		}
+	}
+	return cmd
 }
 
 // whenWords is an instant in this machine's time zone and in UTC, so that a person who typed local time reads

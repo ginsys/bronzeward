@@ -152,6 +152,33 @@ describe("the approvals page", () => {
     expect(sent.length).toBe(1);
   });
 
+  // A lost answer to the approval, repeated: the repeat settles after the press returned, and the starts the act asked for, with
+  // their window, follow it all the same, once each.
+  test("a repeated approval whose answer was lost sends the starts, with the window, once", async () => {
+    const sent = await mount((path) => (path === "/approvals" ? { kind: "unknown", why: "the answer was lost", problem: null } : { kind: "done", status: 201, data: {}, replayed: false }));
+    await tick("pln_a1");
+    await tick("pln_b1");
+    await alsoStart();
+    await fill("from", "2026-12-20T02:00");
+    await fill("until", "2026-12-20T03:30");
+    await press("Approve 2 plans");
+    expect(sent.map((s) => s.path)).toEqual(["/approvals"]);
+    await act(async () => {
+      lastWrite!.outcome = { kind: "done", status: 201, data: approved(["pln_a1", "pln_b1"]), replayed: true };
+      (pageWrites as unknown as { changed(): void }).changed();
+    });
+    const window = { from: new Date("2026-12-20T02:00").toISOString(), until: new Date("2026-12-20T03:30").toISOString() };
+    expect(sent.map((s) => [s.path, s.body])).toEqual([
+      ["/approvals", { plans: ["pln_a1", "pln_b1"] }],
+      ["/plans/pln_a1/apply-starts", { window }],
+      ["/plans/pln_b1/apply-starts", { window }],
+    ]);
+    await act(async () => {
+      (pageWrites as unknown as { changed(): void }).changed();
+    });
+    expect(sent.length).toBe(3);
+  });
+
   test("each row shows what its plan changes before it is ticked", async () => {
     await mount(done, undefined, [plan("pln_d1", "cls_a", "mch_d1", { evidence: { diff: { withheld: false, hidden: false, unified: "-old\n+new", from: "cfg_1", to: "rel_1" } } })]);
     expect(row("pln_d1").querySelector('[data-testid="diff"]')!.textContent).toBe("-old\n+new");

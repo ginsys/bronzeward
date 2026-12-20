@@ -114,7 +114,7 @@ then says so, and the way on is a new plan. An apply that started inside the win
 if that takes it a few minutes past the end. A window cannot be changed. To change one that has not
 opened, revoke the plan's approval first (`bronzewardctl approval revoke <approval> --reason <text>`),
 then make, approve and start a new plan; otherwise the old plan still sends when its window opens.
-A server older than API revision 45 does not take a window: both clients refuse one before sending anything, and a start with no window still works. A flag given with an empty value is refused, never read as no window. `apply` and `approve --start`
+A server of API revision 44 does not take a window: both clients refuse one before sending anything, and a start with no window still works on it. A flag given with an empty value is refused, never read as no window. `apply` and `approve --start`
 take the same two flags and give every start in the act the same window; `approve` refuses them
 without `--start`. Where the answer to a start is lost, the line the command prints to repeat it
 carries the window, so the repeat never starts the plan at once.

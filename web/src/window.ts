@@ -36,14 +36,19 @@ export function windowFor(from: string, until: string, revision: number | undefi
   return input.kind === "window" && revision !== undefined && revision < WINDOW_REVISION ? { kind: "problem", text: windowRefused(revision) } : input;
 }
 
-const zoneOf =(d: Date) => new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
+const zoneOf = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
 const pad = (n: number) => String(n).padStart(2, "0");
-// Seconds are shown where the instant has them, so that a window set from the command line in seconds does not read as an empty one.
-const secs = (d: Date) => (d.getUTCSeconds() === 0 ? "" : `:${pad(d.getUTCSeconds())}`);
-const local = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}${secs(d)} ${zoneOf(d)}`;
-const utc = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${secs(d)} UTC`;
+// Seconds are shown where the instant has them, with the fraction the server holds (it keeps microseconds, which a Date cannot), so
+// that a window set from the command line in seconds or less does not read as an empty one. Zones differ by whole minutes, so the
+// seconds are the same in every zone.
+const secs = (iso: string, d: Date) => {
+  const fraction = /\.(\d+)/.exec(iso)?.[1]?.replace(/0+$/, "") ?? "";
+  return d.getUTCSeconds() === 0 && fraction === "" ? "" : `:${pad(d.getUTCSeconds())}${fraction === "" ? "" : `.${fraction}`}`;
+};
+const local = (d: Date, s: string) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}${s} ${zoneOf(d)}`;
+const utc = (d: Date, s: string) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${s} UTC`;
 // One instant: 2026-12-20 02:00 CET (2026-12-20 01:00 UTC).
-export const instant = (iso: string): string => { const d = new Date(iso); return `${local(d)} (${utc(d)})`; };
+export const instant = (iso: string): string => { const d = new Date(iso), s = secs(iso, d); return `${local(d, s)} (${utc(d, s)})`; };
 // "from … until …", the span a window covers.
 export const span = (w: Pick<Window, "from" | "until">): string => `from ${instant(w.from)} until ${instant(w.until)}`;
 
